@@ -8,6 +8,7 @@ use pscale_exec::batch::{Batch, Column};
 use pscale_exec::ops::Watch;
 use pscale_exec::types::{Datum, SqlType};
 use pscale_sql::explain::{Format, Ran, Shown};
+use pscale_sql::plan::Program;
 use pscale_sql::types::SqlType as Type;
 use pscale_sql::utility::{Explain, Explained};
 use pscale_wire::Field;
@@ -26,6 +27,8 @@ pub(crate) struct Explaining {
     sql: String,
     /// The types of its parameters, if it can have some.
     params: Option<Vec<Type>>,
+    /// Whether it is to be run.
+    analyze: bool,
     pub(crate) watch: Arc<Watch>,
     /// What it was planned as, and the time that took.
     planned: Mutex<Option<(Arc<Shown>, u64)>>,
@@ -51,6 +54,13 @@ impl Session {
         let from = nanoseconds();
         let params = e.params.as_deref();
         let shown = Shown::new(&self.sized(seen), &d.bind, &d.plan, &e.sql, params)?;
+        // Its writes share what the others computed, so that no one plan has all counts.
+        if e.analyze && matches!(shown.program, Program::With(_)) {
+            return fail(
+                b"0A000",
+                "EXPLAIN ANALYZE of data-modifying statements in WITH is not supported",
+            );
+        }
         let shown = Arc::new(shown);
         let took = nanoseconds() - from;
         let mut planned = e.planned.lock().unwrap_or_else(PoisonError::into_inner);
@@ -71,6 +81,7 @@ impl Session {
         let new = |sql: &str, params| Explaining {
             sql: sql.to_string(),
             params,
+            analyze: e.options.analyze,
             watch: Arc::new(Watch::new(nanoseconds)),
             planned: Mutex::default(),
         };

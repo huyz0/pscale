@@ -124,10 +124,11 @@ impl Eval<'_, '_> {
         }
         Ok(match a.func {
             AggFunc::Min | AggFunc::Max => {
-                let want = if a.func == AggFunc::Min {
-                    Ordering::Less
-                } else {
+                // Of equal ones the last (`numeric_smaller`): 1.5 and 1.50 are.
+                let worse = if a.func == AggFunc::Min {
                     Ordering::Greater
+                } else {
+                    Ordering::Less
                 };
                 let mut best = vals[0].clone();
                 for v in &vals[1..] {
@@ -135,7 +136,7 @@ impl Eval<'_, '_> {
                         let message = "could not identify a comparison function for type json";
                         return Err(ExecError::new(SqlState::UndefinedFunction, message).into());
                     }
-                    if ops::cmp(v, &best) == want {
+                    if ops::cmp(v, &best) != worse {
                         best = v.clone();
                     }
                 }

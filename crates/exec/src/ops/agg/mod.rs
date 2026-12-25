@@ -13,6 +13,8 @@ mod distinct;
 #[cfg(test)]
 mod distinct_tests;
 mod framed;
+#[cfg(test)]
+mod framed_tests;
 mod gather;
 mod groups;
 mod jsons;
@@ -25,6 +27,8 @@ mod reserve;
 mod seen;
 mod single;
 mod slide;
+#[cfg(test)]
+mod slide_tests;
 mod spans;
 mod spread;
 mod state;

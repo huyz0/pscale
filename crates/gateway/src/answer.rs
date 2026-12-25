@@ -1,8 +1,9 @@
 //! What a statement answers: its rows on their way to the client, and what follows them.
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 
-use pscale_exec::batch::Batch;
+use pscale_exec::batch::{Batch, Column};
 use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::ops::Run;
 use pscale_exec::scalar::Style;
@@ -35,6 +36,10 @@ pub(crate) struct Rows {
     pub(crate) fetches: bool,
     pub(crate) batch: Batch,
     pub(crate) at: usize,
+    /// The batches after that one, if they are read already, and what they take.
+    pub(crate) rest: (VecDeque<Batch>, Option<Reservation>),
+    /// Whether the statement runs to its end before it stops for its client, as one that writes does.
+    pub(crate) whole: bool,
     pub(crate) tag: Tag,
     /// Rows sent by this `Execute`.
     pub(crate) sent: u64,
@@ -60,6 +65,8 @@ impl Rows {
             fetches: batch.rows() > 0,
             batch,
             at: 0,
+            rest: Default::default(),
+            whole: false,
             tag,
             sent: 0,
             style: Style::default(),
@@ -132,7 +139,12 @@ impl Rows {
             return Ok(sent > 0);
         }
         while self.at == self.batch.rows() {
+            if let Some(next) = self.rest.0.pop_front() {
+                (self.batch, self.at) = (next, 0);
+                continue;
+            }
             let Some((run, pace)) = &mut self.run else {
+                (self.batch, self.at, self.rest.1) = (Batch::empty(), 0, None);
                 return Ok(false);
             };
             self.at = 0;
@@ -158,6 +170,30 @@ impl Rows {
         self.at += n;
         self.sent += n as u64;
         Ok(true)
+    }
+
+    /// For a client that asks for some rows and may leave the others: a statement that writes ends before
+    /// the first goes out (`FillPortalStore`). So no error of it comes after its writes are committed, and what it reads is
+    /// still there if a savepoint made before it is rolled back to.
+    pub(crate) fn run_out(&mut self) -> Result<()> {
+        let Some((run, pace)) = self.run.as_mut().filter(|_| self.whole) else {
+            return Ok(());
+        };
+        let held = self.rest.1.get_or_insert_with(|| self.budget.reservation());
+        let mut batch = Batch::empty();
+        while pace.step(run, &mut batch)? {
+            if batch.rows() > 0 {
+                let kept = batch.compact();
+                let columns = kept
+                    .columns
+                    .iter()
+                    .map(|c| size_of::<Column>() + c.heap_bytes());
+                held.grow(size_of::<Batch>() + columns.sum::<usize>())?;
+                self.rest.0.push_back(kept);
+            }
+        }
+        (self.run, self.kept) = (None, None);
+        Ok(())
     }
 
     /// `CommandComplete`.

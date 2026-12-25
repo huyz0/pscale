@@ -1,0 +1,327 @@
+# Writes in a WITH: all parts of a statement see the tables as they were before it, each write runs
+# to its end once, and its rows are those of its RETURNING.
+create table t (id int primary key, n int default 7, s text)
+create index t_n on t (n)
+insert into t select g, g % 3, 'r' || g from generate_series(1, 9) g
+create table log (id serial primary key, t_id int, was text)
+create table k (a int, b text)
+insert into k values (1, 'x'), (2, 'y'), (2, 'y')
+# Each write with its rows read, by a query and by each write.
+with x as (insert into t values (10, 1, 'new') returning *) select * from x
+with x as (update t set n = n + 1 where id < 4 returning id, n) select * from x order by id
+with x as (delete from t where id = 10 returning s, id) select id, s || '!' from x
+with x as (delete from t where id > 7 returning *) insert into log (t_id, was) select id, s from x order by id returning *
+with x as (insert into t select 8, 2, 'back' union all select 9, 2, 'back' returning id) update t set s = s || '+' from x where t.id = x.id - 7 returning t.id, s
+with x as (select id from t where s = 'back'), y as (delete from t using x where x.id = t.id returning t.*) select count(*), min(id), max(s) from y
+with x as (update t set n = 0 where id = 1 returning n) delete from log using x where t_id = 8 + x.n returning *
+select * from t order by id
+select * from log order by id
+# What the statement reads is as it was before.
+with x as (insert into t values (20, 1, 'n') returning id) select (select count(*) from t), (select count(*) from x)
+with x as (delete from t where id = 20 returning id) select t.id, t.s from t join x on x.id = t.id
+with x as (update t set n = 100 where id = 2 returning id, n) select t.n, x.n from t join x using (id)
+with x as (update t set n = n + 1 where id = 2 returning n), y as (update t set n = n + 1 where id = 3 returning n) select x.n, y.n, (select sum(n) from t) from x, y
+select sum(n), count(*) from t
+# Nobody reads them, and they run all the same, after the statement's own write.
+with x as (insert into t values (30, 1, 'a')) select 1
+with x as (insert into t values (31, 1, 'a') returning id), y as (insert into t values (32, 1, 'a')) select count(*) from t
+with x as (delete from t where id >= 30) insert into t values (40, 1, 'b')
+with x as (select 1 / 0) insert into t values (41, 1, 'b')
+with x as (update t set s = 'x' where id = 40 returning s) update t set s = 'main' where id = 40 returning s
+select s from t where id = 40
+with x as (update t set s = 'x' where id = 40 returning s) delete from t where id = 40
+select s from t where id = 40
+with x as (delete from t where id = 41) update t set s = 'main' where id = 41 returning *
+select id, s from t where id > 9 order by id
+# Two writes of one row: only the first counts.
+with x as (update t set n = -1 where id = 1 returning id), y as (update t set n = -2 from x where t.id = x.id returning n) select * from y
+with x as (update t set n = -1 where id = 1 returning id) update t set n = -2 from x where t.id = x.id returning t.n
+select n from t where id = 1
+with x as (delete from t where id = 1 returning id) update t set n = 5 from x where t.id = x.id
+with x as (insert into t values (1, 1, 'one') returning id), y as (update t set n = 6 from x where t.id = x.id returning n) select x.id, y.n from x left join y on true
+with x as (insert into t values (50, 1, 'one') returning id) insert into t select id, 2, 'two' from x
+with x as (insert into t values (50, 1, 'one') returning id) insert into t select id, 2, 'two' from x on conflict do nothing returning *
+with x as (insert into t values (51, 1, 'one') returning id) insert into t select id, 2, 'two' from x on conflict (id) do update set s = 'again' returning *
+select id, s from t where id >= 50
+# A part of the rows is read: all are written.
+with x as (insert into t select g, 0, 'many' from generate_series(100, 199) g returning id) select id from x order by id limit 2
+with x as (update t set n = 1 where id >= 100 returning id) select 5 from x limit 1
+select count(*), sum(n) from t where id >= 100
+with x as (delete from t where id >= 100 returning id) select exists (select from x where id = 150), (select max(id) from x)
+select count(*) from t where id >= 100
+# Many rows.
+with x as (insert into t select g, 0, 'much' from generate_series(1000, 6999) g returning id, s) select count(*), sum(id), count(distinct s) from x
+with x as (delete from t where id >= 1000 returning id), y as (insert into t select id + 10000, 1, null from x returning id) select count(*), min(y.id) from y
+with x as (delete from t where id >= 10000 returning id, n) select a.id, b.n from x a join x b on a.id = b.id order by 1 limit 3
+# Read several times, and by others of the WITH.
+with x as (insert into k values (3, 'z'), (4, 'w') returning a, b) select * from x union all select * from x order by 1, 2
+with x as (delete from k where a = 2 returning *), y as (select a, count(*) as c from x group by a) select x.b, y.c from x join y using (a)
+with x(p, q) as (insert into k values (5, 'v') returning a, b) select q, p from x
+with x(p) as (insert into k values (6, 'v') returning a, b) select b, p from x
+with x as (insert into k values (7, 'u') returning a + 1 as a, upper(b), 'lit') select * from x
+with x as (insert into k default values returning *) select * from x
+with v as (select nextval('log_id_seq') as i), x as (insert into k select i, 'seq' from v returning a) select v.i = x.a from v, x
+with a as (insert into k values (21, 'c') returning a), b as (insert into k select a + 1, 'c' from a returning a), c as (insert into k select a + 1, 'c' from b returning a) select a.a, b.a, c.a from a, b, c
+select a, b from k order by a, b
+with recursive x as (delete from k where a > 20 returning a), r as (select a from x union all select a - 10 from r where a > 5) select a from r order by a
+with recursive y as (select a + 1 as a from x), x as (insert into k values (60, 'r') returning a) select * from y
+with x as (insert into k with i as (select 61 as a) select a, 'own' from i returning a) select * from x
+with i as (select 62 as a), x as (insert into k with i as (select a + 1 as a from i) select a, 'own' from i returning a) select x.a, i.a from x, i
+# In subqueries of what reads them.
+with x as (update k set b = 'q' where a = 1 returning a) select (select a from x), a from k where a in (select a + 2 from x)
+with x as (delete from k where a = 4 returning a) update k set b = (select 'of ' || a from x) where a = 1 returning *
+with x as (delete from k where a >= 60 returning a) select sum(a) over (order by a), rank() over (order by a desc) from x order by 1
+# ON CONFLICT.
+with x as (insert into t values (2, 5, 'up') on conflict (id) do update set s = excluded.s || t.id returning *) select id, s from x
+with x as (insert into t values (2, 5, 'up'), (70, 5, 'in') on conflict do nothing returning id) select * from x
+with x as (insert into t values (70, 5, 'up') on conflict (id) do update set s = excluded.s || t.id returning id) insert into t select id, 1, 'm' from x on conflict (id) do update set s = 'main'
+with up as (update t set s = 'found' where id = 71 returning id) insert into t select 71, 1, 'made' where not exists (select from up) returning s
+with up as (update t set s = 'found' where id = 71 returning id) insert into t select 71, 1, 'made' where not exists (select from up) returning s
+select id, s from t where id >= 70 order by id
+# Constraints and errors: all of it is undone.
+with x as (insert into t values (80, 1, 'x') returning id) insert into t select 80, 1, 'y'
+with x as (insert into t values (80, 1, 'x') returning id) select 1 / (id - 80) from x
+with x as (insert into t values (2, 1, 'dup')) select 1 as one
+with x as (insert into t values (81, 1, 'x') returning 1 / 0) select 1
+with x as (insert into t values (81, 1, 'x') returning 1 / 0 as z) select 1 from x
+select count(*) from t where id >= 80
+# Refused.
+with x as (insert into t values (90)) select * from x
+with x as (update t set n = 1 where id = 90) insert into k select 1, 'a' from x
+select * from (with x as (delete from t returning *) select * from x) s
+insert into k with x as (delete from t returning *) select 1, 'a' from x
+with y as (with x as (delete from t returning *) select * from x) select * from y
+with x as (insert into k with z as (delete from t returning 1) select 1, 'a' from z) select 1
+with recursive x as (insert into k select a, 'r' from x returning a) select * from x
+with x as (insert into none values (1)) select 1
+with x as (insert into k values (1, 2, 3)) select 1
+with x as (delete from k where c = 1) select 1
+with x as (delete from k returning c) select 1
+with x as (delete from k returning *) select c from x
+with x(a, b, c) as (delete from k returning *) select 1
+with x as (delete from k), x as (delete from k) select 1
+with x as (delete from k returning *) select * from x order by a, b for update
+with x as (insert into k values (1, 'a') returning *) delete from x
+# Rows locked by a statement that writes them.
+with x as (update t set n = n where id < 3 returning id) select id from t where id < 5 order by id for update
+with x as (update k set b = b returning a) select id from t where id < 5 order by id for update
+with x as (update t set n = n where id < 3 returning id) insert into k select id, 'lock' from t where id < 4 order by id for update returning *
+# Read-only.
+begin read only
+with x as (delete from k returning *) select * from x
+rollback
+begin read only
+with x as (delete from k returning *) insert into k select * from x
+rollback
+# In a transaction, and with savepoints.
+begin
+with x as (insert into k values (300, 'tx') returning a) select a from x
+savepoint s
+with x as (update k set b = 'tx2' where a = 300 returning a), y as (insert into k values (301, 'tx') returning a) select x.a, y.a from x, y
+select * from k where a >= 300 order by a
+rollback to s
+select * from k where a >= 300 order by a
+commit
+begin isolation level serializable
+with x as (update k set b = 'ser' where a = 300 returning *) select * from x
+with x as (delete from k where a = 300 returning *) insert into k select a + 1, b from x returning *
+commit
+# Another session changes a row meanwhile.
+begin
+update t set n = 50 where id = 3
+@B & with x as (update t set n = n + 1 where id = 3 returning n) select * from x
+commit
+@B ?
+begin
+delete from t where id = 4
+@B & with x as (delete from t where id = 4 returning id) insert into log (t_id, was) select id, 'gone' from x
+commit
+@B ?
+select id, n from t where id < 10 order by id
+# Both writes are of a row that changed: the second finds it written by the first, or gone.
+create table acc (id text primary key, bal int not null)
+insert into acc values ('checking', 600), ('current', 10), ('savings', 600)
+begin
+update acc set bal = bal + 1000 where id = 'checking'
+@B & with doup as (update acc set bal = bal + 1100 where id = 'checking' returning *) update acc a set bal = doup.bal + 100 from doup returning *
+commit
+@B ?
+begin
+update acc set bal = bal + 1000 where id = 'checking'
+@B & with doup as (update acc set bal = bal + 1100 where id = 'checking' returning *) delete from acc a using doup returning *
+commit
+@B ?
+insert into acc values ('current', 10), ('savings', 600)
+begin
+delete from acc where id = 'savings'
+@B & with doup as (update acc set bal = bal + 1100 where id = 'savings' returning *) select * from doup
+commit
+@B ?
+begin
+update acc set bal = 11 where id = 'current'
+@B & with old as (select * from acc), up as (update acc set bal = bal + 1 where id = 'current' returning *) select old.bal, up.bal from old join up using (id)
+commit
+@B ?
+select * from acc order by id
+# With parameters, a portal read in parts, and the same plan again.
+\parse w with x as (insert into k select g, $2 from generate_series($1::int, $1 + 4) g returning a), y as (delete from k where a = $3 returning a) select x.a, (select count(*) from y) from x order by a
+\describe s w
+\bind - w ['400' 'p' '301']
+\execute - 2
+\execute - 0
+\sync
+\bind - w ['410' 'q' '400']
+\execute - 0
+\sync
+\parse u with x as (update k set b = 'u' where a = $1 returning b) insert into k select 500, b from x
+\describe s u
+\bind - u ['410']
+\execute - 0
+\bind - u ['411']
+\execute - 0
+\sync
+select a, b from k where a >= 400 order by a
+# A portal writes when it is executed, not when it is bound.
+\parse l with x as (insert into k values (600, $1) returning b) select b from x
+\bind - l ['never']
+\describe p -
+\sync
+select count(*) from k where a = 600
+begin
+\bind p1 l ['first bound']
+\bind p2 l ['first executed']
+\execute p2 0
+\execute p1 0
+\sync
+commit
+select b from k where a = 600
+# Of those that nobody reads the last runs first, behind what it reads itself.
+create table o (id int primary key, n int)
+insert into o select g, 0 from generate_series(1, 4) g
+with a as (update o set n = 1 where id = 1), b as (update o set n = 2 where id = 1) select 1
+select n from o where id = 1
+with a as (update o set n = 3 where id = 1 returning n), b as (insert into log (t_id, was) select 0, n from a), c as (update o set n = 4 where id = 1) select 1
+select n from o where id = 1
+with a as (update o set n = n where id < 3), b as (insert into k select id, 'locked' from o order by id for update) select 1
+with a as (update o set n = n where id < 3), b as (insert into k select id + 10, 'locked' from o order by id for update returning a) select * from b
+select a from k where b = 'locked' order by a
+# No cursor may write, and an EXECUTE may.
+begin
+declare c cursor for with x as (delete from o returning id) select id from x
+rollback
+prepare e (text) as with x as (insert into k values (700, $1) returning b) select b from x
+execute e ('five')
+select b from k where a = 700
+# One that stops for its client has run to its end: what it reads is what was there then.
+create table v (id int primary key, b text)
+create table seen (n int)
+\parse q with x as (insert into seen values (1)) select id, b from v where id % $1 = 0
+begin
+\bind p q ['100']
+\sync
+savepoint s
+insert into v select g, 'undone' from generate_series(1, 3000) g
+\execute p 1
+\sync
+rollback to s
+insert into v select g, 'later' from generate_series(2801, 3100) g
+\execute p 0
+\sync
+commit
+select count(*), min(b), max(b) from v
+select count(*) from seen
+# So has an EXECUTE, though it only reads.
+delete from v
+prepare s as select id, b from v where id % 100 = 0
+\parse r execute s
+begin
+\bind r r
+\sync
+savepoint s
+insert into v select g, 'undone' from generate_series(1, 3000) g
+\execute r 1
+\sync
+rollback to s
+insert into v select g, 'later' from generate_series(2801, 3100) g
+\execute r 0
+\sync
+commit
+\parse f with x as (insert into seen values (2)) select 1 / (3000 - g) from generate_series($1::int, 3000) g
+\bind - f ['1']
+\execute - 1
+\sync
+select count(*) from seen
+# EXPLAIN shows each write below the statement.
+# Subqueries that run for each row read them, and are in them.
+create table p (id int primary key, n int)
+create table q (id int primary key, p_id int, n int)
+insert into p select g, g * 10 from generate_series(1, 5) g
+insert into q select g, g % 5 + 1, g from generate_series(1, 12) g
+with x as (update p set n = n + 1 where id < 4 returning id, n) select id, (select max(n) from x where x.id <= p.id) as m, exists (select from x where x.id = p.id) as e, id in (select id + 1 from x) as i from p order by id
+with x as (delete from q where n > 10 returning *) select p.id, s.* from p left join lateral (select x.id, x.n + p.n as n from x where x.p_id >= p.id order by x.id limit 1) s on true order by 1
+with x as (update p set n = (select sum(n) from q where q.p_id = p.id) where exists (select from q where q.p_id = p.id and q.n > 7) returning *) select * from x order by id
+with x as (insert into p select 5 + g, (select count(*) from q where q.id > g * 4) from generate_series(1, 2) g returning id, (select min(q.n) from q where q.p_id < p.id)) select * from x order by 1
+with x as (update p set n = s.n from q, lateral (select count(*) as n from q r where r.p_id = q.p_id) s where p.id = q.id returning p.id, s.n) select * from x order by 1
+with x as (insert into q select id, 1, 0 from p where not exists (select from q where q.id = p.id) returning id), y as (delete from q where n = (select max(n) from q r where r.p_id = q.p_id) returning id, p_id) select (select count(*) from x), y.id, exists (select from x where x.id = y.id) from y order by 2
+with x as (insert into p values (1, 0), (9, 9) on conflict (id) do update set n = (select count(*) from q where q.p_id = excluded.id) returning *) update q set n = 100 + (select n from x where x.id = q.p_id) where exists (select from x where x.id = q.p_id) returning *
+with x as (select id from p where id < 3 for update), y as (update p set n = -1 from x where p.id = x.id and exists (select from q where q.p_id = x.id) returning p.id) select * from y order by 1
+select * from p order by id
+select * from q order by id
+drop table p, q
+create table kept (id int primary key, v int, w text)
+create table moved (id int, v int, w text)
+explain (costs off) with d as (delete from kept where v > 5 returning *) insert into moved select * from d
+explain (costs off) with d as (delete from kept where v > 5 returning *) select id, w from d where v < 9
+explain (costs off) with "Odd one" as (update kept set v = v + 1) select 1
+explain (costs off) with i as (insert into kept values (1, 2, 'x') on conflict (id) do update set v = excluded.v where kept.v < 3 returning id) delete from moved where v = 1
+explain (costs off) with u as (update kept set v = 0 where v > 3 returning id) select count(*) from u
+explain (costs off) with a as materialized (select v from kept), d as (delete from moved where v = 1 returning v), i as (insert into kept select 9, v, '' from d) select a.v from a join d on a.v = d.v where a.v > 1
+explain (costs off, format json) with d as (delete from kept where v > 5 returning id) select * from d
+explain (costs off) with d as (delete from kept where v > 5 returning id) select * from d x order by id limit 2
+explain (analyze, costs off, timing off, summary off) with d as (delete from kept where v > 5 returning id) select * from d
+select count(*) from kept
+drop table kept, moved
+# A query that reads what a write gave only in a condition, a key, or the arguments of a function.
+create table rd (a int primary key, b int, c text)
+create index rd_b on rd (b)
+insert into rd select g, g % 10, 'c' || g from generate_series(1, 100) g
+create table wr (k int primary key, v int)
+insert into wr select g, g * 2 from generate_series(1, 20) g
+with d as (delete from wr where k = 1 returning k, v) select a from rd where c = 'c' || (select max(v) from d)
+with d as (delete from wr where k = 2 returning k, v) select a, c from rd where a = (select max(v) from d)
+with d as (delete from wr where k = 3 returning k, v) select a, c from rd where b = (select max(v) from d) and a < 30 order by a
+with d as (delete from wr where k = 4 returning k, v) select a, c from rd where a in ((select max(v) from d), (select min(k) from d), 90) order by a
+with d as (delete from wr where k = 5 returning k, v) select g from generate_series((select k from d), (select v from d)) g
+with d as (delete from wr where k = 6 returning k, v) select r.a, x.k from (values (1), (13), (25)) x(k) join rd r on r.a = x.k and r.b = (select k / 2 from d) order by 1
+with d as (delete from wr where k = 7 returning k, v) select r.a, x.k from wr x join rd r on r.a = x.k and r.c <> 'c' || (select v + 1 from d) order by 1
+with d as (delete from wr where k = 8 returning k, v) select a from rd order by a limit (select k / 4 from d) offset (select v from d)
+with d as (delete from wr where k = 9 returning k, v) select b, count(*) + (select v from d) from rd group by b having b > (select k - 2 from d) order by b
+with d as (delete from wr where k = 10 returning k, v), e as (insert into wr select a, b from rd where a = (select v * 5 from d) returning k) select (select count(*) from wr), k from e
+with d as (update wr set v = v + 1 where k = 11 returning v) update rd set c = 'was' where a = (select v from d) returning *
+with d as (update wr set v = v + 1 where k = 11 returning v) update rd set c = c || wr.v from wr where wr.k = rd.a and rd.a = (select v - 12 from d) returning *
+select count(*), sum(k), sum(v) from wr
+drop table wr
+drop table rd
+# The tables that such a statement writes and locks rows of stay until its transaction ends.
+create table x1 (a int primary key)
+create table x2 (a int primary key)
+create table x3 (a int primary key)
+insert into x1 values (1), (2)
+insert into x3 values (1), (2)
+begin
+with d as (delete from x1 where a = 1 returning a) insert into x2 select a from d
+@B & drop table x2
+commit
+@B ?
+create table x2 (a int primary key)
+begin
+with d as (delete from x1 where a = 2 returning a) insert into x2 select a from d
+@B & drop table x1
+commit
+@B ?
+begin
+with d as (insert into x2 values (5) returning a) select x3.a from x3 where a = 1 for update
+@B & drop table x3
+commit
+@B ?
+drop table x2

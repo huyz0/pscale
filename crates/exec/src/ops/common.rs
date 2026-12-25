@@ -190,6 +190,15 @@ impl Rows {
         self.from = From::Work(Work::of(rows));
     }
 
+    /// Adds `b` to the rows that its readers read, which end with it until more are added.
+    pub(super) fn add(&mut self, b: &Batch) -> Result<()> {
+        self.from = From::End;
+        match b.rows() {
+            0 => Ok(()),
+            _ => self.keep(b),
+        }
+    }
+
     /// Kept batch `at`, for one of its readers.
     fn give(&mut self, at: usize, out: &mut Batch) -> Result<()> {
         let k = &mut self.kept[at];

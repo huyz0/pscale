@@ -8,6 +8,7 @@ use pscale_exec::scalar::eval::Env;
 use pscale_exec::testgen::Rng;
 use pscale_exec::testgen::source::MemSource;
 use pscale_exec::types::Datum;
+use pscale_sql::plan::{PlanSettings, plan_with};
 use pscale_sql::{MemCatalog, Settings, bind_sql};
 
 type Row = (Option<i32>, Option<i32>);
@@ -159,5 +160,21 @@ fn a_chain_of_set_operations_runs_or_is_refused_as_too_deep() {
         };
         assert_eq!(run(&nested(1_500)).values().sum::<usize>(), 2);
         assert!(deep(&nested(1_700)));
+    });
+}
+
+/// Queries of a `WITH` that each read the one before are not put into one another without end.
+#[test]
+fn a_long_chain_of_queries_of_a_with_is_planned() {
+    on_a_servers_stack(|| {
+        let chain: Vec<String> = (1..2_000)
+            .map(|i| format!("w{i}(n) as (select n + 1 from w{})", i - 1))
+            .collect();
+        let sql = format!(
+            "with w0(n) as (select 1), {} select n from w1999",
+            chain.join(", ")
+        );
+        let bound = bind_sql(&MemCatalog::new(), &Settings::default(), &sql, &[]).expect("binds");
+        plan_with(&bound, &PlanSettings::default()).expect("plans");
     });
 }

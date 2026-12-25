@@ -88,8 +88,15 @@ impl Eval<'_, '_> {
             for at in 0..len {
                 let framed = part.framed(at, frame, order, (offsets[0], offsets[1]));
                 let mut row = part.rows[at].clone();
-                for (f, _) in calls {
-                    row.push(self.windowed(f, &part, at, &framed, &schema)?);
+                let given = row.len();
+                row.resize(given + calls.len(), Datum::Null);
+                // `ExecWindowAgg` comes to the aggregates last, which tells where two would fail.
+                for aggregates in [false, true] {
+                    for (i, (f, _)) in calls.iter().enumerate() {
+                        if matches!(f, WindowFunc::Agg(_)) == aggregates {
+                            row[given + i] = self.windowed(f, &part, at, &framed, &schema)?;
+                        }
+                    }
                 }
                 out.push(row);
             }

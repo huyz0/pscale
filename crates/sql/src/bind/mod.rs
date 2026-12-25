@@ -31,6 +31,7 @@ mod named_cast;
 pub(crate) mod names;
 mod notation;
 mod ops;
+mod parts;
 mod relation;
 mod scope;
 mod select;
@@ -170,9 +171,7 @@ impl Bound {
     pub fn columns(&self) -> Vec<&OutputColumn> {
         match &self.stmt {
             Statement::Select { output, .. } => output.iter().collect(),
-            Statement::Insert { returning, .. }
-            | Statement::Update { returning, .. }
-            | Statement::Delete { returning, .. } => returning.iter().map(|(c, _)| c).collect(),
+            write => write.returning().iter().map(|(c, _)| c).collect(),
         }
     }
 }

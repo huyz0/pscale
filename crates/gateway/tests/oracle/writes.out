@@ -1,0 +1,1349 @@
+> create table t (id int primary key, n int default 7, s text)
+done CREATE TABLE
+ready I
+> create index t_n on t (n)
+done CREATE INDEX
+ready I
+> insert into t select g, g % 3, 'r' || g from generate_series(1, 9) g
+done INSERT 0 9
+ready I
+> create table log (id serial primary key, t_id int, was text)
+done CREATE TABLE
+ready I
+> create table k (a int, b text)
+done CREATE TABLE
+ready I
+> insert into k values (1, 'x'), (2, 'y'), (2, 'y')
+done INSERT 0 3
+ready I
+> with x as (insert into t values (10, 1, 'new') returning *) select * from x
+columns id:23:4:-1:0 n:23:4:-1:0 s:25:-1:-1:0
+row 10 | 1 | new
+done SELECT 1
+ready I
+> with x as (update t set n = n + 1 where id < 4 returning id, n) select * from x order by id
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | 2
+row 2 | 3
+row 3 | 1
+done SELECT 3
+ready I
+> with x as (delete from t where id = 10 returning s, id) select id, s || '!' from x
+columns id:23:4:-1:0 ?column?:25:-1:-1:0
+row 10 | new!
+done SELECT 1
+ready I
+> with x as (delete from t where id > 7 returning *) insert into log (t_id, was) select id, s from x order by id returning *
+columns id:23:4:-1:0 t_id:23:4:-1:0 was:25:-1:-1:0
+row 1 | 8 | r8
+row 2 | 9 | r9
+done INSERT 0 2
+ready I
+> with x as (insert into t select 8, 2, 'back' union all select 9, 2, 'back' returning id) update t set s = s || '+' from x where t.id = x.id - 7 returning t.id, s
+columns id:23:4:-1:0 s:25:-1:-1:0
+row 1 | r1+
+row 2 | r2+
+done UPDATE 2
+ready I
+> with x as (select id from t where s = 'back'), y as (delete from t using x where x.id = t.id returning t.*) select count(*), min(id), max(s) from y
+columns count:20:8:-1:0 min:23:4:-1:0 max:25:-1:-1:0
+row 2 | 8 | back
+done SELECT 1
+ready I
+> with x as (update t set n = 0 where id = 1 returning n) delete from log using x where t_id = 8 + x.n returning *
+columns id:23:4:-1:0 t_id:23:4:-1:0 was:25:-1:-1:0 n:23:4:-1:0
+row 1 | 8 | r8 | 0
+done DELETE 1
+ready I
+> select * from t order by id
+columns id:23:4:-1:0 n:23:4:-1:0 s:25:-1:-1:0
+row 1 | 0 | r1+
+row 2 | 3 | r2+
+row 3 | 1 | r3
+row 4 | 1 | r4
+row 5 | 2 | r5
+row 6 | 0 | r6
+row 7 | 1 | r7
+done SELECT 7
+ready I
+> select * from log order by id
+columns id:23:4:-1:0 t_id:23:4:-1:0 was:25:-1:-1:0
+row 2 | 9 | r9
+done SELECT 1
+ready I
+> with x as (insert into t values (20, 1, 'n') returning id) select (select count(*) from t), (select count(*) from x)
+columns count:20:8:-1:0 count:20:8:-1:0
+row 7 | 1
+done SELECT 1
+ready I
+> with x as (delete from t where id = 20 returning id) select t.id, t.s from t join x on x.id = t.id
+columns id:23:4:-1:0 s:25:-1:-1:0
+row 20 | n
+done SELECT 1
+ready I
+> with x as (update t set n = 100 where id = 2 returning id, n) select t.n, x.n from t join x using (id)
+columns n:23:4:-1:0 n:23:4:-1:0
+row 3 | 100
+done SELECT 1
+ready I
+> with x as (update t set n = n + 1 where id = 2 returning n), y as (update t set n = n + 1 where id = 3 returning n) select x.n, y.n, (select sum(n) from t) from x, y
+columns n:23:4:-1:0 n:23:4:-1:0 sum:20:8:-1:0
+row 101 | 2 | 105
+done SELECT 1
+ready I
+> select sum(n), count(*) from t
+columns sum:20:8:-1:0 count:20:8:-1:0
+row 107 | 7
+done SELECT 1
+ready I
+> with x as (insert into t values (30, 1, 'a')) select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> with x as (insert into t values (31, 1, 'a') returning id), y as (insert into t values (32, 1, 'a')) select count(*) from t
+columns count:20:8:-1:0
+row 8
+done SELECT 1
+ready I
+> with x as (delete from t where id >= 30) insert into t values (40, 1, 'b')
+done INSERT 0 1
+ready I
+> with x as (select 1 / 0) insert into t values (41, 1, 'b')
+done INSERT 0 1
+ready I
+> with x as (update t set s = 'x' where id = 40 returning s) update t set s = 'main' where id = 40 returning s
+columns s:25:-1:-1:0
+row main
+done UPDATE 1
+ready I
+> select s from t where id = 40
+columns s:25:-1:-1:0
+row main
+done SELECT 1
+ready I
+> with x as (update t set s = 'x' where id = 40 returning s) delete from t where id = 40
+done DELETE 1
+ready I
+> select s from t where id = 40
+columns s:25:-1:-1:0
+done SELECT 0
+ready I
+> with x as (delete from t where id = 41) update t set s = 'main' where id = 41 returning *
+columns id:23:4:-1:0 n:23:4:-1:0 s:25:-1:-1:0
+row 41 | 1 | main
+done UPDATE 1
+ready I
+> select id, s from t where id > 9 order by id
+columns id:23:4:-1:0 s:25:-1:-1:0
+row 41 | main
+done SELECT 1
+ready I
+> with x as (update t set n = -1 where id = 1 returning id), y as (update t set n = -2 from x where t.id = x.id returning n) select * from y
+columns n:23:4:-1:0
+done SELECT 0
+ready I
+> with x as (update t set n = -1 where id = 1 returning id) update t set n = -2 from x where t.id = x.id returning t.n
+columns n:23:4:-1:0
+done UPDATE 0
+ready I
+> select n from t where id = 1
+columns n:23:4:-1:0
+row -1
+done SELECT 1
+ready I
+> with x as (delete from t where id = 1 returning id) update t set n = 5 from x where t.id = x.id
+done UPDATE 0
+ready I
+> with x as (insert into t values (1, 1, 'one') returning id), y as (update t set n = 6 from x where t.id = x.id returning n) select x.id, y.n from x left join y on true
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | null
+done SELECT 1
+ready I
+> with x as (insert into t values (50, 1, 'one') returning id) insert into t select id, 2, 'two' from x
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (id)=(50) already exists. | s public | t t | n t_pkey
+ready I
+> with x as (insert into t values (50, 1, 'one') returning id) insert into t select id, 2, 'two' from x on conflict do nothing returning *
+columns id:23:4:-1:0 n:23:4:-1:0 s:25:-1:-1:0
+done INSERT 0 0
+ready I
+> with x as (insert into t values (51, 1, 'one') returning id) insert into t select id, 2, 'two' from x on conflict (id) do update set s = 'again' returning *
+error | S ERROR | C 21000 | M ON CONFLICT DO UPDATE command cannot affect row a second time | H Ensure that no rows proposed for insertion within the same command have duplicate constrained values.
+ready I
+> select id, s from t where id >= 50
+columns id:23:4:-1:0 s:25:-1:-1:0
+row 50 | one
+done SELECT 1
+ready I
+> with x as (insert into t select g, 0, 'many' from generate_series(100, 199) g returning id) select id from x order by id limit 2
+columns id:23:4:-1:0
+row 100
+row 101
+done SELECT 2
+ready I
+> with x as (update t set n = 1 where id >= 100 returning id) select 5 from x limit 1
+columns ?column?:23:4:-1:0
+row 5
+done SELECT 1
+ready I
+> select count(*), sum(n) from t where id >= 100
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 100 | 100
+done SELECT 1
+ready I
+> with x as (delete from t where id >= 100 returning id) select exists (select from x where id = 150), (select max(id) from x)
+columns exists:16:1:-1:0 max:23:4:-1:0
+row t | 199
+done SELECT 1
+ready I
+> select count(*) from t where id >= 100
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> with x as (insert into t select g, 0, 'much' from generate_series(1000, 6999) g returning id, s) select count(*), sum(id), count(distinct s) from x
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 6000 | 23997000 | 1
+done SELECT 1
+ready I
+> with x as (delete from t where id >= 1000 returning id), y as (insert into t select id + 10000, 1, null from x returning id) select count(*), min(y.id) from y
+columns count:20:8:-1:0 min:23:4:-1:0
+row 6000 | 11000
+done SELECT 1
+ready I
+> with x as (delete from t where id >= 10000 returning id, n) select a.id, b.n from x a join x b on a.id = b.id order by 1 limit 3
+columns id:23:4:-1:0 n:23:4:-1:0
+row 11000 | 1
+row 11001 | 1
+row 11002 | 1
+done SELECT 3
+ready I
+> with x as (insert into k values (3, 'z'), (4, 'w') returning a, b) select * from x union all select * from x order by 1, 2
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 3 | z
+row 3 | z
+row 4 | w
+row 4 | w
+done SELECT 4
+ready I
+> with x as (delete from k where a = 2 returning *), y as (select a, count(*) as c from x group by a) select x.b, y.c from x join y using (a)
+columns b:25:-1:-1:0 c:20:8:-1:0
+row y | 2
+row y | 2
+done SELECT 2
+ready I
+> with x(p, q) as (insert into k values (5, 'v') returning a, b) select q, p from x
+columns q:25:-1:-1:0 p:23:4:-1:0
+row v | 5
+done SELECT 1
+ready I
+> with x(p) as (insert into k values (6, 'v') returning a, b) select b, p from x
+columns b:25:-1:-1:0 p:23:4:-1:0
+row v | 6
+done SELECT 1
+ready I
+> with x as (insert into k values (7, 'u') returning a + 1 as a, upper(b), 'lit') select * from x
+columns a:23:4:-1:0 upper:25:-1:-1:0 ?column?:25:-1:-1:0
+row 8 | U | lit
+done SELECT 1
+ready I
+> with x as (insert into k default values returning *) select * from x
+columns a:23:4:-1:0 b:25:-1:-1:0
+row null | null
+done SELECT 1
+ready I
+> with v as (select nextval('log_id_seq') as i), x as (insert into k select i, 'seq' from v returning a) select v.i = x.a from v, x
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> with a as (insert into k values (21, 'c') returning a), b as (insert into k select a + 1, 'c' from a returning a), c as (insert into k select a + 1, 'c' from b returning a) select a.a, b.a, c.a from a, b, c
+columns a:23:4:-1:0 a:23:4:-1:0 a:23:4:-1:0
+row 21 | 22 | 23
+done SELECT 1
+ready I
+> select a, b from k order by a, b
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | x
+row 3 | seq
+row 3 | z
+row 4 | w
+row 5 | v
+row 6 | v
+row 7 | u
+row 21 | c
+row 22 | c
+row 23 | c
+row null | null
+done SELECT 11
+ready I
+> with recursive x as (delete from k where a > 20 returning a), r as (select a from x union all select a - 10 from r where a > 5) select a from r order by a
+columns a:23:4:-1:0
+row 1
+row 2
+row 3
+row 11
+row 12
+row 13
+row 21
+row 22
+row 23
+done SELECT 9
+ready I
+> with recursive y as (select a + 1 as a from x), x as (insert into k values (60, 'r') returning a) select * from y
+columns a:23:4:-1:0
+row 61
+done SELECT 1
+ready I
+> with x as (insert into k with i as (select 61 as a) select a, 'own' from i returning a) select * from x
+columns a:23:4:-1:0
+row 61
+done SELECT 1
+ready I
+> with i as (select 62 as a), x as (insert into k with i as (select a + 1 as a from i) select a, 'own' from i returning a) select x.a, i.a from x, i
+columns a:23:4:-1:0 a:23:4:-1:0
+row 63 | 62
+done SELECT 1
+ready I
+> with x as (update k set b = 'q' where a = 1 returning a) select (select a from x), a from k where a in (select a + 2 from x)
+columns a:23:4:-1:0 a:23:4:-1:0
+row 1 | 3
+row 1 | 3
+done SELECT 2
+ready I
+> with x as (delete from k where a = 4 returning a) update k set b = (select 'of ' || a from x) where a = 1 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | of 4
+done UPDATE 1
+ready I
+> with x as (delete from k where a >= 60 returning a) select sum(a) over (order by a), rank() over (order by a desc) from x order by 1
+columns sum:20:8:-1:0 rank:20:8:-1:0
+row 60 | 3
+row 121 | 2
+row 184 | 1
+done SELECT 3
+ready I
+> with x as (insert into t values (2, 5, 'up') on conflict (id) do update set s = excluded.s || t.id returning *) select id, s from x
+columns id:23:4:-1:0 s:25:-1:-1:0
+row 2 | up2
+done SELECT 1
+ready I
+> with x as (insert into t values (2, 5, 'up'), (70, 5, 'in') on conflict do nothing returning id) select * from x
+columns id:23:4:-1:0
+row 70
+done SELECT 1
+ready I
+> with x as (insert into t values (70, 5, 'up') on conflict (id) do update set s = excluded.s || t.id returning id) insert into t select id, 1, 'm' from x on conflict (id) do update set s = 'main'
+error | S ERROR | C 21000 | M ON CONFLICT DO UPDATE command cannot affect row a second time | H Ensure that no rows proposed for insertion within the same command have duplicate constrained values.
+ready I
+> with up as (update t set s = 'found' where id = 71 returning id) insert into t select 71, 1, 'made' where not exists (select from up) returning s
+columns s:25:-1:-1:0
+row made
+done INSERT 0 1
+ready I
+> with up as (update t set s = 'found' where id = 71 returning id) insert into t select 71, 1, 'made' where not exists (select from up) returning s
+columns s:25:-1:-1:0
+done INSERT 0 0
+ready I
+> select id, s from t where id >= 70 order by id
+columns id:23:4:-1:0 s:25:-1:-1:0
+row 70 | in
+row 71 | found
+done SELECT 2
+ready I
+> with x as (insert into t values (80, 1, 'x') returning id) insert into t select 80, 1, 'y'
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (id)=(80) already exists. | s public | t t | n t_pkey
+ready I
+> with x as (insert into t values (80, 1, 'x') returning id) select 1 / (id - 80) from x
+error | S ERROR | C 22012 | M division by zero
+ready I
+> with x as (insert into t values (2, 1, 'dup')) select 1 as one
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (id)=(2) already exists. | s public | t t | n t_pkey
+ready I
+> with x as (insert into t values (81, 1, 'x') returning 1 / 0) select 1
+error | S ERROR | C 22012 | M division by zero
+ready I
+> with x as (insert into t values (81, 1, 'x') returning 1 / 0 as z) select 1 from x
+error | S ERROR | C 22012 | M division by zero
+ready I
+> select count(*) from t where id >= 80
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> with x as (insert into t values (90)) select * from x
+error | S ERROR | C 0A000 | M WITH query "x" does not have a RETURNING clause | P 53
+ready I
+> with x as (update t set n = 1 where id = 90) insert into k select 1, 'a' from x
+error | S ERROR | C 0A000 | M WITH query "x" does not have a RETURNING clause | P 79
+ready I
+> select * from (with x as (delete from t returning *) select * from x) s
+error | S ERROR | C 0A000 | M WITH clause containing a data-modifying statement must be at the top level | P 21
+ready I
+> insert into k with x as (delete from t returning *) select 1, 'a' from x
+error | S ERROR | C 0A000 | M WITH clause containing a data-modifying statement must be at the top level | P 20
+ready I
+> with y as (with x as (delete from t returning *) select * from x) select * from y
+error | S ERROR | C 0A000 | M WITH clause containing a data-modifying statement must be at the top level | P 17
+ready I
+> with x as (insert into k with z as (delete from t returning 1) select 1, 'a' from z) select 1
+error | S ERROR | C 0A000 | M WITH clause containing a data-modifying statement must be at the top level | P 31
+ready I
+> with recursive x as (insert into k select a, 'r' from x returning a) select * from x
+error | S ERROR | C 42P19 | M recursive query "x" must not contain data-modifying statements | P 16
+ready I
+> with x as (insert into none values (1)) select 1
+error | S ERROR | C 42P01 | M relation "none" does not exist | P 24
+ready I
+> with x as (insert into k values (1, 2, 3)) select 1
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 40
+ready I
+> with x as (delete from k where c = 1) select 1
+error | S ERROR | C 42703 | M column "c" does not exist | P 32
+ready I
+> with x as (delete from k returning c) select 1
+error | S ERROR | C 42703 | M column "c" does not exist | P 36
+ready I
+> with x as (delete from k returning *) select c from x
+error | S ERROR | C 42703 | M column "c" does not exist | P 46
+ready I
+> with x(a, b, c) as (delete from k returning *) select 1
+error | S ERROR | C 42P10 | M WITH query "x" has 2 columns available but 3 columns specified | P 6
+ready I
+> with x as (delete from k), x as (delete from k) select 1
+error | S ERROR | C 42712 | M WITH query name "x" specified more than once | P 28
+ready I
+> with x as (delete from k returning *) select * from x order by a, b for update
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | of 4
+row 3 | seq
+row 3 | z
+row 5 | v
+row 6 | v
+row 7 | u
+row null | null
+done SELECT 7
+ready I
+> with x as (insert into k values (1, 'a') returning *) delete from x
+error | S ERROR | C 42P01 | M relation "x" does not exist | P 67
+ready I
+> with x as (update t set n = n where id < 3 returning id) select id from t where id < 5 order by id for update
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+done SELECT 4
+ready I
+> with x as (update k set b = b returning a) select id from t where id < 5 order by id for update
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+done SELECT 4
+ready I
+> with x as (update t set n = n where id < 3 returning id) insert into k select id, 'lock' from t where id < 4 order by id for update returning *
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | lock
+row 2 | lock
+row 3 | lock
+done INSERT 0 3
+ready I
+> begin read only
+done BEGIN
+ready T
+> with x as (delete from k returning *) select * from x
+error | S ERROR | C 25006 | M cannot execute SELECT in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> with x as (delete from k returning *) insert into k select * from x
+error | S ERROR | C 25006 | M cannot execute INSERT in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> with x as (insert into k values (300, 'tx') returning a) select a from x
+columns a:23:4:-1:0
+row 300
+done SELECT 1
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> with x as (update k set b = 'tx2' where a = 300 returning a), y as (insert into k values (301, 'tx') returning a) select x.a, y.a from x, y
+columns a:23:4:-1:0 a:23:4:-1:0
+row 300 | 301
+done SELECT 1
+ready T
+> select * from k where a >= 300 order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 300 | tx2
+row 301 | tx
+done SELECT 2
+ready T
+> rollback to s
+done ROLLBACK
+ready T
+> select * from k where a >= 300 order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 300 | tx
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> with x as (update k set b = 'ser' where a = 300 returning *) select * from x
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 300 | ser
+done SELECT 1
+ready T
+> with x as (delete from k where a = 300 returning *) insert into k select a + 1, b from x returning *
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 301 | ser
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 50 where id = 3
+done UPDATE 1
+ready T
+> @B & with x as (update t set n = n + 1 where id = 3 returning n) select * from x
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns n:23:4:-1:0
+row 51
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where id = 4
+done DELETE 1
+ready T
+> @B & with x as (delete from t where id = 4 returning id) insert into log (t_id, was) select id, 'gone' from x
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done INSERT 0 0
+ready I
+> select id, n from t where id < 10 order by id
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | 1
+row 2 | 101
+row 3 | 51
+row 5 | 2
+row 6 | 0
+row 7 | 1
+done SELECT 6
+ready I
+> create table acc (id text primary key, bal int not null)
+done CREATE TABLE
+ready I
+> insert into acc values ('checking', 600), ('current', 10), ('savings', 600)
+done INSERT 0 3
+ready I
+> begin
+done BEGIN
+ready T
+> update acc set bal = bal + 1000 where id = 'checking'
+done UPDATE 1
+ready T
+> @B & with doup as (update acc set bal = bal + 1100 where id = 'checking' returning *) update acc a set bal = doup.bal + 100 from doup returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:25:-1:-1:0 bal:23:4:-1:0 id:25:-1:-1:0 bal:23:4:-1:0
+row current | 2800 | checking | 2700
+row savings | 2800 | checking | 2700
+done UPDATE 2
+ready I
+> begin
+done BEGIN
+ready T
+> update acc set bal = bal + 1000 where id = 'checking'
+done UPDATE 1
+ready T
+> @B & with doup as (update acc set bal = bal + 1100 where id = 'checking' returning *) delete from acc a using doup returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:25:-1:-1:0 bal:23:4:-1:0 id:25:-1:-1:0 bal:23:4:-1:0
+row current | 2800 | checking | 4800
+row savings | 2800 | checking | 4800
+done DELETE 2
+ready I
+> insert into acc values ('current', 10), ('savings', 600)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> delete from acc where id = 'savings'
+done DELETE 1
+ready T
+> @B & with doup as (update acc set bal = bal + 1100 where id = 'savings' returning *) select * from doup
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:25:-1:-1:0 bal:23:4:-1:0
+done SELECT 0
+ready I
+> begin
+done BEGIN
+ready T
+> update acc set bal = 11 where id = 'current'
+done UPDATE 1
+ready T
+> @B & with old as (select * from acc), up as (update acc set bal = bal + 1 where id = 'current' returning *) select old.bal, up.bal from old join up using (id)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns bal:23:4:-1:0 bal:23:4:-1:0
+row 10 | 12
+done SELECT 1
+ready I
+> select * from acc order by id
+columns id:25:-1:-1:0 bal:23:4:-1:0
+row checking | 4800
+row current | 12
+done SELECT 2
+ready I
+> \parse w with x as (insert into k select g, $2 from generate_series($1::int, $1 + 4) g returning a), y as (delete from k where a = $3 returning a) select x.a, (select count(*) from y) from x order by a
+> \describe s w
+> \bind - w ['400' 'p' '301']
+> \execute - 2
+> \execute - 0
+> \sync
+parsed
+parameters 23 25 23
+columns a:23:4:-1:0 count:20:8:-1:0
+bound
+row 400 | 1
+row 401 | 1
+suspended
+row 402 | 1
+row 403 | 1
+row 404 | 1
+done SELECT 3
+ready I
+> \bind - w ['410' 'q' '400']
+> \execute - 0
+> \sync
+bound
+row 410 | 1
+row 411 | 1
+row 412 | 1
+row 413 | 1
+row 414 | 1
+done SELECT 5
+ready I
+> \parse u with x as (update k set b = 'u' where a = $1 returning b) insert into k select 500, b from x
+> \describe s u
+> \bind - u ['410']
+> \execute - 0
+> \bind - u ['411']
+> \execute - 0
+> \sync
+parsed
+parameters 23
+no data
+bound
+done INSERT 0 1
+bound
+done INSERT 0 1
+ready I
+> select a, b from k where a >= 400 order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 401 | p
+row 402 | p
+row 403 | p
+row 404 | p
+row 410 | u
+row 411 | u
+row 412 | q
+row 413 | q
+row 414 | q
+row 500 | u
+row 500 | u
+done SELECT 11
+ready I
+> \parse l with x as (insert into k values (600, $1) returning b) select b from x
+> \bind - l ['never']
+> \describe p -
+> \sync
+parsed
+bound
+columns b:25:-1:-1:0
+ready I
+> select count(*) from k where a = 600
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> \bind p1 l ['first bound']
+> \bind p2 l ['first executed']
+> \execute p2 0
+> \execute p1 0
+> \sync
+bound
+bound
+row first executed
+done SELECT 1
+row first bound
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> select b from k where a = 600
+columns b:25:-1:-1:0
+row first executed
+row first bound
+done SELECT 2
+ready I
+> create table o (id int primary key, n int)
+done CREATE TABLE
+ready I
+> insert into o select g, 0 from generate_series(1, 4) g
+done INSERT 0 4
+ready I
+> with a as (update o set n = 1 where id = 1), b as (update o set n = 2 where id = 1) select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select n from o where id = 1
+columns n:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> with a as (update o set n = 3 where id = 1 returning n), b as (insert into log (t_id, was) select 0, n from a), c as (update o set n = 4 where id = 1) select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select n from o where id = 1
+columns n:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> with a as (update o set n = n where id < 3), b as (insert into k select id, 'locked' from o order by id for update) select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> with a as (update o set n = n where id < 3), b as (insert into k select id + 10, 'locked' from o order by id for update returning a) select * from b
+columns a:23:4:-1:0
+row 11
+row 12
+row 13
+row 14
+done SELECT 4
+ready I
+> select a from k where b = 'locked' order by a
+columns a:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 11
+row 12
+row 13
+row 14
+done SELECT 8
+ready I
+> begin
+done BEGIN
+ready T
+> declare c cursor for with x as (delete from o returning id) select id from x
+error | S ERROR | C 0A000 | M DECLARE CURSOR must not contain data-modifying statements in WITH
+ready E
+> rollback
+done ROLLBACK
+ready I
+> prepare e (text) as with x as (insert into k values (700, $1) returning b) select b from x
+done PREPARE
+ready I
+> execute e ('five')
+columns b:25:-1:-1:0
+row five
+done SELECT 1
+ready I
+> select b from k where a = 700
+columns b:25:-1:-1:0
+row five
+done SELECT 1
+ready I
+> create table v (id int primary key, b text)
+done CREATE TABLE
+ready I
+> create table seen (n int)
+done CREATE TABLE
+ready I
+> \parse q with x as (insert into seen values (1)) select id, b from v where id % $1 = 0
+> begin
+parsed
+done BEGIN
+ready T
+> \bind p q ['100']
+> \sync
+bound
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> insert into v select g, 'undone' from generate_series(1, 3000) g
+done INSERT 0 3000
+ready T
+> \execute p 1
+> \sync
+row 100 | undone
+suspended
+ready T
+> rollback to s
+done ROLLBACK
+ready T
+> insert into v select g, 'later' from generate_series(2801, 3100) g
+done INSERT 0 300
+ready T
+> \execute p 0
+> \sync
+row 200 | undone
+row 300 | undone
+row 400 | undone
+row 500 | undone
+row 600 | undone
+row 700 | undone
+row 800 | undone
+row 900 | undone
+row 1000 | undone
+row 1100 | undone
+row 1200 | undone
+row 1300 | undone
+row 1400 | undone
+row 1500 | undone
+row 1600 | undone
+row 1700 | undone
+row 1800 | undone
+row 1900 | undone
+row 2000 | undone
+row 2100 | undone
+row 2200 | undone
+row 2300 | undone
+row 2400 | undone
+row 2500 | undone
+row 2600 | undone
+row 2700 | undone
+row 2800 | undone
+row 2900 | undone
+row 3000 | undone
+done SELECT 29
+ready T
+> commit
+done COMMIT
+ready I
+> select count(*), min(b), max(b) from v
+columns count:20:8:-1:0 min:25:-1:-1:0 max:25:-1:-1:0
+row 300 | later | later
+done SELECT 1
+ready I
+> select count(*) from seen
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> delete from v
+done DELETE 300
+ready I
+> prepare s as select id, b from v where id % 100 = 0
+done PREPARE
+ready I
+> \parse r execute s
+> begin
+parsed
+done BEGIN
+ready T
+> \bind r r
+> \sync
+bound
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> insert into v select g, 'undone' from generate_series(1, 3000) g
+done INSERT 0 3000
+ready T
+> \execute r 1
+> \sync
+row 100 | undone
+suspended
+ready T
+> rollback to s
+done ROLLBACK
+ready T
+> insert into v select g, 'later' from generate_series(2801, 3100) g
+done INSERT 0 300
+ready T
+> \execute r 0
+> \sync
+row 200 | undone
+row 300 | undone
+row 400 | undone
+row 500 | undone
+row 600 | undone
+row 700 | undone
+row 800 | undone
+row 900 | undone
+row 1000 | undone
+row 1100 | undone
+row 1200 | undone
+row 1300 | undone
+row 1400 | undone
+row 1500 | undone
+row 1600 | undone
+row 1700 | undone
+row 1800 | undone
+row 1900 | undone
+row 2000 | undone
+row 2100 | undone
+row 2200 | undone
+row 2300 | undone
+row 2400 | undone
+row 2500 | undone
+row 2600 | undone
+row 2700 | undone
+row 2800 | undone
+row 2900 | undone
+row 3000 | undone
+done SELECT 29
+ready T
+> commit
+done COMMIT
+ready I
+> \parse f with x as (insert into seen values (2)) select 1 / (3000 - g) from generate_series($1::int, 3000) g
+> \bind - f ['1']
+> \execute - 1
+> \sync
+parsed
+bound
+error | S ERROR | C 22012 | M division by zero
+ready I
+> select count(*) from seen
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> create table p (id int primary key, n int)
+done CREATE TABLE
+ready I
+> create table q (id int primary key, p_id int, n int)
+done CREATE TABLE
+ready I
+> insert into p select g, g * 10 from generate_series(1, 5) g
+done INSERT 0 5
+ready I
+> insert into q select g, g % 5 + 1, g from generate_series(1, 12) g
+done INSERT 0 12
+ready I
+> with x as (update p set n = n + 1 where id < 4 returning id, n) select id, (select max(n) from x where x.id <= p.id) as m, exists (select from x where x.id = p.id) as e, id in (select id + 1 from x) as i from p order by id
+columns id:23:4:-1:0 m:23:4:-1:0 e:16:1:-1:0 i:16:1:-1:0
+row 1 | 11 | t | f
+row 2 | 21 | t | t
+row 3 | 31 | t | t
+row 4 | 31 | f | t
+row 5 | 31 | f | f
+done SELECT 5
+ready I
+> with x as (delete from q where n > 10 returning *) select p.id, s.* from p left join lateral (select x.id, x.n + p.n as n from x where x.p_id >= p.id order by x.id limit 1) s on true order by 1
+columns id:23:4:-1:0 id:23:4:-1:0 n:23:4:-1:0
+row 1 | 11 | 22
+row 2 | 11 | 32
+row 3 | 12 | 43
+row 4 | null | null
+row 5 | null | null
+done SELECT 5
+ready I
+> with x as (update p set n = (select sum(n) from q where q.p_id = p.id) where exists (select from q where q.p_id = p.id and q.n > 7) returning *) select * from x order by id
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | 15
+row 4 | 11
+row 5 | 13
+done SELECT 3
+ready I
+> with x as (insert into p select 5 + g, (select count(*) from q where q.id > g * 4) from generate_series(1, 2) g returning id, (select min(q.n) from q where q.p_id < p.id)) select * from x order by 1
+columns id:23:4:-1:0 min:23:4:-1:0
+row 6 | 1
+row 7 | 1
+done SELECT 2
+ready I
+> with x as (update p set n = s.n from q, lateral (select count(*) as n from q r where r.p_id = q.p_id) s where p.id = q.id returning p.id, s.n) select * from x order by 1
+columns id:23:4:-1:0 n:20:8:-1:0
+row 1 | 2
+row 2 | 2
+row 3 | 2
+row 4 | 2
+row 5 | 2
+row 6 | 2
+row 7 | 2
+done SELECT 7
+ready I
+> with x as (insert into q select id, 1, 0 from p where not exists (select from q where q.id = p.id) returning id), y as (delete from q where n = (select max(n) from q r where r.p_id = q.p_id) returning id, p_id) select (select count(*) from x), y.id, exists (select from x where x.id = y.id) from y order by 2
+columns count:20:8:-1:0 id:23:4:-1:0 exists:16:1:-1:0
+row 0 | 6 | f
+row 0 | 7 | f
+row 0 | 8 | f
+row 0 | 9 | f
+row 0 | 10 | f
+done SELECT 5
+ready I
+> with x as (insert into p values (1, 0), (9, 9) on conflict (id) do update set n = (select count(*) from q where q.p_id = excluded.id) returning *) update q set n = 100 + (select n from x where x.id = q.p_id) where exists (select from x where x.id = q.p_id) returning *
+columns id:23:4:-1:0 p_id:23:4:-1:0 n:23:4:-1:0
+row 5 | 1 | 101
+done UPDATE 1
+ready I
+> with x as (select id from p where id < 3 for update), y as (update p set n = -1 from x where p.id = x.id and exists (select from q where q.p_id = x.id) returning p.id) select * from y order by 1
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select * from p order by id
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | -1
+row 2 | -1
+row 3 | 2
+row 4 | 2
+row 5 | 2
+row 6 | 2
+row 7 | 2
+row 9 | 9
+done SELECT 8
+ready I
+> select * from q order by id
+columns id:23:4:-1:0 p_id:23:4:-1:0 n:23:4:-1:0
+row 1 | 2 | 1
+row 2 | 3 | 2
+row 3 | 4 | 3
+row 4 | 5 | 4
+row 5 | 1 | 101
+done SELECT 5
+ready I
+> drop table p, q
+done DROP TABLE
+ready I
+> create table kept (id int primary key, v int, w text)
+done CREATE TABLE
+ready I
+> create table moved (id int, v int, w text)
+done CREATE TABLE
+ready I
+> explain (costs off) with d as (delete from kept where v > 5 returning *) insert into moved select * from d
+columns QUERY PLAN:25:-1:-1:0
+row Insert on moved
+row   CTE d
+row     ->  Delete on kept
+row           ->  Seq Scan on kept
+row                 Filter: (v > 5)
+row   ->  CTE Scan on d
+done EXPLAIN
+ready I
+> explain (costs off) with d as (delete from kept where v > 5 returning *) select id, w from d where v < 9
+columns QUERY PLAN:25:-1:-1:0
+row CTE Scan on d
+row   Filter: (v < 9)
+row   CTE d
+row     ->  Delete on kept
+row           ->  Seq Scan on kept
+row                 Filter: (v > 5)
+done EXPLAIN
+ready I
+> explain (costs off) with "Odd one" as (update kept set v = v + 1) select 1
+columns QUERY PLAN:25:-1:-1:0
+row Result
+row   CTE Odd one
+row     ->  Update on kept
+row           ->  Seq Scan on kept
+done EXPLAIN
+ready I
+> explain (costs off) with i as (insert into kept values (1, 2, 'x') on conflict (id) do update set v = excluded.v where kept.v < 3 returning id) delete from moved where v = 1
+columns QUERY PLAN:25:-1:-1:0
+row Delete on moved
+row   CTE i
+row     ->  Insert on kept
+row           Conflict Resolution: UPDATE
+row           Conflict Arbiter Indexes: kept_pkey
+row           Conflict Filter: (kept.v < 3)
+row           ->  Result
+row   ->  Seq Scan on moved
+row         Filter: (v = 1)
+done EXPLAIN
+ready I
+> explain (costs off) with u as (update kept set v = 0 where v > 3 returning id) select count(*) from u
+columns QUERY PLAN:25:-1:-1:0
+row Aggregate
+row   CTE u
+row     ->  Update on kept
+row           ->  Seq Scan on kept
+row                 Filter: (v > 3)
+row   ->  CTE Scan on u
+done EXPLAIN
+ready I
+> explain (costs off) with a as materialized (select v from kept), d as (delete from moved where v = 1 returning v), i as (insert into kept select 9, v, '' from d) select a.v from a join d on a.v = d.v where a.v > 1
+columns QUERY PLAN:25:-1:-1:0
+row Hash Join
+row   Hash Cond: (a.v = d.v)
+row   CTE a
+row     ->  Seq Scan on kept
+row   CTE d
+row     ->  Delete on moved
+row           ->  Seq Scan on moved
+row                 Filter: (v = 1)
+row   CTE i
+row     ->  Insert on kept kept_1
+row           ->  CTE Scan on d d_1
+row   ->  CTE Scan on a
+row         Filter: (v > 1)
+row   ->  Hash
+row         ->  CTE Scan on d
+done EXPLAIN
+ready I
+> explain (costs off, format json) with d as (delete from kept where v > 5 returning id) select * from d
+columns QUERY PLAN:114:-1:-1:0
+row \x5b0a20207b0a2020202022506c616e223a207b0a202020202020224e6f64652054797065223a2022435445205363616e222c0a20202020202022506172616c6c656c204177617265223a2066616c73652c0a202020202020224173796e632043617061626c65223a2066616c73652c0a20202020202022435445204e616d65223a202264222c0a20202020202022416c696173223a202264222c0a20202020202022506c616e73223a205b0a20202020202020207b0a20202020202020202020224e6f64652054797065223a20224d6f646966795461626c65222c0a20202020202020202020224f7065726174696f6e223a202244656c657465222c0a2020202020202020202022506172656e742052656c6174696f6e73686970223a2022496e6974506c616e222c0a2020202020202020202022537562706c616e204e616d65223a20224354452064222c0a2020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a20202020202020202020224173796e632043617061626c65223a2066616c73652c0a202020202020202020202252656c6174696f6e204e616d65223a20226b657074222c0a2020202020202020202022416c696173223a20226b657074222c0a2020202020202020202022506c616e73223a205b0a2020202020202020202020207b0a2020202020202020202020202020224e6f64652054797065223a2022536571205363616e222c0a202020202020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a202020202020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a2020202020202020202020202020224173796e632043617061626c65223a2066616c73652c0a20202020202020202020202020202252656c6174696f6e204e616d65223a20226b657074222c0a202020202020202020202020202022416c696173223a20226b657074222c0a20202020202020202020202020202246696c746572223a20222876203e203529220a2020202020202020202020207d0a202020202020202020205d0a20202020202020207d0a2020202020205d0a202020207d0a20207d0a5d
+done EXPLAIN
+ready I
+> explain (costs off) with d as (delete from kept where v > 5 returning id) select * from d x order by id limit 2
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   CTE d
+row     ->  Delete on kept
+row           ->  Seq Scan on kept
+row                 Filter: (v > 5)
+row   ->  Sort
+row         Sort Key: x.id
+row         ->  CTE Scan on d x
+done EXPLAIN
+ready I
+> explain (analyze, costs off, timing off, summary off) with d as (delete from kept where v > 5 returning id) select * from d
+columns QUERY PLAN:25:-1:-1:0
+row CTE Scan on d (actual rows=0 loops=1)
+row   CTE d
+row     ->  Delete on kept (actual rows=0 loops=1)
+row           ->  Seq Scan on kept (actual rows=0 loops=1)
+row                 Filter: (v > 5)
+done EXPLAIN
+ready I
+> select count(*) from kept
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> drop table kept, moved
+done DROP TABLE
+ready I
+> create table rd (a int primary key, b int, c text)
+done CREATE TABLE
+ready I
+> create index rd_b on rd (b)
+done CREATE INDEX
+ready I
+> insert into rd select g, g % 10, 'c' || g from generate_series(1, 100) g
+done INSERT 0 100
+ready I
+> create table wr (k int primary key, v int)
+done CREATE TABLE
+ready I
+> insert into wr select g, g * 2 from generate_series(1, 20) g
+done INSERT 0 20
+ready I
+> with d as (delete from wr where k = 1 returning k, v) select a from rd where c = 'c' || (select max(v) from d)
+columns a:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> with d as (delete from wr where k = 2 returning k, v) select a, c from rd where a = (select max(v) from d)
+columns a:23:4:-1:0 c:25:-1:-1:0
+row 4 | c4
+done SELECT 1
+ready I
+> with d as (delete from wr where k = 3 returning k, v) select a, c from rd where b = (select max(v) from d) and a < 30 order by a
+columns a:23:4:-1:0 c:25:-1:-1:0
+row 6 | c6
+row 16 | c16
+row 26 | c26
+done SELECT 3
+ready I
+> with d as (delete from wr where k = 4 returning k, v) select a, c from rd where a in ((select max(v) from d), (select min(k) from d), 90) order by a
+columns a:23:4:-1:0 c:25:-1:-1:0
+row 4 | c4
+row 8 | c8
+row 90 | c90
+done SELECT 3
+ready I
+> with d as (delete from wr where k = 5 returning k, v) select g from generate_series((select k from d), (select v from d)) g
+columns g:23:4:-1:0
+row 5
+row 6
+row 7
+row 8
+row 9
+row 10
+done SELECT 6
+ready I
+> with d as (delete from wr where k = 6 returning k, v) select r.a, x.k from (values (1), (13), (25)) x(k) join rd r on r.a = x.k and r.b = (select k / 2 from d) order by 1
+columns a:23:4:-1:0 k:23:4:-1:0
+row 13 | 13
+done SELECT 1
+ready I
+> with d as (delete from wr where k = 7 returning k, v) select r.a, x.k from wr x join rd r on r.a = x.k and r.c <> 'c' || (select v + 1 from d) order by 1
+columns a:23:4:-1:0 k:23:4:-1:0
+row 7 | 7
+row 8 | 8
+row 9 | 9
+row 10 | 10
+row 11 | 11
+row 12 | 12
+row 13 | 13
+row 14 | 14
+row 16 | 16
+row 17 | 17
+row 18 | 18
+row 19 | 19
+row 20 | 20
+done SELECT 13
+ready I
+> with d as (delete from wr where k = 8 returning k, v) select a from rd order by a limit (select k / 4 from d) offset (select v from d)
+columns a:23:4:-1:0
+row 17
+row 18
+done SELECT 2
+ready I
+> with d as (delete from wr where k = 9 returning k, v) select b, count(*) + (select v from d) from rd group by b having b > (select k - 2 from d) order by b
+columns b:23:4:-1:0 ?column?:20:8:-1:0
+row 8 | 28
+row 9 | 28
+done SELECT 2
+ready I
+> with d as (delete from wr where k = 10 returning k, v), e as (insert into wr select a, b from rd where a = (select v * 5 from d) returning k) select (select count(*) from wr), k from e
+columns count:20:8:-1:0 k:23:4:-1:0
+row 11 | 100
+done SELECT 1
+ready I
+> with d as (update wr set v = v + 1 where k = 11 returning v) update rd set c = 'was' where a = (select v from d) returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 23 | 3 | was
+done UPDATE 1
+ready I
+> with d as (update wr set v = v + 1 where k = 11 returning v) update rd set c = c || wr.v from wr where wr.k = rd.a and rd.a = (select v - 12 from d) returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 k:23:4:-1:0 v:23:4:-1:0
+row 12 | 2 | c1224 | 12 | 24
+done UPDATE 1
+ready I
+> select count(*), sum(k), sum(v) from wr
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 11 | 255 | 312
+done SELECT 1
+ready I
+> drop table wr
+done DROP TABLE
+ready I
+> drop table rd
+done DROP TABLE
+ready I
+> create table x1 (a int primary key)
+done CREATE TABLE
+ready I
+> create table x2 (a int primary key)
+done CREATE TABLE
+ready I
+> create table x3 (a int primary key)
+done CREATE TABLE
+ready I
+> insert into x1 values (1), (2)
+done INSERT 0 2
+ready I
+> insert into x3 values (1), (2)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> with d as (delete from x1 where a = 1 returning a) insert into x2 select a from d
+done INSERT 0 1
+ready T
+> @B & drop table x2
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DROP TABLE
+ready I
+> create table x2 (a int primary key)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> with d as (delete from x1 where a = 2 returning a) insert into x2 select a from d
+done INSERT 0 1
+ready T
+> @B & drop table x1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DROP TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> with d as (insert into x2 values (5) returning a) select x3.a from x3 where a = 1 for update
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B & drop table x3
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DROP TABLE
+ready I
+> drop table x2
+done DROP TABLE
+ready I

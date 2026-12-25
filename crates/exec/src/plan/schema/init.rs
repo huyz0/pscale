@@ -46,7 +46,7 @@ impl Query {
                     }
                     Given::Value(s[0].ty)
                 }
-                InitValue::Rows(p) => Given::Rows(p.schema()?),
+                InitValue::Rows(p) | InitValue::Write(p, _) => Given::Rows(p.schema()?),
                 InitValue::Outer(ty) => Given::Value(*ty),
                 InitValue::Set(p) => {
                     let s = p.schema()?;

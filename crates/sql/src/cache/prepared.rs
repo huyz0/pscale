@@ -22,36 +22,15 @@ use crate::bind::{Bound, Statement};
 use crate::catalog::Catalog;
 use crate::catalog::{TableDef, ViewDef};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::plan::program::MET_ROWS;
 use crate::plan::{Generic, PlanSettings, Program, Sizes, plan_generic, tables as read};
 use crate::types::SqlType;
 use crate::{OutputColumn, bind_sql};
 
 /// The tables `bound` reads or writes, subqueries' included.
 fn tables(bound: &Bound) -> Vec<Arc<TableDef>> {
-    let mut out = Vec::new();
-    match &bound.stmt {
-        Statement::Select { rel, .. } => read(rel, &mut out),
-        Statement::Insert {
-            table,
-            source,
-            conflict,
-            ..
-        } => {
-            out.push(Arc::clone(table));
-            read(source, &mut out);
-            let update = conflict.iter().filter_map(|c| c.update.as_ref());
-            for u in update {
-                if let Statement::Update { source, .. } = &*u.update {
-                    read(source, &mut out);
-                }
-            }
-            out.retain(|t| t.id != MET_ROWS);
-        }
-        Statement::Update { table, source, .. } | Statement::Delete { table, source, .. } => {
-            out.push(Arc::clone(table));
-            read(source, &mut out);
-        }
+    let mut out: Vec<_> = bound.stmt.table().cloned().into_iter().collect();
+    for rel in bound.stmt.sources().into_iter().flatten() {
+        read(rel, &mut out);
     }
     out
 }
@@ -71,6 +50,8 @@ pub(super) struct Planned {
     sizes: Sizes,
     /// It is a `SELECT`.
     reads: bool,
+    /// Whether it writes, if only in a `WITH`.
+    writes: bool,
     /// The plan, or an error that waits for its first use.
     pub(super) plan: SqlResult<Generic>,
 }
@@ -125,6 +106,7 @@ impl Prepared {
         bound.measure(catalog);
         let planned = Planned {
             reads: matches!(bound.stmt, Statement::Select { .. }),
+            writes: bound.stmt.writes(),
             text: text.to_string(),
             param_types: param_types.to_vec(),
             search_path: settings.search_path.clone(),
@@ -261,9 +243,14 @@ impl Prepared {
         self.version = catalog.version();
     }
 
-    /// Whether it is a `SELECT`: it only reads.
+    /// Whether it is a `SELECT`.
     pub fn reads(&self) -> bool {
         self.planned.reads
+    }
+
+    /// Whether it writes, as a `SELECT` does whose `WITH` has a write.
+    pub fn writes(&self) -> bool {
+        self.planned.writes
     }
 
     /// The plan as its runner wants it, and what follows the statement's own parameters.
@@ -305,6 +292,7 @@ mod tests {
         p.program().map(|(program, _)| match program {
             Program::Read(q) => Arc::as_ptr(q),
             Program::Write(w) => Arc::as_ptr(&w.source),
+            Program::With(w) => Arc::as_ptr(&w.before[0].write.source),
         })
     }
 

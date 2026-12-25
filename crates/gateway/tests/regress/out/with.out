@@ -1,0 +1,2119 @@
+> 0 WITH q1(x,y) AS (SELECT 1,2)
+columns x:23:4:-1:0 y:23:4:-1:0 x:23:4:-1:0 y:23:4:-1:0
+row 1 | 2 | 1 | 2
+done SELECT 1
+ready I
+> 1 SELECT count(*) FROM (
+columns count:20:8:-1:0
+row 5
+done SELECT 1
+ready I
+> 2 WITH RECURSIVE t(n) AS (
+columns sum:20:8:-1:0
+row 5050
+done SELECT 1
+ready I
+> 3 WITH RECURSIVE t(n) AS (
+columns n:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+done SELECT 5
+ready I
+> 4 WITH RECURSIVE t(n) AS (
+error | S ERROR | C 0A000 | M could not implement recursive UNION | D All column datatypes must be hashable.
+ready I
+> 5 CREATE RECURSIVE VIEW nums (n) AS
+done CREATE VIEW
+ready I
+> 6 SELECT * FROM nums
+columns n:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+done SELECT 5
+ready I
+> 7 CREATE OR REPLACE RECURSIVE VIEW nums (n) AS
+done CREATE VIEW
+ready I
+> 8 SELECT * FROM nums
+columns n:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+done SELECT 6
+ready I
+> 9 WITH RECURSIVE t(n) AS (
+columns n:23:4:-1:0
+row 1
+row 9
+done SELECT 2
+ready I
+> 10 WITH RECURSIVE t(n) AS (
+columns n:23:4:-1:0
+row 1
+row 10
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 10
+ready I
+> 11 WITH RECURSIVE t(n) AS (
+columns n:23:4:-1:0
+row 1
+row 10
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 10
+ready I
+> 12 WITH q AS (SELECT 'foo' AS x)
+columns x:25:-1:-1:0 pg_typeof:2206:4:-1:0
+row foo | text
+done SELECT 1
+ready I
+> 13 WITH RECURSIVE t(n) AS (
+columns n:25:-1:-1:0 pg_typeof:2206:4:-1:0
+row foo bar bar bar bar bar | text
+row foo bar bar bar bar | text
+row foo bar bar bar | text
+row foo bar bar | text
+row foo bar | text
+row foo | text
+done SELECT 6
+ready I
+> 14 WITH RECURSIVE t(n) AS (
+error | S ERROR | C 42883 | M operator does not exist: text + integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 63
+ready I
+> 15 WITH RECURSIVE w1(c1) AS
+columns c1:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 16 WITH RECURSIVE outermost(x) AS (
+columns x:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+done SELECT 7
+ready I
+> 17 CREATE TABLE department (
+done CREATE TABLE
+ready I
+> 18 INSERT INTO department VALUES (0, NULL, 'ROOT')
+done INSERT 0 1
+ready I
+> 19 INSERT INTO department VALUES (1, 0, 'A')
+done INSERT 0 1
+ready I
+> 20 INSERT INTO department VALUES (2, 1, 'B')
+done INSERT 0 1
+ready I
+> 21 INSERT INTO department VALUES (3, 2, 'C')
+done INSERT 0 1
+ready I
+> 22 INSERT INTO department VALUES (4, 2, 'D')
+done INSERT 0 1
+ready I
+> 23 INSERT INTO department VALUES (5, 0, 'E')
+done INSERT 0 1
+ready I
+> 24 INSERT INTO department VALUES (6, 4, 'F')
+done INSERT 0 1
+ready I
+> 25 INSERT INTO department VALUES (7, 5, 'G')
+done INSERT 0 1
+ready I
+> 26 WITH RECURSIVE subdepartment AS
+columns root_name:25:-1:-1:0 id:23:4:-1:0 parent_department:23:4:-1:0 name:25:-1:-1:0
+row A | 1 | 0 | A
+row A | 2 | 1 | B
+row A | 3 | 2 | C
+row A | 4 | 2 | D
+row A | 6 | 4 | F
+done SELECT 5
+ready I
+> 27 WITH RECURSIVE subdepartment(level, id, parent_department, name) AS
+columns level:23:4:-1:0 id:23:4:-1:0 parent_department:23:4:-1:0 name:25:-1:-1:0
+row 1 | 1 | 0 | A
+row 2 | 2 | 1 | B
+row 3 | 3 | 2 | C
+row 3 | 4 | 2 | D
+row 4 | 6 | 4 | F
+done SELECT 5
+ready I
+> 28 WITH RECURSIVE subdepartment(level, id, parent_department, name) AS
+columns level:23:4:-1:0 id:23:4:-1:0 parent_department:23:4:-1:0 name:25:-1:-1:0
+row 2 | 2 | 1 | B
+row 3 | 3 | 2 | C
+row 3 | 4 | 2 | D
+row 4 | 6 | 4 | F
+done SELECT 4
+ready I
+> 29 WITH RECURSIVE subdepartment AS
+columns id:23:4:-1:0 parent_department:23:4:-1:0 name:25:-1:-1:0
+row 1 | 0 | A
+done SELECT 1
+ready I
+> 30 SELECT count(*) FROM (
+columns count:20:8:-1:0
+row 98
+done SELECT 1
+ready I
+> 31 WITH q1(x,y) AS (
+columns count:20:8:-1:0
+row 50
+done SELECT 1
+ready I
+> 32 CREATE TEMPORARY VIEW vsubdepartment AS
+done CREATE VIEW
+ready I
+> 33 SELECT * FROM vsubdepartment ORDER BY name
+columns id:23:4:-1:0 parent_department:23:4:-1:0 name:25:-1:-1:0
+row 1 | 0 | A
+row 2 | 1 | B
+row 3 | 2 | C
+row 4 | 2 | D
+row 6 | 4 | F
+done SELECT 5
+ready I
+> 34 SELECT pg_get_viewdef('vsubdepartment'::regclass)
+columns pg_get_viewdef:25:-1:-1:0
+row \x205749544820524543555253495645207375626465706172746d656e7420415320280a20202020202020202053454c454354206465706172746d656e742e69642c0a2020202020202020202020206465706172746d656e742e706172656e745f6465706172746d656e742c0a2020202020202020202020206465706172746d656e742e6e616d650a202020202020202020202046524f4d206465706172746d656e740a20202020202020202020574845524520286465706172746d656e742e6e616d65203d202741273a3a74657874290a2020202020202020554e494f4e20414c4c0a20202020202020202053454c45435420642e69642c0a202020202020202020202020642e706172656e745f6465706172746d656e742c0a202020202020202020202020642e6e616d650a202020202020202020202046524f4d206465706172746d656e7420642c0a2020202020202020202020207375626465706172746d656e742073640a2020202020202020202057484552452028642e706172656e745f6465706172746d656e74203d2073642e6964290a2020202020202020290a2053454c4543542069642c0a20202020706172656e745f6465706172746d656e742c0a202020206e616d650a20202046524f4d207375626465706172746d656e743b
+done SELECT 1
+ready I
+> 35 SELECT pg_get_viewdef('vsubdepartment'::regclass, true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x205749544820524543555253495645207375626465706172746d656e7420415320280a20202020202020202053454c454354206465706172746d656e742e69642c0a2020202020202020202020206465706172746d656e742e706172656e745f6465706172746d656e742c0a2020202020202020202020206465706172746d656e742e6e616d650a202020202020202020202046524f4d206465706172746d656e740a202020202020202020205748455245206465706172746d656e742e6e616d65203d202741273a3a746578740a2020202020202020554e494f4e20414c4c0a20202020202020202053454c45435420642e69642c0a202020202020202020202020642e706172656e745f6465706172746d656e742c0a202020202020202020202020642e6e616d650a202020202020202020202046524f4d206465706172746d656e7420642c0a2020202020202020202020207375626465706172746d656e742073640a20202020202020202020574845524520642e706172656e745f6465706172746d656e74203d2073642e69640a2020202020202020290a2053454c4543542069642c0a20202020706172656e745f6465706172746d656e742c0a202020206e616d650a20202046524f4d207375626465706172746d656e743b
+done SELECT 1
+ready I
+> 36 CREATE VIEW sums_1_100 AS
+done CREATE VIEW
+ready I
+> 37 with recursive q as (
+columns id:23:4:-1:0 parent_department:23:4:-1:0 name:25:-1:-1:0
+row 0 | null | ROOT
+row 0 | null | ROOT
+row 0 | null | ROOT
+row 1 | 0 | A
+row 1 | 0 | A
+row 1 | 0 | A
+row 2 | 1 | B
+row 2 | 1 | B
+row 2 | 1 | B
+row 3 | 2 | C
+row 3 | 2 | C
+... 15 more lines, 2e7eb4bc69ffe175
+ready I
+> 38 with recursive q as (
+columns id:23:4:-1:0 parent_department:23:4:-1:0 name:25:-1:-1:0
+row 0 | null | ROOT
+row 0 | null | ROOT
+row 0 | null | ROOT
+row 0 | null | ROOT
+row 1 | 0 | A
+row 1 | 0 | A
+row 1 | 0 | A
+row 1 | 0 | A
+row 2 | 1 | B
+row 2 | 1 | B
+row 2 | 1 | B
+... 23 more lines, 9d43c405dac4122f
+ready I
+> 39 WITH RECURSIVE t(i,j) AS (
+columns i:23:4:-1:0 j:23:4:-1:0
+row 1 | 2
+row 2 | 3
+row 3 | 4
+done SELECT 3
+ready I
+> 40 CREATE TABLE tree(
+done CREATE TABLE
+ready I
+> 41 INSERT INTO tree
+done INSERT 0 16
+ready I
+> 42 WITH RECURSIVE t(id, path) AS (
+columns id:23:4:-1:0 path:1007:-1:-1:0 id:23:4:-1:0 path:1007:-1:-1:0
+row 2 | {2} | 4 | {2,4}
+row 2 | {2} | 5 | {2,5}
+row 2 | {2} | 6 | {2,6}
+row 2 | {2} | 9 | {2,4,9}
+row 2 | {2} | 10 | {2,4,10}
+row 2 | {2} | 14 | {2,4,9,14}
+row 3 | {3} | 7 | {3,7}
+row 3 | {3} | 8 | {3,8}
+row 3 | {3} | 11 | {3,7,11}
+row 3 | {3} | 12 | {3,7,12}
+row 3 | {3} | 13 | {3,7,13}
+row 3 | {3} | 15 | {3,7,11,15}
+row 3 | {3} | 16 | {3,7,11,16}
+done SELECT 13
+ready I
+> 43 WITH RECURSIVE t(id, path) AS (
+columns id:23:4:-1:0 count:20:8:-1:0
+row 2 | 6
+row 3 | 7
+done SELECT 2
+ready I
+> 44 WITH RECURSIVE t(id, path) AS (
+columns id:23:4:-1:0 path:1007:-1:-1:0 t2:2249:-1:-1:0
+row 1 | {} | (1,{})
+row 10 | {2,4,10} | (10,"{2,4,10}")
+row 11 | {3,7,11} | (11,"{3,7,11}")
+row 12 | {3,7,12} | (12,"{3,7,12}")
+row 13 | {3,7,13} | (13,"{3,7,13}")
+row 14 | {2,4,9,14} | (14,"{2,4,9,14}")
+row 15 | {3,7,11,15} | (15,"{3,7,11,15}")
+row 16 | {3,7,11,16} | (16,"{3,7,11,16}")
+row 2 | {2} | (2,{2})
+row 3 | {3} | (3,{3})
+row 4 | {2,4} | (4,"{2,4}")
+row 5 | {2,5} | (5,"{2,5}")
+row 6 | {2,6} | (6,"{2,6}")
+row 7 | {3,7} | (7,"{3,7}")
+row 8 | {3,8} | (8,"{3,8}")
+row 9 | {2,4,9} | (9,"{2,4,9}")
+done SELECT 16
+ready I
+> 45 CREATE TABLE duplicates (a INT NOT NULL)
+done CREATE TABLE
+ready I
+> 46 INSERT INTO duplicates VALUES(1), (1)
+done INSERT 0 2
+ready I
+> 47 WITH RECURSIVE cte (a) as (
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 48 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  CTE Scan on x
+row                     Group Key: x.unique1
+row               ->  HashAggregate
+row         ->  Hash
+row         ->  Seq Scan on tenk1 a
+row         Hash Cond: (a.unique1 = x.unique1)
+row     ->  Seq Scan on tenk1 b
+row   ->  Hash Join
+row   CTE x
+row Aggregate
+done EXPLAIN
+ready I
+> 49 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     Index Cond: (unique1 = x.unique1)
+row               ->  Bitmap Index Scan on tenk1_unique1
+row               ->  CTE Scan on x
+row               Group Key: x.unique1
+row               Recheck Cond: (unique1 = x.unique1)
+row           ->  Result
+row         ->  Bitmap Heap Scan on tenk1 a
+row         ->  HashAggregate
+row     ->  Insert on tenk1
+row   ->  Nested Loop
+row   CTE x
+row Aggregate
+done EXPLAIN
+ready I
+> 50 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  CTE Scan on x
+row                     Group Key: x.unique1
+row               ->  HashAggregate
+row         ->  Hash
+row         ->  Seq Scan on tenk1 a
+row         Hash Cond: (a.unique1 = x.unique1)
+row     ->  Index Only Scan using tenk1_unique1 on tenk1 b
+row   ->  Hash Join
+row   CTE x
+row Aggregate
+done EXPLAIN
+ready I
+> 51 create table graph0( f int, t int, label text )
+done CREATE TABLE
+ready I
+> 52 insert into graph0 values
+done INSERT 0 5
+ready I
+> 53 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Output: search_graph.f, search_graph.t, search_graph.label, search_graph.seq
+row   Sort Key: search_graph.seq
+row   CTE search_graph
+row     ->  Recursive Union
+row           ->  Seq Scan on public.graph0 g
+row                 Output: g.f, g.t, g.label, ARRAY[ROW(g.f, g.t)]
+row           ->  Merge Join
+row                 Output: g_1.f, g_1.t, g_1.label, array_cat(sg.seq, ARRAY[ROW(g_1.f, g_1.t)])
+row                 Merge Cond: (g_1.f = sg.t)
+row                 ->  Sort
+... 13 more lines, d3987dbd9b2cf423
+ready I
+> 54 with recursive search_graph(f, t, label) as (
+columns f:23:4:-1:0 t:23:4:-1:0 label:25:-1:-1:0 seq:2287:-1:-1:0
+row 1 | 2 | arc 1 -> 2 | {"(1,2)"}
+row 2 | 3 | arc 2 -> 3 | {"(1,2)","(2,3)"}
+row 1 | 3 | arc 1 -> 3 | {"(1,3)"}
+row 1 | 4 | arc 1 -> 4 | {"(1,4)"}
+row 4 | 5 | arc 4 -> 5 | {"(1,4)","(4,5)"}
+row 2 | 3 | arc 2 -> 3 | {"(2,3)"}
+row 4 | 5 | arc 4 -> 5 | {"(4,5)"}
+done SELECT 7
+ready I
+> 55 with recursive search_graph(f, t, label) as (
+columns f:23:4:-1:0 t:23:4:-1:0 label:25:-1:-1:0 seq:2287:-1:-1:0
+row 1 | 2 | arc 1 -> 2 | {"(1,2)"}
+row 2 | 3 | arc 2 -> 3 | {"(1,2)","(2,3)"}
+row 1 | 3 | arc 1 -> 3 | {"(1,3)"}
+row 1 | 4 | arc 1 -> 4 | {"(1,4)"}
+row 4 | 5 | arc 4 -> 5 | {"(1,4)","(4,5)"}
+row 2 | 3 | arc 2 -> 3 | {"(2,3)"}
+row 4 | 5 | arc 4 -> 5 | {"(4,5)"}
+done SELECT 7
+ready I
+> 56 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Output: search_graph.f, search_graph.t, search_graph.label, search_graph.seq
+row   Sort Key: search_graph.seq
+row   CTE search_graph
+row     ->  Recursive Union
+row           ->  Seq Scan on public.graph0 g
+row                 Output: g.f, g.t, g.label, ROW('0'::bigint, g.f, g.t)
+row           ->  Merge Join
+row                 Output: g_1.f, g_1.t, g_1.label, ROW(int8inc((sg.seq)."*DEPTH*"), g_1.f, g_1.t)
+row                 Merge Cond: (g_1.f = sg.t)
+row                 ->  Sort
+... 13 more lines, c84ef0ff2eadc9a7
+ready I
+> 57 with recursive search_graph(f, t, label) as (
+columns f:23:4:-1:0 t:23:4:-1:0 label:25:-1:-1:0 seq:2249:-1:-1:0
+row 1 | 2 | arc 1 -> 2 | (0,1,2)
+row 1 | 3 | arc 1 -> 3 | (0,1,3)
+row 1 | 4 | arc 1 -> 4 | (0,1,4)
+row 2 | 3 | arc 2 -> 3 | (0,2,3)
+row 4 | 5 | arc 4 -> 5 | (0,4,5)
+row 2 | 3 | arc 2 -> 3 | (1,2,3)
+row 4 | 5 | arc 4 -> 5 | (1,4,5)
+done SELECT 7
+ready I
+> 58 with recursive search_graph(f, t, label) as (
+columns f:23:4:-1:0 t:23:4:-1:0 label:25:-1:-1:0 seq:2249:-1:-1:0
+row 1 | 2 | arc 1 -> 2 | (0,1,2)
+row 1 | 3 | arc 1 -> 3 | (0,1,3)
+row 1 | 4 | arc 1 -> 4 | (0,1,4)
+row 2 | 3 | arc 2 -> 3 | (0,2,3)
+row 4 | 5 | arc 4 -> 5 | (0,4,5)
+row 2 | 3 | arc 2 -> 3 | (1,2,3)
+row 4 | 5 | arc 4 -> 5 | (1,4,5)
+done SELECT 7
+ready I
+> 59 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Output: (test_1.x + 1), array_cat(test_1.y, ARRAY[ROW((test_1.x + 1))])
+row                 Output: 1, '{(1)}'::record[]
+row           ->  Result
+row           ->  WorkTable Scan on test test_1
+row         Output: test.x, test.y
+row     ->  Recursive Union
+row   ->  CTE Scan on test
+row   CTE test
+row   Output: test.x, test.y
+row Limit
+done EXPLAIN
+ready I
+> 60 with recursive test as (
+columns x:23:4:-1:0 y:2287:-1:-1:0
+row 1 | {(1)}
+row 2 | {(1),(2)}
+row 3 | {(1),(2),(3)}
+row 4 | {(1),(2),(3),(4)}
+row 5 | {(1),(2),(3),(4),(5)}
+done SELECT 5
+ready I
+> 61 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Output: (test_1.x + 1), ROW(int8inc((test_1.y)."*DEPTH*"), (test_1.x + 1))
+row                 Output: 1, '(0,1)'::record
+row           ->  Result
+row           ->  WorkTable Scan on test test_1
+row         Output: test.x, test.y
+row     ->  Recursive Union
+row   ->  CTE Scan on test
+row   CTE test
+row   Output: test.x, test.y
+row Limit
+done EXPLAIN
+ready I
+> 62 with recursive test as (
+columns x:23:4:-1:0 y:2249:-1:-1:0
+row 1 | (0,1)
+row 2 | (1,2)
+row 3 | (2,3)
+row 4 | (3,4)
+row 5 | (4,5)
+done SELECT 5
+ready I
+> 63 with recursive search_graph(f, t, label) as (
+error | S ERROR | C 42601 | M search column "foo" not in WITH query column list | P 146
+ready I
+> 64 with recursive search_graph(f, t, label) as (
+error | S ERROR | C 42601 | M search sequence column name "label" already used in WITH query column list | P 146
+ready I
+> 65 with recursive search_graph(f, t, label) as (
+error | S ERROR | C 42701 | M search column "f" specified more than once | P 146
+ready I
+> 66 with recursive search_graph(f, t, label) as (
+error | S ERROR | C 0A000 | M with a SEARCH or CYCLE clause, the left side of the UNION must be a SELECT
+ready I
+> 67 with recursive search_graph(f, t, label) as (
+error | S ERROR | C 42601 | M with a SEARCH or CYCLE clause, the right side of the UNION must be a SELECT
+ready I
+> 68 with recursive x(col) as (
+error | S ERROR | C 0A000 | M with a SEARCH or CYCLE clause, the recursive reference to WITH query "x" must be at the top level of its right-hand SELECT
+ready I
+> 69 create temp view v_search as
+done CREATE VIEW
+ready I
+> 70 select pg_get_viewdef('v_search')
+columns pg_get_viewdef:25:-1:-1:0
+row \x205749544820524543555253495645207365617263685f677261706828662c20742c206c6162656c2920415320280a20202020202020202053454c45435420672e662c0a202020202020202020202020672e742c0a202020202020202020202020672e6c6162656c0a202020202020202020202046524f4d2067726170683020670a2020202020202020554e494f4e20414c4c0a20202020202020202053454c45435420672e662c0a202020202020202020202020672e742c0a202020202020202020202020672e6c6162656c0a202020202020202020202046524f4d2067726170683020672c0a2020202020202020202020207365617263685f67726170682073670a2020202020202020202057484552452028672e66203d2073672e74290a2020202020202020292053454152434820444550544820464952535420425920662c207420534554207365710a2053454c45435420662c0a20202020742c0a202020206c6162656c0a20202046524f4d207365617263685f67726170683b
+done SELECT 1
+ready I
+> 71 select * from v_search
+columns f:23:4:-1:0 t:23:4:-1:0 label:25:-1:-1:0
+row 1 | 2 | arc 1 -> 2
+row 1 | 3 | arc 1 -> 3
+row 1 | 4 | arc 1 -> 4
+row 2 | 3 | arc 2 -> 3
+row 2 | 3 | arc 2 -> 3
+row 4 | 5 | arc 4 -> 5
+row 4 | 5 | arc 4 -> 5
+done SELECT 7
+ready I
+> 72 create table graph( f int, t int, label text )
+done CREATE TABLE
+ready I
+> 73 insert into graph values
+done INSERT 0 6
+ready I
+> 74 with recursive search_graph(f, t, label, is_cycle, path) as (
+columns f:23:4:-1:0 t:23:4:-1:0 label:25:-1:-1:0 is_cycle:16:1:-1:0 path:2287:-1:-1:0
+row 1 | 2 | arc 1 -> 2 | f | {"(1,2)"}
+row 1 | 2 | arc 1 -> 2 | f | {"(1,4)","(4,5)","(5,1)","(1,2)"}
+row 1 | 2 | arc 1 -> 2 | f | {"(4,5)","(5,1)","(1,2)"}
+row 1 | 2 | arc 1 -> 2 | f | {"(5,1)","(1,2)"}
+row 1 | 3 | arc 1 -> 3 | f | {"(1,3)"}
+row 1 | 3 | arc 1 -> 3 | f | {"(1,4)","(4,5)","(5,1)","(1,3)"}
+row 1 | 3 | arc 1 -> 3 | f | {"(4,5)","(5,1)","(1,3)"}
+row 1 | 3 | arc 1 -> 3 | f | {"(5,1)","(1,3)"}
+row 1 | 4 | arc 1 -> 4 | f | {"(1,4)"}
+row 1 | 4 | arc 1 -> 4 | f | {"(4,5)","(5,1)","(1,4)"}
+row 1 | 4 | arc 1 -> 4 | f | {"(5,1)","(1,4)"}
+... 16 more lines, a85b565a3ba11601
+ready I
+> 75 with recursive search_graph(f, t, label, is_cycle, path) as (
+columns f:23:4:-1:0 t:23:4:-1:0 label:25:-1:-1:0 is_cycle:16:1:-1:0 path:2287:-1:-1:0
+row 1 | 2 | arc 1 -> 2 | f | {"(1,2)"}
+row 1 | 2 | arc 1 -> 2 | f | {"(1,4)","(4,5)","(5,1)","(1,2)"}
+row 1 | 2 | arc 1 -> 2 | f | {"(4,5)","(5,1)","(1,2)"}
+row 1 | 2 | arc 1 -> 2 | f | {"(5,1)","(1,2)"}
+row 1 | 3 | arc 1 -> 3 | f | {"(1,3)"}
+row 1 | 3 | arc 1 -> 3 | f | {"(1,4)","(4,5)","(5,1)","(1,3)"}
+row 1 | 3 | arc 1 -> 3 | f | {"(4,5)","(5,1)","(1,3)"}
+row 1 | 3 | arc 1 -> 3 | f | {"(5,1)","(1,3)"}
+row 1 | 4 | arc 1 -> 4 | f | {"(1,4)"}
+row 1 | 4 | arc 1 -> 4 | f | {"(4,5)","(5,1)","(1,4)"}
+row 1 | 4 | arc 1 -> 4 | f | {"(5,1)","(1,4)"}
+... 16 more lines, a85b565a3ba11601
+ready I
+> 76 with recursive search_graph(f, t, label, is_cycle, path) as (
+columns f:23:4:-1:0 t:23:4:-1:0 label:25:-1:-1:0 is_cycle:16:1:-1:0 path:2287:-1:-1:0
+row 1 | 2 | arc 1 -> 2 | f | {"(1,2)"}
+row 2 | 3 | arc 2 -> 3 | f | {"(1,2)","(2,3)"}
+row 1 | 3 | arc 1 -> 3 | f | {"(1,3)"}
+row 1 | 4 | arc 1 -> 4 | f | {"(1,4)"}
+row 4 | 5 | arc 4 -> 5 | f | {"(1,4)","(4,5)"}
+row 5 | 1 | arc 5 -> 1 | f | {"(1,4)","(4,5)","(5,1)"}
+row 1 | 2 | arc 1 -> 2 | f | {"(1,4)","(4,5)","(5,1)","(1,2)"}
+row 2 | 3 | arc 2 -> 3 | f | {"(1,4)","(4,5)","(5,1)","(1,2)","(2,3)"}
+row 1 | 3 | arc 1 -> 3 | f | {"(1,4)","(4,5)","(5,1)","(1,3)"}
+row 1 | 4 | arc 1 -> 4 | t | {"(1,4)","(4,5)","(5,1)","(1,4)"}
+row 2 | 3 | arc 2 -> 3 | f | {"(2,3)"}
+... 16 more lines, da67544368a4432d
+ready I
+> 77 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                             Filter: (NOT sg.is_cycle)
+row                             Output: g_1.f, g_1.t, g_1.label
+row                             Output: sg.path, sg.t
+row                       ->  Seq Scan on public.graph g_1
+row                       ->  WorkTable Scan on search_graph sg
+row                       Output: g_1.f, g_1.t, g_1.label
+row                       Output: sg.path, sg.t
+row                       Sort Key: g_1.f
+row                       Sort Key: sg.t
+row                 ->  Sort
+row                 ->  Sort
+row                 Merge Cond: (g_1.f = sg.t)
+row                 Output: g.f, g.t, g.label, false, ARRAY[ROW(g.f, g.t)]
+row                 Output: g_1.f, g_1.t, g_1.label, CASE WHEN (ROW(g_1.f, g_1.t) = ANY (sg.path)) THEN true ELSE false END, array_cat(sg.path, ARRAY[ROW(g_1.f, g_1.t)])
+row           ->  Merge Join
+row           ->  Seq Scan on public.graph g
+row     ->  Recursive Union
+row   CTE search_graph
+row   Output: search_graph.f, search_graph.t, search_graph.label, search_graph.is_cycle, search_graph.path
+row CTE Scan on search_graph
+done EXPLAIN
+ready I
+> 78 with recursive search_graph(f, t, label) as (
+columns f:23:4:-1:0 t:23:4:-1:0 label:25:-1:-1:0 is_cycle:16:1:-1:0 path:2287:-1:-1:0
+row 1 | 2 | arc 1 -> 2 | f | {"(1,2)"}
+row 1 | 2 | arc 1 -> 2 | f | {"(1,4)","(4,5)","(5,1)","(1,2)"}
+row 1 | 2 | arc 1 -> 2 | f | {"(4,5)","(5,1)","(1,2)"}
+row 1 | 2 | arc 1 -> 2 | f | {"(5,1)","(1,2)"}
+row 1 | 3 | arc 1 -> 3 | f | {"(1,3)"}
+row 1 | 3 | arc 1 -> 3 | f | {"(1,4)","(4,5)","(5,1)","(1,3)"}
+row 1 | 3 | arc 1 -> 3 | f | {"(4,5)","(5,1)","(1,3)"}
+row 1 | 3 | arc 1 -> 3 | f | {"(5,1)","(1,3)"}
+row 1 | 4 | arc 1 -> 4 | f | {"(1,4)"}
+row 1 | 4 | arc 1 -> 4 | f | {"(4,5)","(5,1)","(1,4)"}
+row 1 | 4 | arc 1 -> 4 | f | {"(5,1)","(1,4)"}
+... 16 more lines, a85b565a3ba11601
+ready I
+> 79 with recursive search_graph(f, t, label) as (
+columns f:23:4:-1:0 t:23:4:-1:0 label:25:-1:-1:0 is_cycle:25:-1:-1:0 path:2287:-1:-1:0
+row 1 | 2 | arc 1 -> 2 | N | {"(1,2)"}
+row 1 | 2 | arc 1 -> 2 | N | {"(1,4)","(4,5)","(5,1)","(1,2)"}
+row 1 | 2 | arc 1 -> 2 | N | {"(4,5)","(5,1)","(1,2)"}
+row 1 | 2 | arc 1 -> 2 | N | {"(5,1)","(1,2)"}
+row 1 | 3 | arc 1 -> 3 | N | {"(1,3)"}
+row 1 | 3 | arc 1 -> 3 | N | {"(1,4)","(4,5)","(5,1)","(1,3)"}
+row 1 | 3 | arc 1 -> 3 | N | {"(4,5)","(5,1)","(1,3)"}
+row 1 | 3 | arc 1 -> 3 | N | {"(5,1)","(1,3)"}
+row 1 | 4 | arc 1 -> 4 | N | {"(1,4)"}
+row 1 | 4 | arc 1 -> 4 | N | {"(4,5)","(5,1)","(1,4)"}
+row 1 | 4 | arc 1 -> 4 | N | {"(5,1)","(1,4)"}
+... 16 more lines, 5343be11e51ee75d
+ready I
+> 80 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Filter: (NOT test_1.is_cycle)
+row                 Output: ((test_1.x + 1) % 10), CASE WHEN (ROW(((test_1.x + 1) % 10)) = ANY (test_1.path)) THEN true ELSE false END, array_cat(test_1.path, ARRAY[ROW(((test_1.x + 1) % 10))])
+row                 Output: 0, false, '{(0)}'::record[]
+row           ->  Result
+row           ->  WorkTable Scan on test test_1
+row     ->  Recursive Union
+row   CTE test
+row   Output: test.x, test.is_cycle, test.path
+row CTE Scan on test
+done EXPLAIN
+ready I
+> 81 with recursive test as (
+columns x:23:4:-1:0 is_cycle:16:1:-1:0 path:2287:-1:-1:0
+row 0 | f | {(0)}
+row 0 | t | {(0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(0)}
+row 1 | f | {(0),(1)}
+row 2 | f | {(0),(1),(2)}
+row 3 | f | {(0),(1),(2),(3)}
+row 4 | f | {(0),(1),(2),(3),(4)}
+row 5 | f | {(0),(1),(2),(3),(4),(5)}
+row 6 | f | {(0),(1),(2),(3),(4),(5),(6)}
+row 7 | f | {(0),(1),(2),(3),(4),(5),(6),(7)}
+row 8 | f | {(0),(1),(2),(3),(4),(5),(6),(7),(8)}
+row 9 | f | {(0),(1),(2),(3),(4),(5),(6),(7),(8),(9)}
+done SELECT 11
+ready I
+> 82 with recursive test as (
+columns x:23:4:-1:0 is_cycle:16:1:-1:0 path:2287:-1:-1:0
+row 0 | f | {(0)}
+row 0 | t | {(0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(0)}
+row 1 | f | {(0),(1)}
+row 2 | f | {(0),(1),(2)}
+row 3 | f | {(0),(1),(2),(3)}
+row 4 | f | {(0),(1),(2),(3),(4)}
+row 5 | f | {(0),(1),(2),(3),(4),(5)}
+row 6 | f | {(0),(1),(2),(3),(4),(5),(6)}
+row 7 | f | {(0),(1),(2),(3),(4),(5),(6),(7)}
+row 8 | f | {(0),(1),(2),(3),(4),(5),(6),(7),(8)}
+row 9 | f | {(0),(1),(2),(3),(4),(5),(6),(7),(8),(9)}
+done SELECT 11
+ready I
+> 83 with recursive
+columns f:23:4:-1:0 t:23:4:-1:0 label:25:-1:-1:0
+row 1 | 2 | arc 1 -> 2
+row 1 | 2 | arc 1 -> 2
+row 1 | 2 | arc 1 -> 2
+row 1 | 2 | arc 1 -> 2
+row 1 | 3 | arc 1 -> 3
+row 1 | 3 | arc 1 -> 3
+row 1 | 3 | arc 1 -> 3
+row 1 | 3 | arc 1 -> 3
+row 1 | 4 | arc 1 -> 4
+row 1 | 4 | arc 1 -> 4
+row 1 | 4 | arc 1 -> 4
+... 16 more lines, 829d5de830b3ab35
+ready I
+> 84 with recursive a as (
+columns b:23:4:-1:0 c:16:1:-1:0 p:2287:-1:-1:0
+row 1 | f | {(1)}
+row 1 | t | {(1),(1)}
+done SELECT 2
+ready I
+> 85 with recursive search_graph(f, t, label) as (
+columns f:23:4:-1:0 t:23:4:-1:0 label:25:-1:-1:0 seq:2287:-1:-1:0 is_cycle:16:1:-1:0 path:2287:-1:-1:0
+row 1 | 2 | arc 1 -> 2 | {"(1,2)"} | f | {"(1,2)"}
+row 1 | 2 | arc 1 -> 2 | {"(1,4)","(4,5)","(5,1)","(1,2)"} | f | {"(1,4)","(4,5)","(5,1)","(1,2)"}
+row 1 | 2 | arc 1 -> 2 | {"(4,5)","(5,1)","(1,2)"} | f | {"(4,5)","(5,1)","(1,2)"}
+row 1 | 2 | arc 1 -> 2 | {"(5,1)","(1,2)"} | f | {"(5,1)","(1,2)"}
+row 1 | 3 | arc 1 -> 3 | {"(1,3)"} | f | {"(1,3)"}
+row 1 | 3 | arc 1 -> 3 | {"(1,4)","(4,5)","(5,1)","(1,3)"} | f | {"(1,4)","(4,5)","(5,1)","(1,3)"}
+row 1 | 3 | arc 1 -> 3 | {"(4,5)","(5,1)","(1,3)"} | f | {"(4,5)","(5,1)","(1,3)"}
+row 1 | 3 | arc 1 -> 3 | {"(5,1)","(1,3)"} | f | {"(5,1)","(1,3)"}
+row 1 | 4 | arc 1 -> 4 | {"(1,4)","(4,5)","(5,1)","(1,4)"} | t | {"(1,4)","(4,5)","(5,1)","(1,4)"}
+row 1 | 4 | arc 1 -> 4 | {"(1,4)"} | f | {"(1,4)"}
+row 1 | 4 | arc 1 -> 4 | {"(4,5)","(5,1)","(1,4)"} | f | {"(4,5)","(5,1)","(1,4)"}
+... 16 more lines, c3d67caafb8120d4
+ready I
+> 86 with recursive search_graph(f, t, label) as (
+columns f:23:4:-1:0 t:23:4:-1:0 label:25:-1:-1:0 seq:2249:-1:-1:0 is_cycle:16:1:-1:0 path:2287:-1:-1:0
+row 1 | 2 | arc 1 -> 2 | (0,1,2) | f | {"(1,2)"}
+row 1 | 2 | arc 1 -> 2 | (1,1,2) | f | {"(5,1)","(1,2)"}
+row 1 | 2 | arc 1 -> 2 | (2,1,2) | f | {"(4,5)","(5,1)","(1,2)"}
+row 1 | 2 | arc 1 -> 2 | (3,1,2) | f | {"(1,4)","(4,5)","(5,1)","(1,2)"}
+row 1 | 3 | arc 1 -> 3 | (0,1,3) | f | {"(1,3)"}
+row 1 | 3 | arc 1 -> 3 | (1,1,3) | f | {"(5,1)","(1,3)"}
+row 1 | 3 | arc 1 -> 3 | (2,1,3) | f | {"(4,5)","(5,1)","(1,3)"}
+row 1 | 3 | arc 1 -> 3 | (3,1,3) | f | {"(1,4)","(4,5)","(5,1)","(1,3)"}
+row 1 | 4 | arc 1 -> 4 | (0,1,4) | f | {"(1,4)"}
+row 1 | 4 | arc 1 -> 4 | (1,1,4) | f | {"(5,1)","(1,4)"}
+row 1 | 4 | arc 1 -> 4 | (2,1,4) | f | {"(4,5)","(5,1)","(1,4)"}
+... 16 more lines, e5f1be365de34e31
+ready I
+> 87 with recursive search_graph(f, t, label) as (
+error | S ERROR | C 42601 | M cycle column "foo" not in WITH query column list | P 144
+ready I
+> 88 with recursive search_graph(f, t, label) as (
+error | S ERROR | C 42804 | M CYCLE types boolean and integer cannot be matched | P 184
+ready I
+> 89 with recursive search_graph(f, t, label) as (
+error | S ERROR | C 42883 | M could not identify an equality operator for type point
+ready I
+> 90 with recursive search_graph(f, t, label) as (
+error | S ERROR | C 42601 | M cycle mark column name "label" already used in WITH query column list | P 144
+ready I
+> 91 with recursive search_graph(f, t, label) as (
+error | S ERROR | C 42601 | M cycle path column name "label" already used in WITH query column list | P 144
+ready I
+> 92 with recursive search_graph(f, t, label) as (
+error | S ERROR | C 42601 | M cycle mark column name and cycle path column name are the same | P 144
+ready I
+> 93 with recursive search_graph(f, t, label) as (
+error | S ERROR | C 42701 | M cycle column "f" specified more than once | P 144
+ready I
+> 94 with recursive search_graph(f, t, label) as (
+error | S ERROR | C 42601 | M search sequence column name and cycle mark column name are the same | P 144
+ready I
+> 95 with recursive search_graph(f, t, label) as (
+error | S ERROR | C 42601 | M search sequence column name and cycle path column name are the same | P 144
+ready I
+> 96 create temp view v_cycle1 as
+done CREATE VIEW
+ready I
+> 97 create temp view v_cycle2 as
+done CREATE VIEW
+ready I
+> 98 select pg_get_viewdef('v_cycle1')
+columns pg_get_viewdef:25:-1:-1:0
+row \x205749544820524543555253495645207365617263685f677261706828662c20742c206c6162656c2920415320280a20202020202020202053454c45435420672e662c0a202020202020202020202020672e742c0a202020202020202020202020672e6c6162656c0a202020202020202020202046524f4d20677261706820670a2020202020202020554e494f4e20414c4c0a20202020202020202053454c45435420672e662c0a202020202020202020202020672e742c0a202020202020202020202020672e6c6162656c0a202020202020202020202046524f4d20677261706820672c0a2020202020202020202020207365617263685f67726170682073670a2020202020202020202057484552452028672e66203d2073672e74290a202020202020202029204359434c4520662c2074205345542069735f6379636c65205553494e4720706174680a2053454c45435420662c0a20202020742c0a202020206c6162656c0a20202046524f4d207365617263685f67726170683b
+done SELECT 1
+ready I
+> 99 select pg_get_viewdef('v_cycle2')
+columns pg_get_viewdef:25:-1:-1:0
+row \x205749544820524543555253495645207365617263685f677261706828662c20742c206c6162656c2920415320280a20202020202020202053454c45435420672e662c0a202020202020202020202020672e742c0a202020202020202020202020672e6c6162656c0a202020202020202020202046524f4d20677261706820670a2020202020202020554e494f4e20414c4c0a20202020202020202053454c45435420672e662c0a202020202020202020202020672e742c0a202020202020202020202020672e6c6162656c0a202020202020202020202046524f4d20677261706820672c0a2020202020202020202020207365617263685f67726170682073670a2020202020202020202057484552452028672e66203d2073672e74290a202020202020202029204359434c4520662c2074205345542069735f6379636c6520544f202759273a3a746578742044454641554c5420274e273a3a74657874205553494e4720706174680a2053454c45435420662c0a20202020742c0a202020206c6162656c0a20202046524f4d207365617263685f67726170683b
+done SELECT 1
+ready I
+> 100 select * from v_cycle1
+columns f:23:4:-1:0 t:23:4:-1:0 label:25:-1:-1:0
+row 1 | 2 | arc 1 -> 2
+row 1 | 2 | arc 1 -> 2
+row 1 | 2 | arc 1 -> 2
+row 1 | 2 | arc 1 -> 2
+row 1 | 3 | arc 1 -> 3
+row 1 | 3 | arc 1 -> 3
+row 1 | 3 | arc 1 -> 3
+row 1 | 3 | arc 1 -> 3
+row 1 | 4 | arc 1 -> 4
+row 1 | 4 | arc 1 -> 4
+row 1 | 4 | arc 1 -> 4
+... 16 more lines, 829d5de830b3ab35
+ready I
+> 101 select * from v_cycle2
+columns f:23:4:-1:0 t:23:4:-1:0 label:25:-1:-1:0
+row 1 | 2 | arc 1 -> 2
+row 1 | 2 | arc 1 -> 2
+row 1 | 2 | arc 1 -> 2
+row 1 | 2 | arc 1 -> 2
+row 1 | 3 | arc 1 -> 3
+row 1 | 3 | arc 1 -> 3
+row 1 | 3 | arc 1 -> 3
+row 1 | 3 | arc 1 -> 3
+row 1 | 4 | arc 1 -> 4
+row 1 | 4 | arc 1 -> 4
+row 1 | 4 | arc 1 -> 4
+... 16 more lines, 829d5de830b3ab35
+ready I
+> 102 WITH RECURSIVE
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+done SELECT 5
+ready I
+> 103 WITH RECURSIVE
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+done SELECT 5
+ready I
+> 104 WITH RECURSIVE
+columns id:23:4:-1:0 id:23:4:-1:0
+row 1 | 1
+row 10 | null
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+row 6 | null
+row 7 | null
+row 8 | null
+row 9 | null
+done SELECT 10
+ready I
+> 105 WITH RECURSIVE
+columns id:23:4:-1:0 id:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+row 6 | null
+done SELECT 6
+ready I
+> 106 WITH RECURSIVE
+columns id:23:4:-1:0
+row 1
+row 10
+row 10
+row 10
+row 2
+row 2
+row 3
+row 3
+row 3
+row 4
+row 4
+... 18 more lines, 8be147bd51e65cc3
+ready I
+> 107 WITH RECURSIVE
+columns id:23:4:-1:0
+row 1
+row 1
+row 10
+row 10
+row 10
+row 10
+row 10
+row 10
+row 2
+row 2
+row 2
+... 45 more lines, 1d65060bd2c82285
+ready I
+> 108 CREATE TABLE y (a INTEGER)
+done CREATE TABLE
+ready I
+> 109 INSERT INTO y SELECT generate_series(1, 10)
+done INSERT 0 10
+ready I
+> 110 WITH t AS (
+columns a:23:4:-1:0
+row 21
+row 22
+row 23
+row 24
+row 25
+row 26
+row 27
+row 28
+row 29
+row 30
+done INSERT 0 10
+ready I
+> 111 SELECT * FROM y
+columns a:23:4:-1:0
+row 1
+row 10
+row 2
+row 21
+row 22
+row 23
+row 24
+row 25
+row 26
+row 27
+row 28
+row 29
+row 3
+row 30
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 20
+ready I
+> 112 WITH t AS (
+columns a:23:4:-1:0
+row 11
+row 12
+row 13
+row 14
+row 15
+row 16
+row 17
+row 18
+row 19
+row 20
+done UPDATE 10
+ready I
+> 113 SELECT * FROM y
+columns a:23:4:-1:0
+row 1
+row 10
+row 11
+row 12
+row 13
+row 14
+row 15
+row 16
+row 17
+row 18
+row 19
+row 2
+row 20
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 20
+ready I
+> 114 WITH RECURSIVE t(a) AS (
+columns a:23:4:-1:0
+row 11
+row 12
+row 13
+row 14
+row 15
+row 16
+row 17
+row 18
+row 19
+row 20
+done DELETE 10
+ready I
+> 115 SELECT * FROM y
+columns a:23:4:-1:0
+row 1
+row 10
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 10
+ready I
+> 116 DROP TABLE y
+done DROP TABLE
+ready I
+> 117 WITH x(n, b) AS (SELECT 1)
+error | S ERROR | C 42P10 | M WITH query "x" has 1 columns available but 2 columns specified | P 6
+ready I
+> 118 WITH RECURSIVE x(n) AS (SELECT 1 INTERSECT SELECT n+1 FROM x)
+error | S ERROR | C 42P19 | M recursive query "x" does not have the form non-recursive-term UNION [ALL] recursive-term | P 16
+ready I
+> 119 WITH RECURSIVE x(n) AS (SELECT 1 INTERSECT ALL SELECT n+1 FROM x)
+error | S ERROR | C 42P19 | M recursive query "x" does not have the form non-recursive-term UNION [ALL] recursive-term | P 16
+ready I
+> 120 WITH RECURSIVE x(n) AS (SELECT 1 EXCEPT SELECT n+1 FROM x)
+error | S ERROR | C 42P19 | M recursive query "x" does not have the form non-recursive-term UNION [ALL] recursive-term | P 16
+ready I
+> 121 WITH RECURSIVE x(n) AS (SELECT 1 EXCEPT ALL SELECT n+1 FROM x)
+error | S ERROR | C 42P19 | M recursive query "x" does not have the form non-recursive-term UNION [ALL] recursive-term | P 16
+ready I
+> 122 WITH RECURSIVE x(n) AS (SELECT n FROM x)
+error | S ERROR | C 42P19 | M recursive query "x" does not have the form non-recursive-term UNION [ALL] recursive-term | P 16
+ready I
+> 123 WITH RECURSIVE x(n) AS (SELECT n FROM x UNION ALL SELECT 1)
+error | S ERROR | C 42P19 | M recursive reference to query "x" must not appear within its non-recursive term | P 39
+ready I
+> 124 WITH RECURSIVE x(n) AS (
+columns n:23:4:-1:0
+row 0
+row 1
+done SELECT 2
+ready I
+> 125 WITH RECURSIVE x(n) AS (
+error | S ERROR | C 42P19 | M recursive reference to query "x" must not appear within a subquery | P 54
+ready I
+> 126 WITH RECURSIVE x(n) AS (
+error | S ERROR | C 42P19 | M recursive reference to query "x" must not appear within its non-recursive term | P 55
+ready I
+> 127 WITH RECURSIVE x(n) AS (
+error | S ERROR | C 0A000 | M ORDER BY in a recursive query is not implemented | P 63
+ready I
+> 128 WITH RECURSIVE x(n) AS (
+error | S ERROR | C 42P19 | M recursive query "x" must not contain data-modifying statements | P 16
+ready I
+> 129 CREATE TABLE y (a INTEGER)
+done CREATE TABLE
+ready I
+> 130 INSERT INTO y SELECT generate_series(1, 10)
+done INSERT 0 10
+ready I
+> 131 WITH RECURSIVE x(n) AS (SELECT a FROM y WHERE a = 1
+error | S ERROR | C 42P19 | M recursive reference to query "x" must not appear within an outer join | P 95
+ready I
+> 132 WITH RECURSIVE x(n) AS (SELECT a FROM y WHERE a = 1
+error | S ERROR | C 42P19 | M recursive reference to query "x" must not appear within an outer join | P 83
+ready I
+> 133 WITH RECURSIVE x(n) AS (SELECT a FROM y WHERE a = 1
+error | S ERROR | C 42P19 | M recursive reference to query "x" must not appear within an outer join | P 83
+ready I
+> 134 WITH RECURSIVE x(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM x
+error | S ERROR | C 42P19 | M recursive reference to query "x" must not appear within a subquery | P 114
+ready I
+> 135 WITH RECURSIVE x(n) AS (SELECT 1 UNION ALL SELECT count(*) FROM x)
+error | S ERROR | C 42P19 | M aggregate functions are not allowed in a recursive query's recursive term | P 51
+ready I
+> 136 WITH RECURSIVE x(n) AS (SELECT 1 UNION ALL SELECT sum(n) FROM x)
+error | S ERROR | C 42P19 | M aggregate functions are not allowed in a recursive query's recursive term | P 51
+ready I
+> 137 WITH RECURSIVE x(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM x ORDER BY 1)
+error | S ERROR | C 0A000 | M ORDER BY in a recursive query is not implemented | P 71
+ready I
+> 138 WITH RECURSIVE x(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM x LIMIT 10 OFFSET 1)
+error | S ERROR | C 0A000 | M OFFSET in a recursive query is not implemented | P 78
+ready I
+> 139 WITH RECURSIVE x(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM x FOR UPDATE)
+error | S ERROR | C 0A000 | M FOR UPDATE/SHARE in a recursive query is not implemented
+ready I
+> 140 WITH RECURSIVE x(id) AS (values (1)
+error | S ERROR | C 42P19 | M recursive reference to query "x" must not appear within a subquery | P 77
+ready I
+> 141 WITH RECURSIVE
+error | S ERROR | C 0A000 | M mutual recursion between WITH items is not implemented | P 18
+ready I
+> 142 WITH RECURSIVE foo(i) AS
+error | S ERROR | C 42P19 | M recursive reference to query "foo" must not appear more than once | P 140
+ready I
+> 143 WITH RECURSIVE foo(i) AS
+error | S ERROR | C 42P19 | M recursive reference to query "foo" must not appear more than once | P 158
+ready I
+> 144 WITH RECURSIVE foo(i) AS
+error | S ERROR | C 42P19 | M recursive reference to query "foo" must not appear within EXCEPT | P 137
+ready I
+> 145 WITH RECURSIVE foo(i) AS
+error | S ERROR | C 42P19 | M recursive reference to query "foo" must not appear more than once | P 140
+ready I
+> 146 WITH RECURSIVE foo(i) AS
+error | S ERROR | C 42804 | M recursive query "foo" column 1 has type integer in non-recursive term but type numeric overall | H Cast the output of the non-recursive term to the correct type. | P 37
+ready I
+> 147 WITH RECURSIVE foo(i) AS
+error | S ERROR | C 42804 | M recursive query "foo" column 1 has type numeric(3,0) in non-recursive term but type numeric overall | H Cast the output of the non-recursive term to the correct type. | P 37
+ready I
+> 148 CREATE TABLE x (n integer)
+done CREATE TABLE
+ready I
+> 149 CREATE RULE r2 AS ON UPDATE TO x DO INSTEAD
+error | S ERROR | C 0A000 | M cannot refer to OLD within WITH query
+ready I
+> 150 with cte(foo) as ( values(42) ) values((select foo from cte))
+columns column1:23:4:-1:0
+row 42
+done SELECT 1
+ready I
+> 151 with cte(foo) as ( select 42 ) select * from ((select foo from cte)) q
+columns foo:23:4:-1:0
+row 42
+done SELECT 1
+ready I
+> 152 select ( with cte(foo) as ( values(f1) )
+columns foo:23:4:-1:0
+row -123456
+row -2147483647
+row 0
+row 123456
+row 2147483647
+done SELECT 5
+ready I
+> 153 select ( with cte(foo) as ( values(f1) )
+columns column1:23:4:-1:0
+row -123456
+row -2147483647
+row 0
+row 123456
+row 2147483647
+done SELECT 5
+ready I
+> 154 select f1, (with cte1(x,y) as (select 1,2)
+error | S ERROR | C 0A000 | M outer-level aggregate cannot use a nested CTE | D CTE "cte1" is below the aggregate's semantic level. | P 63
+ready I
+> 155 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Output: "*VALUES*".column1
+row           ->  Values Scan on "*VALUES*"
+row           Output: sum("*VALUES*".column1)
+row     ->  Aggregate
+row   ->  Result
+row   InitPlan 1
+row   Output: max((InitPlan 1).col1)
+row Aggregate
+done EXPLAIN
+ready I
+> 156 with a as ( select id from (values (1), (2)) as v(id) ),
+columns agg:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 157 WITH RECURSIVE t(j) AS (
+columns j:23:4:-1:0
+row 1
+row 10
+row 10
+row 10
+row 10
+row 10
+row 10
+row 10
+row 10
+row 10
+row 10
+... 46 more lines, 38d8c945a98441fa
+ready I
+> 158 WITH outermost(x) AS (
+columns x:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> 159 WITH outermost(x) AS (
+error | S ERROR | C 42P01 | M relation "outermost" does not exist | D There is a WITH item named "outermost", but it cannot be referenced from this part of the query. | H Use WITH RECURSIVE, or re-order the WITH items to remove forward references. | P 96
+ready I
+> 160 WITH RECURSIVE outermost(x) AS (
+columns x:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> 161 WITH RECURSIVE outermost(x) AS (
+error | S ERROR | C 42P19 | M recursive reference to query "outermost" must not appear within a subquery | P 69
+ready I
+> 162 with
+columns id:20:8:-1:0 array:1016:-1:-1:0
+row -4567890123456789 | {-4567890123456789}
+row 123 | {123}
+row 456 | {456}
+row 4567890123456789 | {4567890123456789,4567890123456789}
+row 4567890123456789 | {4567890123456789,4567890123456789}
+done SELECT 5
+ready I
+> 163 WITH RECURSIVE
+columns id_key:23:4:-1:0 row_type:25:-1:-1:0 link:23:4:-1:0
+row 0 | base | 17
+row 1 | true | 17
+row 2 | true | 17
+row 3 | true | 17
+row 4 | true | 17
+row 5 | true | 17
+row 6 | true | 17
+done SELECT 7
+ready I
+> 164 WITH RECURSIVE
+columns id_key:23:4:-1:0 row_type:25:-1:-1:0 link:23:4:-1:0
+row 0 | base | 17
+row 1 | true | 17
+row 2 | true | 17
+row 3 | true | 17
+row 4 | true | 17
+row 5 | true | 17
+row 6 | true | 17
+done SELECT 7
+ready I
+> 165 WITH t AS (
+columns a:23:4:-1:0
+row 11
+row 12
+row 13
+row 14
+row 15
+row 16
+row 17
+row 18
+row 19
+row 20
+done SELECT 10
+ready I
+> 166 SELECT * FROM y
+columns a:23:4:-1:0
+row 1
+row 10
+row 11
+row 12
+row 13
+row 14
+row 15
+row 16
+row 17
+row 18
+row 19
+row 2
+row 20
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 20
+ready I
+> 167 WITH t AS (
+columns a:23:4:-1:0
+row 10
+row 11
+row 12
+row 13
+row 14
+row 15
+row 16
+row 17
+row 18
+row 19
+row 2
+row 20
+row 21
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 20
+ready I
+> 168 SELECT * FROM y
+columns a:23:4:-1:0
+row 10
+row 11
+row 12
+row 13
+row 14
+row 15
+row 16
+row 17
+row 18
+row 19
+row 2
+row 20
+row 21
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 20
+ready I
+> 169 WITH t AS (
+columns a:23:4:-1:0
+row 10
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 9
+ready I
+> 170 SELECT * FROM y
+columns a:23:4:-1:0
+row 11
+row 12
+row 13
+row 14
+row 15
+row 16
+row 17
+row 18
+row 19
+row 20
+row 21
+done SELECT 11
+ready I
+> 171 WITH RECURSIVE t AS (
+columns a:23:4:-1:0
+row 0
+row 1
+row 10
+row 11
+row 12
+row 13
+row 14
+row 15
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 16
+ready I
+> 172 SELECT * FROM y
+columns a:23:4:-1:0
+row 0
+row 1
+row 10
+row 11
+row 12
+row 13
+row 14
+row 15
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 16
+ready I
+> 173 CREATE RULE y_rule AS ON DELETE TO y DO INSTEAD
+done CREATE RULE
+ready I
+> 174 WITH t AS (
+columns a:23:4:-1:0
+row 42
+done SELECT 1
+ready I
+> 175 SELECT * FROM y
+columns a:23:4:-1:0
+row 0
+row 1
+row 10
+row 11
+row 12
+row 13
+row 14
+row 15
+row 2
+row 3
+row 4
+row 42
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 17
+ready I
+> 176 DROP RULE y_rule ON y
+done DROP RULE
+ready I
+> 177 CREATE TABLE bug6051 AS
+done SELECT 3
+ready I
+> 178 SELECT * FROM bug6051
+columns i:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> 179 WITH t1 AS ( DELETE FROM bug6051 RETURNING * )
+done INSERT 0 3
+ready I
+> 180 SELECT * FROM bug6051
+columns i:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> 181 CREATE TABLE bug6051_2 (i int)
+done CREATE TABLE
+ready I
+> 182 CREATE RULE bug6051_ins AS ON INSERT TO bug6051 DO INSTEAD
+done CREATE RULE
+ready I
+> 183 WITH t1 AS ( DELETE FROM bug6051 RETURNING * )
+done INSERT 0 3
+ready I
+> 184 SELECT * FROM bug6051
+columns i:23:4:-1:0
+done SELECT 0
+ready I
+> 185 SELECT * FROM bug6051_2
+columns i:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> 186 CREATE OR REPLACE RULE bug6051_ins AS ON INSERT TO bug6051 DO INSTEAD
+done CREATE RULE
+ready I
+> 187 WITH t1 AS ( DELETE FROM bug6051 RETURNING * )
+error | S ERROR | C 0A000 | M INSERT ... SELECT rule actions are not supported for queries having data-modifying statements in WITH
+ready I
+> 188 CREATE TABLE bug6051_3 AS
+done SELECT 3
+ready I
+> 189 CREATE RULE bug6051_3_ins AS ON INSERT TO bug6051_3 DO INSTEAD
+done CREATE RULE
+ready I
+> 190 BEGIN
+done BEGIN
+ready T
+> 191 SET LOCAL debug_parallel_query = on
+done SET
+ready T
+> 192 WITH t1 AS ( DELETE FROM bug6051_3 RETURNING * )
+columns i:23:4:-1:0
+row 1
+row 1
+row 1
+row 2
+row 2
+row 2
+row 3
+row 3
+row 3
+done INSERT 0 0
+ready T
+> 193 COMMIT
+done COMMIT
+ready I
+> 194 SELECT * FROM bug6051_3
+columns a:23:4:-1:0
+done SELECT 0
+ready I
+> 195 CREATE TABLE id_alw1 (i int GENERATED ALWAYS AS IDENTITY)
+done CREATE TABLE
+ready I
+> 196 CREATE TABLE id_alw2 (i int GENERATED ALWAYS AS IDENTITY)
+done CREATE TABLE
+ready I
+> 197 CREATE TEMP VIEW id_alw2_view AS SELECT * FROM id_alw2
+done CREATE VIEW
+ready I
+> 198 CREATE TABLE id_alw3 (i int GENERATED ALWAYS AS IDENTITY)
+done CREATE TABLE
+ready I
+> 199 CREATE RULE id_alw3_ins AS ON INSERT TO id_alw3 DO INSTEAD
+done CREATE RULE
+ready I
+> 200 CREATE TEMP VIEW id_alw3_view AS SELECT * FROM id_alw3
+done CREATE VIEW
+ready I
+> 201 CREATE TABLE id_alw4 (i int GENERATED ALWAYS AS IDENTITY)
+done CREATE TABLE
+ready I
+> 202 WITH t4 AS (INSERT INTO id_alw4 DEFAULT VALUES RETURNING i)
+columns i:23:4:-1:0
+row 1
+done INSERT 0 1
+ready I
+> 203 SELECT * from id_alw1
+columns i:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 204 SELECT * from id_alw2
+columns i:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 205 SELECT * from id_alw3
+columns i:23:4:-1:0
+done SELECT 0
+ready I
+> 206 SELECT * from id_alw4
+columns i:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 207 EXPLAIN (VERBOSE, COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         Output: i8.q1, NULL::bigint
+row   ->  Seq Scan on public.int8_tbl i8
+row   Output: ss.q1
+row Subquery Scan on ss
+done EXPLAIN
+ready I
+> 208 SELECT q1 FROM
+columns q1:20:8:-1:0
+row 123
+row 123
+row 4567890123456789
+row 4567890123456789
+row 4567890123456789
+done SELECT 5
+ready I
+> 209 EXPLAIN (VERBOSE, COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                 Output: t.q1, t.q2
+row           ->  Seq Scan on public.int8_tbl t
+row         CTE t_cte
+row         Output: i8.q1, NULL::bigint
+row   ->  Seq Scan on public.int8_tbl i8
+row   Output: ss.q1
+row Subquery Scan on ss
+done EXPLAIN
+ready I
+> 210 SELECT q1 FROM
+columns q1:20:8:-1:0
+row 123
+row 123
+row 4567890123456789
+row 4567890123456789
+row 4567890123456789
+done SELECT 5
+ready I
+> 211 WITH RECURSIVE t(a) AS (
+columns a:23:4:-1:0
+row 0
+row 1
+row 2
+row 3
+row 4
+done SELECT 5
+ready I
+> 212 SELECT * FROM y
+columns a:23:4:-1:0
+row 0
+row 0
+row 1
+row 1
+row 10
+row 11
+row 12
+row 13
+row 14
+row 15
+row 2
+... 13 more lines, d9de3ca8f884c520
+ready I
+> 213 WITH t AS (
+columns a:23:4:-1:0
+row -1
+row -1
+row -10
+row -2
+row -2
+row -3
+row -3
+row -4
+row -4
+row -5
+row -6
+row -7
+row -8
+row -9
+row 0
+row 0
+done INSERT 0 16
+ready I
+> 214 SELECT * FROM y
+columns a:23:4:-1:0
+row -1
+row -1
+row -10
+row -2
+row -2
+row -3
+row -3
+row -4
+row -4
+row -5
+row -6
+... 13 more lines, b960b1a90709d4ca
+ready I
+> 215 WITH t AS (
+columns a:23:4:-1:0
+row -100
+row -200
+row -300
+row 0
+row 1100
+row 1200
+row 1300
+row 1400
+row 1500
+row 4200
+done SELECT 10
+ready I
+> 216 SELECT * FROM y
+columns a:23:4:-1:0
+row -100
+row -100
+row -1000
+row -200
+row -200
+row -300
+row -300
+row -400
+row -400
+row -500
+row -600
+... 13 more lines, d124463c5ccb9f2a
+ready I
+> 217 CREATE TABLE withz AS SELECT i AS k, (i || ' v')::text v FROM generate_series(1, 16, 3) i
+done SELECT 6
+ready I
+> 218 ALTER TABLE withz ADD UNIQUE (k)
+done ALTER TABLE
+ready I
+> 219 WITH t AS (
+columns k:23:4:-1:0 v:25:-1:-1:0 a:23:4:-1:0
+row 0 | insert | 0
+row 0 | insert | 0
+done SELECT 2
+ready I
+> 220 WITH aa AS (
+columns k:23:4:-1:0 v:25:-1:-1:0
+done SELECT 0
+ready I
+> 221 SELECT * FROM withz ORDER BY k
+columns k:23:4:-1:0 v:25:-1:-1:0
+row 0 | insert
+row 1 | 1 v, now update
+row 2 | insert
+row 3 | insert
+row 4 | 4 v, now update
+row 5 | insert
+row 6 | insert
+row 7 | 7 v, now update
+row 8 | insert
+row 9 | insert
+row 10 | 10 v, now update
+row 11 | insert
+row 12 | insert
+row 13 | 13 v, now update
+row 14 | insert
+row 15 | insert
+row 16 | 16 v, now update
+done SELECT 17
+ready I
+> 222 WITH aa AS (SELECT 1 a, 2 b)
+done INSERT 0 1
+ready I
+> 223 WITH aa AS (SELECT 1 a, 2 b)
+done INSERT 0 1
+ready I
+> 224 WITH aa AS (SELECT 1 a, 2 b)
+done INSERT 0 1
+ready I
+> 225 WITH aa AS (SELECT 'a' a, 'b' b UNION ALL SELECT 'a' a, 'b' b)
+done INSERT 0 1
+ready I
+> 226 WITH aa AS (SELECT 1 a, 2 b)
+done INSERT 0 1
+ready I
+> 227 WITH simpletup AS (
+columns k:23:4:-1:0 v:25:-1:-1:0
+done INSERT 0 0
+ready I
+> 228 DROP TABLE withz
+done DROP TABLE
+ready I
+> 229 CREATE TABLE m AS SELECT i AS k, (i || ' v')::text v FROM generate_series(1, 16, 3) i
+done SELECT 6
+ready I
+> 230 ALTER TABLE m ADD UNIQUE (k)
+done ALTER TABLE
+ready I
+> 231 WITH RECURSIVE cte_basic AS (SELECT 1 a, 'cte_basic val' b)
+error | S ERROR | C 42601 | M WITH RECURSIVE is not supported for MERGE statement
+ready I
+> 232 WITH cte_basic AS MATERIALIZED (SELECT 1 a, 'cte_basic val' b)
+done MERGE 1
+ready I
+> 233 SELECT * FROM m where k = 0
+columns k:23:4:-1:0 v:25:-1:-1:0
+row 0 | merge source SubPlan
+done SELECT 1
+ready I
+> 234 EXPLAIN (VERBOSE, COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                           Output: 0, 'merge source SubPlan'::text
+row                     ->  Result
+row                     Output: o.k, o.v, o.*
+row                 Filter: (cte_basic.a = m.k)
+row                 Output: (cte_basic.b || ' merge update'::text)
+row               ->  Subquery Scan on o
+row               Output: m.ctid, m.k
+row               Output: o.k, o.v, o.*
+row           ->  CTE Scan on cte_basic
+row           Output: ((cte_basic.b || ' merge update'::text))
+row           Output: 1, 'cte_basic val'::text
+row         ->  Hash
+row         ->  Seq Scan on public.m
+row         Hash Cond: (m.k = o.k)
+row         Output: m.ctid, o.k, o.v, o.*
+row     ->  Limit
+row     ->  Result
+row   ->  Hash Right Join
+row   CTE cte_basic
+row   SubPlan 2
+row Merge on public.m
+done EXPLAIN
+ready I
+> 235 WITH cte_init AS MATERIALIZED (SELECT 1 a, 'cte_init val' b)
+done MERGE 1
+ready I
+> 236 SELECT * FROM m where k = 1
+columns k:23:4:-1:0 v:25:-1:-1:0
+row 1 | cte_init val merge update
+done SELECT 1
+ready I
+> 237 EXPLAIN (VERBOSE, COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                           Output: 1, 'merge source InitPlan'::text
+row                     ->  Result
+row                     Output: o.k, o.v, o.*
+row                 Filter: (cte_init.a = 1)
+row                 Output: (cte_init.b || ' merge update'::text)
+row               ->  Subquery Scan on o
+row               Output: m.ctid, m.k
+row               Output: o.k, o.v, o.*
+row           ->  CTE Scan on cte_init
+row           Output: ((cte_init.b || ' merge update'::text))
+row           Output: 1, 'cte_init val'::text
+row         ->  Hash
+row         ->  Seq Scan on public.m
+row         Hash Cond: (m.k = o.k)
+row         Output: m.ctid, o.k, o.v, o.*
+row     ->  Limit
+row     ->  Result
+row   ->  Hash Right Join
+row   CTE cte_init
+row   InitPlan 2
+row Merge on public.m
+done EXPLAIN
+ready I
+> 238 WITH merge_source_cte AS MATERIALIZED (SELECT 15 a, 'merge_source_cte val' b)
+done MERGE 1
+ready I
+> 239 SELECT * FROM m where k = 15
+columns k:23:4:-1:0 v:25:-1:-1:0
+row 15 | merge_source_cte val(15,"merge_source_cte val") merge insert
+done SELECT 1
+ready I
+> 240 EXPLAIN (VERBOSE, COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                     Output: merge_source_cte.a, merge_source_cte.b, merge_source_cte.*
+row               ->  CTE Scan on merge_source_cte
+row               Output: m.ctid, m.k
+row               Output: merge_source_cte.a, merge_source_cte.b, merge_source_cte.*
+row           Filter: (merge_source_cte_1.a = 15)
+row           Output: ((merge_source_cte_1.b || (merge_source_cte_1.*)::text) || ' merge update'::text)
+row           Output: ((merge_source_cte_2.*)::text || ' merge insert'::text)
+row           Output: 15, 'merge_source_cte val'::text
+row         ->  Hash
+row         ->  Seq Scan on public.m
+row         Hash Cond: (m.k = merge_source_cte.a)
+row         Output: m.ctid, merge_source_cte.a, merge_source_cte.b, merge_source_cte.*
+row     ->  CTE Scan on merge_source_cte merge_source_cte_1
+row     ->  CTE Scan on merge_source_cte merge_source_cte_2
+row     ->  Result
+row   ->  Hash Right Join
+row   CTE merge_source_cte
+row   InitPlan 2
+row   InitPlan 3
+row Merge on public.m
+done EXPLAIN
+ready I
+> 241 DROP TABLE m
+done DROP TABLE
+ready I
+> 242 TRUNCATE TABLE y
+done TRUNCATE TABLE
+ready I
+> 243 INSERT INTO y SELECT generate_series(1, 3)
+done INSERT 0 3
+ready I
+> 244 CREATE TABLE yy (a INTEGER)
+done CREATE TABLE
+ready I
+> 245 WITH RECURSIVE t1 AS (
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 246 SELECT * FROM y
+columns a:23:4:-1:0
+row 1
+row 1
+row 2
+row 2
+row 3
+row 3
+done SELECT 6
+ready I
+> 247 SELECT * FROM yy
+columns a:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> 248 WITH RECURSIVE t1 AS (
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 249 SELECT * FROM y
+columns a:23:4:-1:0
+row 1
+row 1
+row 1
+row 1
+row 2
+row 2
+row 2
+row 2
+row 3
+row 3
+row 3
+row 3
+done SELECT 12
+ready I
+> 250 SELECT * FROM yy
+columns a:23:4:-1:0
+row 1
+row 1
+row 1
+row 2
+row 2
+row 2
+row 3
+row 3
+row 3
+done SELECT 9
+ready I
+> 251 TRUNCATE TABLE y
+done TRUNCATE TABLE
+ready I
+> 252 INSERT INTO y SELECT generate_series(1, 10)
+done INSERT 0 10
+ready I
+> 253 CREATE FUNCTION y_trigger() RETURNS trigger AS $$
+done CREATE FUNCTION
+ready I
+> 254 CREATE TRIGGER y_trig BEFORE INSERT ON y FOR EACH ROW
+done CREATE TRIGGER
+ready I
+> 255 WITH t AS (
+notice | S NOTICE | C 00000 | M y_trigger: a = 21 | W PL/pgSQL function y_trigger() line 3 at RAISE
+notice | S NOTICE | C 00000 | M y_trigger: a = 22 | W PL/pgSQL function y_trigger() line 3 at RAISE
+notice | S NOTICE | C 00000 | M y_trigger: a = 23 | W PL/pgSQL function y_trigger() line 3 at RAISE
+columns a:23:4:-1:0
+row 21
+row 22
+row 23
+done SELECT 3
+ready I
+> 256 SELECT * FROM y
+columns a:23:4:-1:0
+row 1
+row 10
+row 2
+row 21
+row 22
+row 23
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 13
+ready I
+> 257 DROP TRIGGER y_trig ON y
+done DROP TRIGGER
+ready I
+> 258 CREATE TRIGGER y_trig AFTER INSERT ON y FOR EACH ROW
+done CREATE TRIGGER
+ready I
+> 259 WITH t AS (
+notice | S NOTICE | C 00000 | M y_trigger: a = 31 | W PL/pgSQL function y_trigger() line 3 at RAISE
+notice | S NOTICE | C 00000 | M y_trigger: a = 32 | W PL/pgSQL function y_trigger() line 3 at RAISE
+notice | S NOTICE | C 00000 | M y_trigger: a = 33 | W PL/pgSQL function y_trigger() line 3 at RAISE
+columns a:23:4:-1:0
+row 31
+done SELECT 1
+ready I
+> 260 SELECT * FROM y
+columns a:23:4:-1:0
+row 1
+row 10
+row 2
+row 21
+row 22
+row 23
+row 3
+row 31
+row 32
+row 33
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 16
+ready I
+> 261 DROP TRIGGER y_trig ON y
+done DROP TRIGGER
+ready I
+> 262 CREATE OR REPLACE FUNCTION y_trigger() RETURNS trigger AS $$
+done CREATE FUNCTION
+ready I
+> 263 CREATE TRIGGER y_trig AFTER INSERT ON y FOR EACH STATEMENT
+done CREATE TRIGGER
+ready I
+> 264 WITH t AS (
+notice | S NOTICE | C 00000 | M y_trigger | W PL/pgSQL function y_trigger() line 3 at RAISE
+columns a:23:4:-1:0
+row 41
+row 42
+row 43
+done SELECT 3
+ready I
+> 265 SELECT * FROM y
+columns a:23:4:-1:0
+row 1
+row 10
+row 2
+row 21
+row 22
+row 23
+row 3
+row 31
+row 32
+row 33
+row 4
+row 41
+row 42
+row 43
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 19
+ready I
+> 266 DROP TRIGGER y_trig ON y
+done DROP TRIGGER
+ready I
+> 267 DROP FUNCTION y_trigger()
+done DROP FUNCTION
+ready I
+> 268 CREATE TABLE parent ( id int, val text )
+done CREATE TABLE
+ready I
+> 269 CREATE TABLE child1 ( ) INHERITS ( parent )
+done CREATE TABLE
+ready I
+> 270 CREATE TABLE child2 ( ) INHERITS ( parent )
+done CREATE TABLE
+ready I
+> 271 INSERT INTO parent VALUES ( 1, 'p1' )
+done INSERT 0 1
+ready I
+> 272 INSERT INTO child1 VALUES ( 11, 'c11' ),( 12, 'c12' )
+done INSERT 0 2
+ready I
+> 273 INSERT INTO child2 VALUES ( 23, 'c21' ),( 24, 'c22' )
+done INSERT 0 2
+ready I
+> 274 WITH rcte AS ( SELECT sum(id) AS totalid FROM parent )
+done UPDATE 5
+ready I
+> 275 SELECT * FROM parent
+columns id:23:4:-1:0 val:25:-1:-1:0
+row 72 | p1
+row 82 | c11
+row 83 | c12
+row 94 | c21
+row 95 | c22
+done SELECT 5
+ready I
+> 276 WITH wcte AS ( INSERT INTO child1 VALUES ( 42, 'new' ) RETURNING id AS newid )
+done UPDATE 5
+ready I
+> 277 SELECT * FROM parent
+columns id:23:4:-1:0 val:25:-1:-1:0
+row 114 | p1
+row 124 | c11
+row 125 | c12
+row 136 | c21
+row 137 | c22
+row 42 | new
+done SELECT 6
+ready I
+> 278 WITH rcte AS ( SELECT max(id) AS maxid FROM parent )
+done DELETE 1
+ready I
+> 279 SELECT * FROM parent
+columns id:23:4:-1:0 val:25:-1:-1:0
+row 114 | p1
+row 124 | c11
+row 125 | c12
+row 136 | c21
+row 42 | new
+done SELECT 5
+ready I
+> 280 WITH wcte AS ( INSERT INTO child2 VALUES ( 42, 'new2' ) RETURNING id AS newid )
+done DELETE 1
+ready I
+> 281 SELECT * FROM parent
+columns id:23:4:-1:0 val:25:-1:-1:0
+row 114 | p1
+row 124 | c11
+row 125 | c12
+row 136 | c21
+row 42 | new2
+done SELECT 5
+ready I
+> 282 EXPLAIN (VERBOSE, COSTS OFF)
+error | S ERROR | C 42P01 | M relation "a_star" does not exist | P 111
+ready I
+> 283 WITH RECURSIVE t AS (
+error | S ERROR | C 42P19 | M recursive query "t" must not contain data-modifying statements | P 16
+ready I
+> 284 WITH t AS (
+error | S ERROR | C 0A000 | M WITH query "t" does not have a RETURNING clause | P 54
+ready I
+> 285 WITH RECURSIVE t(action, a) AS (
+error | S ERROR | C 42P19 | M recursive query "t" must not contain data-modifying statements | P 16
+ready I
+> 286 SELECT * FROM (
+error | S ERROR | C 0A000 | M WITH clause containing a data-modifying statement must be at the top level | P 23
+ready I
+> 287 CREATE RULE y_rule AS ON INSERT TO y WHERE a=0 DO INSTEAD DELETE FROM y
+done CREATE RULE
+ready I
+> 288 WITH t AS (
+error | S ERROR | C 0A000 | M conditional DO INSTEAD rules are not supported for data-modifying statements in WITH
+ready I
+> 289 CREATE OR REPLACE RULE y_rule AS ON INSERT TO y DO INSTEAD NOTHING
+done CREATE RULE
+ready I
+> 290 WITH t AS (
+error | S ERROR | C 0A000 | M DO INSTEAD NOTHING rules are not supported for data-modifying statements in WITH
+ready I
+> 291 CREATE OR REPLACE RULE y_rule AS ON INSERT TO y DO INSTEAD NOTIFY foo
+done CREATE RULE
+ready I
+> 292 WITH t AS (
+error | S ERROR | C 0A000 | M DO INSTEAD NOTIFY rules are not supported for data-modifying statements in WITH
+ready I
+> 293 CREATE OR REPLACE RULE y_rule AS ON INSERT TO y DO ALSO NOTIFY foo
+done CREATE RULE
+ready I
+> 294 WITH t AS (
+error | S ERROR | C 0A000 | M DO ALSO rules are not supported for data-modifying statements in WITH
+ready I
+> 295 CREATE OR REPLACE RULE y_rule AS ON INSERT TO y
+done CREATE RULE
+ready I
+> 296 WITH t AS (
+error | S ERROR | C 0A000 | M multi-statement DO INSTEAD rules are not supported for data-modifying statements in WITH
+ready I
+> 297 DROP RULE y_rule ON y
+done DROP RULE
+ready I
+> 298 create table foo (with baz)
+error | S ERROR | C 42601 | M syntax error at or near "with" | P 19
+ready I
+> 299 create table foo (with ordinality)
+error | S ERROR | C 42601 | M syntax error at or near "with" | P 19
+ready I
+> 300 with ordinality as (select 1 as x) select * from ordinality
+columns x:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 301 WITH with_test AS (SELECT 42) INSERT INTO with_test VALUES (1)
+error | S ERROR | C 42P01 | M relation "with_test" does not exist | P 43
+ready I
+> 302 create table with_test (i int)
+done CREATE TABLE
+ready I
+> 303 with with_test as (select 42) insert into with_test select * from with_test
+done INSERT 0 1
+ready I
+> 304 select * from with_test
+columns i:23:4:-1:0
+row 42
+done SELECT 1
+ready I
+> 305 drop table with_test
+done DROP TABLE
+ready I

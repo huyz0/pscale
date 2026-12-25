@@ -1,4 +1,4 @@
-> 0 CREATE TEMP TABLE foo (f1 serial, f2 text, f3 int default 42)
+> 0 CREATE TABLE foo (f1 serial, f2 text, f3 int default 42)
 done CREATE TABLE
 ready I
 > 1 INSERT INTO foo (f2,f3)
@@ -79,7 +79,7 @@ columns f1:23:4:-1:0 f2:25:-1:-1:0 f3:23:4:-1:0
 row 2 | more | 42
 done SELECT 1
 ready I
-> 14 CREATE TEMP TABLE foochild (fc int) INHERITS (foo)
+> 14 CREATE TABLE foochild (fc int) INHERITS (foo)
 done CREATE TABLE
 ready I
 > 15 INSERT INTO foochild VALUES(123,'child',999,-123)
@@ -245,7 +245,7 @@ ready I
 done CREATE VIEW
 ready I
 > 50 UPDATE foo SET f2 = foo_v.f2 FROM foo_v WHERE foo_v.f1 = foo.f1
-columns foo_v:19050:-1:-1:0
+columns foo_v:26969:-1:-1:0
 row (16,zoo2,57,99)
 row (2,more,42,141)
 done UPDATE 2
@@ -260,7 +260,7 @@ ready I
 done CREATE FUNCTION
 ready I
 > 53 UPDATE foo SET f2 = foo_f.f2 FROM foo_f() WHERE foo_f.f1 = foo.f1
-columns foo_f:19027:-1:-1:0
+columns foo_f:26944:-1:-1:0
 row (16,zoo2,57,99)
 row (2,more,42,141)
 done UPDATE 2
@@ -281,7 +281,7 @@ ready I
 done CREATE FUNCTION
 ready I
 > 58 UPDATE foo SET f2 = foo_f.f2 FROM foo_f() WHERE foo_f.f1 = foo.f1
-columns foo_f:19055:-1:-1:0
+columns foo_f:26974:-1:-1:0
 row (16,zoo2,57,99)
 row (2,more,42,141)
 done UPDATE 2
@@ -298,7 +298,7 @@ ready I
 > 61 DROP TYPE foo_t
 done DROP TYPE
 ready I
-> 62 CREATE TEMP TABLE joinme (f2j text, other int)
+> 62 CREATE TABLE joinme (f2j text, other int)
 done CREATE TABLE
 ready I
 > 63 INSERT INTO joinme VALUES('more', 12345)

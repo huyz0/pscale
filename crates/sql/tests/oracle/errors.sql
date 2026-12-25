@@ -1819,3 +1819,235 @@ select * from (select t.a, v.id from t left join v on v.a = t.a for update of t)
 select * from t left join (select 1 as q limit 1) x on true for share
 --# describe
 select * from (select a from t) for update of unnamed_subquery
+--# describe
+with recursive r(a) as (select b'1' union select a || b'1' from r) select a from r
+--# describe
+with recursive r(a) as (select '1'::money union select a * 2 from r) select a from r
+--# describe
+with recursive r(a) as (select array['1'::money] union select a from r) select a from r
+--# describe
+with recursive r(n) as (select 1 union all select n + coalesce((select max(n) from r), 0) from r where n < 3) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select n + greatest((select n from r), 0) from r where n < 3) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select n + 1 from r where (select n from r) is null) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select n + 1 from r where (select n > 1 from r) is true) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select (array[1, 2])[(select n from r)] from r) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select (array[1, 2])[(select n from r):2][1] from r) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select (array[1, 2])[1:(select n from r)] from r) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select (array[(select n from r)])[1] from r) select * from r
+--# describe
+with recursive r(n) as (select 'a'::text union all select (select n from r) collate "C" from r) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select extract(day from make_interval(days => (select n from r)))::int from r) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select (sum(n) over w)::int from r window w as (order by (select n from r))) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select n from r group by grouping sets ((n), ((select n from r)))) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select grouping((select n from r)) from r group by n) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select n from u tablesample system ((select n from r))) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select x from u tablesample system (1) repeatable ((select n from r))) select * from r
+--# describe
+with recursive w as (update t set (a, i) = (select 1, 2 from v2) returning a), v2 as (select 1 q) select * from w
+--# describe
+select sum(a) within group (order by a) over () from t
+--# describe
+select row_number() within group (order by a) over () from t
+--# describe
+select lag(a) within group (order by a) over () from t
+--# describe
+select * from (values (1)) v(x) union select * from (values (true)) w(x)
+--# describe
+select *, 1 from (values (1)) v(x) union select 1, true
+--# describe
+insert into u values (1) on conflict on constraint u_x_y_key do nothing
+--# describe
+select string_agg(b) within group (order by b) over () from t
+--# describe
+with recursive r(n) as (select 1 union all (select n from r intersect all select 1)) select * from r
+--# describe
+with recursive r(n) as (select 1 union all (select 1 intersect all select n from r)) select * from r
+--# describe
+with recursive r(n) as (select 1 union all (select n from r except all select 1)) select * from r
+--# describe
+with recursive r(n) as (select 1 union all (select n from r except select 1)) select * from r
+--# describe
+with recursive r(n) as (select 1 union all (select 2 except select n from r)) select * from r
+--# describe
+with recursive r(n) as (select 1 union all (select 2 except select n from r order by (select n from r))) select * from r
+--# describe
+with recursive r(n) as (select 1 union all (select n from r intersect select 1 order by (select n from r))) select * from r
+--# describe
+with recursive r(n) as (select 1 union all (select n from r union all select 1 order by (select n from r))) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select n + 1 from r order by 1 + n) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select n + 1 from r order by n desc) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select n + 1 from r limit 1 + 2) select * from r
+--# describe
+with recursive r(n) as (select 1 union all select n + 1 from r offset 1) select * from r
+--# describe
+with recursive w1 as (select n from w2), w2 as (select x n from w3), w3 as (select n x from w1) select * from w1
+--# describe
+with recursive a1 as (select 1 n), w1 as (select n from w2), w2 as (select n from w1) select * from a1
+--# describe
+with recursive r(a, b) as (select 1, '101'::bit(3) union select a + 1, b from r where a < 3) select * from r
+--# describe
+select a from t union select 1 for update
+--# describe
+(select a from t for update) union select 1
+--# describe
+select a from t union (select 1 into nw)
+--# describe
+select a from t union (select 1 for update)
+--# describe
+select lag(sum(a) over ()) over () from t
+--# describe
+select a from t where row_number() over () = 1
+--# describe
+with q as (select b from t) select * from r, q
+--# describe
+with q as (insert into w values (1)) select * from q
+--# describe
+with q as (update t set b = 'x') select a from t, q
+--# describe
+with recursive q as (delete from t) select 1 from q
+--# describe
+select 1 from (with q as (delete from t returning a) select * from q) x
+--# describe
+with q as (delete from t returning a), q as (select 1) select 1
+--# describe
+with q(a, b) as (delete from t returning a) select a from q
+--# describe
+with q(x) as (delete from t returning a, b) select a from q
+--# describe
+insert into t (a) values (1) on conflict do update set b = 'x'
+--# describe
+insert into t (a) values (1) on conflict (a) do update set a = 1, a = 2
+--# describe
+insert into t (a) values (1) on conflict (a) do update set nope = 1
+--# describe
+insert into t (a) values (1) on conflict (a) do update set b = count(*)
+--# describe
+insert into t (a) values (1) on conflict (a) do update set b = row_number() over ()
+--# describe
+insert into t (a) values (1) on conflict (a) do update set c = 'x'::text
+--# describe
+insert into t (a) values (1) on conflict (a) do update set b = 'x' where a > 0
+--# describe
+insert into t (a) values (1) on conflict (nope) do nothing
+--# describe
+insert into t (a) values (1) on conflict on constraint nope do nothing
+--# describe
+insert into t as excluded (a) values (1) on conflict (a) do update set b = 'x'
+--# describe
+insert into t (a) values (1) on conflict (a) do nothing returning excluded.a
+--# describe
+select a from t, u for update of nope
+--# describe
+select count(*) from t for update
+--# describe
+select a from t group by a for share
+--# describe
+select generate_series(1, 2) from t for no key update
+--# describe
+select a from (select distinct a from t) q for update
+--# describe
+select a from t left join u on a = x for update
+--# describe
+select a from t left join u on a = x for update of t
+--# describe
+select a from t left join u on a = x for key share of u
+--# describe
+select x from generate_series(1, 2) x for update
+--# describe
+select x from generate_series(1, 2) x for update of x
+--# describe
+with q as (select a from t) select a from q for update of q
+--# describe
+select * from (values (1)) v for share of v
+--# describe
+select a from t t1 join t t2 using (a) for update of t
+--# describe
+select a from (t t1 join t t2 using (a)) j for update of j
+--# describe
+with recursive a(x) as (select case when true then (select y from b) else 0 end), b(y) as (select x from a) select x from a
+--# describe
+with recursive a(x) as (select case (select y from b) when 1 then 2 else 0 end), b(y) as (select x from a) select x from a
+--# describe
+with recursive a(x) as (select case 1 when 1 then 2 else (select y from b) end), b(y) as (select x from a) select x from a
+--# describe
+with recursive a(x) as (select 1 where true and exists (select y from b)), b(y) as (select x from a) select x from a
+--# describe
+with recursive a(x) as (select 1 where row(1, 2) = row((select y from b), 2)), b(y) as (select x from a) select x from a
+--# describe
+with recursive a(x) as (select g from generate_series(1, (select y from b)) g), b(y) as (select x from a) select x from a
+--# describe
+with recursive a(x) as (select 1 where 1 in (3, (select y from b))), b(y) as (select x from a) select x from a
+--# describe
+with recursive a(x) as (select a from t b for update of b), b(y) as (select x from a) select x from a
+--# describe
+with recursive a(x) as (update t set b = (select y from b) returning a), b(y) as (select x from a) select x from a
+--# describe
+with recursive a(x) as (update t set b = 1 where a in (select y from b) returning a), b(y) as (select x from a) select x from a
+--# describe
+with recursive a(x) as (update t set b = 1 from b where a = y returning a), b(y) as (select x from a) select x from a
+--# describe
+with recursive a(x) as (update t set (b, c) = (select y, 'x' from b) returning a), b(y) as (select x from a) select x from a
+--# describe
+with recursive r(n) as (select 1 union all (select n from r except select n from r order by (select max(n) from r))) select n from r
+--# describe
+with recursive r(n) as (select 1 union all (select n from r intersect select a from t left join r on true order by (select max(n) from r))) select n from r
+--# describe
+with recursive r(n) as (select 1 union all (select 1 except all (select n from r intersect select 2 order by (select max(n) from r)))) select n from r
+--# describe
+with recursive r(n) as (select 1 union all (select 1 intersect all (select n from r except select 2 order by (select max(n) from r)))) select n from r
+--# describe
+with recursive r(n) as (select 1 union all (select n from r intersect all select n from r)) select n from r
+--# describe
+with recursive r(n) as (select 1 union all (select n from r intersect select n from r)) select n from r
+--# describe
+with recursive r(n) as (select 1 union all (select n from r except all select 1)) select n from r
+--# describe
+with recursive r(n) as (select 1 union all (select a from t left join r on true union select 2 order by (select max(n) from r))) select n from r
+--# describe
+with recursive r(n) as (select 1 union all select n + 1 from r order by n desc) select n from r
+--# describe
+with recursive r(n) as (select 1 union all select n + 1 from r order by 1 limit 3) select n from r
+--# describe
+with recursive r(n) as (select 1 union all select n + 1 from r offset 3) select n from r
+--# describe
+select 1 union (select 2 into q)
+--# describe
+select row_number() over w from t window w as (order by a range between current row and unbounded preceding)
+--# describe
+select sum(a) over (order by c range between 1 preceding and current row) from t
+--# describe
+select sum(a) over (order by b range between 'x' preceding and current row) from t
+--# describe
+select sum(a) over (order by b range between 1.5 preceding and current row) from t
+--# describe
+select sum(a) over (order by array[a] range between 1 preceding and current row) from t
+--# describe
+insert into t (a) values (1) on conflict (d) do nothing
+--# describe
+insert into t (a) values (1) on conflict on constraint nope do nothing
+--# describe
+insert into t (a) values (1) on conflict (a) do update set b = nope
+--# describe
+insert into t (a) values (1) on conflict (a) do update set b = excluded.nope
+--# describe
+insert into t (a, b) values (1, 2, 3)
+--# describe
+insert into t (a, b, c) values (1, 2)
+--# describe
+insert into t (a, b) select 1

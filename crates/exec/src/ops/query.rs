@@ -388,6 +388,12 @@ impl Run {
         std::mem::swap(&mut self.kept, &mut other.kept);
     }
 
+    /// Adds `rows` to those of the init value `index`, an [`InitValue::Work`] in the place of an
+    /// [`InitValue::Write`]; without any it has to be told so too. The query is one that [lends](Ready::lending) its init values.
+    pub fn give_rows(&mut self, index: usize, rows: &Batch) -> Result<()> {
+        self.kept.rows[index].borrow_mut().add(rows)
+    }
+
     /// The output columns.
     pub fn schema(&self) -> &Schema {
         self.op.schema()

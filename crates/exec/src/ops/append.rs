@@ -102,3 +102,7 @@ pub(super) fn fits<'a>(inputs: impl Iterator<Item = &'a [Field]>, schema: &[Fiel
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "told_tests.rs"]
+mod tests;

@@ -184,10 +184,13 @@ why = '''not supported yet, and refused as such'''
 file = '''statements'''
 line = '''with x as (delete from w returning *) select * from x'''
 ours = '''
-error | S ERROR | C 0A000 | M data-modifying statements in WITH is not supported
+columns a:23:4:-1:0 b:23:4:-1:0
+row 5 | null
+row 7 | null
+done SELECT 2
 ready I
 '''
-why = '''not supported yet, and refused as such'''
+why = '''the statements refused above, among them a MERGE that deletes every row, left the table as it was'''
 
 [[difference]]
 file = '''transactions'''
@@ -783,7 +786,7 @@ why = '''a system table's rows are made as they are read, so there is none to lo
 [[difference]]
 file = '''locks'''
 line = '''@B ?'''
-step = 252
+step = 262
 ours = '''
 columns id:23:4:-1:0 a:23:4:-1:0
 row 1 | 2
@@ -797,7 +800,7 @@ why = '''FR-X1: the subquery is asked again for the row as it is now, where Post
 [[difference]]
 file = '''locks'''
 line = '''@B ?'''
-step = 258
+step = 268
 ours = '''
 columns id:23:4:-1:0 a:23:4:-1:0
 row 1 | 2
@@ -811,7 +814,7 @@ why = '''FR-X1: the subquery is asked again for the row as it is now, where Post
 [[difference]]
 file = '''locks'''
 line = '''@B ?'''
-step = 269
+step = 279
 ours = '''
 columns id:23:4:-1:0 a:23:4:-1:0
 row 1 | 9
@@ -823,7 +826,7 @@ why = '''FR-X1: the subquery is asked again for the row as it is now, where Post
 [[difference]]
 file = '''locks'''
 line = '''@B ?'''
-step = 280
+step = 290
 ours = '''
 columns id:23:4:-1:0 a:23:4:-1:0
 row 1 | 13
@@ -836,7 +839,7 @@ why = '''FR-X1: the subquery is asked again for the row as it is now, where Post
 [[difference]]
 file = '''locks'''
 line = '''@B ?'''
-step = 320
+step = 330
 ours = '''
 columns id:23:4:-1:0 a:23:4:-1:0
 row 1 | 2
@@ -845,3 +848,31 @@ done SELECT 2
 ready I
 '''
 why = '''FR-X1: the subquery is asked again for the row as it is now, where Postgres keeps the row that its join found'''
+
+[[difference]]
+file = '''writes'''
+line = '''with x as (insert into t values (80, 1, 'x') returning id) select 1 / (id - 80) from x'''
+ours = '''
+columns ?column?:23:4:-1:0
+error | S ERROR | C 22012 | M division by zero
+ready I
+'''
+why = '''rows go out as they are made, where Postgres makes all of them first if a WITH writes'''
+
+[[difference]]
+file = '''writes'''
+line = '''with x as (update t set n = n where id < 3 returning id) select id from t where id < 5 order by id for update'''
+ours = '''
+error | S ERROR | C 0A000 | M locking rows of a table that a data-modifying statement in WITH writes is not supported
+ready I
+'''
+why = '''Postgres locks the rows first; here the writes come before the first row goes out'''
+
+[[difference]]
+file = '''writes'''
+line = '''explain (analyze, costs off, timing off, summary off) with d as (delete from kept where v > 5 returning id) select * from d'''
+ours = '''
+error | S ERROR | C 0A000 | M EXPLAIN ANALYZE of data-modifying statements in WITH is not supported
+ready I
+'''
+why = '''FR-Q7: its writes share what the others computed, so that no one plan has all counts'''

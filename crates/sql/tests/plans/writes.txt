@@ -1,0 +1,716 @@
+# Writes that join, that meet rows in the way, and that stand in a WITH; and rows that are locked.
+update t set b = u.z from u where u.x = t.a
+  Update on public.t  (cost=4.00..28.00 rows=0 width=0)
+    ->  Hash Join  (cost=4.00..28.00 rows=200 width=52)
+          Output: t.a, t.b, t.c, u.x, u.z, u.z
+          Hash Cond: (t.a = u.x)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+          ->  Hash  (cost=0.00..4.00 rows=200 width=8)
+                Output: u.x, u.z
+                ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=8)
+                      Output: u.x, u.z
+                      Index Cond: (u.x = t.a)
+update t set b = u.z from u where u.x = t.a returning t.a, u.y
+  Update on public.t  (cost=4.00..28.00 rows=0 width=0)
+    Output: t.a, ?
+    ->  Hash Join  (cost=4.00..28.00 rows=200 width=84)
+          Output: t.a, t.b, t.c, u.x, u.y, u.z, u.z
+          Hash Cond: (t.a = u.x)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+          ->  Hash  (cost=0.00..4.00 rows=200 width=40)
+                Output: u.x, u.y, u.z
+                ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=40)
+                      Output: u.x, u.y, u.z
+                      Index Cond: (u.x = t.a)
+update t set b = u.z from u, few where u.x = t.a and few.k = u.z
+  Update on public.t  (cost=5.57..27.11 rows=0 width=0)
+    ->  Hash Join  (cost=5.57..27.11 rows=3 width=56)
+          Output: t.a, t.b, t.c, u.x, u.z, few.k, u.z
+          Hash Cond: (t.a = u.x)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+          ->  Hash  (cost=1.03..5.57 rows=3 width=12)
+                Output: u.x, u.z, few.k
+                ->  Hash Join  (cost=1.03..5.57 rows=3 width=12)
+                      Output: u.x, u.z, few.k
+                      Hash Cond: (u.z = few.k)
+                      ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=8)
+                            Output: u.x, u.z
+                            Index Cond: (u.x = t.a)
+                      ->  Hash  (cost=0.00..1.03 rows=3 width=4)
+                            Output: few.k
+                            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                                  Output: few.k
+update t set b = u.z from u left join few on few.k = u.z where u.x = t.a and t.b < 5
+  Update on public.t  (cost=7.69..56.85 rows=0 width=0)
+    ->  Hash Join  (cost=7.69..56.85 rows=200 width=52)
+          Output: t.a, t.b, t.c, u.x, u.z, u.z
+          Hash Cond: (t.a = u.x)
+          ->  Index Scan using t_b on public.t  (cost=0.15..45.98 rows=333 width=40)
+                Output: t.a, t.b, t.c
+                Index Cond: (t.b < 5)
+          ->  Hash  (cost=1.03..7.54 rows=200 width=12)
+                Output: u.x, u.z, few.k
+                ->  Hash Left Join  (cost=1.03..7.54 rows=200 width=12)
+                      Output: u.x, u.z, few.k
+                      Hash Cond: (u.z = few.k)
+                      ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=8)
+                            Output: u.x, u.z
+                            Index Cond: (u.x = t.a)
+                      ->  Hash  (cost=0.00..1.03 rows=3 width=4)
+                            Output: few.k
+                            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                                  Output: few.k
+update t set b = s.m from (select x, max(z) m from u group by x) s where s.x = t.a
+  Update on public.t  (cost=7.00..31.00 rows=0 width=0)
+    ->  Hash Join  (cost=7.00..31.00 rows=200 width=52)
+          Output: t.a, t.b, t.c, u.x, (max(u.z)), (max(u.z))
+          Hash Cond: (t.a = u.x)
+          ->  Index Scan using t_pkey on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+                Index Cond: (t.a = u.x)
+          ->  Hash  (cost=5.00..7.00 rows=200 width=8)
+                Output: u.x, (max(u.z))
+                ->  HashAggregate  (cost=5.00..7.00 rows=200 width=8)
+                      Output: u.x, max(u.z)
+                      Group Key: u.x
+                      ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=8)
+                            Output: u.x, u.z
+update t set b = 1 where a in (select x from u)
+  Update on public.t  (cost=4.00..32.25 rows=0 width=0)
+    ->  Hash Semi Join  (cost=4.00..32.25 rows=500 width=44)
+          Output: t.a, t.b, t.c, 1
+          Hash Cond: (t.a = u.x)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+          ->  Hash  (cost=0.00..4.00 rows=200 width=4)
+                Output: u.x
+                ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+                      Index Cond: (u.x = t.a)
+update t set b = (select max(z) from u) where a = 5
+  Update on public.t  (cost=0.15..8.17 rows=0 width=0)
+    InitPlan 1
+      ->  Aggregate  (cost=4.50..4.51 rows=1 width=4)
+            Output: max(u.z)
+            ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                  Output: u.z
+    ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=44)
+          Output: t.a, t.b, t.c, (InitPlan 1).col1
+          Index Cond: (t.a = 5)
+delete from t using u where u.x = t.a and u.z = 5
+  Delete on public.t  (cost=4.50..26.01 rows=0 width=0)
+    ->  Hash Join  (cost=4.50..26.01 rows=1 width=48)
+          Output: t.a, t.b, t.c, u.x, u.z
+          Hash Cond: (t.a = u.x)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+          ->  Hash  (cost=0.00..4.50 rows=1 width=8)
+                Output: u.x, u.z
+                ->  Index Scan using u_x on public.u  (cost=0.00..4.50 rows=1 width=8)
+                      Output: u.x, u.z
+                      Index Cond: (u.x = t.a)
+                      Filter: (u.z = 5)
+delete from t using u, few where u.x = t.a and few.k = t.b returning t.a, few.v
+  Delete on public.t  (cost=22.57..27.11 rows=0 width=0)
+    Output: t.a, ?
+    ->  Hash Join  (cost=22.57..27.11 rows=3 width=52)
+          Output: t.a, t.b, t.c, u.x, few.k, few.v
+          Hash Cond: (u.x = t.a)
+          ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=4)
+                Output: u.x
+                Index Cond: (u.x = t.a)
+          ->  Hash  (cost=1.03..22.57 rows=3 width=48)
+                Output: t.a, t.b, t.c, few.k, few.v
+                ->  Hash Join  (cost=1.03..22.57 rows=3 width=48)
+                      Output: t.a, t.b, t.c, few.k, few.v
+                      Hash Cond: (t.b = few.k)
+                      ->  Index Scan using t_b on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                            Output: t.a, t.b, t.c
+                            Index Cond: (t.b = few.k)
+                      ->  Hash  (cost=0.00..1.03 rows=3 width=8)
+                            Output: few.k, few.v
+                            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=8)
+                                  Output: few.k, few.v
+delete from t using many where many.k = t.b
+  Delete on public.t  (cost=19.00..16939.50 rows=0 width=0)
+    ->  Hash Join  (cost=19.00..16939.50 rows=1000 width=44)
+          Output: t.a, t.b, t.c, many.k
+          Hash Cond: (many.k = t.b)
+          ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=4)
+                Output: many.k
+          ->  Hash  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                      Output: t.a, t.b, t.c
+delete from t using t s where s.a = t.b
+  Delete on public.t  (cost=19.00..53.00 rows=0 width=0)
+    ->  Hash Join  (cost=19.00..53.00 rows=1000 width=44)
+          Output: t.a, t.b, t.c, s.a
+          Hash Cond: (t.b = s.a)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+          ->  Hash  (cost=0.00..19.00 rows=1000 width=4)
+                Output: s.a
+                ->  Index Scan using t_pkey on public.t s  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: s.a
+                      Index Cond: (s.a = t.b)
+insert into t values (1, 2, 'x') on conflict do nothing
+  Insert on public.t  (cost=0.00..0.01 rows=0 width=0)
+    Conflict Resolution: NOTHING
+    ->  Result  (cost=0.00..0.01 rows=1 width=40)
+          Output: 1, 2, 'x'::text
+insert into t select x, z, y from u on conflict (a) do update set b = excluded.b + t.b where t.c <> excluded.c returning a
+  Insert on public.t  (cost=0.00..4.00 rows=0 width=0)
+    Output: t.a
+    Conflict Resolution: UPDATE
+    Conflict Arbiter Indexes: t_pkey
+    Conflict Filter: (t.c <> excluded.c)
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.z, u.y
+insert into t select x, z, y from u on conflict (a) do update set b = (select max(k) from few)
+  Insert on public.t  (cost=0.00..4.00 rows=0 width=0)
+    Conflict Resolution: UPDATE
+    Conflict Arbiter Indexes: t_pkey
+    InitPlan 1
+      ->  Aggregate  (cost=1.04..1.05 rows=1 width=4)
+            Output: max(few.k)
+            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few.k
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.z, u.y
+insert into t select x, z, y from u order by z on conflict (a) do nothing
+  Insert on public.t  (cost=11.64..12.14 rows=0 width=0)
+    Conflict Resolution: NOTHING
+    Conflict Arbiter Indexes: t_pkey
+    ->  Sort  (cost=11.64..12.14 rows=200 width=40)
+          Output: u.x, u.z, u.y
+          Sort Key: u.z
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+                Output: u.x, u.z, u.y
+with d as (delete from t where a < 5 returning a, b) select a from d
+  CTE Scan on d  (cost=0.00..6.66 rows=333 width=4)
+    Output: d.a
+    CTE d
+      ->  Delete on public.t  (cost=0.15..45.98 rows=0 width=0)
+            Output: t.a, t.b
+            ->  Index Scan using t_pkey on public.t  (cost=0.15..45.98 rows=333 width=40)
+                  Output: t.a, t.b, t.c
+                  Index Cond: (t.a < 5)
+with d as (delete from t where a < 5 returning a, b) insert into few select a, 1 from d
+  Insert on public.few  (cost=0.00..7.49 rows=0 width=0)
+    CTE d
+      ->  Delete on public.t  (cost=0.15..45.98 rows=0 width=0)
+            Output: t.a, t.b
+            ->  Index Scan using t_pkey on public.t  (cost=0.15..45.98 rows=333 width=40)
+                  Output: t.a, t.b, t.c
+                  Index Cond: (t.a < 5)
+    ->  CTE Scan on d  (cost=0.00..7.49 rows=333 width=8)
+          Output: d.a, 1
+with d as (delete from t where a < 5) select 1
+  Result  (cost=0.00..0.01 rows=1 width=4)
+    Output: 1
+    CTE d
+      ->  Delete on public.t  (cost=0.15..45.98 rows=0 width=0)
+            ->  Index Scan using t_pkey on public.t  (cost=0.15..45.98 rows=333 width=40)
+                  Output: a, b, c
+                  Index Cond: (t.a < 5)
+with d as (delete from t using u where u.x = t.a returning t.a, u.y), i as (insert into few select a, 1 from d) select count(*) from d
+  Aggregate  (cost=4.50..4.51 rows=1 width=8)
+    Output: count(*)
+    CTE d
+      ->  Delete on public.t  (cost=4.00..28.00 rows=0 width=0)
+            Output: t.a, ?
+            ->  Hash Join  (cost=4.00..28.00 rows=200 width=76)
+                  Output: t.a, t.b, t.c, u.x, u.y
+                  Hash Cond: (t.a = u.x)
+                  ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                        Output: t.a, t.b, t.c
+                  ->  Hash  (cost=0.00..4.00 rows=200 width=36)
+                        Output: u.x, u.y
+                        ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=36)
+                              Output: u.x, u.y
+                              Index Cond: (u.x = t.a)
+    CTE i
+      ->  Insert on public.few  (cost=0.00..4.50 rows=0 width=0)
+            ->  CTE Scan on d d_1  (cost=0.00..4.50 rows=200 width=8)
+                  Output: d_1.a, 1
+    ->  CTE Scan on d  (cost=0.00..4.00 rows=200 width=36)
+          Output: d.a, d.y
+with u as (update t set b = u.z from u where u.x = t.a returning t.a) select u.a, many.v from u join many on many.k = u.a
+  Hash Join  (cost=4.00..16914.50 rows=200 width=8)
+    Output: u.a, many.v
+    Hash Cond: (many.k = u.a)
+    CTE u
+      ->  Update on public.t  (cost=4.00..28.00 rows=0 width=0)
+            Output: t.a
+            ->  Hash Join  (cost=4.00..28.00 rows=200 width=52)
+                  Output: t.a, t.b, t.c, u_1.x, u_1.z, u_1.z
+                  Hash Cond: (t.a = u_1.x)
+                  ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                        Output: t.a, t.b, t.c
+                  ->  Hash  (cost=0.00..4.00 rows=200 width=8)
+                        Output: u_1.x, u_1.z
+                        ->  Index Scan using u_x on public.u u_1  (cost=0.00..4.00 rows=200 width=8)
+                              Output: u_1.x, u_1.z
+                              Index Cond: (u_1.x = t.a)
+    ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=8)
+          Output: many.k, many.v
+    ->  Hash  (cost=0.00..4.00 rows=200 width=4)
+          Output: u.a
+          ->  CTE Scan on u  (cost=0.00..4.00 rows=200 width=4)
+                Output: u.a
+with i as (insert into t values (1, 2, 'x') on conflict (a) do update set b = 3 returning a) select few.v from few join i on few.k = i.a
+  Hash Join  (cost=0.02..1.07 rows=1 width=4)
+    Output: few.v
+    Hash Cond: (few.k = i.a)
+    CTE i
+      ->  Insert on public.t  (cost=0.00..0.01 rows=0 width=0)
+            Output: t.a
+            Conflict Resolution: UPDATE
+            Conflict Arbiter Indexes: t_pkey
+            ->  Result  (cost=0.00..0.01 rows=1 width=40)
+                  Output: 1, 2, 'x'::text
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=8)
+          Output: few.k, few.v
+    ->  Hash  (cost=0.00..0.02 rows=1 width=4)
+          Output: i.a
+          ->  CTE Scan on i  (cost=0.00..0.02 rows=1 width=4)
+                Output: i.a
+with w as materialized (select k from few), d as (delete from t using w where w.k = t.a returning a) update many set v = 1 from d where many.k = d.a
+  Update on public.many  (cost=0.06..16908.10 rows=0 width=0)
+    CTE w
+      ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+            Output: few.k
+    CTE d
+      ->  Delete on public.t  (cost=0.06..21.60 rows=0 width=0)
+            Output: t.a
+            ->  Hash Join  (cost=0.06..21.60 rows=3 width=44)
+                  Output: t.a, t.b, t.c, w.k
+                  Hash Cond: (t.a = w.k)
+                  ->  Index Scan using t_pkey on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                        Output: t.a, t.b, t.c
+                        Index Cond: (t.a = w.k)
+                  ->  Hash  (cost=0.00..0.06 rows=3 width=4)
+                        Output: w.k
+                        ->  CTE Scan on w  (cost=0.00..0.06 rows=3 width=4)
+                              Output: w.k
+    ->  Hash Join  (cost=0.06..16908.10 rows=3 width=16)
+          Output: many.k, many.v, d.a, 1
+          Hash Cond: (many.k = d.a)
+          ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=8)
+                Output: many.k, many.v
+          ->  Hash  (cost=0.00..0.06 rows=3 width=4)
+                Output: d.a
+                ->  CTE Scan on d  (cost=0.00..0.06 rows=3 width=4)
+                      Output: d.a
+select a, b from t where b = 5 for update
+  LockRows  (cost=0.15..42.37 rows=111 width=8)
+    Output: a, b
+    ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=16)
+          Output: a, b, a, b
+          Index Cond: ((t.b >= 5) AND (t.b <= 5))
+select a from t order by a for update
+  LockRows  (cost=0.00..19.00 rows=1000 width=4)
+    Output: a
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+          Output: a, a
+select a from t order by a limit 3 for update
+  Limit  (cost=0.15..0.32 rows=3 width=4)
+    Output: a
+    ->  LockRows  (cost=0.15..55.15 rows=1000 width=4)
+          Output: a
+          ->  Index Scan using t_pkey on public.t  (cost=0.15..55.15 rows=1000 width=8)
+                Output: a, a
+select a from t order by b limit 3 for update
+  Limit  (cost=0.15..0.32 rows=3 width=4)
+    Output: a
+    ->  LockRows  (cost=0.15..55.15 rows=1000 width=4)
+          Output: a
+          ->  Index Scan using t_b on public.t  (cost=0.15..55.15 rows=1000 width=16)
+                Output: a, b, a, b
+select a from t order by c limit 3 for update
+  Limit  (cost=68.83..68.84 rows=3 width=4)
+    Output: a
+    ->  LockRows  (cost=68.83..71.33 rows=1000 width=4)
+          Output: a
+          ->  Sort  (cost=68.83..71.33 rows=1000 width=72)
+                Output: a, c, a, c
+                Sort Key: t.c
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=72)
+                      Output: a, c, a, c
+select a from t, u where u.x = t.b for update
+  LockRows  (cost=4.00..28.00 rows=200 width=4)
+    Output: t.a
+    ->  Hash Join  (cost=4.00..28.00 rows=200 width=20)
+          Output: t.a, t.a, t.b, u.x, u.z
+          Hash Cond: (t.b = u.x)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: t.a, t.b
+          ->  Hash  (cost=0.00..4.00 rows=200 width=8)
+                Output: u.x, u.z
+                ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=8)
+                      Output: u.x, u.z
+                      Index Cond: (u.x = t.b)
+select a from t, u where u.x = t.b for update of t
+  LockRows  (cost=4.00..28.00 rows=200 width=4)
+    Output: t.a
+    ->  Hash Join  (cost=4.00..28.00 rows=200 width=16)
+          Output: t.a, t.a, t.b, u.x
+          Hash Cond: (t.b = u.x)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: t.a, t.b
+          ->  Hash  (cost=0.00..4.00 rows=200 width=4)
+                Output: u.x
+                ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+                      Index Cond: (u.x = t.b)
+select t.a from t left join u on u.x = t.a for update of t
+  LockRows  (cost=4.50..36.50 rows=1000 width=4)
+    Output: t.a
+    ->  Hash Left Join  (cost=4.50..36.50 rows=1000 width=13)
+          Output: t.a, t.a, u.x, (true)
+          Hash Cond: (t.a = u.x)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: t.a
+          ->  Hash  (cost=0.00..4.50 rows=200 width=5)
+                Output: u.x, (true)
+                ->  Index Scan using u_x on public.u  (cost=0.00..4.50 rows=200 width=5)
+                      Output: u.x, true
+                      Index Cond: (u.x = t.a)
+select a from t, u where u.x = t.b order by a limit 3 for update
+  Limit  (cost=35.64..35.65 rows=3 width=4)
+    Output: t.a
+    ->  LockRows  (cost=35.64..36.14 rows=200 width=4)
+          Output: t.a
+          ->  Sort  (cost=35.64..36.14 rows=200 width=20)
+                Output: t.a, t.a, t.b, u.x, u.z
+                Sort Key: t.a
+                ->  Hash Join  (cost=4.00..28.00 rows=200 width=20)
+                      Output: t.a, t.a, t.b, u.x, u.z
+                      Hash Cond: (t.b = u.x)
+                      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                            Output: t.a, t.b
+                      ->  Hash  (cost=0.00..4.00 rows=200 width=8)
+                            Output: u.x, u.z
+                            ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=8)
+                                  Output: u.x, u.z
+                                  Index Cond: (u.x = t.b)
+select a from (select a, b, c from t where b = 5 for update) s
+  LockRows  (cost=0.15..42.37 rows=111 width=4)
+    Output: a
+    ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=44)
+          Output: a, a, b, c
+          Index Cond: ((t.b >= 5) AND (t.b <= 5))
+select a from (select a, b from t limit 5) s for update
+  Limit  (cost=0.00..0.10 rows=5 width=4)
+    Output: a
+    ->  LockRows  (cost=0.00..19.00 rows=1000 width=4)
+          Output: a
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=12)
+                Output: a, a, b
+select a from t where a in (select x from u) for update
+  LockRows  (cost=4.00..31.00 rows=500 width=4)
+    Output: t.a
+    ->  Hash Semi Join  (cost=4.00..31.00 rows=500 width=8)
+          Output: t.a, t.a
+          Hash Cond: (t.a = u.x)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: t.a
+          ->  Hash  (cost=0.00..4.00 rows=200 width=4)
+                Output: u.x
+                ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+                      Index Cond: (u.x = t.a)
+select a from t where exists (select 1 from u where x = a) for share
+  LockRows  (cost=4.00..31.00 rows=500 width=4)
+    Output: t.a
+    ->  Hash Semi Join  (cost=4.00..31.00 rows=500 width=8)
+          Output: t.a, t.a
+          Hash Cond: (t.a = u.x)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: t.a
+          ->  Hash  (cost=0.00..4.00 rows=200 width=4)
+                Output: u.x
+                ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+                      Index Cond: (u.x = t.a)
+select a, g from t, generate_series(1, 3) g for update of t
+  LockRows  (cost=0.00..56.54 rows=3000 width=8)
+    Output: t.a, g.g
+    ->  Nested Loop  (cost=0.00..56.54 rows=3000 width=16)
+          Output: t.a, g.g, t.a, g.g
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: t.a
+          ->  Materialize  (cost=0.00..0.04 rows=3 width=4)
+                Output: g.g
+                ->  Function Scan on pg_catalog.generate_series g  (cost=0.00..0.04 rows=3 width=4)
+                      Output: g.g
+                      Function Call: generate_series(1, 3)
+select a from (select a, b from t where b < 9) s, few where few.k = s.a for update
+  LockRows  (cost=1.18..47.88 rows=3 width=4)
+    Output: t.a
+    ->  Hash Join  (cost=1.18..47.88 rows=3 width=20)
+          Output: t.a, t.a, t.b, few.k, few.v
+          Hash Cond: (t.a = few.k)
+          ->  Index Scan using t_b on public.t  (cost=0.15..45.98 rows=333 width=12)
+                Output: t.a, t.a, t.b
+                Index Cond: (t.b < 9)
+          ->  Hash  (cost=0.00..1.03 rows=3 width=8)
+                Output: few.k, few.v
+                ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=8)
+                      Output: few.k, few.v
+with w as (select a from t where b = 5 for update) select a from w, few where few.k = w.a
+  Hash Join  (cost=1.03..3.56 rows=3 width=4)
+    Output: w.a
+    Hash Cond: (w.a = few.k)
+    CTE w
+      ->  LockRows  (cost=0.15..42.37 rows=111 width=4)
+            Output: t.a
+            ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=12)
+                  Output: t.a, t.a, t.b
+                  Index Cond: ((t.b >= 5) AND (t.b <= 5))
+    ->  CTE Scan on w  (cost=0.00..2.22 rows=111 width=4)
+          Output: w.a
+    ->  Hash  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+          ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                Output: few.k
+insert into t (a) values (1) on conflict (a int4_ops) do nothing
+  ERROR 0A000: a collation or an operator class in ON CONFLICT is not supported
+insert into t (a) values (1) on conflict (a collate "C") do nothing
+  ERROR 0A000: a collation or an operator class in ON CONFLICT is not supported
+insert into t (a) values (1) on conflict (a collate "C" int4_ops) do nothing
+  ERROR 0A000: a collation or an operator class in ON CONFLICT is not supported
+insert into u select a, c, generate_series(1, 2) from t
+  Insert on public.u  (cost=0.00..39.00 rows=0 width=0)
+    ->  ProjectSet  (cost=0.00..39.00 rows=2000 width=40)
+          Output: t.a, t.c, generate_series(1, 2)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=36)
+                Output: t.a, t.c
+insert into t select x, z, y from (select x, y, z, unnest(array[1, 2]) from u) s on conflict (a) do update set b = excluded.b
+  Insert on public.t  (cost=0.00..24.00 rows=0 width=0)
+    Conflict Resolution: UPDATE
+    Conflict Arbiter Indexes: t_pkey
+    ->  ProjectSet  (cost=0.00..24.00 rows=2000 width=40)
+          Output: u.x, u.z, u.y
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+                Output: u.x, u.y, u.z
+insert into t select generate_series(1, 3), v, 'x' from few on conflict (a) do update set c = excluded.c where t.b < excluded.b
+  Insert on public.t  (cost=0.00..1.14 rows=0 width=0)
+    Conflict Resolution: UPDATE
+    Conflict Arbiter Indexes: t_pkey
+    Conflict Filter: (t.b < excluded.b)
+    ->  ProjectSet  (cost=0.00..1.14 rows=9 width=40)
+          Output: generate_series(1, 3), few.v, 'x'::text
+          ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                Output: few.v
+update t set b = generate_series from few, generate_series(1, 2) where t.a = few.k
+  Update on public.t  (cost=1.14..22.71 rows=0 width=0)
+    ->  Hash Join  (cost=1.14..22.71 rows=6 width=52)
+          Output: t.a, t.b, t.c, few.k, generate_series.generate_series, generate_series.generate_series
+          Hash Cond: (t.a = few.k)
+          ->  Index Scan using t_pkey on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+                Index Cond: (t.a = few.k)
+          ->  Hash  (cost=0.00..1.14 rows=6 width=8)
+                Output: few.k, generate_series.generate_series
+                ->  Nested Loop  (cost=0.00..1.14 rows=6 width=8)
+                      Output: few.k, generate_series.generate_series
+                      ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                            Output: few.k
+                      ->  Materialize  (cost=0.00..0.03 rows=2 width=4)
+                            Output: generate_series.generate_series
+                            ->  Function Scan on pg_catalog.generate_series  (cost=0.00..0.03 rows=2 width=4)
+                                  Output: generate_series.generate_series
+                                  Function Call: generate_series(1, 2)
+delete from t using few where t.a = few.k and t.c ~ 'x.*y' and t.b + few.v = 3
+  Delete on public.t  (cost=1.03..23.82 rows=0 width=0)
+    ->  Hash Join  (cost=1.03..23.82 rows=3 width=48)
+          Output: t.a, t.b, t.c, few.k, few.v
+          Hash Cond: (t.a = few.k)
+          Join Filter: ((t.b + few.v) = 3)
+          ->  Index Scan using t_pkey on public.t  (cost=0.00..21.50 rows=500 width=40)
+                Output: t.a, t.b, t.c
+                Index Cond: (t.a = few.k)
+                Filter: (t.c ~ 'x.*y'::text)
+          ->  Hash  (cost=0.00..1.03 rows=3 width=8)
+                Output: few.k, few.v
+                ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=8)
+                      Output: few.k, few.v
+insert into t (a) select k from few on conflict (a) do update set b = (select max(x) from u where z = 1) where t.c ~ 'x.y' and t.b + 1 = 2 returning (select min(z) from u)
+  Insert on public.t  (cost=0.00..1.04 rows=0 width=0)
+    Output: (InitPlan 1).col1
+    Conflict Resolution: UPDATE
+    Conflict Arbiter Indexes: t_pkey
+    Conflict Filter: ((t.c ~ 'x.y'::text) AND ((t.b + 1) = 2))
+    InitPlan 1
+      ->  Aggregate  (cost=4.50..4.51 rows=1 width=4)
+            Output: min(u.z)
+            ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                  Output: u.z
+    InitPlan 2
+      ->  Aggregate  (cost=4.50..4.51 rows=1 width=4)
+            Output: max(u_1.x)
+            ->  Seq Scan on public.u u_1  (cost=0.00..4.50 rows=1 width=4)
+                  Output: u_1.x
+                  Filter: (u_1.z = 1)
+    ->  Seq Scan on public.few  (cost=0.00..1.04 rows=3 width=40)
+          Output: few.k, NULL::integer, NULL::text
+with d as (delete from t where b = (select max(v) from few) returning a) select * from d where a > (select min(x) from u)
+  CTE Scan on d  (cost=0.00..2.50 rows=56 width=4)
+    Output: d.a
+    Filter: (d.a > (InitPlan 2).col1)
+    InitPlan 1
+      ->  Aggregate  (cost=1.04..1.05 rows=1 width=4)
+            Output: max(few.v)
+            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few.v
+    CTE d
+      ->  Delete on public.t  (cost=0.15..42.37 rows=0 width=0)
+            Output: t.a
+            ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=40)
+                  Output: t.a, t.b, t.c
+                  Index Cond: ((t.b >= (InitPlan 1).col1) AND (t.b <= (InitPlan 1).col1))
+    InitPlan 2
+      ->  Aggregate  (cost=0.23..0.24 rows=1 width=4)
+            Output: min(u.x)
+            ->  Limit  (cost=0.15..0.23 rows=1 width=4)
+                  Output: u.x
+                  ->  Index Scan using u_x on public.u  (cost=0.15..15.63 rows=199 width=4)
+                        Output: u.x
+                        Index Cond: (u.x IS NOT NULL)
+with d as (delete from t where b + 1 = (select max(v) from few) returning a), i as (insert into few select x, (select max(k) from many) from u where z = (select min(z) from u) returning k) select * from d, i where a = (select 5)
+  Nested Loop  (cost=0.00..0.17 rows=3 width=8)
+    Output: d.a, i.k
+    InitPlan 1
+      ->  Aggregate  (cost=1.04..1.05 rows=1 width=4)
+            Output: max(few.v)
+            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few.v
+    CTE d
+      ->  Delete on public.t  (cost=0.00..21.50 rows=0 width=0)
+            Output: t.a
+            ->  Seq Scan on public.t  (cost=0.00..21.50 rows=5 width=40)
+                  Output: t.a, t.b, t.c
+                  Filter: ((t.b + 1) = (InitPlan 1).col1)
+    InitPlan 2
+      ->  Aggregate  (cost=16908.00..16908.01 rows=1 width=4)
+            Output: max(many.k)
+            ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=4)
+                  Output: many.k
+    InitPlan 3
+      ->  Aggregate  (cost=4.50..4.51 rows=1 width=4)
+            Output: min(u.z)
+            ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                  Output: u.z
+    CTE i
+      ->  Insert on public.few few_1  (cost=0.00..4.50 rows=0 width=0)
+            Output: few_1.k
+            ->  Seq Scan on public.u u_1  (cost=0.00..4.50 rows=1 width=8)
+                  Output: u_1.x, (InitPlan 2).col1
+                  Filter: (u_1.z = (InitPlan 3).col1)
+    InitPlan 4
+      ->  Result  (cost=0.00..0.01 rows=1 width=4)
+            Output: 5
+    ->  CTE Scan on d  (cost=0.00..0.11 rows=3 width=4)
+          Output: d.a
+          Filter: (d.a = (InitPlan 4).col1)
+    ->  Materialize  (cost=0.00..0.02 rows=1 width=4)
+          Output: i.k
+          ->  CTE Scan on i  (cost=0.00..0.02 rows=1 width=4)
+                Output: i.k
+with d as (delete from t where a = (select max(v) from few) returning a, (select min(v) from few)) update u set z = (select max(k) from many) where x = (select min(k) from many)
+  Update on public.u  (cost=0.15..12.65 rows=0 width=0)
+    InitPlan 1
+      ->  Aggregate  (cost=1.04..1.05 rows=1 width=4)
+            Output: max(few.v)
+            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few.v
+    InitPlan 2
+      ->  Aggregate  (cost=1.04..1.05 rows=1 width=4)
+            Output: min(few_1.v)
+            ->  Seq Scan on public.few few_1  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few_1.v
+    CTE d
+      ->  Delete on public.t  (cost=0.15..8.17 rows=0 width=0)
+            Output: t.a, (InitPlan 2).col1
+            ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=40)
+                  Output: t.a, t.b, t.c
+                  Index Cond: (t.a = (InitPlan 1).col1)
+    InitPlan 3
+      ->  Aggregate  (cost=16908.00..16908.01 rows=1 width=4)
+            Output: min(many.k)
+            ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=4)
+                  Output: many.k
+    InitPlan 4
+      ->  Aggregate  (cost=16908.00..16908.01 rows=1 width=4)
+            Output: max(many_1.k)
+            ->  Seq Scan on public.many many_1  (cost=0.00..14408.00 rows=1000000 width=4)
+                  Output: many_1.k
+    ->  Index Scan using u_x on public.u  (cost=0.15..12.65 rows=22 width=44)
+          Output: u.x, u.y, u.z, (InitPlan 4).col1
+          Index Cond: ((u.x >= (InitPlan 3).col1) AND (u.x <= (InitPlan 3).col1))
+with d as (delete from t returning a, b) select g from d, generate_series(1, d.a) g where g = (select max(k) from few)
+  Function Scan on pg_catalog.generate_series g  (cost=0.00..12520.00 rows=500000 width=4)
+    Output: g.g
+    Function Call: generate_series(1, d.a)
+    Filter: (g.g = (InitPlan 1).col1)
+    CTE d
+      ->  Delete on public.t  (cost=0.00..19.00 rows=0 width=0)
+            Output: t.a, t.b
+            ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                  Output: t.a, t.b, t.c
+    InitPlan 1
+      ->  Aggregate  (cost=1.04..1.05 rows=1 width=4)
+            Output: max(few.k)
+            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few.k
+    ->  CTE Scan on d  (cost=0.00..20.00 rows=1000 width=8)
+          Output: d.a, d.b
+with d as (delete from t returning a) select a, generate_series(1, (select max(k) from few)) from d
+  ProjectSet  (cost=0.00..10020.00 rows=1000000 width=8)
+    Output: d.a, generate_series(1, (InitPlan 1).col1)
+    CTE d
+      ->  Delete on public.t  (cost=0.00..19.00 rows=0 width=0)
+            Output: t.a
+            ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                  Output: t.a, t.b, t.c
+    InitPlan 1
+      ->  Aggregate  (cost=1.04..1.05 rows=1 width=4)
+            Output: max(few.k)
+            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few.k
+    ->  CTE Scan on d  (cost=0.00..20.00 rows=1000 width=4)
+          Output: d.a
+with d as (delete from few returning k, (select max(z) from u) m) select t.c from d join t on t.a = d.k where t.b < (select min(x) from u)
+  Hash Join  (cost=0.21..46.91 rows=3 width=32)
+    Output: t.c
+    Hash Cond: (t.a = d.k)
+    InitPlan 1
+      ->  Aggregate  (cost=4.50..4.51 rows=1 width=4)
+            Output: max(u.z)
+            ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                  Output: u.z
+    CTE d
+      ->  Delete on public.few  (cost=0.00..1.03 rows=0 width=0)
+            Output: few.k, (InitPlan 1).col1
+            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=8)
+                  Output: few.k, few.v
+    InitPlan 2
+      ->  Aggregate  (cost=0.23..0.24 rows=1 width=4)
+            Output: min(u_1.x)
+            ->  Limit  (cost=0.15..0.23 rows=1 width=4)
+                  Output: u_1.x
+                  ->  Index Scan using u_x on public.u u_1  (cost=0.15..15.63 rows=199 width=4)
+                        Output: u_1.x
+                        Index Cond: (u_1.x IS NOT NULL)
+    ->  Index Scan using t_b on public.t  (cost=0.15..45.98 rows=333 width=36)
+          Output: t.a, t.c
+          Index Cond: (t.b < (InitPlan 2).col1)
+    ->  Hash  (cost=0.00..0.06 rows=3 width=8)
+          Output: d.k, d.m
+          ->  CTE Scan on d  (cost=0.00..0.06 rows=3 width=8)
+                Output: d.k, d.m

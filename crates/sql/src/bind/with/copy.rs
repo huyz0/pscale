@@ -75,6 +75,8 @@ fn numbers(rel: &mut Rel, made: &mut dyn FnMut(Of, &mut u32), read: &mut dyn FnM
             let cols = marks.iter_mut().flat_map(|m| &mut m.cols);
             cols.for_each(|id| read(Of::Column, id));
         }
+        // It runs once, so there is no other copy.
+        Rel::Write(..) => {}
         Rel::Filter { .. }
         | Rel::Join { .. }
         | Rel::Sort { .. }

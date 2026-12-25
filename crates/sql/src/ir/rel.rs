@@ -5,6 +5,7 @@ use pscale_exec::sets::SetFunc;
 use std::sync::Arc;
 
 use super::{AggCall, ColId, Expr, WindowCall, WindowFrame};
+use crate::bind::Statement;
 use crate::catalog::TableDef;
 use crate::types::SqlType;
 
@@ -185,6 +186,9 @@ pub enum Rel {
         /// Columns of the input.
         on: Vec<Expr>,
     },
+    /// A write that is a query of a `WITH`, and what the query is called. Its rows are those of its `RETURNING`. Only until the
+    /// planner takes the queries out.
+    Write(Box<Statement>, Arc<str>),
     /// `OFFSET` then `LIMIT`.
     Limit {
         /// The input.
@@ -258,6 +262,7 @@ impl Rel {
                 .collect(),
             Rel::Values { cols, .. } | Rel::Append { cols, .. } => cols.clone(),
             Rel::Common(c) => c.cols.clone(),
+            Rel::Write(w, _) => w.returned(),
             Rel::Filter { input, .. }
             | Rel::Sort { input, .. }
             | Rel::First { input, .. }
@@ -321,6 +326,7 @@ impl Rel {
             | Rel::With { input, .. } => [Some(input), None],
             Rel::Join { left, right, .. } => [Some(left), Some(right)],
             Rel::LockRows { input, again, .. } => [Some(input), again.as_deref()],
+            Rel::Write(w, _) => w.sources(),
         };
         let many = match self {
             Rel::Append { inputs, .. } | Rel::With { defs: inputs, .. } => &inputs[..],
@@ -345,6 +351,7 @@ impl Rel {
             | Rel::With { .. }
             | Rel::LockRows { .. }
             | Rel::Common(_) => {}
+            Rel::Write(w, _) => w.each_expr(&mut f),
             Rel::Values { rows, .. } => rows.iter().flatten().for_each(f),
             Rel::Filter { pred, .. } => f(pred),
             Rel::Project { exprs, .. } => exprs.iter().for_each(|(_, e)| f(e)),
@@ -393,6 +400,7 @@ impl Rel {
             | Rel::Limit { input, .. } => ([Some(input), None], &mut []),
             Rel::Join { left, right, .. } => ([Some(left), Some(right)], &mut []),
             Rel::LockRows { input, again, .. } => ([Some(input), again.as_deref_mut()], &mut []),
+            Rel::Write(w, _) => (w.sources_mut(), &mut []),
         };
         many.iter_mut().chain(pair.into_iter().flatten())
     }
@@ -405,6 +413,7 @@ impl Rel {
             | Rel::With { .. }
             | Rel::LockRows { .. }
             | Rel::Common(_) => {}
+            Rel::Write(w, _) => w.each_expr_mut(&mut f),
             Rel::Values { rows, .. } => rows.iter_mut().flatten().for_each(f),
             Rel::Filter { pred, .. } => f(pred),
             Rel::Project { exprs, .. } => exprs.iter_mut().for_each(|(_, e)| f(e)),

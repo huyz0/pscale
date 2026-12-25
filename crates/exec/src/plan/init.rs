@@ -1,5 +1,7 @@
 //! What a statement computes beside its rows, and the whole of its plan.
 
+use std::sync::Arc;
+
 use super::PhysicalPlan;
 use crate::expr::Expr;
 use crate::types::{Schema, SqlType};
@@ -22,6 +24,12 @@ pub enum InitValue {
     Rows(Box<PhysicalPlan>),
     /// What the step of the recursion after it reads: the rows the step before added.
     Work(Schema),
+    /// The `RETURNING` rows of a write within a `WITH`, read like [`InitValue::Rows`]. Whoever runs
+    /// the query runs the write, and gives its rows before they are read ([`Run::give_rows`]).
+    ///
+    /// [`Run::give_rows`]: crate::ops::Run::give_rows
+    /// It has the query's name.
+    Write(Box<PhysicalPlan>, Arc<str>),
     /// The rows of a recursion, read like [`InitValue::Rows`].
     Recursion(Box<Recursion>),
     /// A value of the row around the [`Subplan`] after it, which sets it.
@@ -92,7 +100,10 @@ impl InitValue {
     pub fn plans(&self) -> impl Iterator<Item = &PhysicalPlan> {
         let (one, two) = match self {
             InitValue::Expr(_) | InitValue::Work(_) | InitValue::Outer(_) => (None, None),
-            InitValue::Subquery(p) | InitValue::Rows(p) | InitValue::Set(p) => (Some(&**p), None),
+            InitValue::Subquery(p)
+            | InitValue::Rows(p)
+            | InitValue::Set(p)
+            | InitValue::Write(p, _) => (Some(&**p), None),
             InitValue::Subplan(s) => (Some(&s.plan), None),
             InitValue::Recursion(r) => (Some(&r.start), Some(&r.step)),
         };
@@ -103,9 +114,10 @@ impl InitValue {
     pub fn plans_mut(&mut self) -> impl Iterator<Item = &mut PhysicalPlan> {
         let (one, two) = match self {
             InitValue::Expr(_) | InitValue::Work(_) | InitValue::Outer(_) => (None, None),
-            InitValue::Subquery(p) | InitValue::Rows(p) | InitValue::Set(p) => {
-                (Some(&mut **p), None)
-            }
+            InitValue::Subquery(p)
+            | InitValue::Rows(p)
+            | InitValue::Set(p)
+            | InitValue::Write(p, _) => (Some(&mut **p), None),
             InitValue::Subplan(s) => (Some(&mut s.plan), None),
             InitValue::Recursion(r) => (Some(&mut r.start), Some(&mut r.step)),
         };

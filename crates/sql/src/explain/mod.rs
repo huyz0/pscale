@@ -129,7 +129,8 @@ impl Shown {
         let (mut bound, names) = bind_named(catalog, settings, sql, raw, params)?;
         bound.measure(catalog);
         let mut read = Vec::new();
-        tables(bound.stmt.rel(), &mut read);
+        let sources = bound.stmt.sources().into_iter().flatten();
+        sources.for_each(|r| tables(r, &mut read));
         // Those of what it computes beside its rows.
         for_each_expr(&mut bound.stmt, &mut |e| {
             e.visit(&mut |e| {
@@ -138,7 +139,7 @@ impl Shown {
                 }
             });
         });
-        read.extend(bound.stmt.target().cloned());
+        read.extend(bound.stmt.table().cloned());
         let all = read.into_iter().map(|t| {
             let rows = catalog.rows(&t);
             (u64::from(t.id), (t, rows))
