@@ -64,11 +64,19 @@ impl Binder<'_> {
     }
 
     pub(crate) fn range_var(&mut self, r: &RangeVar) -> SqlResult<(Rel, Vec<Item>)> {
-        if let Some(common) = self.with_reference(r)? {
-            return Ok(common);
+        if let Some((rel, items)) = self.with_reference(r)? {
+            if let [item] = &items[..] {
+                self.draw_derived(r.alias.as_ref(), item, Some(&r.relname));
+            }
+            return Ok((rel, items));
         }
         if let Some(found) = self.sequence_named(&r.schemaname, &r.relname) {
-            return self.sequence_item(r, found);
+            let id = found.0;
+            let (rel, items) = self.sequence_item(r, found)?;
+            if let [item] = &items[..] {
+                self.draw_named(r, id, item);
+            }
+            return Ok((rel, items));
         }
         let relation = self.relation(&r.schemaname, &r.relname, r.location)?;
         let alias = r
@@ -91,6 +99,7 @@ impl Binder<'_> {
                     item.table = Some(view.name.clone());
                     item.schema = r.alias.is_none().then(|| view.schema.clone());
                     item.table_schema = Some(view.schema.clone());
+                    self.draw_named(r, view.id, item);
                 }
                 return Ok((rel, items));
             }
@@ -118,6 +127,7 @@ impl Binder<'_> {
         };
         self.entry(Some(&alias), kind);
         self.note_table(&table, &ids);
+        self.draw_table(r, &table, &ids, shown);
         let item = Item {
             name: Some(alias),
             table: Some(table.name.clone()),
@@ -139,6 +149,7 @@ impl Binder<'_> {
                 b.scope().hidden.retain(|(_, reached)| !reached);
                 let bound = b.subselect(s);
                 b.scope().hidden = all;
+                b.draw_lateral();
                 bound
             });
         }
@@ -163,7 +174,11 @@ impl Binder<'_> {
         }
         let alias = s.alias.as_ref().map(|a| a.aliasname.clone());
         let kind = |ids| Kind::Subquery(ids, Box::new(level));
-        self.derived(rel, &output, s.alias.as_ref(), alias, kind)
+        let (rel, items) = self.derived(rel, &output, s.alias.as_ref(), alias, kind)?;
+        if let [item] = &items[..] {
+            self.draw_derived(s.alias.as_ref(), item, None);
+        }
+        Ok((rel, items))
     }
 
     /// The item that a subquery or a view is, which is reached as `alias`; `kind` tells the locks
@@ -261,6 +276,7 @@ impl Binder<'_> {
         let mut on: Option<Expr> = None;
         let mut cols: Vec<ScopeCol> = Vec::new();
         let mut merged: Vec<(ColId, Expr)> = Vec::new();
+        let mut drawn = Vec::new();
         if j.is_natural || !j.using_clause.is_empty() {
             if kind == JoinKind::Full && !using.is_empty() {
                 return Err(SqlError::unsupported("FULL JOIN with USING or NATURAL"));
@@ -310,6 +326,7 @@ impl Binder<'_> {
                 let ty = self.common_type(&[le, re], &[], "JOIN/USING")?;
                 // buildMergedJoinVar: a right join shows its right column; an inner join
                 // prefers whichever side needs no coercion, the left when both do or neither.
+                let (left, right) = (l.id, r.id);
                 let mut shown = match kind {
                     JoinKind::Right => r,
                     JoinKind::Inner if l.ty != ty && r.ty == ty => r,
@@ -322,6 +339,14 @@ impl Binder<'_> {
                         id,
                         ty,
                     };
+                }
+                if self.drawing.is_some() {
+                    drawn.push(super::drawn::Merged {
+                        left,
+                        right,
+                        shown: shown.id,
+                        name: shown.name.to_string(),
+                    });
                 }
                 cols.push(shown);
             }
@@ -424,6 +449,7 @@ impl Binder<'_> {
         let using = j.join_using_alias.as_ref();
         let name = (j.alias.as_ref().or(using)).map(|a| a.aliasname.as_str());
         self.entry(name, Kind::Join);
+        self.draw_join(j, kind, drawn, on.as_ref());
         let mut rel = super::lateral::beside(kind, left, right, on)?;
         if !merged.is_empty() {
             let mut exprs: Vec<(ColId, Expr)> = rel

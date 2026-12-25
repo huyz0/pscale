@@ -329,3 +329,58 @@ fn what_is_no_view_is_refused() {
     let e = read(r"create view v as select 'a\\b'").unwrap_err();
     assert_eq!(e.code.as_str(), "0A000");
 }
+
+/// A query as deep as goes, however it nests, is written back on the stack of a session.
+#[test]
+fn the_deepest_queries_are_written_back() {
+    let one = |[before, open, inner, close, after]: [&str; 5]| {
+        let mut c = Views::new();
+        let mut deepest = 0;
+        for n in (0..9).map(|k| 100 << k) {
+            let (open, close) = (open.repeat(n), close.repeat(n));
+            let sql = format!("create view v{n} as {before}{open}{inner}{close}{after}");
+            // The parser and the binder have limits of their own.
+            if pscale_sql::parse::parse(&sql, true).is_err() || c.read(&sql).is_err() {
+                break;
+            }
+            c.create(&sql);
+            deepest = n;
+            for pretty in [false, true] {
+                let layout = pscale_sql::Layout {
+                    pretty,
+                    width: Some(0),
+                };
+                let path = ["public".to_string()];
+                let view = c.views.last().unwrap();
+                let shown = pscale_sql::shown_view(&c, view, &path, <&_>::default(), layout);
+                assert!(shown.unwrap().len() > n);
+            }
+        }
+        assert!(deepest >= 400, "{before}{open}: {deepest}");
+    };
+    let exists = "exists (select 1 from t where ";
+    let shapes = [
+        ["select ", "a + ", "a", "", " as x from t"],
+        ["select ", "abs(", "a", ")", " as x from t"],
+        ["select a from t where ", "not (", "a > 1", ")", ""],
+        ["", "select x.a from (", "select a from t", ") x", ""],
+        ["select a from t where ", exists, "a > 1", ")", ""],
+        ["", "(select a from t union ", "select a from t", ")", ""],
+        [
+            "select ",
+            "case when a > 1 then 1 else ",
+            "2",
+            " end",
+            " as x from t",
+        ],
+    ];
+    let stack = match cfg!(debug_assertions) {
+        true => 1 << 30,
+        false => pscale_sql::STACK_BYTES,
+    };
+    let all = shapes.map(|shape| {
+        let builder = std::thread::Builder::new().stack_size(stack);
+        builder.spawn(move || one(shape)).unwrap()
+    });
+    all.into_iter().for_each(|t| t.join().unwrap());
+}

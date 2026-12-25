@@ -53,6 +53,20 @@ impl Binder<'_> {
         let table = { self.table_of(item) }
             .filter(|_| name == "tableoid")
             .ok_or_else(system_columns)?;
+        if self.drawing.is_some()
+            && let Some(first) = item.cols.first()
+        {
+            // It is a column where the query is written back.
+            return Ok(Expr::Func {
+                oid: 0,
+                args: vec![Expr::Col {
+                    id: first.id,
+                    ty: first.ty,
+                }],
+                ty: SqlType::new(types::OID),
+                form: Form::TableOid,
+            });
+        }
         // An outer join has no row where a column that is never null is: the hidden row id at last. The
         // columns were numbered one after another, those that are hidden too.
         let never_null = table.columns.iter().position(ColumnDef::never_null);
@@ -95,10 +109,20 @@ impl Binder<'_> {
             [name] | ["pg_catalog", name] => name,
             _ => "",
         };
-        if BY_BYTES.contains(&name) {
+        if let Some(name) = BY_BYTES.into_iter().find(|n| *n == name) {
             // Two in one operation are an error, and which are in one is not looked at.
             if self.collation.get_or_insert_with(|| name.to_string()) != name {
                 self.refuse_later("two collations in one statement");
+            }
+            if self.drawing.is_some() {
+                let arg = self.resolve_unknown_as_text(arg);
+                let ty = arg.ty();
+                return Ok(Expr::Func {
+                    oid: 0,
+                    args: vec![arg],
+                    ty,
+                    form: Form::Collated(name),
+                });
             }
             return Ok(arg);
         }

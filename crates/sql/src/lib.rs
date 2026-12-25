@@ -36,7 +36,7 @@ pub use bind::{
 };
 pub use chain::MAX_CHAIN;
 pub use sequence::{SequenceDef, SequenceOwner, SequenceParams, SequenceState};
-pub use show::{shown_check, shown_constraint, shown_default};
+pub use show::{Layout, shown_check, shown_constraint, shown_default, shown_view};
 pub use uses::{Use, uses};
 
 /// The deepest parse tree decoded, in nested protobuf messages. The grammar's stack bounds

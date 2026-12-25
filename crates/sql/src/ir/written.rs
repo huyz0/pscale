@@ -24,6 +24,11 @@ pub enum Form {
     Subscript,
     /// `CASE a WHEN 1`.
     Simple,
+    /// `a COLLATE "C"`, which is a call of no function: only an expression that is written back has
+    /// it.
+    Collated(&'static str),
+    /// `tableoid` of the table that has the column which is its argument: likewise.
+    TableOid,
     /// A keyword that stands for a value, as `CURRENT_DATE`.
     Keyword(&'static str),
 }

@@ -40,6 +40,8 @@ impl Binder<'_> {
         let scope = self.scopes.pop().unwrap_or_default();
         self.clause = saved;
         let (rel, output) = bound?;
+        let ty = output.first().map_or(SqlType::new(BOOL), |c| c.ty);
+        let rel = self.draw_sublink(rel, ty, kind == SubLinkType::ArraySublink);
         let correlated = scope.outer_ref;
         match kind {
             SubLinkType::ExistsSublink => Ok(Expr::Subquery {
@@ -135,6 +137,19 @@ impl Binder<'_> {
             ("<>", _) => true,
             _ => return Err(SqlError::unsupported("this comparison of rows")),
         };
+        // As it is written, not as it is computed.
+        if self.draw_compared(&rel, &name, all) {
+            return Ok(Expr::Subquery {
+                kind: SubqueryKind::Any {
+                    args,
+                    ops,
+                    not: false,
+                },
+                rel: Box::new(rel),
+                ty: SqlType::new(BOOL),
+                correlated,
+            });
+        }
         // The subquery's columns may need a coercion to the operators' types: apply it inside the
         // subquery by projecting.
         let own = |(r, c): (&Expr, &OutputColumn)| *r == Expr::Col { id: c.id, ty: c.ty };

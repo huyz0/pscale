@@ -623,11 +623,21 @@ ready I
 why = '''no view can be written to, and why this one could not is not worked out'''
 
 [[difference]]
-file = '''describe'''
-line = '''select pg_get_viewdef('pg_user'::regclass, 80)'''
+file = '''viewdefs'''
+line = '''select pg_get_viewdef('pg_locks'::regclass, 80)'''
 ours = '''
 columns pg_get_viewdef:25:-1:-1:0
-error | S ERROR | C 0A000 | M pg_get_viewdef in wide lines is not supported yet
+error | S ERROR | C 0A000 | M pg_get_viewdef in lines of this length for this system view (function pg_lock_status() is not supported) is not supported yet
+ready I
+'''
+why = '''a system view's text is recorded, in the two forms that tools ask for'''
+
+[[difference]]
+file = '''viewdefs'''
+line = '''select pg_get_viewdef('information_schema.tables'::regclass, 80)'''
+ours = '''
+columns pg_get_viewdef:25:-1:-1:0
+error | S ERROR | C 0A000 | M pg_get_viewdef in lines of this length for this system view (it casts to domains) is not supported yet
 ready I
 '''
 why = '''a system view's text is recorded, in the two forms that tools ask for'''

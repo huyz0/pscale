@@ -119,7 +119,8 @@ impl Binder<'_> {
             ));
         }
         self.set_calls.push(loc);
-        if let Some(oid) = split_to_array(p.oid) {
+        // One that is drawn is written as it was.
+        if let Some(oid) = split_to_array(p.oid).filter(|_| self.drawing.is_none()) {
             let array = Expr::Func {
                 oid,
                 args,
@@ -268,6 +269,7 @@ impl Binder<'_> {
         let before = self.set_calls.len();
         let e = self.expr(n)?;
         let e = self.resolve_unknown_as_text(e);
+        self.draw_call(&e);
         let ty = e.ty();
         let (func, args) = match e {
             Expr::Set { oid, args, .. } => (SetFunc::by_oid(oid).unwrap_or(SetFunc::Row), args),
@@ -316,6 +318,7 @@ impl Binder<'_> {
     fn range_function_rel(&mut self, f: &RangeFunction) -> SqlResult<(Rel, Vec<Item>)> {
         let saved = std::mem::replace(&mut self.clause, Clause::FromFunction);
         let mut calls = Vec::with_capacity(f.functions.len());
+        let drawn = self.drawn_calls();
         // Where each call is, and its column definition list.
         let mut lists: Vec<(i32, &[Node])> = Vec::with_capacity(f.functions.len());
         for pair in &f.functions {
@@ -361,8 +364,13 @@ impl Binder<'_> {
             lists.iter_mut().for_each(|l| l.1 = &f.coldeflist);
         }
         let first = lists.first().map_or(-1, |l| l.0);
+        let mut defined = Vec::new();
         for ((call, cols), (at, list)) in calls.iter_mut().zip(lists) {
             self.define_columns(call, cols, list, at)?;
+            if self.drawing.is_some() {
+                let own = cols.iter().filter(|_| !list.is_empty());
+                defined.push(own.map(|(n, ty)| (n.to_string(), *ty)).collect());
+            }
         }
         let together = calls.iter().map(|(_, cols)| cols.len()).sum::<usize>();
         self.few_columns(together + usize::from(f.ordinality), first)?;
@@ -422,6 +430,7 @@ impl Binder<'_> {
             cols_visible: true,
             join: false,
         };
+        self.draw_functions(f, &item, drawn, defined);
         let rel = Rel::Expand {
             input: Box::new(one_row()),
             sets,

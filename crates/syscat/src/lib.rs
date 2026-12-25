@@ -15,8 +15,10 @@ mod split;
 mod tables;
 mod tsv;
 mod views;
+mod whole;
 
 pub use directory::Directory;
 pub use names::Path;
 pub use reader::{Reader, is_system, rows, table};
 pub use views::{is_built_in, view};
+pub use whole::Whole;

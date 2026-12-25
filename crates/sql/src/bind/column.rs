@@ -109,10 +109,9 @@ impl Binder<'_> {
                 }
                 for c in item.cols.iter().filter(|c| *c.name == *col) {
                     if found.is_some() {
-                        let shown = rel.map_or(col.to_string(), |r| format!("{r}.{col}"));
                         return Err(self.err_at(
                             SqlState::AMBIGUOUS_COLUMN,
-                            format!("column reference \"{shown}\" is ambiguous"),
+                            format!("column reference \"{col}\" is ambiguous"),
                             loc,
                         ));
                     }

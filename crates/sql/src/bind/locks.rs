@@ -66,6 +66,15 @@ impl Level {
     }
 }
 
+/// An item of `FROM` whose rows are locked (`RowMarkClause`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Locked {
+    /// Its number among the items and joins, a join after its sides.
+    pub at: usize,
+    pub strength: Strength,
+    pub held: IfHeld,
+}
+
 /// The locks of one query level: those of a subquery are found by its columns.
 struct Of {
     subquery: Option<Vec<ColId>>,
@@ -105,14 +114,19 @@ fn refused(message: String) -> SqlError {
     SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, message)
 }
 
-/// `make_outerjoininfo`'s refusal.
-pub(crate) fn nullable(strength: Strength) -> SqlError {
-    let what = match strength {
+/// What asks for `strength`.
+pub(crate) fn words(strength: Strength) -> &'static str {
+    match strength {
         Strength::KeyShare => "FOR KEY SHARE",
         Strength::Share => "FOR SHARE",
         Strength::NoKeyUpdate => "FOR NO KEY UPDATE",
         Strength::Update => "FOR UPDATE",
-    };
+    }
+}
+
+/// `make_outerjoininfo`'s refusal.
+pub(crate) fn nullable(strength: Strength) -> SqlError {
+    let what = words(strength);
     refused(format!(
         "{what} cannot be applied to the nullable side of an outer join"
     ))
@@ -306,6 +320,42 @@ impl Binder<'_> {
     pub(super) fn entry(&mut self, name: Option<&str>, kind: Kind) {
         let name = name.map(str::to_owned);
         self.scope().level.from.push(Entry { name, kind });
+    }
+
+    /// The items of this level that `list` locks, for who writes it back.
+    pub(super) fn locked(&mut self, list: &[Node]) -> Vec<Locked> {
+        let from = &self.scope().level.from;
+        let mut out: Vec<Locked> = Vec::new();
+        for n in list {
+            let Some(N::LockingClause(l)) = inner(n) else {
+                continue;
+            };
+            let named = l.locked_rels.iter().filter_map(|n| match inner(n) {
+                Some(N::RangeVar(r)) => {
+                    let is_it = |e: &Entry| e.name.as_ref() == Some(&r.relname);
+                    from.iter().position(is_it)
+                }
+                _ => None,
+            });
+            let all: Vec<usize> = match l.locked_rels.is_empty() {
+                true => (0..from.len()).collect(),
+                false => named.collect(),
+            };
+            let (strength, held) = how(l);
+            for at in all {
+                match out.iter_mut().find(|o| o.at == at) {
+                    Some(o) => {
+                        o.strength = o.strength.max(strength);
+                        o.held = o.held.max(held);
+                    }
+                    None if matches!(from[at].kind, Kind::Table(..) | Kind::Subquery(..)) => {
+                        out.push(Locked { at, strength, held });
+                    }
+                    None => {}
+                }
+            }
+        }
+        out
     }
 
     /// The locks that `list` asks for of this level's tables. Those of a subquery in `from` that is

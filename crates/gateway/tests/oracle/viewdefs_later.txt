@@ -1,0 +1,244 @@
+create table t (a int, b int, c text)
+create table u (x int, y text)
+create table w (a int, b int)
+create table w8 (a bigint, z int)
+create table big_t (id bigint primary key, name varchar(20), at timestamptz, day date, amount numeric(10,2), ok boolean, tags text[], doc jsonb, f real, g double precision)
+create sequence sq
+create view v0 as select * from t join w using (a)
+select replace(pg_get_viewdef('v0'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v0'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v0'::regclass, 60), chr(10), '/') as wide
+create view v1 as select * from t join w using (a, b) join w as w2 using (a)
+select replace(pg_get_viewdef('v1'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v1'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v1'::regclass, 60), chr(10), '/') as wide
+create view v2 as select t.a, w.a as wa, w.b from t join w using (a) where w.a > 1 and t.a < 5
+select replace(pg_get_viewdef('v2'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v2'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v2'::regclass, 60), chr(10), '/') as wide
+create view v3 as select * from t left join w8 using (a)
+select replace(pg_get_viewdef('v3'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v3'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v3'::regclass, 60), chr(10), '/') as wide
+create view v4 as select a from t right join w8 using (a)
+select replace(pg_get_viewdef('v4'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v4'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v4'::regclass, 60), chr(10), '/') as wide
+create view v5 as select * from w join w8 using (a) join t using (a)
+select replace(pg_get_viewdef('v5'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v5'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v5'::regclass, 60), chr(10), '/') as wide
+create view v6 as select * from t natural join w
+select replace(pg_get_viewdef('v6'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v6'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v6'::regclass, 60), chr(10), '/') as wide
+create view v7 as select k.a from (t join w using (a, b)) as k
+select replace(pg_get_viewdef('v7'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v7'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v7'::regclass, 60), chr(10), '/') as wide
+create view v8 as select * from t, w
+select replace(pg_get_viewdef('v8'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v8'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v8'::regclass, 60), chr(10), '/') as wide
+create view v9 as select t.a, w.a as a1 from t, w
+select replace(pg_get_viewdef('v9'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v9'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v9'::regclass, 60), chr(10), '/') as wide
+create view v10 as select t.* from t, (select a as b, b as a from w) as t2
+select replace(pg_get_viewdef('v10'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v10'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v10'::regclass, 60), chr(10), '/') as wide
+create view v11 as select a, b, (select w.a from w where w.b = t.b) as s from t
+select replace(pg_get_viewdef('v11'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v11'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v11'::regclass, 60), chr(10), '/') as wide
+create view v12 as select o.a from t as o where exists (select 1 from t where t.a = o.a and exists (select 1 from t as o where o.b = t.b))
+select replace(pg_get_viewdef('v12'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v12'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v12'::regclass, 60), chr(10), '/') as wide
+create view v13 as select sum(a) as total, c from t group by c order by sum(a)
+select replace(pg_get_viewdef('v13'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v13'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v13'::regclass, 60), chr(10), '/') as wide
+create view v14 as select sum(a) + 1 as t1, upper(c) as uc from t group by upper(c) having upper(c) > 'A' order by upper(c) desc
+select replace(pg_get_viewdef('v14'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v14'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v14'::regclass, 60), chr(10), '/') as wide
+create view v15 as select a from t order by a + b, c
+select replace(pg_get_viewdef('v15'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v15'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v15'::regclass, 60), chr(10), '/') as wide
+create view v16 as select a, b as a2 from t order by abs(b), -a
+select replace(pg_get_viewdef('v16'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v16'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v16'::regclass, 60), chr(10), '/') as wide
+create view v17 as select name, at::date as d, at at time zone 'UTC' as z, amount * 1.1 as am, doc->'a' as da, doc->>'b' as db, tags[1] as t1, tags[1:2] as t2 from big_t
+select replace(pg_get_viewdef('v17'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v17'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v17'::regclass, 60), chr(10), '/') as wide
+create view v18 as select * from big_t where ok and not ok is true and tags @> array['a'] and doc ? 'x' and name like 'a%' and name ilike 'b_' and name ~ '^c'
+select replace(pg_get_viewdef('v18'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v18'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v18'::regclass, 60), chr(10), '/') as wide
+create view v19 as select ok is not null as x, ok is unknown as y, f + 1 as f1, g * 2.5 as g1, id + 1 as i1, id = 5 as i5 from big_t
+select replace(pg_get_viewdef('v19'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v19'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v19'::regclass, 60), chr(10), '/') as wide
+create view v20 as select day + 1 as d1, day - day as dd, at + interval '1 day' as a1, age(at) as ag, date_trunc('day', at) as dt, now() - at as n from big_t
+select replace(pg_get_viewdef('v20'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v20'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v20'::regclass, 60), chr(10), '/') as wide
+create view v21 as select current_date as cd, current_timestamp as ct, localtime as lt, current_user as cu, current_timestamp(3) as c3
+select replace(pg_get_viewdef('v21'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v21'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v21'::regclass, 60), chr(10), '/') as wide
+create view v22 as select name || 'x' as n1, name || id as n2, concat(name, id) as n3, format('%s', name) as n4, trim(name) as n5, position('a' in name) as n6 from big_t
+select replace(pg_get_viewdef('v22'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v22'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v22'::regclass, 60), chr(10), '/') as wide
+create view v23 as select nextval('sq') as n, 'sq'::regclass as r
+select replace(pg_get_viewdef('v23'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v23'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v23'::regclass, 60), chr(10), '/') as wide
+create view v24 as select last_value from sq
+select replace(pg_get_viewdef('v24'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v24'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v24'::regclass, 60), chr(10), '/') as wide
+create view v25 as select a from t where a in (1) and b not in (1, 2)
+select replace(pg_get_viewdef('v25'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v25'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v25'::regclass, 60), chr(10), '/') as wide
+create view v26 as select a from t where a = any (array[1, 2]) and b <> all ('{1,2}'::int[])
+select replace(pg_get_viewdef('v26'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v26'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v26'::regclass, 60), chr(10), '/') as wide
+create view v27 as select (select a from t limit 1), (select count(*) from t) as n, exists (select 1 from t) as e
+select replace(pg_get_viewdef('v27'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v27'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v27'::regclass, 60), chr(10), '/') as wide
+create view v28 as select a in (select x from u) as i, not a in (select x from u) as ni from t
+select replace(pg_get_viewdef('v28'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v28'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v28'::regclass, 60), chr(10), '/') as wide
+create view v29 as select case when exists (select 1 from u) then (select max(x) from u) else 0 end as z from t
+select replace(pg_get_viewdef('v29'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v29'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v29'::regclass, 60), chr(10), '/') as wide
+create view v30 as select row_number() over () from t
+select replace(pg_get_viewdef('v30'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v30'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v30'::regclass, 60), chr(10), '/') as wide
+create view v31 as select first_value(c) over (partition by a, b order by c desc nulls last, a) as f from t
+select replace(pg_get_viewdef('v31'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v31'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v31'::regclass, 60), chr(10), '/') as wide
+create view v32 as select ntile(4) over (order by a) as n, sum(a) over (order by a range 5 preceding) as s, avg(b) over (order by b rows 2 preceding) as v from t
+select replace(pg_get_viewdef('v32'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v32'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v32'::regclass, 60), chr(10), '/') as wide
+create view v33 as select sum(sum(a)) over (order by b) as ss from t group by b
+select replace(pg_get_viewdef('v33'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v33'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v33'::regclass, 60), chr(10), '/') as wide
+create view v34 as select a, rank() over w1 as r1, dense_rank() over w2 as r2 from t window w1 as (order by a), w2 as (w1), w3 as (partition by b)
+select replace(pg_get_viewdef('v34'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v34'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v34'::regclass, 60), chr(10), '/') as wide
+create view v35 as with a as (select 1 as x), b as (select x + 1 as y from a) select a.x, b.y from a, b
+select replace(pg_get_viewdef('v35'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v35'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v35'::regclass, 60), chr(10), '/') as wide
+create view v36 as with a as not materialized (select 1 as x) select * from a as z, a
+select replace(pg_get_viewdef('v36'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v36'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v36'::regclass, 60), chr(10), '/') as wide
+create view v37 as with q (n) as (values (1), (2)) select n from q
+select replace(pg_get_viewdef('v37'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v37'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v37'::regclass, 60), chr(10), '/') as wide
+create view v38 as with q as (select a from t union select x from u) select * from q where a > 1
+select replace(pg_get_viewdef('v38'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v38'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v38'::regclass, 60), chr(10), '/') as wide
+create view v39 as with recursive r (n, d) as (select a, 0 from t union select r.n + 1, r.d + 1 from r where r.d < 3) select n, max(d) as m from r group by n
+select replace(pg_get_viewdef('v39'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v39'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v39'::regclass, 60), chr(10), '/') as wide
+create view v40 as with q as (with i as (select 1 as o) select o from i) select o from q
+select replace(pg_get_viewdef('v40'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v40'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v40'::regclass, 60), chr(10), '/') as wide
+create view v41 as select * from (with i as (select a from t) select * from i) as s
+select replace(pg_get_viewdef('v41'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v41'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v41'::regclass, 60), chr(10), '/') as wide
+create view v42 as (with i as (select a from t) select * from i) union all select 1
+select replace(pg_get_viewdef('v42'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v42'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v42'::regclass, 60), chr(10), '/') as wide
+create view v43 as select a from t union all (select x from u order by x limit 2) order by a
+select replace(pg_get_viewdef('v43'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v43'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v43'::regclass, 60), chr(10), '/') as wide
+create view v44 as select a from t except all (select x from u union select a from w)
+select replace(pg_get_viewdef('v44'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v44'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v44'::regclass, 60), chr(10), '/') as wide
+create view v45 as select a, c from t union select x, y from u order by c, a desc
+select replace(pg_get_viewdef('v45'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v45'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v45'::regclass, 60), chr(10), '/') as wide
+create view v46 as select 1 as x, 'a' as y union all select 2, 'b' order by 2 desc
+select replace(pg_get_viewdef('v46'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v46'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v46'::regclass, 60), chr(10), '/') as wide
+create view v47 as select null as x union select 'a'
+select replace(pg_get_viewdef('v47'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v47'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v47'::regclass, 60), chr(10), '/') as wide
+create view v48 as select * from (select a from t union select x from u) as s (k) where k > 1
+select replace(pg_get_viewdef('v48'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v48'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v48'::regclass, 60), chr(10), '/') as wide
+create view v49 as values (1), (2) union values (3)
+select replace(pg_get_viewdef('v49'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v49'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v49'::regclass, 60), chr(10), '/') as wide
+create view v50 as values (1), (2) order by 1 desc limit 1
+select replace(pg_get_viewdef('v50'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v50'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v50'::regclass, 60), chr(10), '/') as wide
+create view v51 as select * from (values (1, 'a'), (2, null)) as v (n) where n > 1
+select replace(pg_get_viewdef('v51'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v51'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v51'::regclass, 60), chr(10), '/') as wide
+create view v52 as select v.* from (values (1.5, date '2020-01-01')) as v
+select replace(pg_get_viewdef('v52'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v52'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v52'::regclass, 60), chr(10), '/') as wide
+create view v53 as select * from generate_series(1, 5) as a (a) join t using (a)
+select replace(pg_get_viewdef('v53'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v53'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v53'::regclass, 60), chr(10), '/') as wide
+create view v54 as select g, t.a from generate_series(1, 5) as g, t
+select replace(pg_get_viewdef('v54'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v54'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v54'::regclass, 60), chr(10), '/') as wide
+create view v55 as select g.g, h.n from generate_series(1, 5) as g left join generate_series(2, 3) as h (n) on h.n = g.g
+select replace(pg_get_viewdef('v55'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v55'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v55'::regclass, 60), chr(10), '/') as wide
+create view v56 as select * from unnest(array[1,2]) with ordinality
+select replace(pg_get_viewdef('v56'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v56'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v56'::regclass, 60), chr(10), '/') as wide
+create view v57 as select * from unnest(array[1,2]) with ordinality as u (e, i), t
+select replace(pg_get_viewdef('v57'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v57'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v57'::regclass, 60), chr(10), '/') as wide
+create view v58 as select * from regexp_split_to_table('a b', ' ') as s
+select replace(pg_get_viewdef('v58'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v58'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v58'::regclass, 60), chr(10), '/') as wide
+create view v59 as select * from jsonb_each('{"a":1}') as e
+select replace(pg_get_viewdef('v59'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v59'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v59'::regclass, 60), chr(10), '/') as wide
+create view v60 as select key from jsonb_each_text('{"a":1}')
+select replace(pg_get_viewdef('v60'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v60'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v60'::regclass, 60), chr(10), '/') as wide
+create view v61 as select * from json_each('{"a":1}') as e (k, v)
+select replace(pg_get_viewdef('v61'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v61'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v61'::regclass, 60), chr(10), '/') as wide
+create view v62 as select unnest(array[1, 2]) as u, a from t
+select replace(pg_get_viewdef('v62'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v62'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v62'::regclass, 60), chr(10), '/') as wide
+create view v63 as select unnest(array[a, b]) as u, generate_series(1, 2) + 1 as g from t
+select replace(pg_get_viewdef('v63'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v63'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v63'::regclass, 60), chr(10), '/') as wide
+create view v64 as select distinct a + b as s from t order by a + b
+select replace(pg_get_viewdef('v64'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v64'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v64'::regclass, 60), chr(10), '/') as wide
+create view v65 as select distinct a, count(*) over (partition by a) as n from t
+select replace(pg_get_viewdef('v65'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v65'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v65'::regclass, 60), chr(10), '/') as wide
+create view v66 as select count(distinct a) as n, count(distinct c) filter (where a > 1) as m, bool_and(a > b) as z, array_agg(distinct a order by a desc) as r from t
+select replace(pg_get_viewdef('v66'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v66'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v66'::regclass, 60), chr(10), '/') as wide
+create view v67 as select a from t limit 5 offset 1 + 1
+select replace(pg_get_viewdef('v67'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v67'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v67'::regclass, 60), chr(10), '/') as wide
+create view v68 as select a from t limit (select 1)
+select replace(pg_get_viewdef('v68'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v68'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v68'::regclass, 60), chr(10), '/') as wide
+create view v69 as select a from t offset 3
+select replace(pg_get_viewdef('v69'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v69'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v69'::regclass, 60), chr(10), '/') as wide
+create view v70 as select 1 as "select", 2 as "Mixed", 3 as "with space", 4 as "a""b"
+select replace(pg_get_viewdef('v70'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v70'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v70'::regclass, 60), chr(10), '/') as wide
+create view v71 as select ((a)) as a, (a + b) as s from t where ((a = 1) or ((b = 2) and (a = 3)))
+select replace(pg_get_viewdef('v71'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v71'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v71'::regclass, 60), chr(10), '/') as wide
+create view v72 as select a - (b - 1) as p, a - b - 1 as q, a * (b + 1) as r, (a * b) + 1 as s, -(-a) as t, - (a + b) as u, a <> b or c is null as v from t
+select replace(pg_get_viewdef('v72'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v72'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v72'::regclass, 60), chr(10), '/') as wide
+create view v73 as select (a = 1) = (b = 2) as p, (a > 1) is true as q, (a + b)::text as r, (a::text || c)::varchar as s, not (a = 1) as t from t
+select replace(pg_get_viewdef('v73'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v73'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v73'::regclass, 60), chr(10), '/') as wide
+create view v74 as select a::float8 as p, 1::float8 as q, 1.5::float4 as r, '1'::int as s, 1::bigint as t, -1 as u, -1.5 as v, -1::bigint as w, 10000000000 as x from t
+select replace(pg_get_viewdef('v74'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v74'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v74'::regclass, 60), chr(10), '/') as wide
+create view v75 as select b'101' as p, x'1f' as q, '\x0102'::bytea as r, 'a'::char(3) as s, 'abc'::varchar(2) as t, '1 mon'::interval as u, '{1,2}'::int[] as v, '[1]'::jsonb as w
+select replace(pg_get_viewdef('v75'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v75'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v75'::regclass, 60), chr(10), '/') as wide
+create view v76 as select time '10:00' as p, timestamptz '2020-01-01 10:00+00' as q, interval '1' hour as r, interval(3) '1.5 sec' as s, date '2020-02-02' + time '01:00' as t
+select replace(pg_get_viewdef('v76'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v76'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v76'::regclass, 60), chr(10), '/') as wide
+create view v77 as select overlay(c placing 'x' from 1 for 2) as p, substring(c from 'a.') as q, trim(leading 'x' from c) as r, extract(epoch from now()) as s, (date '2020-01-01', date '2020-02-01') overlaps (date '2020-01-15', date '2020-03-01') as t from t
+select replace(pg_get_viewdef('v77'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v77'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v77'::regclass, 60), chr(10), '/') as wide
+create view v78 as select greatest(1, 2.5) as p, least(a, 5) as q, coalesce(c, 'none') as r, nullif(c, '') as s from t
+select replace(pg_get_viewdef('v78'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v78'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v78'::regclass, 60), chr(10), '/') as wide
+create view v79 as select a, b, c from t where a is not null and (b is null or c is distinct from 'x') and a not between 1 and 5
+select replace(pg_get_viewdef('v79'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v79'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v79'::regclass, 60), chr(10), '/') as wide
+create view v80 as select c from t where c not like 'a%' and c similar to 'b%' and c like 'x!%' escape '!'
+select replace(pg_get_viewdef('v80'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v80'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v80'::regclass, 60), chr(10), '/') as wide
+create view v81 as select oid, relname from pg_class where relname = 't'
+select replace(pg_get_viewdef('v81'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v81'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v81'::regclass, 60), chr(10), '/') as wide
+create view v83 as select n.nspname, c.relname from pg_catalog.pg_class c left join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('r', 'v') and pg_table_is_visible(c.oid)
+select replace(pg_get_viewdef('v83'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v83'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v83'::regclass, 60), chr(10), '/') as wide
+create view v84 as select t.a as x, t.b as y from t order by x, y desc
+select replace(pg_get_viewdef('v84'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v84'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v84'::regclass, 60), chr(10), '/') as wide
+create view v85 as select a as b, b as a from t order by a, b
+select replace(pg_get_viewdef('v85'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v85'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v85'::regclass, 60), chr(10), '/') as wide
+create view v86 as select a as b, b as a from t group by t.a, t.b order by t.a
+select replace(pg_get_viewdef('v86'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v86'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v86'::regclass, 60), chr(10), '/') as wide
+create view v87 as select t1.a from t t1 left join t t2 on t1.a = t2.a and t2.b = 1 right join t t3 on t3.a = t2.a
+select replace(pg_get_viewdef('v87'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v87'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v87'::regclass, 60), chr(10), '/') as wide
+create view v88 as select t1.a from (t t1 join t t2 on t1.a = t2.a) join (t t3 join t t4 on t3.a = t4.a) on t1.b = t4.b
+select replace(pg_get_viewdef('v88'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v88'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v88'::regclass, 60), chr(10), '/') as wide
+create view v89 as select * from ((t join w using (a)) join u on x = a) as k (a1)
+select replace(pg_get_viewdef('v89'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v89'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v89'::regclass, 60), chr(10), '/') as wide
+create view v90 as select kk.a from (t join w using (a) as kk)
+select replace(pg_get_viewdef('v90'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v90'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v90'::regclass, 60), chr(10), '/') as wide
+create view v91 as select ju.a, t.b, w.b as wb from t join w using (a) as ju where ju.a = 1
+select replace(pg_get_viewdef('v91'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v91'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v91'::regclass, 60), chr(10), '/') as wide
+create view v92 as select max(a) from t
+select replace(pg_get_viewdef('v92'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v92'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v92'::regclass, 60), chr(10), '/') as wide
+create view v93 as select max(a) as max, min(a) from t
+select replace(pg_get_viewdef('v93'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v93'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v93'::regclass, 60), chr(10), '/') as wide
+create view v94 as select max(t.a) as m from t group by t.b having max(t.a) > (select min(x) from u where u.x > t.b)
+select replace(pg_get_viewdef('v94'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v94'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v94'::regclass, 60), chr(10), '/') as wide
+create view v95 as select t from t as z, (select 1 as t) as y
+select replace(pg_get_viewdef('v95'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v95'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v95'::regclass, 60), chr(10), '/') as wide
+create view v96 as select md5(c), length(c) as l from t where length(c) > 3 group by c
+select replace(pg_get_viewdef('v96'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v96'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v96'::regclass, 60), chr(10), '/') as wide
+create view v97 as select a from t where (select a > 1)
+select replace(pg_get_viewdef('v97'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v97'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v97'::regclass, 60), chr(10), '/') as wide
+create view v98 as select a from (select a, b from t where a > 1 order by b limit 3) as s join (select x from u) as r on s.a = r.x
+select replace(pg_get_viewdef('v98'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v98'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v98'::regclass, 60), chr(10), '/') as wide
+create view v99 as select 1 where true
+select replace(pg_get_viewdef('v99'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v99'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v99'::regclass, 60), chr(10), '/') as wide
+create view v100 as select 1 where false or null
+select replace(pg_get_viewdef('v100'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v100'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v100'::regclass, 60), chr(10), '/') as wide
+create view v101 as select to_char(now(), 'YYYY') as y, random() as r, pi() as p
+select replace(pg_get_viewdef('v101'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v101'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v101'::regclass, 60), chr(10), '/') as wide
+create view v102 as select array[array[1, 2], array[3, 4]] as a2, array[]::int[] as e, array[a, b]::text[] as x from t
+select replace(pg_get_viewdef('v102'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v102'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v102'::regclass, 60), chr(10), '/') as wide
+alter table t rename column b to bb
+alter table t add column d int
+alter table t rename column a to x
+alter table w rename column a to x
+select relname, replace(pg_get_viewdef(oid), chr(10), '/') from pg_class where relkind = 'v' and relnamespace = 'public'::regnamespace order by oid
+alter table u rename to uu
+alter table t rename to tt
+alter table w add column x2 int
+alter table w rename column b to bb
+alter table big_t rename column id to "ID"
+alter sequence sq rename to sq2
+select relname, replace(pg_get_viewdef(oid), chr(10), '/') from pg_class where relkind = 'v' and relnamespace = 'public'::regnamespace order by oid
+alter table w8 rename column z to a9
+select relname, replace(pg_get_viewdef(oid), chr(10), '/') from pg_class where relkind = 'v' and relnamespace = 'public'::regnamespace order by oid
+alter view v0 rename column a to zz
+alter view v3 rename to v3b
+set search_path to pg_catalog
+select relname, replace(pg_get_viewdef(oid), chr(10), '/') from pg_class where relkind = 'v' and relnamespace = 'public'::regnamespace order by oid
+set search_path to public, pg_catalog
+set search_path to public
+create table m (p int, q int, r int, s int)
+create table n (a int, b int, c int)
+create view j1 as select k.g, k.f from (m join n on p = a) as k (c, d, e, f, g)
+create view j2 as select k.g, k.c from ((m join n on p = a) cross join n as o) as k (c, d, e, f, g, h)
+create view j3 as select x.v2, x.v1 from m as x (v1, v2) join n as y (w1, w2, w3) on x.v1 = y.w3
+create view j4 as select k.a2, k.a4 from (m join n as z (p, zb) using (p)) as k (a1, a2, a3, a4, a5)
+alter table m drop column r
+select relname, replace(pg_get_viewdef(oid), chr(10), '/') from pg_class where relname like 'j_' and relkind = 'v' order by relname
+alter table m add column r2 int
+alter table n drop column b cascade
+select relname, replace(pg_get_viewdef(oid), chr(10), '/') from pg_class where relname like 'j_' and relkind = 'v' order by relname
+alter table n add column b int
+alter table m rename column s to d
+select relname, replace(pg_get_viewdef(oid), chr(10), '/') from pg_class where relname like 'j_' and relkind = 'v' order by relname

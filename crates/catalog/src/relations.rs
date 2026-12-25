@@ -145,6 +145,11 @@ impl Snapshot {
 }
 
 impl Catalog for Snapshot {
+    fn name_of(&self, id: u32) -> Option<(String, String)> {
+        let (schema, name) = self.relation_name(id)?;
+        Some((schema.to_string(), name.to_string()))
+    }
+
     fn version(&self) -> u64 {
         self.version
     }

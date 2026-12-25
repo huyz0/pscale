@@ -85,9 +85,10 @@ Numbers were taken on a shared 4-core cloud host and are provisional.
 ## Views (M3.135)
 
 - AC-459: `sessions_answer_as_postgres_does` in `crates/gateway/tests/oracle.rs` replays `views.txt` and `view_locks.txt` (rows locked through views), some 540 statements recorded from Postgres 17.12, and the test of the same name in `crates/node/tests/cluster_spread.rs` with the tables in three groups.
-  `the_files_answer_as_postgres_does` in `crates/gateway/tests/regress.rs`: 121 statements of `create_view.sql` answer alike; most others need `pg_get_viewdef`, schemas or temporary views. Some 200 random runs of 200 to 300 statements each, 50 of them over files, differ only in which of several views is told of.
+  `the_files_answer_as_postgres_does` in `crates/gateway/tests/regress.rs`: 121 statements of `create_view.sql` answer alike; most others need schemas or temporary views. Some 200 random runs of 200 to 300 statements each, 50 of them over files, differ only in which of several views is told of.
   `a_view_means_what_it_did_when_its_tables_have_other_names` in `crates/sql/tests/stored_views.rs` renames tables and columns and gives their names to others. `a_table_is_not_changed_while_a_view_of_it_is_made` in `crates/catalog/tests/views.rs` has another session between the reading and the storing of a view. `a_long_chain_of_views_is_dropped_on_a_small_stack` there: a review found that a chain put together from finished ones ended the process.
-  NOT-RUN: `pg_get_viewdef` and writes through views are not built yet; they come in two more changes.
+  `pg_get_viewdef`: `viewdefs.txt`, `viewdefs_later.txt`, `viewdefs_locks.txt` and `viewdefs_random.txt` of the same oracle, about 300 views in three layouts, and again after each of a dozen renames and new columns, all as Postgres 17.12 writes them. `the_views_of_the_system_are_written_as_postgres_does` in `crates/syscat/src/describe/views.rs` reads Postgres's own views and writes them back. Some 320 random runs of 30 views each show the same text but for views that one of the two refuses, and 450 views made again from the text of theirs gave that text again.
+  NOT-RUN: writes through views are not built yet; they come in one more change.
 
 ## Expressions as text (M3.131)
 

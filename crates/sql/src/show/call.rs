@@ -16,6 +16,17 @@ impl Printer<'_> {
                 self.push(word);
                 return Ok(());
             }
+            Form::Collated(name) => {
+                let [arg] = args else {
+                    return Ok(());
+                };
+                return self.grouped(|p| {
+                    p.part(arg, true, Kind::of(e), true)?;
+                    p.push(&format!(" COLLATE {}", quote_ident(name)));
+                    Ok(())
+                });
+            }
+            Form::TableOid => return self.column(e).map(|_| ()),
             Form::Subscript => return self.path(args),
             Form::Words if self.words(e, function(oid), args)? => return Ok(()),
             _ => {}

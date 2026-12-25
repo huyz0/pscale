@@ -4,6 +4,7 @@
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{LimitOption, SelectStmt};
 
+use super::drawn::Around;
 use super::{Binder, Clause, OutputColumn, inner, location};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, Rel, SortKey, Value};
@@ -29,6 +30,7 @@ impl Binder<'_> {
             self.no_into(s, nested)?;
             self.select_itself(s, inserted)?
         };
+        self.draw_over(s);
         Ok(super::with::over(self, bound))
     }
 
@@ -46,6 +48,7 @@ impl Binder<'_> {
         }
         self.scope().level.locked |= !s.locking_clause.is_empty();
         let first_agg = self.agg_calls.len();
+        let drawn = self.drawn_items();
         let from = self.bind_from(&s.from_clause)?;
         self.scope().windows.named = (s.window_clause.iter())
             .filter_map(|n| match inner(n) {
@@ -80,6 +83,8 @@ impl Binder<'_> {
         let sorted = !order.is_empty();
         self.clause = Clause::GroupBy;
         let groups = self.group_clause(&s.group_clause, &mut targets)?;
+        // What `DISTINCT ON` adds to it comes behind.
+        let ordered = order.len();
         let mut distinct = !s.distinct_clause.is_empty();
         // The targets of `DISTINCT ON`.
         let mut first_of: Vec<usize> = Vec::new();
@@ -213,6 +218,24 @@ impl Binder<'_> {
             || gives_rows
             || targets.iter().any(|t| t.expr.is_volatile());
         let marks = self.locking_clause(&s.locking_clause, from.as_mut(), pred.as_ref())?;
+        let around = Around {
+            order: &order[..ordered],
+            locks: self.locked(&s.locking_clause),
+            offset: offset.as_ref(),
+            limit: limit.as_ref(),
+        };
+        let conditions = (pred.as_ref(), having.as_ref());
+        // Those that `ORDER BY` has come first, in its order.
+        let place = |i: &usize| order.iter().position(|k| k.0 == *i);
+        let mut on = first_of.clone();
+        on.sort_by_key(place);
+        self.draw_select(
+            (&targets, &groups),
+            (distinct, on),
+            conditions,
+            &around,
+            drawn,
+        );
         let mut rel = from.unwrap_or_else(super::sets::one_row);
         if let Some(p) = pred {
             rel = Rel::Filter {

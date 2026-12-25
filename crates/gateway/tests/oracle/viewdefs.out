@@ -1,0 +1,904 @@
+> create table t (a int, b int, c text)
+done CREATE TABLE
+ready I
+> create table u (x int, y text)
+done CREATE TABLE
+ready I
+> create table w (a int, b int)
+done CREATE TABLE
+ready I
+> create view v0 as select 1
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v0'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v0'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v0'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT 1 AS "?column?"; |  SELECT 1 AS "?column?"; |  SELECT 1 AS "?column?";
+done SELECT 1
+ready I
+> create view v1 as select 1 as one, a from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v1'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v1'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v1'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT 1 AS one,/    a/   FROM t; |  SELECT 1 AS one,/    a/   FROM t; |  SELECT 1 AS one, a/   FROM t;
+done SELECT 1
+ready I
+> create view v2 as select t.a, u.x from t, u where t.a = u.x and t.b is not null
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v2'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v2'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v2'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a,/    u.x/   FROM t,/    u/  WHERE ((t.a = u.x) AND (t.b IS NOT NULL)); |  SELECT t.a,/    u.x/   FROM t,/    u/  WHERE t.a = u.x AND t.b IS NOT NULL; |  SELECT t.a, u.x/   FROM t, u/  WHERE t.a = u.x AND t.b IS NOT NULL;
+done SELECT 1
+ready I
+> create view v3 as select * from t join u on t.a = u.x
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v3'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v3'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v3'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a,/    t.b,/    t.c,/    u.x,/    u.y/   FROM (t/     JOIN u ON ((t.a = u.x))); |  SELECT t.a,/    t.b,/    t.c,/    u.x,/    u.y/   FROM t/     JOIN u ON t.a = u.x; |  SELECT t.a, t.b, t.c, u.x, u.y/   FROM t/     JOIN u ON t.a = u.x;
+done SELECT 1
+ready I
+> create view v4 as select * from t left join u on a = x join w on w.a = t.a
+error | S ERROR | C 42701 | M column "a" specified more than once
+ready I
+> select replace(pg_get_viewdef('v4'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v4'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v4'::regclass, 60), chr(10), '/') as wide
+error | S ERROR | C 42P01 | M relation "v4" does not exist | P 31
+ready I
+> create view v5 as select * from t join u on true
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v5'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v5'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v5'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a,/    t.b,/    t.c,/    u.x,/    u.y/   FROM (t/     JOIN u ON (true)); |  SELECT t.a,/    t.b,/    t.c,/    u.x,/    u.y/   FROM t/     JOIN u ON true; |  SELECT t.a, t.b, t.c, u.x, u.y/   FROM t/     JOIN u ON true;
+done SELECT 1
+ready I
+> create view v6 as select * from t cross join u
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v6'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v6'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v6'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a,/    t.b,/    t.c,/    u.x,/    u.y/   FROM (t/     CROSS JOIN u); |  SELECT t.a,/    t.b,/    t.c,/    u.x,/    u.y/   FROM t/     CROSS JOIN u; |  SELECT t.a, t.b, t.c, u.x, u.y/   FROM t/     CROSS JOIN u;
+done SELECT 1
+ready I
+> create view v7 as select * from t left join u on true
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v7'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v7'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v7'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a,/    t.b,/    t.c,/    u.x,/    u.y/   FROM (t/     LEFT JOIN u ON (true)); |  SELECT t.a,/    t.b,/    t.c,/    u.x,/    u.y/   FROM t/     LEFT JOIN u ON true; |  SELECT t.a, t.b, t.c, u.x, u.y/   FROM t/     LEFT JOIN u ON true;
+done SELECT 1
+ready I
+> create view v9 as select * from t join w using (a, b)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v9'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v9'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v9'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a,/    t.b,/    t.c/   FROM (t/     JOIN w USING (a, b)); |  SELECT t.a,/    t.b,/    t.c/   FROM t/     JOIN w USING (a, b); |  SELECT t.a, t.b, t.c/   FROM t/     JOIN w USING (a, b);
+done SELECT 1
+ready I
+> create view v10 as select * from t join w using (a) as j where j.a > 1
+error | S ERROR | C 42701 | M column "b" specified more than once
+ready I
+> select replace(pg_get_viewdef('v10'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v10'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v10'::regclass, 60), chr(10), '/') as wide
+error | S ERROR | C 42P01 | M relation "v10" does not exist | P 31
+ready I
+> create view v11 as select * from (t join w using (a)) as k
+error | S ERROR | C 42701 | M column "b" specified more than once
+ready I
+> select replace(pg_get_viewdef('v11'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v11'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v11'::regclass, 60), chr(10), '/') as wide
+error | S ERROR | C 42P01 | M relation "v11" does not exist | P 31
+ready I
+> create view v12 as select * from (t join u on a = x) as k (p, q, r)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v12'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v12'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v12'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT k.p,/    k.q,/    k.r,/    k.x,/    k.y/   FROM (t/     JOIN u ON ((t.a = u.x))) k(p, q, r, x, y); |  SELECT k.p,/    k.q,/    k.r,/    k.x,/    k.y/   FROM (t/     JOIN u ON t.a = u.x) k(p, q, r, x, y); |  SELECT k.p, k.q, k.r, k.x, k.y/   FROM (t/     JOIN u ON t.a = u.x) k(p, q, r, x, y);
+done SELECT 1
+ready I
+> create view v13 as select t.a, (select max(x) from u where u.x > t.a) from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v13'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v13'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v13'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a,/    ( SELECT max(u.x) AS max/           FROM u/          WHERE (u.x > t.a)) AS max/   FROM t; |  SELECT a,/    ( SELECT max(u.x) AS max/           FROM u/          WHERE u.x > t.a) AS max/   FROM t; |  SELECT a,/    ( SELECT max(u.x) AS max/           FROM u/          WHERE u.x > t.a) AS max/   FROM t;
+done SELECT 1
+ready I
+> create view v14 as select * from t where exists (select 1 from u where x = a) and a in (select x from u) and a not in (select x from u where x > 3)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v14'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v14'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v14'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a,/    b,/    c/   FROM t/  WHERE ((EXISTS ( SELECT 1/           FROM u/          WHERE (u.x = t.a))) AND (a IN ( SELECT u.x/           FROM u)) AND (NOT (a IN ( SELECT u.x/           FROM u/          WHERE (u.x > 3))))); |  SELECT a,/    b,/    c/   FROM t/  WHERE (EXISTS ( SELECT 1/           FROM u/          WHERE u.x = t.a)) AND (a IN ( SELECT u.x/           FROM u)) AND NOT (a IN ( SELECT u.x/           FROM u/          WHERE u.x > 3)); |  SELECT a, b, c/   FROM t/  WHERE (EXISTS ( SELECT 1/           FROM u/          WHERE u.x = t.a)) AND (a IN ( SELECT u.x/           FROM u)) AND NOT (a IN ( SELECT u.x/           FROM u/          WHERE u.x > 3));
+done SELECT 1
+ready I
+> create view v15 as select * from t where a > any (select x from u)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v15'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v15'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v15'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a,/    b,/    c/   FROM t/  WHERE (a > ANY ( SELECT u.x/           FROM u)); |  SELECT a,/    b,/    c/   FROM t/  WHERE (a > ANY ( SELECT u.x/           FROM u)); |  SELECT a, b, c/   FROM t/  WHERE (a > ANY ( SELECT u.x/           FROM u));
+done SELECT 1
+ready I
+> create view v16 as select array(select x from u order by x) as arr
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v16'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v16'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v16'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT ARRAY( SELECT u.x/           FROM u/          ORDER BY u.x) AS arr; |  SELECT ARRAY( SELECT u.x/           FROM u/          ORDER BY u.x) AS arr; |  SELECT ARRAY( SELECT u.x/           FROM u/          ORDER BY u.x) AS arr;
+done SELECT 1
+ready I
+> create view v17 as select a, count(*), sum(distinct b), max(b order by a), count(*) filter (where b > 1) from t group by a having count(*) > 1 order by a desc
+error | S ERROR | C 42701 | M column "count" specified more than once
+ready I
+> select replace(pg_get_viewdef('v17'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v17'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v17'::regclass, 60), chr(10), '/') as wide
+error | S ERROR | C 42P01 | M relation "v17" does not exist | P 31
+ready I
+> create view v18 as select a + 1 as n, count(*) from t group by a + 1 order by a + 1
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v18'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v18'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v18'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT (a + 1) AS n,/    count(*) AS count/   FROM t/  GROUP BY (a + 1)/  ORDER BY (a + 1); |  SELECT a + 1 AS n,/    count(*) AS count/   FROM t/  GROUP BY (a + 1)/  ORDER BY (a + 1); |  SELECT a + 1 AS n, count(*) AS count/   FROM t/  GROUP BY (a + 1)/  ORDER BY (a + 1);
+done SELECT 1
+ready I
+> create view v19 as select a, b from t order by b nulls first, a desc nulls last limit 5 offset 2
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v19'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v19'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v19'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a,/    b/   FROM t/  ORDER BY b NULLS FIRST, a DESC NULLS LAST/ OFFSET 2/ LIMIT 5; |  SELECT a,/    b/   FROM t/  ORDER BY b NULLS FIRST, a DESC NULLS LAST/ OFFSET 2/ LIMIT 5; |  SELECT a, b/   FROM t/  ORDER BY b NULLS FIRST, a DESC NULLS LAST/ OFFSET 2/ LIMIT 5;
+done SELECT 1
+ready I
+> create view v20 as select a from t limit null
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v20'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v20'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v20'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM t/ LIMIT ALL; |  SELECT a/   FROM t/ LIMIT ALL; |  SELECT a/   FROM t/ LIMIT ALL;
+done SELECT 1
+ready I
+> create view v21 as select a as b, b as c from t order by t.b, a
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v21'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v21'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v21'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a AS b,/    b AS c/   FROM t/  ORDER BY t.b, a; |  SELECT a AS b,/    b AS c/   FROM t/  ORDER BY t.b, a; |  SELECT a AS b, b AS c/   FROM t/  ORDER BY t.b, a;
+done SELECT 1
+ready I
+> create view v22 as select 1 as k, count(*) from t group by 1::int
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v22'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v22'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v22'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT 1 AS k,/    count(*) AS count/   FROM t/  GROUP BY 1::integer; |  SELECT 1 AS k,/    count(*) AS count/   FROM t/  GROUP BY 1::integer; |  SELECT 1 AS k, count(*) AS count/   FROM t/  GROUP BY 1::integer;
+done SELECT 1
+ready I
+> create view v23 as select distinct a, b from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v23'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v23'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v23'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT DISTINCT a,/    b/   FROM t; |  SELECT DISTINCT a,/    b/   FROM t; |  SELECT DISTINCT a, b/   FROM t;
+done SELECT 1
+ready I
+> create view v24 as select a from t union select x from u
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v24'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v24'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v24'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a/   FROM t/UNION/ SELECT u.x AS a/   FROM u; |  SELECT t.a/   FROM t/UNION/ SELECT u.x AS a/   FROM u; |  SELECT t.a/   FROM t/UNION/ SELECT u.x AS a/   FROM u;
+done SELECT 1
+ready I
+> create view v25 as select a from t union all select x from u union all select a from w
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v25'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v25'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v25'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a/   FROM t/UNION ALL/ SELECT u.x AS a/   FROM u/UNION ALL/ SELECT w.a/   FROM w; |  SELECT t.a/   FROM t/UNION ALL/ SELECT u.x AS a/   FROM u/UNION ALL/ SELECT w.a/   FROM w; |  SELECT t.a/   FROM t/UNION ALL/ SELECT u.x AS a/   FROM u/UNION ALL/ SELECT w.a/   FROM w;
+done SELECT 1
+ready I
+> create view v26 as select a from t union (select x from u intersect select a from w) order by 1 desc limit 3
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v26'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v26'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v26'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a/   FROM t/UNION (/         SELECT u.x AS a/           FROM u/        INTERSECT/         SELECT w.a/           FROM w/)/  ORDER BY 1 DESC/ LIMIT 3; |  SELECT t.a/   FROM t/UNION (/         SELECT u.x AS a/           FROM u/        INTERSECT/         SELECT w.a/           FROM w/)/  ORDER BY 1 DESC/ LIMIT 3; |  SELECT t.a/   FROM t/UNION (/         SELECT u.x AS a/           FROM u/        INTERSECT/         SELECT w.a/           FROM w/)/  ORDER BY 1 DESC/ LIMIT 3;
+done SELECT 1
+ready I
+> create view v27 as (select a from t except select x from u) union all select a from w
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v27'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v27'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v27'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row (/         SELECT t.a/           FROM t/        EXCEPT/         SELECT u.x AS a/           FROM u/) UNION ALL/ SELECT w.a/   FROM w; | (/         SELECT t.a/           FROM t/        EXCEPT/         SELECT u.x AS a/           FROM u/) UNION ALL/ SELECT w.a/   FROM w; | (/         SELECT t.a/           FROM t/        EXCEPT/         SELECT u.x AS a/           FROM u/) UNION ALL/ SELECT w.a/   FROM w;
+done SELECT 1
+ready I
+> create view v28 as (select a from t order by a limit 1) union all select 5
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v28'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v28'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v28'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row ( SELECT t.a/   FROM t/  ORDER BY t.a/ LIMIT 1)/UNION ALL/ SELECT 5 AS a; | ( SELECT t.a/   FROM t/  ORDER BY t.a/ LIMIT 1)/UNION ALL/ SELECT 5 AS a; | ( SELECT t.a/   FROM t/  ORDER BY t.a/ LIMIT 1)/UNION ALL/ SELECT 5 AS a;
+done SELECT 1
+ready I
+> create view v29 as select a from t intersect all select x from u
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v29'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v29'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v29'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a/   FROM t/INTERSECT ALL/ SELECT u.x AS a/   FROM u; |  SELECT t.a/   FROM t/INTERSECT ALL/ SELECT u.x AS a/   FROM u; |  SELECT t.a/   FROM t/INTERSECT ALL/ SELECT u.x AS a/   FROM u;
+done SELECT 1
+ready I
+> create view v30 as with q as (select a from t), r (z) as materialized (select x from u) select * from q, r
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v30'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v30'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v30'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  WITH q AS (/         SELECT t.a/           FROM t/        ), r(z) AS MATERIALIZED (/         SELECT u.x/           FROM u/        )/ SELECT q.a,/    r.z/   FROM q,/    r; |  WITH q AS (/         SELECT t.a/           FROM t/        ), r(z) AS MATERIALIZED (/         SELECT u.x/           FROM u/        )/ SELECT q.a,/    r.z/   FROM q,/    r; |  WITH q AS (/         SELECT t.a/           FROM t/        ), r(z) AS MATERIALIZED (/         SELECT u.x/           FROM u/        )/ SELECT q.a, r.z/   FROM q, r;
+done SELECT 1
+ready I
+> create view v31 as with recursive n (i) as (select 1 union all select i + 1 from n where i < 5) select i from n
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v31'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v31'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v31'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  WITH RECURSIVE n(i) AS (/         SELECT 1 AS "?column?"/        UNION ALL/         SELECT (n_1.i + 1)/           FROM n n_1/          WHERE (n_1.i < 5)/        )/ SELECT i/   FROM n; |  WITH RECURSIVE n(i) AS (/         SELECT 1 AS "?column?"/        UNION ALL/         SELECT n_1.i + 1/           FROM n n_1/          WHERE n_1.i < 5/        )/ SELECT i/   FROM n; |  WITH RECURSIVE n(i) AS (/         SELECT 1 AS "?column?"/        UNION ALL/         SELECT n_1.i + 1/           FROM n n_1/          WHERE n_1.i < 5/        )/ SELECT i/   FROM n;
+done SELECT 1
+ready I
+> create view v32 as with t as (select 1 as a) select * from t, public.t as o
+error | S ERROR | C 42701 | M column "a" specified more than once
+ready I
+> select replace(pg_get_viewdef('v32'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v32'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v32'::regclass, 60), chr(10), '/') as wide
+error | S ERROR | C 42P01 | M relation "v32" does not exist | P 31
+ready I
+> create view v33 as values (1, 'a'), (2, 'b')
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v33'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v33'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v33'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  VALUES (1,'a'::text), (2,'b'::text); |  VALUES (1,'a'::text), (2,'b'::text); |  VALUES (1,'a'::text), (2,'b'::text);
+done SELECT 1
+ready I
+> create view v34 as select * from (values (1, 'a'), (2, 'b')) as v (n, s)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v34'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v34'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v34'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT n,/    s/   FROM ( VALUES (1,'a'::text), (2,'b'::text)) v(n, s); |  SELECT n,/    s/   FROM ( VALUES (1,'a'::text), (2,'b'::text)) v(n, s); |  SELECT n, s/   FROM ( VALUES (1,'a'::text), (2,'b'::text)) v(n, s);
+done SELECT 1
+ready I
+> create view v35 as select * from (values (1, 2)) as v
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v35'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v35'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v35'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT column1,/    column2/   FROM ( VALUES (1,2)) v; |  SELECT column1,/    column2/   FROM ( VALUES (1,2)) v; |  SELECT column1, column2/   FROM ( VALUES (1,2)) v;
+done SELECT 1
+ready I
+> create view v36 as select * from generate_series(1, 3)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v36'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v36'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v36'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT generate_series/   FROM generate_series(1, 3) generate_series(generate_series); |  SELECT generate_series/   FROM generate_series(1, 3) generate_series(generate_series); |  SELECT generate_series/   FROM generate_series(1, 3) generate_series(generate_series);
+done SELECT 1
+ready I
+> create view v37 as select * from generate_series(1, 3) as g
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v37'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v37'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v37'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT g/   FROM generate_series(1, 3) g(g); |  SELECT g/   FROM generate_series(1, 3) g(g); |  SELECT g/   FROM generate_series(1, 3) g(g);
+done SELECT 1
+ready I
+> create view v38 as select * from generate_series(1, 3) as g (n)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v38'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v38'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v38'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT n/   FROM generate_series(1, 3) g(n); |  SELECT n/   FROM generate_series(1, 3) g(n); |  SELECT n/   FROM generate_series(1, 3) g(n);
+done SELECT 1
+ready I
+> create view v39 as select * from generate_series(1, 3) with ordinality
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v39'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v39'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v39'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT generate_series,/    ordinality/   FROM generate_series(1, 3) WITH ORDINALITY generate_series(generate_series, ordinality); |  SELECT generate_series,/    ordinality/   FROM generate_series(1, 3) WITH ORDINALITY generate_series(generate_series, ordinality); |  SELECT generate_series, ordinality/   FROM generate_series(1, 3) WITH ORDINALITY generate_series(generate_series, ordinality);
+done SELECT 1
+ready I
+> create view v40 as select * from generate_series(1, 3) with ordinality as g (n, o)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v40'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v40'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v40'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT n,/    o/   FROM generate_series(1, 3) WITH ORDINALITY g(n, o); |  SELECT n,/    o/   FROM generate_series(1, 3) WITH ORDINALITY g(n, o); |  SELECT n, o/   FROM generate_series(1, 3) WITH ORDINALITY g(n, o);
+done SELECT 1
+ready I
+> create view v41 as select * from rows from (generate_series(1, 3), generate_series(1, 2)) as g
+error | S ERROR | C 42701 | M column "generate_series" specified more than once
+ready I
+> select replace(pg_get_viewdef('v41'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v41'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v41'::regclass, 60), chr(10), '/') as wide
+error | S ERROR | C 42P01 | M relation "v41" does not exist | P 31
+ready I
+> create view v42 as select * from unnest(array[1, 2], array['a', 'b']) as g (n, s)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v42'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v42'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v42'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT n,/    s/   FROM UNNEST(ARRAY[1, 2], ARRAY['a'::text, 'b'::text]) g(n, s); |  SELECT n,/    s/   FROM UNNEST(ARRAY[1, 2], ARRAY['a'::text, 'b'::text]) g(n, s); |  SELECT n, s/   FROM UNNEST(ARRAY[1, 2], ARRAY['a'::text, 'b'::text]) g(n, s);
+done SELECT 1
+ready I
+> create view v43 as select * from unnest(array[1, 2])
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v43'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v43'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v43'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT unnest/   FROM unnest(ARRAY[1, 2]) unnest(unnest); |  SELECT unnest/   FROM unnest(ARRAY[1, 2]) unnest(unnest); |  SELECT unnest/   FROM unnest(ARRAY[1, 2]) unnest(unnest);
+done SELECT 1
+ready I
+> create view v44 as select * from json_to_recordset('[{"a":1}]') as r (a int, b text)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v44'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v44'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v44'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a,/    b/   FROM json_to_recordset('[{"a":1}]'::json) r(a integer, b text); |  SELECT a,/    b/   FROM json_to_recordset('[{"a":1}]'::json) r(a integer, b text); |  SELECT a, b/   FROM json_to_recordset('[{"a":1}]'::json) r(a integer, b text);
+done SELECT 1
+ready I
+> create view v45 as select * from jsonb_to_record('{"a":1}') as r (a int, b varchar(5))
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v45'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v45'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v45'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a,/    b/   FROM jsonb_to_record('{"a": 1}'::jsonb) r(a integer, b character varying(5)); |  SELECT a,/    b/   FROM jsonb_to_record('{"a": 1}'::jsonb) r(a integer, b character varying(5)); |  SELECT a, b/   FROM jsonb_to_record('{"a": 1}'::jsonb) r(a integer, b character varying(5));
+done SELECT 1
+ready I
+> create view v46 as select * from rows from (json_to_recordset('[{"a":1}]') as (a int, b text), generate_series(1, 2)) with ordinality
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v46'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v46'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v46'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a,/    b,/    generate_series,/    ordinality/   FROM ROWS FROM(json_to_recordset('[{"a":1}]'::json) AS (a integer, b text), generate_series(1, 2)) WITH ORDINALITY json_to_recordset(a, b, generate_series, ordinality); |  SELECT a,/    b,/    generate_series,/    ordinality/   FROM ROWS FROM(json_to_recordset('[{"a":1}]'::json) AS (a integer, b text), generate_series(1, 2)) WITH ORDINALITY json_to_recordset(a, b, generate_series, ordinality); |  SELECT a, b, generate_series, ordinality/   FROM ROWS FROM(json_to_recordset('[{"a":1}]'::json) AS (a integer, b text), generate_series(1, 2)) WITH ORDINALITY json_to_recordset(a, b, generate_series, ordinality);
+done SELECT 1
+ready I
+> create view v47 as select * from current_date
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v47'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v47'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v47'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT "current_date"/   FROM CURRENT_DATE "current_date"("current_date"); |  SELECT "current_date"/   FROM CURRENT_DATE "current_date"("current_date"); |  SELECT "current_date"/   FROM CURRENT_DATE "current_date"("current_date");
+done SELECT 1
+ready I
+> create view v49 as select generate_series(1, a) as s from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v49'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v49'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v49'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT generate_series(1, a) AS s/   FROM t; |  SELECT generate_series(1, a) AS s/   FROM t; |  SELECT generate_series(1, a) AS s/   FROM t;
+done SELECT 1
+ready I
+> create view v50 as select row_number() over (order by a) as rn, sum(b) over (partition by a order by b rows between 1 preceding and current row) as s from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v50'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v50'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v50'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT row_number() OVER (ORDER BY a) AS rn,/    sum(b) OVER (PARTITION BY a ORDER BY b ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS s/   FROM t; |  SELECT row_number() OVER (ORDER BY a) AS rn,/    sum(b) OVER (PARTITION BY a ORDER BY b ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS s/   FROM t; |  SELECT row_number() OVER (ORDER BY a) AS rn,/    sum(b) OVER (PARTITION BY a ORDER BY b ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS s/   FROM t;
+done SELECT 1
+ready I
+> create view v51 as select sum(b) over w as s, count(*) over (w rows unbounded preceding) as c, rank() over () as r from t window w as (partition by a order by b desc)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v51'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v51'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v51'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT sum(b) OVER w AS s,/    count(*) OVER (w ROWS UNBOUNDED PRECEDING) AS c,/    rank() OVER () AS r/   FROM t/  WINDOW w AS (PARTITION BY a ORDER BY b DESC); |  SELECT sum(b) OVER w AS s,/    count(*) OVER (w ROWS UNBOUNDED PRECEDING) AS c,/    rank() OVER () AS r/   FROM t/  WINDOW w AS (PARTITION BY a ORDER BY b DESC); |  SELECT sum(b) OVER w AS s,/    count(*) OVER (w ROWS UNBOUNDED PRECEDING) AS c,/    rank() OVER () AS r/   FROM t/  WINDOW w AS (PARTITION BY a ORDER BY b DESC);
+done SELECT 1
+ready I
+> create view v52 as select sum(b) over (w order by b) as s from t window w as (partition by a)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v52'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v52'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v52'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT sum(b) OVER (w ORDER BY b) AS s/   FROM t/  WINDOW w AS (PARTITION BY a); |  SELECT sum(b) OVER (w ORDER BY b) AS s/   FROM t/  WINDOW w AS (PARTITION BY a); |  SELECT sum(b) OVER (w ORDER BY b) AS s/   FROM t/  WINDOW w AS (PARTITION BY a);
+done SELECT 1
+ready I
+> create view v53 as select last_value(a) over (order by a range between current row and unbounded following exclude ties) as l from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v53'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v53'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v53'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT last_value(a) OVER (ORDER BY a RANGE BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING EXCLUDE TIES) AS l/   FROM t; |  SELECT last_value(a) OVER (ORDER BY a RANGE BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING EXCLUDE TIES) AS l/   FROM t; |  SELECT last_value(a) OVER (ORDER BY a RANGE BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING EXCLUDE TIES) AS l/   FROM t;
+done SELECT 1
+ready I
+> create view v54 as select sum(b) over (order by a groups between 2 preceding and 1 following exclude current row) as l from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v54'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v54'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v54'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT sum(b) OVER (ORDER BY a GROUPS BETWEEN 2 PRECEDING AND 1 FOLLOWING EXCLUDE CURRENT ROW) AS l/   FROM t; |  SELECT sum(b) OVER (ORDER BY a GROUPS BETWEEN 2 PRECEDING AND 1 FOLLOWING EXCLUDE CURRENT ROW) AS l/   FROM t; |  SELECT sum(b) OVER (ORDER BY a GROUPS BETWEEN 2 PRECEDING AND 1 FOLLOWING EXCLUDE CURRENT ROW) AS l/   FROM t;
+done SELECT 1
+ready I
+> create view v55 as select count(b) filter (where b > 1) over (partition by a) as l, lag(a, 2, 0) over (order by a) as g from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v55'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v55'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v55'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT count(b) FILTER (WHERE (b > 1)) OVER (PARTITION BY a) AS l,/    lag(a, 2, 0) OVER (ORDER BY a) AS g/   FROM t; |  SELECT count(b) FILTER (WHERE b > 1) OVER (PARTITION BY a) AS l,/    lag(a, 2, 0) OVER (ORDER BY a) AS g/   FROM t; |  SELECT count(b) FILTER (WHERE b > 1) OVER (PARTITION BY a) AS l,/    lag(a, 2, 0) OVER (ORDER BY a) AS g/   FROM t;
+done SELECT 1
+ready I
+> create view v56 as select percentile_cont(0.5) within group (order by a) as p, mode() within group (order by b desc) as m from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v56'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v56'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v56'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT percentile_cont((0.5)::double precision) WITHIN GROUP (ORDER BY ((a)::double precision)) AS p,/    mode() WITHIN GROUP (ORDER BY b DESC) AS m/   FROM t; |  SELECT percentile_cont(0.5::double precision) WITHIN GROUP (ORDER BY (a::double precision)) AS p,/    mode() WITHIN GROUP (ORDER BY b DESC) AS m/   FROM t; |  SELECT percentile_cont(0.5::double precision) WITHIN GROUP (ORDER BY (a::double precision)) AS p,/    mode() WITHIN GROUP (ORDER BY b DESC) AS m/   FROM t;
+done SELECT 1
+ready I
+> create view v57 as select string_agg(c, ',' order by c) as s, array_agg(a) as l from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v57'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v57'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v57'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT string_agg(c, ','::text ORDER BY c) AS s,/    array_agg(a) AS l/   FROM t; |  SELECT string_agg(c, ','::text ORDER BY c) AS s,/    array_agg(a) AS l/   FROM t; |  SELECT string_agg(c, ','::text ORDER BY c) AS s,/    array_agg(a) AS l/   FROM t;
+done SELECT 1
+ready I
+> create view v58 as select c collate "C" as x from t where c collate "C" < 'b' order by c collate "C"
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v58'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v58'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v58'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT (c COLLATE "C") AS x/   FROM t/  WHERE ((c COLLATE "C") < 'b'::text)/  ORDER BY (c COLLATE "C"); |  SELECT c COLLATE "C" AS x/   FROM t/  WHERE (c COLLATE "C") < 'b'::text/  ORDER BY (c COLLATE "C"); |  SELECT c COLLATE "C" AS x/   FROM t/  WHERE (c COLLATE "C") < 'b'::text/  ORDER BY (c COLLATE "C");
+done SELECT 1
+ready I
+> create view v59 as select a::text, b::numeric(10,2), c::varchar(3), a::bigint from t
+error | S ERROR | C 42701 | M column "a" specified more than once
+ready I
+> select replace(pg_get_viewdef('v59'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v59'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v59'::regclass, 60), chr(10), '/') as wide
+error | S ERROR | C 42P01 | M relation "v59" does not exist | P 31
+ready I
+> create view v60 as select case when a > 1 then 'x' else 'y' end as z, case a when 1 then 'one' end as w from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v60'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v60'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v60'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT/        CASE/            WHEN (a > 1) THEN 'x'::text/            ELSE 'y'::text/        END AS z,/        CASE a/            WHEN 1 THEN 'one'::text/            ELSE NULL::text/        END AS w/   FROM t; |  SELECT/        CASE/            WHEN a > 1 THEN 'x'::text/            ELSE 'y'::text/        END AS z,/        CASE a/            WHEN 1 THEN 'one'::text/            ELSE NULL::text/        END AS w/   FROM t; |  SELECT/        CASE/            WHEN a > 1 THEN 'x'::text/            ELSE 'y'::text/        END AS z,/        CASE a/            WHEN 1 THEN 'one'::text/            ELSE NULL::text/        END AS w/   FROM t;
+done SELECT 1
+ready I
+> create view v61 as select coalesce(a, b, 0) as c, nullif(a, 1) as n, greatest(a, b) as g from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v61'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v61'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v61'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT COALESCE(a, b, 0) AS c,/    NULLIF(a, 1) AS n,/    GREATEST(a, b) AS g/   FROM t; |  SELECT COALESCE(a, b, 0) AS c,/    NULLIF(a, 1) AS n,/    GREATEST(a, b) AS g/   FROM t; |  SELECT COALESCE(a, b, 0) AS c, NULLIF(a, 1) AS n,/    GREATEST(a, b) AS g/   FROM t;
+done SELECT 1
+ready I
+> create view v62 as select a between 1 and 2 as x, a in (1, 2, 3) as y, c like 'a%' as z, a is distinct from b as d from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v62'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v62'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v62'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT ((a >= 1) AND (a <= 2)) AS x,/    (a = ANY (ARRAY[1, 2, 3])) AS y,/    (c ~~ 'a%'::text) AS z,/    (a IS DISTINCT FROM b) AS d/   FROM t; |  SELECT a >= 1 AND a <= 2 AS x,/    a = ANY (ARRAY[1, 2, 3]) AS y,/    c ~~ 'a%'::text AS z,/    a IS DISTINCT FROM b AS d/   FROM t; |  SELECT a >= 1 AND a <= 2 AS x,/    a = ANY (ARRAY[1, 2, 3]) AS y, c ~~ 'a%'::text AS z,/    a IS DISTINCT FROM b AS d/   FROM t;
+done SELECT 1
+ready I
+> create view v63 as select a, not (a > 1 and b < 2 or a = 3) as x from t where (a > 1 or b > 1) and a < 5
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v63'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v63'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v63'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a,/    (NOT (((a > 1) AND (b < 2)) OR (a = 3))) AS x/   FROM t/  WHERE (((a > 1) OR (b > 1)) AND (a < 5)); |  SELECT a,/    NOT (a > 1 AND b < 2 OR a = 3) AS x/   FROM t/  WHERE (a > 1 OR b > 1) AND a < 5; |  SELECT a, NOT (a > 1 AND b < 2 OR a = 3) AS x/   FROM t/  WHERE (a > 1 OR b > 1) AND a < 5;
+done SELECT 1
+ready I
+> create view v64 as select (a + b) * 2 - a / 3 % 4 as x, -a as y, @ b as z from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v64'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v64'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v64'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT (((a + b) * 2) - ((a / 3) % 4)) AS x,/    (- a) AS y,/    (@ b) AS z/   FROM t; |  SELECT (a + b) * 2 - a / 3 % 4 AS x,/    - a AS y,/    @ b AS z/   FROM t; |  SELECT (a + b) * 2 - a / 3 % 4 AS x, - a AS y, @ b AS z/   FROM t;
+done SELECT 1
+ready I
+> create view v65 as select a from only t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v65'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v65'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v65'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM ONLY t; |  SELECT a/   FROM ONLY t; |  SELECT a/   FROM ONLY t;
+done SELECT 1
+ready I
+> create view v66 as select ta.a from t as ta
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v66'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v66'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v66'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM t ta; |  SELECT a/   FROM t ta; |  SELECT a/   FROM t ta;
+done SELECT 1
+ready I
+> create view v67 as select ta.k from t as ta (k)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v67'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v67'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v67'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT k/   FROM t ta(k, b, c); |  SELECT k/   FROM t ta(k, b, c); |  SELECT k/   FROM t ta(k, b, c);
+done SELECT 1
+ready I
+> create view v68 as select ta.a from t as ta, t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v68'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v68'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v68'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT ta.a/   FROM t ta,/    t; |  SELECT ta.a/   FROM t ta,/    t; |  SELECT ta.a/   FROM t ta, t;
+done SELECT 1
+ready I
+> create view v69 as select a.a from t as a, w as b where a.a = b.a and exists (select 1 from t as a where a.a = b.a)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v69'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v69'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v69'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a.a/   FROM t a,/    w b/  WHERE ((a.a = b.a) AND (EXISTS ( SELECT 1/           FROM t a_1/          WHERE (a_1.a = b.a)))); |  SELECT a.a/   FROM t a,/    w b/  WHERE a.a = b.a AND (EXISTS ( SELECT 1/           FROM t a_1/          WHERE a_1.a = b.a)); |  SELECT a.a/   FROM t a, w b/  WHERE a.a = b.a AND (EXISTS ( SELECT 1/           FROM t a_1/          WHERE a_1.a = b.a));
+done SELECT 1
+ready I
+> create view v70 as select "Q".a as "Big Name", "Q"."select" from (select a, b as "select" from t) as "Q"
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v70'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v70'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v70'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a AS "Big Name",/    "select"/   FROM ( SELECT t.a,/            t.b AS "select"/           FROM t) "Q"; |  SELECT a AS "Big Name",/    "select"/   FROM ( SELECT t.a,/            t.b AS "select"/           FROM t) "Q"; |  SELECT a AS "Big Name", "select"/   FROM ( SELECT t.a, t.b AS "select"/           FROM t) "Q";
+done SELECT 1
+ready I
+> create view v71 as select * from (select * from (select a from t) as i) as o
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v71'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v71'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v71'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM ( SELECT i.a/           FROM ( SELECT t.a/                   FROM t) i) o; |  SELECT a/   FROM ( SELECT i.a/           FROM ( SELECT t.a/                   FROM t) i) o; |  SELECT a/   FROM ( SELECT i.a/           FROM ( SELECT t.a/                   FROM t) i) o;
+done SELECT 1
+ready I
+> create view v72 as select t.*, u.* from t, u
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v72'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v72'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v72'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a,/    t.b,/    t.c,/    u.x,/    u.y/   FROM t,/    u; |  SELECT t.a,/    t.b,/    t.c,/    u.x,/    u.y/   FROM t,/    u; |  SELECT t.a, t.b, t.c, u.x, u.y/   FROM t, u;
+done SELECT 1
+ready I
+> create view v73 as select a, a as a2, b from t where a = (select 1)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v73'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v73'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v73'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a,/    a AS a2,/    b/   FROM t/  WHERE (a = ( SELECT 1)); |  SELECT a,/    a AS a2,/    b/   FROM t/  WHERE a = (( SELECT 1)); |  SELECT a, a AS a2, b/   FROM t/  WHERE a = (( SELECT 1));
+done SELECT 1
+ready I
+> create view v74 as select s.a from (select a from t order by a limit 1) as s
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v74'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v74'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v74'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM ( SELECT t.a/           FROM t/          ORDER BY t.a/         LIMIT 1) s; |  SELECT a/   FROM ( SELECT t.a/           FROM t/          ORDER BY t.a/         LIMIT 1) s; |  SELECT a/   FROM ( SELECT t.a/           FROM t/          ORDER BY t.a/         LIMIT 1) s;
+done SELECT 1
+ready I
+> create view v75 as select a from t where a = (select min(x) from u) or (select true)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v75'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v75'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v75'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM t/  WHERE ((a = ( SELECT min(u.x) AS min/           FROM u)) OR ( SELECT true)); |  SELECT a/   FROM t/  WHERE a = (( SELECT min(u.x) AS min/           FROM u)) OR ( SELECT true); |  SELECT a/   FROM t/  WHERE a = (( SELECT min(u.x) AS min/           FROM u)) OR ( SELECT true);
+done SELECT 1
+ready I
+> create view v76 as select extract(year from date '2020-01-01') as y, substring('abc' from 2 for 1) as s, now()::date as d
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v76'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v76'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v76'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT EXTRACT(year FROM '2020-01-01'::date) AS y,/    SUBSTRING('abc'::text FROM 2 FOR 1) AS s,/    (now())::date AS d; |  SELECT EXTRACT(year FROM '2020-01-01'::date) AS y,/    SUBSTRING('abc'::text FROM 2 FOR 1) AS s,/    now()::date AS d; |  SELECT EXTRACT(year FROM '2020-01-01'::date) AS y,/    SUBSTRING('abc'::text FROM 2 FOR 1) AS s,/    now()::date AS d;
+done SELECT 1
+ready I
+> create view v77 as select interval '1 day' as i, date '2020-01-01' as d, timestamp '2020-01-01 10:00' as t, true as b, null as n, 1.5 as f, 1e10 as g
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v77'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v77'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v77'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT '1 day'::interval AS i,/    '2020-01-01'::date AS d,/    '2020-01-01 10:00:00'::timestamp without time zone AS t,/    true AS b,/    NULL::text AS n,/    1.5 AS f,/    '10000000000'::numeric AS g; |  SELECT '1 day'::interval AS i,/    '2020-01-01'::date AS d,/    '2020-01-01 10:00:00'::timestamp without time zone AS t,/    true AS b,/    NULL::text AS n,/    1.5 AS f,/    '10000000000'::numeric AS g; |  SELECT '1 day'::interval AS i, '2020-01-01'::date AS d,/    '2020-01-01 10:00:00'::timestamp without time zone AS t,/    true AS b, NULL::text AS n, 1.5 AS f,/    '10000000000'::numeric AS g;
+done SELECT 1
+ready I
+> create view v78 as select 't'::regclass as r, 'pg_class'::regclass as p
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v78'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v78'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v78'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT 't'::regclass AS r,/    'pg_class'::regclass AS p; |  SELECT 't'::regclass AS r,/    'pg_class'::regclass AS p; |  SELECT 't'::regclass AS r, 'pg_class'::regclass AS p;
+done SELECT 1
+ready I
+> create view v79 as select a from t group by a, b order by b
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v79'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v79'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v79'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM t/  GROUP BY a, b/  ORDER BY b; |  SELECT a/   FROM t/  GROUP BY a, b/  ORDER BY b; |  SELECT a/   FROM t/  GROUP BY a, b/  ORDER BY b;
+done SELECT 1
+ready I
+> create view v80 as select a, b, sum(a) from t group by b, a order by sum(a), 2
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v80'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v80'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v80'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a,/    b,/    sum(a) AS sum/   FROM t/  GROUP BY b, a/  ORDER BY (sum(a)), b; |  SELECT a,/    b,/    sum(a) AS sum/   FROM t/  GROUP BY b, a/  ORDER BY (sum(a)), b; |  SELECT a, b, sum(a) AS sum/   FROM t/  GROUP BY b, a/  ORDER BY (sum(a)), b;
+done SELECT 1
+ready I
+> create view v81 as select (select sum(x) from u where x = t.a group by x order by 1 limit 1) as s from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v81'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v81'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v81'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT ( SELECT sum(u.x) AS sum/           FROM u/          WHERE (u.x = t.a)/          GROUP BY u.x/          ORDER BY (sum(u.x))/         LIMIT 1) AS s/   FROM t; |  SELECT ( SELECT sum(u.x) AS sum/           FROM u/          WHERE u.x = t.a/          GROUP BY u.x/          ORDER BY (sum(u.x))/         LIMIT 1) AS s/   FROM t; |  SELECT ( SELECT sum(u.x) AS sum/           FROM u/          WHERE u.x = t.a/          GROUP BY u.x/          ORDER BY (sum(u.x))/         LIMIT 1) AS s/   FROM t;
+done SELECT 1
+ready I
+> create view v83 as select aaaaaaaaaaaaaaaaaaaaaaaaaa.a as column_number_one, aaaaaaaaaaaaaaaaaaaaaaaaaa.b as column_number_two, aaaaaaaaaaaaaaaaaaaaaaaaaa.c as column_number_three from t as aaaaaaaaaaaaaaaaaaaaaaaaaa, u as bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, w as cccccccccccccccccccccccccccccc
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v83'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v83'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v83'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT aaaaaaaaaaaaaaaaaaaaaaaaaa.a AS column_number_one,/    aaaaaaaaaaaaaaaaaaaaaaaaaa.b AS column_number_two,/    aaaaaaaaaaaaaaaaaaaaaaaaaa.c AS column_number_three/   FROM t aaaaaaaaaaaaaaaaaaaaaaaaaa,/    u bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,/    w cccccccccccccccccccccccccccccc; |  SELECT aaaaaaaaaaaaaaaaaaaaaaaaaa.a AS column_number_one,/    aaaaaaaaaaaaaaaaaaaaaaaaaa.b AS column_number_two,/    aaaaaaaaaaaaaaaaaaaaaaaaaa.c AS column_number_three/   FROM t aaaaaaaaaaaaaaaaaaaaaaaaaa,/    u bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,/    w cccccccccccccccccccccccccccccc; |  SELECT aaaaaaaaaaaaaaaaaaaaaaaaaa.a AS column_number_one,/    aaaaaaaaaaaaaaaaaaaaaaaaaa.b AS column_number_two,/    aaaaaaaaaaaaaaaaaaaaaaaaaa.c AS column_number_three/   FROM t aaaaaaaaaaaaaaaaaaaaaaaaaa,/    u bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,/    w cccccccccccccccccccccccccccccc;
+done SELECT 1
+ready I
+> create view v84 as select a from t where c = 'it''s' and c <> E'back\\slash'
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v84'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v84'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v84'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM t/  WHERE ((c = 'it''s'::text) AND (c <> 'back\slash'::text)); |  SELECT a/   FROM t/  WHERE c = 'it''s'::text AND c <> 'back\slash'::text; |  SELECT a/   FROM t/  WHERE c = 'it''s'::text AND c <> 'back\slash'::text;
+done SELECT 1
+ready I
+> create view v85 as select x from (t join u on a = x) join (w join t as t2 on w.a = t2.a) on w.a = t.a
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v85'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v85'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v85'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT u.x/   FROM ((t/     JOIN u ON ((t.a = u.x)))/     JOIN (w/     JOIN t t2 ON ((w.a = t2.a))) ON ((w.a = t.a))); |  SELECT u.x/   FROM t/     JOIN u ON t.a = u.x/     JOIN (w/     JOIN t t2 ON w.a = t2.a) ON w.a = t.a; |  SELECT u.x/   FROM t/     JOIN u ON t.a = u.x/     JOIN (w/     JOIN t t2 ON w.a = t2.a) ON w.a = t.a;
+done SELECT 1
+ready I
+> create view v86 as select x from t join (u join w on x = w.a) on t.a = u.x
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v86'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v86'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v86'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT u.x/   FROM (t/     JOIN (u/     JOIN w ON ((u.x = w.a))) ON ((t.a = u.x))); |  SELECT u.x/   FROM t/     JOIN (u/     JOIN w ON u.x = w.a) ON t.a = u.x; |  SELECT u.x/   FROM t/     JOIN (u/     JOIN w ON u.x = w.a) ON t.a = u.x;
+done SELECT 1
+ready I
+> create view v87 as select 1 from t left join (u left join w on x = w.a) on t.a = u.x
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v87'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v87'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v87'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT 1 AS "?column?"/   FROM (t/     LEFT JOIN (u/     LEFT JOIN w ON ((u.x = w.a))) ON ((t.a = u.x))); |  SELECT 1 AS "?column?"/   FROM t/     LEFT JOIN (u/     LEFT JOIN w ON u.x = w.a) ON t.a = u.x; |  SELECT 1 AS "?column?"/   FROM t/     LEFT JOIN (u/     LEFT JOIN w ON u.x = w.a) ON t.a = u.x;
+done SELECT 1
+ready I
+> create view v88 as select from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v88'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v88'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v88'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT/   FROM t; |  SELECT/   FROM t; |  SELECT/   FROM t;
+done SELECT 1
+ready I
+> create view v90 as select grp.a from (select a, count(*) from t group by a) as grp where count > 1
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('v90'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('v90'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('v90'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM ( SELECT t.a,/            count(*) AS count/           FROM t/          GROUP BY t.a) grp/  WHERE (count > 1); |  SELECT a/   FROM ( SELECT t.a,/            count(*) AS count/           FROM t/          GROUP BY t.a) grp/  WHERE count > 1; |  SELECT a/   FROM ( SELECT t.a, count(*) AS count/           FROM t/          GROUP BY t.a) grp/  WHERE count > 1;
+done SELECT 1
+ready I
+> create table "q z" (a int primary key)
+done CREATE TABLE
+ready I
+> create view r1 as select 't'::regclass as r, '{t,"\"q z\"",NULL}'::regclass[] as l, 'pg_class'::regclass as c, 'public.t'::regclass::oid as o, '-'::regclass as n, '"q z_pkey"'::regclass as x
+done CREATE VIEW
+ready I
+> create view r2 as select '{pg_class,pg_catalog.pg_type,t}'::regclass[] as l, 'pg_views'::regclass as v
+done CREATE VIEW
+ready I
+> create view r3 as select 'int4'::regtype as t, 'now'::regproc as p, 'public'::regnamespace as n, 1259::regclass as c, 5::oid as o, 'abs(int)'::regprocedure as f, '+(int,int)'::regoperator as pl
+done CREATE VIEW
+ready I
+> create view r4 as select tableoid, a from t order by tableoid
+done CREATE VIEW
+ready I
+> create view r5 as select x.tableoid as t, y.tableoid from t as x left join t as y on x.tableoid = y.tableoid
+done CREATE VIEW
+ready I
+> alter table t rename to "T"
+done ALTER TABLE
+ready I
+> alter table "q z" rename to qz
+done ALTER TABLE
+ready I
+> select relname, pg_get_viewdef(oid) from pg_class where relname like 'r_' order by relname
+columns relname:19:64:-1:0 pg_get_viewdef:25:-1:-1:0
+row r1 | \x2053454c4543542027225422273a3a726567636c61737320415320722c0a20202020277b225c22545c22222c717a2c4e554c4c7d273a3a726567636c6173735b5d204153206c2c0a202020202770675f636c617373273a3a726567636c61737320415320632c0a202020202827225422273a3a726567636c617373293a3a6f6964204153206f2c0a20202020272d273a3a726567636c617373204153206e2c0a20202020272271207a5f706b657922273a3a726567636c61737320415320783b
+row r2 | \x2053454c45435420277b70675f636c6173732c70675f747970652c225c22545c22227d273a3a726567636c6173735b5d204153206c2c0a202020202770675f7669657773273a3a726567636c61737320415320763b
+row r3 | \x2053454c4543542027696e7465676572273a3a7265677479706520415320742c0a20202020276e6f77273a3a72656770726f6320415320702c0a20202020277075626c6963273a3a7265676e616d657370616365204153206e2c0a202020202831323539293a3a726567636c61737320415320632c0a202020202835293a3a6f6964204153206f2c0a202020202761627328696e746567657229273a3a72656770726f63656475726520415320662c0a20202020272b28696e74656765722c696e746567657229273a3a7265676f70657261746f7220415320706c3b
+row r4 | \x2053454c454354207461626c656f69642c0a20202020610a20202046524f4d202254220a20204f52444552204259207461626c656f69643b
+row r5 | \x2053454c45435420782e7461626c656f696420415320742c0a20202020792e7461626c656f69640a20202046524f4d202822542220780a20202020204c454654204a4f494e202254222079204f4e202828782e7461626c656f6964203d20792e7461626c656f69642929293b
+done SELECT 5
+ready I
+> select relname, pg_get_viewdef(oid, true) from pg_class where relname like 'r_' order by relname
+columns relname:19:64:-1:0 pg_get_viewdef:25:-1:-1:0
+row r1 | \x2053454c4543542027225422273a3a726567636c61737320415320722c0a20202020277b225c22545c22222c717a2c4e554c4c7d273a3a726567636c6173735b5d204153206c2c0a202020202770675f636c617373273a3a726567636c61737320415320632c0a2020202027225422273a3a726567636c6173733a3a6f6964204153206f2c0a20202020272d273a3a726567636c617373204153206e2c0a20202020272271207a5f706b657922273a3a726567636c61737320415320783b
+row r2 | \x2053454c45435420277b70675f636c6173732c70675f747970652c225c22545c22227d273a3a726567636c6173735b5d204153206c2c0a202020202770675f7669657773273a3a726567636c61737320415320763b
+row r3 | \x2053454c4543542027696e7465676572273a3a7265677479706520415320742c0a20202020276e6f77273a3a72656770726f6320415320702c0a20202020277075626c6963273a3a7265676e616d657370616365204153206e2c0a20202020313235393a3a726567636c61737320415320632c0a20202020353a3a6f6964204153206f2c0a202020202761627328696e746567657229273a3a72656770726f63656475726520415320662c0a20202020272b28696e74656765722c696e746567657229273a3a7265676f70657261746f7220415320706c3b
+row r4 | \x2053454c454354207461626c656f69642c0a20202020610a20202046524f4d202254220a20204f52444552204259207461626c656f69643b
+row r5 | \x2053454c45435420782e7461626c656f696420415320742c0a20202020792e7461626c656f69640a20202046524f4d2022542220780a20202020204c454654204a4f494e202254222079204f4e20782e7461626c656f6964203d20792e7461626c656f69643b
+done SELECT 5
+ready I
+> select viewname, viewowner, definition from pg_views where schemaname = 'public' and viewname like 'r_' order by 1
+columns viewname:19:64:-1:0 viewowner:19:64:-1:0 definition:25:-1:-1:0
+row r1 | postgres | \x2053454c4543542027225422273a3a726567636c61737320415320722c0a20202020277b225c22545c22222c717a2c4e554c4c7d273a3a726567636c6173735b5d204153206c2c0a202020202770675f636c617373273a3a726567636c61737320415320632c0a202020202827225422273a3a726567636c617373293a3a6f6964204153206f2c0a20202020272d273a3a726567636c617373204153206e2c0a20202020272271207a5f706b657922273a3a726567636c61737320415320783b
+row r2 | postgres | \x2053454c45435420277b70675f636c6173732c70675f747970652c225c22545c22227d273a3a726567636c6173735b5d204153206c2c0a202020202770675f7669657773273a3a726567636c61737320415320763b
+row r3 | postgres | \x2053454c4543542027696e7465676572273a3a7265677479706520415320742c0a20202020276e6f77273a3a72656770726f6320415320702c0a20202020277075626c6963273a3a7265676e616d657370616365204153206e2c0a202020202831323539293a3a726567636c61737320415320632c0a202020202835293a3a6f6964204153206f2c0a202020202761627328696e746567657229273a3a72656770726f63656475726520415320662c0a20202020272b28696e74656765722c696e746567657229273a3a7265676f70657261746f7220415320706c3b
+row r4 | postgres | \x2053454c454354207461626c656f69642c0a20202020610a20202046524f4d202254220a20204f52444552204259207461626c656f69643b
+row r5 | postgres | \x2053454c45435420782e7461626c656f696420415320742c0a20202020792e7461626c656f69640a20202046524f4d202822542220780a20202020204c454654204a4f494e202254222079204f4e202828782e7461626c656f6964203d20792e7461626c656f69642929293b
+done SELECT 5
+ready I
+> select pg_get_viewdef('r1'), pg_get_viewdef(0), pg_get_viewdef('"T"'::regclass), pg_get_viewdef('pg_views'::regclass, true)
+columns pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542027225422273a3a726567636c61737320415320722c0a20202020277b225c22545c22222c717a2c4e554c4c7d273a3a726567636c6173735b5d204153206c2c0a202020202770675f636c617373273a3a726567636c61737320415320632c0a202020202827225422273a3a726567636c617373293a3a6f6964204153206f2c0a20202020272d273a3a726567636c617373204153206e2c0a20202020272271207a5f706b657922273a3a726567636c61737320415320783b | null | null | \x2053454c454354206e2e6e73706e616d6520415320736368656d616e616d652c0a20202020632e72656c6e616d6520415320766965776e616d652c0a2020202070675f6765745f757365726279696428632e72656c6f776e65722920415320766965776f776e65722c0a2020202070675f6765745f7669657764656628632e6f69642920415320646566696e6974696f6e0a20202046524f4d2070675f636c61737320630a20202020204c454654204a4f494e2070675f6e616d657370616365206e204f4e206e2e6f6964203d20632e72656c6e616d6573706163650a2020574845524520632e72656c6b696e64203d202776273a3a2263686172223b
+done SELECT 1
+ready I
+> select pg_get_viewdef('nope')
+columns pg_get_viewdef:25:-1:-1:0
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready I
+> select pg_get_viewdef(null::text), pg_get_viewdef('r1'::regclass, null::bool)
+columns pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0
+row null | null
+done SELECT 1
+ready I
+> select pg_get_viewdef('pg_views'::regclass, 100), pg_get_viewdef('pg_views'::regclass, -1), pg_get_viewdef('r4'::regclass, -1)
+columns pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206e2e6e73706e616d6520415320736368656d616e616d652c20632e72656c6e616d6520415320766965776e616d652c2070675f6765745f757365726279696428632e72656c6f776e65722920415320766965776f776e65722c0a2020202070675f6765745f7669657764656628632e6f69642920415320646566696e6974696f6e0a20202046524f4d2070675f636c61737320630a20202020204c454654204a4f494e2070675f6e616d657370616365206e204f4e206e2e6f6964203d20632e72656c6e616d6573706163650a2020574845524520632e72656c6b696e64203d202776273a3a2263686172223b | \x2053454c454354206e2e6e73706e616d6520415320736368656d616e616d652c20632e72656c6e616d6520415320766965776e616d652c2070675f6765745f757365726279696428632e72656c6f776e65722920415320766965776f776e65722c2070675f6765745f7669657764656628632e6f69642920415320646566696e6974696f6e0a20202046524f4d2070675f636c61737320630a20202020204c454654204a4f494e2070675f6e616d657370616365206e204f4e206e2e6f6964203d20632e72656c6e616d6573706163650a2020574845524520632e72656c6b696e64203d202776273a3a2263686172223b | \x2053454c454354207461626c656f69642c20610a20202046524f4d202254220a20204f52444552204259207461626c656f69643b
+done SELECT 1
+ready I
+> select a from "T" group by 'a', a
+error | S ERROR | C 42601 | M non-integer constant in GROUP BY | P 28
+ready I
+> select a from "T" order by 1.5
+error | S ERROR | C 42601 | M non-integer constant in ORDER BY | P 28
+ready I
+> select a from "T" order by null
+error | S ERROR | C 42601 | M non-integer constant in ORDER BY | P 28
+ready I
+> values (1) order by 'a'
+error | S ERROR | C 42601 | M non-integer constant in ORDER BY | P 21
+ready I
+> select 1 union select 2 order by 'a'
+error | S ERROR | C 42601 | M non-integer constant in ORDER BY | P 34
+ready I
+> select 1 from "T" group by 'x'::text
+columns ?column?:23:4:-1:0
+done SELECT 0
+ready I
+> select sum(a) over (order by 'a') from "T"
+columns sum:20:8:-1:0
+done SELECT 0
+ready I
+> insert into "T" values (1, 2, 'x'), (2, 1, 'y'), (3, 3, 'z')
+done INSERT 0 3
+ready I
+> select a from "T" order by a desc, a
+columns a:23:4:-1:0
+row 3
+row 2
+row 1
+done SELECT 3
+ready I
+> select array_agg(a order by b, b desc, a), string_agg(c, ',' order by c desc, c) from "T"
+columns array_agg:1007:-1:-1:0 string_agg:25:-1:-1:0
+row {2,1,3} | z,y,x
+done SELECT 1
+ready I
+> select q.a from ("T" cross join qz y) as q
+error | S ERROR | C 42702 | M column reference "a" is ambiguous | P 8
+ready I
+> create view s1 as select a from w where a = any ((select array[1,2])::int[]) and a <> all ((select array[3])::int[]) and a = any (array(select b from w))
+done CREATE VIEW
+ready I
+> create view s2 as select a from w limit null::int
+done CREATE VIEW
+ready I
+> create view s3 as select a from w limit null::bigint
+done CREATE VIEW
+ready I
+> create view s4 as select k.y from (select 1 as x, 2 as x, 3 as x_1, 4 as x, 5 as x_2, 6 as x, 7 as y) as k (x, x, x_1, x, x_2, x)
+done CREATE VIEW
+ready I
+> create view s5 as select k.* from (select 1 as x, 2 as x) as k (p, q)
+done CREATE VIEW
+ready I
+> select relname, pg_get_viewdef(oid), pg_get_viewdef(oid, true) from pg_class where relname like 's_' and relkind = 'v' order by relname
+columns relname:19:64:-1:0 pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0
+row s1 | \x2053454c45435420610a20202046524f4d20770a2020574845524520282861203d20414e592028282053454c4543542041525241595b312c20325d2041532022617272617922293a3a696e74656765725b5d292920414e44202861203c3e20414c4c2028282053454c4543542041525241595b335d2041532022617272617922293a3a696e74656765725b5d292920414e44202861203d20414e5920284152524159282053454c45435420775f312e620a202020202020202020202046524f4d207720775f31292929293b | \x2053454c45435420610a20202046524f4d20770a20205748455245202861203d20414e59202828282053454c4543542041525241595b312c20325d204153202261727261792229293a3a696e74656765725b5d292920414e44202861203c3e20414c4c202828282053454c4543542041525241595b335d204153202261727261792229293a3a696e74656765725b5d292920414e44202861203d20414e592028284152524159282053454c45435420775f312e620a202020202020202020202046524f4d207720775f31292929293b
+row s2 | \x2053454c45435420610a20202046524f4d20770a204c494d4954204e554c4c3a3a696e74656765723b | \x2053454c45435420610a20202046524f4d20770a204c494d4954204e554c4c3a3a696e74656765723b
+row s3 | \x2053454c45435420610a20202046524f4d20770a204c494d495420414c4c3b | \x2053454c45435420610a20202046524f4d20770a204c494d495420414c4c3b
+row s4 | \x2053454c45435420790a20202046524f4d20282053454c454354203120415320782c0a2020202020202020202020203220415320782c0a2020202020202020202020203320415320785f312c0a2020202020202020202020203420415320782c0a2020202020202020202020203520415320785f322c0a2020202020202020202020203620415320782c0a20202020202020202020202037204153207929206b28782c20785f312c20785f315f312c20785f322c20785f325f312c20785f332c2079293b | \x2053454c45435420790a20202046524f4d20282053454c454354203120415320782c0a2020202020202020202020203220415320782c0a2020202020202020202020203320415320785f312c0a2020202020202020202020203420415320782c0a2020202020202020202020203520415320785f322c0a2020202020202020202020203620415320782c0a20202020202020202020202037204153207929206b28782c20785f312c20785f315f312c20785f322c20785f325f312c20785f332c2079293b
+row s5 | \x2053454c45435420702c0a20202020710a20202046524f4d20282053454c454354203120415320782c0a20202020202020202020202032204153207829206b28702c2071293b | \x2053454c45435420702c0a20202020710a20202046524f4d20282053454c454354203120415320782c0a20202020202020202020202032204153207829206b28702c2071293b
+done SELECT 5
+ready I
+> select pg_get_viewdef('pg_locks'::regclass, 80)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206c6f636b747970652c2064617461626173652c2072656c6174696f6e2c20706167652c207475706c652c207669727475616c7869642c207472616e73616374696f6e69642c0a20202020636c61737369642c206f626a69642c206f626a73756269642c207669727475616c7472616e73616374696f6e2c207069642c206d6f64652c206772616e7465642c2066617374706174682c0a202020207761697473746172740a20202046524f4d2070675f6c6f636b5f7374617475732829206c286c6f636b747970652c2064617461626173652c2072656c6174696f6e2c20706167652c207475706c652c207669727475616c7869642c207472616e73616374696f6e69642c20636c61737369642c206f626a69642c206f626a73756269642c207669727475616c7472616e73616374696f6e2c207069642c206d6f64652c206772616e7465642c2066617374706174682c20776169747374617274293b
+done SELECT 1
+ready I
+> select pg_get_viewdef('information_schema.tables'::regclass, 80)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542063757272656e745f646174616261736528293a3a696e666f726d6174696f6e5f736368656d612e73716c5f6964656e746966696572204153207461626c655f636174616c6f672c0a202020206e632e6e73706e616d653a3a696e666f726d6174696f6e5f736368656d612e73716c5f6964656e746966696572204153207461626c655f736368656d612c0a20202020632e72656c6e616d653a3a696e666f726d6174696f6e5f736368656d612e73716c5f6964656e746966696572204153207461626c655f6e616d652c0a2020202020202020434153450a2020202020202020202020205748454e206e632e6f6964203d2070675f6d795f74656d705f736368656d612829205448454e20274c4f43414c2054454d504f52415259273a3a746578740a2020202020202020202020205748454e20632e72656c6b696e64203d20414e59202841525241595b2772273a3a2263686172222c202770273a3a2263686172225d29205448454e202742415345205441424c45273a3a746578740a2020202020202020202020205748454e20632e72656c6b696e64203d202776273a3a226368617222205448454e202756494557273a3a746578740a2020202020202020202020205748454e20632e72656c6b696e64203d202766273a3a226368617222205448454e2027464f524549474e273a3a746578740a202020202020202020202020454c5345204e554c4c3a3a746578740a2020202020202020454e443a3a696e666f726d6174696f6e5f736368656d612e6368617261637465725f64617461204153207461626c655f747970652c0a202020204e554c4c3a3a6e616d653a3a696e666f726d6174696f6e5f736368656d612e73716c5f6964656e7469666965722041532073656c665f7265666572656e63696e675f636f6c756d6e5f6e616d652c0a202020204e554c4c3a3a6368617261637465722076617279696e673a3a696e666f726d6174696f6e5f736368656d612e6368617261637465725f64617461204153207265666572656e63655f67656e65726174696f6e2c0a2020202020202020434153450a2020202020202020202020205748454e20742e7479706e616d65204953204e4f54204e554c4c205448454e2063757272656e745f646174616261736528290a202020202020202020202020454c5345204e554c4c3a3a6e616d650a2020202020202020454e443a3a696e666f726d6174696f6e5f736368656d612e73716c5f6964656e74696669657220415320757365725f646566696e65645f747970655f636174616c6f672c0a202020206e742e6e73706e616d653a3a696e666f726d6174696f6e5f736368656d612e73716c5f6964656e74696669657220415320757365725f646566696e65645f747970655f736368656d612c0a20202020742e7479706e616d653a3a696e666f726d6174696f6e5f736368656d612e73716c5f6964656e74696669657220415320757365725f646566696e65645f747970655f6e616d652c0a2020202020202020434153450a2020202020202020202020205748454e2028632e72656c6b696e64203d20414e59202841525241595b2772273a3a2263686172222c202770273a3a2263686172225d2929204f522028632e72656c6b696e64203d20414e59202841525241595b2776273a3a2263686172222c202766273a3a2263686172225d292920414e44202870675f72656c6174696f6e5f69735f757064617461626c6528632e6f69643a3a726567636c6173732c2066616c7365292026203829203d2038205448454e2027594553273a3a746578740a202020202020202020202020454c534520274e4f273a3a746578740a2020202020202020454e443a3a696e666f726d6174696f6e5f736368656d612e7965735f6f725f6e6f2041532069735f696e7365727461626c655f696e746f2c0a2020202020202020434153450a2020202020202020202020205748454e20742e7479706e616d65204953204e4f54204e554c4c205448454e2027594553273a3a746578740a202020202020202020202020454c534520274e4f273a3a746578740a2020202020202020454e443a3a696e666f726d6174696f6e5f736368656d612e7965735f6f725f6e6f2041532069735f74797065642c0a202020204e554c4c3a3a6368617261637465722076617279696e673a3a696e666f726d6174696f6e5f736368656d612e6368617261637465725f6461746120415320636f6d6d69745f616374696f6e0a20202046524f4d2070675f6e616d657370616365206e630a20202020204a4f494e2070675f636c6173732063204f4e206e632e6f6964203d20632e72656c6e616d6573706163650a20202020204c454654204a4f494e202870675f7479706520740a20202020204a4f494e2070675f6e616d657370616365206e74204f4e20742e7479706e616d657370616365203d206e742e6f696429204f4e20632e72656c6f6674797065203d20742e6f69640a202057484552452028632e72656c6b696e64203d20414e59202841525241595b2772273a3a2263686172222c202776273a3a2263686172222c202766273a3a2263686172222c202770273a3a2263686172225d292920414e44204e4f542070675f69735f6f746865725f74656d705f736368656d61286e632e6f69642920414e44202870675f6861735f726f6c6528632e72656c6f776e65722c20275553414745273a3a7465787429204f52206861735f7461626c655f70726976696c65676528632e6f69642c202753454c4543542c20494e534552542c205550444154452c2044454c4554452c205452554e434154452c205245464552454e4345532c2054524947474552273a3a7465787429204f52206861735f616e795f636f6c756d6e5f70726976696c65676528632e6f69642c202753454c4543542c20494e534552542c205550444154452c205245464552454e434553273a3a7465787429293b
+done SELECT 1
+ready I
+> create view l1 as select w.a, q.s from w, lateral (select w.b + 1 as s) as q
+done CREATE VIEW
+ready I
+> create view l2 as select w.a, q.s from w left join lateral (select sum(u.x) as s from u where u.x = w.a) as q on true
+done CREATE VIEW
+ready I
+> create view l3 as select w.a, g from w, generate_series(1, w.a) as g
+done CREATE VIEW
+ready I
+> create view l4 as select w.a, g from w, lateral generate_series(1, 2) as g
+done CREATE VIEW
+ready I
+> create view l5 as select w.a, g from w, generate_series(1, 2) as g
+done CREATE VIEW
+ready I
+> create view l6 as select w.a, k.* from w join lateral unnest(array[w.a, w.b]) with ordinality as k (v, n) on k.v > 0
+done CREATE VIEW
+ready I
+> create view l7 as select w.a, (select sum(g) from generate_series(1, w.a) as g) as s from w
+done CREATE VIEW
+ready I
+> create view l8 as select w.a, k.* from w, rows from (generate_series(1, 2), generate_series(1, w.b)) as k (p, q)
+done CREATE VIEW
+ready I
+> create view l9 as select w.a, q.v, r.v as rv from w, lateral (values (w.a), (w.b)) as q (v), lateral (select q.v + w.a) as r (v)
+done CREATE VIEW
+ready I
+> create view c1 as select a from w where (a, b) in (select x, x from u)
+done CREATE VIEW
+ready I
+> create view c2 as select a from w where (a, b) not in (select x, x from u)
+done CREATE VIEW
+ready I
+> create view c3 as select a from w where a < any (select x from u) and a >= all (select x from u)
+done CREATE VIEW
+ready I
+> create view c4 as select a from w where a not in (select x from u) or not a in (select x from u) or not (a = any (select x from u))
+done CREATE VIEW
+ready I
+> create view c5 as select a from w where (a, b) <> any (select x, x from u)
+done CREATE VIEW
+ready I
+> create view c7 as select a, a in (select x from u) as i, a::bigint = some (select x from u) as j, a::text like any (select '1%') as k from w
+done CREATE VIEW
+ready I
+> create view c8 as select a from w where (a + 1, b::numeric) in (select x, x + 1.5 from u) and a = all (select x from u where u.x = w.b)
+done CREATE VIEW
+ready I
+> select relname, pg_get_viewdef(oid), pg_get_viewdef(oid, true) from pg_class where relname ~ '^[lc][0-9]$' and relkind = 'v' order by relname
+columns relname:19:64:-1:0 pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0
+row c1 | \x2053454c45435420610a20202046524f4d20770a20205748455245202828612c20622920494e20282053454c45435420752e782c0a202020202020202020202020752e780a202020202020202020202046524f4d207529293b | \x2053454c45435420610a20202046524f4d20770a20205748455245202828612c20622920494e20282053454c45435420752e782c0a202020202020202020202020752e780a202020202020202020202046524f4d207529293b
+row c2 | \x2053454c45435420610a20202046524f4d20770a2020574845524520284e4f54202828612c20622920494e20282053454c45435420752e782c0a202020202020202020202020752e780a202020202020202020202046524f4d20752929293b | \x2053454c45435420610a20202046524f4d20770a20205748455245204e4f54202828612c20622920494e20282053454c45435420752e782c0a202020202020202020202020752e780a202020202020202020202046524f4d207529293b
+row c3 | \x2053454c45435420610a20202046524f4d20770a2020574845524520282861203c20414e5920282053454c45435420752e780a202020202020202020202046524f4d2075292920414e44202861203e3d20414c4c20282053454c45435420752e780a202020202020202020202046524f4d20752929293b | \x2053454c45435420610a20202046524f4d20770a20205748455245202861203c20414e5920282053454c45435420752e780a202020202020202020202046524f4d2075292920414e44202861203e3d20414c4c20282053454c45435420752e780a202020202020202020202046524f4d207529293b
+row c4 | \x2053454c45435420610a20202046524f4d20770a202057484552452028284e4f5420286120494e20282053454c45435420752e780a202020202020202020202046524f4d2075292929204f5220284e4f5420286120494e20282053454c45435420752e780a202020202020202020202046524f4d2075292929204f5220284e4f5420286120494e20282053454c45435420752e780a202020202020202020202046524f4d2075292929293b | \x2053454c45435420610a20202046524f4d20770a20205748455245204e4f5420286120494e20282053454c45435420752e780a202020202020202020202046524f4d20752929204f52204e4f5420286120494e20282053454c45435420752e780a202020202020202020202046524f4d20752929204f52204e4f5420286120494e20282053454c45435420752e780a202020202020202020202046524f4d207529293b
+row c5 | \x2053454c45435420610a20202046524f4d20770a20205748455245202828612c206229203c3e20414e5920282053454c45435420752e782c0a202020202020202020202020752e780a202020202020202020202046524f4d207529293b | \x2053454c45435420610a20202046524f4d20770a20205748455245202828612c206229203c3e20414e5920282053454c45435420752e782c0a202020202020202020202020752e780a202020202020202020202046524f4d207529293b
+row c7 | \x2053454c45435420612c0a20202020286120494e20282053454c45435420752e780a202020202020202020202046524f4d2075292920415320692c0a20202020282861293a3a626967696e7420494e20282053454c45435420752e780a202020202020202020202046524f4d20752929204153206a2c0a20202020282861293a3a74657874207e7e20414e5920282053454c45435420273125273a3a746578742929204153206b0a20202046524f4d20773b | \x2053454c45435420612c0a20202020286120494e20282053454c45435420752e780a202020202020202020202046524f4d2075292920415320692c0a2020202028613a3a626967696e7420494e20282053454c45435420752e780a202020202020202020202046524f4d20752929204153206a2c0a2020202028613a3a74657874207e7e20414e5920282053454c45435420273125273a3a746578742929204153206b0a20202046524f4d20773b
+row c8 | \x2053454c45435420610a20202046524f4d20770a20205748455245202828282861202b2031292c202862293a3a6e756d657269632920494e20282053454c45435420752e782c0a2020202020202020202020202828752e78293a3a6e756d65726963202b20312e35290a202020202020202020202046524f4d2075292920414e44202861203d20414c4c20282053454c45435420752e780a202020202020202020202046524f4d20750a2020202020202020202057484552452028752e78203d20772e62292929293b | \x2053454c45435420610a20202046524f4d20770a2020574845524520282861202b20312c20623a3a6e756d657269632920494e20282053454c45435420752e782c0a202020202020202020202020752e783a3a6e756d65726963202b20312e350a202020202020202020202046524f4d2075292920414e44202861203d20414c4c20282053454c45435420752e780a202020202020202020202046524f4d20750a20202020202020202020574845524520752e78203d20772e6229293b
+row l1 | \x2053454c45435420772e612c0a20202020712e730a20202046524f4d20772c0a202020204c41544552414c20282053454c4543542028772e62202b20312920415320732920713b | \x2053454c45435420772e612c0a20202020712e730a20202046524f4d20772c0a202020204c41544552414c20282053454c45435420772e62202b203120415320732920713b
+row l2 | \x2053454c45435420772e612c0a20202020712e730a20202046524f4d2028770a20202020204c454654204a4f494e204c41544552414c20282053454c4543542073756d28752e782920415320730a202020202020202020202046524f4d20750a2020202020202020202057484552452028752e78203d20772e6129292071204f4e20287472756529293b | \x2053454c45435420772e612c0a20202020712e730a20202046524f4d20770a20202020204c454654204a4f494e204c41544552414c20282053454c4543542073756d28752e782920415320730a202020202020202020202046524f4d20750a20202020202020202020574845524520752e78203d20772e61292071204f4e20747275653b
+row l3 | \x2053454c45435420772e612c0a20202020672e670a20202046524f4d20772c0a202020204c41544552414c2067656e65726174655f73657269657328312c20772e612920672867293b | \x2053454c45435420772e612c0a20202020672e670a20202046524f4d20772c0a202020204c41544552414c2067656e65726174655f73657269657328312c20772e612920672867293b
+row l4 | \x2053454c45435420772e612c0a20202020672e670a20202046524f4d20772c0a202020204c41544552414c2067656e65726174655f73657269657328312c20322920672867293b | \x2053454c45435420772e612c0a20202020672e670a20202046524f4d20772c0a202020204c41544552414c2067656e65726174655f73657269657328312c20322920672867293b
+row l5 | \x2053454c45435420772e612c0a20202020672e670a20202046524f4d20772c0a2020202067656e65726174655f73657269657328312c20322920672867293b | \x2053454c45435420772e612c0a20202020672e670a20202046524f4d20772c0a2020202067656e65726174655f73657269657328312c20322920672867293b
+row l6 | \x2053454c45435420772e612c0a202020206b2e762c0a202020206b2e6e0a20202046524f4d2028770a20202020204a4f494e204c41544552414c20756e6e6573742841525241595b772e612c20772e625d292057495448204f5244494e414c495459206b28762c206e29204f4e2028286b2e76203e20302929293b | \x2053454c45435420772e612c0a202020206b2e762c0a202020206b2e6e0a20202046524f4d20770a20202020204a4f494e204c41544552414c20756e6e6573742841525241595b772e612c20772e625d292057495448204f5244494e414c495459206b28762c206e29204f4e206b2e76203e20303b
+row l7 | \x2053454c45435420612c0a20202020282053454c4543542073756d28672e67292041532073756d0a202020202020202020202046524f4d2067656e65726174655f73657269657328312c20772e612920672867292920415320730a20202046524f4d20773b | \x2053454c45435420612c0a20202020282053454c4543542073756d28672e67292041532073756d0a202020202020202020202046524f4d2067656e65726174655f73657269657328312c20772e612920672867292920415320730a20202046524f4d20773b
+row l8 | \x2053454c45435420772e612c0a202020206b2e702c0a202020206b2e710a20202046524f4d20772c0a202020204c41544552414c20524f57532046524f4d2867656e65726174655f73657269657328312c2032292c2067656e65726174655f73657269657328312c20772e622929206b28702c2071293b | \x2053454c45435420772e612c0a202020206b2e702c0a202020206b2e710a20202046524f4d20772c0a202020204c41544552414c20524f57532046524f4d2867656e65726174655f73657269657328312c2032292c2067656e65726174655f73657269657328312c20772e622929206b28702c2071293b
+row l9 | \x2053454c45435420772e612c0a20202020712e762c0a20202020722e762041532072760a20202046524f4d20772c0a202020204c41544552414c20282056414c5545532028772e61292c2028772e62292920712876292c0a202020204c41544552414c20282053454c4543542028712e76202b20772e612920415320223f636f6c756d6e3f222920722876293b | \x2053454c45435420772e612c0a20202020712e762c0a20202020722e762041532072760a20202046524f4d20772c0a202020204c41544552414c20282056414c5545532028772e61292c2028772e62292920712876292c0a202020204c41544552414c20282053454c45435420712e76202b20772e6120415320223f636f6c756d6e3f222920722876293b
+done SELECT 16
+ready I

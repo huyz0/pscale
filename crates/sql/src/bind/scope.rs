@@ -62,6 +62,8 @@ pub(crate) struct Scope {
     pub blocked: Vec<(Item, bool)>,
     /// The queries of its `WITH`.
     pub with: Vec<WithItem>,
+    /// The same as they were drawn, if they are.
+    pub drawn: Vec<super::drawn::With>,
     /// The names of those that come later than the one being bound.
     pub later: Vec<String>,
     /// What the locks of the queries around it, and its own, see of it.

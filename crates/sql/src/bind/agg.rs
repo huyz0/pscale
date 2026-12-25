@@ -254,11 +254,13 @@ impl Binder<'_> {
                     None => self.resolve_unknown_as_text(key),
                 };
                 let (descending, nulls_first) = self.sort_order(by, expr.ty().oid)?;
-                keys.push(SortKey {
-                    expr,
-                    descending,
-                    nulls_first,
-                });
+                if !keys.iter().any(|k: &SortKey| self.same(&k.expr, &expr)) {
+                    keys.push(SortKey {
+                        expr,
+                        descending,
+                        nulls_first,
+                    });
+                }
             }
             Ok(())
         };

@@ -84,27 +84,25 @@ impl Sized<'_> {
     }
 }
 
+impl Sized<'_> {
+    fn whole(&self) -> pscale_syscat::Whole<'_> {
+        pscale_syscat::Whole(self.catalog)
+    }
+}
+
 impl Catalog for Sized<'_> {
     fn version(&self) -> u64 {
         self.catalog.version()
     }
 
     fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>> {
-        let system = match schema {
-            "pg_catalog" | "information_schema" => pscale_syscat::table(schema, name),
-            _ => None,
-        };
-        system.or_else(|| self.catalog.table(schema, name))
+        self.whole().table(schema, name)
     }
 
     fn view(&self, schema: &str, name: &str) -> Option<Arc<ViewDef>> {
-        match schema {
-            "pg_catalog" | "information_schema" => pscale_syscat::view(schema, name),
-            _ => self.catalog.view(schema, name),
-        }
+        self.whole().view(schema, name)
     }
 
-    // Those of the system are not asked for by their numbers.
     fn table_by_id(&self, id: u32) -> Option<Arc<TableDef>> {
         self.catalog.table_by_id(id)
     }
@@ -114,14 +112,7 @@ impl Catalog for Sized<'_> {
     }
 
     fn relation_id(&self, schema: &str, name: &str) -> Option<u32> {
-        let system = || {
-            let table = pscale_syscat::table(schema, name).map(|t| t.id);
-            table.or_else(|| Some(pscale_syscat::view(schema, name)?.id))
-        };
-        match schema {
-            "pg_catalog" | "information_schema" => system(),
-            _ => self.catalog.relation_id(schema, name),
-        }
+        self.whole().relation_id(schema, name)
     }
 
     fn sequence_schema(&self, id: u32) -> Option<String> {

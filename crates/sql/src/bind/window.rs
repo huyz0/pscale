@@ -12,6 +12,8 @@ use crate::resolve::{self, Ctx};
 use crate::types::{self, SqlType, UNKNOWN, type_name};
 
 /// `FRAMEOPTION_*`.
+const NONDEFAULT: i32 = 0x1;
+const BETWEEN: i32 = 0x10;
 const RANGE: i32 = 0x2;
 const ROWS: i32 = 0x4;
 const GROUPS: i32 = 0x8;
@@ -88,19 +90,30 @@ pub(super) fn unplaced(def: &WindowDef) -> Unplaced {
 }
 
 /// A key by its number, whether it descends and whether nulls come first.
-pub(super) type By = (usize, bool, bool);
+pub(crate) type By = (usize, bool, bool);
 
 /// A window once it is bound.
 #[derive(Clone, Debug)]
-pub(super) struct Window {
-    name: String,
-    pub(super) partition: Vec<By>,
-    pub(super) order: Vec<By>,
+pub(crate) struct Window {
+    pub(crate) name: String,
+    /// The window that it adds to, and whether it has the order of that.
+    pub(crate) of: String,
+    pub(crate) ordered_by_it: bool,
+    pub(crate) partition: Vec<By>,
+    pub(crate) order: Vec<By>,
     options: i32,
-    pub(super) frame: WindowFrame,
+    pub(crate) frame: WindowFrame,
 }
 
 impl Window {
+    /// Whether a frame is written, and whether as `BETWEEN`.
+    pub(crate) fn has_frame(&self) -> bool {
+        self.options & NONDEFAULT != 0
+    }
+    pub(crate) fn is_between(&self) -> bool {
+        self.options & BETWEEN != 0
+    }
+
     /// What its rows are sorted by.
     pub(super) fn sorted(&self) -> Vec<By> {
         let mut by = self.partition.clone();
@@ -183,6 +196,7 @@ impl Binder<'_> {
         };
         let mut order = self.window_order(&def.order_clause)?;
         let mut partition = self.window_partition(&def.partition_clause, &order)?;
+        let mut ordered_by_it = false;
         if let Some(base) = base {
             let refuse = |b: &Self, what: &str| {
                 let message = format!("cannot override {what} clause of window \"{}\"", base.name);
@@ -207,11 +221,12 @@ impl Binder<'_> {
                 });
             }
             partition = base.partition;
+            ordered_by_it = order.is_empty() && !base.order.is_empty();
             if order.is_empty() {
                 order = base.order;
             }
         }
-        let options = def.frame_options & !1;
+        let options = def.frame_options;
         if options & RANGE != 0 && options & OFFSETS != 0 && order.len() != 1 {
             let m = "RANGE with offset PRECEDING/FOLLOWING requires exactly one ORDER BY column";
             return Err(windowing(self, m.into()));
@@ -227,6 +242,8 @@ impl Binder<'_> {
         let end = self.frame_offset(options, key, def.end_offset.as_deref())?;
         Ok(Window {
             name: def.name.clone(),
+            of: def.refname.clone(),
+            ordered_by_it,
             partition,
             order,
             options,

@@ -301,12 +301,9 @@ impl Binder<'_> {
                 )),
             };
         }
-        if let Some(N::AConst(_)) = inner(n) {
-            return Err(self.err_at(
-                SqlState::SYNTAX_ERROR,
-                format!("non-integer constant in {what}"),
-                location(n),
-            ));
+        if let Some(N::AConst(c)) = inner(n) {
+            let message = format!("non-integer constant in {what}");
+            return Err(self.err_at(SqlState::SYNTAX_ERROR, message, c.location));
         }
         if let Some(N::ColumnRef(c)) = inner(n)
             && c.fields.len() == 1

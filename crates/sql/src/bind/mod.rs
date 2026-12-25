@@ -19,6 +19,7 @@ pub(crate) mod copy;
 pub use common::location;
 pub use conflict::{Arbiters, Conflict, DoUpdate};
 mod dml;
+pub(crate) mod drawn;
 pub(crate) mod execute;
 mod expr;
 mod from;
@@ -240,6 +241,8 @@ pub(crate) struct Binder<'a> {
     pub(super) stored: Option<Arc<ViewDef>>,
     /// What a new view's query names, if it is one.
     pub(super) named: Option<Box<Named>>,
+    /// How the query is put together, if that is asked for.
+    pub(super) drawing: Option<Box<drawn::Drawing>>,
 }
 
 /// The deepest expression nesting bound before `54001`. Postgres's analyser, on its default
@@ -371,6 +374,7 @@ impl<'a> Binder<'a> {
             within: Vec::new(),
             stored: None,
             named: None,
+            drawing: None,
         }
     }
 }

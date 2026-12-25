@@ -251,6 +251,13 @@ pub trait Catalog {
         let sequence = || self.sequence(schema, name);
         table.or_else(view).or_else(sequence)
     }
+    /// The schema and the name of the relation with this id, for one that is written back.
+    fn name_of(&self, id: u32) -> Option<(String, String)> {
+        let table = self.table_by_id(id);
+        let table = table.map(|t| (t.schema.clone(), t.name.clone()));
+        let view = || self.view_by_id(id);
+        table.or_else(|| view().map(|v| (v.schema.clone(), v.name.clone())))
+    }
     /// The schema of the sequence with this id.
     fn sequence_schema(&self, _id: u32) -> Option<String> {
         None

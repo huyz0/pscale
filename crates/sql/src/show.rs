@@ -2,7 +2,13 @@
 //! `pg_get_constraintdef` give for a default or a `CHECK` of the catalog.
 
 mod call;
+mod clause;
+mod from;
+mod list;
+mod names;
 mod parens;
+mod query;
+mod relation;
 mod value;
 
 use pscale_exec::func::quote_ident;
@@ -11,10 +17,12 @@ use pscale_exec::scalar::Style;
 use crate::bind::{bind_check, bind_default, stored};
 use crate::catalog::{CheckDef, ColumnDef, MemCatalog, TableDef};
 use crate::error::SqlResult;
-use crate::ir::{ArrayForm, BoolTest, Bounds, CastKind, Expr, Form, Value};
+use crate::ir::{BoolTest, Expr, Form, Value};
 use crate::pgcat::pg;
 use crate::plan::interval_literal;
-use crate::types::{Oid, SqlType, UNKNOWN, array_type, type_name_with_typmod};
+use crate::types::{Oid, SqlType};
+
+pub use query::{Layout, shown_view};
 
 use parens::{Kind, needs_parens};
 use value::{literal, untyped};
@@ -82,6 +90,9 @@ struct Printer<'a> {
     pretty: bool,
     /// How far `CASE`s indent their parts.
     indent: usize,
+    /// What a query is written with, and those that are being written, the innermost last.
+    about: Option<query::About<'a>>,
+    levels: Vec<query::Level<'a>>,
 }
 
 impl<'a> Printer<'a> {
@@ -92,6 +103,8 @@ impl<'a> Printer<'a> {
             style,
             pretty,
             indent: 0,
+            about: None,
+            levels: Vec::new(),
         }
     }
 
@@ -151,6 +164,9 @@ impl<'a> Printer<'a> {
     fn expr(&mut self, e: &Expr, implicit: bool) -> SqlResult<()> {
         let of = Kind::of(e);
         match e {
+            Expr::Col { .. } if !self.levels.is_empty() => {
+                self.column(e)?;
+            }
             Expr::Col { id, .. } => {
                 let c = self.columns.get(*id as usize);
                 self.push(&quote_ident(c.map_or("", |c| &c.name)));
@@ -205,7 +221,8 @@ impl<'a> Printer<'a> {
                 let [left, right] = &args[..] else {
                     return Ok(());
                 };
-                let test = |p: &mut Self| p.around(of, (left, right), " IS DISTINCT FROM ");
+                let test =
+                    |p: &mut Self| p.around(Kind::Other, (left, right), " IS DISTINCT FROM ");
                 match negated {
                     false => self.grouped(test)?,
                     true => self.grouped(|p| {
@@ -232,12 +249,11 @@ impl<'a> Printer<'a> {
             Expr::NullIf { args, .. } => self.named("NULLIF", args)?,
             Expr::InList { arg, list, op, all } => self.in_list(of, arg, list, (*op, *all))?,
             Expr::Array { form, args, ty } => self.array(of, form, args, *ty)?,
-            Expr::Agg { .. }
-            | Expr::Window { .. }
-            | Expr::Set { .. }
-            | Expr::Init { .. }
-            | Expr::Subplan { .. }
-            | Expr::Subquery { .. } => {
+            Expr::Agg { index, .. } => self.aggregate(*index)?,
+            Expr::Window { index, .. } => self.window_call(*index)?,
+            Expr::Set { oid, args, .. } => self.call(e, *oid, args, &Form::Plain)?,
+            Expr::Subquery { kind, rel, .. } => self.sublink(kind, rel)?,
+            Expr::Init { .. } | Expr::Subplan { .. } => {
                 return Err(crate::error::SqlError::internal(
                     "not an expression of the catalog",
                 ));
@@ -262,12 +278,17 @@ impl<'a> Printer<'a> {
 
     /// `appendContextKeyword`: `word` on a line of its own, in plain text too.
     fn line(&mut self, word: &str) {
+        self.line_plus(word, 0);
+    }
+
+    /// The same, `plus` further in.
+    fn line_plus(&mut self, word: &str, plus: usize) {
         self.out.truncate(self.out.trim_end_matches(' ').len());
         self.out.push('\n');
         // `PRETTYINDENT_LIMIT`: deep ones go around.
         let by = match self.indent < 40 {
-            true => self.indent,
-            false => (40 + (self.indent - 40) / 4) % 40,
+            true => self.indent + plus,
+            false => (40 + (self.indent - 40) / 4) % 40 + plus,
         };
         self.push(&" ".repeat(by));
         self.push(word);
@@ -310,140 +331,6 @@ impl<'a> Printer<'a> {
         }
         self.indent -= 4;
         self.line("END");
-        Ok(())
-    }
-
-    /// `x IN (..)`, which is `x = ANY (ARRAY[..])`.
-    fn in_list(
-        &mut self,
-        of: Kind<'_>,
-        arg: &Expr,
-        list: &[Expr],
-        (op, all): (Oid, bool),
-    ) -> SqlResult<()> {
-        // The array is of the values' common type and then cast to the operator's.
-        let below: Option<Vec<Expr>> = { list.iter() }
-            .map(|e| match e {
-                Expr::Cast {
-                    arg,
-                    form: Form::Plain,
-                    kind: CastKind::Relabel,
-                    ..
-                } => Some((**arg).clone()),
-                _ => None,
-            })
-            .collect();
-        // The value is of that type, too.
-        let common = match arg {
-            Expr::Cast {
-                arg,
-                form: Form::Plain,
-                ..
-            } => arg.ty().oid,
-            _ => UNKNOWN,
-        };
-        let below = below.filter(|b| b.iter().all(|e| e.ty().oid == common));
-        let to = list.first().map_or(UNKNOWN, |e| e.ty().oid);
-        self.grouped(|p| {
-            p.part(arg, true, of, true)?;
-            p.push(&format!(
-                " {} {} (",
-                operator(op),
-                if all { "ALL" } else { "ANY" }
-            ));
-            match below {
-                Some(b) => {
-                    p.grouped(|p| {
-                        p.push("ARRAY[");
-                        p.list(&b)?;
-                        p.push("]");
-                        Ok(())
-                    })?;
-                    let ty = SqlType::new(array_type(to).unwrap_or(to));
-                    p.push(&format!("]::{}", type_name_with_typmod(ty))[1..]);
-                }
-                None => {
-                    p.push("ARRAY[");
-                    p.list(list)?;
-                    p.push("]");
-                }
-            }
-            p.push(")");
-            Ok(())
-        })
-    }
-
-    fn array(
-        &mut self,
-        of: Kind<'_>,
-        form: &ArrayForm,
-        args: &[Expr],
-        ty: SqlType,
-    ) -> SqlResult<()> {
-        match (form, args) {
-            (ArrayForm::Build { .. }, _) => {
-                self.push("ARRAY[");
-                self.list(args)?;
-                self.push("]");
-                if args.is_empty() {
-                    self.push(&format!(
-                        "::{}",
-                        type_name_with_typmod(SqlType::new(ty.oid))
-                    ));
-                }
-            }
-            (ArrayForm::Element, [of, at @ ..]) => {
-                self.base(of)?;
-                for e in at {
-                    self.push("[");
-                    self.expr(e, false)?;
-                    self.push("]");
-                }
-            }
-            (ArrayForm::Slice(bounds), [of, at @ ..]) => {
-                self.base(of)?;
-                let mut at = at.iter();
-                for Bounds { lower, upper } in bounds {
-                    self.push("[");
-                    if *lower && let Some(e) = at.next() {
-                        self.expr(e, false)?;
-                    }
-                    self.push(":");
-                    if *upper && let Some(e) = at.next() {
-                        self.expr(e, false)?;
-                    }
-                    self.push("]");
-                }
-            }
-            (ArrayForm::Any { op, all }, [value, array]) => self.grouped(|p| {
-                p.part(value, true, of, true)?;
-                p.push(&format!(
-                    " {} {} (",
-                    operator(*op),
-                    if *all { "ALL" } else { "ANY" }
-                ));
-                p.part(array, true, of, false)?;
-                p.push(")");
-                Ok(())
-            })?,
-            (ArrayForm::Variadic(oid), [before @ .., last]) => {
-                self.push(function(*oid));
-                self.push("(");
-                self.list(before)?;
-                self.push(if before.is_empty() {
-                    "VARIADIC "
-                } else {
-                    ", VARIADIC "
-                });
-                self.expr(last, true)?;
-                self.push(")");
-            }
-            _ => {
-                return Err(crate::error::SqlError::internal(
-                    "not an expression of the catalog",
-                ));
-            }
-        }
         Ok(())
     }
 

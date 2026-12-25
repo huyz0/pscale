@@ -101,6 +101,7 @@ impl Binder<'_> {
             self.set_calls.truncate(sets);
             self.clause = clause;
             let mut item = bound?;
+            self.draw_with(c);
             item.outside = scope.outer_ref;
             item.once |= self.with_level >= MAX_LEVEL || item.defs.iter().any(Rel::draws);
             item.level = if item.once { 0 } else { self.with_level + 1 };
@@ -192,7 +193,10 @@ impl Binder<'_> {
         let around = self.scopes.len() - 2;
         self.scopes[around].with.push(seen);
         let right = self.part(s.rarg.as_deref().unwrap_or(&empty), s)?;
+        self.draw_both(s);
         let (left, right, cols) = self.matched(s, left, right)?;
+        self.draw_set(&[], &[], None, None);
+        self.draw_over(s);
         for (i, ((c, (_, fixed)), at)) in cols.iter().zip(&item.cols).zip(written).enumerate() {
             if c.ty != *fixed {
                 let message = format!(

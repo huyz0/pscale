@@ -42,6 +42,10 @@ the view was made, and which of its columns were there then under which names.
 or pretty. For it the binder notes in a `Form` how a cast, call or `CASE` was written;
 two expressions that differ only in it are equal.
 
+`shown_view` writes a view's query as `pg_get_viewdef` does. Its plan does not tell any more how it was put together, so the
+binder draws that when it is asked to (`bind/drawn.rs`): lists, items, joins and clauses with their expressions before anything is
+rewritten. `show/names.rs` gives every item and column the name it has today, or one that nothing else has.
+
 ## Stack
 
 A condition moves below a subquery with what the columns are in place of them, and stays above where that would make it deeper than a
