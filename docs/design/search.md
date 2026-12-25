@@ -19,7 +19,7 @@ sees, the transaction's own writes included.
 | Surface | Index | Meaning |
 |---|---|---|
 | `tsvector @@ tsquery`, `ts_rank` | `USING gin` | Postgres's own results. The index finds the rows; the row decides where the query has a phrase or a weight. Ranking reads the row, as in Postgres |
-| `body <@> 'words'` with `ORDER BY … LIMIT` | `USING bm25` | BM25 top k, phrases included. The operator follows pg_textsearch |
+| `body <@> 'words'` with `ORDER BY … LIMIT` | `USING bm25` | BM25 top k, phrases included. The operator follows pg_textsearch; without the index it scans (OQ-93) |
 | `<->`, `<#>`, `<=>` on `vector` | `USING hnsw`, `USING ivfflat` | pgvector's syntax and operators. Both build centroids (§4), with a notice for `hnsw`. `<+>` (L1) scans exactly (§5) |
 | hybrid | both | two top-k scans fused in SQL; no new syntax |
 | `ORDER BY` a column, `count`, `GROUP BY` over a search | `gin`, `bm25` | the same answers as from the rows; the index gives them where that is cheaper (FR-I8) |

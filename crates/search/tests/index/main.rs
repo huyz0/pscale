@@ -8,6 +8,7 @@ mod common;
 mod near;
 mod node;
 mod paged;
+mod ranked;
 mod rows;
 mod steps;
 mod table;

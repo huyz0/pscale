@@ -1,9 +1,11 @@
 //! The storage parameters of a search index (`reloptions.c`).
 
+use pscale_exec::plan::Weighing;
+use pscale_exec::scalar::search::Configuration;
 use pscale_exec::scalar::text::parse_bool;
 
 use super::using::Written;
-use super::{Method, invalid};
+use super::{Method, configuration, invalid, undefined};
 use crate::error::SqlResult;
 
 /// The storage parameters that a definition gave, by name, each as it was written.
@@ -16,6 +18,10 @@ pub(super) enum Takes {
     Bool,
     /// Between the two.
     Integer(i32, i32),
+    /// Likewise, of any number.
+    Real(f64, f64),
+    /// The name of a text search configuration.
+    Configuration,
 }
 
 impl Method {
@@ -32,6 +38,11 @@ impl Method {
                 ("fastupdate", Takes::Bool),
                 ("gin_pending_list_limit", Takes::Integer(64, i32::MAX)),
             ],
+            Method::Bm25 => &[
+                ("text_config", Takes::Configuration),
+                ("k1", Takes::Real(0.1, 10.0)),
+                ("b", Takes::Real(0.0, 1.0)),
+            ],
         }
     }
 }
@@ -39,16 +50,29 @@ impl Method {
 impl Takes {
     /// `parse_one_reloption`.
     fn check(self, name: &str, value: &str) -> SqlResult<()> {
+        let out_of_bounds = |least: String, most: String| {
+            let e = format!("value {value} out of bounds for option \"{name}\"");
+            let valid = format!("Valid values are between \"{least}\" and \"{most}\".");
+            Err(invalid(e).with_detail(valid))
+        };
         let kind = match self {
+            Takes::Configuration => {
+                let Some(_) = configuration(value) else {
+                    let e = format!("text search configuration \"{value}\" does not exist");
+                    return Err(undefined(e));
+                };
+                return Ok(());
+            }
+            Takes::Real(least, most) => match real(value) {
+                Some(v) if (least..=most).contains(&v) => return Ok(()),
+                Some(_) => return out_of_bounds(format!("{least:.6}"), format!("{most:.6}")),
+                None => "floating point",
+            },
             Takes::Bool if value.trim() == value && parse_bool(value).is_ok() => return Ok(()),
             Takes::Bool => "boolean",
             Takes::Integer(least, most) => match integer(value) {
                 Some(v) if (least..=most).contains(&v) => return Ok(()),
-                Some(_) => {
-                    let e = format!("value {value} out of bounds for option \"{name}\"");
-                    let valid = format!("Valid values are between \"{least}\" and \"{most}\".");
-                    return Err(invalid(e).with_detail(valid));
-                }
+                Some(_) => return out_of_bounds(least.to_string(), most.to_string()),
                 None => "integer",
             },
         };
@@ -60,8 +84,27 @@ impl Takes {
 impl Options {
     /// The value of a parameter that is a number, if it was given.
     pub fn get(&self, name: &str) -> Option<i32> {
+        integer(self.given(name)?)
+    }
+
+    fn given(&self, name: &str) -> Option<&str> {
         let given = self.0.iter().find(|(n, _)| *n == name)?;
-        integer(&given.1)
+        Some(&given.1)
+    }
+
+    /// The configuration that texts are read by, if it was given.
+    pub fn configuration(&self) -> Option<Configuration> {
+        configuration(self.given("text_config")?)
+    }
+
+    /// How texts are ranked.
+    pub fn weighing(&self) -> Weighing {
+        let is = |name, else_: f32| self.given(name).and_then(real).map_or(else_, |v| v as f32);
+        let Weighing { k1, b } = Weighing::default();
+        Weighing {
+            k1: is("k1", k1),
+            b: is("b", b),
+        }
     }
 
     /// As the catalog keeps them: `m=16,ef_construction=64`.
@@ -106,6 +149,15 @@ impl Options {
         }
         Ok(out)
     }
+}
+
+/// `parse_real` without a unit.
+fn real(text: &str) -> Option<f64> {
+    let text = text.trim_matches([' ', '\t', '\n', '\x0b', '\x0c', '\r']);
+    // Not what Rust reads besides: `inf`, `nan`.
+    let numeric = |c: char| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '-' | '+');
+    let v: f64 = text.parse().ok().filter(|_| text.chars().all(numeric))?;
+    Some(v)
 }
 
 /// `parse_int` without a unit: decimal, hexadecimal or octal, or a fraction, rounded.

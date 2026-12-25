@@ -217,6 +217,7 @@ bytes_kind!(Jsonb);
 bytes_kind!(JsonPath);
 bytes_kind!(Tsvector);
 bytes_kind!(Tsquery);
+bytes_kind!(Bm25Query);
 
 /// One argument of a batch: a column, or a value for every row.
 pub(super) enum Reader<'a, A: Arg> {

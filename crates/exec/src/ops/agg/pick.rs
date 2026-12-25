@@ -53,7 +53,14 @@ impl Pick {
                 }
                 T::Bytea | T::Json | T::Jsonb | T::JsonPath if any => Kept::Bytes(Vec::new(), 0),
                 _ if any && kind.is_oid() => Kept::Ints(Vec::new()),
-                T::Vector | T::Int2Vector | T::OidVector | T::PgNodeTree | T::AclItem if any => {
+                T::Vector
+                | T::Int2Vector
+                | T::OidVector
+                | T::PgNodeTree
+                | T::AclItem
+                | T::Bm25Query
+                    if any =>
+                {
                     Kept::Bytes(Vec::new(), 0)
                 }
                 T::Uuid if any => Kept::Wides(Vec::new()),

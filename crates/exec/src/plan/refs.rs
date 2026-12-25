@@ -2,6 +2,8 @@
 
 use crate::expr::Expr;
 
+pub use pscale_text::ranking::Weighing;
+
 /// A secondary or primary index of a table.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IndexRef {
@@ -24,6 +26,9 @@ pub enum Measure {
     InnerProduct,
     /// `cosine_distance`, `<=>`.
     Cosine,
+    /// `<@>`: what a text gets by a ranking, a `bytea` that [`super::PhysicalPlan::Ranking`] gives. The index
+    /// gives those rows only that have something of what is asked for.
+    Bm25,
 }
 
 /// An index that finds the rows with a column nearest to a value.
@@ -50,6 +55,17 @@ pub struct WordsRef {
     pub column: usize,
     /// The number of the configuration that `to_tsvector` is given; none for a `tsvector`.
     pub config: Option<u32>,
+}
+
+/// How texts are ranked.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RankRef {
+    /// The index over them.
+    pub index: Option<NearRef>,
+    /// The number of the configuration they are read by; none for the session's.
+    pub config: Option<u32>,
+    /// How they are weighed.
+    pub weighing: Weighing,
 }
 
 /// The rows whose words, those that `index` has, each of `queries` finds: `tsquery` values, over no

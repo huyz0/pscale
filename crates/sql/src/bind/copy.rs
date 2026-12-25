@@ -93,6 +93,8 @@ pub(crate) fn copy_from(
     let bound = b.copy_from(copy);
     let stmt = match (bound, b.pending) {
         (Ok(_), Some(e)) | (Err(e), _) => return Err(placed(e, copy)),
+        // The rows are ranked by a table's texts, and these are in none.
+        _ if b.ranks => return Err(SqlError::unsupported("<@> in COPY FROM WHERE")),
         (Ok(stmt), None) => stmt,
     };
     Ok(Bound {

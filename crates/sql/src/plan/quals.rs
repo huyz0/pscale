@@ -223,15 +223,18 @@ pub(crate) fn order_quals(p: &mut P) {
         | P::Window { input, .. }
         | P::Sort { input, .. }
         | P::First { input, .. }
+        | P::Ranking { input, .. }
         | P::Limit { input, .. } => order_quals(input),
         P::LockRows { input, again, .. } => {
             order_quals(input);
             order_quals(&mut again.plan);
         }
         P::Append { inputs, .. } => inputs.iter_mut().for_each(order_quals),
-        P::Nearest { input, path, .. } => {
+        P::Nearest {
+            input, path, rest, ..
+        } => {
             order_quals(input);
-            path.iter_mut().for_each(|p| order_quals(p));
+            path.iter_mut().chain(rest).for_each(|p| order_quals(p));
         }
         P::Matching {
             input, path, exact, ..

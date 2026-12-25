@@ -14,6 +14,7 @@ use pscale_exec::scalar::ops::output;
 use pscale_exec::sets::SetFunc;
 use pscale_exec::types::{Datum, SqlType, TypeKind};
 
+use crate::bind::ranked::SCORE;
 use crate::pgcat::pg;
 use crate::plan::operator::{function_of, op_name};
 
@@ -386,6 +387,7 @@ impl Printer<'_> {
             X::And(es) => self.joined(es, " AND ", out),
             X::Or(es) => self.joined(es, " OR ", out),
             X::Cast { arg, to } | X::AssignCast { arg, to } => self.cast(e, arg, *to, out),
+            X::Func { func, args } if func.oid() == SCORE => self.score(args, out),
             X::Func { func, args } => self.func(*func, args, out),
             X::Case { .. } => self.case(e, out),
             X::Array { op, args, ty } => self.array(op, args, *ty, out),

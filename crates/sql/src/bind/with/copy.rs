@@ -48,6 +48,8 @@ fn numbers(rel: &mut Rel, made: &mut dyn FnMut(Of, &mut u32), read: &mut dyn FnM
             cols.iter_mut().for_each(|(id, _)| col(id));
         }
         Rel::Project { exprs, .. } => exprs.iter_mut().for_each(|(id, _)| col(id)),
+        // Made once the statement is bound.
+        Rel::Ranking { .. } => {}
         Rel::Expand {
             sets, ordinality, ..
         } => {

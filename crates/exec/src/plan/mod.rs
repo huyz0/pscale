@@ -17,7 +17,7 @@ mod test;
 pub use init::{Gives, InitValue, Known, Query, Recursion, Subplan};
 pub use joined::{Joined, OnConflict};
 pub use locks::{IfHeld, Leaf, LookAgain, RowLock, Strength};
-pub use refs::{IndexRef, Match, Measure, NearRef, WordsRef};
+pub use refs::{IndexRef, Match, Measure, NearRef, RankRef, Weighing, WordsRef};
 pub use table::TableRef;
 pub use test::range_tests;
 
@@ -324,6 +324,21 @@ pub enum PhysicalPlan {
         /// The index.
         index: NearRef,
         /// The value, over no columns.
+        query: Expr,
+        /// With [`Measure::Bm25`], the rows of `input`'s input that the index has none of, in no order
+        /// but nulls last: they come once those it has are given.
+        rest: Option<Box<PhysicalPlan>>,
+        /// The conditions want keys below this, a `float8` over no columns: none of `rest` unless it is
+        /// above zero.
+        below: Option<Expr>,
+    },
+    /// One row, a `bytea`: what texts are ranked by, for the words that `query` asks for. Null if that is.
+    Ranking {
+        /// The texts of a table, its [`PhysicalPlan::SeqScan`] of one column.
+        input: Box<PhysicalPlan>,
+        /// How.
+        by: RankRef,
+        /// The words, a `text` over no columns.
         query: Expr,
     },
     /// What one table's rows give, where only those with some words count. It is made of the rows that

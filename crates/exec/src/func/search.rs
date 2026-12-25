@@ -25,6 +25,7 @@ use crate::types::jsonb::JsonbRef;
 use crate::types::{Datum, TypeKind};
 
 mod kit;
+mod ranked;
 
 pub(crate) use kit::vector_of;
 
@@ -207,6 +208,10 @@ macro_rules! searches {
         )
     };
 }
+
+use searches;
+
+pub(super) static RANKED: [&[Entry]; 2] = [ranked::TABLE, ranked::READ];
 
 pub(super) static READ: &[Entry] = searches! {
     3759 "get_current_ts_config" () -> fixed Regconfig true |kit| = Ok(config_oid(kit.current).into());

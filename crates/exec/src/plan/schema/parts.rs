@@ -47,7 +47,10 @@ impl PhysicalPlan {
                 keys.chain(frame.exprs()).chain(calls).collect()
             }
             PhysicalPlan::Sort { keys, .. } => keys.iter().map(|k| &k.expr).collect(),
-            PhysicalPlan::Nearest { query, .. } => vec![query],
+            PhysicalPlan::Nearest { query, below, .. } => {
+                [query].into_iter().chain(below).collect()
+            }
+            PhysicalPlan::Ranking { query, .. } => vec![query],
             PhysicalPlan::Lateral { args, .. } => args.iter().map(|(e, _)| e).collect(),
             PhysicalPlan::Matching { any, .. } => any.iter().flat_map(|m| &m.queries).collect(),
             PhysicalPlan::Limit { limit, offset, .. } => limit.iter().chain(offset).collect(),
@@ -93,10 +96,14 @@ impl PhysicalPlan {
             | PhysicalPlan::Sort { input, .. }
             | PhysicalPlan::First { input, .. }
             | PhysicalPlan::Lateral { input, .. }
+            | PhysicalPlan::Ranking { input, .. }
             | PhysicalPlan::Limit { input, .. } => vec![input],
             PhysicalPlan::Append { inputs, .. } => inputs.iter().collect(),
-            PhysicalPlan::Nearest { input, path, .. } => {
-                [input].into_iter().chain(path).map(|p| &**p).collect()
+            PhysicalPlan::Nearest {
+                input, path, rest, ..
+            } => {
+                let all = [input].into_iter().chain(path).chain(rest);
+                all.map(|p| &**p).collect()
             }
             PhysicalPlan::Matching {
                 input, path, exact, ..

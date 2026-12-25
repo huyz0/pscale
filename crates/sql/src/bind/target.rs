@@ -124,7 +124,7 @@ pub(crate) fn same(a: &Expr, b: &Expr) -> bool {
 }
 
 /// Every slot `e` holds, outside subqueries (whose literals `same` compares as well).
-fn slots_of(e: &Expr, out: &mut Vec<u32>) {
+pub(super) fn slots_of(e: &Expr, out: &mut Vec<u32>) {
     if let Expr::Const { slot: Some(l), .. } = e {
         out.push(*l);
     }

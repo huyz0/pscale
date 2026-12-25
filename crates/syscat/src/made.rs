@@ -31,6 +31,7 @@ const BTREE: u32 = 403;
 const HNSW: u32 = 9100;
 const GIN: u32 = 2742;
 const IVFFLAT: u32 = 9101;
+const BM25: u32 = 9103;
 
 /// Which rows a statement asks for, by the first column of their key.
 #[derive(Clone, Debug)]
@@ -120,7 +121,7 @@ pub(crate) fn indexes(t: &OwnTable) -> impl Iterator<Item = Index<'_>> {
         columns: &i.columns,
         config: match i.holds {
             Holds::Lexemes(config) => config,
-            Holds::Vector(_) => None,
+            Holds::Vector(_) | Holds::Ranked(_) => None,
         },
         unique: false,
         primary: false,
@@ -129,6 +130,7 @@ pub(crate) fn indexes(t: &OwnTable) -> impl Iterator<Item = Index<'_>> {
             Method::Hnsw => HNSW,
             Method::Ivfflat => IVFFLAT,
             Method::Gin => GIN,
+            Method::Bm25 => BM25,
         },
         class: Some(i.holds.class()),
         options: Some(i.options.text()).filter(|o| !o.is_empty()),

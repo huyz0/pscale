@@ -152,7 +152,7 @@ fn col_non_null(id: ColId, r: &Rel) -> bool {
             Some((_, c)) => c.never_null(),
             None => col_non_null(id, input),
         },
-        Rel::Values { .. } | Rel::Common(_) | Rel::Write(..) => false,
+        Rel::Values { .. } | Rel::Common(_) | Rel::Write(..) | Rel::Ranking { .. } => false,
     }
 }
 

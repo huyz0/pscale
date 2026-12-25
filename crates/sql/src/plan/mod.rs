@@ -32,6 +32,7 @@ mod prune;
 mod pushdown;
 pub(crate) use pushdown::push;
 mod quals;
+mod ranking;
 #[cfg(test)]
 mod rows_tests;
 mod scans;
@@ -58,6 +59,8 @@ mod tests_order;
 mod tests_paths;
 #[cfg(test)]
 mod tests_probes;
+#[cfg(test)]
+mod tests_ranked;
 #[cfg(test)]
 mod tests_rewrite;
 #[cfg(test)]

@@ -463,3 +463,62 @@ ready I
 > drop table t
 done DROP TABLE
 ready I
+> create table w (id int primary key, v tsvector, n int)
+done CREATE TABLE
+ready I
+> insert into w select g, ('cat w' || g)::tsvector, g from generate_series(1, 9) g
+done INSERT 0 9
+ready I
+> create index on w using gin (v)
+done CREATE INDEX
+ready I
+> select id from w where v @@ 'cat & (w3 | w5)' order by id for update
+columns id:23:4:-1:0
+row 3
+row 5
+done SELECT 2
+ready I
+> select id, n from w where v @@ 'w3' for share
+columns id:23:4:-1:0 n:23:4:-1:0
+row 3 | 3
+done SELECT 1
+ready I
+> select count(*) from w where v @@ 'cat' for update
+error | S ERROR | C 0A000 | M FOR UPDATE is not allowed with aggregate functions
+ready I
+> begin
+done BEGIN
+ready T
+> select id from w where v @@ 'w7' for update
+columns id:23:4:-1:0
+row 7
+done SELECT 1
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B select id from w where v @@ 'cat' order by id for update skip locked
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+row 8
+row 9
+done SELECT 8
+ready T
+> @B select id from w where v @@ 'w7' for update nowait
+columns id:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "w"
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> rollback
+done ROLLBACK
+ready I
+> drop table w
+done DROP TABLE
+ready I

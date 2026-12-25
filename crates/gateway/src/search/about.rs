@@ -1,6 +1,7 @@
 //! What a manifest says of one search index: all that it takes to read the index's rows.
 
 mod lexemes;
+mod ranked;
 mod vectors;
 
 use std::error::Error;
@@ -15,6 +16,7 @@ use pscale_sql::search::{Holds, SearchIndex};
 use pscale_store::KeyRange;
 
 pub(crate) use lexemes::Lexemes;
+pub(crate) use ranked::Texts;
 pub(crate) use vectors::Vectors;
 
 /// Why a row cannot be read.
@@ -87,6 +89,10 @@ pub(super) fn write(table: &TableRef, index: &SearchIndex) -> Option<Arc<[u8]>> 
             let of = Lexemes::of(table, at, config)?;
             all(lexemes::FORM, &of.kind(), of.place())?
         }
+        Holds::Ranked(config) => {
+            let of = Texts::of(table, at, config)?;
+            all(ranked::FORM, &of.kind(), of.place())?
+        }
     };
     Some(about.into())
 }
@@ -129,6 +135,12 @@ impl Meanings for Definitions {
                 let (kind, rest) = rest.split_first_chunk()?;
                 let (table, place) = table_and_place(rest, is_altered)?;
                 let of = Lexemes::of_kind(*kind, place)?;
+                (table, of.definition()?, Arc::new(move |k, r| of.read(k, r)))
+            }
+            ranked::FORM => {
+                let (kind, rest) = rest.split_first_chunk()?;
+                let (table, place) = table_and_place(rest, is_altered)?;
+                let of = Texts::of_kind(*kind, place)?;
                 (table, of.definition()?, Arc::new(move |k, r| of.read(k, r)))
             }
             _ => return None,

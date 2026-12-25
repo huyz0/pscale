@@ -309,6 +309,7 @@ impl Binder<'_> {
                     .join(", ")
             )));
         }
+        self.ranks |= super::ranked::RANKS.contains(&op.oid);
         Ok(Expr::Op {
             oid: op.oid,
             args,

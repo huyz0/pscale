@@ -9,7 +9,7 @@ use crate::bind::bind_key;
 use crate::bind::target::figure_colname;
 use crate::catalog::TableDef;
 use crate::error::SqlResult;
-use crate::ir::{CastKind, Expr, Value};
+use crate::ir::{CastKind, ColId, Expr, Value};
 use crate::pgcat::pg;
 use crate::plan::generic::for_each_rel_expr;
 use crate::plan::literals;
@@ -82,7 +82,7 @@ impl KeyExpr {
                     && let Some(column) = column(text)
                     && let Ok(config) = Oid::try_from(*config)
                 {
-                    key.column = Some(column);
+                    key.column = Some(column as usize);
                     key.config = Some(config);
                 }
             }
@@ -92,10 +92,10 @@ impl KeyExpr {
     }
 }
 
-/// The column that `e` is, maybe as a `text`.
-fn column(e: &Expr) -> Option<usize> {
+/// The column that `e` is, maybe as a `text`: its number.
+pub(crate) fn column(e: &Expr) -> Option<ColId> {
     match e {
-        Expr::Col { id, .. } => Some(*id as usize),
+        Expr::Col { id, .. } => Some(*id),
         // Of a `char(n)` only blanks at the end go, which make no word.
         Expr::Cast {
             arg,

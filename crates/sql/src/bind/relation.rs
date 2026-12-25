@@ -118,6 +118,7 @@ impl Binder<'_> {
             wrong.map_or(Ok((rel, output)), Err)
         });
         self.next_col = b.next_col;
+        self.ranks |= b.ranks;
         self.names = std::mem::take(&mut b.names);
         self.views = std::mem::take(&mut b.views);
         self.views.push(Arc::clone(view));

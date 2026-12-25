@@ -1,0 +1,120 @@
+# `USING bm25` and `<@>`, as pg_textsearch 1.8 has them (OQ-93). Rows without a word count there, and so none is ranked here.
+create extension if not exists pg_textsearch
+set client_min_messages = warning
+create table t (id int primary key, body text, short varchar(20), fixed char(10), n int, a text[], v tsvector)
+create index on t using bm25 (body)
+create index on t using bm25 (body) with (text_config=nope)
+create index on t using bm25 (body) with (text_config=simple, k1=0)
+create index on t using bm25 (body) with (text_config=simple, k1=10.5)
+create index on t using bm25 (body) with (text_config=simple, k1=x)
+create index on t using bm25 (body) with (text_config=simple, b=1.5)
+create index on t using bm25 (body) with (text_config=simple, b=-1)
+create index on t using bm25 (body) with (text_config=simple, zz=1)
+create index on t using bm25 (body) with (text_config)
+create index on t using bm25 (n) with (text_config=simple)
+create index on t using bm25 (v) with (text_config=simple)
+create index on t using bm25 (nope) with (text_config=simple)
+create unique index on t using bm25 (body) with (text_config=simple)
+create index on t using bm25 (body asc) with (text_config=simple)
+create index on t using bm25 (body desc) with (text_config=simple)
+create index on t using bm25 (body nulls first) with (text_config=simple)
+create index on t using bm25 (body text_ops) with (text_config=simple)
+create index on t using bm25 (body tsvector_ops) with (text_config=simple)
+create index on t using bm25 (body text_bm25_ops) with (text_config='simple')
+create index on t using bm25 (body) with (TEXT_CONFIG=English, k1=1.5, b=0.25)
+create index on t using bm25 (body) with (text_config='pg_catalog.german')
+create index on t using bm25 (short) with (text_config=simple, k1='2')
+select indexname, indexdef from pg_indexes where tablename = 't' order by 1
+select amname, amtype from pg_am where amname = 'bm25'
+select c.relname, o.opcname, m.amname from pg_index i join pg_class c on c.oid = i.indexrelid join pg_opclass o on o.oid = i.indclass[0] join pg_am m on m.oid = o.opcmethod where i.indrelid = 't'::regclass order by 1
+drop index t_body_idx, t_body_idx1, t_body_idx2, t_short_idx
+select 'a' <@> 'b'
+select 'a' <@> 'b' from t
+select 1 <@> 'b' from t
+select n <@> 'b' from t
+select v <@> 'b' from t
+drop table t
+create table w (id int primary key, body text, short varchar(200))
+insert into w select i, string_agg('w' || (('x' || substr(md5(i || ':' || j), 1, 4))::bit(16)::int % (1 + j % 40)), ' ' order by j) from generate_series(1, 400) i, generate_series(1, 300) j where j <= 1 + i * i % 37 or i % 40 = 0 and j <= i * 3 / 4 group by i
+update w set short = left(body, 200)
+create index wb on w using bm25 (body) with (text_config=simple)
+select id, round((body <@> 'w1')::numeric, 3) from w order by body <@> 'w1', id limit 20
+select id, round((body <@> 'w39')::numeric, 3) from w order by body <@> 'w39', id limit 1
+select id, round((body <@> 'w7 w20 w33')::numeric, 3) from w order by body <@> 'w7 w20 w33', id limit 30
+select id, round((body <@> 'W7 w7, w20')::numeric, 3) from w order by body <@> 'W7 w7, w20', id limit 30
+select id, round((body <@> 'wb:w3')::numeric, 3) from w order by body <@> 'wb:w3', id limit 5
+select id, round((body <@> 'wb:w3'::bm25query)::numeric, 3) from w order by body <@> 'wb:w3'::bm25query, id limit 5
+select id, round((body <@> to_bm25query('w12 w13', 'wb'))::numeric, 3) from w order by body <@> to_bm25query('w12 w13', 'wb'), id limit 10
+select id, round((body <@> to_bm25query('w12 w13'))::numeric, 3) from w order by body <@> to_bm25query('w12 w13'), id limit 10
+select id, round((body <@> 'w0 w1 w2 w3 w4 w5 w6 w7 w8 w9')::numeric, 2) from w where id > 200 order by 2, 1 limit 20
+select count(*), round(sum(body <@> 'w4')::numeric, 1) from w where body <@> 'w4' < 0
+select count(*) from w where body <@> 'w4' < -1.5
+select round((body <@> 'w5')::numeric, 3) from w where id = 40
+select id, round((body <@> '')::numeric, 3) from w order by id limit 2
+select id, round((body <@> 'nope')::numeric, 3) from w order by id limit 2
+select id, body <@> null::text from w order by id limit 2
+select id, round((body <@> 'w5 & !w6 | (w7)')::numeric, 3) from w order by body <@> 'w5 & !w6 | (w7)', id limit 5
+create index wc on w using bm25 (short) with (text_config=english, k1=2.5, b=0.1)
+select id, round((short <@> 'w1 w18')::numeric, 3) from w order by short <@> 'w1 w18', id limit 20
+select id, round((short <@> to_bm25query('w1 w18', 'wc'))::numeric, 3) from w order by short <@> to_bm25query('w1 w18', 'wc'), id limit 20
+select short <@> to_bm25query('w1', 'wb') from w where id = 1
+select short <@> to_bm25query('w1', 'zz') from w
+insert into w select i, 'w1 ' || case when i % 2 = 0 then 'new' else 'w39' end from generate_series(1000, 1100) i
+select id, round((body <@> 'new w1')::numeric, 3) from w order by body <@> 'new w1', id limit 12
+create table p (id int, body text)
+insert into p values (1, 'The quick brown foxes jumped'), (2, 'a fox, a fox!'), (3, 'Quickly brown the bread'), (4, 'no such animal'), (5, 'foxes and dogs, running'), (6, null)
+create index pi on p using bm25 (body) with (text_config=english)
+select id, round((body <@> 'fox')::numeric, 3) from p order by body <@> 'fox', id
+select id, round((body <@> 'the running fox')::numeric, 3) from p order by body <@> 'the running fox', id limit 3
+select id, round((body <@> '"brown fox" bread')::numeric, 3) from p order by 2, 1 limit 3
+select p.id, w.id from p join w on w.id = p.id where p.body <@> 'fox' < 0 order by p.body <@> 'fox', 1 limit 2
+drop table p
+select id from p
+# `ALTER TABLE` of a table with such an index.
+create table z (id int primary key, n int, d text)
+insert into z values (1, 1, 'the cats sat'), (2, 2, 'dogs'), (3, 3, 'a cat among many dogs and birds')
+create index zd on z using bm25 (d) with (text_config=english)
+alter table z add column later text default 'some cats'
+insert into z (id, later) values (4, 'a dog'), (5, 'one more cat among all of these other animals')
+create index zl on z using bm25 (later) with (text_config=english)
+select id from z order by later <@> 'dog' limit 1
+select id, later from z where id > 2 order by later <@> 'cat', id limit 2
+alter table z alter n type bigint using n * 2
+select id from z order by d <@> 'cat' limit 2
+alter table z drop column n
+alter table z rename column d to words
+select id from z order by words <@> 'cat' limit 2
+alter table z alter words type varchar(40)
+select id from z order by words <@> 'cat' limit 2
+select indexname, indexdef from pg_indexes where tablename = 'z' order by 1
+alter table z alter words type int using 1
+alter table z alter words type tsvector using null
+alter table z alter words type text[] using null
+drop table z
+# Writes in WITH rank by the texts from before them, and so does what reads beside them.
+create table m (id int primary key, body text, n int)
+insert into m values (1, 'cat', 0), (2, 'cat and dog', 0), (3, 'dog dog bird', 0), (4, 'fish', 0)
+create index mi on m using bm25 (body) with (text_config=simple)
+with w as (update m set n = 1 where body <@> to_bm25query('cat', 'mi') < 0 returning id) select id from w order by id
+with w as (insert into m select id + 10, body, 5 from m order by body <@> 'dog', id limit 2 returning id, body) select id from w order by id
+with w as (delete from m where id > 10 returning id, body) select m.id from m join w on m.id + 10 = w.id order by m.body <@> 'dog', 1
+with w as (update m set body = 'cat cat' where id = 4 returning id) select m.id, w.id from m left join w on w.id = m.id order by m.body <@> 'cat', m.id limit 3
+with q as (select 'bird'::text b), w as (update m set n = 9 from q where m.body <@> to_bm25query(q.b, 'mi') < 0 returning m.id) select * from w
+select id, n from m order by body <@> 'cat', id
+# What a write returns is ranked by the table written, wherever its rows are from. Their scores differ, as theirs count
+# rows that are gone and those of the statement itself.
+with w as (insert into m values (9, 'cat', 0) returning id, body <@> to_bm25query('cat', 'mi') as s) select id, s < 0 from w
+with w as (update m set n = 1 where id = 1 returning body <@> to_bm25query('cat', 'mi') as s) select s < 0 from w
+with w as (delete from m where id = 9 returning body <@> to_bm25query('cat', 'mi') as s) select s < 0 from w
+with w as (insert into m values (1, 'cat', 0) on conflict (id) do update set n = 7 where excluded.body <@> to_bm25query('cat', 'mi') < 0 returning id, n) select * from w
+with w as (insert into m values (1, 'fish', 0) on conflict (id) do update set n = 8 where excluded.body <@> to_bm25query('cat', 'mi') < 0 returning id, n) select * from w
+create table o (id int primary key, body text)
+insert into o values (1, 'cat'), (2, 'cat bird bird'), (3, 'cat'), (4, 'cat'), (5, 'a cat')
+create index oi on o using bm25 (body) with (text_config=simple)
+insert into m select id + 100, body, 0 from o where id < 3 returning id, body <@> to_bm25query('bird', 'mi') < 0
+with w as (insert into m select id + 300, body, 0 from o where id < 3 returning id, body <@> to_bm25query('bird', 'mi') as s) select id, s < 0 from w
+insert into m select id + 400, body, 0 from o order by body <@> 'bird', id limit 1 returning id, body <@> to_bm25query('cat', 'mi') < 0
+with w as (update m set n = 2 where id = 2 returning body) select body <@> to_bm25query('cat', 'mi') < 0 from w
+with w as materialized (select body from m where id = 2) select body <@> to_bm25query('cat', 'mi') < 0 from w
+drop table o
+drop table m

@@ -32,6 +32,7 @@ pub(crate) mod names;
 mod notation;
 mod ops;
 mod parts;
+pub(crate) mod ranked;
 mod relation;
 mod scope;
 mod select;
@@ -223,6 +224,8 @@ pub(crate) struct Binder<'a> {
     pub merged: Vec<ColId>,
     /// Slots whose literals a decision compared ([`Binder::same`]): bound as plain constants.
     pub pinned: std::cell::RefCell<Vec<u32>>,
+    /// Whether there is a `<@>`.
+    ranks: bool,
     /// The views that were read.
     pub views: Vec<Arc<ViewDef>>,
     /// The first collation that was written.
@@ -280,7 +283,10 @@ pub(crate) fn bind_named(
         return Err(e);
     }
     let mut stmt = stmt;
-    let pinned = b.pinned.into_inner();
+    let mut pinned = b.pinned.into_inner();
+    if b.ranks {
+        ranked::rank(&mut stmt, (&mut b.next_col, &mut b.names), &mut pinned)?;
+    }
     if !pinned.is_empty() {
         crate::plan::generic::for_each_expr(&mut stmt, &mut |e| dml::unslot(e, &pinned));
     }
@@ -317,6 +323,9 @@ pub(crate) fn bind_default(sql: &str, default: &Node, column: &ColumnDef) -> Sql
         )
         .with_hint("You will need to rewrite or cast the expression.")
     })?;
+    if b.ranks {
+        return Err(SqlError::unsupported("<@> in a DEFAULT expression"));
+    }
     b.pending.map_or(Ok(e), Err)
 }
 
@@ -346,6 +355,7 @@ impl<'a> Binder<'a> {
             agg_calls: Vec::new(),
             merged: Vec::new(),
             pinned: std::cell::RefCell::default(),
+            ranks: false,
             views: Vec::new(),
             collation: None,
         }

@@ -11,6 +11,7 @@ mod cost;
 mod expr;
 mod node;
 mod outs;
+mod ranked;
 mod reads;
 mod subplan;
 mod tree;

@@ -45,6 +45,7 @@ pub(crate) mod numeric_log;
 pub mod ops;
 pub(crate) mod patterns;
 pub(crate) mod prng;
+pub mod ranked;
 pub mod regs;
 pub mod search;
 pub mod session;

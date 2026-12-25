@@ -169,7 +169,7 @@ pub enum Utility {
     Explain(Box<Explain>),
     /// `DEALLOCATE` of one statement.
     Deallocate(String),
-    /// `CREATE EXTENSION vector`, which every database has already.
+    /// `CREATE EXTENSION` of `vector` or `pg_textsearch`, which every database has already.
     CreateExtension,
     /// `CREATE DATABASE name [WITH anchor = group, spread = true]`.
     CreateDatabase {
@@ -289,7 +289,9 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
         N::AlterSeqStmt(a) => Utility::AlterSequence(Box::new(sequence::alter(a, sql)?)),
         N::CopyStmt(c) => Utility::Copy(Box::new(copy::copy(sql, text_of(sql, raw), c)?)),
         N::CreatedbStmt(c) => create_database(c)?,
-        N::CreateExtensionStmt(c) if c.extname == "vector" => Utility::CreateExtension,
+        N::CreateExtensionStmt(c) if matches!(&*c.extname, "vector" | "pg_textsearch") => {
+            Utility::CreateExtension
+        }
         N::CreateExtensionStmt(c) => {
             let message = format!("extension \"{}\" is not available", c.extname);
             return Err(SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, message));

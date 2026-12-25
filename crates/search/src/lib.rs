@@ -14,6 +14,7 @@
 //! - [`service`]: a node's indexes: it opens them, hands them the commits, seals them with each fold,
 //!   and creates, builds, merges and drops them between folds.
 //! - [`vectors`]: the index over a column of vectors.
+//! - [`ranked`]: the index that ranks texts by BM25.
 //! - [`words`]: the index over the lexemes of a text.
 
 pub mod directory;
@@ -22,6 +23,7 @@ pub mod memory;
 pub mod open;
 pub mod pack;
 pub mod paged;
+pub mod ranked;
 pub mod service;
 pub mod set;
 pub mod vectors;

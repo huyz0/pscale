@@ -11,10 +11,11 @@ use pscale_text::search::finds;
 use pscale_text::vector::Vector;
 use pscale_text::vector::build;
 
+use super::ranked::Ranked;
 use super::utf8;
 use crate::error::{ExecError, Result};
 use crate::func::kernel::{Arg, Out, Tsvector, one};
-use crate::memory::Reservation;
+use crate::memory::{MemoryBudget, Reservation};
 use crate::scalar::eval::Env;
 use crate::scalar::json::change_strings;
 use crate::scalar::json::parts::Parts;
@@ -130,6 +131,8 @@ pub(super) struct Kit<'e> {
     room: Room,
     headliner: Headliner,
     wanted: Option<Wanted>,
+    /// What texts were ranked by.
+    pub(super) ranked: Option<Box<Ranked>>,
     /// What was read of documents since the last question whether to go on.
     turns: usize,
 }
@@ -143,14 +146,28 @@ impl<'e> Kit<'e> {
             room: Room::default(),
             headliner: Headliner::default(),
             wanted: None,
+            ranked: None,
             turns: 0,
         }
+    }
+
+    pub(super) fn watch(&mut self) -> &mut Guard<'e> {
+        &mut self.guard
+    }
+
+    pub(super) fn budget(&self) -> Option<&'e MemoryBudget> {
+        self.guard.env.budget
     }
 
     /// After a row: gives back what is more than a little.
     pub fn tidy(&mut self) {
         if self.guard.bytes() > KEPT {
-            *self = Kit::new(self.guard.env);
+            let mut ranked = self.ranked.take();
+            ranked.iter_mut().for_each(|r| r.tidy());
+            *self = Kit {
+                ranked,
+                ..Kit::new(self.guard.env)
+            };
         }
     }
 

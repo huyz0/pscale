@@ -169,6 +169,7 @@ pub(crate) fn unpack(kind: TypeKind, b: &[u8]) -> Datum {
         | TypeKind::Name
         | TypeKind::Void
         | TypeKind::PgNodeTree
+        | TypeKind::Bm25Query
         | TypeKind::AclItem => Datum::Text(text()),
     }
 }

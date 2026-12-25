@@ -63,7 +63,9 @@ pub(super) fn value(kind: TypeKind, rng: &mut Rng) -> Datum {
                 scale: rng.clone().pick(&[0, 38, 16_383]),
             },
         ])),
-        TypeKind::Text | TypeKind::Name | TypeKind::PgNodeTree => Datum::Text(word().into()),
+        TypeKind::Text | TypeKind::Name | TypeKind::PgNodeTree | TypeKind::Bm25Query => {
+            Datum::Text(word().into())
+        }
         TypeKind::Oid => Datum::Oid(small as u32),
         TypeKind::Regclass => Datum::Word(kind, small.into()),
         TypeKind::Bpchar => Datum::Bpchar(word().into()),

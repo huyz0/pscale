@@ -17,7 +17,7 @@ would have ended the process, with all databases in it.
   until its session waits for its client, so that a query that keeps a little for each batch or outer row doesn't write each time what all cores share.
 - `pscale-gateway`: a session's budgets come from its database's share: that of its queries, that for reading literals, and a third, of `session_memory`, for the rows that scrolling cursors
   keep and those of a `FETCH` that go out by and by. These counted against the 64 MB of prepared statements before.
-- A search by a vector index that lacks memory fails with `53200` if it is the pool's. The slower way, a scan, is for a query that is too large for its own limit.
+- A search by an index over vectors or words that lacks memory fails with `53200` if it is the pool's. The slower way, a scan, is for a query that is too large for its own limit.
 - `--all-query-memory`, 1024 MB by default. A database holds at most four times what it leaves in the pool: four fifths while it is alone, 44% each if two want
   all they can get. Those that come one after the other, each to take all it can, get 80%, 16%, 3.2%, 0.64%.
 

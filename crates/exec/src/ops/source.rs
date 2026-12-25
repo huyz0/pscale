@@ -1,8 +1,11 @@
 //! What the storage layer gives an executor: rows of tables.
 
+use pscale_text::ranking::{Asked, Counts};
+
 use crate::batch::Column;
 use crate::error::{ExecError, Result};
 use crate::plan::{IndexRef, NearRef, RowLock, TableRef, WordsRef};
+use crate::scalar::search::Configuration;
 use crate::types::Datum;
 
 /// A cursor over a table's row values, in key order.
@@ -77,6 +80,14 @@ pub struct KeyEnd<'a> {
     pub inclusive: bool,
 }
 
+/// Rows that an index says are near.
+pub struct Near {
+    /// They, in key order, each once.
+    pub rows: Box<dyn RowCursor + Send>,
+    /// Whether these are all that the index can give, however many are asked for.
+    pub all: bool,
+}
+
 /// Rows that indexes over words found.
 pub struct Matched {
     /// They, in key order, each once.
@@ -148,17 +159,29 @@ pub trait TableSource {
         Err(ExecError::unsupported("a scan by several keys"))
     }
 
-    /// A cursor over the `rows` rows of `table` that `index` says are nearest to `query` (not null), in
-    /// key order, each once. None if the index does not serve now, has fewer rows, or would find so
-    /// many that to scan the table costs less.
+    /// The `rows` rows of `table` that `index` says are nearest to `query` (not null), or as many as it can
+    /// give. None if it does not serve now, has fewer rows and knows nothing of the others, or would
+    /// find so many that to scan the table costs less.
     fn nearest(
         &self,
         table: &TableRef,
         index: &NearRef,
         query: &Datum,
         rows: usize,
-    ) -> Result<Option<Box<dyn RowCursor + Send>>> {
+    ) -> Result<Option<Near>> {
         let _ = (table, index, query, rows);
+        Ok(None)
+    }
+
+    /// What the texts of `table` that `index` has are, read by the configuration given, and how many have
+    /// each of the words. None if the index does not serve now.
+    fn counts(
+        &self,
+        table: &TableRef,
+        index: &NearRef,
+        (by, asked): (Configuration, &Asked),
+    ) -> Result<Option<Counts>> {
+        let _ = (table, index, by, asked);
         Ok(None)
     }
 

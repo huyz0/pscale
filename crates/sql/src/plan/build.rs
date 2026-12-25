@@ -136,6 +136,7 @@ impl Builder<'_> {
                     layout: exprs.iter().map(|(id, _)| *id).collect(),
                 }
             }
+            Rel::Ranking { .. } => self.ranking(rel)?,
             Rel::Expand {
                 input,
                 sets,

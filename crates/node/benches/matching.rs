@@ -1,4 +1,5 @@
-//! Cost of `@@` by an index over words through a server, this one or Postgres 17 with GIN.
+//! Cost of `@@` and `<@>` by an index over words through a server, this one or Postgres 17 with GIN and, if
+//! it has the extension, pg_textsearch.
 //! `scripts/matching-vs-pg.sh` runs it.
 //!
 //!   matching <rows> pscale
@@ -110,6 +111,45 @@ const QUERIES: [&str; 9] = [
     "w100 | w200 | w300",
 ];
 
+/// Words that texts are ranked by.
+const RANKED: [&str; 9] = [
+    "w40000",
+    "w300",
+    "w30",
+    "w3",
+    "w10 w30",
+    "w3 w3000",
+    "w100 w200 w300",
+    "w1 w2 w3",
+    "w2 w5 w9 w14 w20 w27 w35 w44",
+];
+
+/// The ten best rows, by `<@>` if there is a `bm25` index, and by `ts_rank` among those with a word.
+fn rank((c, pid): (&mut Client, u32), bm25: bool) {
+    println!(
+        "{:<44} {:>9} {:>9} {:>10} {:>10}",
+        "the ten best of", "cpu us", "time us", "ts_rank", "time"
+    );
+    for words in RANKED {
+        let any = words.replace(' ', " | ");
+        let by_rank = format!(
+            "select id from docs where v @@ '{any}' order by ts_rank(v, '{any}') desc limit 10"
+        );
+        let by_score = format!("select id from docs order by body <@> '{words}' limit 10");
+        let mut cost = |sql: &str| {
+            run(c, "deallocate all");
+            parse(c, &[sql]);
+            cost((c, pid), 0)
+        };
+        let score = if bm25 { cost(&by_score) } else { (0.0, 0.0) };
+        let rank = cost(&by_rank);
+        println!(
+            "{words:<44} {:>9.0} {:>9.0} {:>10.0} {:>10.0}",
+            score.0, score.1, rank.0, rank.1
+        );
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args()
         .skip(1)
@@ -160,9 +200,22 @@ fn main() {
             }
         });
     }
+    let bm25 = ours || searching::ask(&mut c, "create extension pg_textsearch").is_ok();
+    if bm25 {
+        timed(&mut c, "index bm25", &|c| {
+            run(
+                c,
+                "create index docs_bm25 on docs using bm25 (body) with (text_config = 'simple')",
+            );
+            if ours {
+                searching::until(c, "docs_bm25", "ready");
+            }
+        });
+    }
     if !ours {
         run(&mut c, "vacuum analyze docs");
     }
+    rank((&mut c, pid), bm25);
     println!(
         "{:<44} {:>7} {:>9} {:>9} {:>10} {:>10}",
         "", "rows", "cpu us", "time us", "scan cpu", "scan time"

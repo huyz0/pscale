@@ -7,6 +7,7 @@ use pscale_exec::plan::{InitValue, PhysicalPlan as P, Query, Recursion};
 use super::cost::Cost;
 use super::expr::Out;
 use super::node::{Node, Target};
+use super::ranked::is_told;
 use super::tree::{Nodes, columns};
 use crate::error::SqlResult;
 use crate::plan::program::Part;
@@ -23,6 +24,7 @@ impl<'a> Nodes<'a> {
                     Some(p) => (format!("CTE {}", p.name), self.write(&p.write)?),
                     None => continue,
                 },
+                v if !is_told(v) => continue,
                 InitValue::Subquery(p) => {
                     let number = self.printer(&[], true).number(i);
                     (format!("InitPlan {number}"), self.node(p)?)

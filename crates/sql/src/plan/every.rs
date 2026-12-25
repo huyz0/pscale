@@ -92,6 +92,23 @@ pub(super) fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             keys.iter_mut().for_each(|k| f(&mut k.expr));
             each_expr(input, f);
         }
+        P::Nearest {
+            input,
+            path,
+            query,
+            rest,
+            below,
+            ..
+        } => {
+            f(query);
+            below.iter_mut().for_each(&mut *f);
+            each_expr(input, f);
+            path.iter_mut().chain(rest).for_each(|p| each_expr(p, f));
+        }
+        P::Ranking { input, query, .. } => {
+            f(query);
+            each_expr(input, f);
+        }
         P::Matching {
             input,
             path,
@@ -111,13 +128,6 @@ pub(super) fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             leaves.for_each(|l| reference(&mut l.work, f));
             each_expr(input, f);
             each_expr(&mut again.plan, f);
-        }
-        P::Nearest {
-            input, path, query, ..
-        } => {
-            f(query);
-            each_expr(input, f);
-            path.iter_mut().for_each(|p| each_expr(p, f));
         }
         P::Limit {
             input,

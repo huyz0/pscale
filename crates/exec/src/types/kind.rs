@@ -187,6 +187,9 @@ kinds! {
     Tsvector "tsvector" 3614 3643 -1;
     /// `tsquery`: what a search looks for.
     Tsquery "tsquery" 3615 3645 -1;
+    /// pg_textsearch's `bm25query`: the words to rank by, and of which index. Under an OID of pscale's own
+    /// (OQ-93).
+    Bm25Query "bm25query" 9002 0 -1;
     /// `void`, what a function without a result returns: an empty string.
     Void "void" 2278 0 4;
 }
@@ -294,7 +297,10 @@ mod tests {
         for k in TypeKind::ALL {
             assert_eq!(TypeKind::of_oid(k.oid()), Some(k));
             let Some(a) = k.array() else {
-                assert!(matches!(k, TypeKind::Void | TypeKind::PgNodeTree));
+                assert!(matches!(
+                    k,
+                    TypeKind::Void | TypeKind::PgNodeTree | TypeKind::Bm25Query
+                ));
                 continue;
             };
             assert_eq!(TypeKind::of_oid(a.oid()), Some(a));

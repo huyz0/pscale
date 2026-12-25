@@ -1,17 +1,19 @@
 //! The rows nearest to a value by a search index: `ORDER BY` the distance of a vector column from
-//! a fixed value under a `LIMIT`, which is what pgvector's `hnsw` and `ivfflat` indexes serve.
+//! a fixed value under a `LIMIT`, which is what pgvector's `hnsw` and `ivfflat` indexes serve, or
+//! what a text gets for some words, for a `bm25` index.
 
 use std::collections::BTreeMap;
 
-use pscale_exec::expr::Expr as X;
+use pscale_exec::expr::{BinaryOp, Expr as X, UnaryOp};
 use pscale_exec::plan::{Measure, NearRef, PhysicalPlan as P, SortKey};
+use pscale_exec::types::{Datum, SqlType};
 
 use super::order::{calls_volatile, is_few};
-use super::paths::fixed;
+use super::paths::{column, fixed};
 use crate::catalog::TableDef;
 use crate::search::{Holds, Metric};
 
-/// The search indexes over vectors of each table that the plan scans, by table id.
+/// The search indexes that order rows of each table that the plan scans, by table id.
 pub(crate) type Near = BTreeMap<u64, Vec<NearRef>>;
 
 /// Those of `table`.
@@ -25,6 +27,7 @@ pub(super) fn of(table: &TableDef) -> Vec<NearRef> {
                 Holds::Vector(Metric::L2) => Measure::L2,
                 Holds::Vector(Metric::InnerProduct) => Measure::InnerProduct,
                 Holds::Vector(Metric::Cosine) => Measure::Cosine,
+                Holds::Ranked(_) => Measure::Bm25,
                 Holds::Lexemes(_) => return None,
             },
         })
@@ -59,7 +62,8 @@ pub(super) fn nearest(p: &P, near: &Near, path: impl FnOnce(P) -> P) -> Option<P
     if !is_few(limit.as_ref(), offset.as_ref()) {
         return None;
     }
-    let (index, query) = distance(rows, expr.clone(), near)?;
+    let (index, query, below) = distance(rows, expr.clone(), near)?;
+    let rest = (index.measure == Measure::Bm25).then(|| others(rows, expr));
     let path = path((**input).clone());
     let path = match leaf(&path) {
         P::PkGet { .. } => return None,
@@ -72,6 +76,8 @@ pub(super) fn nearest(p: &P, near: &Near, path: impl FnOnce(P) -> P) -> Option<P
             path,
             index,
             query,
+            rest: rest.flatten().map(Box::new),
+            below,
         }),
         limit: limit.clone(),
         offset: offset.clone(),
@@ -83,9 +89,26 @@ pub(super) fn leaf(p: &P) -> &P {
     p.children().first().map_or(p, |p| leaf(p))
 }
 
-/// The index that orders the table under `p` by `by`, which is over the rows of `p`, and the value from
-/// which it is the distance.
-fn distance(p: &P, by: X, near: &Near) -> Option<(NearRef, X)> {
+/// The rows of `p` that have nothing of what is asked for, whose `key` is zero, and then those where it
+/// is null.
+fn others(p: &P, key: &X) -> Option<P> {
+    let of = |predicate| P::Filter {
+        input: Box::new(p.clone()),
+        predicate,
+    };
+    let zero = X::lit(Datum::Float8(0.0));
+    Some(P::Append {
+        inputs: vec![
+            of(key.clone().binary(BinaryOp::Eq, zero)),
+            of(key.clone().unary(UnaryOp::IsNull)),
+        ],
+        schema: p.schema().ok()?,
+    })
+}
+
+/// The index that orders the table under `p` by `by`, which is over the rows of `p`, the value from
+/// which it is the distance, and below what the conditions want it, if one says so.
+fn distance(p: &P, by: X, near: &Near) -> Option<(NearRef, X, Option<X>)> {
     if calls_volatile(p) {
         return None;
     }
@@ -95,29 +118,68 @@ fn distance(p: &P, by: X, near: &Near) -> Option<(NearRef, X)> {
             distance(input, by, near)
         }
         P::SeqScan {
-            table, projection, ..
+            table,
+            projection,
+            filter,
         } => {
-            let X::Func { func, args } = over(by, &|i| projection.get(i).map(|&c| X::Column(c)))?
-            else {
+            let by = over(by, &|i| projection.get(i).map(|&c| X::Column(c)))?;
+            let below = filter.as_ref().and_then(|f| below(f, &by));
+            let X::Func { func, args } = by else {
                 return None;
             };
             let measure = match func.oid() {
                 9016 => Measure::L2,
                 9018 => Measure::Cosine,
                 9036 => Measure::InnerProduct,
+                9086 => Measure::Bm25,
                 _ => return None,
             };
-            let (column, query) = match <[X; 2]>::try_from(args).ok()? {
-                [X::Column(c), q] | [q, X::Column(c)] if fixed(&q) => (c, q),
+            let mut args = args.into_iter();
+            // A text is ranked by what one index has, and by no other.
+            let (column, query, by) = match (args.next()?, args.next()?, args.next()) {
+                (text, q, Some(X::Literal { value, .. })) if fixed(&q) => {
+                    let Datum::Int8(by) = value else {
+                        return None;
+                    };
+                    (column(&text, &table.columns)?, q, u64::try_from(by).ok())
+                }
+                (X::Column(c), q, None) | (q, X::Column(c), None) if fixed(&q) => (c, q, None),
                 _ => return None,
             };
-            let serves = |i: &&NearRef| i.column == column && i.measure == measure;
+            let serves = |i: &&NearRef| {
+                i.column == column && i.measure == measure && by.is_none_or(|by| i.id == by)
+            };
             // Postgres takes the one that costs least, which of two alike is either.
             let index = near.get(&table.id)?.iter().filter(serves);
-            Some((index.min_by_key(|i| i.id)?.clone(), query))
+            Some((index.min_by_key(|i| i.id)?.clone(), query, below))
         }
         _ => None,
     }
+}
+
+/// What a condition that `filter` has wants `key` below, a fixed value.
+fn below(filter: &X, key: &X) -> Option<X> {
+    let all = match filter {
+        X::And(all) => &all[..],
+        one => std::slice::from_ref(one),
+    };
+    all.iter().find_map(|c| {
+        let (is, than) = match c {
+            X::Binary {
+                op: BinaryOp::Lt,
+                left,
+                right,
+            } => (left, right),
+            X::Binary {
+                op: BinaryOp::Gt,
+                left,
+                right,
+            } => (right, left),
+            _ => return None,
+        };
+        let is_float = matches!(than.ty(&[]), Ok(SqlType::FLOAT8));
+        (**is == *key && fixed(than) && is_float).then(|| (**than).clone())
+    })
 }
 
 /// `by`, a column or a function of columns and fixed values, over the rows whose expressions `of`
@@ -125,6 +187,10 @@ fn distance(p: &P, by: X, near: &Near) -> Option<(NearRef, X)> {
 fn over(by: X, of: &impl Fn(usize) -> Option<X>) -> Option<X> {
     let one = |e: X| match e {
         X::Column(i) => of(i),
+        X::Cast { arg, to } if matches!(*arg, X::Column(_)) => {
+            let X::Column(i) = *arg else { return None };
+            Some(of(i)?.cast(to))
+        }
         e => fixed(&e).then_some(e),
     };
     match by {

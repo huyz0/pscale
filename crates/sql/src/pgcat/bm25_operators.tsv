@@ -1,0 +1,4 @@
+# pg_textsearch 1.8, written by hand in the form of operators.tsv.
+9090	<@>	b	25	25	701	9084	0	0	i	t
+9091	<@>	b	25	9002	701	9083	0	0	i	t
+9092	=	b	9002	9002	16	9082	9092	0	i	t
