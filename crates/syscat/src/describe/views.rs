@@ -28,7 +28,7 @@ fn layout(args: &[Datum]) -> Layout {
 }
 
 /// The recorded text of a view of the system, if it is one and there is one in this layout.
-fn known(oid: u32, layout: Layout) -> Option<&'static str> {
+pub(super) fn known(oid: u32, layout: Layout) -> Option<&'static str> {
     static PLAIN: OnceLock<Texts> = OnceLock::new();
     static PRETTY: OnceLock<Texts> = OnceLock::new();
     match layout {

@@ -95,6 +95,8 @@ pub(crate) enum Op<'a> {
     Tail(Bound<&'a [u8]>, Bound<&'a [u8]>, usize),
     /// About how many keys a range has.
     Weigh(Bound<&'a [u8]>, Bound<&'a [u8]>),
+    /// About how many bytes a range takes.
+    Size(Bound<&'a [u8]>, Bound<&'a [u8]>),
     /// What it has to be committed.
     Holds,
     /// `COMMIT` with the parts of these groups, and how many writes were posted to each.
@@ -262,7 +264,9 @@ impl<'a> Op<'a> {
             }
             Op::LockNewest(k, _, row) => ours(k) && row.is_none_or(|r| ours(r.key)),
             Op::Moved(old, new) => ours(old) && ours(new),
-            Op::Tail(start, end, _) | Op::Weigh(start, end) => bound(*start) && bound(*end),
+            Op::Tail(start, end, _) | Op::Weigh(start, end) | Op::Size(start, end) => {
+                bound(*start) && bound(*end)
+            }
             Op::Scan(s) => bound(s.start) && bound(s.end) && s.after.is_none_or(ours),
             Op::Rows(_, rows) => rows.are_of(db),
             Op::LockRows(_, rows, ..) => rows.are_of(db) && rows.are_locks(),
@@ -370,6 +374,11 @@ impl<'a> Op<'a> {
                 held.put(out);
                 want.put(out);
             }
+            Op::Size(start, end) => {
+                out.push(19);
+                put_bound(*start, out);
+                put_bound(*end, out);
+            }
             Op::Few(view, ranges) => {
                 out.push(16);
                 view.put(out);
@@ -443,6 +452,7 @@ impl<'a> Op<'a> {
                 Op::LockRows(view, rows, Wire::take(b)?, Wire::take(b)?)
             }
             18 => Op::Refer(Wire::take(b)?, take_key(b)?, Wire::take(b)?),
+            19 => Op::Size(take_bound(b)?, take_bound(b)?),
             _ => return None,
         })
     }

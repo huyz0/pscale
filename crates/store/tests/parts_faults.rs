@@ -9,7 +9,7 @@ mod common;
 mod spanning;
 
 use std::future::{Future, poll_fn};
-use std::ops::Bound::Included;
+use std::ops::Bound::{Excluded, Included};
 use std::pin::pin;
 use std::time::Duration;
 
@@ -65,6 +65,12 @@ fn nothing_is_left_of_a_transaction_that_ended() {
     });
 }
 
+async fn size(t: &Txn, group: u64) -> Result<u64, StoreError> {
+    let (from, to) = (key(1, "a"), key(1, "z"));
+    let (from, to) = (Included(&from[..]), Excluded(&to[..]));
+    t.size_at(group, from, to).await
+}
+
 #[test]
 fn a_group_that_lost_its_leader_fails_the_transaction_and_not_the_session() {
     run(async {
@@ -73,6 +79,8 @@ fn a_group_that_lost_its_leader_fails_the_transaction_and_not_the_session() {
             let t = begin(&w, leaders[0], ReadCommitted);
             w.until(write(&t, 1, "a", b"1")).await.unwrap();
             w.until(write(&t, 2, "a", b"1")).await.unwrap();
+            let sizes = begin(&w, leaders[0], ReadCommitted);
+            assert_eq!(w.until(size(&sizes, 2)).await, Ok(0), "none is committed");
             // Another node leads the group, and this one goes on, and its pipes with it.
             let now = w.time.ms();
             w.nodes.get_mut(&leaders[1]).unwrap().held_until = now + 4_000;
@@ -86,6 +94,8 @@ fn a_group_that_lost_its_leader_fails_the_transaction_and_not_the_session() {
                 let e = w.until(t.commit()).await.unwrap_err();
                 assert_eq!(e.sqlstate(), "40001");
             }
+            assert_eq!(w.until(size(&sizes, 2)).await, Err(GONE));
+            assert_eq!(w.until(size(&sizes, 1)).await, Ok(0));
             let next = begin(&w, leaders[0], ReadCommitted);
             assert_eq!(w.until(read(&next, 1, "a")).await, Ok(None));
             assert_eq!(w.until(read(&next, 2, "a")).await, Ok(None));

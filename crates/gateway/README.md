@@ -98,6 +98,11 @@ Answered otherwise:
   `ANALYZE` counts what foreign keys take in the time of the whole and does not list them as triggers.
 - The rows of a `FETCH` that a client asks for a few at a time have to fit in `session_memory` (64 MiB), and in what the node's queries leave.
 - A `COMMIT` after `DECLARE .. WITH HOLD` fails with `53200` and rolls back if the node's queries leave no memory for the cursor's rows: nothing goes to disk.
+- `pg_relation_size` and its kin tell the bytes of keys and values as they are stored, compressed in files, not whole pages; beyond a few
+  thousand rows in memory it is an estimate. In files it is right to a block at each end,
+  so a small or an empty table may tell some kilobytes. What a transaction has written itself is not counted before its
+  `COMMIT`. A search index whose files this node cannot read is null, and nothing in a total. A primary key takes nothing, as the rows are in its order. The size of another
+  database is null. `pg_get_functiondef` refuses a function whose body is SQL (`0A000`).
 - `RowDescription` gives no table and column of origin.
 - `COPY` reads and writes the client only: a file or a program is refused with `42501`, as Postgres refuses it to
   a user without the privilege, and so is a system table as its target. `FREEZE` is accepted and changes

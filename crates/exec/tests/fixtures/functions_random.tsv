@@ -7847,3 +7847,27 @@ SELECT CAST(int4(CAST(''::text AS "char")) AS text)	0
 SELECT CAST(int4(CAST('a'::text AS "char")) AS text)	97
 SELECT CAST(int4(CAST(' '::text AS "char")) AS text)	32
 SELECT CAST(int4(CAST(' '::text AS "char")) AS text)	32
+SELECT CAST((CAST('a'::text AS name))[CAST('49517000'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('b'::text AS name))[CAST('26'::text AS integer)] AS text)	
+SELECT CAST((CAST(''::text AS name))[CAST('20146'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('é'::text AS name))[CAST('-235'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('b'::text AS name))[CAST('743134'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST(''::text AS name))[CAST('56292'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('b'::text AS name))[CAST('-16'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('A b'::text AS name))[CAST('370177551'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('b'::text AS name))[CAST('-1356'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST(''::text AS name))[CAST('7214633'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('b'::text AS name))[CAST('-1'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('b'::text AS name))[CAST('-271135'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('a'::text AS name))[CAST('15211'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('é'::text AS name))[CAST('368'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('é'::text AS name))[CAST('321'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('é'::text AS name))[CAST('23133786'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('a'::text AS name))[CAST('-1'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name))[CAST('110004'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('A b'::text AS name))[CAST('-623897505'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST(''::text AS name))[CAST('-683'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name))[CAST('6'::text AS integer)] AS text)	7
+SELECT CAST((CAST('é'::text AS name))[CAST('200093'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('A b'::text AS name))[CAST('-3683658'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('é'::text AS name))[CAST('29602'::text AS integer)] AS text)	\\N

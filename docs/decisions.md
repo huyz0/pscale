@@ -4115,6 +4115,8 @@ clients that cannot list nodes.
   `Material` over most plans for `SCROLL`. So `SCROLL` comes with v1, not v1.x (FR-Q6). A cursor that says nothing keeps its first 1 MiB, as many programs go back in small results without `SCROLL`, which Postgres mostly allows.
 - **Statements of `PREPARE` are the protocol's statements** under one table of names, as in Postgres, kept as text by the node that holds the client: they outlive the node that ran them.
 
+- **A size in bytes is that of keys and values as stored,** asked of storage when the function is called, as Postgres asks its files: what the index of each file says, and of rows in memory a sample of a few thousand
+  keys. A table's rows are its primary key's index, so that index takes nothing. Other databases' sizes are not told (null): this session has no catalog of theirs. A cold one reads, of each file that holds the beginning or the end, at most the database's section and two partitions of the index.
 - **`EXPLAIN` prints the executor's nodes under the names of Postgres's that do the same work,** so that people and tools read them, and never a node that does not run: `NOT IN` is a hash join with `Null Aware`. Filters and
   projections are lines of the node below, as in Postgres. Which side a join looks up by key is found out as it runs: a plan shows the side expected, `ANALYZE` the side it was. Costs follow Postgres's formulas over the sizes that
   storage tells, for the reader only: the planner decides by rules (OQ-76) and does not read them.

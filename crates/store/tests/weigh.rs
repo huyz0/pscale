@@ -47,6 +47,17 @@ async fn check(s: &Store, rows: usize) {
         );
         assert_eq!(all.own, 0);
     }
+    // 11 bytes of key and 40 of value, or a key alone. Files have them compressed.
+    let size = async |kind: &str| {
+        let (from, to) = (key(kind), key(&format!("{kind}~")));
+        let size = t.size(Included(&from), Excluded(&to)).await;
+        size.unwrap() as usize / rows
+    };
+    let (row, entry) = (size("row").await, size("a").await);
+    assert!((10..80).contains(&row), "{row} bytes a row");
+    assert!((4..40).contains(&entry) && entry < row, "{entry} an entry");
+    let none = t.size(Included(&key("x")), Excluded(&key("y"))).await;
+    assert!(none.unwrap() < 4_096);
     let most = weigh(&t, "row0000100", "row0000200").await.unwrap().keys;
     assert!(most <= 2_048, "{most} of 100");
     assert_eq!(weigh(&t, "row2", "row1").await, Some(Weight::default()));
@@ -90,5 +101,57 @@ fn own_writes_are_told_and_a_serializable_transaction_asks_nothing() {
         assert_eq!(weigh(&t, "row1", "row3").await.unwrap().own, 2);
         let t = begin(&s, Serializable);
         assert_eq!(weigh(&t, "row", "row~").await, None);
+        assert!(t.size(Included(b"row"), Excluded(b"row~")).await.is_ok());
+    });
+}
+
+async fn size(t: &Txn, from: &str, to: &str) -> u64 {
+    let (from, to) = (key(from), key(to));
+    t.size(Included(&from), Excluded(&to)).await.unwrap()
+}
+
+/// A leader that began anew knows no files yet, and nobody has read a row.
+#[test]
+fn a_size_is_told_after_a_restart() {
+    let mut c = Cell::default();
+    let s = c.open(small());
+    run(async {
+        fill(&s, 0..20_000, 1_000).await;
+        c.clock.jump(Duration::from_secs(16 * 60));
+        s.maintain().await.unwrap();
+    });
+    let before = run(async { size(&begin(&s, ReadCommitted), "row", "row~").await });
+    drop(s);
+    let s = c.open(small());
+    run(async {
+        let t = begin(&s, ReadCommitted);
+        assert_eq!(size(&t, "row", "row~").await, before);
+        assert!(before > 0);
+    });
+}
+
+/// Ranges far shorter than a block: each is off by less than one, and all of them as one are right.
+#[test]
+fn short_ranges_in_files_are_right_to_a_block() {
+    let mut c = Cell::default();
+    let s = c.open(small());
+    run(async {
+        let t = begin(&s, ReadCommitted);
+        for table in 0..200 {
+            for row in 0..10 * u32::from(table != 100) {
+                let k = key(&format!("{table:03}/{row}"));
+                t.write(&k, Some(&[row as u8; 40])).unwrap();
+            }
+        }
+        t.commit().await.unwrap();
+        c.clock.jump(Duration::from_secs(16 * 60));
+        s.maintain().await.unwrap();
+        let t = begin(&s, ReadCommitted);
+        for table in 0..200 {
+            let one = size(&t, &format!("{table:03}/"), &format!("{table:03}~")).await;
+            assert!(one < 8_192, "{one} of table {table}");
+        }
+        let all = size(&t, "000", "999").await;
+        assert!((10_000..150_000).contains(&all), "{all}");
     });
 }

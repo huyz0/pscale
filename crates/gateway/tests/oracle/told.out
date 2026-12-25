@@ -343,3 +343,123 @@ ready I
 columns level:23:4:-1:0
 done SELECT 0
 ready I
+> select md5(string_agg(pg_get_functiondef(oid), '' order by oid)), count(*) from pg_proc where prokind <> 'a' and prosqlbody is null and oid < 16384
+columns md5:25:-1:-1:0 count:20:8:-1:0
+row 1b779fee32e5cdd21e3738748ecd5b57 | 3118
+done SELECT 1
+ready I
+> select pg_get_functiondef('generate_series(int, int)'::regprocedure)
+columns pg_get_functiondef:25:-1:-1:0
+row \x435245415445204f52205245504c4143452046554e4354494f4e2070675f636174616c6f672e67656e65726174655f73657269657328696e74656765722c20696e7465676572290a2052455455524e53205345544f4620696e74656765720a204c414e475541474520696e7465726e616c0a20494d4d555441424c4520504152414c4c454c20534146452053545249435420535550504f52542067656e65726174655f7365726965735f696e74345f737570706f72740a4153202466756e6374696f6e2467656e65726174655f7365726965735f696e74342466756e6374696f6e240a
+done SELECT 1
+ready I
+> set search_path = information_schema
+done SET
+ready I
+> select pg_get_functiondef('generate_series(int, int)'::regprocedure), pg_get_ruledef(oid, true) from pg_rewrite where ev_class = 'pg_user'::regclass
+columns pg_get_functiondef:25:-1:-1:0 pg_get_ruledef:25:-1:-1:0
+row \x435245415445204f52205245504c4143452046554e4354494f4e2070675f636174616c6f672e67656e65726174655f73657269657328696e74656765722c20696e7465676572290a2052455455524e53205345544f4620696e74656765720a204c414e475541474520696e7465726e616c0a20494d4d555441424c4520504152414c4c454c20534146452053545249435420535550504f52542067656e65726174655f7365726965735f696e74345f737570706f72740a4153202466756e6374696f6e2467656e65726174655f7365726965735f696e74342466756e6374696f6e240a | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f2070675f7573657220444f20494e5354454144202053454c454354207573656e616d652c0a2020202075736573797369642c0a2020202075736563726561746564622c0a2020202075736573757065722c0a202020207573657265706c2c0a20202020757365627970617373726c732c0a20202020272a2a2a2a2a2a2a2a273a3a74657874204153207061737377642c0a2020202076616c756e74696c2c0a20202020757365636f6e6669670a20202046524f4d2070675f736861646f773b
+done SELECT 1
+ready I
+> reset search_path
+done RESET
+ready I
+> select pg_get_functiondef('sum(int)'::regprocedure)
+columns pg_get_functiondef:25:-1:-1:0
+error | S ERROR | C 42809 | M "sum" is an aggregate function
+ready I
+> select pg_get_functiondef(1), pg_get_ruledef(1), pg_get_ruledef(1, true)
+columns pg_get_functiondef:25:-1:-1:0 pg_get_ruledef:25:-1:-1:0 pg_get_ruledef:25:-1:-1:0
+row null | null | null
+done SELECT 1
+ready I
+> select md5(string_agg(pg_get_ruledef(oid) || pg_get_ruledef(oid, true), '' order by oid)), count(*) from pg_rewrite where oid < 16384
+columns md5:25:-1:-1:0 count:20:8:-1:0
+row f1cf23ddac3e0b04fa4c88d144845eec | 145
+done SELECT 1
+ready I
+> create table sized (a int primary key, b int)
+done CREATE TABLE
+ready I
+> select pg_table_size('sized'), pg_relation_size('sized'), pg_relation_size('sized', 'main'), pg_relation_size('sized', 'fsm'), pg_relation_size('sized', 'vm'), pg_relation_size('sized', 'init')
+columns pg_table_size:20:8:-1:0 pg_relation_size:20:8:-1:0 pg_relation_size:20:8:-1:0 pg_relation_size:20:8:-1:0 pg_relation_size:20:8:-1:0 pg_relation_size:20:8:-1:0
+row 0 | 0 | 0 | 0 | 0 | 0
+done SELECT 1
+ready I
+> select pg_relation_size('sized', 'other')
+columns pg_relation_size:20:8:-1:0
+error | S ERROR | C 22023 | M invalid fork name | H Valid fork names are "main", "fsm", "vm", and "init".
+ready I
+> select pg_relation_size('sized', null), pg_table_size(null), pg_database_size(null::oid), pg_database_size(null::name)
+columns pg_relation_size:20:8:-1:0 pg_table_size:20:8:-1:0 pg_database_size:20:8:-1:0 pg_database_size:20:8:-1:0
+row null | null | null | null
+done SELECT 1
+ready I
+> select pg_table_size('nope')
+error | S ERROR | C 42P01 | M relation "nope" does not exist | P 22
+ready I
+> select pg_table_size(1), pg_relation_size(1), pg_relation_size(1, 'other'), pg_indexes_size(1), pg_total_relation_size(1), pg_database_size(99999::oid)
+columns pg_table_size:20:8:-1:0 pg_relation_size:20:8:-1:0 pg_relation_size:20:8:-1:0 pg_indexes_size:20:8:-1:0 pg_total_relation_size:20:8:-1:0 pg_database_size:20:8:-1:0
+row null | null | null | null | null | null
+done SELECT 1
+ready I
+> select pg_database_size('nope')
+columns pg_database_size:20:8:-1:0
+error | S ERROR | C 3D000 | M database "nope" does not exist
+ready I
+> select pg_database_size(current_database()) > 0, pg_database_size(oid) = pg_database_size(datname) from pg_database where datname = current_database()
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t
+done SELECT 1
+ready I
+> select pg_indexes_size('sized_pkey'), pg_table_size('pg_user'), pg_total_relation_size('pg_user')
+columns pg_indexes_size:20:8:-1:0 pg_table_size:20:8:-1:0 pg_total_relation_size:20:8:-1:0
+row 0 | 0 | 0
+done SELECT 1
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select pg_table_size('sized')
+columns pg_table_size:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> drop table sized
+done DROP TABLE
+ready I
+> create table kinds (a int default 1, s text default pg_typeof(1)::text, check (pg_typeof(a)::text = 'integer'));
+done CREATE TABLE
+ready I
+> select pg_get_expr(adbin, adrelid) from pg_attrdef where adrelid = 'kinds'::regclass order by adnum;
+columns pg_get_expr:25:-1:-1:0
+row 1
+row (pg_typeof(1))::text
+done SELECT 2
+ready I
+> select pg_get_constraintdef(oid) from pg_constraint where conrelid = 'kinds'::regclass;
+columns pg_get_constraintdef:25:-1:-1:0
+row CHECK (((pg_typeof(a))::text = 'integer'::text))
+done SELECT 1
+ready I
+> insert into kinds values (2, default) returning *;
+columns a:23:4:-1:0 s:25:-1:-1:0
+row 2 | integer
+done INSERT 0 1
+ready I
+> select pg_typeof(a), pg_typeof(count(*)), count(*) from kinds group by a;
+columns pg_typeof:2206:4:-1:0 pg_typeof:2206:4:-1:0 count:20:8:-1:0
+row integer | bigint | 1
+done SELECT 1
+ready I
+> select pg_typeof(sum(a)), pg_typeof(s) || 's' from kinds group by s;
+columns pg_typeof:2206:4:-1:0 ?column?:25:-1:-1:0
+row bigint | texts
+done SELECT 1
+ready I
+> drop table kinds;
+done DROP TABLE
+ready I

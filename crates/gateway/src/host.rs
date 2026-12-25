@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use pscale_catalog::schema_known;
-use pscale_exec::scalar::session::{Host, Identity};
+use pscale_exec::scalar::session::{Host, Identity, SizeOf};
 use pscale_exec::sets::Row;
 use pscale_exec::{ExecError, Result, SqlState};
 use pscale_sql::SqlError;
@@ -208,6 +208,10 @@ impl Host for Caller {
 
     fn serial_sequence(&self, table: &str, column: &str) -> Result<Option<String>> {
         self.serial(table, column)
+    }
+
+    fn sizes(&self, of: &[SizeOf]) -> Result<Vec<Option<i64>>> {
+        self.bytes(of)
     }
 
     fn sleep(&self, time: Duration) -> Result<()> {

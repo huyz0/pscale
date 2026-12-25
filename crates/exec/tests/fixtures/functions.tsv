@@ -17934,3 +17934,65 @@ SELECT CAST(int4(CAST('\\200'::text AS "char")) AS text)	-128
 SELECT CAST(int4(CAST('\\377'::text AS "char")) AS text)	-1
 SELECT CAST(int4(CAST('\\'::text AS "char")) AS text)	92
 SELECT CAST(int4(NULL::"char") AS text)	\\N
+SELECT CAST((CAST(''::text AS name))[CAST('0'::text AS integer)] AS text)	
+SELECT CAST((CAST('a'::text AS name))[CAST('0'::text AS integer)] AS text)	a
+SELECT CAST((CAST('b'::text AS name))[CAST('0'::text AS integer)] AS text)	b
+SELECT CAST((CAST('A b'::text AS name))[CAST('0'::text AS integer)] AS text)	A
+SELECT CAST((CAST('é'::text AS name))[CAST('0'::text AS integer)] AS text)	\\303
+SELECT CAST((CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name))[CAST('0'::text AS integer)] AS text)	1
+SELECT CAST((CAST(''::text AS name))[CAST('1'::text AS integer)] AS text)	
+SELECT CAST((CAST('a'::text AS name))[CAST('1'::text AS integer)] AS text)	
+SELECT CAST((CAST('b'::text AS name))[CAST('1'::text AS integer)] AS text)	
+SELECT CAST((CAST('A b'::text AS name))[CAST('1'::text AS integer)] AS text)	 
+SELECT CAST((CAST('é'::text AS name))[CAST('1'::text AS integer)] AS text)	\\251
+SELECT CAST((CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name))[CAST('1'::text AS integer)] AS text)	2
+SELECT CAST((CAST(''::text AS name))[CAST('2'::text AS integer)] AS text)	
+SELECT CAST((CAST('a'::text AS name))[CAST('2'::text AS integer)] AS text)	
+SELECT CAST((CAST('b'::text AS name))[CAST('2'::text AS integer)] AS text)	
+SELECT CAST((CAST('A b'::text AS name))[CAST('2'::text AS integer)] AS text)	b
+SELECT CAST((CAST('é'::text AS name))[CAST('2'::text AS integer)] AS text)	
+SELECT CAST((CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name))[CAST('2'::text AS integer)] AS text)	3
+SELECT CAST((CAST(''::text AS name))[CAST('3'::text AS integer)] AS text)	
+SELECT CAST((CAST('a'::text AS name))[CAST('3'::text AS integer)] AS text)	
+SELECT CAST((CAST('b'::text AS name))[CAST('3'::text AS integer)] AS text)	
+SELECT CAST((CAST('A b'::text AS name))[CAST('3'::text AS integer)] AS text)	
+SELECT CAST((CAST('é'::text AS name))[CAST('3'::text AS integer)] AS text)	
+SELECT CAST((CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name))[CAST('3'::text AS integer)] AS text)	4
+SELECT CAST((CAST(''::text AS name))[CAST('-1'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('a'::text AS name))[CAST('-1'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('b'::text AS name))[CAST('-1'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('A b'::text AS name))[CAST('-1'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('é'::text AS name))[CAST('-1'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name))[CAST('-1'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST(''::text AS name))[CAST('-2'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('a'::text AS name))[CAST('-2'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('b'::text AS name))[CAST('-2'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('A b'::text AS name))[CAST('-2'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('é'::text AS name))[CAST('-2'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name))[CAST('-2'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST(''::text AS name))[CAST('6'::text AS integer)] AS text)	
+SELECT CAST((CAST('a'::text AS name))[CAST('6'::text AS integer)] AS text)	
+SELECT CAST((CAST('b'::text AS name))[CAST('6'::text AS integer)] AS text)	
+SELECT CAST((CAST('A b'::text AS name))[CAST('6'::text AS integer)] AS text)	
+SELECT CAST((CAST('é'::text AS name))[CAST('6'::text AS integer)] AS text)	
+SELECT CAST((CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name))[CAST('6'::text AS integer)] AS text)	7
+SELECT CAST((CAST(''::text AS name))[CAST('10'::text AS integer)] AS text)	
+SELECT CAST((CAST('a'::text AS name))[CAST('10'::text AS integer)] AS text)	
+SELECT CAST((CAST('b'::text AS name))[CAST('10'::text AS integer)] AS text)	
+SELECT CAST((CAST('A b'::text AS name))[CAST('10'::text AS integer)] AS text)	
+SELECT CAST((CAST('é'::text AS name))[CAST('10'::text AS integer)] AS text)	
+SELECT CAST((CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name))[CAST('10'::text AS integer)] AS text)	1
+SELECT CAST((CAST(''::text AS name))[CAST('2147483647'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('a'::text AS name))[CAST('2147483647'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('b'::text AS name))[CAST('2147483647'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('A b'::text AS name))[CAST('2147483647'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('é'::text AS name))[CAST('2147483647'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name))[CAST('2147483647'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST(''::text AS name))[CAST('-2147483648'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('a'::text AS name))[CAST('-2147483648'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('b'::text AS name))[CAST('-2147483648'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('A b'::text AS name))[CAST('-2147483648'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('é'::text AS name))[CAST('-2147483648'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name))[CAST('-2147483648'::text AS integer)] AS text)	\\N
+SELECT CAST((NULL::name)[CAST('0'::text AS integer)] AS text)	\\N
+SELECT CAST((CAST(''::text AS name))[NULL::integer] AS text)	\\N

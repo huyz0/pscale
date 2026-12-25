@@ -10,7 +10,7 @@ use super::part::{Part, Work};
 use super::{Handover, Status};
 use crate::IndexSet;
 use crate::index::{IndexError, Result, lock};
-use crate::set::{IndexKey, State};
+use crate::set::{IndexKey, Segment, State};
 
 /// Each index that there is to be, and what is said about it.
 pub(super) type Wanted = BTreeMap<IndexKey, Arc<[u8]>>;
@@ -94,5 +94,16 @@ impl Part {
         } else {
             Status::Building
         })
+    }
+
+    pub(super) async fn size(&self, rows: &dyn Rows, at: &[u8], key: IndexKey) -> Result<u64> {
+        let view = rows.files(at).await.map_err(IndexError::Rows)?;
+        let search = view.as_ref().and_then(|v| v.manifest().search.as_ref());
+        let set = search.map(|s| self.node.decode(self.bucket, s));
+        let set = set.transpose()?;
+        let index = set.as_ref().and_then(|s| s.get(key));
+        let segments = index.map_or(&[][..], |i| &i.segments);
+        let bytes = |s: &Segment| s.at.region.len + s.at.region.paged;
+        Ok(segments.iter().map(bytes).sum())
     }
 }

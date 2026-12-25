@@ -39,6 +39,7 @@ pub(crate) mod search;
 mod sequence;
 mod sizes;
 mod statistics;
+mod storage;
 mod string;
 #[cfg(test)]
 mod tests;
@@ -127,6 +128,9 @@ static TABLES: &[&[Entry]] = &[
     float::TABLE,
     erf::TABLE,
     sizes::TABLE,
+    storage::TABLE,
+    storage::OF_DATABASE,
+    storage::OF_FORK,
     unicode::TABLE,
     unicode::CHECK,
     int::TABLE,
@@ -173,6 +177,7 @@ static TABLES: &[&[Entry]] = &[
     bits::TABLE,
     money::TABLE,
     name::TABLE,
+    name::BYTE,
     vector::TABLE,
     vector::COSINE,
     search::TABLE,

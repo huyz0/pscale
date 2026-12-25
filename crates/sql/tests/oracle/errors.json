@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "51590b8d3a14021ba36920d44b35e508c6d7c89b21365c449d8634bd520fbb54", "cases": [
+{"server_version": 170012, "corpus_sha256": "8cbae238ecf0a53a111b7329ce82e86382645dee36deb5b834fe71a1de1ac525", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -1020,5 +1020,15 @@
 {"mode": "describe", "sql": "insert into t (a) values (1) on conflict (a) do update set b = excluded.nope", "error": {"code": "42703", "message": "column excluded.nope does not exist", "position": 64}},
 {"mode": "describe", "sql": "insert into t (a, b) values (1, 2, 3)", "error": {"code": "42601", "message": "INSERT has more expressions than target columns", "position": 36}},
 {"mode": "describe", "sql": "insert into t (a, b, c) values (1, 2)", "error": {"code": "42601", "message": "INSERT has more target columns than expressions", "position": 22}},
-{"mode": "describe", "sql": "insert into t (a, b) select 1", "error": {"code": "42601", "message": "INSERT has more target columns than expressions", "position": 19}}
+{"mode": "describe", "sql": "insert into t (a, b) select 1", "error": {"code": "42601", "message": "INSERT has more target columns than expressions", "position": 19}},
+{"mode": "error", "sql": "select ('abc'::name)[0:1]", "error": {"code": "0A000", "message": "slices of fixed-length arrays not implemented", "position": null}},
+{"mode": "error", "sql": "select ('abc'::name)[true]", "error": {"code": "42804", "message": "array subscript must have type integer", "position": 22}},
+{"mode": "error", "sql": "select pg_typeof()", "error": {"code": "42883", "message": "function pg_typeof() does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "error", "sql": "select pg_typeof(1, 2)", "error": {"code": "42883", "message": "function pg_typeof(integer, integer) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "error", "sql": "select pg_typeof(distinct 1)", "error": {"code": "42809", "message": "DISTINCT specified, but pg_typeof is not an aggregate function", "position": 8}},
+{"mode": "error", "sql": "select pg_typeof(nope)", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 18}},
+{"mode": "error", "sql": "select pg_typeof(1) over ()", "error": {"code": "42809", "message": "OVER specified, but pg_typeof is not a window function nor an aggregate function", "position": 8}},
+{"mode": "error", "sql": "select pg_typeof(a), count(*) from t", "error": {"code": "42803", "message": "column \"t.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 18}},
+{"mode": "error", "sql": "select pg_typeof(a) from t group by b", "error": {"code": "42803", "message": "column \"t.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 18}},
+{"mode": "error", "sql": "select b from t group by b having pg_typeof(a) is not null", "error": {"code": "42803", "message": "column \"t.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 45}}
 ]}

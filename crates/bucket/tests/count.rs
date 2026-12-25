@@ -2,7 +2,10 @@
 
 mod common;
 
+use std::ops::Bound;
+
 use common::*;
+use pscale_bucket::Parts;
 use pscale_sst::KeyRange;
 
 /// Keys `from..to` of `table`, each `step`, with values of `len` bytes.
@@ -67,7 +70,7 @@ fn a_count_from_some_of_the_blocks_is_near_the_truth() {
         (25_000, 39_000),
     ] {
         let (got, real) = (
-            w.run(v.count(&of(1, from, to))).unwrap(),
+            w.run(v.count(&of(1, from, to))).unwrap().entries,
             f64::from(to - from),
         );
         assert!((got - real).abs() <= real * 0.5, "{got} in {from}..{to}");
@@ -85,7 +88,7 @@ fn near_the_truth(w: &World) {
         (2, 0, 5_000, 6_000.0),
         (2, 1_000, 2_000, 1_200.0),
     ] {
-        let got = w.run(v.count(&of(table, from, to))).unwrap();
+        let got = w.run(v.count(&of(table, from, to))).unwrap().entries;
         // The blocks of a kibibyte at its two ends, of each file.
         let (off, blocks) = ((got - real).abs(), 4.0 * 50.0);
         assert!(
@@ -99,7 +102,7 @@ fn near_the_truth(w: &World) {
 fn a_range_with_nothing_counts_little() {
     let w = world();
     let v = w.view();
-    let count = |r: &KeyRange| w.run(v.count(r)).unwrap();
+    let count = |r: &KeyRange| w.run(v.count(r)).unwrap().entries;
     assert!(count(&of(1, 90_000, 95_000)) < 100.0);
     assert_eq!(
         count(&KeyRange {
@@ -110,7 +113,8 @@ fn a_range_with_nothing_counts_little() {
     );
     assert_eq!(
         w.run(World::new(1024).view().count(&KeyRange::all()))
-            .unwrap(),
+            .unwrap()
+            .entries,
         0.0
     );
 }
@@ -127,4 +131,31 @@ fn a_cold_count_reads_the_ends_of_each_chain_and_a_warm_one_nothing() {
     let g0 = w.gets();
     assert_eq!(w.run(v.count(&all)).unwrap(), first);
     assert_eq!(w.gets(), g0);
+}
+
+/// The bytes of keys and values in memory: those of a few rows exactly, of many about.
+#[test]
+fn memory_tells_its_bytes() {
+    let mut parts = Parts::new();
+    let k = |n: u32| key(1, 1, n);
+    // Rows that grow fivefold half way, a part of them frozen.
+    for n in 0..40_000 {
+        let value = vec![0; if n < 20_000 { 20 } else { 100 }];
+        parts.apply(&k(n), ts(1), Some(&value)).unwrap();
+        if n == 9_999 {
+            parts.freeze(1);
+        }
+    }
+    let takes = |from, to| {
+        let (from, to) = (k(from), k(to));
+        parts.takes(Bound::Included(&from), Bound::Excluded(&to))
+    };
+    let long = k(0).len() as u64;
+    assert_eq!(takes(50_000, 60_000), 0);
+    assert_eq!(takes(100, 103), 3 * (long + 20));
+    assert_eq!(takes(20_000, 22_000), 2_000 * (long + 100));
+    for (from, to, value) in [(0, 40_000, 60), (0, 20_000, 20), (20_000, 40_000, 100)] {
+        let (got, real) = (takes(from, to), u64::from(to - from) * (long + value));
+        assert!(got.abs_diff(real) <= real / 10, "{got} of {real}");
+    }
 }

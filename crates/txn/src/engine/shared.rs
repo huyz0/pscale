@@ -199,4 +199,18 @@ impl Engine {
             files: bucket.files().cloned(),
         })
     }
+
+    /// About how many bytes memory has in the range
+    /// ([`Parts::takes`](pscale_bucket::Parts::takes)), and the files of each bucket there that have others;
+    /// or a bucket whose files are not known yet.
+    pub fn shared_size(&self, range: &KeyRange) -> Result<(u64, Vec<Arc<Files>>), u64> {
+        let (start, end) = bounds(range);
+        let buckets = self.data.over(start, end);
+        if let Some(unknown) = buckets.iter().find(|b| b.is_unknown()) {
+            return Err(unknown.id);
+        }
+        let held = buckets.iter().map(|b| b.parts.takes(start, end)).sum();
+        let files = buckets.iter().filter_map(|b| b.files().cloned());
+        Ok((held, files.collect()))
+    }
 }

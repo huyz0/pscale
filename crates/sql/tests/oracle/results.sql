@@ -5405,3 +5405,16 @@ with w as materialized (select x from generate_series(1, 5) x) select x, sum(x) 
 with w as materialized (select x from generate_series(1, 5) x) select x, sum(x * (select max(x) from w)) filter (where x > (select min(x) from w)) over (order by x), nth_value(x, (select min(x) + 1 from w)) over (order by x) from w
 --# rows ordered
 select i, var_samp(x) over (order by i rows between 1 preceding and current row), stddev(x) over (order by i rows between 1 preceding and current row) from (values (1, 1.0000000001), (2, 1.0000000002), (3, 2), (4, 3), (5, 5)) v(i, x) order by i
+select n[0], n[2], n[3], n[63], n[64], n[-1], n[null], pg_typeof(n[0])::oid from (values ('abc'::name), (null), ('')) v(n)
+--# rows
+select ('abc'::name)[a] from t
+--# rows
+select ('abc'::name)[0][1], ('abc'::name)['1']
+--# rows
+select pg_typeof(a)::oid, pg_typeof(b + 1)::oid, pg_typeof(c)::oid, pg_typeof(d)::oid, pg_typeof(array[a])::oid, pg_typeof(c || 'x')::oid, pg_typeof(a > 1)::oid from t
+--# rows
+select pg_typeof('a')::oid, pg_typeof(null)::oid, pg_typeof(1.0::numeric(3, 1))::oid, pg_typeof('a'::varchar(3))::oid, pg_typeof(1)::oid, pg_typeof(1) = 23::oid
+--# rows
+select pg_typeof(1 / a)::oid from t where a = 1
+--# rows
+select pg_typeof(1 / (a - a)) from t

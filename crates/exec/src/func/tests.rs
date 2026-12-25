@@ -46,7 +46,8 @@ proptest! {
             // More arguments, of any type, where they may be.
             let mut kinds = func.args().to_vec();
             let few = ["quote_nullable", "overlaps", "similar_escape", "format_type"];
-            if !func.is_strict() && !func.acts() && !few.contains(&func.name()) {
+            let few = few.contains(&func.name()) || func.name().ends_with("_size");
+            if !func.is_strict() && !func.acts() && !few {
                 let any = [TypeKind::Text, TypeKind::Int4, TypeKind::Bpchar, TypeKind::Bytea];
                 (0..rng.below(4)).for_each(|_| kinds.push(rng.pick(&any)));
             }
@@ -333,7 +334,8 @@ fn only_a_null_or_a_function_that_makes_one_is_nullable() {
 #[test]
 fn a_volatile_function_needs_a_session() {
     // `host_tests` has those that ask the server.
-    let volatile = Func::all().filter(|f| f.is_volatile() && !f.acts());
+    let asks = |f: &Func| f.acts() || f.name().ends_with("_size");
+    let volatile = Func::all().filter(|f| f.is_volatile() && !asks(f));
     let volatile: Vec<Func> = volatile.collect();
     assert_eq!(volatile.len(), 12);
     for func in volatile {

@@ -8,7 +8,9 @@ use super::{Binder, inner, last_name, location, notation, qualifier, sets};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ArrayForm, CastKind, Expr, Form, Value};
 use crate::resolve::{self, Ctx};
-use crate::types::{self, SqlType, UNKNOWN, is_supported};
+use crate::types::{self, Oid, SqlType, UNKNOWN, is_supported};
+
+pub(crate) const PG_TYPEOF: Oid = 1619;
 
 fn types_of(args: &[Expr]) -> Vec<u32> {
     args.iter().map(|e| e.ty().oid).collect()
@@ -301,6 +303,11 @@ impl Binder<'_> {
             };
             // A parameter that nothing gives a type is refused once the statement is bound.
             if *d == types::ANY && self.leave_untyped(&e) {
+                out.push(e);
+                continue;
+            }
+            if p.oid == PG_TYPEOF && target == UNKNOWN {
+                // It is told as what it is.
                 out.push(e);
                 continue;
             }

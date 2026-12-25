@@ -47,3 +47,31 @@ select * from pg_stat_get_subscription_stats(null)
 select * from pg_stat_get_progress_info(null)
 select * from pg_file_settings where false
 select (pg_partition_tree('shop')).level
+select md5(string_agg(pg_get_functiondef(oid), '' order by oid)), count(*) from pg_proc where prokind <> 'a' and prosqlbody is null and oid < 16384
+select pg_get_functiondef('generate_series(int, int)'::regprocedure)
+set search_path = information_schema
+select pg_get_functiondef('generate_series(int, int)'::regprocedure), pg_get_ruledef(oid, true) from pg_rewrite where ev_class = 'pg_user'::regclass
+reset search_path
+select pg_get_functiondef('sum(int)'::regprocedure)
+select pg_get_functiondef(1), pg_get_ruledef(1), pg_get_ruledef(1, true)
+select md5(string_agg(pg_get_ruledef(oid) || pg_get_ruledef(oid, true), '' order by oid)), count(*) from pg_rewrite where oid < 16384
+create table sized (a int primary key, b int)
+select pg_table_size('sized'), pg_relation_size('sized'), pg_relation_size('sized', 'main'), pg_relation_size('sized', 'fsm'), pg_relation_size('sized', 'vm'), pg_relation_size('sized', 'init')
+select pg_relation_size('sized', 'other')
+select pg_relation_size('sized', null), pg_table_size(null), pg_database_size(null::oid), pg_database_size(null::name)
+select pg_table_size('nope')
+select pg_table_size(1), pg_relation_size(1), pg_relation_size(1, 'other'), pg_indexes_size(1), pg_total_relation_size(1), pg_database_size(99999::oid)
+select pg_database_size('nope')
+select pg_database_size(current_database()) > 0, pg_database_size(oid) = pg_database_size(datname) from pg_database where datname = current_database()
+select pg_indexes_size('sized_pkey'), pg_table_size('pg_user'), pg_total_relation_size('pg_user')
+begin isolation level serializable
+select pg_table_size('sized')
+rollback
+drop table sized
+create table kinds (a int default 1, s text default pg_typeof(1)::text, check (pg_typeof(a)::text = 'integer'));
+select pg_get_expr(adbin, adrelid) from pg_attrdef where adrelid = 'kinds'::regclass order by adnum;
+select pg_get_constraintdef(oid) from pg_constraint where conrelid = 'kinds'::regclass;
+insert into kinds values (2, default) returning *;
+select pg_typeof(a), pg_typeof(count(*)), count(*) from kinds group by a;
+select pg_typeof(sum(a)), pg_typeof(s) || 's' from kinds group by s;
+drop table kinds;

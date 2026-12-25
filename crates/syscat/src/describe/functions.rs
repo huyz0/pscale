@@ -37,15 +37,15 @@ fn elements(s: &'static str) -> Vec<String> {
     each.map(|s| s.trim_matches('"').to_string()).collect()
 }
 
-struct Function {
+pub(super) struct Function {
     row: Row,
-    oid: u32,
+    pub(super) oid: u32,
     types: Vec<u32>,
     modes: Vec<String>,
     names: Vec<String>,
 }
 
-fn function(oid: u32) -> Option<Function> {
+pub(super) fn function(oid: u32) -> Option<Function> {
     let row = *functions().get(&oid)?;
     let f = files::rows("pg_proc").0;
     let list = |name| elements(row.text(f.column(name)));
@@ -67,12 +67,20 @@ fn function(oid: u32) -> Option<Function> {
 }
 
 impl Function {
-    fn number(&self, column: &str) -> u32 {
+    pub(super) fn number(&self, column: &str) -> u32 {
         self.row.number(files::rows("pg_proc").0.column(column))
     }
 
-    fn text(&self, column: &str) -> &'static str {
+    pub(super) fn text(&self, column: &str) -> &'static str {
         self.row.text(files::rows("pg_proc").0.column(column))
+    }
+
+    pub(super) fn is_null(&self, column: &str) -> bool {
+        unescape(self.text(column)).is_none()
+    }
+
+    pub(super) fn name(&self) -> String {
+        unescape(self.text("proname")).unwrap_or_default().into()
     }
 }
 

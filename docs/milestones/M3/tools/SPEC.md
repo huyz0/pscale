@@ -33,6 +33,7 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - AC-406: `information_schema`'s views have Postgres's columns and, for the same definitions, its rows.
 - AC-407: a database whose system tables nobody reads holds no memory for them; what one statement makes counts against its budget.
 - AC-408: `pg_settings`, `pg_available_extensions`, `pg_get_keywords` and the views of statistics have Postgres's columns: a setting with its unit, bounds and category; of what nobody counts, what Postgres says with `track_counts` off; no rows of what cannot be there. A view that would have to make something up is refused with `0A000`.
+- AC-409: the functions that say how many bytes a table, an index or a database takes answer for all of them within what is stored: in memory exact for a few thousand rows and within a fifth beyond, in files to a block at each end of a table in each file, so that small tables may tell some kilobytes too many; also right after a restart, and over a catalog of 1,000 tables in one statement. `pg_get_functiondef` and `pg_get_ruledef` write what Postgres writes, `pg_typeof` names what it names, and a character of a `name` is read by its number.
 - AC-410: `COPY FROM STDIN` in text, CSV and binary loads what Postgres loads, over all its options in FR-Q4, and refuses with its codes, messages and `CONTEXT` lines; all of it or nothing.
 - AC-411: `COPY TO STDOUT` of a table, some columns and a query sends Postgres's bytes in the three formats.
 - AC-412: `COPY` of 1 GiB out, and of as much in as one transaction may write (FR-X7), holds under 64 MiB beyond the rows; so does a line that never ends, which is refused. A client that stops sending, fails or cancels leaves the session usable.
@@ -51,13 +52,14 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - AC-410, AC-411, AC-420: oracle transcripts, and Postgres's `copy.sql`, `copy2.sql`, `copyselect.sql`, `portals.sql` and `prepare.sql` in the regress harness. AC-412: `crates/gateway/tests/stream.rs`, as AC-106's.
 - AC-430: plans parsed by a test that knows the keys Postgres writes, and by the readers' own parsers where those can be had.
 - AC-408: `crates/gateway/tests/oracle/told.txt`.
+- AC-409: `crates/gateway/tests/bytes.rs`, against the bytes that were written; `crates/store/tests/weigh.rs`, in files, after a restart and of many small tables; `told.txt`; `crates/sql/tests/oracle/{describe,errors,results}.sql`.
 - AC-435: `crates/sql/tests/oracle/{describe,results}.sql`, each also run by the reference evaluator; `scripts/subqueries-vs-pg.py`, by hand, random queries with a seed; `crates/exec/src/tests/each.rs` for what is kept from run to run, its memory and errors; `explains.txt` of the gateway.
 - AC-436: `crates/sql/tests/oracle/{describe,errors,results}.sql`, the results also run by the reference evaluator; `crates/exec/tests/plan_fuzz.rs`, random plans; `on_*` of `scripts/shapes-vs-pg.sh`.
 - AC-440, AC-441: a script (M3.146) that runs the real tools, each at a pinned version, and the queries recorded from them as an oracle corpus in the gate.
 
 ## Request budget
 
-A catalog read asks the object store for nothing beyond the database's own catalog, which every session has loaded. `COPY` costs what the same `INSERT`s cost. None when idle.
+A catalog read asks the object store for nothing beyond the database's own catalog, which every session has loaded. A size in bytes reads the ends of the index of the files that hold it, those that are not in hand (OQ-90). `COPY` costs what the same `INSERT`s cost. None when idle.
 
 ## Performance budget
 
@@ -82,4 +84,4 @@ A catalog read asks the object store for nothing beyond the database's own catal
 - M3.140: this spec, OQ-90, the types (AC-401). M3.141: `pscale-syscat`, system tables and the functions for psql (AC-400, AC-402 to AC-405, AC-407).
 - M3.142: `COPY` (AC-410 to AC-412). M3.143: cursors and `PREPARE` (AC-420). M3.144: `EXPLAIN` (AC-430).
 - M3.145: `information_schema` and the other views (AC-406). M3.146: the real tools and `pg_dump` (AC-440, AC-441). M3.147: speed, mutants, VERIFIED.md (AC-445, AC-446).
-- M3.148: subqueries as values and `LATERAL` (AC-435). M3.149: settings, statistics and extensions as rows (AC-408). M3.150: `DISTINCT ON` (AC-436).
+- M3.148: subqueries as values and `LATERAL` (AC-435). M3.149: settings, statistics and extensions as rows (AC-408). M3.150: `DISTINCT ON` (AC-436). M3.151: sizes in bytes and the last functions tools ask for (AC-409).

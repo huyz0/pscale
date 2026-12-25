@@ -125,6 +125,8 @@ regproc:33	the role was refused (CREATE ROLE)
 strings:89	the function is computed in place, so no CONTEXT line names it
 strings:246	LIKE over bytea is not there yet
 strings:247	LIKE over bytea is not there yet
+strings:320	there are no TOAST tables, so reltoastrelid is 0 and names nothing
+strings:327	there are no TOAST tables, so reltoastrelid is 0 and names nothing
 strings:416	no escape_string_warning
 timestamptz:378	pg_proc calls age immutable though it reads the time zone: Postgres fails when it plans, before the columns
 timestamptz:381	pg_proc calls age immutable though it reads the time zone: Postgres fails when it plans, before the columns
@@ -258,3 +260,4 @@ updatable_views:976	ON CONFLICT was refused
 updatable_views:979	ON CONFLICT was refused
 create_view:305	the setting restrict_nonsystem_relation_kind was refused
 alter_table:638	CREATE RULE was refused
+create_view:289	pg_rewrite has no rows of a user's views

@@ -9,6 +9,7 @@ use pscale_exec::types::{Datum, SqlType as XType, TypeKind};
 
 use super::interval::{interval_literal, read_interval};
 use super::operator::{binary_op, function_of, op_row, unsupported_func, unsupported_op};
+use crate::bind::PG_TYPEOF;
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{BoolTest, CastKind, ColId, Expr, SortKey, Value};
 use crate::pgcat::{OpRow, pg};
@@ -322,6 +323,9 @@ impl Lowerer<'_> {
         if let Some(f) = ArrayFunc::by_oid(oid) {
             return self.array_call(f, args, result);
         }
+        if let (PG_TYPEOF, [of]) = (oid, args) {
+            return self.type_of(of, result);
+        }
         let mut lowered = self.list(args)?;
         // Those that are SQL functions of others.
         let oid = match (oid, &lowered[..]) {
@@ -351,6 +355,19 @@ impl Lowerer<'_> {
         Ok(X::Func {
             func,
             args: lowered,
+        })
+    }
+
+    /// `pg_typeof`: known here, but `of` is computed all the same where it may fail.
+    fn type_of(&self, of: &Expr, result: SqlType) -> SqlResult<X> {
+        let known = literal(&Value::Int(of.ty().oid.into()), result)?;
+        if matches!(of, Expr::Const { .. } | Expr::Col { .. }) {
+            return Ok(known);
+        }
+        Ok(X::Case {
+            operand: None,
+            whens: vec![(self.expr(of)?.unary(UnaryOp::IsNull), known.clone())],
+            otherwise: Some(Box::new(known)),
         })
     }
 }

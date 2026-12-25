@@ -195,6 +195,7 @@
 1481	log10	1700	1700	f	i	t	0	f		
 1530	length	601	701	f	i	t	0	f		
 1531	length	602	701	f	i	t	0	f		
+1573	pg_get_ruledef	26	25	f	s	t	0	f		
 1574	nextval	2205	20	f	v	t	0	f		
 1575	currval	2205	20	f	v	t	0	f		
 1576	setval	2205,20	20	f	v	t	0	f		
@@ -213,6 +214,7 @@
 1609	radians	701	701	f	i	t	0	f		
 1610	pi		701	f	i	t	0	f		
 1618	interval_mul	1186,701	1186	f	i	t	0	f		
+1619	pg_typeof	2276	2206	f	s	f	0	f		
 1620	ascii	25	23	f	i	t	0	f		
 1621	chr	23	25	f	i	t	0	f		
 1622	repeat	25,23	25	f	i	t	0	f		
@@ -388,6 +390,7 @@
 2092	array_upper	2277,23	23	f	i	t	0	f		
 2093	pg_conversion_is_visible	26	16	f	s	t	0	f		
 2094	pg_stat_get_backend_activity_start	23	1184	f	s	t	0	f		
+2098	pg_get_functiondef	26	25	f	s	t	0	f		
 2100	avg	20	1700	a	i	f	0	f		
 2101	avg	23	1700	a	i	f	0	f		
 2102	avg	21	1700	a	i	f	0	f		
@@ -449,6 +452,7 @@
 2162	pg_get_function_arguments	26	25	f	s	t	0	f		
 2165	pg_get_function_result	26	25	f	s	t	0	f		
 2167	ceiling	1700	1700	f	i	t	0	f		
+2168	pg_database_size	19	20	f	v	t	0	f		
 2169	power	1700,1700	1700	f	i	t	0	f		
 2170	width_bucket	1700,1700,1700,23	23	f	i	t	0	f		
 2176	array_length	2277,23	23	f	i	t	0	f		
@@ -496,6 +500,7 @@
 2282	pg_get_backend_memory_contexts		2249	f	v	t	0	t		
 2284	regexp_replace	25,25,25	25	f	i	t	0	f		
 2285	regexp_replace	25,25,25,25	25	f	i	t	0	f		
+2286	pg_total_relation_size	2205	20	f	v	t	0	f		
 2288	pg_size_pretty	20	25	f	i	t	0	f		
 2289	pg_options_to_table	1009	2249	f	s	t	0	t	options_array	
 2306	pg_stat_get_slru		2249	f	s	f	0	t		
@@ -506,7 +511,10 @@
 2319	pg_encoding_max_length	23	23	f	i	t	0	f		
 2320	ceiling	701	701	f	i	t	0	f		
 2321	md5	17	25	f	i	t	0	f		
+2324	pg_database_size	26	20	f	v	t	0	f		
+2325	pg_relation_size	2205	20	f	v	t	0	f		
 2331	unnest	2277	2283	f	i	t	0	t		
+2332	pg_relation_size	2205,25	20	f	v	t	0	f		
 2335	array_agg	2776	2277	a	i	f	0	f		
 2390	has_tablespace_privilege	19,25,25	16	f	s	t	0	f		
 2391	has_tablespace_privilege	19,26,25	16	f	s	t	0	f		
@@ -522,6 +530,7 @@
 2465	asinh	701	701	f	i	t	0	f		
 2466	acosh	701	701	f	i	t	0	f		
 2467	atanh	701	701	f	i	t	0	f		
+2504	pg_get_ruledef	26,16	25	f	s	t	0	f		
 2505	pg_get_viewdef	25,16	25	f	s	t	0	f		
 2506	pg_get_viewdef	26,16	25	f	s	t	0	f		
 2507	pg_get_indexdef	26,23,16	25	f	s	t	0	f		
@@ -642,6 +651,8 @@
 2978	pg_stat_get_function_calls	26	20	f	s	t	0	f		
 2979	pg_stat_get_function_total_time	26	701	f	s	t	0	f		
 2980	pg_stat_get_function_self_time	26	701	f	s	t	0	f		
+2997	pg_table_size	2205	20	f	v	t	0	f		
+2998	pg_indexes_size	2205	20	f	v	t	0	f		
 3000	has_foreign_data_wrapper_privilege	19,25,25	16	f	s	t	0	f		
 3001	has_foreign_data_wrapper_privilege	19,26,25	16	f	s	t	0	f		
 3002	has_foreign_data_wrapper_privilege	26,25,25	16	f	s	t	0	f		
