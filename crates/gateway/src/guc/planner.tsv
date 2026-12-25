@@ -3,6 +3,7 @@ cpu_index_tuple_cost	real 0 max	0.005	Sets the planner's estimate of the cost of
 cpu_operator_cost	real 0 max	0.0025	Sets the planner's estimate of the cost of processing each operator or function call.
 cursor_tuple_fraction	real 0 1	0.1	Sets the planner's estimate of the fraction of a cursor's rows that will be retrieved.
 default_table_access_method	enum heap	heap	Sets the default table access method for new tables.
+default_tablespace	enum ,pg_default		Sets the default tablespace to create tables and indexes in.
 default_toast_compression	enum pglz	pglz	Sets the default compression method for compressible values.
 default_with_oids	bool	off	Create new tables with OIDs by default.
 effective_cache_size	blocks 1 2147483647	4GB	Sets the planner's assumption about the total size of the data caches.
@@ -28,6 +29,7 @@ hnsw.ef_search	int 1 1000	40	Sets the size of the dynamic candidate list for sea
 hnsw.iterative_scan	enum off,relaxed_order,strict_order	off	Sets the mode for iterative scans
 hnsw.max_scan_tuples	int 1 2147483647	20000	Sets the max number of tuples to visit for iterative scans
 hnsw.scan_mem_multiplier	real 1 1000	1	Sets the multiple of work_mem to use for iterative scans
+idle_session_timeout	timeout	0	Sets the maximum allowed idle time between queries, when not in a transaction.
 ivfflat.iterative_scan	enum off,relaxed_order	off	Sets the mode for iterative scans
 ivfflat.max_probes	int 1 32768	32768	Sets the max number of probes for iterative scans
 ivfflat.probes	int 1 32768	1	Sets the number of probes
@@ -50,8 +52,10 @@ quote_all_identifiers	bool	off	When generating SQL fragments, quote all identifi
 recursive_worktable_factor	real 0.001 1e+06	10	Sets the planner's estimate of the average size of a recursive query's working table.
 synchronize_seqscans	bool	on	Enable synchronized sequential scans.
 temp_buffers	blocks 100 1073741823	8MB	Sets the maximum number of temporary buffers used by each session.
+transaction_timeout	timeout	0	Sets the maximum allowed duration of any transaction within a session (not a prepared transaction).
 vacuum_cost_delay	millis 0 100	0	Vacuum cost delay in milliseconds.
 vacuum_cost_limit	int 1 10000	200	Vacuum cost amount available before napping.
 vacuum_cost_page_dirty	int 0 10000	20	Vacuum cost for a page dirtied by vacuum.
 vacuum_cost_page_hit	int 0 10000	1	Vacuum cost for a page found in the buffer cache.
 vacuum_cost_page_miss	int 0 10000	2	Vacuum cost for a page not found in the buffer cache.
+xmloption	enum content,document	content	Sets whether XML data in implicit parsing and serialization operations is to be considered as documents or content fragments.

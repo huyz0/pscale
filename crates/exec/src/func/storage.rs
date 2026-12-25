@@ -12,6 +12,10 @@ use crate::scalar::session::SizeOf;
 use crate::types::{Datum, TypeKind};
 
 fn ask(of: &[SizeOf], env: &Env<'_>) -> Result<Vec<Option<i64>>> {
+    // Of nulls alone nobody is asked.
+    if of.is_empty() {
+        return Ok(Vec::new());
+    }
     session(env)?.host()?.sizes(of)
 }
 

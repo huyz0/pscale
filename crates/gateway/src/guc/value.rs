@@ -43,7 +43,7 @@ pub(super) fn check(
         }
         Kind::Millis { min } => {
             let n = number(s.name, v, Some(&TIME), min, INT_MAX)?;
-            if s.name == "idle_in_transaction_session_timeout" && n > 0 {
+            if NOT_KEPT.contains(&s.name) && n > 0 {
                 return Err(SqlError::unsupported(s.name));
             }
             TIME.print(n)
@@ -57,6 +57,10 @@ pub(super) fn check(
         Kind::RealMillis { min, max } => TIME.print_real(real(s.name, v, Some(&TIME), min, max)?),
         Kind::Enum(all) => match enumerated(all, v) {
             Some(e) => e.into(),
+            None if s.name == "default_tablespace" => {
+                let e = format!("Tablespace \"{v}\" does not exist.");
+                return Err(invalid(typed, v).with_detail(e));
+            }
             None => {
                 return Err(
                     invalid(typed, v).with_hint(format!("Available values: {}.", all.join(", ")))
@@ -100,6 +104,13 @@ pub(super) fn check(
         Kind::Internal | Kind::Startup => unreachable!("refused before"),
     })
 }
+
+/// The times that nobody watches yet: only `0`, for no limit, is taken.
+const NOT_KEPT: [&str; 3] = [
+    "idle_in_transaction_session_timeout",
+    "idle_session_timeout",
+    "transaction_timeout",
+];
 
 /// `config_enum_lookup_by_name`, with the words a boolean-like list also takes.
 fn enumerated(all: &[&'static str], v: &str) -> Option<&'static str> {

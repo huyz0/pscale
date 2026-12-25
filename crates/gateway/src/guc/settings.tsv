@@ -19,6 +19,7 @@ deadlock_timeout	ms	Lock Management		superuser	integer	1	2147483647
 debug_assertions		Preset Options		internal	bool			
 default_statistics_target		Query Tuning / Other Planner Options	This applies to table columns that have not had a column-specific target set via ALTER TABLE SET STATISTICS.	user	integer	1	10000	
 default_table_access_method		Client Connection Defaults / Statement Behavior		user	string			
+default_tablespace		Client Connection Defaults / Statement Behavior	An empty string selects the database's default tablespace.	user	string			
 default_text_search_config		Client Connection Defaults / Locale and Formatting		user	string			
 default_toast_compression		Client Connection Defaults / Statement Behavior		user	enum			pglz
 default_transaction_deferrable		Client Connection Defaults / Statement Behavior		user	bool			
@@ -61,6 +62,7 @@ geqo_threshold		Query Tuning / Genetic Query Optimizer		user	integer	2	214748364
 hash_mem_multiplier		Resource Usage / Memory		user	real	1	1000	
 huge_pages_status		Preset Options		internal	enum			off,on,unknown
 idle_in_transaction_session_timeout	ms	Client Connection Defaults / Statement Behavior	A value of 0 turns off the timeout.	user	integer	0	2147483647	
+idle_session_timeout	ms	Client Connection Defaults / Statement Behavior	A value of 0 turns off the timeout.	user	integer	0	2147483647	
 in_hot_standby		Preset Options		internal	bool			
 integer_datetimes		Preset Options		internal	bool			
 jit		Query Tuning / Other Planner Options		user	bool			
@@ -110,6 +112,7 @@ temp_buffers	8kB	Resource Usage / Memory		user	integer	100	1073741823
 transaction_deferrable		Client Connection Defaults / Statement Behavior		user	bool			
 transaction_isolation		Client Connection Defaults / Statement Behavior		user	enum			serializable,repeatable read,read committed,read uncommitted
 transaction_read_only		Client Connection Defaults / Statement Behavior		user	bool			
+transaction_timeout	ms	Client Connection Defaults / Statement Behavior	A value of 0 turns off the timeout.	user	integer	0	2147483647	
 vacuum_cost_delay	ms	Resource Usage / Cost-Based Vacuum Delay		user	real	0	100	
 vacuum_cost_limit		Resource Usage / Cost-Based Vacuum Delay		user	integer	1	10000	
 vacuum_cost_page_dirty		Resource Usage / Cost-Based Vacuum Delay		user	integer	0	10000	
@@ -118,3 +121,4 @@ vacuum_cost_page_miss		Resource Usage / Cost-Based Vacuum Delay		user	integer	0	
 wal_block_size		Preset Options		internal	integer	8192	8192	
 wal_segment_size	B	Preset Options		internal	integer	1048576	1073741824	
 work_mem	kB	Resource Usage / Memory	This much memory can be used by each internal sort operation and hash table before switching to temporary disk files.	user	integer	64	2147483647	
+xmloption		Client Connection Defaults / Statement Behavior		user	enum			content,document

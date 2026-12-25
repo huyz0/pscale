@@ -2,7 +2,7 @@
 
 `specs/` holds files copied unchanged from the PostgreSQL 17.12 source, directory
 `src/test/isolation/specs/`; `out/` what a Postgres 17.12 answered to them through
-`../support/spec.rs`. Our own are `net-key-update`, `several-keys-update`,
+`../support/spec.rs`. Our own are `lock-table`, `net-key-update`, `several-keys-update`,
 `upsert-free-key`, `upsert-unique-read` and those whose names begin with `keys-`. `../isolation.rs`
 runs every permutation of them on the server.
 
@@ -40,9 +40,7 @@ pscale-gateway --test isolation sort -- --ignored --nocapture` tells it again):
 - two-phase commit: `prepared-transactions`, `prepared-transactions-cic`
 - CREATE VIEW: `eval-plan-qual-resjunk`
 - INHERITS: `alter-table-4`
-- LOCK TABLE: `timeouts`
 - PREPARE: `nowait-5`
-- VACUUM: `freeze-the-dead`
 - a generated column: `eval-plan-qual`
 - a partial index: `partial-index`
 - a temporary table: `inherit-temp`
@@ -53,6 +51,9 @@ pscale-gateway --test isolation sort -- --ignored --nocapture` tells it again):
 - the setting "allow_system_table_mods": `reindex-concurrently-toast`
 - the setting "debug_parallel_query": `serializable-parallel`
 - this column type: `predicate-gist`
+
+`timeouts` runs, and its four permutations that begin with a `SELECT` differ: a read takes no lock on its
+table, so `LOCK TABLE` does not wait for it (OQ-90). `lock-table` is the same with a lock in place of the read.
 
 `read-only-anomaly-3` runs and differs: `SERIALIZABLE READ ONLY DEFERRABLE` does not wait for a safe
 snapshot here, it is checked as any serializable transaction is.

@@ -75,7 +75,10 @@ fn is_ordered(sql: &str) -> bool {
 /// An answer as it is compared: rows without an order sorted, one that is long cut to its
 /// beginning, its length and a hash of all of it.
 fn normal(sql: &str, answer: &[String]) -> Vec<String> {
-    let mut answer: Vec<String> = answer.iter().map(|l| l.replace('\n', "\\n")).collect();
+    // The only thing that `VACUUM` says and Postgres's does not (`upkeep.txt` shows it).
+    let said = |l: &&String| !l.contains("| M VACUUM does nothing here:");
+    let answer = answer.iter().filter(said);
+    let mut answer: Vec<String> = answer.map(|l| l.replace('\n', "\\n")).collect();
     if !is_ordered(sql) {
         for of in ["row ", "data "] {
             for rows in answer.chunk_by_mut(|a, b| a.starts_with(of) && b.starts_with(of)) {

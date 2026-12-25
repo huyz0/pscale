@@ -54,7 +54,6 @@ debug_pretty_print
 debug_print_parse
 debug_print_plan
 debug_print_rewritten
-default_tablespace
 dynamic_library_path
 dynamic_shared_memory_type
 event_source
@@ -74,7 +73,6 @@ huge_page_size
 huge_pages
 icu_validation_level
 ident_file
-idle_session_timeout
 ignore_checksum_failure
 ignore_invalid_pages
 ignore_system_indexes
@@ -226,7 +224,6 @@ track_functions
 track_io_timing
 track_wal_io_timing
 transaction_buffers
-transaction_timeout
 transform_null_equals
 unix_socket_directories
 unix_socket_group
@@ -259,5 +256,4 @@ wal_sync_method
 wal_writer_delay
 wal_writer_flush_after
 xmlbinary
-xmloption
 zero_damaged_pages

@@ -4102,7 +4102,12 @@ clients that cannot list nodes.
 - **`regclass` and its kin are 32-bit numbers** that are printed by name where a value meets text: a cast, or a result in text format, in arrays and documents too. A column's
   `DEFAULT` keeps the number, as Postgres does, so that it does not depend on `search_path`. Indexes are found by a map that each version of a loaded catalog makes at the first name asked for; a session keeps no catalog between
   transactions.
-- **`aclitem` has no values yet,** only nulls: nobody is granted anything.
+- **Lists of rights show what Postgres's do for the schema `public` only:** nobody is granted anything, and the lists of system tables name the first user, whose name here is the database's owner's. `pg_dump` compares them, and would write each difference as a `GRANT`.
+- **`LOCK TABLE` takes the lock of a table that statements take already,** one of four modes (OQ-57), the nearest that keeps out as much. A mode of its own for each of Postgres's eight would keep out less in three cases that no application is known to need,
+  and cost every write a wider table of conflicts. A plain `SELECT` takes no lock on a table, as its snapshot stays readable whatever is done to the table. So `ACCESS EXCLUSIVE` does not stop readers, **and does not wait for a transaction that has read the table and is still open,** as Postgres's does:
+  at READ COMMITTED that transaction may then write what it computed from the old rows over what was committed under the lock. Who locks before reading, on both sides, is safe, as is REPEATABLE READ. A lock for each read would be a write to the
+  lock table, and on another node a message, for every query of a block. Reopen when a user's program is found that depends on it: a block's reads would then be noted on the node that leads the table, and only `ACCESS EXCLUSIVE` would ask for them.
+- **`VACUUM` and `ANALYZE` check what they are given and do nothing** (FR-O4), as there is nothing to do: merges drop dead rows, and the planner asks storage for sizes (OQ-76). A program that runs them at night goes on to do so.
 - **Answers to known queries are not computed ahead** as OQ-5 planned: that ties the server to each driver's text of a query, and measured first (AC-445) a plan from the cache over rows in memory should do.
   OQ-5's bound, 1 ms when warm, still decides.
 - **`COPY FROM` writes each value from the client's bytes straight into the encoded row,** and makes values of the key's columns only. Rows whose columns come in the table's order, with no
@@ -4114,7 +4119,6 @@ clients that cannot list nodes.
 - **A cursor is a query that waits,** with the snapshot that portals of the protocol pin already. Going back reads rows that were kept in memory, never the plan backwards: no operator here runs so, and Postgres too puts a
   `Material` over most plans for `SCROLL`. So `SCROLL` comes with v1, not v1.x (FR-Q6). A cursor that says nothing keeps its first 1 MiB, as many programs go back in small results without `SCROLL`, which Postgres mostly allows.
 - **Statements of `PREPARE` are the protocol's statements** under one table of names, as in Postgres, kept as text by the node that holds the client: they outlive the node that ran them.
-
 - **A size in bytes is that of keys and values as stored,** asked of storage when the function is called, as Postgres asks its files: what the index of each file says, and of rows in memory a sample of a few thousand
   keys. A table's rows are its primary key's index, so that index takes nothing. Other databases' sizes are not told (null): this session has no catalog of theirs. A cold one reads, of each file that holds the beginning or the end, at most the database's section and two partitions of the index.
 - **`EXPLAIN` prints the executor's nodes under the names of Postgres's that do the same work,** so that people and tools read them, and never a node that does not run: `NOT IN` is a hash join with `Null Aware`. Filters and

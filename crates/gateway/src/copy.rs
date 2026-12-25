@@ -124,6 +124,15 @@ impl Session {
         }
     }
 
+    /// Whether `name`, which no table, view or sequence has, is an index's.
+    pub(crate) fn is_index(&self, name: &TableName, seen: &Seen) -> bool {
+        let mut schemas = match &name.schema {
+            Some(s) => std::slice::from_ref(s).iter(),
+            None => self.gucs.get().bind.search_path.iter(),
+        };
+        schemas.any(|s| seen.catalog.relation(s, &name.name).is_some())
+    }
+
     /// The table or view that `name` is, which one opens to read or, if `from`, to write.
     fn opened(&self, name: &TableName, from: bool, seen: &Seen) -> Result<Relation> {
         let bind = &self.gucs.get().bind;
@@ -135,13 +144,7 @@ impl Session {
                 let e = format!("cannot copy {way} sequence \"{}\"", name.name);
                 return PgError::error(*b"42809", e).into();
             }
-            let mut schemas = match &name.schema {
-                Some(s) => std::slice::from_ref(s).iter(),
-                None => bind.search_path.iter(),
-            };
-            let is_index = e.code == SqlState::UNDEFINED_TABLE
-                && schemas.any(|s| seen.catalog.relation(s, &name.name).is_some());
-            if !is_index {
+            if e.code != SqlState::UNDEFINED_TABLE || !self.is_index(name, seen) {
                 return e.into();
             }
             let e = format!("cannot open relation \"{}\"", name.name);

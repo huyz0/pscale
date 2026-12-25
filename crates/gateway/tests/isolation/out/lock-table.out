@@ -1,0 +1,134 @@
+permutation lktbl sto locktbl
+step lktbl: LOCK TABLE accounts IN ACCESS SHARE MODE;
+answer lktbl
+  done LOCK TABLE
+  ready T
+step sto: SET statement_timeout = '10ms';
+answer sto
+  done SET
+  ready T
+step locktbl: LOCK TABLE accounts;
+answer locktbl
+  error | S ERROR | C 57014 | M canceling statement due to statement timeout
+  ready E
+permutation lktbl lto locktbl
+step lktbl: LOCK TABLE accounts IN ACCESS SHARE MODE;
+answer lktbl
+  done LOCK TABLE
+  ready T
+step lto: SET lock_timeout = '10ms';
+answer lto
+  done SET
+  ready T
+step locktbl: LOCK TABLE accounts;
+answer locktbl
+  error | S ERROR | C 55P03 | M canceling statement due to lock timeout
+  ready E
+permutation lktbl lsto locktbl
+step lktbl: LOCK TABLE accounts IN ACCESS SHARE MODE;
+answer lktbl
+  done LOCK TABLE
+  ready T
+step lsto: SET lock_timeout = '10ms'; SET statement_timeout = '10s';
+answer lsto
+  done SET
+  done SET
+  ready T
+step locktbl: LOCK TABLE accounts;
+answer locktbl
+  error | S ERROR | C 55P03 | M canceling statement due to lock timeout
+  ready E
+permutation lktbl slto locktbl
+step lktbl: LOCK TABLE accounts IN ACCESS SHARE MODE;
+answer lktbl
+  done LOCK TABLE
+  ready T
+step slto: SET lock_timeout = '10s'; SET statement_timeout = '10ms';
+answer slto
+  done SET
+  done SET
+  ready T
+step locktbl: LOCK TABLE accounts;
+answer locktbl
+  error | S ERROR | C 57014 | M canceling statement due to statement timeout
+  ready E
+permutation wrtbl sto locktbl
+step wrtbl: UPDATE accounts SET balance = balance + 100;
+answer wrtbl
+  done UPDATE 2
+  ready T
+step sto: SET statement_timeout = '10ms';
+answer sto
+  done SET
+  ready T
+step locktbl: LOCK TABLE accounts;
+answer locktbl
+  error | S ERROR | C 57014 | M canceling statement due to statement timeout
+  ready E
+permutation wrtbl lto locktbl
+step wrtbl: UPDATE accounts SET balance = balance + 100;
+answer wrtbl
+  done UPDATE 2
+  ready T
+step lto: SET lock_timeout = '10ms';
+answer lto
+  done SET
+  ready T
+step locktbl: LOCK TABLE accounts;
+answer locktbl
+  error | S ERROR | C 55P03 | M canceling statement due to lock timeout
+  ready E
+permutation wrtbl sto update
+step wrtbl: UPDATE accounts SET balance = balance + 100;
+answer wrtbl
+  done UPDATE 2
+  ready T
+step sto: SET statement_timeout = '10ms';
+answer sto
+  done SET
+  ready T
+step update: DELETE FROM accounts WHERE accountid = 'checking';
+answer update
+  error | S ERROR | C 57014 | M canceling statement due to statement timeout
+  ready E
+permutation wrtbl lto update
+step wrtbl: UPDATE accounts SET balance = balance + 100;
+answer wrtbl
+  done UPDATE 2
+  ready T
+step lto: SET lock_timeout = '10ms';
+answer lto
+  done SET
+  ready T
+step update: DELETE FROM accounts WHERE accountid = 'checking';
+answer update
+  error | S ERROR | C 55P03 | M canceling statement due to lock timeout
+  ready E
+permutation wrtbl lsto update
+step wrtbl: UPDATE accounts SET balance = balance + 100;
+answer wrtbl
+  done UPDATE 2
+  ready T
+step lsto: SET lock_timeout = '10ms'; SET statement_timeout = '10s';
+answer lsto
+  done SET
+  done SET
+  ready T
+step update: DELETE FROM accounts WHERE accountid = 'checking';
+answer update
+  error | S ERROR | C 55P03 | M canceling statement due to lock timeout
+  ready E
+permutation wrtbl slto update
+step wrtbl: UPDATE accounts SET balance = balance + 100;
+answer wrtbl
+  done UPDATE 2
+  ready T
+step slto: SET lock_timeout = '10s'; SET statement_timeout = '10ms';
+answer slto
+  done SET
+  done SET
+  ready T
+step update: DELETE FROM accounts WHERE accountid = 'checking';
+answer update
+  error | S ERROR | C 57014 | M canceling statement due to statement timeout
+  ready E

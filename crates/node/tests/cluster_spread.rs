@@ -94,7 +94,7 @@ fn the_files_answer_as_postgres_does() {
     let fewer = [
         ("pgvector_hnsw_vector", "44\t16"),
         ("pgvector_ivfflat_vector", "35\t15"),
-        ("tsearch", "374\t17"),
+        ("tsearch", "375\t17"),
     ];
     files::all_answer_as_recorded(&fewer, start);
 }

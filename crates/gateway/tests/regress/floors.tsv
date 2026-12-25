@@ -1,9 +1,9 @@
 # How many statements of each file match Postgres 17, and how many could not be compared since they
 # depend on one refused. The first only rises, the second only falls, but for a statement that was
 # refused itself and now runs over what an earlier one left: note it when they do.
-aggregates	316	106
-alter_table	763	453
-arrays	339	112
+aggregates	318	110
+alter_table	769	453
+arrays	340	112
 bit	122	0
 boolean	93	0
 case	49	12
@@ -13,7 +13,7 @@ copy	35	28
 copy2	54	179
 copydml	16	3
 copyselect	35	0
-create_index	236	154
+create_index	240	157
 date	265	0
 delete	10	0
 float4	85	1
@@ -29,9 +29,9 @@ int2	69	0
 int4	97	0
 int8	163	0
 interval	420	15
-join	304	246
-json	267	134
-jsonb	733	266
+join	316	249
+json	267	135
+jsonb	733	267
 jsonb_jsonpath	817	0
 jsonpath	223	0
 limit	54	8
@@ -39,7 +39,7 @@ macaddr	30	0
 macaddr8	66	0
 money	109	0
 name	39	0
-numeric	429	513
+numeric	437	513
 oid	27	0
 pgvector_cast	23	0
 pgvector_copy	7	10
@@ -52,29 +52,30 @@ random	38	5
 regex	97	0
 regproc	75	0
 returning	24	35
-select	48	27
+select	49	27
 select_distinct	44	16
 select_distinct_on	8	0
 select_having	23	0
 select_implicit	38	4
 sequence	213	19
 strings	447	0
-subselect	112	79
+subselect	112	80
 text	74	0
 time	39	0
 timestamp	143	22
 timestamptz	347	26
 timetz	52	0
-transactions	387	25
-tsearch	375	17
+transactions	389	25
+tsearch	376	17
 tsrf	51	5
 tstypes	228	0
-union	124	14
+union	124	15
 update	73	95
 uuid	38	1
 varchar	8	10
 window	268	28
 with	144	68
 foreign_key	480	552
-create_view	161	96
-updatable_views	377	441
+create_view	161	97
+updatable_views	378	444
+vacuum	132	110

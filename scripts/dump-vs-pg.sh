@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# pg_dump of one schema with its rows, from this server and from Postgres 17: the same text, in
+# every format that needs one connection. By hand, with both servers running (AC-441):
+#   PG17="-h /tmp/pg17 -p 5417 -U postgres" OURS="-h 127.0.0.1 -p 5499 -U postgres" \
+#     PGPASSWORD=... scripts/dump-vs-pg.sh
+# The database `dump_theirs` of Postgres is made anew; ours must be empty, and the script leaves it so.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+bin=${PG17BIN:-/opt/pg17/bin}
+read -ra pg <<<"${PG17:--h /tmp/pg17 -p 5417 -U postgres}"
+read -ra ours <<<"${OURS:--h 127.0.0.1 -p 5499 -U postgres}"
+schema=scripts/dump-vs-pg.sql
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+run() { "$bin/psql" -X -q -v ON_ERROR_STOP=1 "$@" >"$work/said"; }
+# Without the lines that each run or server makes its own.
+plain() { sed -E '/^\\(un)?restrict /d; /^-- Dumped (from|by)/d'; }
+
+run "${pg[@]}" -c 'drop database if exists dump_theirs' -c 'create database dump_theirs'
+run "${pg[@]}" -d dump_theirs -f "$schema"
+there=$("$bin/psql" -X -At "${ours[@]}" -c "select count(*) from pg_class where oid >= 16384")
+[ "$there" = 0 ] || { echo "dump-vs-pg: the database of OURS is not empty" >&2; exit 2; }
+clean() {
+    "$bin/psql" -X -q "${ours[@]}" -c 'drop table if exists child' -c 'drop table if exists parent' \
+        -c 'drop sequence if exists own' 2>/dev/null || true
+    rm -rf "$work"
+}
+trap clean EXIT
+run "${ours[@]}" -f "$schema"
+bad=0
+for how in "" --inserts "--schema-only --clean --if-exists" "--data-only --column-inserts" \
+    "--table=child" "--serializable-deferrable"; do
+    # shellcheck disable=SC2086 # several words
+    "$bin/pg_dump" "${ours[@]}" $how | plain >"$work/ours"
+    # shellcheck disable=SC2086
+    "$bin/pg_dump" "${pg[@]}" $how dump_theirs | plain >"$work/theirs"
+    if ! diff "$work/ours" "$work/theirs" >"$work/diff"; then
+        echo "pg_dump $how differs:" && head -40 "$work/diff"
+        bad=1
+    fi
+done
+for format in custom tar directory; do
+    "$bin/pg_dump" "${ours[@]}" --format=$format -f "$work/$format"
+    "$bin/pg_restore" -f - "$work/$format" | plain >"$work/ours"
+    "$bin/pg_dump" "${pg[@]}" dump_theirs | plain | diff "$work/ours" - || bad=1
+done
+[ $bad = 0 ] && echo "dump-vs-pg: equal"
+exit $bad

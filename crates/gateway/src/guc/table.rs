@@ -463,6 +463,7 @@ fn planner(line: &'static str) -> Option<Setting> {
     let kind = match kind {
         "bool" => Kind::Bool,
         "internal" => Kind::Internal,
+        "timeout" => Kind::Millis { min: 0 },
         "enum" => Kind::Enum(Vec::leak(rest.split(',').collect())),
         "real" => Kind::Real {
             min: real(min)?,
