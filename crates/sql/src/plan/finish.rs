@@ -159,6 +159,19 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
             }
             Ok(())
         }
+        P::Window {
+            input,
+            frame,
+            calls,
+            ..
+        } => {
+            finish_in(input, gated, folding)?;
+            let s = schema(input)?;
+            let mut offsets = frame.exprs_mut();
+            offsets.try_for_each(|e| fold(e, &[], folding))?;
+            let mut calls = calls.iter_mut().flat_map(|(c, _)| c.exprs_mut());
+            calls.try_for_each(|e| fold(e, &s, folding))
+        }
         P::Sort { input, keys } => {
             finish_in(input, gated, folding)?;
             let s = schema(input)?;

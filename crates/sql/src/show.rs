@@ -232,7 +232,11 @@ impl<'a> Printer<'a> {
             Expr::NullIf { args, .. } => self.named("NULLIF", args)?,
             Expr::InList { arg, list, op, all } => self.in_list(of, arg, list, (*op, *all))?,
             Expr::Array { form, args, ty } => self.array(of, form, args, *ty)?,
-            Expr::Agg { .. } | Expr::Set { .. } | Expr::Init { .. } | Expr::Subquery { .. } => {
+            Expr::Agg { .. }
+            | Expr::Window { .. }
+            | Expr::Set { .. }
+            | Expr::Init { .. }
+            | Expr::Subquery { .. } => {
                 return Err(crate::error::SqlError::internal(
                     "not an expression of the catalog",
                 ));

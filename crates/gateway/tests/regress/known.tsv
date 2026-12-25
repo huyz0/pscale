@@ -7,7 +7,6 @@ aggregates:171	the child tables were refused (INHERITS)
 aggregates:315	an aggregate of the outer query inside a subquery is not bound yet
 aggregates:327	an aggregate of the outer query inside a subquery is not bound yet: another message
 aggregates:329	an aggregate of the outer query inside a subquery is not bound yet: another message
-aggregates:346	the groups come in another order, which the statement does not ask for
 arrays:299	an array is never made as an oidvector: refused for its type before its bounds
 arrays:300	an array is never made as an int2vector: refused for its type before its bounds
 constraints:75	the table that inherits from it was refused (INHERITS)
@@ -131,3 +130,37 @@ timestamptz:378	pg_proc calls age immutable though it reads the time zone: Postg
 timestamptz:381	pg_proc calls age immutable though it reads the time zone: Postgres fails when it plans, before the columns
 tsrf:65	the operator the file makes was refused (CREATE OPERATOR)
 uuid:26	one of the indexes was refused (hash)
+window:2	equal rows come in another order
+window:6	equal rows come in another order
+window:27	the window leaves the order of some rows open, and the result shows it
+window:52	the window leaves the order of some rows open, and the result shows it
+window:53	the window leaves the order of some rows open, and the result shows it
+window:54	the window leaves the order of some rows open, and the result shows it
+window:55	the window leaves the order of some rows open, and the result shows it
+window:58	the window leaves the order of some rows open, and the result shows it
+window:59	the window leaves the order of some rows open, and the result shows it
+window:61	the window leaves the order of some rows open, and the result shows it
+window:62	the window leaves the order of some rows open, and the result shows it
+window:63	the window leaves the order of some rows open, and the result shows it
+window:64	the window leaves the order of some rows open, and the result shows it
+window:65	the window leaves the order of some rows open, and the result shows it
+window:66	the window leaves the order of some rows open, and the result shows it
+window:71	the window leaves the order of some rows open, and the result shows it
+window:94	the window leaves the order of some rows open, and the result shows it
+window:119	the window leaves the order of some rows open, and the result shows it
+window:120	the window leaves the order of some rows open, and the result shows it
+window:121	the window leaves the order of some rows open, and the result shows it
+window:122	the window leaves the order of some rows open, and the result shows it
+window:125	the window leaves the order of some rows open, and the result shows it
+window:139	the window leaves the order of some rows open, and the result shows it
+window:173	the window leaves the order of some rows open, and the result shows it
+window:180	the window leaves the order of some rows open, and the result shows it
+window:187	the window leaves the order of some rows open, and the result shows it
+window:194	the window leaves the order of some rows open, and the result shows it
+window:201	the window leaves the order of some rows open, and the result shows it
+window:231	the window leaves the order of some rows open, and the result shows it
+window:232	the window leaves the order of some rows open, and the result shows it
+window:233	the window leaves the order of some rows open, and the result shows it
+window:234	the window leaves the order of some rows open, and the result shows it
+window:299	the window leaves the order of some rows open, and the result shows it
+window:324	the window leaves the order of some rows open, and the result shows it

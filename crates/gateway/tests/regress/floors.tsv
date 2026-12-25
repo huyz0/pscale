@@ -1,7 +1,7 @@
 # How many statements of each file match Postgres 17, and how many could not be compared since they
 # depend on one refused. The first only rises, the second only falls, but for a statement that was
 # refused itself and now runs over what an earlier one left: note it when they do.
-aggregates	289	89
+aggregates	290	89
 arrays	329	110
 bit	122	0
 boolean	93	0
@@ -65,9 +65,10 @@ timestamptz	342	29
 timetz	48	3
 transactions	387	25
 tsearch	351	38
-tsrf	40	5
+tsrf	42	5
 tstypes	228	0
 union	119	9
 update	65	92
 uuid	38	1
 varchar	8	10
+window	265	26

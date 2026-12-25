@@ -53,6 +53,8 @@ mod records;
 mod search;
 #[path = "refeval_sets.rs"]
 mod sets;
+#[path = "refeval_window.rs"]
+mod window;
 
 /// Tables by id, each its rows in key order.
 pub type Tables = BTreeMap<u64, Vec<Vec<Datum>>>;
@@ -398,6 +400,7 @@ impl Eval<'_, '_> {
                 source,
                 returning,
             } => self.delete(table, source, returning)?,
+            P::Window { .. } => self.window(p)?,
             P::Expand { .. } => self.expand(p)?,
             P::Common { index, .. } => self.lazy.rows(*index)?,
             P::Append { inputs, .. } => {

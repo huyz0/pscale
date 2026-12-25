@@ -8,12 +8,14 @@ mod agg;
 mod fold;
 mod in_list;
 mod typing;
+mod window;
 
 pub use crate::func::Func;
 pub use agg::{AggExpr, AggFunc, JsonAgg, Ordered, Regr};
 pub use fold::Folding;
 pub(crate) use typing::binary_type;
 pub use typing::can_cast;
+pub use window::{Bound, Exclude, Frame, FrameMode, WindowFunc};
 
 use crate::arrays::ArrayOp;
 use crate::types::{Datum, SqlType};

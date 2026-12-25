@@ -319,6 +319,10 @@ fn col_non_null(id: ColId, r: &Rel) -> bool {
                 || aggs.iter().any(|(c, a)| *c == id && a.name == "count")
         }
         Rel::Expand { input, .. } => has(input) && col_non_null(id, input),
+        Rel::Window { input, calls, .. } => match calls.iter().find(|(c, _)| *c == id) {
+            Some((_, c)) => c.never_null(),
+            None => col_non_null(id, input),
+        },
         // Its columns are the inputs' by place.
         Rel::Append { inputs, cols, .. } => {
             let at = cols.iter().position(|(c, _)| *c == id);

@@ -288,6 +288,7 @@ ready I
 > 50 SELECT
 columns z:23:4:-1:0
 row 1
+row 10
 row 2
 row 3
 row 4
@@ -296,7 +297,6 @@ row 6
 row 7
 row 8
 row 9
-row 10
 done SELECT 10
 ready I
 > 51 create temp sequence testseq

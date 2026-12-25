@@ -599,17 +599,17 @@ ready I
 done CREATE VIEW
 ready I
 > 121 select view_a from view_a
-columns view_a:21999:-1:-1:0
+columns view_a:19311:-1:-1:0
 row (42)
 done SELECT 1
 ready I
 > 122 select (select view_a) from view_a
-columns view_a:21999:-1:-1:0
+columns view_a:19311:-1:-1:0
 row (42)
 done SELECT 1
 ready I
 > 123 select (select (select view_a)) from view_a
-columns view_a:21999:-1:-1:0
+columns view_a:19311:-1:-1:0
 row (42)
 done SELECT 1
 ready I
@@ -633,8 +633,8 @@ done SELECT 1
 ready I
 > 127 select q from (select max(f1) from int4_tbl group by f1 order by f1) q
 columns q:2249:-1:-1:0
-row (-2147483647)
 row (-123456)
+row (-2147483647)
 row (0)
 row (123456)
 row (2147483647)
@@ -642,8 +642,8 @@ done SELECT 5
 ready I
 > 128 with q as (select max(f1) from int4_tbl group by f1 order by f1)
 columns q:2249:-1:-1:0
-row (-2147483647)
 row (-123456)
+row (-2147483647)
 row (0)
 row (123456)
 row (2147483647)
@@ -1194,22 +1194,22 @@ done SELECT 5
 ready I
 > 214 explain (verbose, costs off)
 columns QUERY PLAN:25:-1:-1:0
-row Nested Loop
-row   Output: i4.f1, ((i4.f1 > 1)), (1)
-row   ->  Seq Scan on public.int4_tbl i4
-row         Output: i4.f1
-row         Filter: (i4.f1 >= 0)
-row   ->  Append
-row         ->  Subquery Scan on t1
-row               Output: (i4.f1 > 1), 1
-row               Filter: (i4.f1 > 1)
-row               ->  Sort
+row                           Output: random()
+row                     ->  Result
 row                     Output: (random())
 row                     Sort Key: (random())
-row                     ->  Result
-row                           Output: random()
-row         ->  Result
+row               ->  Sort
+row               Filter: (i4.f1 > 1)
+row               Output: (i4.f1 > 1), 1
 row               Output: true, 2
+row         ->  Result
+row         ->  Subquery Scan on t1
+row         Filter: (i4.f1 >= 0)
+row         Output: i4.f1
+row   ->  Append
+row   ->  Seq Scan on public.int4_tbl i4
+row   Output: i4.f1, ((i4.f1 > 1)), (1)
+row Nested Loop
 done EXPLAIN
 ready I
 > 215 select * from
@@ -1342,8 +1342,8 @@ ready I
 > 232 select * from (select pk,c2 from sq_limit order by c1,pk) as x limit 3
 columns pk:23:4:-1:0 c2:23:4:-1:0
 row 1 | 1
-row 5 | 1
 row 2 | 2
+row 5 | 1
 done SELECT 3
 ready I
 > 233 drop function explain_sq_limit()
