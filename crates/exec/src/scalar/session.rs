@@ -10,6 +10,7 @@ use pscale_crypto::SecureRandom;
 
 use super::prng::Prng;
 use crate::error::{ExecError, Result, SqlState};
+use crate::sets::Row;
 
 /// From 1970-01-01 to 2000-01-01, in microseconds.
 pub(crate) const FROM_1970: i64 = 946_684_800_000_000;
@@ -37,6 +38,11 @@ pub enum Identity {
 pub trait Host: Send + Sync {
     /// The value of the setting `name`, as `SHOW` prints it; `None` if there is none.
     fn setting(&self, name: &str) -> Result<Option<String>>;
+
+    /// The rows of `pg_show_all_settings`.
+    fn settings(&self) -> Result<Vec<Row>> {
+        Err(ExecError::unsupported("pg_show_all_settings"))
+    }
 
     /// `SET [LOCAL] name = value`, or to its default; the value it has then.
     fn set(&self, name: &str, value: Option<&str>, local: bool) -> Result<String>;

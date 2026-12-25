@@ -4,8 +4,10 @@
 //! planner's `enable_sort`) are kept and printed all the same, as clients set them blindly.
 
 mod derive;
+mod listed;
 mod portable;
 mod table;
+mod units;
 mod value;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -408,8 +410,7 @@ impl Gucs {
         SETTINGS
             .iter()
             .zip(&self.now.text)
-            // `GUC_NO_SHOW_ALL`.
-            .filter(|(s, _)| s.name != "default_with_oids")
+            .filter(|(s, _)| s.is_listed())
             .map(|(s, v)| [s.name, &**v, s.about])
     }
 

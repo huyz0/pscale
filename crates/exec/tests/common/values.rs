@@ -419,7 +419,7 @@ pub fn values(func: Func, kind: TypeKind) -> &'static [&'static str] {
 /// Whether a function asks what objects there are, which is the server's to know.
 pub fn asks_catalog(f: Func) -> bool {
     let name = f.name();
-    let begins = ["to_reg", "pg_get_"];
+    let begins = ["to_reg", "pg_get_", "pg_stat_get_"];
     let ends = [
         "_is_visible",
         "_description",

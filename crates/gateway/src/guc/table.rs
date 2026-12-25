@@ -66,6 +66,14 @@ pub(super) struct Setting {
     pub(super) about: &'static str,
 }
 
+impl Setting {
+    /// Whether `SHOW ALL` has it: `GUC_NO_SHOW_ALL` is not set.
+    pub(super) fn is_listed(&self) -> bool {
+        let hidden = ["default_with_oids", "is_superuser", "session_authorization"];
+        !hidden.contains(&self.name)
+    }
+}
+
 /// The largest whole number a setting holds.
 pub(super) const INT_MAX: i64 = i32::MAX as i64;
 
@@ -454,6 +462,7 @@ fn planner(line: &'static str) -> Option<Setting> {
     };
     let kind = match kind {
         "bool" => Kind::Bool,
+        "internal" => Kind::Internal,
         "enum" => Kind::Enum(Vec::leak(rest.split(',').collect())),
         "real" => Kind::Real {
             min: real(min)?,

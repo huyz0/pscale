@@ -1,0 +1,49 @@
+# What the server tells of itself: its settings, its extensions, the words of its grammar, and counts, of which it keeps none.
+create table shop (id int primary key, name text)
+create index shop_name on shop (name)
+select name, setting, unit, category, short_desc, extra_desc, context, vartype, min_val, max_val, enumvals, boot_val, pending_restart from pg_settings where name in ('work_mem', 'statement_timeout', 'search_path', 'bytea_output', 'enable_hashjoin', 'random_page_cost', 'IntervalStyle', 'block_size', 'effective_cache_size', 'vacuum_cost_delay', 'server_version_num', 'transaction_isolation', 'default_transaction_isolation', 'extra_float_digits', 'idle_in_transaction_session_timeout') order by name
+select name, unit, category, short_desc, extra_desc, context, vartype, min_val, max_val, enumvals from pg_settings where name = any ('{DateStyle,IntervalStyle,TimeZone,application_name,block_size,bytea_output,check_function_bodies,client_encoding,client_min_messages,constraint_exclusion,cpu_index_tuple_cost,cpu_operator_cost,cpu_tuple_cost,cursor_tuple_fraction,deadlock_timeout,default_statistics_target,default_table_access_method,default_text_search_config,default_toast_compression,default_transaction_deferrable,default_transaction_isolation,default_transaction_read_only,effective_cache_size,effective_io_concurrency,enable_async_append,enable_bitmapscan,enable_gathermerge,enable_group_by_reordering,enable_hashagg,enable_hashjoin,enable_incremental_sort,enable_indexonlyscan,enable_indexscan,enable_material,enable_memoize,enable_mergejoin,enable_nestloop,enable_parallel_append,enable_parallel_hash,enable_partition_pruning,enable_partitionwise_aggregate,enable_partitionwise_join,enable_presorted_aggregate,enable_seqscan,enable_sort,enable_tidscan,escape_string_warning,extra_float_digits,from_collapse_limit,geqo,geqo_effort,geqo_generations,geqo_pool_size,geqo_seed,geqo_selection_bias,geqo_threshold,hash_mem_multiplier,idle_in_transaction_session_timeout,in_hot_standby,integer_datetimes,jit,jit_above_cost,jit_inline_above_cost,jit_optimize_above_cost,join_collapse_limit,lc_messages,lc_monetary,lc_numeric,lc_time,lock_timeout,maintenance_io_concurrency,maintenance_work_mem,max_connections,max_function_args,max_identifier_length,max_index_keys,max_parallel_maintenance_workers,max_parallel_workers,max_parallel_workers_per_gather,min_parallel_index_scan_size,min_parallel_table_scan_size,parallel_leader_participation,parallel_setup_cost,parallel_tuple_cost,plan_cache_mode,quote_all_identifiers,random_page_cost,recursive_worktable_factor,row_security,scram_iterations,search_path,seq_page_cost,server_encoding,server_version,server_version_num,standard_conforming_strings,statement_timeout,synchronize_seqscans,synchronous_commit,temp_buffers,transaction_deferrable,transaction_isolation,transaction_read_only,vacuum_cost_delay,vacuum_cost_limit,vacuum_cost_page_dirty,vacuum_cost_page_hit,vacuum_cost_page_miss,work_mem}') order by name
+select name from pg_settings where name in ('is_superuser', 'session_authorization')
+set enable_sort = on
+select name, source from pg_settings where name in ('enable_sort', 'enable_hashjoin', 'transaction_isolation')
+set work_mem = '10MB'
+set statement_timeout = '2min'
+set vacuum_cost_delay = '1500us'
+set effective_cache_size = '1GB'
+select name, setting, reset_val, source, sourcefile, sourceline from pg_settings where name in ('work_mem', 'statement_timeout', 'vacuum_cost_delay', 'effective_cache_size', 'enable_sort', 'bytea_output') order by name
+begin isolation level serializable read only
+select name, setting, source from pg_settings where name ~ '^transaction_[^bt]' order by name
+rollback
+select setting from pg_settings where name = 'max_index_keys'
+select name from pg_settings where name = 'nothing'
+select set_config(name, '8MB', false) from pg_settings where name = 'work_mem'
+show work_mem
+select setting::int * 1024 from pg_settings where name = 'work_mem'
+select count(*), md5(string_agg(word || catcode::text || barelabel::text || catdesc || baredesc, ',' order by word collate "C")) from pg_get_keywords()
+select * from pg_get_keywords() where word in ('select', 'left', 'abort', 'char')
+select name, default_version, installed_version, comment from pg_available_extensions where name = 'plpgsql'
+select * from pg_available_extension_versions where name = 'plpgsql'
+select * from pg_available_extensions() where name = 'plpgsql'
+select relname, indexrelname, idx_scan, last_idx_scan, idx_tup_read, idx_tup_fetch from pg_stat_user_indexes order by indexrelname
+select relid = 'shop'::regclass, schemaname, relname, idx_scan, last_vacuum, last_autoanalyze, analyze_count from pg_stat_user_tables where relname = 'shop'
+select relname, heap_blks_read, idx_blks_hit from pg_statio_user_tables where relname = 'shop'
+select pg_stat_get_numscans(0), pg_stat_get_last_vacuum_time(0), pg_stat_get_db_blk_read_time(0), pg_stat_get_numscans(null), pg_stat_get_function_calls(1)
+select * from pg_partition_tree('shop')
+select * from pg_partition_ancestors('shop')
+select * from pg_partition_ancestors('shop_name'::regclass) with ordinality
+select pg_partition_ancestors('shop')
+select relid from pg_partition_tree(null)
+select * from pg_partition_tree('nothing')
+select * from pg_prepared_xacts
+select * from pg_publication_tables
+select * from pg_stat_progress_vacuum
+select n, pg_indexam_progress_phasename(403, n) from generate_series(0, 6) n
+select pg_indexam_progress_phasename(405, 1), pg_indexam_progress_phasename(0, 1)
+select * from pg_stat_progress_create_index
+select * from pg_stat_get_progress_info('nothing')
+select * from pg_stat_get_progress_info('copy')
+select * from pg_stat_get_subscription_stats(77)
+select * from pg_stat_get_subscription_stats(null)
+select * from pg_stat_get_progress_info(null)
+select * from pg_file_settings where false
+select (pg_partition_tree('shop')).level

@@ -10,6 +10,7 @@ use super::array::is_space;
 use super::bytes::{first_oid, parse_oid};
 use super::text::int_text;
 use crate::error::{ExecError, Result, SqlState};
+use crate::sets::Row;
 use crate::types::array::{ArrayRef, Dim, build, empty};
 use crate::types::{Datum, TypeKind};
 
@@ -31,6 +32,11 @@ pub trait Names: Send + Sync {
     /// The function `oid` of `pg_proc`, which says something of an object, over `args`; what it
     /// prints of values is in `style`.
     fn call(&self, oid: u32, args: &[Datum], style: &Style) -> Result<Datum>;
+
+    /// The rows of the function `oid`, which takes nothing and lists something of the catalog.
+    fn rows(&self, oid: u32) -> Result<Vec<Row>> {
+        Err(ExecError::unsupported(format!("function {oid}")))
+    }
 }
 
 /// A session's names, or none.
@@ -51,6 +57,16 @@ impl Named {
     pub(crate) fn call(&self, oid: u32, args: &[Datum], style: &Style) -> Result<Datum> {
         match &self.0 {
             Some(names) => names.call(oid, args, style),
+            None => Err(ExecError::unsupported("system catalogs without a session")),
+        }
+    }
+}
+
+impl Named {
+    /// The rows of the function `oid`, which lists something of the catalog.
+    pub(crate) fn rows(&self, oid: u32) -> Result<Vec<Row>> {
+        match &self.0 {
+            Some(names) => names.rows(oid),
             None => Err(ExecError::unsupported("system catalogs without a session")),
         }
     }

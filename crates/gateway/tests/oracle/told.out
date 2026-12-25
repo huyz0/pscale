@@ -1,0 +1,345 @@
+> create table shop (id int primary key, name text)
+done CREATE TABLE
+ready I
+> create index shop_name on shop (name)
+done CREATE INDEX
+ready I
+> select name, setting, unit, category, short_desc, extra_desc, context, vartype, min_val, max_val, enumvals, boot_val, pending_restart from pg_settings where name in ('work_mem', 'statement_timeout', 'search_path', 'bytea_output', 'enable_hashjoin', 'random_page_cost', 'IntervalStyle', 'block_size', 'effective_cache_size', 'vacuum_cost_delay', 'server_version_num', 'transaction_isolation', 'default_transaction_isolation', 'extra_float_digits', 'idle_in_transaction_session_timeout') order by name
+columns name:25:-1:-1:0 setting:25:-1:-1:0 unit:25:-1:-1:0 category:25:-1:-1:0 short_desc:25:-1:-1:0 extra_desc:25:-1:-1:0 context:25:-1:-1:0 vartype:25:-1:-1:0 min_val:25:-1:-1:0 max_val:25:-1:-1:0 enumvals:1009:-1:-1:0 boot_val:25:-1:-1:0 pending_restart:16:1:-1:0
+row IntervalStyle | postgres | null | Client Connection Defaults / Locale and Formatting | Sets the display format for interval values. | null | user | enum | null | null | {postgres,postgres_verbose,sql_standard,iso_8601} | postgres | f
+row block_size | 8192 | null | Preset Options | Shows the size of a disk block. | null | internal | integer | 8192 | 8192 | null | 8192 | f
+row bytea_output | hex | null | Client Connection Defaults / Statement Behavior | Sets the output format for bytea. | null | user | enum | null | null | {escape,hex} | hex | f
+row default_transaction_isolation | read committed | null | Client Connection Defaults / Statement Behavior | Sets the transaction isolation level of each new transaction. | null | user | enum | null | null | {serializable,"repeatable read","read committed","read uncommitted"} | read committed | f
+row effective_cache_size | 524288 | 8kB | Query Tuning / Planner Cost Constants | Sets the planner's assumption about the total size of the data caches. | That is, the total size of the caches (kernel cache and shared buffers) used for PostgreSQL data files. This is measured in disk pages, which are normally 8 kB each. | user | integer | 1 | 2147483647 | null | 524288 | f
+row enable_hashjoin | on | null | Query Tuning / Planner Method Configuration | Enables the planner's use of hash join plans. | null | user | bool | null | null | null | on | f
+row extra_float_digits | 1 | null | Client Connection Defaults / Locale and Formatting | Sets the number of digits displayed for floating-point values. | This affects real, double precision, and geometric data types. A zero or negative parameter value is added to the standard number of digits (FLT_DIG or DBL_DIG as appropriate). Any value greater than zero selects precise output mode. | user | integer | -15 | 3 | null | 1 | f
+row idle_in_transaction_session_timeout | 0 | ms | Client Connection Defaults / Statement Behavior | Sets the maximum allowed idle time between queries, when in a transaction. | A value of 0 turns off the timeout. | user | integer | 0 | 2147483647 | null | 0 | f
+row random_page_cost | 4 | null | Query Tuning / Planner Cost Constants | Sets the planner's estimate of the cost of a nonsequentially fetched disk page. | null | user | real | 0 | 1.79769e+308 | null | 4 | f
+row search_path | "$user", public | null | Client Connection Defaults / Statement Behavior | Sets the schema search order for names that are not schema-qualified. | null | user | string | null | null | null | "$user", public | f
+row server_version_num | 170012 | null | Preset Options | Shows the server version as an integer. | null | internal | integer | 170012 | 170012 | null | 170012 | f
+row statement_timeout | 0 | ms | Client Connection Defaults / Statement Behavior | Sets the maximum allowed duration of any statement. | A value of 0 turns off the timeout. | user | integer | 0 | 2147483647 | null | 0 | f
+row transaction_isolation | read committed | null | Client Connection Defaults / Statement Behavior | Sets the current transaction's isolation level. | null | user | enum | null | null | {serializable,"repeatable read","read committed","read uncommitted"} | read committed | f
+row vacuum_cost_delay | 0 | ms | Resource Usage / Cost-Based Vacuum Delay | Vacuum cost delay in milliseconds. | null | user | real | 0 | 100 | null | 0 | f
+row work_mem | 4096 | kB | Resource Usage / Memory | Sets the maximum memory to be used for query workspaces. | This much memory can be used by each internal sort operation and hash table before switching to temporary disk files. | user | integer | 64 | 2147483647 | null | 4096 | f
+done SELECT 15
+ready I
+> select name, unit, category, short_desc, extra_desc, context, vartype, min_val, max_val, enumvals from pg_settings where name = any ('{DateStyle,IntervalStyle,TimeZone,application_name,block_size,bytea_output,check_function_bodies,client_encoding,client_min_messages,constraint_exclusion,cpu_index_tuple_cost,cpu_operator_cost,cpu_tuple_cost,cursor_tuple_fraction,deadlock_timeout,default_statistics_target,default_table_access_method,default_text_search_config,default_toast_compression,default_transaction_deferrable,default_transaction_isolation,default_transaction_read_only,effective_cache_size,effective_io_concurrency,enable_async_append,enable_bitmapscan,enable_gathermerge,enable_group_by_reordering,enable_hashagg,enable_hashjoin,enable_incremental_sort,enable_indexonlyscan,enable_indexscan,enable_material,enable_memoize,enable_mergejoin,enable_nestloop,enable_parallel_append,enable_parallel_hash,enable_partition_pruning,enable_partitionwise_aggregate,enable_partitionwise_join,enable_presorted_aggregate,enable_seqscan,enable_sort,enable_tidscan,escape_string_warning,extra_float_digits,from_collapse_limit,geqo,geqo_effort,geqo_generations,geqo_pool_size,geqo_seed,geqo_selection_bias,geqo_threshold,hash_mem_multiplier,idle_in_transaction_session_timeout,in_hot_standby,integer_datetimes,jit,jit_above_cost,jit_inline_above_cost,jit_optimize_above_cost,join_collapse_limit,lc_messages,lc_monetary,lc_numeric,lc_time,lock_timeout,maintenance_io_concurrency,maintenance_work_mem,max_connections,max_function_args,max_identifier_length,max_index_keys,max_parallel_maintenance_workers,max_parallel_workers,max_parallel_workers_per_gather,min_parallel_index_scan_size,min_parallel_table_scan_size,parallel_leader_participation,parallel_setup_cost,parallel_tuple_cost,plan_cache_mode,quote_all_identifiers,random_page_cost,recursive_worktable_factor,row_security,scram_iterations,search_path,seq_page_cost,server_encoding,server_version,server_version_num,standard_conforming_strings,statement_timeout,synchronize_seqscans,synchronous_commit,temp_buffers,transaction_deferrable,transaction_isolation,transaction_read_only,vacuum_cost_delay,vacuum_cost_limit,vacuum_cost_page_dirty,vacuum_cost_page_hit,vacuum_cost_page_miss,work_mem}') order by name
+columns name:25:-1:-1:0 unit:25:-1:-1:0 category:25:-1:-1:0 short_desc:25:-1:-1:0 extra_desc:25:-1:-1:0 context:25:-1:-1:0 vartype:25:-1:-1:0 min_val:25:-1:-1:0 max_val:25:-1:-1:0 enumvals:1009:-1:-1:0
+row DateStyle | null | Client Connection Defaults / Locale and Formatting | Sets the display format for date and time values. | Also controls interpretation of ambiguous date inputs. | user | string | null | null | null
+row IntervalStyle | null | Client Connection Defaults / Locale and Formatting | Sets the display format for interval values. | null | user | enum | null | null | {postgres,postgres_verbose,sql_standard,iso_8601}
+row TimeZone | null | Client Connection Defaults / Locale and Formatting | Sets the time zone for displaying and interpreting time stamps. | null | user | string | null | null | null
+row application_name | null | Reporting and Logging / What to Log | Sets the application name to be reported in statistics and logs. | null | user | string | null | null | null
+row block_size | null | Preset Options | Shows the size of a disk block. | null | internal | integer | 8192 | 8192 | null
+row bytea_output | null | Client Connection Defaults / Statement Behavior | Sets the output format for bytea. | null | user | enum | null | null | {escape,hex}
+row check_function_bodies | null | Client Connection Defaults / Statement Behavior | Check routine bodies during CREATE FUNCTION and CREATE PROCEDURE. | null | user | bool | null | null | null
+row client_encoding | null | Client Connection Defaults / Locale and Formatting | Sets the client's character set encoding. | null | user | string | null | null | null
+row client_min_messages | null | Client Connection Defaults / Statement Behavior | Sets the message levels that are sent to the client. | Each level includes all the levels that follow it. The later the level, the fewer messages are sent. | user | enum | null | null | {debug5,debug4,debug3,debug2,debug1,log,notice,warning,error}
+row constraint_exclusion | null | Query Tuning / Other Planner Options | Enables the planner to use constraints to optimize queries. | Table scans will be skipped if their constraints guarantee that no rows match the query. | user | enum | null | null | {partition,on,off}
+row cpu_index_tuple_cost | null | Query Tuning / Planner Cost Constants | Sets the planner's estimate of the cost of processing each index entry during an index scan. | null | user | real | 0 | 1.79769e+308 | null
+row cpu_operator_cost | null | Query Tuning / Planner Cost Constants | Sets the planner's estimate of the cost of processing each operator or function call. | null | user | real | 0 | 1.79769e+308 | null
+row cpu_tuple_cost | null | Query Tuning / Planner Cost Constants | Sets the planner's estimate of the cost of processing each tuple (row). | null | user | real | 0 | 1.79769e+308 | null
+row cursor_tuple_fraction | null | Query Tuning / Other Planner Options | Sets the planner's estimate of the fraction of a cursor's rows that will be retrieved. | null | user | real | 0 | 1 | null
+row deadlock_timeout | ms | Lock Management | Sets the time to wait on a lock before checking for deadlock. | null | superuser | integer | 1 | 2147483647 | null
+row default_statistics_target | null | Query Tuning / Other Planner Options | Sets the default statistics target. | This applies to table columns that have not had a column-specific target set via ALTER TABLE SET STATISTICS. | user | integer | 1 | 10000 | null
+row default_table_access_method | null | Client Connection Defaults / Statement Behavior | Sets the default table access method for new tables. | null | user | string | null | null | null
+row default_text_search_config | null | Client Connection Defaults / Locale and Formatting | Sets default text search configuration. | null | user | string | null | null | null
+row default_toast_compression | null | Client Connection Defaults / Statement Behavior | Sets the default compression method for compressible values. | null | user | enum | null | null | {pglz}
+row default_transaction_deferrable | null | Client Connection Defaults / Statement Behavior | Sets the default deferrable status of new transactions. | null | user | bool | null | null | null
+row default_transaction_isolation | null | Client Connection Defaults / Statement Behavior | Sets the transaction isolation level of each new transaction. | null | user | enum | null | null | {serializable,"repeatable read","read committed","read uncommitted"}
+row default_transaction_read_only | null | Client Connection Defaults / Statement Behavior | Sets the default read-only status of new transactions. | null | user | bool | null | null | null
+row effective_cache_size | 8kB | Query Tuning / Planner Cost Constants | Sets the planner's assumption about the total size of the data caches. | That is, the total size of the caches (kernel cache and shared buffers) used for PostgreSQL data files. This is measured in disk pages, which are normally 8 kB each. | user | integer | 1 | 2147483647 | null
+row effective_io_concurrency | null | Resource Usage / Asynchronous Behavior | Number of simultaneous requests that can be handled efficiently by the disk subsystem. | null | user | integer | 0 | 1000 | null
+row enable_async_append | null | Query Tuning / Planner Method Configuration | Enables the planner's use of async append plans. | null | user | bool | null | null | null
+row enable_bitmapscan | null | Query Tuning / Planner Method Configuration | Enables the planner's use of bitmap-scan plans. | null | user | bool | null | null | null
+row enable_gathermerge | null | Query Tuning / Planner Method Configuration | Enables the planner's use of gather merge plans. | null | user | bool | null | null | null
+row enable_group_by_reordering | null | Query Tuning / Planner Method Configuration | Enables reordering of GROUP BY keys. | null | user | bool | null | null | null
+row enable_hashagg | null | Query Tuning / Planner Method Configuration | Enables the planner's use of hashed aggregation plans. | null | user | bool | null | null | null
+row enable_hashjoin | null | Query Tuning / Planner Method Configuration | Enables the planner's use of hash join plans. | null | user | bool | null | null | null
+row enable_incremental_sort | null | Query Tuning / Planner Method Configuration | Enables the planner's use of incremental sort steps. | null | user | bool | null | null | null
+row enable_indexonlyscan | null | Query Tuning / Planner Method Configuration | Enables the planner's use of index-only-scan plans. | null | user | bool | null | null | null
+row enable_indexscan | null | Query Tuning / Planner Method Configuration | Enables the planner's use of index-scan plans. | null | user | bool | null | null | null
+row enable_material | null | Query Tuning / Planner Method Configuration | Enables the planner's use of materialization. | null | user | bool | null | null | null
+row enable_memoize | null | Query Tuning / Planner Method Configuration | Enables the planner's use of memoization. | null | user | bool | null | null | null
+row enable_mergejoin | null | Query Tuning / Planner Method Configuration | Enables the planner's use of merge join plans. | null | user | bool | null | null | null
+row enable_nestloop | null | Query Tuning / Planner Method Configuration | Enables the planner's use of nested-loop join plans. | null | user | bool | null | null | null
+row enable_parallel_append | null | Query Tuning / Planner Method Configuration | Enables the planner's use of parallel append plans. | null | user | bool | null | null | null
+row enable_parallel_hash | null | Query Tuning / Planner Method Configuration | Enables the planner's use of parallel hash plans. | null | user | bool | null | null | null
+row enable_partition_pruning | null | Query Tuning / Planner Method Configuration | Enables plan-time and execution-time partition pruning. | Allows the query planner and executor to compare partition bounds to conditions in the query to determine which partitions must be scanned. | user | bool | null | null | null
+row enable_partitionwise_aggregate | null | Query Tuning / Planner Method Configuration | Enables partitionwise aggregation and grouping. | null | user | bool | null | null | null
+row enable_partitionwise_join | null | Query Tuning / Planner Method Configuration | Enables partitionwise join. | null | user | bool | null | null | null
+row enable_presorted_aggregate | null | Query Tuning / Planner Method Configuration | Enables the planner's ability to produce plans that provide presorted input for ORDER BY / DISTINCT aggregate functions. | Allows the query planner to build plans that provide presorted input for aggregate functions with an ORDER BY / DISTINCT clause.  When disabled, implicit sorts are always performed during execution. | user | bool | null | null | null
+row enable_seqscan | null | Query Tuning / Planner Method Configuration | Enables the planner's use of sequential-scan plans. | null | user | bool | null | null | null
+row enable_sort | null | Query Tuning / Planner Method Configuration | Enables the planner's use of explicit sort steps. | null | user | bool | null | null | null
+row enable_tidscan | null | Query Tuning / Planner Method Configuration | Enables the planner's use of TID scan plans. | null | user | bool | null | null | null
+row escape_string_warning | null | Version and Platform Compatibility / Previous PostgreSQL Versions | Warn about backslash escapes in ordinary string literals. | null | user | bool | null | null | null
+row extra_float_digits | null | Client Connection Defaults / Locale and Formatting | Sets the number of digits displayed for floating-point values. | This affects real, double precision, and geometric data types. A zero or negative parameter value is added to the standard number of digits (FLT_DIG or DBL_DIG as appropriate). Any value greater than zero selects precise output mode. | user | integer | -15 | 3 | null
+row from_collapse_limit | null | Query Tuning / Other Planner Options | Sets the FROM-list size beyond which subqueries are not collapsed. | The planner will merge subqueries into upper queries if the resulting FROM list would have no more than this many items. | user | integer | 1 | 2147483647 | null
+row geqo | null | Query Tuning / Genetic Query Optimizer | Enables genetic query optimization. | This algorithm attempts to do planning without exhaustive searching. | user | bool | null | null | null
+row geqo_effort | null | Query Tuning / Genetic Query Optimizer | GEQO: effort is used to set the default for other GEQO parameters. | null | user | integer | 1 | 10 | null
+row geqo_generations | null | Query Tuning / Genetic Query Optimizer | GEQO: number of iterations of the algorithm. | Zero selects a suitable default value. | user | integer | 0 | 2147483647 | null
+row geqo_pool_size | null | Query Tuning / Genetic Query Optimizer | GEQO: number of individuals in the population. | Zero selects a suitable default value. | user | integer | 0 | 2147483647 | null
+row geqo_seed | null | Query Tuning / Genetic Query Optimizer | GEQO: seed for random path selection. | null | user | real | 0 | 1 | null
+row geqo_selection_bias | null | Query Tuning / Genetic Query Optimizer | GEQO: selective pressure within the population. | null | user | real | 1.5 | 2 | null
+row geqo_threshold | null | Query Tuning / Genetic Query Optimizer | Sets the threshold of FROM items beyond which GEQO is used. | null | user | integer | 2 | 2147483647 | null
+row hash_mem_multiplier | null | Resource Usage / Memory | Multiple of "work_mem" to use for hash tables. | null | user | real | 1 | 1000 | null
+row idle_in_transaction_session_timeout | ms | Client Connection Defaults / Statement Behavior | Sets the maximum allowed idle time between queries, when in a transaction. | A value of 0 turns off the timeout. | user | integer | 0 | 2147483647 | null
+row in_hot_standby | null | Preset Options | Shows whether hot standby is currently active. | null | internal | bool | null | null | null
+row integer_datetimes | null | Preset Options | Shows whether datetimes are integer based. | null | internal | bool | null | null | null
+row jit | null | Query Tuning / Other Planner Options | Allow JIT compilation. | null | user | bool | null | null | null
+row jit_above_cost | null | Query Tuning / Planner Cost Constants | Perform JIT compilation if query is more expensive. | -1 disables JIT compilation. | user | real | -1 | 1.79769e+308 | null
+row jit_inline_above_cost | null | Query Tuning / Planner Cost Constants | Perform JIT inlining if query is more expensive. | -1 disables inlining. | user | real | -1 | 1.79769e+308 | null
+row jit_optimize_above_cost | null | Query Tuning / Planner Cost Constants | Optimize JIT-compiled functions if query is more expensive. | -1 disables optimization. | user | real | -1 | 1.79769e+308 | null
+row join_collapse_limit | null | Query Tuning / Other Planner Options | Sets the FROM-list size beyond which JOIN constructs are not flattened. | The planner will flatten explicit JOIN constructs into lists of FROM items whenever a list of no more than this many items would result. | user | integer | 1 | 2147483647 | null
+row lc_messages | null | Client Connection Defaults / Locale and Formatting | Sets the language in which messages are displayed. | null | superuser | string | null | null | null
+row lc_monetary | null | Client Connection Defaults / Locale and Formatting | Sets the locale for formatting monetary amounts. | null | user | string | null | null | null
+row lc_numeric | null | Client Connection Defaults / Locale and Formatting | Sets the locale for formatting numbers. | null | user | string | null | null | null
+row lc_time | null | Client Connection Defaults / Locale and Formatting | Sets the locale for formatting date and time values. | null | user | string | null | null | null
+row lock_timeout | ms | Client Connection Defaults / Statement Behavior | Sets the maximum allowed duration of any wait for a lock. | A value of 0 turns off the timeout. | user | integer | 0 | 2147483647 | null
+row maintenance_io_concurrency | null | Resource Usage / Asynchronous Behavior | A variant of "effective_io_concurrency" that is used for maintenance work. | null | user | integer | 0 | 1000 | null
+row maintenance_work_mem | kB | Resource Usage / Memory | Sets the maximum memory to be used for maintenance operations. | This includes operations such as VACUUM and CREATE INDEX. | user | integer | 64 | 2147483647 | null
+row max_connections | null | Connections and Authentication / Connection Settings | Sets the maximum number of concurrent connections. | null | postmaster | integer | 1 | 262143 | null
+row max_function_args | null | Preset Options | Shows the maximum number of function arguments. | null | internal | integer | 100 | 100 | null
+row max_identifier_length | null | Preset Options | Shows the maximum identifier length. | null | internal | integer | 63 | 63 | null
+row max_index_keys | null | Preset Options | Shows the maximum number of index keys. | null | internal | integer | 32 | 32 | null
+row max_parallel_maintenance_workers | null | Resource Usage / Asynchronous Behavior | Sets the maximum number of parallel processes per maintenance operation. | null | user | integer | 0 | 1024 | null
+row max_parallel_workers | null | Resource Usage / Asynchronous Behavior | Sets the maximum number of parallel workers that can be active at one time. | null | user | integer | 0 | 1024 | null
+row max_parallel_workers_per_gather | null | Resource Usage / Asynchronous Behavior | Sets the maximum number of parallel processes per executor node. | null | user | integer | 0 | 1024 | null
+row min_parallel_index_scan_size | 8kB | Query Tuning / Planner Cost Constants | Sets the minimum amount of index data for a parallel scan. | If the planner estimates that it will read a number of index pages too small to reach this limit, a parallel scan will not be considered. | user | integer | 0 | 715827882 | null
+row min_parallel_table_scan_size | 8kB | Query Tuning / Planner Cost Constants | Sets the minimum amount of table data for a parallel scan. | If the planner estimates that it will read a number of table pages too small to reach this limit, a parallel scan will not be considered. | user | integer | 0 | 715827882 | null
+row parallel_leader_participation | null | Resource Usage / Asynchronous Behavior | Controls whether Gather and Gather Merge also run subplans. | Should gather nodes also run subplans or just gather tuples? | user | bool | null | null | null
+row parallel_setup_cost | null | Query Tuning / Planner Cost Constants | Sets the planner's estimate of the cost of starting up worker processes for parallel query. | null | user | real | 0 | 1.79769e+308 | null
+row parallel_tuple_cost | null | Query Tuning / Planner Cost Constants | Sets the planner's estimate of the cost of passing each tuple (row) from worker to leader backend. | null | user | real | 0 | 1.79769e+308 | null
+row plan_cache_mode | null | Query Tuning / Other Planner Options | Controls the planner's selection of custom or generic plan. | Prepared statements can have custom and generic plans, and the planner will attempt to choose which is better.  This can be set to override the default behavior. | user | enum | null | null | {auto,force_generic_plan,force_custom_plan}
+row quote_all_identifiers | null | Version and Platform Compatibility / Previous PostgreSQL Versions | When generating SQL fragments, quote all identifiers. | null | user | bool | null | null | null
+row random_page_cost | null | Query Tuning / Planner Cost Constants | Sets the planner's estimate of the cost of a nonsequentially fetched disk page. | null | user | real | 0 | 1.79769e+308 | null
+row recursive_worktable_factor | null | Query Tuning / Other Planner Options | Sets the planner's estimate of the average size of a recursive query's working table. | null | user | real | 0.001 | 1e+06 | null
+row row_security | null | Client Connection Defaults / Statement Behavior | Enable row security. | When enabled, row security will be applied to all users. | user | bool | null | null | null
+row scram_iterations | null | Connections and Authentication / Authentication | Sets the iteration count for SCRAM secret generation. | null | user | integer | 1 | 2147483647 | null
+row search_path | null | Client Connection Defaults / Statement Behavior | Sets the schema search order for names that are not schema-qualified. | null | user | string | null | null | null
+row seq_page_cost | null | Query Tuning / Planner Cost Constants | Sets the planner's estimate of the cost of a sequentially fetched disk page. | null | user | real | 0 | 1.79769e+308 | null
+row server_encoding | null | Preset Options | Shows the server (database) character set encoding. | null | internal | string | null | null | null
+row server_version | null | Preset Options | Shows the server version. | null | internal | string | null | null | null
+row server_version_num | null | Preset Options | Shows the server version as an integer. | null | internal | integer | 170012 | 170012 | null
+row standard_conforming_strings | null | Version and Platform Compatibility / Previous PostgreSQL Versions | Causes '...' strings to treat backslashes literally. | null | user | bool | null | null | null
+row statement_timeout | ms | Client Connection Defaults / Statement Behavior | Sets the maximum allowed duration of any statement. | A value of 0 turns off the timeout. | user | integer | 0 | 2147483647 | null
+row synchronize_seqscans | null | Version and Platform Compatibility / Previous PostgreSQL Versions | Enable synchronized sequential scans. | null | user | bool | null | null | null
+row synchronous_commit | null | Write-Ahead Log / Settings | Sets the current transaction's synchronization level. | null | user | enum | null | null | {local,remote_write,remote_apply,on,off}
+row temp_buffers | 8kB | Resource Usage / Memory | Sets the maximum number of temporary buffers used by each session. | null | user | integer | 100 | 1073741823 | null
+row transaction_deferrable | null | Client Connection Defaults / Statement Behavior | Whether to defer a read-only serializable transaction until it can be executed with no possible serialization failures. | null | user | bool | null | null | null
+row transaction_isolation | null | Client Connection Defaults / Statement Behavior | Sets the current transaction's isolation level. | null | user | enum | null | null | {serializable,"repeatable read","read committed","read uncommitted"}
+row transaction_read_only | null | Client Connection Defaults / Statement Behavior | Sets the current transaction's read-only status. | null | user | bool | null | null | null
+row vacuum_cost_delay | ms | Resource Usage / Cost-Based Vacuum Delay | Vacuum cost delay in milliseconds. | null | user | real | 0 | 100 | null
+row vacuum_cost_limit | null | Resource Usage / Cost-Based Vacuum Delay | Vacuum cost amount available before napping. | null | user | integer | 1 | 10000 | null
+row vacuum_cost_page_dirty | null | Resource Usage / Cost-Based Vacuum Delay | Vacuum cost for a page dirtied by vacuum. | null | user | integer | 0 | 10000 | null
+row vacuum_cost_page_hit | null | Resource Usage / Cost-Based Vacuum Delay | Vacuum cost for a page found in the buffer cache. | null | user | integer | 0 | 10000 | null
+row vacuum_cost_page_miss | null | Resource Usage / Cost-Based Vacuum Delay | Vacuum cost for a page not found in the buffer cache. | null | user | integer | 0 | 10000 | null
+row work_mem | kB | Resource Usage / Memory | Sets the maximum memory to be used for query workspaces. | This much memory can be used by each internal sort operation and hash table before switching to temporary disk files. | user | integer | 64 | 2147483647 | null
+done SELECT 109
+ready I
+> select name from pg_settings where name in ('is_superuser', 'session_authorization')
+columns name:25:-1:-1:0
+done SELECT 0
+ready I
+> set enable_sort = on
+done SET
+ready I
+> select name, source from pg_settings where name in ('enable_sort', 'enable_hashjoin', 'transaction_isolation')
+columns name:25:-1:-1:0 source:25:-1:-1:0
+row enable_hashjoin | default
+row enable_sort | session
+row transaction_isolation | override
+done SELECT 3
+ready I
+> set work_mem = '10MB'
+done SET
+ready I
+> set statement_timeout = '2min'
+done SET
+ready I
+> set vacuum_cost_delay = '1500us'
+done SET
+ready I
+> set effective_cache_size = '1GB'
+done SET
+ready I
+> select name, setting, reset_val, source, sourcefile, sourceline from pg_settings where name in ('work_mem', 'statement_timeout', 'vacuum_cost_delay', 'effective_cache_size', 'enable_sort', 'bytea_output') order by name
+columns name:25:-1:-1:0 setting:25:-1:-1:0 reset_val:25:-1:-1:0 source:25:-1:-1:0 sourcefile:25:-1:-1:0 sourceline:23:4:-1:0
+row bytea_output | hex | hex | default | null | null
+row effective_cache_size | 131072 | 524288 | session | null | null
+row enable_sort | on | on | session | null | null
+row statement_timeout | 120000 | 0 | session | null | null
+row vacuum_cost_delay | 1.5 | 0 | session | null | null
+row work_mem | 10240 | 4096 | session | null | null
+done SELECT 6
+ready I
+> begin isolation level serializable read only
+done BEGIN
+ready T
+> select name, setting, source from pg_settings where name ~ '^transaction_[^bt]' order by name
+columns name:25:-1:-1:0 setting:25:-1:-1:0 source:25:-1:-1:0
+row transaction_deferrable | off | override
+row transaction_isolation | serializable | session
+row transaction_read_only | on | session
+done SELECT 3
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select setting from pg_settings where name = 'max_index_keys'
+columns setting:25:-1:-1:0
+row 32
+done SELECT 1
+ready I
+> select name from pg_settings where name = 'nothing'
+columns name:25:-1:-1:0
+done SELECT 0
+ready I
+> select set_config(name, '8MB', false) from pg_settings where name = 'work_mem'
+columns set_config:25:-1:-1:0
+row 8MB
+done SELECT 1
+ready I
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 8MB
+done SHOW
+ready I
+> select setting::int * 1024 from pg_settings where name = 'work_mem'
+columns ?column?:23:4:-1:0
+row 8388608
+done SELECT 1
+ready I
+> select count(*), md5(string_agg(word || catcode::text || barelabel::text || catdesc || baredesc, ',' order by word collate "C")) from pg_get_keywords()
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 491 | ac029841c227ff8f9df59080c898e90e
+done SELECT 1
+ready I
+> select * from pg_get_keywords() where word in ('select', 'left', 'abort', 'char')
+columns word:25:-1:-1:0 catcode:18:1:-1:0 barelabel:16:1:-1:0 catdesc:25:-1:-1:0 baredesc:25:-1:-1:0
+row abort | U | t | unreserved | can be bare label
+row char | C | f | unreserved (cannot be function or type name) | requires AS
+row left | T | t | reserved (can be function or type name) | can be bare label
+row select | R | t | reserved | can be bare label
+done SELECT 4
+ready I
+> select name, default_version, installed_version, comment from pg_available_extensions where name = 'plpgsql'
+columns name:19:64:-1:0 default_version:25:-1:-1:0 installed_version:25:-1:-1:0 comment:25:-1:-1:0
+row plpgsql | 1.0 | 1.0 | PL/pgSQL procedural language
+done SELECT 1
+ready I
+> select * from pg_available_extension_versions where name = 'plpgsql'
+columns name:19:64:-1:0 version:25:-1:-1:0 installed:16:1:-1:0 superuser:16:1:-1:0 trusted:16:1:-1:0 relocatable:16:1:-1:0 schema:19:64:-1:0 requires:1003:-1:-1:0 comment:25:-1:-1:0
+row plpgsql | 1.0 | t | t | t | f | pg_catalog | null | PL/pgSQL procedural language
+done SELECT 1
+ready I
+> select * from pg_available_extensions() where name = 'plpgsql'
+columns name:19:64:-1:0 default_version:25:-1:-1:0 comment:25:-1:-1:0
+row plpgsql | 1.0 | PL/pgSQL procedural language
+done SELECT 1
+ready I
+> select relname, indexrelname, idx_scan, last_idx_scan, idx_tup_read, idx_tup_fetch from pg_stat_user_indexes order by indexrelname
+columns relname:19:64:-1:0 indexrelname:19:64:-1:0 idx_scan:20:8:-1:0 last_idx_scan:1184:8:-1:0 idx_tup_read:20:8:-1:0 idx_tup_fetch:20:8:-1:0
+row shop | shop_name | 0 | null | 0 | 0
+row shop | shop_pkey | 0 | null | 0 | 0
+done SELECT 2
+ready I
+> select relid = 'shop'::regclass, schemaname, relname, idx_scan, last_vacuum, last_autoanalyze, analyze_count from pg_stat_user_tables where relname = 'shop'
+columns ?column?:16:1:-1:0 schemaname:19:64:-1:0 relname:19:64:-1:0 idx_scan:20:8:-1:0 last_vacuum:1184:8:-1:0 last_autoanalyze:1184:8:-1:0 analyze_count:20:8:-1:0
+row t | public | shop | 0 | null | null | 0
+done SELECT 1
+ready I
+> select relname, heap_blks_read, idx_blks_hit from pg_statio_user_tables where relname = 'shop'
+columns relname:19:64:-1:0 heap_blks_read:20:8:-1:0 idx_blks_hit:20:8:-1:0
+row shop | 0 | 0
+done SELECT 1
+ready I
+> select pg_stat_get_numscans(0), pg_stat_get_last_vacuum_time(0), pg_stat_get_db_blk_read_time(0), pg_stat_get_numscans(null), pg_stat_get_function_calls(1)
+columns pg_stat_get_numscans:20:8:-1:0 pg_stat_get_last_vacuum_time:1184:8:-1:0 pg_stat_get_db_blk_read_time:701:8:-1:0 pg_stat_get_numscans:20:8:-1:0 pg_stat_get_function_calls:20:8:-1:0
+row 0 | null | 0 | null | null
+done SELECT 1
+ready I
+> select * from pg_partition_tree('shop')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 isleaf:16:1:-1:0 level:23:4:-1:0
+done SELECT 0
+ready I
+> select * from pg_partition_ancestors('shop')
+columns relid:2205:4:-1:0
+done SELECT 0
+ready I
+> select * from pg_partition_ancestors('shop_name'::regclass) with ordinality
+columns relid:2205:4:-1:0 ordinality:20:8:-1:0
+done SELECT 0
+ready I
+> select pg_partition_ancestors('shop')
+columns pg_partition_ancestors:2205:4:-1:0
+done SELECT 0
+ready I
+> select relid from pg_partition_tree(null)
+columns relid:2205:4:-1:0
+done SELECT 0
+ready I
+> select * from pg_partition_tree('nothing')
+error | S ERROR | C 42P01 | M relation "nothing" does not exist | P 33
+ready I
+> select * from pg_prepared_xacts
+columns transaction:28:4:-1:0 gid:25:-1:-1:0 prepared:1184:8:-1:0 owner:19:64:-1:0 database:19:64:-1:0
+done SELECT 0
+ready I
+> select * from pg_publication_tables
+columns pubname:19:64:-1:0 schemaname:19:64:-1:0 tablename:19:64:-1:0 attnames:1003:-1:-1:0 rowfilter:25:-1:-1:0
+done SELECT 0
+ready I
+> select * from pg_stat_progress_vacuum
+columns pid:23:4:-1:0 datid:26:4:-1:0 datname:19:64:-1:0 relid:26:4:-1:0 phase:25:-1:-1:0 heap_blks_total:20:8:-1:0 heap_blks_scanned:20:8:-1:0 heap_blks_vacuumed:20:8:-1:0 index_vacuum_count:20:8:-1:0 max_dead_tuple_bytes:20:8:-1:0 dead_tuple_bytes:20:8:-1:0 num_dead_item_ids:20:8:-1:0 indexes_total:20:8:-1:0 indexes_processed:20:8:-1:0
+done SELECT 0
+ready I
+> select n, pg_indexam_progress_phasename(403, n) from generate_series(0, 6) n
+columns n:23:4:-1:0 pg_indexam_progress_phasename:25:-1:-1:0
+row 0 | null
+row 1 | initializing
+row 2 | scanning table
+row 3 | sorting live tuples
+row 4 | sorting dead tuples
+row 5 | loading tuples in tree
+row 6 | null
+done SELECT 7
+ready I
+> select pg_indexam_progress_phasename(405, 1), pg_indexam_progress_phasename(0, 1)
+columns pg_indexam_progress_phasename:25:-1:-1:0 pg_indexam_progress_phasename:25:-1:-1:0
+row null | null
+done SELECT 1
+ready I
+> select * from pg_stat_progress_create_index
+columns pid:23:4:-1:0 datid:26:4:-1:0 datname:19:64:-1:0 relid:26:4:-1:0 index_relid:26:4:-1:0 command:25:-1:-1:0 phase:25:-1:-1:0 lockers_total:20:8:-1:0 lockers_done:20:8:-1:0 current_locker_pid:20:8:-1:0 blocks_total:20:8:-1:0 blocks_done:20:8:-1:0 tuples_total:20:8:-1:0 tuples_done:20:8:-1:0 partitions_total:20:8:-1:0 partitions_done:20:8:-1:0
+done SELECT 0
+ready I
+> select * from pg_stat_get_progress_info('nothing')
+columns pid:23:4:-1:0 datid:26:4:-1:0 relid:26:4:-1:0 param1:20:8:-1:0 param2:20:8:-1:0 param3:20:8:-1:0 param4:20:8:-1:0 param5:20:8:-1:0 param6:20:8:-1:0 param7:20:8:-1:0 param8:20:8:-1:0 param9:20:8:-1:0 param10:20:8:-1:0 param11:20:8:-1:0 param12:20:8:-1:0 param13:20:8:-1:0 param14:20:8:-1:0 param15:20:8:-1:0 param16:20:8:-1:0 param17:20:8:-1:0 param18:20:8:-1:0 param19:20:8:-1:0 param20:20:8:-1:0
+error | S ERROR | C 22023 | M invalid command name: "nothing"
+ready I
+> select * from pg_stat_get_progress_info('copy')
+columns pid:23:4:-1:0 datid:26:4:-1:0 relid:26:4:-1:0 param1:20:8:-1:0 param2:20:8:-1:0 param3:20:8:-1:0 param4:20:8:-1:0 param5:20:8:-1:0 param6:20:8:-1:0 param7:20:8:-1:0 param8:20:8:-1:0 param9:20:8:-1:0 param10:20:8:-1:0 param11:20:8:-1:0 param12:20:8:-1:0 param13:20:8:-1:0 param14:20:8:-1:0 param15:20:8:-1:0 param16:20:8:-1:0 param17:20:8:-1:0 param18:20:8:-1:0 param19:20:8:-1:0 param20:20:8:-1:0
+done SELECT 0
+ready I
+> select * from pg_stat_get_subscription_stats(77)
+columns subid:26:4:-1:0 apply_error_count:20:8:-1:0 sync_error_count:20:8:-1:0 stats_reset:1184:8:-1:0
+row 77 | 0 | 0 | null
+done SELECT 1
+ready I
+> select * from pg_stat_get_subscription_stats(null)
+columns subid:26:4:-1:0 apply_error_count:20:8:-1:0 sync_error_count:20:8:-1:0 stats_reset:1184:8:-1:0
+row null | null | null | null
+done SELECT 1
+ready I
+> select * from pg_stat_get_progress_info(null)
+columns pid:23:4:-1:0 datid:26:4:-1:0 relid:26:4:-1:0 param1:20:8:-1:0 param2:20:8:-1:0 param3:20:8:-1:0 param4:20:8:-1:0 param5:20:8:-1:0 param6:20:8:-1:0 param7:20:8:-1:0 param8:20:8:-1:0 param9:20:8:-1:0 param10:20:8:-1:0 param11:20:8:-1:0 param12:20:8:-1:0 param13:20:8:-1:0 param14:20:8:-1:0 param15:20:8:-1:0 param16:20:8:-1:0 param17:20:8:-1:0 param18:20:8:-1:0 param19:20:8:-1:0 param20:20:8:-1:0
+done SELECT 0
+ready I
+> select * from pg_file_settings where false
+columns sourcefile:25:-1:-1:0 sourceline:23:4:-1:0 seqno:23:4:-1:0 name:25:-1:-1:0 setting:25:-1:-1:0 applied:16:1:-1:0 error:25:-1:-1:0
+done SELECT 0
+ready I
+> select (pg_partition_tree('shop')).level
+columns level:23:4:-1:0
+done SELECT 0
+ready I

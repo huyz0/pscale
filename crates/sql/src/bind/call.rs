@@ -277,7 +277,7 @@ impl Binder<'_> {
         let result = resolve::resolve_polymorphic(p.result, &inputs, &declared)?;
         // One that gives a single record is an item of `FROM` as one that gives several.
         let field = std::mem::take(&mut self.reads_field);
-        let gives_rows = p.retset || sets::is_record(p.oid);
+        let gives_rows = p.retset || sets::is_record(p.oid) || sets::is_one(p.oid);
         let known = gives_rows && sets::is_known(p.oid, self.clause, field);
         if !is_supported(result) && !known
             || gives_rows && !known

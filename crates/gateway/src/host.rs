@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use pscale_catalog::schema_known;
 use pscale_exec::scalar::session::{Host, Identity};
+use pscale_exec::sets::Row;
 use pscale_exec::{ExecError, Result, SqlState};
 use pscale_sql::SqlError;
 use pscale_store::{Txn, blocking};
@@ -132,6 +133,12 @@ impl Host for Caller {
                 Err(e) if e.code == pscale_sql::SqlState::UNDEFINED_OBJECT => Ok(None),
                 Err(e) => Err(exec_error(e)),
             })
+    }
+
+    fn settings(&self) -> Result<Vec<Row>> {
+        self.lent.with(|gucs, modes| {
+            gucs.rows(|name| shown(gucs, modes, name).ok().filter(|_| is_mode(name)))
+        })
     }
 
     fn identity(&self, of: Identity) -> Result<Option<String>> {

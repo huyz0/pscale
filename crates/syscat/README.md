@@ -33,6 +33,11 @@ What the rows of a user's objects have otherwise than Postgres 17's, beside thei
   `_pg_expandarray`, like every function of several columns, by its fields or in `FROM`, not as a whole record.
 - The columns of `information_schema` are of its domains as far as a client is told of a column's type. A cast to one
   gives its base type unchecked, `pg_typeof` names that, and a table has no column of one.
+- Nobody counts scans, rows or blocks: `pg_stat_get_...` say 0 and no time, as Postgres does with `track_counts` off. Whether a session or a
+  lock is there is not told either: `pg_stat_activity`, `pg_locks` and `pg_stat_database` are refused.
+- `pg_settings.boot_val` is what the server begins with: UTF8 for the encodings and UTC for `TimeZone`, where Postgres's own code has
+  `SQL_ASCII` and GMT.
+- `pg_partition_tree` and `pg_partition_ancestors` have no rows, as there are no partitions.
 - `pg_attribute.attmissingval` is `text`, always null.
 
 Tests: `tests/reader.rs` reads the same rows in every way there is. In `crates/gateway/tests/oracle/`,

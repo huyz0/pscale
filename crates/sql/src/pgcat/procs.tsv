@@ -21,6 +21,7 @@
 599	abbrev	650	25	f	i	t	0	f		
 605	set_masklen	869,23	869	f	i	t	0	f		
 635	set_masklen	650,23	650	f	i	t	0	f		
+676	pg_indexam_progress_phasename	26,20	25	f	i	t	0	f		
 683	network	869	650	f	i	t	0	f		
 696	netmask	869	869	f	i	t	0	f		
 697	masklen	869	23	f	i	t	0	f		
@@ -96,6 +97,7 @@
 1068	generate_series	20,20,20	20	f	i	t	0	t		
 1069	generate_series	20,20	20	f	i	t	0	t		
 1081	format_type	26,23	25	f	s	f	0	f		
+1136	pg_stat_get_wal		2249	f	s	f	0	f		
 1141	date_pli	1082,23	1082	f	i	t	0	f		
 1142	date_mii	1082,23	1082	f	i	t	0	f		
 1158	to_timestamp	701	1184	f	i	t	0	f		
@@ -177,6 +179,9 @@
 1388	timetz	1184	1266	f	s	t	0	f		
 1389	isfinite	1184	16	f	i	t	0	f		
 1390	isfinite	1186	16	f	i	t	0	f		
+1391	pg_stat_get_backend_start	23	1184	f	s	t	0	f		
+1392	pg_stat_get_backend_client_addr	23	869	f	s	t	0	f		
+1393	pg_stat_get_backend_client_port	23	23	f	s	t	0	f		
 1394	abs	700	700	f	i	t	0	f		
 1395	abs	701	701	f	i	t	0	f		
 1396	abs	20	20	f	i	t	0	f		
@@ -298,13 +303,31 @@
 1925	has_table_privilege	26,26,25	16	f	s	t	0	f		
 1926	has_table_privilege	25,25	16	f	s	t	0	f		
 1927	has_table_privilege	26,25	16	f	s	t	0	f		
+1928	pg_stat_get_numscans	26	20	f	s	t	0	f		
+1929	pg_stat_get_tuples_returned	26	20	f	s	t	0	f		
+1930	pg_stat_get_tuples_fetched	26	20	f	s	t	0	f		
+1931	pg_stat_get_tuples_inserted	26	20	f	s	t	0	f		
+1932	pg_stat_get_tuples_updated	26	20	f	s	t	0	f		
+1933	pg_stat_get_tuples_deleted	26	20	f	s	t	0	f		
+1934	pg_stat_get_blocks_fetched	26	20	f	s	t	0	f		
+1935	pg_stat_get_blocks_hit	26	20	f	s	t	0	f		
 1936	pg_stat_get_backend_idset		23	f	s	t	0	t		
+1937	pg_stat_get_backend_pid	23	23	f	s	t	0	f		
+1938	pg_stat_get_backend_dbid	23	26	f	s	t	0	f		
+1939	pg_stat_get_backend_userid	23	26	f	s	t	0	f		
+1940	pg_stat_get_backend_activity	23	25	f	s	t	0	f		
+1941	pg_stat_get_db_numbackends	26	23	f	s	t	0	f		
+1942	pg_stat_get_db_xact_commit	26	20	f	s	t	0	f		
+1943	pg_stat_get_db_xact_rollback	26	20	f	s	t	0	f		
+1944	pg_stat_get_db_blocks_fetched	26	20	f	s	t	0	f		
+1945	pg_stat_get_db_blocks_hit	26	20	f	s	t	0	f		
 1946	encode	17,25	25	f	i	t	0	f		
 1947	decode	25,25	17	f	i	t	0	f		
 1961	timestamp	1114,23	1114	f	i	t	0	f		
 1967	timestamptz	1184,23	1184	f	i	t	0	f		
 1968	time	1083,23	1083	f	i	t	0	f		
 1969	timetz	1266,23	1266	f	i	t	0	f		
+1972	pg_stat_get_tuples_hot_updated	26	20	f	s	t	0	f		
 1973	div	1700,1700	1700	f	i	t	0	f		
 1986	similar_to_escape	25,25	25	f	i	t	0	f		
 1987	similar_to_escape	25	25	f	i	t	0	f		
@@ -364,6 +387,7 @@
 2091	array_lower	2277,23	23	f	i	t	0	f		
 2092	array_upper	2277,23	23	f	i	t	0	f		
 2093	pg_conversion_is_visible	26	16	f	s	t	0	f		
+2094	pg_stat_get_backend_activity_start	23	1184	f	s	t	0	f		
 2100	avg	20	1700	a	i	f	0	f		
 2101	avg	23	1700	a	i	f	0	f		
 2102	avg	21	1700	a	i	f	0	f		
@@ -566,12 +590,27 @@
 2747	arrayoverlap	2277,2277	16	f	i	t	0	f		
 2748	arraycontains	2277,2277	16	f	i	t	0	f		
 2749	arraycontained	2277,2277	16	f	i	t	0	f		
+2758	pg_stat_get_db_tuples_returned	26	20	f	s	t	0	f		
+2759	pg_stat_get_db_tuples_fetched	26	20	f	s	t	0	f		
+2760	pg_stat_get_db_tuples_inserted	26	20	f	s	t	0	f		
+2761	pg_stat_get_db_tuples_updated	26	20	f	s	t	0	f		
+2762	pg_stat_get_db_tuples_deleted	26	20	f	s	t	0	f		
 2763	regexp_matches	25,25	1009	f	i	t	0	t		
 2764	regexp_matches	25,25,25	1009	f	i	t	0	t		
 2765	regexp_split_to_table	25,25	25	f	i	t	0	t		
 2766	regexp_split_to_table	25,25,25	25	f	i	t	0	t		
 2767	regexp_split_to_array	25,25	1009	f	i	t	0	f		
 2768	regexp_split_to_array	25,25,25	1009	f	i	t	0	f		
+2769	pg_stat_get_checkpointer_num_timed		20	f	s	t	0	f		
+2770	pg_stat_get_checkpointer_num_requested		20	f	s	t	0	f		
+2771	pg_stat_get_checkpointer_buffers_written		20	f	s	t	0	f		
+2772	pg_stat_get_bgwriter_buf_written_clean		20	f	s	t	0	f		
+2773	pg_stat_get_bgwriter_maxwritten_clean		20	f	s	t	0	f		
+2781	pg_stat_get_last_vacuum_time	26	1184	f	s	t	0	f		
+2782	pg_stat_get_last_autovacuum_time	26	1184	f	s	t	0	f		
+2783	pg_stat_get_last_analyze_time	26	1184	f	s	t	0	f		
+2784	pg_stat_get_last_autoanalyze_time	26	1184	f	s	t	0	f		
+2788	pg_stat_get_backend_wait_event_type	23	25	f	s	t	0	f		
 2797	max	27	27	a	i	f	0	f		
 2798	min	27	27	a	i	f	0	f		
 2803	count		20	a	i	f	0	f		
@@ -587,12 +626,22 @@
 2827	covar_pop	701,701	701	a	i	f	0	f		
 2828	covar_samp	701,701	701	a	i	f	0	f		
 2829	corr	701,701	701	a	i	f	0	f		
+2844	pg_stat_get_db_blk_read_time	26	701	f	s	t	0	f		
+2845	pg_stat_get_db_blk_write_time	26	701	f	s	t	0	f		
+2853	pg_stat_get_backend_wait_event	23	25	f	s	t	0	f		
 2854	pg_my_temp_schema		26	f	s	t	0	f		
 2855	pg_is_other_temp_schema	26	16	f	s	t	0	f		
 2856	pg_timezone_names		2249	f	s	t	0	t		
+2857	pg_stat_get_backend_xact_start	23	1184	f	s	t	0	f		
+2859	pg_stat_get_buf_alloc		20	f	s	t	0	f		
+2878	pg_stat_get_live_tuples	26	20	f	s	t	0	f		
+2879	pg_stat_get_dead_tuples	26	20	f	s	t	0	f		
 2922	text	142	25	f	i	t	0	f		
 2947	txid_snapshot_xip	2970	20	f	i	t	0	t		
 2971	text	16	25	f	i	t	0	f		
+2978	pg_stat_get_function_calls	26	20	f	s	t	0	f		
+2979	pg_stat_get_function_total_time	26	701	f	s	t	0	f		
+2980	pg_stat_get_function_self_time	26	701	f	s	t	0	f		
 3000	has_foreign_data_wrapper_privilege	19,25,25	16	f	s	t	0	f		
 3001	has_foreign_data_wrapper_privilege	19,26,25	16	f	s	t	0	f		
 3002	has_foreign_data_wrapper_privilege	26,25,25	16	f	s	t	0	f		
@@ -628,11 +677,35 @@
 3032	get_bit	1560,23	23	f	i	t	0	f		
 3033	set_bit	1560,23,23	1560	f	i	t	0	f		
 3035	pg_listening_channels		25	f	s	t	0	t		
+3037	pg_stat_get_xact_numscans	26	20	f	v	t	0	f		
+3038	pg_stat_get_xact_tuples_returned	26	20	f	v	t	0	f		
+3039	pg_stat_get_xact_tuples_fetched	26	20	f	v	t	0	f		
+3040	pg_stat_get_xact_tuples_inserted	26	20	f	v	t	0	f		
+3041	pg_stat_get_xact_tuples_updated	26	20	f	v	t	0	f		
+3042	pg_stat_get_xact_tuples_deleted	26	20	f	v	t	0	f		
+3043	pg_stat_get_xact_tuples_hot_updated	26	20	f	v	t	0	f		
+3044	pg_stat_get_xact_blocks_fetched	26	20	f	v	t	0	f		
+3045	pg_stat_get_xact_blocks_hit	26	20	f	v	t	0	f		
+3046	pg_stat_get_xact_function_calls	26	20	f	v	t	0	f		
+3047	pg_stat_get_xact_function_total_time	26	701	f	v	t	0	f		
+3048	pg_stat_get_xact_function_self_time	26	701	f	v	t	0	f		
+3054	pg_stat_get_vacuum_count	26	20	f	s	t	0	f		
+3055	pg_stat_get_autovacuum_count	26	20	f	s	t	0	f		
+3056	pg_stat_get_analyze_count	26	20	f	s	t	0	f		
+3057	pg_stat_get_autoanalyze_count	26	20	f	s	t	0	f		
 3058	concat	2276	25	f	s	f	2276	f		
 3059	concat_ws	25,2276	25	f	s	f	2276	f		
 3060	left	25,23	25	f	i	t	0	f		
 3061	right	25,23	25	f	i	t	0	f		
 3062	reverse	25	25	f	i	t	0	f		
+3065	pg_stat_get_db_conflict_tablespace	26	20	f	s	t	0	f		
+3066	pg_stat_get_db_conflict_lock	26	20	f	s	t	0	f		
+3067	pg_stat_get_db_conflict_snapshot	26	20	f	s	t	0	f		
+3068	pg_stat_get_db_conflict_bufferpin	26	20	f	s	t	0	f		
+3069	pg_stat_get_db_conflict_startup_deadlock	26	20	f	s	t	0	f		
+3070	pg_stat_get_db_conflict_all	26	20	f	s	t	0	f		
+3074	pg_stat_get_db_stat_reset_time	26	1184	f	s	t	0	f		
+3075	pg_stat_get_bgwriter_stat_reset_time		1184	f	s	t	0	f		
 3082	pg_available_extensions		2249	f	s	t	0	t		
 3083	pg_available_extension_versions		2249	f	s	t	0	t		
 3084	pg_extension_update_paths	19	2249	f	s	t	0	t	name	
@@ -661,15 +734,22 @@
 3144	macaddr_not	829	829	f	i	t	0	f		
 3145	macaddr_and	829,829	829	f	i	t	0	f		
 3146	macaddr_or	829,829	829	f	i	t	0	f		
+3150	pg_stat_get_db_temp_files	26	20	f	s	t	0	f		
+3151	pg_stat_get_db_temp_bytes	26	20	f	s	t	0	f		
+3152	pg_stat_get_db_deadlocks	26	20	f	s	t	0	f		
 3153	array_to_json	2277	114	f	s	t	0	f		
 3154	array_to_json	2277,16	114	f	s	t	0	f		
 3159	pg_get_viewdef	26,23	25	f	s	t	0	f		
+3160	pg_stat_get_checkpointer_write_time		701	f	s	t	0	f		
+3161	pg_stat_get_checkpointer_sync_time		701	f	s	t	0	f		
 3166	pg_size_pretty	1700	25	f	i	t	0	f		
 3167	array_remove	5078,5077	5078	f	i	f	0	f		
 3168	array_replace	5078,5077,5077	5078	f	i	f	0	f		
 3175	json_agg	2283	114	a	s	f	0	f		
 3176	to_json	2283	114	f	s	t	0	f		
+3177	pg_stat_get_mod_since_analyze	26	20	f	s	t	0	f		
 3179	cardinality	2277	23	f	i	t	0	f		
+3195	pg_stat_get_archiver		2249	f	s	f	0	f		
 3197	json_object_agg	2276,2276	114	a	s	f	0	f	key,value	
 3198	json_build_array	2276	114	f	s	f	2276	f		
 3199	json_build_array		114	f	s	f	0	f		
@@ -714,6 +794,7 @@
 3304	jsonb_delete_path	3802,1009	3802	f	i	t	0	f		
 3305	jsonb_set	3802,1009,3802,16	3802	f	i	t	0	f	jsonb_in,path,replacement,create_if_missing	true
 3306	jsonb_pretty	3802	25	f	i	t	0	f		
+3317	pg_stat_get_wal_receiver		2249	f	s	f	0	f		
 3318	pg_stat_get_progress_info	25	2249	f	s	t	0	t	cmdtype	
 3319	ts_filter	3614,1002	3614	f	i	t	0	f		
 3320	setweight	3614,18,1009	3614	f	i	t	0	f		
@@ -744,7 +825,9 @@
 3422	sha512	17	17	f	i	t	0	f		
 3423	pg_partition_tree	2205	2249	f	v	t	0	t	rootrelid	
 3425	pg_partition_ancestors	2205	2205	f	v	t	0	t	partitionid	
+3426	pg_stat_get_db_checksum_failures	26	20	f	s	t	0	f		
 3427	pg_mcv_list_items	5017	2249	f	s	t	0	t	mcv_list	
+3428	pg_stat_get_db_checksum_last_failure	26	1184	f	s	t	0	f		
 3432	gen_random_uuid		2950	f	v	t	0	f		
 3461	make_timestamp	23,23,23,23,23,701	1114	f	i	t	0	f	year,month,mday,hour,min,sec	
 3462	make_timestamptz	23,23,23,23,23,701	1184	f	s	t	0	f	year,month,mday,hour,min,sec	
@@ -843,6 +926,7 @@
 3784	pg_logical_slot_peek_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
 3785	pg_logical_slot_peek_binary_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
 3787	to_jsonb	2283	3802	f	s	t	0	f		
+3788	pg_stat_get_snapshot_timestamp		1184	f	s	t	0	f		
 3808	pg_get_function_arg_default	26,23	25	f	s	t	0	f		
 3810	pg_is_in_recovery		16	f	v	t	0	f		
 3811	money	23	790	f	s	t	0	f		
@@ -955,12 +1039,14 @@
 5048	gcd	1700,1700	1700	f	i	t	0	f		
 5049	lcm	1700,1700	1700	f	i	t	0	f		
 5052	pg_get_shmem_allocations		2249	f	v	t	0	t		
+5053	pg_stat_get_ins_since_vacuum	26	20	f	s	t	0	f		
 5054	jsonb_set_lax	3802,1009,3802,16,25	3802	f	i	f	0	f	jsonb_in,path,replacement,create_if_missing,null_value_treatment	true, 'use_json_null'::text
 5064	pg_snapshot_xip	5038	5069	f	i	t	0	t		
 5099	max	5069	5069	a	i	f	0	f		
 5100	min	5069	5069	a	i	f	0	f		
 6014	pg_show_replication_origin_status		2249	f	v	f	0	t		
 6105	unicode_assigned	25	16	f	i	t	0	f		
+6107	pg_stat_get_backend_subxact	23	2249	f	s	t	0	f	bid	
 6118	pg_stat_get_subscription	26	2249	f	s	f	0	t	subid	
 6119	pg_get_publication_tables	1009	2249	f	s	t	25	t	pubname	
 6121	pg_relation_is_publishable	2205	16	f	s	t	0	f		
@@ -973,12 +1059,20 @@
 6165	bit_xor	23	23	a	i	f	0	f		
 6166	bit_xor	20	20	a	i	f	0	f		
 6167	bit_xor	1560	1560	a	i	f	0	f		
+6169	pg_stat_get_replication_slot	25	2249	f	s	t	0	f	slot_name	
 6172	trim_array	2277,23	2277	f	i	t	0	f		
 6174	pg_get_statisticsobjdef_columns	26	25	f	s	t	0	f		
 6177	date_bin	1186,1114,1114	1114	f	i	t	0	f		
 6178	date_bin	1186,1184,1184	1184	f	i	t	0	f		
 6183	ts_debug	3734,25	2249	f	s	t	0	t	config,document	
 6184	ts_debug	25	2249	f	s	t	0	t	document	
+6185	pg_stat_get_db_session_time	26	701	f	s	t	0	f		
+6186	pg_stat_get_db_active_time	26	701	f	s	t	0	f		
+6187	pg_stat_get_db_idle_in_transaction_time	26	701	f	s	t	0	f		
+6188	pg_stat_get_db_sessions	26	20	f	s	t	0	f		
+6189	pg_stat_get_db_sessions_abandoned	26	20	f	s	t	0	f		
+6190	pg_stat_get_db_sessions_fatal	26	20	f	s	t	0	f		
+6191	pg_stat_get_db_sessions_killed	26	20	f	s	t	0	f		
 6195	ltrim	17,17	17	f	i	t	0	f		
 6196	rtrim	17,17	17	f	i	t	0	f		
 6198	unistr	25	25	f	i	t	0	f		
@@ -995,12 +1089,15 @@
 6214	pg_stat_get_io		2249	f	v	t	0	t		
 6215	array_shuffle	2277	2277	f	v	t	0	f		
 6216	array_sample	2277,23	2277	f	v	t	0	f		
+6217	pg_stat_get_tuples_newpage_updated	26	20	f	s	t	0	f		
+6218	pg_stat_get_xact_tuples_newpage_updated	26	20	f	v	t	0	f		
 6219	erf	701	701	f	i	t	0	f		
 6220	erfc	701	701	f	i	t	0	f		
 6221	date_add	1184,1186	1184	f	s	t	0	f		
 6222	date_add	1184,1186,25	1184	f	i	t	0	f		
 6223	date_subtract	1184,1186	1184	f	s	t	0	f		
 6224	pg_get_wal_resource_managers		2249	f	v	t	0	t		
+6231	pg_stat_get_subscription_stats	26	2249	f	s	t	0	f	subid	
 6248	pg_stat_get_recovery_prefetch		2249	f	v	t	0	t		
 6250	pg_ident_file_mappings		2249	f	v	t	0	t		
 6251	regexp_replace	25,25,25,23,23,25	25	f	i	t	0	f		
@@ -1036,9 +1133,15 @@
 6289	jsonb_object_agg_unique	2276,2276	3802	a	i	f	0	f	key,value	
 6290	jsonb_object_agg_unique_strict	2276,2276	3802	a	i	f	0	f	key,value	
 6291	any_value	2283	2283	a	i	f	0	f		
+6309	pg_stat_get_db_conflict_logicalslot	26	20	f	s	t	0	f		
+6310	pg_stat_get_lastscan	26	1184	f	s	t	0	f		
+6314	pg_stat_get_checkpointer_stat_reset_time		1184	f	s	t	0	f		
 6318	pg_get_wait_events		2249	f	v	t	0	t		
 6321	pg_available_wal_summaries		2249	f	v	t	0	t		
 6322	pg_wal_summary_contents	20,3220,3220	2249	f	v	t	0	t	tli,start_lsn,end_lsn	
+6327	pg_stat_get_checkpointer_restartpoints_timed		20	f	s	t	0	f		
+6328	pg_stat_get_checkpointer_restartpoints_requested		20	f	s	t	0	f		
+6329	pg_stat_get_checkpointer_restartpoints_performed		20	f	s	t	0	f		
 6330	to_bin	23	25	f	i	t	0	f		
 6331	to_bin	20	25	f	i	t	0	f		
 6332	to_oct	23	25	f	i	t	0	f		

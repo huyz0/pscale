@@ -21,6 +21,10 @@ create_index:432	COMMENT ON was refused
 create_index:434	COMMENT ON was refused
 create_index:503	a refused function creates the table
 create_index:544	the REINDEX CONCURRENTLY that was to leave the index was refused
+create_index:481	the partitioned table was refused
+create_index:482	the partitioned table was refused
+create_index:486	the partitioned table was refused
+create_index:490	the partitioned table was refused
 create_index:590	there are no temporary tables, so no schema of theirs
 create_index:597	the schema that search_path names was refused
 create_index:599	the schema on its search path was refused

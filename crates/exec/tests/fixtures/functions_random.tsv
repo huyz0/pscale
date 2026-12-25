@@ -6023,6 +6023,30 @@ SELECT CAST(timezone(CAST(''::text AS text), CAST('13:00:00.56126+09:58'::text A
 SELECT CAST(timezone(CAST('MSK'::text AS text), CAST('20:00:00.16-10:08'::text AS time with time zone)) AS text)	09:08:00.16+03
 SELECT CAST(timezone(CAST('UTC'::text AS text), CAST('06:26:39-10:46'::text AS time with time zone)) AS text)	17:12:39+00
 SELECT CAST(timezone(CAST('FOO-5:30'::text AS text), CAST('10:23:47+07:33'::text AS time with time zone)) AS text)	08:20:47+05:30
+SELECT CAST(pg_indexam_progress_phasename(CAST('1663'::text AS oid), CAST('3501084175306346870'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('0'::text AS oid), CAST('2202764284682831'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('0'::text AS oid), CAST('509724'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('0'::text AS oid), CAST('-3020694172'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('0'::text AS oid), CAST('-1530225418'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('1663'::text AS oid), CAST('2029169'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('4294967295'::text AS oid), CAST('292519126038725888'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('1663'::text AS oid), CAST('-241427960'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('1663'::text AS oid), CAST('226'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('4294967295'::text AS oid), CAST('-608'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('1663'::text AS oid), CAST('-11878761'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('4294967295'::text AS oid), CAST('-23159438781161'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('1663'::text AS oid), CAST('-1415033606300'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('1663'::text AS oid), CAST('1'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('1663'::text AS oid), CAST('7174167556'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('4294967295'::text AS oid), CAST('312649655197'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('0'::text AS oid), CAST('-121461007985844872'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('1663'::text AS oid), CAST('15917134320169523'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('1663'::text AS oid), CAST('-4706019239'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('1663'::text AS oid), CAST('97617035611429'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('4294967295'::text AS oid), CAST('-3658003745988658'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('0'::text AS oid), CAST('53'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('1663'::text AS oid), CAST('-68330034853111'::text AS bigint)) AS text)	\\N
+SELECT CAST(pg_indexam_progress_phasename(CAST('0'::text AS oid), CAST('273861807715754404'::text AS bigint)) AS text)	\\N
 SELECT CAST(acldefault(CAST('F'::text AS "char"), CAST('1663'::text AS oid)) AS text)	{1663=U/1663}
 SELECT CAST(acldefault(CAST('T'::text AS "char"), CAST('1663'::text AS oid)) AS text)	{=U/1663,1663=U/1663}
 SELECT CAST(acldefault(CAST('p'::text AS "char"), CAST('1663'::text AS oid)) AS text)	{1663=sA/1663}
