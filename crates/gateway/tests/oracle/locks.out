@@ -663,6 +663,39 @@ ready I
 > begin
 done BEGIN
 ready T
+> update t set n = 102 where id = 3
+done UPDATE 1
+ready T
+> @B & select t.id, n, g from t, generate_series(1, t.n - 102) g where id = 3 order by g for update of t
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 g:23:4:-1:0
+row 3 | 102 | 1
+row 3 | 102 | 2
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 104 where id = 3
+done UPDATE 1
+ready T
+> @B & select t.id, n, g, o from t left join generate_series(1, t.n - 102) with ordinality as x(g, o) on true where id = 3 for update of t
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 g:23:4:-1:0 o:20:8:-1:0
+row 3 | 104 | null | null
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
 > update t set n = 105 where id = 3
 done UPDATE 1
 ready T

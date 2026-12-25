@@ -1935,3 +1935,95 @@ select id from jdoc order by t using <
 select distinct on (a, c) a, b, c from t order by c, a, b, c desc
 --# describe
 select distinct on (a, c) a, b, c from t order by c, a, b, c
+--# describe
+with recursive w1 as (select case (select n from w2) when 1 then 2 end x), w2 as (select 1 n) select x from w1
+--# describe
+with recursive w1 as (select case when true then (select n from w2) end x), w2 as (select 1 n) select x from w1
+--# describe
+with recursive w1 as (select case when (select n from w2) = 1 then 3 end x), w2 as (select 1 n) select x from w1
+--# describe
+with recursive w1 as (select case when false then 1 else (select n from w2) end x), w2 as (select 1 n) select x from w1
+--# describe
+with recursive w1 as (select a from t where a in (3, (select n from w2))), w2 as (select 1 n) select a from w1
+--# describe
+with recursive w1 as (select a from t where a = 1 or a = (select n from w2)), w2 as (select 1 n) select a from w1
+--# describe
+with recursive w1 as (select a from t where not a = (select n from w2)), w2 as (select 1 n) select a from w1
+--# describe
+with recursive w1 as (select x from generate_series(1, (select n from w2)) x), w2 as (select 1 n) select x from w1
+--# describe
+with recursive w1 as (update t set b = (select n from w2) returning a), w2 as (select 'x' n) select a from w1
+--# describe
+with recursive w1 as (update t set b = 'x' where a = (select n from w2) returning a), w2 as (select 1 n) select a from w1
+--# describe
+with recursive w1 as (update t set b = 'x' from w2 where a = n returning a), w2 as (select 1 n) select a from w1
+--# describe
+with recursive w1 as (update t set b = 'x' returning a + (select n from w2) x), w2 as (select 1 n) select x from w1
+--# describe
+with recursive w1 as (delete from t using w2 where a = n returning a), w2 as (select 1 n) select a from w1
+--# describe
+with recursive w1 as (delete from t where a = (select n from w2) returning a), w2 as (select 1 n) select a from w1
+--# describe
+with recursive w1 as (insert into w select n from w2 returning a), w2 as (select 1 n) select a from w1
+--# describe
+with recursive w1 as (insert into t (a) values (1) on conflict (a) do update set b = (select n from w2) returning a), w2 as (select 'x' n) select a from w1
+--# describe
+with recursive w1 as (select a from t where (a, 1) = (1, (select n from w2))), w2 as (select 1 n) select a from w1
+--# describe
+with recursive w1 as (select a from t for update), w2 as (select 1 n) select a, n from w1, w2
+--# describe
+with recursive w1 as (select a from t for update of t), t as (select 1 n) select a from w1
+--# describe
+(select 1 a union select 2 offset 1) union all select 2.5
+--# describe
+(with q as (select 1 a) select a from q union select 2) union all select 2.5
+--# describe
+with q as (select b from t) select count(b) over (partition by b order by a) from t
+--# describe
+select 1 where exists (select * from pg_catalog.t)
+--# describe
+select sum(a) over (order by g range between 1 preceding and current row) from t
+--# describe
+select sum(a) over (order by array[a] range between 1 preceding and current row) from t
+--# describe
+select sum(a) over (order by a range between null preceding and current row) from t
+--# describe
+select sum(a) over (order by f range between 1 preceding and current row) from t
+--# describe
+select sum(a) over (order by c range between 1 preceding and current row) from t
+--# describe
+select sum(a) over (order by h range between 1 preceding and current row) from t
+--# describe
+select sum(a) over (order by i range between 1::int8 preceding and 2::int2 following) from t
+--# describe
+select sum(a) over (order by j range between '1 day' preceding and '1 day'::text following) from t
+--# describe
+select sum((select row_number() over ())) over () from t
+--# describe
+insert into t (a) select a from t t2 order by a limit null
+--# describe
+insert into t (a) values (1) on conflict (a) do update set b = excluded.b where t.a > excluded.a and excluded.d
+--# describe
+insert into t values (1) on conflict (a) do update set b = excluded.nope
+--# describe
+insert into t values (1) on conflict (a) do update set b = (select excluded.b from u limit 1)
+--# describe
+insert into v (id, a) values (1, 2) on conflict (id) do update set a = null returning id, a, s, n
+--# describe
+insert into v (id, a) values (1, 2) on conflict (id) do update set s = coalesce(excluded.s, v.s), n = $1 where v.a = $2
+--# describe
+insert into t (a) values (1) on conflict (a, b) do nothing
+--# describe
+insert into u (x, y) values (1, 'a') on conflict (y, x) do nothing
+--# describe
+insert into u (x, y) values (1, 'a') on conflict (x) do nothing
+--# describe
+insert into u (x, y) values (1, 'a') on conflict (x, y, x) do nothing
+--# describe
+insert into t (a) values (1) on conflict (a) where a > 0 do nothing
+--# describe
+insert into t (a) values (1) on conflict ((a + 1)) do nothing
+--# describe
+insert into t (a) values (1) on conflict on constraint t_pkey do update set b = 'x'
+--# describe
+insert into t (a) values (1) on conflict on constraint t_b do nothing

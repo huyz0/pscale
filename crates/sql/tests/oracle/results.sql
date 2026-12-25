@@ -5311,3 +5311,97 @@ select t.a from t join u on u.x = t.a where not exists (select 1 from s where s.
 select t.a, u.y from t join u on u.x = t.a where t.a + u.x in (select k + 1 from s) for update
 --# rows
 select t.a, u.y from t join u on u.x = t.a where t.a + u.x in (select k + 1 from s)
+--# rows
+select i, sum(x) over w, avg(x) over w, stddev(x) over w, sum(x) over v, avg(x) over v from (values (1, 1.5::real), (2, 2.25), (3, null), (4, 0.1), (5, 1e10)) t(i, x) window w as (order by i), v as (order by i rows between 1 preceding and 1 following)
+--# rows
+select i, sum(x) over w, avg(x) over w, min(x) over w, max(x) over w from (values (1, 1.5::real), (2, 2.25), (3, null), (4, 0.1)) t(i, x) window w as (order by i rows between unbounded preceding and unbounded following exclude current row)
+--# rows
+select p, i, avg(f) over w, sum(f) over w, var_pop(f) over w, avg(f) over v from (values (1, 1, 1.5::float8), (1, 2, 4), (2, 3, 7), (2, 4, null), (2, 5, -1), (3, 6, null)) t(p, i, f) window w as (partition by p order by i), v as (partition by p order by i rows 1 preceding)
+--# rows
+select i, regr_count(y, x) over w, regr_sxy(y, x) over w, corr(y, x) over w, regr_avgx(y, x) over w from (values (1, 1::float8, 2::float8), (2, null, 5), (3, 4, 7), (4, 2, null), (5, -3, 1)) t(i, x, y) window w as (order by i)
+--# rows
+select i, min(u) over w, max(u) over w from (values (1, '00000000-0000-0000-0000-000000000005'::uuid), (2, '00000000-0000-0000-0000-000000000003'), (3, null), (4, 'ffffffff-0000-0000-0000-000000000000')) t(i, u) window w as (order by i)
+--# rows
+select i, min(u) over w, max(u) over w, min(x) over w, max(x) over w from (values (1, '3 days'::interval, 1.5::float8), (2, '1 mon', 'nan'), (3, null, null), (4, '71 hours', '-infinity')) t(i, u, x) window w as (order by i)
+--# rows
+select i, min(u) over w, max(u) over w, min(n) over w, max(n) over w, min(c) over w, max(c) over w from (values (1, '2024-01-01 00:00+00'::timestamptz, 1.50, 'b'), (2, '2023-01-01 00:00+00', 1.5, 'abc'), (3, null, null, null), (4, 'infinity', -7, 'zz')) t(i, u, n, c) window w as (order by i)
+--# rows
+select i, bit_and(x) over w, bit_or(x) over w, bit_xor(x) over w, bool_and(x > 2) over w, bool_or(x > 6) over w from (values (1, 7), (2, 3), (3, null), (4, 1), (5, 12)) t(i, x) window w as (order by i)
+--# rows
+select i, sum(x) over w, avg(x) over w from (values (1, 1::smallint), (2, 3), (3, null), (4, 32767), (5, 12)) t(i, x) window w as (order by i rows between 2 preceding and 1 preceding)
+--# rows
+select i, stddev(x) over w, variance(x) over w, var_pop(x) over w from (values (1, 1::smallint), (2, 3), (3, null), (4, 32767), (5, 12), (6, 5)) t(i, x) window w as (order by i rows 1 preceding)
+--# rows
+select i, array_agg(a) over (order by i rows 1 preceding) from (values (1, array[1]), (2, array[2]), (3, array[3, 4])) t(i, a)
+--# rows
+select i, array_agg(a) over (order by i rows between 1 preceding and current row exclude group) from (values (1, array[1]), (2, array[2]), (3, array[3, 4])) t(i, a)
+--# rows
+select i, array_agg(a) over (order by i rows between 2 preceding and current row exclude current row) from (values (1, array[1]), (2, array[2]), (3, array[3]), (4, array[3, 4]), (5, array[6])) t(i, a)
+--# rows
+select i, sum(10 / x) filter (where x < 5) over (order by i) from (values (1, 1), (2, 9), (3, 2), (4, 0), (5, 1)) t(i, x)
+--# rows
+select i, array_agg(a) over (order by i rows 1 preceding), nth_value(i, case i when 3 then 0 else 1 end) over (order by i rows 1 preceding) from (values (1, array[1]), (2, array[2]), (3, array[3, 4])) t(i, a)
+--# rows
+select i, nth_value(i, case i when 3 then 0 else 1 end) over (order by i rows 1 preceding), array_agg(a) over (order by i rows 1 preceding) from (values (1, array[1]), (2, array[2]), (3, array[3, 4])) t(i, a)
+--# rows
+select i, array_agg(a) over (order by i rows 1 preceding), nth_value(i, case i when 4 then 0 else 1 end) over (order by i rows 1 preceding) from (values (1, array[1]), (2, array[2]), (3, array[3, 4]), (4, array[5, 6])) t(i, a)
+--# rows
+select i, array_agg(a) over (order by i rows 1 preceding), nth_value(i, case i when 2 then 0 else 1 end) over (order by i rows 1 preceding) from (values (1, array[1]), (2, array[2]), (3, array[3, 4]), (4, array[5, 6])) t(i, a)
+--# rows
+select i, array_agg(a) over (order by i rows 1 preceding), sum(b) over (order by i) from (values (1, array[1], 9223372036854775807::money), (2, array[2], 0), (3, array[3, 4], 1)) t(i, a, b)
+--# rows ordered
+with recursive r(n) as (select 1 union all select n + x + length('a') from r cross join (values (1), (2)) v(x) where n < 4) select n from r order by n
+--# rows ordered
+select a from t where a not in (select row_number() over (order by x) from u) order by a
+--# rows ordered
+select a from t where a not in (select count(*) over (order by x) from u) order by a
+--# rows ordered
+select a from t where a not in (select rank() over (order by x) from u) order by a
+--# rows ordered
+select a from t where a not in (select lag(x) over (order by x) from u) order by a
+--# rows ordered
+select a from t where a not in (select sum(x) over (order by x) from u) order by a
+--# rows
+with w as materialized (select a from t where a < 4) select (select max(a) from w) + (select min(x) from u), (select min(x) from u) + (select count(*) from w)
+--# rows ordered
+with w as not materialized (select i, (select max(x) from u where x < 3) m from generate_series(1, 3) i) select l.i, l.m, r.m from w l join w r on l.i = r.i order by 1
+--# rows
+select i, sum(x) over (order by i), count(*) over (partition by s || 'a\"l') from (values (1, 2, 'x'), (2, 3, 'y'), (3, 4, 'x')) t(i, x, s) order by count(*) over (partition by s || 'a\"l'), i
+--# rows ordered
+select i, sum(i) over (order by s || 'location: 7', i), sum(i) over (order by s || 'location: 8', i) from (values (1, 'x'), (2, 'y'), (3, 'x')) t(i, s) order by i
+--# rows
+select k, count(*) over (order by h range between '0' preceding and '0' following), count(*) over (order by ht range between '0' preceding and '0' following) from m
+--# rows
+select k, count(*) over (order by iv range between '0' preceding and '0' following), count(*) over (order by z range between '0' preceding and '0' following) from m
+--# rows
+select v, count(*) over (order by v range between 'infinity' preceding and 'infinity' preceding), count(*) over (order by v range between 'infinity' following and 'infinity' following) from (values ('infinity'::interval), ('-infinity'), ('1 day'), ('2 days')) t(v)
+--# rows
+select v, count(*) over (order by v range between 'infinity' preceding and 'infinity' preceding), count(*) over (order by v desc range between 'infinity' following and 'infinity' following) from (values ('infinity'::float8), ('-infinity'), (1), (2), ('nan')) t(v)
+--# rows
+select v, count(*) over (order by v range between 'infinity' preceding and 'infinity' preceding), count(*) over (order by v desc range between 'infinity' following and 'infinity' following) from (values ('infinity'::numeric), ('-infinity'), (1), (2), ('nan')) t(v)
+--# rows
+select count(*) over (order by v range between '-1' preceding and current row) from (values (1::float8), (2)) t(v)
+--# rows
+select count(*) over (order by v range between 'nan' preceding and current row) from (values (1::float8), (2)) t(v)
+--# rows
+select count(*) over (order by v range between 'nan' preceding and current row) from (values (1::numeric), (2)) t(v)
+--# rows
+select count(*) over (order by v range between -1.5 preceding and current row) from (values (1::numeric), (2)) t(v)
+--# rows
+select x, max(v) over (order by x rows 1 preceding), min(v) over (order by x), max(v) over (order by x rows between 1 preceding and 1 following exclude current row) from (values (1, '10:00+02'::timetz), (2, '09:00+00'), (3, '08:00-03'), (4, null), (5, '01:00+00')) t(x, v)
+--# rows
+with recursive r(n) as (select 1 union all select n + v + length('a') from r, (values (1), (2)) t(v) where n < 5) select n, count(*) from r group by n
+--# rows
+with recursive r(n) as (select 1 union all select n + x + length('a') from r, unnest(array[1, 3]) x where n < 6) select n, count(*) from r group by n
+--# rows
+with recursive r(n) as (select 1 union all select n + x + length('a') from r, generate_series(1, n) x where n < 5) select n, count(*) from r group by n
+--# rows
+with recursive r(n, k) as (select 1, 1::int8 union all select n + length('a'), row_number() over (order by v desc) from r, (values (1), (2), (3)) t(v) where n < 3) select n, k, count(*) from r group by n, k
+--# rows
+with w as materialized (select x from generate_series(1, 5) x) select x, lag(x, (select min(x) from w)) over (order by x), (select count(*) from w) from w
+--# rows
+with w as materialized (select x from generate_series(1, 5) x) select x, sum(x) over (order by x rows between (select min(x) from w) preceding and (select min(x) + 1 from w) following) from w
+--# rows
+with w as materialized (select x from generate_series(1, 5) x) select x, sum(x * (select max(x) from w)) filter (where x > (select min(x) from w)) over (order by x), nth_value(x, (select min(x) + 1 from w)) over (order by x) from w
+--# rows ordered
+select i, var_samp(x) over (order by i rows between 1 preceding and current row), stddev(x) over (order by i rows between 1 preceding and current row) from (values (1, 1.0000000001), (2, 1.0000000002), (3, 2), (4, 3), (5, 5)) v(i, x) order by i

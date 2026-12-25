@@ -1,0 +1,484 @@
+# UNION and its kin: what goes into each side, and what nobody reads.
+select a from t union all select x from u
+  Append  (cost=0.00..23.00 rows=1200 width=4)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+          Output: u.x
+select a from t union select x from u
+  HashAggregate  (cost=26.00..28.00 rows=200 width=4)
+    Output: t.a
+    Group Key: t.a
+    ->  Append  (cost=0.00..23.00 rows=1200 width=4)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: t.a
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                Output: u.x
+select a, b from t union all select x, z from u
+  Append  (cost=0.00..23.00 rows=1200 width=8)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+          Output: t.a, t.b
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=8)
+          Output: u.x, u.z
+select b from (select a, b from t union all select x, z from u) s
+  Append  (cost=0.00..23.00 rows=1200 width=4)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.b
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+          Output: u.z
+select 1 from (select a, b from t union all select x, z from u) s
+  Append  (cost=0.00..26.00 rows=1200 width=4)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=0)
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=0)
+select a from (select a, b from t union all select x, z from u) s where b = 5
+  Append  (cost=0.15..46.87 rows=112 width=4)
+    ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=4)
+          Output: t.a
+          Index Cond: ((t.b >= 5) AND (t.b <= 5))
+    ->  Seq Scan on public.u  (cost=0.00..4.50 rows=1 width=4)
+          Output: u.x
+          Filter: (u.z = 5)
+select a from (select a, b from t union select x, z from u) s where b = 5
+  HashAggregate  (cost=47.43..48.55 rows=112 width=4)
+    Output: t.a
+    Group Key: t.a, t.b
+    ->  Append  (cost=0.15..46.87 rows=112 width=8)
+          ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=8)
+                Output: t.a, t.b
+                Index Cond: ((t.b >= 5) AND (t.b <= 5))
+          ->  Seq Scan on public.u  (cost=0.00..4.50 rows=1 width=8)
+                Output: u.x, u.z
+                Filter: (u.z = 5)
+select a from (select a, b from t union all select x, z from u) s order by a limit 5
+  Limit  (cost=84.37..84.39 rows=5 width=4)
+    Output: t.a
+    ->  Sort  (cost=84.37..87.37 rows=1200 width=4)
+          Output: t.a
+          Sort Key: t.a
+          ->  Append  (cost=0.00..23.00 rows=1200 width=4)
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: t.a
+                ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+select a from (select a, b from t except select x, z from u) s where b = 5
+  HashAggregate  (cost=38.00..41.50 rows=25 width=4)
+    Output: t.a
+    Group Key: t.a, t.b
+    Filter: ((count(*) FILTER (WHERE ((0) = 0)) > 0) AND (count(*) FILTER (WHERE ((0) = 1)) = 0) AND (t.b = 5))
+    ->  Append  (cost=0.00..26.00 rows=1200 width=12)
+          ->  Seq Scan on public.t  (cost=0.00..21.50 rows=1000 width=12)
+                Output: t.a, t.b, 0
+          ->  Seq Scan on public.u  (cost=0.00..4.50 rows=200 width=12)
+                Output: u.x, u.z, 1
+select a from (select a, b from t intersect all select x, z from u) s where a = 5
+  ProjectSet  (cost=21.05..251.28 rows=23000 width=4)
+    Output: t.a
+    ->  HashAggregate  (cost=21.05..21.28 rows=23 width=24)
+          Output: t.a, t.b, count(*) FILTER (WHERE ((0) = 0)), count(*) FILTER (WHERE ((0) = 1))
+          Group Key: t.a, t.b
+          ->  Append  (cost=0.15..20.82 rows=23 width=12)
+                ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=12)
+                      Output: t.a, t.b, 0
+                      Index Cond: (t.a = 5)
+                ->  Index Scan using u_x on public.u  (cost=0.15..12.65 rows=22 width=12)
+                      Output: u.x, u.z, 1
+                      Index Cond: ((u.x >= 5) AND (u.x <= 5))
+select a from t union all (select x from u union all select k from few)
+  Append  (cost=0.00..24.03 rows=1203 width=4)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+          Output: u.x
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+select a from t union (select x from u union all select k from few)
+  HashAggregate  (cost=27.04..29.04 rows=200 width=4)
+    Output: t.a
+    Group Key: t.a
+    ->  Append  (cost=0.00..24.03 rows=1203 width=4)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: t.a
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                Output: u.x
+          ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                Output: few.k
+select a from t union all (select x from u union select k from few)
+  Append  (cost=0.00..26.54 rows=1200 width=4)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+    ->  HashAggregate  (cost=5.54..7.54 rows=200 width=4)
+          Output: u.x
+          Group Key: u.x
+          ->  Append  (cost=0.00..5.03 rows=203 width=4)
+                ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+                ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                      Output: few.k
+(select a from t order by b limit 3) union all select x from u
+  Append  (cost=0.15..4.32 rows=203 width=4)
+    ->  Limit  (cost=0.15..0.32 rows=3 width=4)
+          Output: t.a
+          ->  Index Scan using t_b on public.t  (cost=0.15..55.15 rows=1000 width=8)
+                Output: t.a, t.b
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+          Output: u.x
+(select a from t order by a) union select x from u order by 1
+  Sort  (cost=35.64..36.14 rows=200 width=4)
+    Output: t.a
+    Sort Key: t.a
+    ->  HashAggregate  (cost=26.00..28.00 rows=200 width=4)
+          Output: t.a
+          Group Key: t.a
+          ->  Append  (cost=0.00..23.00 rows=1200 width=4)
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: t.a
+                ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+select a from t union all select 5
+  Append  (cost=0.00..19.01 rows=1001 width=4)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: a
+    ->  Result  (cost=0.00..0.01 rows=1 width=4)
+          Output: 5
+select a from t union all select null
+  Append  (cost=0.00..19.01 rows=1001 width=4)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: a
+    ->  Result  (cost=0.00..0.01 rows=1 width=4)
+          Output: NULL::integer
+select a from t where a in (select x from u union all select k from few)
+  Hash Semi Join  (cost=5.03..32.04 rows=500 width=4)
+    Output: t.a
+    Hash Cond: (t.a = u.x)
+    ->  Index Scan using t_pkey on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+          Index Cond: (t.a = u.x)
+    ->  Hash  (cost=0.00..5.03 rows=203 width=4)
+          Output: u.x
+          ->  Append  (cost=0.00..5.03 rows=203 width=4)
+                ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+                ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                      Output: few.k
+select a from t where a in (select x from u union select k from few)
+  Hash Semi Join  (cost=7.54..34.54 rows=500 width=4)
+    Output: t.a
+    Hash Cond: (t.a = u.x)
+    ->  Index Scan using t_pkey on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+          Index Cond: (t.a = u.x)
+    ->  Hash  (cost=5.54..7.54 rows=200 width=4)
+          Output: u.x
+          ->  HashAggregate  (cost=5.54..7.54 rows=200 width=4)
+                Output: u.x
+                Group Key: u.x
+                ->  Append  (cost=0.00..5.03 rows=203 width=4)
+                      ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                            Output: u.x
+                      ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                            Output: few.k
+select a from t where exists (select 1 from u where x = a union all select 1 from few where k = a)
+  Seq Scan on public.t  (cost=0.00..6835.30 rows=500 width=4)
+    Output: t.a
+    Filter: EXISTS(SubPlan 1)
+    SubPlan 1
+      ->  Append  (cost=0.15..13.63 rows=23 width=0)
+            ->  Index Scan using u_x on public.u  (cost=0.15..12.59 rows=22 width=0)
+                  Index Cond: ((u.x >= t.a) AND (u.x <= t.a))
+            ->  Seq Scan on public.few  (cost=0.00..1.04 rows=1 width=0)
+                  Filter: (few.k = t.a)
+select s.a from (select a from t union all select x from u) s join few on few.k = s.a
+  Hash Join  (cost=1.03..27.07 rows=3 width=4)
+    Output: t.a
+    Hash Cond: (t.a = few.k)
+    ->  Append  (cost=0.00..23.00 rows=1200 width=4)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: t.a
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                Output: u.x
+    ->  Hash  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+          ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                Output: few.k
+select s.a, count(*) from (select a, b from t union all select x, z from u) s group by s.a
+  HashAggregate  (cost=29.00..31.00 rows=200 width=12)
+    Output: t.a, count(*)
+    Group Key: t.a
+    ->  Append  (cost=0.00..23.00 rows=1200 width=4)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: t.a
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                Output: u.x
+select a, random() from t union all select x, 1 from u
+  Append  (cost=0.00..26.00 rows=1200 width=12)
+    ->  Seq Scan on public.t  (cost=0.00..21.50 rows=1000 width=12)
+          Output: t.a, random()
+    ->  Seq Scan on public.u  (cost=0.00..4.50 rows=200 width=12)
+          Output: u.x, '1'::double precision
+select a from (select a, random() r from t union all select x, 1 from u) s
+  Append  (cost=0.00..25.50 rows=1200 width=4)
+    ->  Seq Scan on public.t  (cost=0.00..21.50 rows=1000 width=4)
+          Output: t.a
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+          Output: u.x
+select a from (select a, random() r from t union all select x, 1 from u) s where r < 5
+  Append  (cost=0.00..28.00 rows=700 width=4)
+    ->  Seq Scan on public.t  (cost=0.00..24.00 rows=500 width=4)
+          Output: t.a
+          Filter: (random() < '5'::double precision)
+    ->  Result  (cost=0.00..4.00 rows=200 width=4)
+          Output: u.x
+          One-Time Filter: true
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=0)
+                Output: u.x
+# The members of a union that are of its kind are its own, unless they have clauses of their own.
+select a from t union all (select x from u union all select k from few order by 1)
+  Append  (cost=0.00..32.32 rows=1203 width=4)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+    ->  Sort  (cost=12.81..13.32 rows=203 width=4)
+          Output: u.x
+          Sort Key: u.x
+          ->  Append  (cost=0.00..5.03 rows=203 width=4)
+                ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+                ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                      Output: few.k
+select a from t union all (select x from u union all select k from few offset 1)
+  Append  (cost=0.00..24.03 rows=1202 width=4)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+    ->  Limit  (cost=0.02..5.03 rows=202 width=4)
+          Output: u.x
+          ->  Append  (cost=0.00..5.03 rows=203 width=4)
+                ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+                ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                      Output: few.k
+select a from t union all (select x from u union all select k from few limit 1)
+  Append  (cost=0.00..19.02 rows=1001 width=4)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+    ->  Limit  (cost=0.00..0.02 rows=1 width=4)
+          Output: u.x
+          ->  Append  (cost=0.00..5.03 rows=203 width=4)
+                ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+                ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                      Output: few.k
+select a from t union all (with w as (select 1 v) select v from w union all select k from few)
+  Append  (cost=0.00..20.04 rows=1004 width=4)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+    ->  Append  (cost=0.00..1.04 rows=4 width=4)
+          ->  Result  (cost=0.00..0.01 rows=1 width=4)
+                Output: 1
+          ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                Output: few.k
+select a from t union (select x from u union select k from few)
+  HashAggregate  (cost=27.04..29.04 rows=200 width=4)
+    Output: t.a
+    Group Key: t.a
+    ->  Append  (cost=0.00..24.03 rows=1203 width=4)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: t.a
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                Output: u.x
+          ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                Output: few.k
+select a from t union (select x from u union all select k from few)
+  HashAggregate  (cost=27.04..29.04 rows=200 width=4)
+    Output: t.a
+    Group Key: t.a
+    ->  Append  (cost=0.00..24.03 rows=1203 width=4)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: t.a
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                Output: u.x
+          ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                Output: few.k
+select a from t union all (select x from u union select k from few)
+  Append  (cost=0.00..26.54 rows=1200 width=4)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+    ->  HashAggregate  (cost=5.54..7.54 rows=200 width=4)
+          Output: u.x
+          Group Key: u.x
+          ->  Append  (cost=0.00..5.03 rows=203 width=4)
+                ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+                ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                      Output: few.k
+select a from t intersect (select x from u intersect select k from few)
+  HashAggregate  (cost=39.56..42.56 rows=50 width=4)
+    Output: t.a
+    Group Key: t.a
+    Filter: ((count(*) FILTER (WHERE ((0) = 0)) > 0) AND (count(*) FILTER (WHERE ((0) = 1)) > 0))
+    ->  Append  (cost=0.00..31.68 rows=1050 width=8)
+          ->  Seq Scan on public.t  (cost=0.00..21.50 rows=1000 width=8)
+                Output: t.a, 0
+          ->  HashAggregate  (cost=7.06..10.18 rows=50 width=8)
+                Output: u.x, 1
+                Group Key: u.x
+                Filter: ((count(*) FILTER (WHERE ((0) = 0)) > 0) AND (count(*) FILTER (WHERE ((0) = 1)) > 0))
+                ->  Append  (cost=0.00..5.54 rows=203 width=8)
+                      ->  Seq Scan on public.u  (cost=0.00..4.50 rows=200 width=8)
+                            Output: u.x, 0
+                      ->  Seq Scan on public.few  (cost=0.00..1.04 rows=3 width=8)
+                            Output: few.k, 1
+select a from t except (select x from u union select k from few)
+  HashAggregate  (cost=38.54..41.54 rows=50 width=4)
+    Output: t.a
+    Group Key: t.a
+    Filter: ((count(*) FILTER (WHERE ((0) = 0)) > 0) AND (count(*) FILTER (WHERE ((0) = 1)) = 0))
+    ->  Append  (cost=0.00..29.54 rows=1200 width=8)
+          ->  Seq Scan on public.t  (cost=0.00..21.50 rows=1000 width=8)
+                Output: t.a, 0
+          ->  HashAggregate  (cost=5.54..8.04 rows=200 width=8)
+                Output: u.x, 1
+                Group Key: u.x
+                ->  Append  (cost=0.00..5.03 rows=203 width=4)
+                      ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                            Output: u.x
+                      ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                            Output: few.k
+# What filters a union filters its members, if it reads their columns alone and gives one answer.
+select * from (select a from t union all select x from u) s where random() < 0.5 and a < 3
+  Append  (cost=0.15..60.30 rows=200 width=4)
+    Filter: (random() < '0.5'::double precision)
+    ->  Index Scan using t_pkey on public.t  (cost=0.15..45.98 rows=333 width=4)
+          Output: t.a
+          Index Cond: (t.a < 3)
+    ->  Index Scan using u_x on public.u  (cost=0.15..13.32 rows=67 width=4)
+          Output: u.x
+          Index Cond: (u.x < 3)
+select * from (select a, b from t union all select x, z from u) s where now() > '2000-01-01' and b = 2
+  Result  (cost=0.15..46.87 rows=112 width=8)
+    Output: t.a, t.b
+    One-Time Filter: (now() > '2000-01-01 00:00:00+00'::timestamp with time zone)
+    ->  Append  (cost=0.15..46.87 rows=112 width=8)
+          ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=8)
+                Output: t.a, t.b
+                Index Cond: ((t.b >= 2) AND (t.b <= 2))
+          ->  Seq Scan on public.u  (cost=0.00..4.50 rows=1 width=8)
+                Output: u.x, u.z
+                Filter: (u.z = 2)
+select * from (select a, b from t union all select x, z from u) s where b = (select max(v) from few)
+  Append  (cost=0.15..46.87 rows=112 width=8)
+    InitPlan 1
+      ->  Aggregate  (cost=1.04..1.05 rows=1 width=4)
+            Output: max(few.v)
+            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few.v
+    ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=8)
+          Output: t.a, t.b
+          Index Cond: ((t.b >= (InitPlan 1).col1) AND (t.b <= (InitPlan 1).col1))
+    ->  Seq Scan on public.u  (cost=0.00..4.50 rows=1 width=8)
+          Output: u.x, u.z
+          Filter: (u.z = (InitPlan 1).col1)
+select s.a from (select a, b from t union all select x, z from u) s join few on s.b + few.v = 3 and s.a < few.k
+  Nested Loop  (cost=0.00..51.03 rows=900 width=4)
+    Output: t.a
+    Join Filter: ((t.a < few.k) AND ((t.b + few.v) = 3))
+    ->  Append  (cost=0.00..23.00 rows=1200 width=8)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: t.a, t.b
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=8)
+                Output: u.x, u.z
+    ->  Materialize  (cost=0.00..1.03 rows=3 width=8)
+          Output: few.k, few.v
+          ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=8)
+                Output: few.k, few.v
+# Of a union, a column has no null where none of its members' has.
+select v from few where k not in (select a from t union all select k from many)
+  Hash Anti Join  (cost=14427.00..16930.56 rows=2 width=4)
+    Output: few.v
+    Hash Cond: (few.k = t.a)
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=8)
+          Output: few.k, few.v
+    ->  Hash  (cost=0.00..14427.00 rows=1001000 width=4)
+          Output: t.a
+          ->  Append  (cost=0.00..14427.00 rows=1001000 width=4)
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: t.a
+                ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=4)
+                      Output: many.k
+select v from few where k not in (select a from t union all select v from many)
+  Hash Anti Join  (cost=14427.00..16930.56 rows=2 width=4)
+    Output: few.v
+    Hash Cond: (few.k = t.a)
+    Null Aware: true
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=8)
+          Output: few.k, few.v
+    ->  Hash  (cost=0.00..14427.00 rows=1001000 width=4)
+          Output: t.a
+          ->  Append  (cost=0.00..14427.00 rows=1001000 width=4)
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: t.a
+                ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=4)
+                      Output: many.v
+select v from few where k not in (select w from (select a, b from t union all select k, v from many) s(k, w))
+  Hash Anti Join  (cost=14427.00..16930.56 rows=2 width=4)
+    Output: few.v
+    Hash Cond: (few.k = t.b)
+    Null Aware: true
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=8)
+          Output: few.k, few.v
+    ->  Hash  (cost=0.00..14427.00 rows=1001000 width=4)
+          Output: t.b
+          ->  Append  (cost=0.00..14427.00 rows=1001000 width=4)
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: t.b
+                ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=4)
+                      Output: many.v
+select v from few where k not in (select k from (select a, b from t union all select k, v from many) s(k, w))
+  Hash Anti Join  (cost=14427.00..16930.56 rows=2 width=4)
+    Output: few.v
+    Hash Cond: (few.k = t.a)
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=8)
+          Output: few.k, few.v
+    ->  Hash  (cost=0.00..14427.00 rows=1001000 width=4)
+          Output: t.a
+          ->  Append  (cost=0.00..14427.00 rows=1001000 width=4)
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: t.a
+                ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=4)
+                      Output: many.k
+select v from few where k not in (select k from (select b, a from t union all select v, k from many) s(w, k))
+  Hash Anti Join  (cost=14427.00..16930.56 rows=2 width=4)
+    Output: few.v
+    Hash Cond: (few.k = t.a)
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=8)
+          Output: few.k, few.v
+    ->  Hash  (cost=0.00..14427.00 rows=1001000 width=4)
+          Output: t.a
+          ->  Append  (cost=0.00..14427.00 rows=1001000 width=4)
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: t.a
+                ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=4)
+                      Output: many.k
+# Subqueries that are asked for each row.
+update t set b = (select max(x) from (select x, z from u union all select k, v from few) s where z = 2) where a = 1
+  Update on public.t  (cost=0.15..8.17 rows=0 width=0)
+    InitPlan 1
+      ->  Aggregate  (cost=5.54..5.55 rows=1 width=4)
+            Output: max(u.x)
+            ->  Append  (cost=0.00..5.54 rows=2 width=4)
+                  ->  Seq Scan on public.u  (cost=0.00..4.50 rows=1 width=4)
+                        Output: u.x
+                        Filter: (u.z = 2)
+                  ->  Seq Scan on public.few  (cost=0.00..1.04 rows=1 width=4)
+                        Output: few.k
+                        Filter: (few.v = 2)
+    ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=44)
+          Output: t.a, t.b, t.c, (InitPlan 1).col1
+          Index Cond: (t.a = 1)
+# The cheap conditions of a member come first.
+select a from t where c ~ 'x.*y' and b + 1 = 3 union all select x from u where y ~ 'a|b' and z = 2
+  Append  (cost=0.00..29.00 rows=4 width=4)
+    ->  Seq Scan on public.t  (cost=0.00..24.00 rows=3 width=4)
+          Output: t.a
+          Filter: ((t.c ~ 'x.*y'::text) AND ((t.b + 1) = 3))
+    ->  Seq Scan on public.u  (cost=0.00..5.00 rows=1 width=4)
+          Output: u.x
+          Filter: ((u.y ~ 'a|b'::text) AND (u.z = 2))

@@ -302,3 +302,394 @@ ready I
 > drop table a, b
 done DROP TABLE
 ready I
+> select i, array_agg(a) over (order by i rows 1 preceding) from (values (1, array[1]), (2, array[2]), (3, array[3, 4])) t(i, a) limit 2
+columns i:23:4:-1:0 array_agg:1007:-1:-1:0
+row 1 | {{1}}
+row 2 | {{1},{2}}
+done SELECT 2
+ready I
+> select i, array_agg(a) over (order by i rows 1 preceding) from (values (1, array[1]), (2, array[2]), (3, array[3, 4]), (4, array[5])) t(i, a) limit 3
+columns i:23:4:-1:0 array_agg:1007:-1:-1:0
+row 1 | {{1}}
+row 2 | {{1},{2}}
+error | S ERROR | C 2202E | M cannot accumulate arrays of different dimensionality
+ready I
+> select i, array_agg(a) over (order by i rows between 2 preceding and current row exclude current row) from (values (1, array[1]), (2, array[2]), (3, array[3]), (4, array[3, 4]), (5, array[6])) t(i, a) limit 4
+columns i:23:4:-1:0 array_agg:1007:-1:-1:0
+row 1 | null
+row 2 | {{1}}
+row 3 | {{1},{2}}
+row 4 | {{2},{3}}
+done SELECT 4
+ready I
+> select i, sum(10 / x) filter (where x < 5) over (order by i) from (values (1, 1), (2, 9), (3, 2), (4, 0), (5, 1)) t(i, x) limit 3
+columns i:23:4:-1:0 sum:20:8:-1:0
+row 1 | 10
+row 2 | 10
+row 3 | 15
+done SELECT 3
+ready I
+> create table j (id int primary key, b jsonb)
+done CREATE TABLE
+ready I
+> insert into j values (1, '{"k": "one", "m": 3}'), (2, '{"k": "two", "m": 5}'), (3, '{"k": "one", "m": 3}'), (4, null)
+done INSERT 0 4
+ready I
+> select id, b->>'k', row_number() over (order by id desc) from j order by id
+columns id:23:4:-1:0 ?column?:25:-1:-1:0 row_number:20:8:-1:0
+row 1 | one | 4
+row 2 | two | 3
+row 3 | one | 2
+row 4 | null | 1
+done SELECT 4
+ready I
+> select id, b->>'k', count(*) over (partition by b) from j order by id
+columns id:23:4:-1:0 ?column?:25:-1:-1:0 count:20:8:-1:0
+row 1 | one | 2
+row 2 | two | 1
+row 3 | one | 2
+row 4 | null | 1
+done SELECT 4
+ready I
+> select id, b->>'k', max(b->>'m') over (order by id) from j order by id
+columns id:23:4:-1:0 ?column?:25:-1:-1:0 max:25:-1:-1:0
+row 1 | one | 3
+row 2 | two | 5
+row 3 | one | 5
+row 4 | null | 5
+done SELECT 4
+ready I
+> select id, b->>'k', first_value(b) over (order by id) from j order by id
+columns id:23:4:-1:0 ?column?:25:-1:-1:0 first_value:3802:-1:-1:0
+row 1 | one | {"k": "one", "m": 3}
+row 2 | two | {"k": "one", "m": 3}
+row 3 | one | {"k": "one", "m": 3}
+row 4 | null | {"k": "one", "m": 3}
+done SELECT 4
+ready I
+> select b->>'k', rank() over (order by b) from j order by b, id
+columns ?column?:25:-1:-1:0 rank:20:8:-1:0
+row one | 1
+row one | 1
+row two | 3
+row null | 4
+done SELECT 4
+ready I
+> drop table j
+done DROP TABLE
+ready I
+> select i, count(*) over (order by t range between interval '1 day' preceding and current row) from (values (1, time '01:00'), (2, '02:00'), (3, '02:00'), (4, '23:00')) v(i, t)
+columns i:23:4:-1:0 count:20:8:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 2
+row 4 | 1
+done SELECT 4
+ready I
+> select i, count(*) over (order by t range between interval '1 day 1 hour' preceding and interval '1 month 21 hours' following) from (values (1, time '01:00'), (2, '02:00'), (3, '02:00'), (4, '23:00')) v(i, t)
+columns i:23:4:-1:0 count:20:8:-1:0
+row 1 | 3
+row 2 | 4
+row 3 | 4
+row 4 | 1
+done SELECT 4
+ready I
+> select i, count(*) over (order by t range interval '-1 hour' preceding) from (values (1, time '01:00'), (2, '02:00')) v(i, t)
+columns i:23:4:-1:0 count:20:8:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> set timezone = 'America/New_York'
+done SET
+parameter TimeZone=America/New_York
+ready I
+> select i, count(*) over (order by t range interval '1 day' preceding) from (values (1, timestamptz '2024-03-09 02:30'), (2, '2024-03-10 03:15'), (3, '2024-03-11 02:20'), (4, '2024-03-11 03:40'), (5, '2024-11-02 12:00'), (6, '2024-11-03 11:30'), (7, '2024-11-03 12:00')) v(i, t)
+columns i:23:4:-1:0 count:20:8:-1:0
+row 1 | 1
+row 2 | 1
+row 3 | 1
+row 4 | 2
+row 5 | 1
+row 6 | 2
+row 7 | 3
+done SELECT 7
+ready I
+> select i, count(*) over (order by t range interval '1 day' preceding) from (values (1, timestamp '2024-03-09 02:30'), (2, '2024-03-10 03:15'), (3, '2024-03-11 02:20'), (4, '2024-03-11 03:40'), (5, '2024-11-02 12:00'), (6, '2024-11-03 11:30'), (7, '2024-11-03 12:00')) v(i, t)
+columns i:23:4:-1:0 count:20:8:-1:0
+row 1 | 1
+row 2 | 1
+row 3 | 2
+row 4 | 2
+row 5 | 1
+row 6 | 2
+row 7 | 3
+done SELECT 7
+ready I
+> select i, count(*) over (order by t range between current row and interval '24 hours' following) from (values (1, timestamptz '2024-03-09 02:30'), (2, '2024-03-10 03:15'), (3, '2024-03-10 03:30'), (4, '2024-03-10 03:40')) v(i, t)
+columns i:23:4:-1:0 count:20:8:-1:0
+row 1 | 3
+row 2 | 3
+row 3 | 2
+row 4 | 1
+done SELECT 4
+ready I
+> reset timezone
+done RESET
+parameter TimeZone=UTC
+ready I
+> select i, var_samp(x) over (order by i rows 1 preceding), stddev_pop(x) over (order by i rows between 1 preceding and 1 following), sum(x) over (order by i rows 1 preceding) from (values (1, 1.5), (2, 2.25), (3, 3), (4, 0.125), (5, 7), (6, 8), (7, 9.5)) v(i, x)
+columns i:23:4:-1:0 var_samp:1700:-1:-1:0 stddev_pop:1700:-1:-1:0 sum:1700:-1:-1:0
+row 1 | null | 0.37500000000000000000 | 1.5
+row 2 | 0.28125000000000000000 | 0.61237243569579452455 | 3.75
+row 3 | 0.28125000000000000000 | 1.2176365996835381 | 5.25
+row 4 | 4.1328125000000000 | 2.8192049706728787 | 3.125
+row 5 | 23.6328125000000000 | 3.5004959966013705 | 7.125
+row 6 | 0.50000000000000000000 | 1.02740233382816274171 | 15
+row 7 | 1.12500000000000000000 | 0.75000000000000000000 | 17.5
+done SELECT 7
+ready I
+> select i, var_pop(x) over (order by i rows between 5 preceding and current row) from (select i, 9223372036854775807 - i % 3 x from generate_series(1, 14) i) v
+columns i:23:4:-1:0 var_pop:1700:-1:-1:0
+row 1 | 0
+row 2 | 0.25000000000000000000
+row 3 | 0.66666666666666666667
+row 4 | 0.50000000000000000000
+row 5 | 0.56000000000000000000
+row 6 | 0.66666666666666666667
+row 7 | 0.66666666666666666667
+row 8 | 0.66666666666666666667
+row 9 | 0.66666666666666666667
+row 10 | 0.66666666666666666667
+row 11 | 0.66666666666666666667
+row 12 | 0.66666666666666666667
+row 13 | 0.66666666666666666667
+row 14 | 0.66666666666666666667
+done SELECT 14
+ready I
+> select i, var_pop(x) over (order by i rows between 5 preceding and current row) from (select i, case when i < 8 then -9223372036854775807 + i % 3 else i end x from generate_series(1, 16) i) v
+columns i:23:4:-1:0 var_pop:1700:-1:-1:0
+row 1 | 0
+row 2 | 0.25000000000000000000
+row 3 | 0.66666666666666666667
+row 4 | 0.50000000000000000000
+row 5 | 0.56000000000000000000
+row 6 | 0.66666666666666666667
+row 7 | 0.66666666666666666667
+row 8 | 11815359962532585552807425710408510128
+row 9 | 18904575940052136885721664074900919647
+row 10 | 21267647932558653998742715093477228557
+row 11 | 18904575940052136891870578766137436858
+row 12 | 11815359962532585557419111728835898037
+row 13 | 2.9166666666666667
+row 14 | 2.9166666666666667
+row 15 | 2.9166666666666667
+row 16 | 2.9166666666666667
+done SELECT 16
+ready I
+> select i, corr(x, y) over (order by i rows 2 preceding) is null, regr_count(x, y) over (order by i rows between 1 following and 3 following) from (values (1, 1.0::float8, 2.0::float8), (2, 2, 3), (3, null, 4), (4, 5, 7), (5, 6, 1)) v(i, x, y)
+columns i:23:4:-1:0 ?column?:16:1:-1:0 regr_count:20:8:-1:0
+row 1 | t | 2
+row 2 | f | 2
+row 3 | f | 2
+row 4 | f | 1
+row 5 | f | 0
+done SELECT 5
+ready I
+> select i, max(x) over (order by i rows between 2 preceding and 1 following exclude current row), bool_and(x > 1) over (order by i rows between 1 preceding and 1 following exclude ties), sum(x) over (order by i rows between 1 following and 1 following exclude group) from (values (1, 1), (2, null), (3, 3), (4, null), (5, null), (6, 0)) v(i, x)
+columns i:23:4:-1:0 max:23:4:-1:0 bool_and:16:1:-1:0 sum:20:8:-1:0
+row 1 | null | f | null
+row 2 | 3 | f | 3
+row 3 | 1 | t | null
+row 4 | 3 | t | null
+row 5 | 3 | f | 0
+row 6 | null | f | null
+done SELECT 6
+ready I
+> select i, sum(x) over (order by i rows between current row and 1 following exclude ties) from (values (1, 1::float8), (2, 1e308), (3, 1e308), (4, 1)) v(i, x) limit 1
+columns i:23:4:-1:0 sum:701:8:-1:0
+row 1 | 1e+308
+done SELECT 1
+ready I
+> select i, sum(x) over (order by i rows between current row and 1 following exclude ties) from (values (1, 1::float8), (2, 1e308), (3, 1e308), (4, 1)) v(i, x) limit 2
+columns i:23:4:-1:0 sum:701:8:-1:0
+row 1 | 1e+308
+error | S ERROR | C 22003 | M value out of range: overflow
+ready I
+> select i, sum(x) over (order by i rows between current row and 1 following exclude ties) from (values (1, 1::float8), (2, 5), (3, 1e308), (4, 1e308)) v(i, x) limit 2
+columns i:23:4:-1:0 sum:701:8:-1:0
+row 1 | 6
+row 2 | 1e+308
+done SELECT 2
+ready I
+> select i, row_number() over (order by i), nth_value(i, 3 - i) over (order by i) from generate_series(1, 5) i limit 2
+columns i:23:4:-1:0 row_number:20:8:-1:0 nth_value:23:4:-1:0
+row 1 | 1 | null
+row 2 | 2 | 1
+done SELECT 2
+ready I
+> select i, row_number() over (order by i), nth_value(i, 3 - i) over (order by i) from generate_series(1, 5) i limit 3
+columns i:23:4:-1:0 row_number:20:8:-1:0 nth_value:23:4:-1:0
+row 1 | 1 | null
+row 2 | 2 | 1
+error | S ERROR | C 22016 | M argument of nth_value must be greater than zero
+ready I
+> select i, nth_value(i, 3 - i) over (order by i), sum(x) over (order by i rows between current row and 1 following exclude ties) from (values (1, 1::float8), (2, 5), (3, 1e308), (4, 1e308)) v(i, x)
+columns i:23:4:-1:0 nth_value:23:4:-1:0 sum:701:8:-1:0
+error | S ERROR | C 22016 | M argument of nth_value must be greater than zero
+ready I
+> select i, lag(i, 6 / (3 - i)) over (order by i) from generate_series(1, 5) i limit 2
+columns i:23:4:-1:0 lag:23:4:-1:0
+row 1 | null
+row 2 | null
+done SELECT 2
+ready I
+> select i, lag(i, 6 / (3 - i)) over (order by i) from generate_series(1, 5) i limit 3
+columns i:23:4:-1:0 lag:23:4:-1:0
+row 1 | null
+row 2 | null
+error | S ERROR | C 22012 | M division by zero
+ready I
+> select i, lead(i, 1, 6 / (5 - i)) over (order by i) from generate_series(1, 4) i
+columns i:23:4:-1:0 lead:23:4:-1:0
+row 1 | 2
+row 2 | 3
+row 3 | 4
+row 4 | 6
+done SELECT 4
+ready I
+> select i, lead(i, 1, 6 / (5 - i)) over (order by i) from generate_series(1, 5) i
+columns i:23:4:-1:0 lead:23:4:-1:0
+row 1 | 2
+row 2 | 3
+row 3 | 4
+row 4 | 5
+error | S ERROR | C 22012 | M division by zero
+ready I
+> select i, ntile(4 - i) over (order by i desc) from generate_series(1, 3) i
+columns i:23:4:-1:0 ntile:23:4:-1:0
+row 3 | 1
+row 2 | 1
+row 1 | 1
+done SELECT 3
+ready I
+> select i, first_value(i) over (order by i rows null::int preceding) from generate_series(1, 3) i
+columns i:23:4:-1:0 first_value:23:4:-1:0
+error | S ERROR | C 22004 | M frame starting offset must not be null
+ready I
+> select i, first_value(i) over (order by i groups between current row and -1 following) from generate_series(1, 3) i
+columns i:23:4:-1:0 first_value:23:4:-1:0
+error | S ERROR | C 22013 | M frame ending offset must not be negative
+ready I
+> with recursive r(n, m) as (select g, 0 from generate_series(1, 700) g union all select n, m + 1 from r where m < 10) select count(*), sum(n), sum(m), min(m), max(m) from r
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+row 7700 | 2698850 | 38500 | 0 | 10
+done SELECT 1
+ready I
+> with recursive r(n, m) as (select g, 0 from generate_series(1, 700) g union all select n, m + 1 from r where m < 10) select n, m from r offset 2095 limit 10
+columns n:23:4:-1:0 m:23:4:-1:0
+row 696 | 2
+row 697 | 2
+row 698 | 2
+row 699 | 2
+row 700 | 2
+row 1 | 3
+row 2 | 3
+row 3 | 3
+row 4 | 3
+row 5 | 3
+done SELECT 10
+ready I
+> with recursive r(n, m) as (select g, 0 from generate_series(1, 1024) g union all select n, m + 1 from r where m < 3 and n % 2 = 0) select n, m from r offset 1020 limit 8
+columns n:23:4:-1:0 m:23:4:-1:0
+row 1021 | 0
+row 1022 | 0
+row 1023 | 0
+row 1024 | 0
+row 2 | 1
+row 4 | 1
+row 6 | 1
+row 8 | 1
+done SELECT 8
+ready I
+> with recursive r(n, m) as (select 1, 0 union all select n + 1, m + 6 / (4 - n) from r) select * from r limit 4
+columns n:23:4:-1:0 m:23:4:-1:0
+row 1 | 0
+row 2 | 2
+row 3 | 5
+row 4 | 11
+done SELECT 4
+ready I
+> with recursive r(n, m) as (select 1, 0 union all select n + 1, m + 6 / (4 - n) from r) select * from r limit 5
+columns n:23:4:-1:0 m:23:4:-1:0
+row 1 | 0
+row 2 | 2
+row 3 | 5
+row 4 | 11
+error | S ERROR | C 22012 | M division by zero
+ready I
+> with recursive r(n) as (select 1 union all (with v as (select n from r) select n + (select max(n) from v) * 2 + 1 from v where n < 50)) select n from r
+columns n:23:4:-1:0
+row 1
+row 4
+row 13
+row 40
+row 121
+done SELECT 5
+ready I
+> with recursive r(n) as (select 1 union all (with v as (select n from r) select n + 1 from v where n < 9 and (select max(n) from v) * 2 < 10)) select n from r
+columns n:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+done SELECT 5
+ready I
+> with recursive r(n) as (select 1 union all (with v as (select n from r) select a.n + b.n from v a, v b where a.n < 20 limit (select max(n) from v))) select n from r
+columns n:23:4:-1:0
+row 1
+row 2
+row 4
+row 8
+row 16
+row 32
+done SELECT 6
+ready I
+> with recursive r(n) as (select g from generate_series(1, 3) g union (with v as materialized (select n from r) select (a.n + b.n) % 11 from v a, v b)) select count(*), sum(n) from r
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 11 | 55
+done SELECT 1
+ready I
+> with w as (select g, repeat('x', g % 50) t from generate_series(1, 5000) g) select (select count(*) from w), (select g from w limit 1), (select max(length(t)) from w where g % 7 = 0), a.g from w a join w b on a.g = b.g + 4990 order by 4
+columns count:20:8:-1:0 g:23:4:-1:0 max:23:4:-1:0 g:23:4:-1:0
+row 5000 | 1 | 49 | 4991
+row 5000 | 1 | 49 | 4992
+row 5000 | 1 | 49 | 4993
+row 5000 | 1 | 49 | 4994
+row 5000 | 1 | 49 | 4995
+row 5000 | 1 | 49 | 4996
+row 5000 | 1 | 49 | 4997
+row 5000 | 1 | 49 | 4998
+row 5000 | 1 | 49 | 4999
+row 5000 | 1 | 49 | 5000
+done SELECT 10
+ready I
+> with w as (select g from generate_series(1, 5000) g) select g from (select g from w limit 2) a union all (select g from w offset 4998) union all select count(*) from w where g > 9
+columns g:20:8:-1:0
+row 1
+row 2
+row 4999
+row 5000
+row 4991
+done SELECT 5
+ready I
+> with w as (select g, 10 / (3000 - g) d from generate_series(1, 5000) g) select g from w a union all select g from w limit 3
+columns g:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> with w as (select g, 10 / (3000 - g) d from generate_series(1, 5000) g) select count(d) from w union all select sum(d) from w
+columns count:20:8:-1:0
+error | S ERROR | C 22012 | M division by zero
+ready I

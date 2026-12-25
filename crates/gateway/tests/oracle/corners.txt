@@ -1,0 +1,138 @@
+# What the other files here left unseen: a lock that a changed row makes stronger, keys that move, a name for each kind of constraint, and reads of a WITH that writes.
+create table t (id int primary key, a int, b int, constraint t_a_key unique (a), constraint t_b_check check (b < 100))
+insert into t values (1, 1, 5), (2, 2, 6), (3, 3, 7)
+insert into t values (4, 1, 0) on conflict on constraint t_b_check do nothing
+insert into t values (4, 1, 0) on conflict on constraint nope do nothing
+insert into t values (4, 1, 0) on conflict (a) do update set id = t.id returning 10 / b
+insert into t values (4, 1, 0), (5, 2, 0) on conflict (a) do update set id = t.id returning id, 10 / b
+begin
+update t set a = 11 where id = 1
+@B & select id, a, b from t where id = 1 for key share
+commit
+@B ?
+begin
+update t set b = 50 where id = 1
+@B select id, a, b from t where id = 1 for key share
+commit
+begin
+update t set a = 12 where id = 1
+@B & insert into t values (9, 11, 9) on conflict (a) do update set b = 90 returning *
+commit
+@B ?
+delete from t where id = 9
+begin
+update t set a = 1 where id = 1
+@B & insert into t values (9, 12, 9) on conflict (a) do nothing returning *
+commit
+@B ?
+delete from t where id = 9
+begin
+update t set b = 51 where id = 1
+@B & insert into t values (9, 1, 9) on conflict (a) do update set b = t.b + 1 returning *
+commit
+@B ?
+@B begin isolation level repeatable read
+@B select * from t order by id
+@B insert into t values (9, 1, 9) on conflict (a) do update set b = t.b + 1 returning *
+@B insert into t values (9, 9, 9) on conflict (a) do update set b = t.b + 1 returning *
+@B insert into t values (9, 9, 9) on conflict (a) do update set b = t.b + 1 returning *
+@B rollback
+@B begin isolation level repeatable read
+@B select * from t order by id
+@B select * from t where a = 1 for update
+@B insert into t values (9, 1, 9) on conflict (a) do update set b = t.b + 1 returning *
+@B select * from t where id = 2 for key share
+@B insert into t values (9, 2, 9) on conflict (a) do update set a = 22 returning *
+@B rollback
+@B begin isolation level repeatable read
+@B select * from t order by id
+update t set a = 7 where id = 1
+@B insert into t values (9, 1, 9) on conflict (a) do update set b = t.b + 1 returning *
+@B rollback
+update t set a = 1, b = 5 where id = 1
+# The new version asks for a stronger lock than the old.
+begin
+select id from t where id = 1 for key share
+@B begin
+@B update t set b = 6 where id = 1
+@C & update t set id = case when b = 6 then 100 else id end where id = 1 returning *
+@B commit
+select pg_sleep(0.3)
+select id from t where id = 100
+rollback
+@C ?
+select * from t order by id
+begin
+select id from t where id = 2 for key share
+@B begin
+@B update t set b = 8 where id = 2
+@C & update t set a = case when b = 8 then 200 else a end where id = 2 returning *
+@B commit
+select pg_sleep(0.3)
+select id from t where a = 200
+rollback
+@C ?
+select * from t order by id
+update t set b = x.b from (values (2, 1), (2, 1), (3, 2)) x (id, b) where t.id = x.id
+update t set b = x.b from (values (2, 1), (2, 1), (3, 2)) x (id, b) where t.id = x.id returning t.*, x.*
+delete from t using (values (2), (2)) x (id) where t.id = x.id returning t.*
+# What reads a write: a filter, a key, a list of keys and a function.
+create table u (id int primary key, a int)
+insert into u select g, g from generate_series(1, 9) g
+with w as (update u set a = 5 where id = 3 returning a) select * from u where a = (select a from w)
+with w as (update u set a = 5 where id = 3 returning a) select * from u where id = (select a from w)
+with w as (update u set a = 6 where id = 3 returning a) select * from u where id in (select a from w)
+with w as (update u set a = 6 where id in (3, 4) returning id) select * from u where id in (select id from w) order by id
+with w as (update u set a = 3 where id = 3 returning a) select * from generate_series(1, (select a from w)) g
+with w as (update u set a = 3 where id = 3 returning a) select generate_series(1, (select a from w)) g
+with w as (update u set a = 3 where id = 3 returning a) select g from u, generate_series(1, (select a from w)) g where u.id = 1
+with w as (delete from u where id = 9 returning a) select u.id, x.id from u join u x on x.id = u.id + 1 and x.a < (select a from w) order by 1
+with w as (delete from u where id = 8 returning a) select id from u where a < (select a from w) order by id limit 2
+select * from u order by id
+with recursive r (n) as (select 1 union all select z.n from (with y as materialized (select n + 1 as n from r where n < 5), x as materialized (select n from y) select x.n from x, y where x.n = y.n) z) select n from r
+with recursive r (n) as (select 1 union all select z.n from (with y as materialized (select n + 1 as n from r where n < 5) select n from y where n < (select max(n) from y) + 1) z) select n from r
+with recursive r (n) as (select 1 union all select z.n from (with y as materialized (select n + 1 as n from r where n < 5) select n from y where n < (select max(n) + 1 from y) and (select count(*) from y) * 2 > n - n) z) select n from r
+select id from u union select a from u order by id limit 2
+select id from u union select a from u order by u.id
+select id from u union select a from u order by u
+select id from u union select a from u order by id + 1
+# A queue: the write reads what is locked.
+with j as (select id from u where a > 3 order by id for update skip locked limit 1), w as (update u set a = 0 from j where u.id = j.id) select 1
+with j as (select id from u where a > 3 order by id for update skip locked limit 1), w as (update u set a = 0 from j where u.id = j.id) select * from j
+begin
+with j as (select id from u where a > 3 order by id for update limit 1), w as (delete from u using j where u.id = j.id) select * from j
+@B with j as (select id from u where a > 3 order by id for update skip locked limit 1), w as (delete from u using j where u.id = j.id) select * from j
+commit
+select * from u order by id
+insert into u select g, g from generate_series(1, 9) g on conflict (id) do update set a = excluded.a
+# A window's arguments read a write, and so do keys.
+with w as (insert into t values (7, 7, 7) returning id) insert into t select 100 + u.id, 1000 + sum(u.id + (select min(id) from w)) over (order by u.id), 1 from u where u.id < 3 returning *
+prepare w (int) as select id, sum(id + (select max(id) from t) + $1 / 2) over (order by id) from u where id < $1 + 1
+execute w (2)
+execute w (3)
+execute w (4)
+execute w (5)
+execute w (6)
+execute w (7)
+create table vv (id int primary key, e int, f int)
+create index vv_e on vv (e, f)
+insert into vv select g, g, 1 from generate_series(1, 300) g
+with w as (insert into t values (8, 8, 8) returning id) update vv set f = 0 where e in ((select id from w), 5) returning id
+with w as (insert into t values (9, 9, 9) returning id) update vv set f = 0 where e = (select id from w) returning id
+# Each table that a WITH writes is locked, whatever rows of it are.
+begin
+with l as (insert into u select id + 50, 1 from t where id < 3 for update returning a), y as (update t set b = 9 where id = 3 returning id) select l.a, y.id from l, y
+@B & create index on t (b)
+select 1
+commit
+@B ?
+# A row that another deleted since the snapshot, and this transaction made again.
+begin isolation level repeatable read
+select count(*) from t
+@B delete from t where id = 3
+insert into t values (3, 33, 33)
+insert into t values (3, 34, 34) on conflict (id) do update set b = 77 returning *
+commit
+# The digits of a variance once the widest number left the frame.
+select i, var_samp(x) over (order by i rows between 1 preceding and current row) from (values (1, 1.0000000001), (2, 1.0000000002), (3, 2), (4, 3), (5, 5)) v (i, x) order by i
+drop table t, u, vv

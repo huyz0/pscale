@@ -9,7 +9,7 @@ use std::path::Path;
 
 use pscale_exec::scalar::eval::{Env, Init};
 use pscale_sql::cache::{CacheKey, PlanCache};
-use pscale_sql::plan::PlanSettings;
+use pscale_sql::plan::{PlanSettings, plan_with};
 use pscale_sql::{Catalog, MemCatalog, Settings, bind_sql};
 
 /// The execution settings the cache converts literals under.
@@ -294,4 +294,31 @@ fn tokens_keep_quoted_strings_whole() {
         tokens("select 'a b', f(x)"),
         ["select", "'a b'", ",", "f", "(", "x", ")"]
     );
+}
+
+/// What stands beside one another counts for no depth: neither a long list in a recursive query, nor
+/// many subqueries that are unions, nor many queries of a `WITH`.
+#[test]
+fn a_wide_statement_is_not_a_deep_one() {
+    const MANY: usize = 5_000;
+    let catalog = MemCatalog::new();
+    let binds = |sql: &str| {
+        let bound = bind_sql(&catalog, &Settings::default(), sql, &[]);
+        let plan = bound.and_then(|b| plan_with(&b, &PlanSettings::default()));
+        plan.map(|_| ()).map_err(|e| e.message)
+    };
+    let join = |one: &dyn Fn(usize) -> String, by: &str| {
+        let all: Vec<String> = (0..MANY).map(one).collect();
+        all.join(by)
+    };
+    let list = join(&|i| i.to_string(), ", ");
+    let recursive = format!(
+        "with recursive r(n) as (select 1 union all select n + 1 from r where n in ({list})) \
+         select n from r"
+    );
+    assert_eq!(binds(&recursive), Ok(()));
+    let unions = join(&|_| "((select 1 union select 2 limit 1))".to_string(), ", ");
+    assert_eq!(binds(&format!("values {unions}")), Ok(()));
+    let queries = join(&|i| format!("w{i} as (select {i})"), ", ");
+    assert_eq!(binds(&format!("with {queries} select 1")), Ok(()));
 }

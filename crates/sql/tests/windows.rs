@@ -325,6 +325,35 @@ fn windows_over_many_batches() {
     }
 }
 
+/// Of `vector`, which the Postgres that recorded the others does not have: a frame's sum and average
+/// are those of its rows grouped.
+#[test]
+fn vectors_over_frames_add_up_as_their_rows_do() {
+    let catalog = MemCatalog::new();
+    let run = |sql: &str| resultkit::text(&executed(&catalog, &Tables::new(), sql));
+    let from = "from (values (1, 1, '[1,2.5]'::vector), (2, 1, '[0.1,-4]'), (3, 1, null), \
+                (4, 1, '[1e10,7]'), (5, 2, '[3,3]'), (6, 2, '[-1,0.25]')) t(i, p, v)";
+    for (frame, rows) in [
+        ("partition by p order by i", "p = $p and i <= $i"),
+        ("order by i rows 1 preceding", "i between $i - 1 and $i"),
+        (
+            "order by i rows between 2 preceding and 1 following exclude current row",
+            "i between $i - 2 and $i + 1 and i <> $i",
+        ),
+    ] {
+        let framed = run(&format!(
+            "select sum(v) over ({frame}), avg(v) over ({frame}) {from} order by i"
+        ));
+        assert_eq!(framed.len(), 6);
+        for (i, framed) in (1..).zip(&framed) {
+            let p = if i < 5 { "1" } else { "2" };
+            let rows = rows.replace("$p", p).replace("$i", &i.to_string());
+            let grouped = run(&format!("select sum(v), avg(v) {from} where {rows}"));
+            assert_eq!(framed, &grouped[0], "row {i} of ({frame})");
+        }
+    }
+}
+
 /// Writes `oracle/windows.sql`.
 #[test]
 #[ignore = "writes the statements"]

@@ -281,3 +281,47 @@ explain (costs off) with d as (delete from kept where v > 5 returning id) select
 explain (analyze, costs off, timing off, summary off) with d as (delete from kept where v > 5 returning id) select * from d
 select count(*) from kept
 drop table kept, moved
+# A query that reads what a write gave only in a condition, a key, or the arguments of a function.
+create table rd (a int primary key, b int, c text)
+create index rd_b on rd (b)
+insert into rd select g, g % 10, 'c' || g from generate_series(1, 100) g
+create table wr (k int primary key, v int)
+insert into wr select g, g * 2 from generate_series(1, 20) g
+with d as (delete from wr where k = 1 returning k, v) select a from rd where c = 'c' || (select max(v) from d)
+with d as (delete from wr where k = 2 returning k, v) select a, c from rd where a = (select max(v) from d)
+with d as (delete from wr where k = 3 returning k, v) select a, c from rd where b = (select max(v) from d) and a < 30 order by a
+with d as (delete from wr where k = 4 returning k, v) select a, c from rd where a in ((select max(v) from d), (select min(k) from d), 90) order by a
+with d as (delete from wr where k = 5 returning k, v) select g from generate_series((select k from d), (select v from d)) g
+with d as (delete from wr where k = 6 returning k, v) select r.a, x.k from (values (1), (13), (25)) x(k) join rd r on r.a = x.k and r.b = (select k / 2 from d) order by 1
+with d as (delete from wr where k = 7 returning k, v) select r.a, x.k from wr x join rd r on r.a = x.k and r.c <> 'c' || (select v + 1 from d) order by 1
+with d as (delete from wr where k = 8 returning k, v) select a from rd order by a limit (select k / 4 from d) offset (select v from d)
+with d as (delete from wr where k = 9 returning k, v) select b, count(*) + (select v from d) from rd group by b having b > (select k - 2 from d) order by b
+with d as (delete from wr where k = 10 returning k, v), e as (insert into wr select a, b from rd where a = (select v * 5 from d) returning k) select (select count(*) from wr), k from e
+with d as (update wr set v = v + 1 where k = 11 returning v) update rd set c = 'was' where a = (select v from d) returning *
+with d as (update wr set v = v + 1 where k = 11 returning v) update rd set c = c || wr.v from wr where wr.k = rd.a and rd.a = (select v - 12 from d) returning *
+select count(*), sum(k), sum(v) from wr
+drop table wr
+drop table rd
+# The tables that such a statement writes and locks rows of stay until its transaction ends.
+create table x1 (a int primary key)
+create table x2 (a int primary key)
+create table x3 (a int primary key)
+insert into x1 values (1), (2)
+insert into x3 values (1), (2)
+begin
+with d as (delete from x1 where a = 1 returning a) insert into x2 select a from d
+@B & drop table x2
+commit
+@B ?
+create table x2 (a int primary key)
+begin
+with d as (delete from x1 where a = 2 returning a) insert into x2 select a from d
+@B & drop table x1
+commit
+@B ?
+begin
+with d as (insert into x2 values (5) returning a) select x3.a from x3 where a = 1 for update
+@B & drop table x3
+commit
+@B ?
+drop table x2

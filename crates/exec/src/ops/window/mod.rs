@@ -9,6 +9,8 @@ mod args;
 mod buckets;
 mod calls;
 mod frame;
+#[cfg(test)]
+mod kept_tests;
 mod marks;
 mod range;
 mod taken;

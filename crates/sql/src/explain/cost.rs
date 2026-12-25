@@ -338,7 +338,8 @@ pub(super) fn width(fields: &[Field]) -> f64 {
             _ => 32.0,
         }
     };
-    fields.iter().map(one).sum()
+    // The sum of none would be -0.
+    fields.iter().map(one).fold(0.0, |all, w| all + w)
 }
 
 /// The number that a `LIMIT` or an `OFFSET` is, if it is a constant.

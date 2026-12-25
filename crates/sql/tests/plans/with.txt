@@ -1,0 +1,870 @@
+# A query read once stands where it is read; others are computed once, for all to read.
+with w as (select a, b from t) select a from w where b = 5
+  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=4)
+    Output: a
+    Index Cond: ((t.b >= 5) AND (t.b <= 5))
+with w as (select a, b, c from t where b < 5) select x.a, y.b from w x join w y on x.a = y.b
+  Hash Join  (cost=6.66..18.31 rows=333 width=8)
+    Output: x.a, y.b
+    Hash Cond: (x.a = y.b)
+    CTE w
+      ->  Index Scan using t_b on public.t  (cost=0.15..45.98 rows=333 width=8)
+            Output: t.a, t.b
+            Index Cond: (t.b < 5)
+    ->  CTE Scan on w x  (cost=0.00..6.66 rows=333 width=8)
+          Output: x.a, x.b
+    ->  Hash  (cost=0.00..6.66 rows=333 width=8)
+          Output: y.a, y.b
+          ->  CTE Scan on w y  (cost=0.00..6.66 rows=333 width=8)
+                Output: y.a, y.b
+with w as not materialized (select a, b, c from t where b < 5) select x.a, y.b from w x join w y on x.a = y.b
+  Hash Join  (cost=46.13..96.95 rows=333 width=8)
+    Output: t.a, t_1.b
+    Hash Cond: (t.a = t_1.b)
+    ->  Index Scan using t_b on public.t  (cost=0.15..45.98 rows=333 width=4)
+          Output: t.a
+          Index Cond: (t.b < 5)
+    ->  Hash  (cost=0.15..45.98 rows=333 width=4)
+          Output: t_1.b
+          ->  Index Scan using t_b on public.t t_1  (cost=0.15..45.98 rows=333 width=4)
+                Output: t_1.b
+                Index Cond: (t_1.b < 5)
+with w as materialized (select a, b from t) select a from w where b = 5
+  CTE Scan on w  (cost=0.00..22.50 rows=500 width=4)
+    Output: w.a
+    Filter: (w.b = 5)
+    CTE w
+      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+            Output: t.a, t.b
+with w as (select a, random() r from t) select a from w where r < 5
+  CTE Scan on w  (cost=0.00..22.50 rows=500 width=4)
+    Output: w.a
+    Filter: (w.r < '5'::double precision)
+    CTE w
+      ->  Seq Scan on public.t  (cost=0.00..21.50 rows=1000 width=12)
+            Output: t.a, random()
+with w as not materialized (select a, random() r from t) select a from w where r < 5
+  CTE Scan on w  (cost=0.00..22.50 rows=500 width=4)
+    Output: w.a
+    Filter: (w.r < '5'::double precision)
+    CTE w
+      ->  Seq Scan on public.t  (cost=0.00..21.50 rows=1000 width=12)
+            Output: t.a, random()
+with w as (select a from t for update) select a from w
+  CTE Scan on w  (cost=0.00..20.00 rows=1000 width=4)
+    Output: w.a
+    CTE w
+      ->  LockRows  (cost=0.00..19.00 rows=1000 width=4)
+            Output: t.a
+            ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                  Output: t.a, t.a
+with v as (select a, b from t), w as (select a, b from v) select a from w where b = 5
+  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=4)
+    Output: a
+    Index Cond: ((t.b >= 5) AND (t.b <= 5))
+with v as (select a, b from t), w as (select a, b from v) select w.a from w, v where w.b = v.a
+  Hash Join  (cost=20.00..55.00 rows=1000 width=4)
+    Output: v.a
+    Hash Cond: (v.b = v_1.a)
+    CTE v
+      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+            Output: t.a, t.b
+    ->  CTE Scan on v  (cost=0.00..20.00 rows=1000 width=8)
+          Output: v.a, v.b
+    ->  Hash  (cost=0.00..20.00 rows=1000 width=8)
+          Output: v_1.a, v_1.b
+          ->  CTE Scan on v v_1  (cost=0.00..20.00 rows=1000 width=8)
+                Output: v_1.a, v_1.b
+with v as (select a, b from t), w as (select a, b from v) select w.a from w, w w2 where w.b = w2.a
+  Hash Join  (cost=20.00..55.00 rows=1000 width=4)
+    Output: w.a
+    Hash Cond: (w.b = w2.a)
+    CTE w
+      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+            Output: t.a, t.b
+    ->  CTE Scan on w  (cost=0.00..20.00 rows=1000 width=8)
+          Output: w.a, w.b
+    ->  Hash  (cost=0.00..20.00 rows=1000 width=8)
+          Output: w2.a, w2.b
+          ->  CTE Scan on w w2  (cost=0.00..20.00 rows=1000 width=8)
+                Output: w2.a, w2.b
+with w as (select a from t), unread as (select 1 from u) select a from w
+  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+    Output: a
+with w as (select a, b, c from t where b < 5) select count(*) from w x, w y
+  Aggregate  (cost=1676.66..1676.67 rows=1 width=8)
+    Output: count(*)
+    CTE w
+      ->  Index Scan using t_b on public.t  (cost=0.15..45.98 rows=333 width=4)
+            Output: t.a
+            Index Cond: (t.b < 5)
+    ->  Nested Loop  (cost=0.00..1399.43 rows=110889 width=8)
+          Output: x.a, y.a
+          ->  CTE Scan on w x  (cost=0.00..6.66 rows=333 width=4)
+                Output: x.a
+          ->  Materialize  (cost=0.00..6.66 rows=333 width=4)
+                Output: y.a
+                ->  CTE Scan on w y  (cost=0.00..6.66 rows=333 width=4)
+                      Output: y.a
+with w as (select a, b, c from t where b < 5) select (select count(*) from w), (select max(b) from w)
+  Result  (cost=0.00..0.01 rows=1 width=12)
+    Output: (InitPlan 2).col1, (InitPlan 3).col1
+    CTE w
+      ->  Index Scan using t_b on public.t  (cost=0.15..45.98 rows=333 width=4)
+            Output: t.b
+            Index Cond: (t.b < 5)
+    InitPlan 2
+      ->  Aggregate  (cost=7.49..7.50 rows=1 width=8)
+            Output: count(*)
+            ->  CTE Scan on w  (cost=0.00..6.66 rows=333 width=4)
+                  Output: w.b
+    InitPlan 3
+      ->  Aggregate  (cost=7.49..7.50 rows=1 width=4)
+            Output: max(w_1.b)
+            ->  CTE Scan on w w_1  (cost=0.00..6.66 rows=333 width=4)
+                  Output: w_1.b
+select * from (with w as (select a from t) select a from w) s where a < 3
+  Index Scan using t_pkey on public.t  (cost=0.15..45.98 rows=333 width=4)
+    Output: a
+    Index Cond: (t.a < 3)
+select x from u where exists (with w as (select a from t) select 1 from w where a = x)
+  Hash Semi Join  (cost=19.00..27.00 rows=100 width=4)
+    Output: u.x
+    Hash Cond: (u.x = t.a)
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+          Output: u.x
+    ->  Hash  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+          ->  Index Scan using t_pkey on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: t.a
+                Index Cond: (t.a = u.x)
+select x from u where exists (with w as (select a from t where b = x) select 1 from w)
+  Hash Semi Join  (cost=19.00..27.00 rows=100 width=4)
+    Output: u.x
+    Hash Cond: (u.x = t.b)
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+          Output: u.x
+    ->  Hash  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.b
+          ->  Index Scan using t_b on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: t.b
+                Index Cond: (t.b = u.x)
+select x from u where exists (with w as (select a from t where b = x) select 1 from w p, w q where p.a = q.a)
+  Seq Scan on public.u  (cost=0.00..615.00 rows=100 width=4)
+    Output: u.x
+    Filter: EXISTS(SubPlan 2)
+    SubPlan 2
+      ->  Hash Join  (cost=2.22..6.11 rows=111 width=0)
+            Hash Cond: (p.a = q.a)
+            CTE w
+              ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=4)
+                    Output: t.a
+                    Index Cond: ((t.b >= u.x) AND (t.b <= u.x))
+            ->  CTE Scan on w p  (cost=0.00..2.22 rows=111 width=4)
+                  Output: p.a
+            ->  Hash  (cost=0.00..2.22 rows=111 width=4)
+                  Output: q.a
+                  ->  CTE Scan on w q  (cost=0.00..2.22 rows=111 width=4)
+                        Output: q.a
+with w as materialized (select a, b, c from t) select b from w union all select a from w
+  Append  (cost=0.00..40.00 rows=2000 width=4)
+    CTE w
+      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+            Output: t.a, t.b
+    ->  CTE Scan on w  (cost=0.00..20.00 rows=1000 width=4)
+          Output: w.b
+    ->  CTE Scan on w w_1  (cost=0.00..20.00 rows=1000 width=4)
+          Output: w_1.a
+with w as materialized (select a, b, c from t) select 1 from w
+  CTE Scan on w  (cost=0.00..22.50 rows=1000 width=4)
+    Output: 1
+    CTE w
+      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+            Output: t.a
+with w(p, q) as materialized (select a, b from t) select q from w where p in (select x from u)
+  Hash Semi Join  (cost=4.00..32.00 rows=500 width=4)
+    Output: w.q
+    Hash Cond: (w.p = u.x)
+    CTE w
+      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+            Output: t.a, t.b
+    ->  CTE Scan on w  (cost=0.00..20.00 rows=1000 width=8)
+          Output: w.p, w.q
+    ->  Hash  (cost=0.00..4.00 rows=200 width=4)
+          Output: u.x
+          ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=4)
+                Output: u.x
+                Index Cond: (u.x = w.p)
+# How many rows a query has decides what a join hashes.
+with w as materialized (select k from many) select few.v from few join w on few.k = w.k
+  Hash Join  (cost=1.03..22501.07 rows=3 width=4)
+    Output: few.v
+    Hash Cond: (w.k = few.k)
+    CTE w
+      ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=4)
+            Output: many.k
+    ->  CTE Scan on w  (cost=0.00..20000.00 rows=1000000 width=4)
+          Output: w.k
+    ->  Hash  (cost=0.00..1.03 rows=3 width=8)
+          Output: few.k, few.v
+          ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=8)
+                Output: few.k, few.v
+with w as materialized (select k from few) select many.v from many join w on many.k = w.k
+  Hash Join  (cost=0.06..16908.10 rows=3 width=4)
+    Output: many.v
+    Hash Cond: (many.k = w.k)
+    CTE w
+      ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+            Output: few.k
+    ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=8)
+          Output: many.k, many.v
+    ->  Hash  (cost=0.00..0.06 rows=3 width=4)
+          Output: w.k
+          ->  CTE Scan on w  (cost=0.00..0.06 rows=3 width=4)
+                Output: w.k
+with w as materialized (select k from few) select t.b from t join w on t.a = w.k
+  Hash Join  (cost=0.06..21.60 rows=3 width=4)
+    Output: t.b
+    Hash Cond: (t.a = w.k)
+    CTE w
+      ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+            Output: few.k
+    ->  Index Scan using t_pkey on public.t  (cost=0.00..19.00 rows=1000 width=8)
+          Output: t.a, t.b
+          Index Cond: (t.a = w.k)
+    ->  Hash  (cost=0.00..0.06 rows=3 width=4)
+          Output: w.k
+          ->  CTE Scan on w  (cost=0.00..0.06 rows=3 width=4)
+                Output: w.k
+with w as materialized (select k from few), v as materialized (select t.a from t, w) select v.a, w.k from v join w on v.a = w.k
+  Hash Join  (cost=0.06..67.60 rows=3 width=8)
+    Output: v.a, w.k
+    Hash Cond: (v.a = w.k)
+    CTE w
+      ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+            Output: few.k
+    CTE v
+      ->  Nested Loop  (cost=0.00..56.56 rows=3000 width=4)
+            Output: t.a
+            ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                  Output: t.a
+            ->  Materialize  (cost=0.00..0.06 rows=3 width=4)
+                  Output: w_1.k
+                  ->  CTE Scan on w w_1  (cost=0.00..0.06 rows=3 width=4)
+                        Output: w_1.k
+    ->  CTE Scan on v  (cost=0.00..60.00 rows=3000 width=4)
+          Output: v.a
+    ->  Hash  (cost=0.00..0.06 rows=3 width=4)
+          Output: w.k
+          ->  CTE Scan on w  (cost=0.00..0.06 rows=3 width=4)
+                Output: w.k
+with w as materialized (select max(k) k from many) select t.b from t join w on t.a = w.k
+  Hash Join  (cost=0.02..10.70 rows=1 width=4)
+    Output: t.b
+    Hash Cond: (t.a = w.k)
+    CTE w
+      ->  Aggregate  (cost=16908.00..16908.01 rows=1 width=4)
+            Output: max(many.k)
+            ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=4)
+                  Output: many.k
+    ->  Index Scan using t_pkey on public.t  (cost=0.00..8.17 rows=1000 width=8)
+          Output: t.a, t.b
+          Index Cond: (t.a = w.k)
+    ->  Hash  (cost=0.00..0.02 rows=1 width=4)
+          Output: w.k
+          ->  CTE Scan on w  (cost=0.00..0.02 rows=1 width=4)
+                Output: w.k
+# Recursion.
+with recursive r(n) as (select 1 union all select n + 1 from r where n < 5) select n from r
+  CTE Scan on r  (cost=0.00..1.02 rows=51 width=4)
+    Output: r.n
+    CTE r
+      ->  Recursive Union  (cost=0.00..2.90 rows=51 width=4)
+            ->  Result  (cost=0.00..0.01 rows=1 width=4)
+                  Output: 1
+            ->  WorkTable Scan on r r_1  (cost=0.00..0.24 rows=5 width=4)
+                  Output: (r_1.n + 1)
+                  Filter: (r_1.n < 5)
+with recursive r(n) as (select 1 union select n + 1 from r where n < 5) select n from r
+  CTE Scan on r  (cost=0.00..1.02 rows=51 width=4)
+    Output: r.n
+    CTE r
+      ->  Recursive Union  (cost=0.00..2.90 rows=51 width=4)
+            ->  Result  (cost=0.00..0.01 rows=1 width=4)
+                  Output: 1
+            ->  WorkTable Scan on r r_1  (cost=0.00..0.24 rows=5 width=4)
+                  Output: (r_1.n + 1)
+                  Filter: (r_1.n < 5)
+with recursive r(a, b) as (select a, b from t where a = 1 union all select t.a, t.b from t join r on t.b = r.a) select a from r
+  CTE Scan on r  (cost=0.00..2.02 rows=101 width=4)
+    Output: r.a
+    CTE r
+      ->  Recursive Union  (cost=0.15..227.43 rows=101 width=8)
+            ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=8)
+                  Output: t.a, t.b
+                  Index Cond: (t.a = 1)
+            ->  Hash Join  (cost=19.00..21.82 rows=10 width=8)
+                  Output: t_1.a, t_1.b
+                  Hash Cond: (r_1.a = t_1.b)
+                  ->  WorkTable Scan on r r_1  (cost=0.00..0.20 rows=10 width=8)
+                        Output: r_1.a, r_1.b
+                  ->  Hash  (cost=0.00..19.00 rows=1000 width=8)
+                        Output: t_1.a, t_1.b
+                        ->  Index Scan using t_b on public.t t_1  (cost=0.00..19.00 rows=1000 width=8)
+                              Output: t_1.a, t_1.b
+                              Index Cond: (t_1.b = r_1.a)
+with recursive r(a, b) as (select a, b from t where a = 1 union all select t.a, t.b from r join t on t.b = r.a) select a from r
+  CTE Scan on r  (cost=0.00..2.02 rows=101 width=4)
+    Output: r.a
+    CTE r
+      ->  Recursive Union  (cost=0.15..227.43 rows=101 width=8)
+            ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=8)
+                  Output: t.a, t.b
+                  Index Cond: (t.a = 1)
+            ->  Hash Join  (cost=19.00..21.82 rows=10 width=8)
+                  Output: t_1.a, t_1.b
+                  Hash Cond: (r_1.a = t_1.b)
+                  ->  WorkTable Scan on r r_1  (cost=0.00..0.20 rows=10 width=8)
+                        Output: r_1.a, r_1.b
+                  ->  Hash  (cost=0.00..19.00 rows=1000 width=8)
+                        Output: t_1.a, t_1.b
+                        ->  Index Scan using t_b on public.t t_1  (cost=0.00..19.00 rows=1000 width=8)
+                              Output: t_1.a, t_1.b
+                              Index Cond: (t_1.b = r_1.a)
+with recursive r(k) as (select k from few union all select m.v from many m join r on m.k = r.k) select k from r
+  CTE Scan on r  (cost=0.00..6.06 rows=303 width=4)
+    Output: r.k
+    CTE r
+      ->  Recursive Union  (cost=0.00..169093.81 rows=303 width=4)
+            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few.k
+            ->  Hash Join  (cost=14408.00..16908.97 rows=30 width=4)
+                  Output: m.v
+                  Hash Cond: (r_1.k = m.k)
+                  ->  WorkTable Scan on r r_1  (cost=0.00..0.60 rows=30 width=4)
+                        Output: r_1.k
+                  ->  Hash  (cost=0.00..14408.00 rows=1000000 width=8)
+                        Output: m.k, m.v
+                        ->  Seq Scan on public.many m  (cost=0.00..14408.00 rows=1000000 width=8)
+                              Output: m.k, m.v
+with recursive r(k) as (select k from many union all select m.v from few m join r on m.k = r.k) select k from r
+  CTE Scan on r  (cost=0.00..20000.60 rows=1000030 width=4)
+    Output: r.k
+    CTE r
+      ->  Recursive Union  (cost=0.00..2274418.97 rows=1000030 width=4)
+            ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=4)
+                  Output: many.k
+            ->  Hash Join  (cost=1.03..225001.07 rows=3 width=4)
+                  Output: m.v
+                  Hash Cond: (r_1.k = m.k)
+                  ->  WorkTable Scan on r r_1  (cost=0.00..200000.00 rows=10000000 width=4)
+                        Output: r_1.k
+                  ->  Hash  (cost=0.00..1.03 rows=3 width=8)
+                        Output: m.k, m.v
+                        ->  Seq Scan on public.few m  (cost=0.00..1.03 rows=3 width=8)
+                              Output: m.k, m.v
+with recursive r(k) as (select k from few union all select r.k from r join few f on f.k = r.k join t on t.b = r.k) select few.v from few join r on few.k = r.k
+  Hash Join  (cost=1.03..1.81 rows=3 width=4)
+    Output: few.v
+    Hash Cond: (r.k = few.k)
+    CTE r
+      ->  Recursive Union  (cost=0.00..234.16 rows=33 width=4)
+            ->  Seq Scan on public.few few_1  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few_1.k
+            ->  Hash Join  (cost=20.03..23.28 rows=3 width=4)
+                  Output: r_1.k
+                  Hash Cond: (r_1.k = t.b)
+                  ->  Hash Join  (cost=1.03..1.74 rows=3 width=8)
+                        Output: r_1.k, f.k
+                        Hash Cond: (r_1.k = f.k)
+                        ->  WorkTable Scan on r r_1  (cost=0.00..0.60 rows=30 width=4)
+                              Output: r_1.k
+                        ->  Hash  (cost=0.00..1.03 rows=3 width=4)
+                              Output: f.k
+                              ->  Seq Scan on public.few f  (cost=0.00..1.03 rows=3 width=4)
+                                    Output: f.k
+                  ->  Hash  (cost=0.00..19.00 rows=1000 width=4)
+                        Output: t.b
+                        ->  Index Scan using t_b on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                              Output: t.b
+                              Index Cond: (t.b = r_1.k)
+    ->  CTE Scan on r  (cost=0.00..0.66 rows=33 width=4)
+          Output: r.k
+    ->  Hash  (cost=0.00..1.03 rows=3 width=8)
+          Output: few.k, few.v
+          ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=8)
+                Output: few.k, few.v
+with recursive r(k) as (select k from few union all select f.v from few f left join r on f.k = r.k) select k from r
+  ERROR 42P19: recursive reference to query "r" must not appear within an outer join
+with recursive r(k) as (select k from few union all select r.k + 1 from r where r.k in (select x from u)) select k from r
+  CTE Scan on r  (cost=0.00..3.06 rows=153 width=4)
+    Output: r.k
+    CTE r
+      ->  Recursive Union  (cost=0.00..56.19 rows=153 width=4)
+            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few.k
+            ->  Hash Semi Join  (cost=4.00..5.36 rows=15 width=4)
+                  Output: (r_1.k + 1)
+                  Hash Cond: (r_1.k = u.x)
+                  ->  WorkTable Scan on r r_1  (cost=0.00..0.60 rows=30 width=4)
+                        Output: r_1.k
+                  ->  Hash  (cost=0.00..4.00 rows=200 width=4)
+                        Output: u.x
+                        ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=4)
+                              Output: u.x
+                              Index Cond: (u.x = r_1.k)
+with recursive r(k) as (with w as (select k from few) select k from w union all select r.k from r, w where r.k = w.k) select k from r
+  CTE Scan on r  (cost=0.00..0.66 rows=33 width=4)
+    Output: r.k
+    CTE w
+      ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+            Output: few.k
+    CTE r
+      ->  Recursive Union  (cost=0.00..8.11 rows=33 width=4)
+            ->  CTE Scan on w  (cost=0.00..0.06 rows=3 width=4)
+                  Output: w.k
+            ->  Hash Join  (cost=0.06..0.77 rows=3 width=4)
+                  Output: r_1.k
+                  Hash Cond: (r_1.k = w_1.k)
+                  ->  WorkTable Scan on r r_1  (cost=0.00..0.60 rows=30 width=4)
+                        Output: r_1.k
+                  ->  Hash  (cost=0.00..0.06 rows=3 width=4)
+                        Output: w_1.k
+                        ->  CTE Scan on w w_1  (cost=0.00..0.06 rows=3 width=4)
+                              Output: w_1.k
+with recursive r(n) as (select 1 union all select * from (with w as (select n from r) select a.n + b.n from w a, w b where a.n < 9) s) select n from r
+  CTE Scan on r  (cost=0.00..10.02 rows=501 width=4)
+    Output: r.n
+    CTE w
+      ->  WorkTable Scan on r r_1  (cost=0.00..0.20 rows=10 width=4)
+            Output: r_1.n
+    CTE r
+      ->  Recursive Union  (cost=0.00..16.77 rows=501 width=4)
+            ->  Result  (cost=0.00..0.01 rows=1 width=4)
+                  Output: 1
+            ->  Nested Loop  (cost=0.00..1.18 rows=50 width=4)
+                  Output: (a.n + b.n)
+                  ->  CTE Scan on w b  (cost=0.00..0.20 rows=10 width=4)
+                        Output: b.n
+                  ->  Materialize  (cost=0.00..0.23 rows=5 width=4)
+                        Output: a.n
+                        ->  CTE Scan on w a  (cost=0.00..0.23 rows=5 width=4)
+                              Output: a.n
+                              Filter: (a.n < 9)
+with recursive r(n) as (select 1 union all select * from (with w as (select k from few) select a.k + b.k + r.n from r, w a, w b where r.n < 9) s) select n from r
+  CTE Scan on r  (cost=0.00..9.02 rows=451 width=4)
+    Output: r.n
+    CTE w
+      ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+            Output: few.k
+    CTE r
+      ->  Recursive Union  (cost=0.00..15.85 rows=451 width=4)
+            ->  Result  (cost=0.00..0.01 rows=1 width=4)
+                  Output: 1
+            ->  Nested Loop  (cost=0.00..1.13 rows=45 width=4)
+                  Output: ((a.k + b.k) + r_1.n)
+                  ->  WorkTable Scan on r r_1  (cost=0.00..0.23 rows=5 width=4)
+                        Output: r_1.n
+                        Filter: (r_1.n < 9)
+                  ->  Materialize  (cost=0.00..0.23 rows=9 width=8)
+                        Output: a.k, b.k
+                        ->  Nested Loop  (cost=0.00..0.23 rows=9 width=8)
+                              Output: a.k, b.k
+                              ->  CTE Scan on w a  (cost=0.00..0.06 rows=3 width=4)
+                                    Output: a.k
+                              ->  Materialize  (cost=0.00..0.06 rows=3 width=4)
+                                    Output: b.k
+                                    ->  CTE Scan on w b  (cost=0.00..0.06 rows=3 width=4)
+                                          Output: b.k
+with recursive b(y) as (select x from a), a(x) as (select a from t) select y from b
+  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+    Output: a
+with recursive r(n) as (select 1 union all select n + 1 from r where n < 5) select t.b from t join r on t.a = r.n
+  Hash Join  (cost=1.02..23.16 rows=51 width=4)
+    Output: t.b
+    Hash Cond: (t.a = r.n)
+    CTE r
+      ->  Recursive Union  (cost=0.00..2.90 rows=51 width=4)
+            ->  Result  (cost=0.00..0.01 rows=1 width=4)
+                  Output: 1
+            ->  WorkTable Scan on r r_1  (cost=0.00..0.24 rows=5 width=4)
+                  Output: (r_1.n + 1)
+                  Filter: (r_1.n < 5)
+    ->  Index Scan using t_pkey on public.t  (cost=0.00..19.00 rows=1000 width=8)
+          Output: t.a, t.b
+          Index Cond: (t.a = r.n)
+    ->  Hash  (cost=0.00..1.02 rows=51 width=4)
+          Output: r.n
+          ->  CTE Scan on r  (cost=0.00..1.02 rows=51 width=4)
+                Output: r.n
+with recursive r(n) as (select 1 union all select n + 1 from r where n < 5) select 1 from r a, r b
+  Nested Loop  (cost=0.00..41.05 rows=2601 width=4)
+    Output: 1
+    CTE r
+      ->  Recursive Union  (cost=0.00..2.90 rows=51 width=4)
+            ->  Result  (cost=0.00..0.01 rows=1 width=4)
+                  Output: 1
+            ->  WorkTable Scan on r  (cost=0.00..0.24 rows=5 width=4)
+                  Output: (r.n + 1)
+                  Filter: (r.n < 5)
+    ->  CTE Scan on r a  (cost=0.00..1.02 rows=51 width=4)
+          Output: a.n
+    ->  Materialize  (cost=0.00..1.02 rows=51 width=4)
+          Output: b.n
+          ->  CTE Scan on r b  (cost=0.00..1.02 rows=51 width=4)
+                Output: b.n
+# Each copy of a query has columns of its own.
+with w as not materialized (select a, b, c from t) select x.a, y.c from w x join w y on x.a = y.a where x.b = 2
+  Hash Join  (cost=42.37..65.26 rows=111 width=36)
+    Output: t_1.a, t.c
+    Hash Cond: (t.a = t_1.a)
+    ->  Index Scan using t_pkey on public.t  (cost=0.00..19.00 rows=1000 width=36)
+          Output: t.a, t.c
+          Index Cond: (t.a = t_1.a)
+    ->  Hash  (cost=0.15..42.37 rows=111 width=4)
+          Output: t_1.a
+          ->  Index Scan using t_b on public.t t_1  (cost=0.15..42.37 rows=111 width=4)
+                Output: t_1.a
+                Index Cond: ((t_1.b >= 2) AND (t_1.b <= 2))
+with w as not materialized (select k, count(*) n, sum(v) s from many group by k) select x.n, y.s from w x join w y on x.k = y.k
+  Hash Join  (cost=38818.00..38823.00 rows=200 width=16)
+    Output: (count(*)), (sum(many_1.v))
+    Hash Cond: (many.k = many_1.k)
+    ->  HashAggregate  (cost=19408.00..19410.00 rows=200 width=12)
+          Output: many.k, count(*)
+          Group Key: many.k
+          ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=4)
+                Output: many.k
+    ->  Hash  (cost=19408.00..19410.00 rows=200 width=12)
+          Output: many_1.k, (sum(many_1.v))
+          ->  HashAggregate  (cost=19408.00..19410.00 rows=200 width=12)
+                Output: many_1.k, sum(many_1.v)
+                Group Key: many_1.k
+                ->  Seq Scan on public.many many_1  (cost=0.00..14408.00 rows=1000000 width=8)
+                      Output: many_1.k, many_1.v
+with w as not materialized (select k, rank() over (order by v) r, count(*) over () n from few) select x.r, y.n from w x join w y on x.k = y.k
+  Hash Join  (cost=2.12..2.22 rows=3 width=16)
+    Output: (rank() OVER (?)), (count(*) OVER (?))
+    Hash Cond: (few.k = few_1.k)
+    ->  WindowAgg  (cost=1.05..1.11 rows=3 width=12)
+          Output: few.k, rank() OVER (?)
+          ->  Sort  (cost=1.05..1.06 rows=3 width=8)
+                Output: few.k, few.v
+                Sort Key: few.v
+                ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=8)
+                      Output: few.k, few.v
+    ->  Hash  (cost=0.00..1.07 rows=3 width=12)
+          Output: few_1.k, (count(*) OVER (?))
+          ->  WindowAgg  (cost=0.00..1.07 rows=3 width=12)
+                Output: few_1.k, count(*) OVER (?)
+                ->  Seq Scan on public.few few_1  (cost=0.00..1.03 rows=3 width=4)
+                      Output: few_1.k
+with w as not materialized (select a, b from t union all select x, z from u) select x.a, y.b from w x join w y on x.a = y.a
+  Hash Join  (cost=23.00..64.00 rows=1200 width=8)
+    Output: t.a, t_1.b
+    Hash Cond: (t.a = t_1.a)
+    ->  Append  (cost=0.00..23.00 rows=1200 width=4)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: t.a
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                Output: u.x
+    ->  Hash  (cost=0.00..23.00 rows=1200 width=8)
+          Output: t_1.a, t_1.b
+          ->  Append  (cost=0.00..23.00 rows=1200 width=8)
+                ->  Seq Scan on public.t t_1  (cost=0.00..19.00 rows=1000 width=8)
+                      Output: t_1.a, t_1.b
+                ->  Seq Scan on public.u u_1  (cost=0.00..4.00 rows=200 width=8)
+                      Output: u_1.x, u_1.z
+with w as not materialized (select k, g from few, generate_series(1, k) g) select x.k, y.g from w x join w y on x.g = y.k
+  Hash Join  (cost=31.03..107.06 rows=3000 width=8)
+    Output: few.k, g.g
+    Hash Cond: (g.g = few_1.k)
+    ->  Function Scan on pg_catalog.generate_series g  (cost=0.00..31.03 rows=3000 width=8)
+          Output: few.k, g.g
+          Function Call: generate_series(1, few.k)
+          ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                Output: few.k
+    ->  Hash  (cost=0.00..31.03 rows=3000 width=8)
+          Output: few_1.k, g.g
+          ->  Function Scan on pg_catalog.generate_series g  (cost=0.00..31.03 rows=3000 width=8)
+                Output: few_1.k, g.g
+                Function Call: generate_series(1, few_1.k)
+                ->  Seq Scan on public.few few_1  (cost=0.00..1.03 rows=3 width=4)
+                      Output: few_1.k
+with w as not materialized (with v as materialized (select k, v from few) select a.k, b.v from v a, v b) select x.k, y.v from w x, w y
+  Nested Loop  (cost=0.00..1.48 rows=81 width=8)
+    Output: a.k, b_1.v
+    CTE v
+      ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+            Output: few.k
+    CTE v
+      ->  Seq Scan on public.few few_1  (cost=0.00..1.03 rows=3 width=4)
+            Output: few_1.v
+    ->  Nested Loop  (cost=0.00..0.23 rows=9 width=4)
+          Output: a.k
+          ->  CTE Scan on v a  (cost=0.00..0.06 rows=3 width=4)
+                Output: a.k
+          ->  Materialize  (cost=0.00..0.06 rows=3 width=4)
+                Output: b.k
+                ->  CTE Scan on v b  (cost=0.00..0.06 rows=3 width=4)
+                      Output: b.k
+    ->  Materialize  (cost=0.00..0.23 rows=9 width=4)
+          Output: b_1.v
+          ->  Nested Loop  (cost=0.00..0.23 rows=9 width=4)
+                Output: b_1.v
+                ->  CTE Scan on v a_1  (cost=0.00..0.06 rows=3 width=4)
+                      Output: a_1.v
+                ->  Materialize  (cost=0.00..0.06 rows=3 width=4)
+                      Output: b_1.v
+                      ->  CTE Scan on v b_1  (cost=0.00..0.06 rows=3 width=4)
+                            Output: b_1.v
+with w as not materialized (values (1, 'a'), (2, 'b')) select x.column1, y.column2 from w x, w y
+  Nested Loop  (cost=0.00..0.09 rows=4 width=36)
+    Output: "*VALUES*".column1, "*VALUES*_1".column2
+    ->  Values Scan on "*VALUES*"  (cost=0.00..0.02 rows=2 width=4)
+          Output: "*VALUES*".column1
+    ->  Materialize  (cost=0.00..0.02 rows=2 width=32)
+          Output: "*VALUES*_1".column2
+          ->  Values Scan on "*VALUES*_1"  (cost=0.00..0.02 rows=2 width=32)
+                Output: "*VALUES*_1".column2
+with w as not materialized (with recursive r(n, m) as (select 1, 2 union all select n + 1, m from r where n < 5) select * from r) select x.n, y.m from w x, w y
+  Nested Loop  (cost=0.00..34.55 rows=2601 width=8)
+    Output: r.n, r_1.m
+    CTE r
+      ->  Recursive Union  (cost=0.00..2.90 rows=51 width=8)
+            ->  Result  (cost=0.00..0.01 rows=1 width=8)
+                  Output: 1, 2
+            ->  WorkTable Scan on r r_2  (cost=0.00..0.24 rows=5 width=8)
+                  Output: (r_2.n + 1), r_2.m
+                  Filter: (r_2.n < 5)
+    CTE r
+      ->  Recursive Union  (cost=0.00..2.90 rows=51 width=8)
+            ->  Result  (cost=0.00..0.01 rows=1 width=8)
+                  Output: 1, 2
+            ->  WorkTable Scan on r r_3  (cost=0.00..0.24 rows=5 width=8)
+                  Output: (r_3.n + 1), r_3.m
+                  Filter: (r_3.n < 5)
+    ->  CTE Scan on r  (cost=0.00..1.02 rows=51 width=4)
+          Output: r.n
+    ->  Materialize  (cost=0.00..1.02 rows=51 width=4)
+          Output: r_1.m
+          ->  CTE Scan on r r_1  (cost=0.00..1.02 rows=51 width=4)
+                Output: r_1.m
+# A query of a WITH read by one that is kept, and by one that is not.
+with w as (select a, b from t), v as (select a from w where b < 3) select * from v x join v y on x.a = y.a
+  Hash Join  (cost=6.66..18.31 rows=333 width=8)
+    Output: x.a, y.a
+    Hash Cond: (x.a = y.a)
+    CTE v
+      ->  Index Scan using t_b on public.t  (cost=0.15..45.98 rows=333 width=4)
+            Output: t.a
+            Index Cond: (t.b < 3)
+    ->  CTE Scan on v x  (cost=0.00..6.66 rows=333 width=4)
+          Output: x.a
+    ->  Hash  (cost=0.00..6.66 rows=333 width=4)
+          Output: y.a
+          ->  CTE Scan on v y  (cost=0.00..6.66 rows=333 width=4)
+                Output: y.a
+with w as (select a, b from t), v as (select a from w), q as (select b from w) select * from v, q
+  Nested Loop  (cost=0.00..12540.00 rows=1000000 width=8)
+    Output: w.a, w_1.b
+    CTE w
+      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+            Output: t.a, t.b
+    ->  CTE Scan on w  (cost=0.00..20.00 rows=1000 width=4)
+          Output: w.a
+    ->  Materialize  (cost=0.00..20.00 rows=1000 width=4)
+          Output: w_1.b
+          ->  CTE Scan on w w_1  (cost=0.00..20.00 rows=1000 width=4)
+                Output: w_1.b
+with w as (select a, b from t), v as not materialized (select a from w) select * from v x join v y on x.a = y.a
+  Hash Join  (cost=19.00..53.00 rows=1000 width=8)
+    Output: t.a, t_1.a
+    Hash Cond: (t.a = t_1.a)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+    ->  Hash  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t_1.a
+          ->  Index Scan using t_pkey on public.t t_1  (cost=0.00..19.00 rows=1000 width=4)
+                Output: t_1.a
+                Index Cond: (t_1.a = t.a)
+with w as (select a from t) select (select count(*) from w), (select min(k) from few)
+  Result  (cost=0.00..0.01 rows=1 width=12)
+    Output: (InitPlan 1).col1, (InitPlan 2).col1
+    InitPlan 1
+      ->  Aggregate  (cost=21.50..21.51 rows=1 width=8)
+            Output: count(*)
+            ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=0)
+    InitPlan 2
+      ->  Aggregate  (cost=1.04..1.05 rows=1 width=4)
+            Output: min(few.k)
+            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few.k
+# How many rows a recursion has.
+with recursive r(n) as (select a from t where a < 5 union all select n + 1 from r where n < 10) select * from r
+  CTE Scan on r  (cost=0.00..339.66 rows=16983 width=4)
+    Output: r.n
+    CTE r
+      ->  Recursive Union  (cost=0.15..1006.68 rows=16983 width=4)
+            ->  Index Scan using t_pkey on public.t  (cost=0.15..45.98 rows=333 width=4)
+                  Output: t.a
+                  Index Cond: (t.a < 5)
+            ->  WorkTable Scan on r r_1  (cost=0.00..79.09 rows=1665 width=4)
+                  Output: (r_1.n + 1)
+                  Filter: (r_1.n < 10)
+with recursive r(n) as (select k from few union select many.v from r join many on many.k = r.n) select * from r join t on t.a = r.n
+  Hash Join  (cost=19.00..31.35 rows=303 width=44)
+    Output: r.n, t.a, t.b, t.c
+    Hash Cond: (r.n = t.a)
+    CTE r
+      ->  Recursive Union  (cost=0.00..169093.81 rows=303 width=4)
+            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few.k
+            ->  Hash Join  (cost=14408.00..16908.97 rows=30 width=4)
+                  Output: many.v
+                  Hash Cond: (r_1.n = many.k)
+                  ->  WorkTable Scan on r r_1  (cost=0.00..0.60 rows=30 width=4)
+                        Output: r_1.n
+                  ->  Hash  (cost=0.00..14408.00 rows=1000000 width=8)
+                        Output: many.k, many.v
+                        ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=8)
+                              Output: many.k, many.v
+    ->  CTE Scan on r  (cost=0.00..6.06 rows=303 width=4)
+          Output: r.n
+    ->  Hash  (cost=0.00..19.00 rows=1000 width=40)
+          Output: t.a, t.b, t.c
+          ->  Index Scan using t_pkey on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+                Index Cond: (t.a = r.n)
+with recursive r(n) as (select k from few union all select many.v from many join r on many.k = r.n), s(m) as (select a from t union all select r.n from s join r on r.n = s.m) select count(*) from s
+  Aggregate  (cost=90.68..90.69 rows=1 width=8)
+    Output: count(*)
+    CTE r
+      ->  Recursive Union  (cost=0.00..169093.81 rows=303 width=4)
+            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few.k
+            ->  Hash Join  (cost=14408.00..16908.97 rows=30 width=4)
+                  Output: many.v
+                  Hash Cond: (r.n = many.k)
+                  ->  WorkTable Scan on r  (cost=0.00..0.60 rows=30 width=4)
+                        Output: r.n
+                  ->  Hash  (cost=0.00..14408.00 rows=1000000 width=8)
+                        Output: many.k, many.v
+                        ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=8)
+                              Output: many.k, many.v
+    CTE s
+      ->  Recursive Union  (cost=0.00..2407.78 rows=4030 width=4)
+            ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                  Output: t.a
+            ->  Hash Join  (cost=6.06..234.85 rows=303 width=4)
+                  Output: r_1.n
+                  Hash Cond: (s_1.m = r_1.n)
+                  ->  WorkTable Scan on s s_1  (cost=0.00..200.00 rows=10000 width=4)
+                        Output: s_1.m
+                  ->  Hash  (cost=0.00..6.06 rows=303 width=4)
+                        Output: r_1.n
+                        ->  CTE Scan on r r_1  (cost=0.00..6.06 rows=303 width=4)
+                              Output: r_1.n
+    ->  CTE Scan on s  (cost=0.00..80.60 rows=4030 width=4)
+          Output: s.m
+with recursive r(n, x) as (with w as (select a, b from t) select a, b from w where b = 1 union all select r.n, u.z from r join u on u.x = r.x) select n from r
+  CTE Scan on r  (cost=0.00..42.22 rows=2111 width=4)
+    Output: r.n
+    CTE r
+      ->  Recursive Union  (cost=0.15..378.23 rows=2111 width=8)
+            ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=8)
+                  Output: t.a, t.b
+                  Index Cond: ((t.b >= 1) AND (t.b <= 1))
+            ->  Hash Join  (cost=4.00..31.47 rows=200 width=8)
+                  Output: r_1.n, u.z
+                  Hash Cond: (r_1.x = u.x)
+                  ->  WorkTable Scan on r r_1  (cost=0.00..22.20 rows=1110 width=8)
+                        Output: r_1.n, r_1.x
+                  ->  Hash  (cost=0.00..4.00 rows=200 width=8)
+                        Output: u.x, u.z
+                        ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=8)
+                              Output: u.x, u.z
+                              Index Cond: (u.x = r_1.x)
+with recursive r(n) as (select 1 union all (with v as (select n from r) select x.n + 1 from v x join v y on x.n = y.n where x.n < 5)) select * from r
+  CTE Scan on r  (cost=0.00..1.02 rows=51 width=4)
+    Output: r.n
+    CTE v
+      ->  WorkTable Scan on r r_1  (cost=0.00..0.20 rows=10 width=4)
+            Output: r_1.n
+    CTE r
+      ->  Recursive Union  (cost=0.00..5.77 rows=51 width=4)
+            ->  Result  (cost=0.00..0.01 rows=1 width=4)
+                  Output: 1
+            ->  Hash Join  (cost=0.23..0.53 rows=5 width=4)
+                  Output: (x.n + 1)
+                  Hash Cond: (y.n = x.n)
+                  ->  CTE Scan on v y  (cost=0.00..0.20 rows=10 width=4)
+                        Output: y.n
+                  ->  Hash  (cost=0.00..0.23 rows=5 width=4)
+                        Output: x.n
+                        ->  CTE Scan on v x  (cost=0.00..0.23 rows=5 width=4)
+                              Output: x.n
+                              Filter: (x.n < 5)
+with recursive r(n) as (select 1 union all (with v as (select k from few) select r.n + x.k from r, v x join v y on x.k = y.k where r.n < 5)) select * from r
+  CTE Scan on r  (cost=0.00..0.62 rows=31 width=4)
+    Output: r.n
+    CTE v
+      ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+            Output: few.k
+    CTE r
+      ->  Recursive Union  (cost=0.00..6.47 rows=31 width=4)
+            ->  Result  (cost=0.00..0.01 rows=1 width=4)
+                  Output: 1
+            ->  Hash Join  (cost=0.06..0.61 rows=3 width=4)
+                  Output: (r_1.n + x.k)
+                  Hash Cond: (y.k = x.k)
+                  ->  Nested Loop  (cost=0.00..0.47 rows=15 width=8)
+                        Output: r_1.n, y.k
+                        ->  WorkTable Scan on r r_1  (cost=0.00..0.23 rows=5 width=4)
+                              Output: r_1.n
+                              Filter: (r_1.n < 5)
+                        ->  Materialize  (cost=0.00..0.06 rows=3 width=4)
+                              Output: y.k
+                              ->  CTE Scan on v y  (cost=0.00..0.06 rows=3 width=4)
+                                    Output: y.k
+                  ->  Hash  (cost=0.00..0.06 rows=3 width=4)
+                        Output: x.k
+                        ->  CTE Scan on v x  (cost=0.00..0.06 rows=3 width=4)
+                              Output: x.k
+with recursive r(n) as (select 1 union all (select n + 1 from r order by n limit 1)) select * from r
+  CTE Scan on r  (cost=0.00..0.22 rows=11 width=4)
+    Output: r.n
+    CTE r
+      ->  Recursive Union  (cost=0.00..4.06 rows=11 width=4)
+            ->  Result  (cost=0.00..0.01 rows=1 width=4)
+                  Output: 1
+            ->  Limit  (cost=0.39..0.39 rows=1 width=4)
+                  Output: ((r_1.n + 1))
+                  ->  Sort  (cost=0.39..0.42 rows=10 width=8)
+                        Output: ((r_1.n + 1)), r_1.n
+                        Sort Key: r_1.n
+                        ->  WorkTable Scan on r r_1  (cost=0.00..0.23 rows=10 width=8)
+                              Output: (r_1.n + 1), r_1.n
+with recursive a(n) as (select 1 union all select n + 1 from a where n < 3), b(n) as (select n from a union all select n + 1 from b where n < 9) select * from a, b
+  Nested Loop  (cost=0.00..1711.18 rows=132651 width=8)
+    Output: a.n, b.n
+    CTE a
+      ->  Recursive Union  (cost=0.00..2.90 rows=51 width=4)
+            ->  Result  (cost=0.00..0.01 rows=1 width=4)
+                  Output: 1
+            ->  WorkTable Scan on a a_1  (cost=0.00..0.24 rows=5 width=4)
+                  Output: (a_1.n + 1)
+                  Filter: (a_1.n < 3)
+    CTE b
+      ->  Recursive Union  (cost=0.00..148.16 rows=2601 width=4)
+            ->  CTE Scan on a a_2  (cost=0.00..1.02 rows=51 width=4)
+                  Output: a_2.n
+            ->  WorkTable Scan on b b_1  (cost=0.00..12.11 rows=255 width=4)
+                  Output: (b_1.n + 1)
+                  Filter: (b_1.n < 9)
+    ->  CTE Scan on b  (cost=0.00..52.02 rows=2601 width=4)
+          Output: b.n
+    ->  Materialize  (cost=0.00..1.02 rows=51 width=4)
+          Output: a.n
+          ->  CTE Scan on a  (cost=0.00..1.02 rows=51 width=4)
+                Output: a.n
