@@ -6,20 +6,25 @@ use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{DeleteStmt, Node, UpdateStmt};
 
 use super::assign::{Target, after};
+use super::dml::Written;
+use super::route::{Does, Sets};
 use super::{Binder, Clause, Statement, inner, location};
 use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, JoinKind, Rel};
 
+/// What the list of a `SET` says.
+pub(super) struct Assigned {
+    pub(super) all: Vec<(usize, Expr)>,
+    /// The columns that get something other than their defaults.
+    pub(super) given: Vec<usize>,
+    /// Each column in the order of the list, and whether only a part of it is set.
+    sets: Vec<(usize, bool)>,
+}
+
 impl Binder<'_> {
-    /// The rows of `table`, beside each those of `from` that `cond` holds for. The planner takes
-    /// this form apart again (`plan::joined`).
-    fn rows_to_write(
-        &mut self,
-        (table, ids): (&Arc<TableDef>, &[ColId]),
-        from: Option<Rel>,
-        cond: Option<&Node>,
-    ) -> SqlResult<Rel> {
+    /// `WHERE`.
+    fn condition(&mut self, cond: Option<&Node>) -> SqlResult<Option<Expr>> {
         self.clause = Clause::Where;
         let pred = match cond {
             Some(w) => {
@@ -29,10 +34,21 @@ impl Binder<'_> {
             None => None,
         };
         self.clause = Clause::Other;
+        Ok(pred)
+    }
+
+    /// The rows of the table, beside each those of `from` that `pred` holds for, and what the views
+    /// ask that they are written through. The planner takes this form apart again (`plan::joined`).
+    fn rows_to_write(to: &Written, from: Option<Rel>, mut pred: Option<Expr>) -> SqlResult<Rel> {
+        let (table, ids) = to.table();
         let mut source = Rel::Scan {
             table: Arc::clone(table),
             cols: ids.to_vec(),
         };
+        if let Some(route) = &to.route {
+            route.put((&to.ids, ids), pred.iter_mut())?;
+            pred = route.condition(pred);
+        }
         if let Some(from) = from {
             source = Rel::Join {
                 kind: JoinKind::Inner,
@@ -56,9 +72,9 @@ impl Binder<'_> {
         &mut self,
         (table, ids, alias): (&TableDef, &[ColId], &str),
         list: &[Node],
-    ) -> SqlResult<Vec<(usize, Expr)>> {
+    ) -> SqlResult<Assigned> {
         let mut assignments: Vec<(usize, Expr)> = Vec::new();
-        let mut given = Vec::new();
+        let (mut given, mut sets) = (Vec::new(), Vec::new());
         self.clause = Clause::UpdateSet;
         for n in list {
             let Some(N::ResTarget(r)) = inner(n) else {
@@ -114,7 +130,7 @@ impl Binder<'_> {
                     e
                 });
             };
-            let to = Target {
+            let target = Target {
                 col,
                 at: r.location,
                 part: &r.indirection,
@@ -122,15 +138,16 @@ impl Binder<'_> {
             let empty = Node::default();
             let val = val_node.unwrap_or(&empty);
             let e = if matches!(inner(val), Some(N::SetToDefault(_))) {
-                self.default_of_part(to)?;
+                self.default_of_part(target)?;
                 self.default_value(table, col)?
             } else {
                 given.push(col);
                 let e = self.expr(val)?;
                 let ty = table.columns[col].ty;
                 let base = Expr::Col { id: ids[col], ty };
-                self.assign_to(table, to, (base, to.at), e, location(val))?
+                self.assign_to(table, target, (base, target.at), e, location(val))?
             };
+            sets.push((col, !r.indirection.is_empty()));
             match assignments.iter_mut().find(|(c, _)| *c == col) {
                 Some((_, prior)) => {
                     let first = std::mem::replace(prior, Expr::And(Vec::new()));
@@ -139,45 +156,69 @@ impl Binder<'_> {
                 None => assignments.push((col, e)),
             }
         }
-        self.set_given(table, given.into_iter());
-        Ok(assignments)
+        Ok(Assigned {
+            all: assignments,
+            given,
+            sets,
+        })
     }
 
     /// `UPDATE`.
     pub(crate) fn update(&mut self, s: &UpdateStmt) -> SqlResult<Statement> {
         self.scopes.push(super::Scope::default());
         self.with_clause(s.with_clause.as_ref())?;
-        let (table, ids, alias, unaliased) = self.target(s.relation.as_ref())?;
-        self.scope().items = vec![Self::table_item(&table, &ids, &alias, unaliased)];
+        let to = self.target(s.relation.as_ref(), Does::Update)?;
+        let (table, ids) = (&to.shown, &to.ids);
+        self.scope().items = vec![to.item(ids)];
         let from = self.bind_from(&s.from_clause)?;
-        let mut source = self.rows_to_write((&table, &ids), from, s.where_clause.as_deref())?;
+        let pred = self.condition(s.where_clause.as_deref())?;
         // RETURNING sees the new row.
-        let row: Vec<ColId> = table
-            .columns
-            .iter()
-            .map(|c| self.new_col(&alias, &c.name.clone()))
-            .collect();
-        let old = std::mem::replace(
-            &mut self.scope().items[0],
-            Self::table_item(&table, &row, &alias, unaliased),
-        );
+        let mut row = self.row_of(table, &to.alias);
+        let old = std::mem::replace(&mut self.scope().items[0], to.item(&row));
         let mut returning = self.returning(&s.returning_list)?;
         self.scope().items[0] = old;
         // Last of all, as Postgres reports the first of several errors.
-        let mut assignments = self.assignments((&table, &ids, &alias), &s.target_list)?;
+        let Assigned {
+            all: mut assignments,
+            mut given,
+            sets,
+        } = self.assignments((table, ids, &to.alias), &s.target_list)?;
+        if let Some(route) = &to.route {
+            let sets = { sets.into_iter() }.map(|(column, part)| Sets {
+                column,
+                part,
+                only_default: false,
+            });
+            if let Some(e) = route.refuses(sets.collect()) {
+                return Ok(self.refused(e));
+            }
+            let all = assignments.iter_mut().map(|(_, e)| e);
+            route.put((ids, &route.ids), all)?;
+            assignments = route.assigned(assignments)?;
+            // What a view's column has by default is a value to the table's.
+            given = assignments.iter().map(|(c, _)| *c).collect();
+            let new = self.row_of(&route.table, &to.alias);
+            let all = returning.iter_mut().map(|(_, e)| e);
+            route.put((&row, &new), all)?;
+            row = new;
+        }
+        let mut source = Self::rows_to_write(&to, from, pred)?;
+        let (table, cols) = to.table();
+        self.set_given(table, given.into_iter());
         let exprs = assignments.iter_mut().map(|(_, e)| e);
         let exprs = exprs.chain(returning.iter_mut().map(|(_, e)| e)).collect();
         self.with_over(vec![&mut source], exprs);
         self.scopes.pop();
-        let check = self.checks(&table, &row)?;
+        let (check, options) = self.tests(&to, &row)?;
         Ok(Statement::Update {
-            table,
+            table: Arc::clone(table),
             source,
-            cols: ids,
+            cols: cols.to_vec(),
             assignments,
             returning,
             row,
             check,
+            options,
         })
     }
 
@@ -185,18 +226,27 @@ impl Binder<'_> {
     pub(crate) fn delete(&mut self, s: &DeleteStmt) -> SqlResult<Statement> {
         self.scopes.push(super::Scope::default());
         self.with_clause(s.with_clause.as_ref())?;
-        let (table, ids, alias, unaliased) = self.target(s.relation.as_ref())?;
-        self.scope().items = vec![Self::table_item(&table, &ids, &alias, unaliased)];
+        let to = self.target(s.relation.as_ref(), Does::Delete)?;
+        self.scope().items = vec![to.item(&to.ids)];
         let from = self.bind_from(&s.using_clause)?;
-        let mut source = self.rows_to_write((&table, &ids), from, s.where_clause.as_deref())?;
+        let pred = self.condition(s.where_clause.as_deref())?;
         let mut returning = self.returning(&s.returning_list)?;
+        if let Some(route) = &to.route {
+            if let Some(e) = route.refuses(Vec::new()) {
+                return Ok(self.refused(e));
+            }
+            let all = returning.iter_mut().map(|(_, e)| e);
+            route.put((&to.ids, &route.ids), all)?;
+        }
+        let mut source = Self::rows_to_write(&to, from, pred)?;
         let exprs = returning.iter_mut().map(|(_, e)| e).collect();
         self.with_over(vec![&mut source], exprs);
         self.scopes.pop();
+        let (table, cols) = to.table();
         Ok(Statement::Delete {
-            table,
+            table: Arc::clone(table),
             source,
-            cols: ids,
+            cols: cols.to_vec(),
             returning,
         })
     }

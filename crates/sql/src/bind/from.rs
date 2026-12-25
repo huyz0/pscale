@@ -5,6 +5,7 @@ use pg_query::protobuf::{Alias, JoinExpr, JoinType, Node, RangeSubselect, RangeV
 
 use super::locks::Kind;
 use super::relation::Relation;
+use super::scope::visible_cols;
 use super::{Binder, Clause, Item, OutputColumn, ScopeCol, inner, string};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, JoinKind, Rel};
@@ -85,6 +86,9 @@ impl Binder<'_> {
             .map_or(r.relname.clone(), |a| a.aliasname.clone());
         let table = match relation {
             Relation::Table(table) => table,
+            Relation::View(view) if self.calls.is_some() && self.scopes.len() == 1 => {
+                self.view_as_table(&view)?
+            }
             Relation::View(view) => {
                 let (mut rel, mut output, level) = self.view(&view)?;
                 if level.locked && level.apart {
@@ -465,15 +469,6 @@ impl Binder<'_> {
         }
         Ok((rel, items))
     }
-}
-
-/// The columns an item list shows unqualified, in order.
-fn visible_cols(items: &[Item]) -> Vec<ScopeCol> {
-    items
-        .iter()
-        .filter(|i| i.cols_visible)
-        .flat_map(|i| i.cols.iter().cloned())
-        .collect()
 }
 
 /// A relation reduced to the given output columns, in that order.

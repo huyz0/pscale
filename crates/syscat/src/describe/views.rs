@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use pscale_exec::error::{ExecError, Result, SqlState};
 use pscale_exec::scalar::Style;
 use pscale_exec::types::Datum;
-use pscale_sql::{Layout, SqlError, ViewDef, shown_view};
+use pscale_sql::{Layout, SqlError, Updatable, ViewDef, shown_view, updatable};
 
 use super::{Texts, inner, recorded, text};
 use crate::names::Path;
@@ -88,6 +88,20 @@ impl Path {
         let path: Vec<_> = path.collect();
         let write = |view: &ViewDef| shown_view(&Whole(&seen), view, &path, style, layout);
         Ok(text(write(&view).map_err(|e| refused(e, is_system))?))
+    }
+}
+
+impl Path {
+    /// What is done to the rows of the database's own view `oid`, or of its column at `column`.
+    pub(super) fn updatable(&self, oid: u32, column: Option<usize>) -> Result<Updatable> {
+        let Some(seen) = self.directory.seen() else {
+            return Ok(Updatable::default());
+        };
+        let Some(view) = seen.view_with(oid) else {
+            return Ok(Updatable::default());
+        };
+        let column = column.map(|c| vec![c]);
+        updatable(&Whole(&seen), view, column).map_err(inner)
     }
 }
 

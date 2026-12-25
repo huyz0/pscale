@@ -34,6 +34,7 @@ fn plan_update(b: &mut build::Builder, update: Statement, beside: Option<&Beside
         returning: ret,
         row,
         check,
+        options: _,
     } = update
     else {
         unreachable!("an update");
@@ -95,6 +96,7 @@ pub(super) fn root(
             row,
             check,
             conflict,
+            options: _,
         } => {
             let conflict = conflict.map(|c| {
                 let update = c.update.map(|u| {

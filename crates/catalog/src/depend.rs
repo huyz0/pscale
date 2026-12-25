@@ -2,15 +2,17 @@
 //! without them (`dependency.c`).
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use pscale_exec::func::quote_ident;
 use pscale_exec::types::Datum;
+use pscale_sql::foreign::ForeignKey;
 use pscale_sql::{ColumnDef, SequenceDef, SequenceOwner, SqlError, SqlState, TableDef, uses};
 use pscale_store::Txn;
 use pscale_txn::LockMode;
 
 use crate::define::Notice;
-use crate::snapshot::{Snapshot, Table};
+use crate::snapshot::Snapshot;
 use crate::stored::{
     At, CHECKS, COLUMNS, Cursor, FIRST_ID, USES, VIEW_USES, corrupt, id_datum, text,
 };
@@ -76,6 +78,8 @@ pub(crate) struct Dependent {
     what: String,
     /// The relation, likewise.
     of: String,
+    /// Whether it is the default of a view's column.
+    of_view: bool,
     kind: User,
 }
 
@@ -124,12 +128,18 @@ fn in_the_way(message: String) -> SqlError {
     SqlError::new(SqlState::DEPENDENT_OBJECTS_STILL_EXIST, message)
 }
 
-/// What `part` of `table`, which names `of`, is.
-fn of_table(table: &Table, part: u64, of: String, path: &[String]) -> Result<Dependent, Error> {
+/// What `part` of `def`, a table with keys or a view, which names `of`, is.
+fn of_table(
+    (def, foreign): (&TableDef, Option<&[Arc<ForeignKey>]>),
+    part: u64,
+    of: String,
+    path: &[String],
+) -> Result<Dependent, Error> {
     let part = u32::try_from(part).map_err(|_| corrupt())?;
-    let def = &table.def;
-    let on = format!("table {}", shown(path, &def.schema, &def.name));
-    let foreign = table.foreign.iter().find(|k| k.id == part);
+    let kind = if foreign.is_some() { "table" } else { "view" };
+    let on = format!("{kind} {}", shown(path, &def.schema, &def.name));
+    let mut foreign = foreign.unwrap_or_default().iter();
+    let foreign = foreign.find(|k| k.id == part);
     let what = if is_check(part) {
         let check = def.checks.iter().find(|c| c.id == part);
         let name = check.map(|c| &c.name).or(foreign.map(|k| &k.name));
@@ -144,6 +154,7 @@ fn of_table(table: &Table, part: u64, of: String, path: &[String]) -> Result<Dep
         part,
         what,
         of,
+        of_view: kind == "view",
         kind: match foreign {
             Some(_) => User::Foreign,
             None => User::Expression,
@@ -331,13 +342,20 @@ impl Database {
                         part: 0,
                         what: view.name,
                         of,
+                        of_view: false,
                         kind: User::View,
                     }),
                 });
                 continue;
             }
-            let one = self.table(txn, user).await?;
-            found.out.push(of_table(&one, part, of, found.path)?);
+            let one = Snapshot::load(txn, self, At::Latest, Some(user), 0).await?;
+            found.out.push(match one.view_with(user) {
+                Some(v) => of_table((&v.as_table(), None), part, of, found.path)?,
+                None => {
+                    let t = self.table(txn, user).await?;
+                    of_table((&t.def, Some(&t.foreign)), part, of, found.path)?
+                }
+            });
         }
         Ok(())
     }
@@ -403,6 +421,11 @@ impl Database {
                 self.remove_view(txn, d.table).await?;
                 continue;
             }
+            if d.of_view {
+                let mut def = self.view(txn, d.table).await?.as_table();
+                self.lose_default(txn, &mut def, d.part)?;
+                continue;
+            }
             let group = self.group_of(txn, d.table).await?;
             let table = self.table(txn, d.table).await?;
             if let Some(k) = table.foreign.iter().find(|k| k.id == d.part) {
@@ -411,21 +434,27 @@ impl Database {
                 continue;
             }
             let mut def = (*table.def).clone();
-            self.note_uses(txn, &def, true)?;
             if is_check(d.part) {
+                self.note_uses(txn, &def, true)?;
                 def.checks.retain(|c| c.id != d.part);
                 let key = [id_datum(d.table), id_datum(d.part)];
                 txn.write(&CHECKS.key(self.id(), &key)?, None)?;
+                self.note_uses(txn, &def, false)?;
             } else {
-                let at = d.part as usize;
-                let column = def.columns.get_mut(at).ok_or_else(corrupt)?;
-                column.default = None;
-                self.put_column(txn, d.table, at, column)?;
+                self.lose_default(txn, &mut def, d.part)?;
             }
-            self.note_uses(txn, &def, false)?;
             self.fence(txn, (d.table, group)).await?;
         }
         Ok(())
+    }
+
+    /// Takes its default from the column at `at` of `def`.
+    fn lose_default(&self, txn: &Txn, def: &mut TableDef, at: u32) -> Result<(), Error> {
+        self.note_uses(txn, def, true)?;
+        let column = def.columns.get_mut(at as usize).ok_or_else(corrupt)?;
+        column.default = None;
+        self.put_column(txn, def.id, at as usize, column)?;
+        self.note_uses(txn, def, false)
     }
 
     /// The error that the identity column that owns `s` needs it.

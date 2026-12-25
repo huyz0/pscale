@@ -4,9 +4,10 @@ use std::collections::BTreeSet;
 
 use pscale_exec::Result;
 use pscale_exec::types::Datum::{Int4, Oid};
-use pscale_sql::{check_columns, uses};
+use pscale_sql::{TableDef, check_columns, uses};
 
-use super::relations::{To, default_numbers, has_default};
+use super::defaults::default_numbers;
+use super::relations::{To, has_default};
 use super::{Index, Of, char, indexes};
 use crate::describe::inner;
 use crate::directory::schema;
@@ -20,10 +21,16 @@ const NAMESPACE: u32 = 2615;
 /// An object by its table, its number and its column's.
 type Address = (u32, u32, i32);
 
+/// The parts of `def` that name relations: it, the part and the relation.
+fn named_by(def: &TableDef) -> Result<Vec<(u32, u32, u32)>> {
+    let all = uses(def).map_err(inner)?.into_iter();
+    Ok(all.map(|u| (def.id, u.part, u.of)).collect())
+}
+
 /// Those of each table: on its schema, and of its indexes, keys, defaults and `CHECK`s on its
 /// columns, and of the last two on the relations that they name; those of each foreign key, on the
-/// columns of both tables and the index that it goes by; those of each view, on its schema; and those of each sequence, on its schema
-/// and the column that it is of.
+/// columns of both tables and the index that it goes by; those of each view, on its schema, and of the
+/// defaults of its columns; and those of each sequence, on its schema and the column that it is of.
 pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
     let mut one = |(class, object, _): Address, on: Address, kind: u8| {
         to(&[
@@ -45,11 +52,7 @@ pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
     for t in of.catalog.tables() {
         let table = t.def.id;
         let number = |column| i32::from(t.attnum(column));
-        named.extend(
-            { uses(&t.def).map_err(inner)? }
-                .iter()
-                .map(|u| (table, u.part, u.of)),
-        );
+        named.extend(named_by(&t.def)?);
         let namespace = schema(&t.def.schema).unwrap_or_default();
         one((CLASS, table, 0), (NAMESPACE, namespace, 0), b'n')?;
         for Index {
@@ -106,16 +109,15 @@ pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
         }
         one(key, (CLASS, k.index, 0), b'n')?;
     }
-    for (oid, t, i, c) in default_numbers(of.catalog) {
-        if has_default(c)? {
-            for on in of_part(&named, t.def.id, i as u32) {
+    for v in of.catalog.views() {
+        named.extend(named_by(&v.as_table())?);
+    }
+    for (oid, d) in default_numbers(of.catalog) {
+        if has_default(&d.column)? {
+            for on in of_part(&named, d.of, d.at as u32) {
                 one((ATTRDEF, oid, 0), (CLASS, on, 0), b'n')?;
             }
-            one(
-                (ATTRDEF, oid, 0),
-                (CLASS, t.def.id, t.attnum(i).into()),
-                b'a',
-            )?;
+            one((ATTRDEF, oid, 0), (CLASS, d.of, d.number.into()), b'a')?;
         }
     }
     for v in of.catalog.views() {

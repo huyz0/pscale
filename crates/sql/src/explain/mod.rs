@@ -147,10 +147,10 @@ impl Shown {
         });
         let tables = all.collect();
         let by = (&bound.sizes, plan_settings);
-        let query = plan_named(bound.stmt, bound.next_col, by, Some(&names))?;
+        let (query, views) = plan_named(bound.stmt, bound.next_col, by, Some(&names))?;
         let query = Arc::new(pscale_exec::ops::Ready::new(query));
         Ok(Shown {
-            program: Program::new(&query)?,
+            program: Program::new(&query, &views)?,
             params: bound.params,
             names,
             tables,

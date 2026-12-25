@@ -193,9 +193,11 @@ impl Database {
         }
         let new = ViewColumn {
             name: to.into(),
-            ty: v.columns[at].ty,
+            ..v.columns[at].clone()
         };
-        self.put_view_column(txn, v.id, at, &new)
+        let mut v = v.clone();
+        v.columns[at] = new;
+        self.put_column(txn, v.id, at, &v.as_table().columns[at])
     }
 
     /// `renameatt_internal`.

@@ -47,7 +47,8 @@ tables that refer to it.
 A view (`view.rs`) is the text of its query, and rows that say which relations, columns and keys its names
 stood for. `Snapshot::view_with` gives all that to the binder, which looks the names up there first. `create_view`
 is told by the binder what the query needs, and `hold_needed` locks it. `depend.rs` finds what falls with
-a table, column or key, views that read views included, in the order in which Postgres tells of it.
+a table, column or key, views that read views included, in the order in which Postgres tells of it. A view's columns can
+have defaults (`alter/view.rs`), kept as text like a table's; they stay when the view is replaced or a column renamed.
 
 Tests: `tests/define.rs` runs definitions in concurrent sessions over a store; `tests/spread.rs` loses a node
 at each step of a definition's commit over two groups;

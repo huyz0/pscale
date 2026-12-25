@@ -194,7 +194,13 @@ impl Path {
             3842 => Ok(Datum::Int4(match updatable(of) {
                 Some((events, _)) => events,
                 None if self.is_table(of) => 4 | 8 | 16,
-                None => 0,
+                None => {
+                    let may = self.updatable(of, None)?;
+                    [(4 | 8, may.writes), (16, may.deletes)]
+                        .iter()
+                        .map(|(bits, is)| if *is { *bits } else { 0 })
+                        .sum()
+                }
             })),
             3843 => {
                 let column = match args.get(1) {
@@ -203,7 +209,12 @@ impl Path {
                 };
                 Ok(Datum::Bool(match updatable(of) {
                     Some((_, columns)) => columns.split(' ').any(|c| c.parse() == Ok(column)),
-                    None => column > 0 && self.is_table(of),
+                    None if column <= 0 => false,
+                    None if self.is_table(of) => true,
+                    None => {
+                        let may = self.updatable(of, Some(column as usize - 1))?;
+                        may.writes && may.deletes
+                    }
                 }))
             }
             1403 => self.current_schemas(matches!(args.first(), Some(Datum::Bool(true)))),

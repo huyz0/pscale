@@ -191,7 +191,7 @@ alter_table:1241	the child table was refused (INHERITS)
 identity:173	the partition was refused, and its other order of columns
 alter_table:181	the partitioned table was refused
 alter_table:182	the partition was refused
-with:204	the view it wrote through is refused
+with:204	CREATE RULE was refused
 with:247	the TRUNCATE before it is refused
 with:250	the TRUNCATE before it is refused
 returning:17	the child table was refused (INHERITS)
@@ -222,3 +222,39 @@ create_view:264	a table's name is not a type yet
 create_view:268	a table's name is not a type yet
 create_view:271	names too long for Postgres are cut without a notice
 create_view:304	the setting restrict_nonsystem_relation_kind was refused
+updatable_views:24	the view of system columns was refused
+updatable_views:25	the view of system columns was refused
+updatable_views:26	the view of system columns was refused
+updatable_views:49	the view of system columns was refused, and what it would have written
+updatable_views:53	the view of system columns was refused, and what it would have written
+updatable_views:151	CREATE RULE was refused
+updatable_views:152	CREATE RULE was refused
+updatable_views:155	CREATE RULE was refused
+updatable_views:156	CREATE RULE was refused
+updatable_views:159	CREATE RULE was refused
+updatable_views:160	CREATE RULE was refused
+updatable_views:161	CREATE RULE was refused
+updatable_views:181	CREATE TRIGGER was refused
+updatable_views:185	CREATE TRIGGER was refused
+updatable_views:189	CREATE TRIGGER was refused
+updatable_views:593	the view of system columns was refused
+updatable_views:594	the view of system columns was refused
+updatable_views:595	the view of system columns was refused
+updatable_views:630	the child table and the statements with ONLY were refused
+updatable_views:636	the child table and the statements with ONLY were refused
+updatable_views:644	the child table and the statements with ONLY were refused
+updatable_views:647	the child table was refused (INHERITS)
+updatable_views:651	the views are older ones, which stayed because dropping them was refused
+updatable_views:669	the views are older ones, which stayed because dropping them was refused
+updatable_views:694	the views are older ones, which stayed because dropping them was refused
+updatable_views:780	the views are older ones, which stayed because dropping them was refused
+updatable_views:792	the views are older ones, which stayed because dropping them was refused
+updatable_views:814	DROP VIEW of three failed for the one that was refused
+updatable_views:854	the child tables were refused (INHERITS)
+updatable_views:942	the partitioned table was refused
+updatable_views:943	the partitioned table was refused
+updatable_views:974	ON CONFLICT was refused
+updatable_views:976	ON CONFLICT was refused
+updatable_views:979	ON CONFLICT was refused
+create_view:305	the setting restrict_nonsystem_relation_kind was refused
+alter_table:638	CREATE RULE was refused

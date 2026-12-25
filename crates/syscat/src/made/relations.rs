@@ -2,7 +2,6 @@
 
 use std::sync::{Arc, OnceLock};
 
-use pscale_catalog::{Snapshot, Table};
 use pscale_exec::Result;
 use pscale_exec::scalar::Style;
 use pscale_exec::types::{Datum, TypeKind};
@@ -24,7 +23,7 @@ use Datum::{Bool, Int2, Int4, Null, Oid};
 pub(super) type To<'a> = &'a mut dyn FnMut(&[Datum]) -> Result<()>;
 
 /// The number of the `n`th column of an index or a view, from 0 on.
-fn number(n: usize) -> i16 {
+pub(super) fn number(n: usize) -> i16 {
     n as i16 + 1
 }
 
@@ -466,30 +465,4 @@ pub(super) fn constraints(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()
     }
     checks(of, wanted, to)?;
     foreign(of, wanted, to)
-}
-
-/// The number of the first default: those of a catalog are counted from here.
-const DEFAULTS: u32 = 0xC000_0000;
-
-pub(super) fn defaults(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
-    for (oid, t, i, c) in default_numbers(of.catalog) {
-        if wanted.has(oid) && has_default(c)? {
-            let n = t.attnum(i);
-            let tree = Tree::Default(t.def.id, n).to_string();
-            to(&[Oid(oid), Oid(t.def.id), Int2(n), text(&tree)])?;
-        }
-    }
-    Ok(())
-}
-
-/// The columns that have defaults: the default's number, the table, and the column's place in it.
-/// The catalog gives defaults no numbers: they are counted, which holds within a statement.
-pub(super) fn default_numbers(
-    catalog: &Snapshot,
-) -> impl Iterator<Item = (u32, &Table, usize, &ColumnDef)> {
-    let all = catalog.tables().flat_map(|t| {
-        let with = t.attributes().filter(|(_, c)| c.default.is_some());
-        with.map(move |(i, c)| (&**t, i, c))
-    });
-    (DEFAULTS..).zip(all).map(|(oid, (t, i, c))| (oid, t, i, c))
 }

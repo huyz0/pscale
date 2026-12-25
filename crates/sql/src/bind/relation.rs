@@ -2,9 +2,11 @@
 
 use std::sync::Arc;
 
+use pg_query::protobuf::SelectStmt;
+
 use super::locks::Level;
 use super::stored::own_columns;
-use super::{Binder, OutputColumn, Settings, dml};
+use super::{Binder, OutputColumn, Settings, slots};
 use crate::catalog::{Catalog, TableDef, ViewDef};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{Expr, Rel, Value};
@@ -31,6 +33,12 @@ pub fn relation(
     Binder::new(catalog, settings, "").relation(schema, name, -1)
 }
 
+/// The error of a view that reads itself.
+pub(super) fn recursion(view: &str) -> SqlError {
+    let e = format!("infinite recursion detected in rules for relation \"{view}\"");
+    SqlError::new(SqlState::INVALID_OBJECT_DEFINITION, e)
+}
+
 /// How much a view within another counts of [`MAX_DEPTH`](super::MAX_DEPTH), by the stack that it
 /// takes.
 const A_VIEW: u32 = 32;
@@ -45,14 +53,6 @@ pub(super) fn is_number(s: &str) -> bool {
 }
 
 impl Binder<'_> {
-    /// Resolves the name of a table to write to, or of one that only a table can be.
-    pub fn table(&mut self, schema: &str, name: &str, location: i32) -> SqlResult<Arc<TableDef>> {
-        match self.relation(schema, name, location)? {
-            Relation::Table(t) => Ok(t),
-            Relation::View(_) => Err(SqlError::unsupported("writing to a view")),
-        }
-    }
-
     /// Resolves a name through `search_path`, raising Postgres's `42P01`.
     pub(super) fn relation(
         &mut self,
@@ -117,29 +117,55 @@ impl Binder<'_> {
         &mut self,
         view: &Arc<ViewDef>,
     ) -> SqlResult<(Rel, Vec<OutputColumn>, Level)> {
+        let locked = self.scope().level.locked;
+        self.in_view(view, |b, query| {
+            b.scope().level.locked = locked;
+            let (mut rel, mut output) = b.select_stmt(query, false)?;
+            if !view.columns.is_empty() {
+                output = own_columns(view, output)?;
+            }
+            let mut wrong = None;
+            for_each_rel_expr(&mut rel, &mut |e| {
+                wrong = b.settle(e).err().or(wrong.take());
+            });
+            let level = std::mem::take(&mut b.scope().level);
+            wrong.map_or(Ok((rel, output, level)), Err)
+        })
+    }
+
+    /// The literals of `e`, one of a view's query, are the same in every statement that names the view,
+    /// and those that name a table were read when it was made.
+    pub(super) fn settle(&mut self, e: &mut Expr) -> SqlResult<()> {
+        slots::strip_all_slots(e);
+        self.name_tables(e)
+    }
+
+    /// Has `f` bind the query of `view`, as [`view`](Self::view) says.
+    pub(super) fn in_view<T>(
+        &mut self,
+        view: &Arc<ViewDef>,
+        f: impl FnOnce(&mut Binder<'_>, &SelectStmt) -> SqlResult<T>,
+    ) -> SqlResult<T> {
         let settings = Settings {
             search_path: view.search_path.clone(),
             standard_conforming_strings: true,
         };
         if self.within.contains(&view.id) {
-            let e = format!(
-                "infinite recursion detected in rules for relation \"{}\"",
-                view.name
-            );
-            return Err(SqlError::new(SqlState::INVALID_OBJECT_DEFINITION, e));
+            return Err(recursion(&view.name));
         }
         if self.views.len() >= MOST {
             let e = "a statement reads too many views";
             return Err(SqlError::new(SqlState::PROGRAM_LIMIT_EXCEEDED, e));
         }
-        self.deeper(A_VIEW, |b| b.view_within(view, &settings))
+        self.deeper(A_VIEW, |b| b.view_within(view, &settings, f))
     }
 
-    fn view_within(
+    fn view_within<T>(
         &mut self,
         view: &Arc<ViewDef>,
         settings: &Settings,
-    ) -> SqlResult<(Rel, Vec<OutputColumn>, Level)> {
+        f: impl FnOnce(&mut Binder<'_>, &SelectStmt) -> SqlResult<T>,
+    ) -> SqlResult<T> {
         // The text of a view has no place in that of the statement.
         let unplaced = |mut e: SqlError| {
             e.position = None;
@@ -159,22 +185,7 @@ impl Binder<'_> {
         b.within = std::mem::take(&mut self.within);
         b.within.push(view.id);
         b.stored = Some(Arc::clone(view));
-        b.scope().level.locked = self.scope().level.locked;
-        let bound = b
-            .select_stmt(query, false)
-            .and_then(|(mut rel, mut output)| {
-                if !view.columns.is_empty() {
-                    output = own_columns(view, output)?;
-                }
-                // Its literals are the same in every statement that names it, and those that name a
-                // table were read when it was made.
-                let mut wrong = None;
-                for_each_rel_expr(&mut rel, &mut |e| {
-                    dml::strip_all_slots(e);
-                    wrong = b.name_tables(e).err().or(wrong.take());
-                });
-                wrong.map_or(Ok((rel, output)), Err)
-            });
+        let bound = f(&mut b, query);
         self.next_col = b.next_col;
         self.ranks |= b.ranks;
         self.names = std::mem::take(&mut b.names);
@@ -183,11 +194,10 @@ impl Binder<'_> {
         self.within = std::mem::take(&mut b.within);
         self.within.pop();
         let bound = bound.map_err(unplaced)?;
-        if let Some(e) = b.pending.take() {
+        if let Some(e) = b.pending {
             self.pending.get_or_insert(unplaced(e));
         }
-        let level = std::mem::take(&mut b.scope().level);
-        Ok((bound.0, bound.1, level))
+        Ok(bound)
     }
 
     /// Puts the number of a table for each `regclass` that `e` gives by its name.

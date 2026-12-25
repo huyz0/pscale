@@ -90,6 +90,7 @@ pub fn view_query(
     let columns = output.into_iter().map(|c| ViewColumn {
         name: c.name.into(),
         ty: c.ty,
+        default: None,
     });
     let query = NewQuery {
         columns: columns.collect(),

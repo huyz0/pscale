@@ -117,7 +117,7 @@ pub(crate) fn figure_colname(n: &Node) -> (&str, u8) {
 pub(crate) fn same(a: &Expr, b: &Expr) -> bool {
     fn strip(e: &Expr) -> Expr {
         let mut e = e.clone();
-        super::dml::strip_slots(&mut e);
+        super::slots::strip_slots(&mut e);
         e
     }
     strip(a) == strip(b)

@@ -54,12 +54,10 @@ impl Target<'_> {
     /// `ExecConstraints`: `broken` is the first `CHECK` that `row` breaks, or null.
     pub(super) fn check(&self, row: &[Datum], broken: &Datum) -> Result<()> {
         self.check_nulls(row)?;
-        let Datum::Int4(at) = broken else {
+        let Datum::Int4(at @ 0..) = broken else {
             return Ok(());
         };
-        let check = usize::try_from(*at)
-            .ok()
-            .and_then(|i| self.table.def.checks.get(i));
+        let check = self.table.def.checks.get(*at as usize);
         let name = check.map_or("", |c| &c.name);
         let e = SqlError::new(
             SqlState::CHECK_VIOLATION,
@@ -70,6 +68,25 @@ impl Target<'_> {
         )
         .with_detail(format!("Failing row contains {}.", self.shown(row)));
         Err(self.violation(e, None, Some(name)))
+    }
+
+    /// `ExecWithCheckOptions`, once `row` is written: `broken` as [`check`](Self::check) has it, or
+    /// below zero, for the view that the row is not in.
+    pub(super) fn check_views(&self, row: &[Datum], broken: &Datum) -> Result<()> {
+        let Datum::Int4(at @ ..0) = broken else {
+            return Ok(());
+        };
+        let view = self.write.options.get(!at as usize);
+        let e = SqlError::new(
+            SqlState::WITH_CHECK_OPTION_VIOLATION,
+            format!(
+                "new row violates check option for view \"{}\"",
+                view.map_or("", String::as_str)
+            ),
+        );
+        Err(e
+            .with_detail(format!("Failing row contains {}.", self.shown(row)))
+            .into())
     }
 
     pub(super) fn check_nulls(&self, row: &[Datum]) -> Result<()> {

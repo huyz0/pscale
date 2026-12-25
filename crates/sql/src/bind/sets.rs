@@ -82,6 +82,14 @@ pub(crate) fn one_row() -> Rel {
     }
 }
 
+/// No rows at all.
+pub(super) fn unreachable_rows() -> Rel {
+    Rel::Values {
+        rows: Vec::new(),
+        cols: Vec::new(),
+    }
+}
+
 /// `unnest(a, b, ..)` with nothing else about it: one call for each argument.
 fn is_unnest_of_many(c: &FuncCall) -> bool {
     c.funcname.len() == 1

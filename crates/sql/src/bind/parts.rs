@@ -27,6 +27,14 @@ impl Statement {
         }
     }
 
+    /// The views whose `WITH CHECK OPTION` a new row is to pass.
+    pub(crate) fn options(&self) -> &[String] {
+        match self {
+            Statement::Insert { options, .. } | Statement::Update { options, .. } => options,
+            _ => &[],
+        }
+    }
+
     /// `RETURNING`.
     pub(crate) fn returning(&self) -> &[(OutputColumn, Expr)] {
         match self {

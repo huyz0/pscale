@@ -115,14 +115,13 @@ fn check(addr: &str, name: &str, text: &str, rows: &[Difference]) -> (Vec<usize>
 
 /// Runs every script, `at_once` at a time, each against a server that `start` makes for it, and
 /// fails if one answers otherwise than recorded, but for what `differences.toml` lists. A server
-/// may have a file of `more` differences, and scripts that it does not run.
+/// may have a file of `more` differences, and scripts that it is tested `without`.
 pub fn all_answer_as_recorded<S>(
     at_once: usize,
-    more: Option<(&Path, &[&str])>,
+    more: Option<&Path>,
+    without: &[&str],
     start: impl Fn() -> (String, S) + Sync,
 ) {
-    let (more, without) = more.unzip();
-    let without = without.unwrap_or_default();
     let rows = differences(more);
     let mut used = vec![false; rows.len()];
     let mut wrong = String::new();

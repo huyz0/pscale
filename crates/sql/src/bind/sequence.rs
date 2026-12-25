@@ -98,7 +98,7 @@ impl Binder<'_> {
         for (name, (of, ty)) in names.into_iter().zip(COLUMNS) {
             let text = format!("pscale_{of}('{id}'::pg_catalog.regclass)");
             let mut e: Expr = self.expr(&check::stored(&text, of)?)?;
-            super::dml::strip_slots(&mut e);
+            super::slots::strip_slots(&mut e);
             row.push(e);
             let (id, ty) = (self.new_col(&alias, &name), SqlType::new(ty));
             cols.push(ScopeCol { name, id, ty });

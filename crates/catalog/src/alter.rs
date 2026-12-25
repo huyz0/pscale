@@ -9,12 +9,13 @@ mod key;
 mod rename;
 mod retype;
 mod rewrite;
+mod view;
 
 use std::sync::Arc;
 
 use pscale_exec::scalar::Style;
 use pscale_sql::utility::{Action, AlterTable, Kind as Called, Pass, TableName, is_system_column};
-use pscale_sql::{CheckDef, ColumnDef, SqlError, SqlState, TableDef, ViewOptions};
+use pscale_sql::{CheckDef, ColumnDef, SqlError, SqlState, TableDef};
 use pscale_store::Txn;
 use pscale_txn::LockMode;
 
@@ -163,11 +164,11 @@ impl Database {
             Called::View if found.kind() != Kind::View => return Err(not_a(&a.table, "a view")),
             _ => {}
         }
-        let default = |s: &Action| matches!(s, Action::SetDefault(..) | Action::DropDefault(_));
-        if found.kind() == Kind::View && a.steps.iter().all(|(_, s)| default(s)) {
-            return Err(SqlError::unsupported("a default of a view's column").into());
-        }
-        if let Some(action) = a.of_tables.filter(|_| !found.is_table()) {
+        let unfit = match found.kind() {
+            Kind::View => a.not_of_views,
+            _ => a.of_tables.filter(|_| !found.is_table()),
+        };
+        if let Some(action) = unfit {
             let e = format!(
                 "ALTER action {action} cannot be performed on relation \"{}\"",
                 a.table.name
@@ -243,6 +244,10 @@ impl Change<'_> {
         if let Action::Options { options, reset } = step {
             return self.set_options(*options, *reset).await;
         }
+        if self.found.is_none() {
+            // Of a view: a sequence has nothing else.
+            return self.view_default(step).await;
+        }
         let table = self.db.table(self.txn, self.id).await?;
         let def = &table.def;
         match step {
@@ -275,6 +280,7 @@ impl Change<'_> {
                     .await
             }
             Action::Retype(name, _) => self.retype(&table, name).await,
+            Action::SetDefault(..) => self.new_default(def, step).await,
             Action::DropDefault(name) => {
                 let at = column(def, name)?;
                 if def.columns[at].identity.is_some() {
@@ -284,16 +290,6 @@ impl Change<'_> {
                     return Err(e.with_hint(hint).into());
                 }
                 self.set_default(def, at, None).await
-            }
-            Action::SetDefault(name, e) => {
-                let at = column(def, name)?;
-                let c = &def.columns[at];
-                if c.identity.is_some() {
-                    let is = "is an identity column";
-                    return Err(identity(SqlState::SYNTAX_ERROR, name, def, is).into());
-                }
-                let text = self.of.default_text(e, c, (self.by.style, self.by.now))?;
-                self.set_default(def, at, text).await
             }
             Action::DropNotNull(name) => {
                 let at = column(def, name)?;
@@ -377,20 +373,6 @@ impl Change<'_> {
             }
             _ => Ok(()),
         }
-    }
-
-    /// `ATExecSetRelOptions` of a view.
-    async fn set_options(&self, new: ViewOptions, reset: bool) -> Result<(), Error> {
-        let mut v = (*self.db.view(self.txn, self.id).await?).clone();
-        let next = |old: Option<bool>, new: Option<bool>| match reset {
-            true => old.filter(|_| new.is_none()),
-            false => new.or(old),
-        };
-        v.options = ViewOptions {
-            barrier: next(v.options.barrier, new.barrier),
-            invoker: next(v.options.invoker, new.invoker),
-        };
-        self.db.put_view(self.txn, &v)
     }
 
     /// Writes column `at` of `def` with a change that no expression has a part in.

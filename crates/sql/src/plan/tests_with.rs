@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use pscale_exec::ops::Ready;
 
-use super::program::{Part, Program};
+use super::program::{Part, Program, Views};
 use super::tests::DDL;
 use super::{PlanSettings, plan_with};
 use crate::catalog::MemCatalog;
@@ -15,7 +15,7 @@ fn program(sql: &str) -> Result<Program, SqlError> {
     c.apply_ddl(DDL).expect("ddl");
     let b = bind_sql(&c, &Settings::default(), sql, &[])?;
     let query = plan_with(&b, &PlanSettings::default())?;
-    Program::new(&Arc::new(Ready::new(query)))
+    Program::new(&Arc::new(Ready::new(query)), &Views::default())
 }
 
 /// The init values that the writes before the statement's own and after it fill.

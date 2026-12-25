@@ -4201,6 +4201,8 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - **The plan has the view's query in place of the view,** since it is bound there as a subquery is. So conditions and columns that nobody reads go down into it, and a view costs what its query costs. `security_barrier` is kept and shown and holds nothing back: there is one role, which may read all, and no
   row security.
 - **What a view needs, `DROP` and `ALTER TABLE` find in the catalog:** a row for each table, column or key (`GROUP BY` of a primary key) it needs. A change of the type of such a column is refused, and `CASCADE` drops the view, with those that read it.
+- **A write through a view is bound against the view and then put over its table,** one view after the other, as Postgres's rewriter does it, so the plan is that of the same write to the table with the views' conditions added. The conditions of the views come before the statement's own only where a
+  view is a `security_barrier`. A check option is tested in the query that makes the new rows, beside the `CHECK`s, and told of once the row is written, since Postgres tells of a duplicate key first; only a condition that fails itself is told of before. Only the columns that are read are put over the table, and only so much of them, since what a column stands for can double with each view.
 - **`CREATE VIEW` locks what it reads against definitions, and reads the catalog again until nothing changed meanwhile,** so that no table goes between.
 - **How deep views nest and how much text they bring is limited:** 256 views, one within the other, and 10,000 views read by one statement (`54001`, `54000`), since each reading binds a text anew and 14 views that each read the one before twice are 16,384.
 
@@ -4212,6 +4214,7 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - A type's change drops what depends on the column and makes it again from its text, constraints' indexes before others (`ATExecAlterColumnType`, `ATPostAlterTypeCleanup`, same file) `[src]`.
 - `RI_FKey_check` asks for the row with the newest snapshot below REPEATABLE READ, `ri_PerformCheck` gives the crosscheck snapshot, `RI_FKey_fk_upd_check_required` leaves out rows whose columns stay (`ri_triggers.c`) `[src]`.
 - `DefineView` stores the analysed query and compares columns by place, name, type and collation when it replaces one (`view.c`); `findDependentObjects` goes depth first, which gives the order of the names in `DROP`'s errors (`dependency.c`) `[src]`.
+- `rewriteTargetView` and `view_query_is_auto_updatable` say which views can be written to and give the messages (`rewriteHandler.c`); `ExecWithCheckOptions` runs after the indexes' entries are made (`nodeModifyTable.c`) `[src]`.
 - `attmissingval` keeps the default of an added column in Postgres since 11 (`heap_getnextattr`, `catalog/pg_attribute.h`) `[src]`.
 
 **Not chosen**

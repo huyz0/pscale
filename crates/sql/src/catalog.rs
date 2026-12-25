@@ -157,6 +157,34 @@ pub struct ViewDef {
     pub options: ViewOptions,
 }
 
+impl ViewDef {
+    /// It as if it were a table: what names of its columns stand for, and their defaults.
+    pub fn as_table(&self) -> TableDef {
+        let column = |c: &ViewColumn| ColumnDef {
+            name: Arc::clone(&c.name),
+            ty: c.ty,
+            not_null: false,
+            old_nulls: false,
+            default: c.default.clone(),
+            identity: None,
+            stats: None,
+        };
+        TableDef {
+            id: self.id,
+            schema: self.schema.clone(),
+            name: self.name.clone(),
+            columns: self.columns.iter().map(column).collect(),
+            primary_key: None,
+            indexes: Vec::new(),
+            searches: Vec::new(),
+            checks: Vec::new(),
+            rows: None,
+            short: None,
+            heap: self.id,
+        }
+    }
+}
+
 /// A column of a view.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewColumn {
@@ -164,6 +192,9 @@ pub struct ViewColumn {
     pub name: Arc<str>,
     /// Its type.
     pub ty: SqlType,
+    /// What a row inserted through the view has there if it is not told, before the default of the
+    /// table's column.
+    pub default: Option<String>,
 }
 
 /// A relation's name in a stored query. It goes on meaning that relation, and its columns, whatever
@@ -187,6 +218,33 @@ pub struct ViewOptions {
     pub barrier: Option<bool>,
     /// `security_invoker`: kept, though there is one role.
     pub invoker: Option<bool>,
+    /// `check_option`.
+    pub check: Option<CheckOption>,
+}
+
+/// `WITH CHECK OPTION`: a row written through the view must be one that the view has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CheckOption {
+    /// By the view's own condition, and those of the views below that have the option too.
+    Local,
+    /// By those of all the views below.
+    Cascaded,
+}
+
+impl CheckOption {
+    /// Its name.
+    pub fn name(self) -> &'static str {
+        match self {
+            CheckOption::Local => "local",
+            CheckOption::Cascaded => "cascaded",
+        }
+    }
+
+    /// The option called `name`, whatever its case.
+    pub fn named(name: &str) -> Option<Self> {
+        { [CheckOption::Local, CheckOption::Cascaded].into_iter() }
+            .find(|o| o.name().eq_ignore_ascii_case(name))
+    }
 }
 
 impl TableDef {

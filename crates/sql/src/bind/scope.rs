@@ -71,3 +71,12 @@ pub(crate) struct Scope {
     /// Whether its `FROM` has the last step's rows of the recursion that it is the step of.
     pub reads_step: bool,
 }
+
+/// The columns an item list shows unqualified, in order.
+pub(super) fn visible_cols(items: &[Item]) -> Vec<ScopeCol> {
+    items
+        .iter()
+        .filter(|i| i.cols_visible)
+        .flat_map(|i| i.cols.iter().cloned())
+        .collect()
+}

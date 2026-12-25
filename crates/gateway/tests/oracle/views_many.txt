@@ -1,0 +1,19 @@
+# Views on views whose expressions double: all that one statement makes of them has a limit too.
+create table many (a int primary key, x int)
+insert into many values (1, 0)
+create view many1 as select a, x + x as x from many
+create view many2 as select a, x + x as x from many1
+create view many3 as select a, x + x as x from many2
+create view many4 as select a, x + x as x from many3
+create view many5 as select a, x + x as x from many4
+create view many6 as select a, x + x as x from many5
+create view many7 as select a, x + x as x from many6
+create view many8 as select a, x + x as x from many7
+create view many9 as select a, x + x as x from many8
+create view many10 as select a, x + x as x from many9
+begin
+delete from many10 returning x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x
+rollback
+begin
+delete from many10 returning x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x
+rollback

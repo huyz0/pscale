@@ -12,8 +12,8 @@ use pscale_exec::scalar::text::parse_bool;
 
 use super::copy::Part;
 use super::define::{TableName, table_name};
-use crate::bind::{NewQuery, Settings, has_into, inner, string, view_query};
-use crate::catalog::{Catalog, ViewOptions};
+use crate::bind::{NewQuery, Settings, has_into, inner, new_not_updatable, string, view_query};
+use crate::catalog::{Catalog, CheckOption, ViewOptions};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ffi;
 use crate::ir::Value;
@@ -119,10 +119,22 @@ impl CreateView {
         if let Some(e) = &self.refused {
             return Err(e.clone());
         }
-        if v.with_check_option() != ViewCheckOption::NoCheckOption {
-            return Err(SqlError::unsupported("WITH CHECK OPTION"));
+        let mut options = options(&v.options)?;
+        let check = match v.with_check_option() {
+            ViewCheckOption::LocalCheckOption => Some(CheckOption::Local),
+            ViewCheckOption::CascadedCheckOption => Some(CheckOption::Cascaded),
+            _ => None,
+        };
+        if check.is_some() {
+            once("check_option", options.check)?;
+            options.check = check;
         }
-        let options = options(&v.options)?;
+        if options.check.is_some()
+            && let Some(N::SelectStmt(query)) = v.query.as_deref().and_then(inner)
+            && let Some(why) = new_not_updatable(catalog, settings, text, query).map_err(moved)?
+        {
+            return Err(SqlError::no_check_option(why));
+        }
         if self.columns.len() > query.columns.len() {
             let e = "CREATE VIEW specifies more column names than columns";
             return Err(SqlError::new(SqlState::SYNTAX_ERROR, e));
@@ -255,19 +267,25 @@ pub(super) fn options(all: &[Node]) -> SqlResult<ViewOptions> {
             let e = format!("unrecognized parameter namespace \"{}\"", d.defnamespace);
             return Err(invalid(e));
         }
-        let twice = match &*d.defname {
-            "security_barrier" => out.barrier.is_some(),
-            "security_invoker" => out.invoker.is_some(),
-            _ => false,
-        };
-        if twice {
-            let e = format!("parameter \"{}\" specified more than once", d.defname);
-            return Err(invalid(e));
-        }
-        match &*d.defname {
-            "security_barrier" => out.barrier = Some(flag(d)?),
-            "security_invoker" => out.invoker = Some(flag(d)?),
-            "check_option" => return Err(SqlError::unsupported("WITH CHECK OPTION")),
+        let name = &*d.defname;
+        match name {
+            "security_barrier" => {
+                once(name, out.barrier)?;
+                out.barrier = Some(flag(d)?);
+            }
+            "security_invoker" => {
+                once(name, out.invoker)?;
+                out.invoker = Some(flag(d)?);
+            }
+            "check_option" => {
+                once(name, out.check)?;
+                let given = written(d);
+                let check = CheckOption::named(&given).ok_or_else(|| {
+                    let e = format!("invalid value for enum option \"{name}\": {given}");
+                    invalid(e).with_detail("Valid values are \"local\" and \"cascaded\".")
+                })?;
+                out.check = Some(check);
+            }
             name => return Err(invalid(format!("unrecognized parameter \"{name}\""))),
         }
     }
@@ -288,22 +306,34 @@ pub(super) fn reset(all: &[Node]) -> SqlResult<ViewOptions> {
         match &*d.defname {
             "security_barrier" => out.barrier = Some(false),
             "security_invoker" => out.invoker = Some(false),
+            "check_option" => out.check = Some(CheckOption::Local),
             _ => {}
         }
     }
     Ok(out)
 }
 
-fn flag(d: &DefElem) -> SqlResult<bool> {
+/// The error of an option `name` that has a value already.
+fn once<T>(name: &str, before: Option<T>) -> SqlResult<()> {
+    let e = || invalid(format!("parameter \"{name}\" specified more than once"));
+    before.map_or(Ok(()), |_| Err(e()))
+}
+
+/// The value of an option, `true` if none is written.
+fn written(d: &DefElem) -> String {
     let Some(value) = d.arg.as_deref() else {
-        return Ok(true);
+        return "true".to_string();
     };
-    let shown = match inner(value) {
+    match inner(value) {
         Some(N::Integer(i)) => i.ival.to_string(),
         Some(N::Float(f)) => f.fval.clone(),
         Some(N::TypeName(t)) => t.names.iter().filter_map(string).collect(),
         _ => string(value).unwrap_or_default().to_string(),
-    };
+    }
+}
+
+fn flag(d: &DefElem) -> SqlResult<bool> {
+    let shown = written(d);
     parse_bool(&shown).map_err(|_| {
         invalid(format!(
             "invalid value for boolean option \"{}\": {shown}",

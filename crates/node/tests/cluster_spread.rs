@@ -64,12 +64,23 @@ fn start() -> (String, Nodes) {
 }
 
 /// Search indexes are made only where the catalog lies, which `indexes`, `gin` and `ranked` are
-/// about: those run on three nodes in `cluster_sessions.rs`.
+/// about: those run on three nodes in `cluster_sessions.rs`. The statements of `views_many` keep a core busy for long.
 #[test]
 fn sessions_answer_as_postgres_does() {
     let more = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spread/differences.toml");
-    let skipped = ["indexes", "gin", "gin_alters", "ranked"];
-    oracle::all_answer_as_recorded(4, Some((&more, &skipped)), start);
+    oracle::all_answer_as_recorded(
+        4,
+        Some(&more),
+        &[
+            "indexes",
+            "gin",
+            "gin_alters",
+            "ranked",
+            "dumped",
+            "views_many",
+        ],
+        start,
+    );
 }
 
 #[test]

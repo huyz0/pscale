@@ -18,12 +18,11 @@ fn options(of: ViewOptions) -> Result<Datum> {
         ("security_barrier", of.barrier),
         ("security_invoker", of.invoker),
     ];
-    let given = all
+    let flags = all
         .into_iter()
-        .filter_map(|(name, value)| Some((name, value?)));
-    let given: Vec<_> = given
-        .map(|(name, v)| text(&format!("{name}={v}")))
-        .collect();
+        .filter_map(|(name, value)| Some(format!("{name}={}", value?)));
+    let check = of.check.map(|o| format!("check_option={}", o.name()));
+    let given: Vec<_> = flags.chain(check).map(|o| text(&o)).collect();
     match given.is_empty() {
         true => Ok(Null),
         false => list(TypeKind::Text, given),
@@ -36,7 +35,7 @@ pub(super) fn column(c: &ViewColumn) -> ColumnDef {
         name: Arc::clone(&c.name),
         ty: c.ty,
         not_null: false,
-        default: None,
+        default: c.default.clone(),
         identity: None,
         old_nulls: false,
         stats: None,

@@ -236,6 +236,7 @@ impl Binder<'_> {
             &around,
             drawn,
         );
+        self.note_calls(&targets);
         let mut rel = from.unwrap_or_else(super::sets::one_row);
         if let Some(p) = pred {
             rel = Rel::Filter {

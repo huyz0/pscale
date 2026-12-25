@@ -27,6 +27,7 @@ What the rows of a user's objects have otherwise than Postgres 17's, beside thei
 - `pg_depend` has their rows, with what a query or a default depends on left out where the server has no such object, and
   without what a view reads.
 - `pg_rewrite` has no rows of a user's views. `pg_get_viewdef` writes them from the stored query (`show` in `crates/sql`), and the system's own views from Postgres's recorded text or, in lines of another length, in the same way; there it refuses (`0A000`) those of `information_schema` and others that read what this server has not. A user's view that casts to a domain of `information_schema` is written without that cast.
+- `pg_relation_is_updatable` and `pg_column_is_updatable` answer for a user's views as Postgres does. The defaults of a view's columns are in `pg_attrdef`.
 - A column of privileges (`relacl` and the like) is null in every row, also in the recorded ones: nobody is granted
   anything here. `aclexplode` and the `has_..._privilege` functions tell the rights that Postgres's defaults give.
   So `information_schema`'s views of privileges say of a function that everyone may call it, where Postgres keeps

@@ -20,6 +20,7 @@ use crate::objects::{self, OWNER};
 use crate::rows::Rows;
 use crate::tables::Table;
 
+mod defaults;
 mod depends;
 mod foreign;
 pub(crate) mod relations;
@@ -273,7 +274,7 @@ pub(crate) fn make(
         ("pg_catalog", "pg_attribute") => relations::attributes(of, wanted, to),
         ("pg_catalog", "pg_index") => relations::indexes(of, wanted, to),
         ("pg_catalog", "pg_constraint") => relations::constraints(of, wanted, to),
-        ("pg_catalog", "pg_attrdef") => relations::defaults(of, wanted, to),
+        ("pg_catalog", "pg_attrdef") => defaults::defaults(of, wanted, to),
         ("pg_catalog", "pg_sequence") => sequences::sequences(of, wanted, to),
         ("pg_catalog", "pg_depend") => depends::depends(of, to),
         ("pg_catalog", "pg_authid") => to(&[

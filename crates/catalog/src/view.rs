@@ -7,7 +7,7 @@ use pscale_exec::types::Datum;
 use pscale_sql::types::type_name_with_typmod;
 use pscale_sql::utility::{CreateView, Drop, NewView, TableName};
 use pscale_sql::{
-    ColumnDef, Needed, SqlError, SqlState, StoodFor, ViewColumn, ViewDef, ViewOptions,
+    CheckOption, ColumnDef, Needed, SqlError, SqlState, StoodFor, ViewColumn, ViewDef, ViewOptions,
 };
 use pscale_store::Txn;
 use pscale_txn::LockMode;
@@ -89,6 +89,7 @@ impl Views {
             let own = own.into_iter().map(|c| ViewColumn {
                 name: c.name,
                 ty: c.ty,
+                default: c.default,
             });
             let view = ViewDef {
                 id,
@@ -101,6 +102,10 @@ impl Views {
                 options: ViewOptions {
                     barrier: c.flag_or_null()?,
                     invoker: c.flag_or_null()?,
+                    check: match c.text_or_null()? {
+                        Some(name) => Some(CheckOption::named(&name).ok_or_else(corrupt)?),
+                        None => None,
+                    },
                 },
             };
             out.ids.insert(id, Arc::new(view));
@@ -222,6 +227,7 @@ impl Database {
             }
             false => None,
         };
+        let mut defaults = Vec::new();
         let id = match found {
             Some(r) if r.kind() != Kind::View => {
                 let e = format!("\"{}\" is not a view", name.name);
@@ -241,6 +247,7 @@ impl Database {
                     return Err(error(SqlState::DUPLICATE_COLUMN, e));
                 }
                 self.forget_view(txn, &old).await?;
+                defaults.extend(old.columns.iter().map(|c| c.default.clone()));
                 r.id
             }
             None => {
@@ -261,22 +268,26 @@ impl Database {
         };
         // Every name of the user's own is written down with what it stands for.
         let system = |s: &&String| matches!(&***s, "pg_catalog" | "information_schema");
-        self.put_view(
-            txn,
-            &ViewDef {
-                id,
-                schema: schema.to_string(),
-                name: name.name.clone(),
-                query: new.text.clone(),
-                search_path: path.iter().filter(system).cloned().collect(),
-                columns: Vec::new(),
-                stood_for: Vec::new(),
-                options: new.options,
-            },
-        )?;
-        for (at, c) in columns.iter().enumerate() {
-            self.put_view_column(txn, id, at, c)?;
+        let mut columns = columns.clone();
+        for (c, default) in columns.iter_mut().zip(defaults) {
+            c.default = default;
         }
+        let view = ViewDef {
+            id,
+            schema: schema.to_string(),
+            name: name.name.clone(),
+            query: new.text.clone(),
+            search_path: path.iter().filter(system).cloned().collect(),
+            columns,
+            stood_for: Vec::new(),
+            options: new.options,
+        };
+        self.put_view(txn, &view)?;
+        let shape = view.as_table();
+        for (at, c) in shape.columns.iter().enumerate() {
+            self.put_column(txn, id, at, c)?;
+        }
+        self.note_uses(txn, &shape, false)?;
         for (n, s) in (0..).zip(&new.query.stood_for) {
             let row = [
                 id_datum(id),
@@ -306,32 +317,15 @@ impl Database {
             together(v.search_path.iter().map(|s| &**s)),
             flag(v.options.barrier),
             flag(v.options.invoker),
+            v.options.check.map_or(Datum::Null, |o| text(o.name())),
         ];
         VIEWS.put(txn, self.id(), &row)
-    }
-
-    pub(crate) fn put_view_column(
-        &self,
-        txn: &Txn,
-        view: u32,
-        at: usize,
-        c: &ViewColumn,
-    ) -> Result<(), Error> {
-        let column = ColumnDef {
-            name: Arc::clone(&c.name),
-            ty: c.ty,
-            not_null: false,
-            old_nulls: false,
-            default: None,
-            identity: None,
-            stats: None,
-        };
-        self.put_column(txn, view, at, &column)
     }
 
     /// Removes what is written of `v` but for its name.
     async fn forget_view(&self, txn: &Txn, v: &ViewDef) -> Result<(), Error> {
         let db = self.id();
+        self.note_uses(txn, &v.as_table(), true)?;
         txn.write(&VIEWS.key(db, &[id_datum(v.id)])?, None)?;
         for n in (0..).take(v.columns.len()) {
             let key = [id_datum(v.id), Datum::Int4(n)];

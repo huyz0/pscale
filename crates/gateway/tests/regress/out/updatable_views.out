@@ -1,0 +1,4772 @@
+> 0 SET extra_float_digits = 0
+done SET
+ready I
+> 1 CREATE TABLE base_tbl (a int PRIMARY KEY, b text DEFAULT 'Unspecified')
+done CREATE TABLE
+ready I
+> 2 INSERT INTO base_tbl SELECT i, 'Row ' || i FROM generate_series(-2, 2) g(i)
+done INSERT 0 5
+ready I
+> 3 CREATE VIEW ro_view1 AS SELECT DISTINCT a, b FROM base_tbl
+done CREATE VIEW
+ready I
+> 4 CREATE VIEW ro_view2 AS SELECT a, b FROM base_tbl GROUP BY a, b
+done CREATE VIEW
+ready I
+> 5 CREATE VIEW ro_view3 AS SELECT 1 FROM base_tbl HAVING max(a) > 0
+done CREATE VIEW
+ready I
+> 6 CREATE VIEW ro_view4 AS SELECT count(*) FROM base_tbl
+done CREATE VIEW
+ready I
+> 7 CREATE VIEW ro_view5 AS SELECT a, rank() OVER() FROM base_tbl
+done CREATE VIEW
+ready I
+> 8 CREATE VIEW ro_view6 AS SELECT a, b FROM base_tbl UNION SELECT -a, b FROM base_tbl
+done CREATE VIEW
+ready I
+> 9 CREATE VIEW ro_view7 AS WITH t AS (SELECT a, b FROM base_tbl) SELECT * FROM t
+done CREATE VIEW
+ready I
+> 10 CREATE VIEW ro_view8 AS SELECT a, b FROM base_tbl ORDER BY a OFFSET 1
+done CREATE VIEW
+ready I
+> 11 CREATE VIEW ro_view9 AS SELECT a, b FROM base_tbl ORDER BY a LIMIT 1
+done CREATE VIEW
+ready I
+> 12 CREATE VIEW ro_view10 AS SELECT 1 AS a
+done CREATE VIEW
+ready I
+> 13 CREATE VIEW ro_view11 AS SELECT b1.a, b2.b FROM base_tbl b1, base_tbl b2
+done CREATE VIEW
+ready I
+> 14 CREATE VIEW ro_view12 AS SELECT * FROM generate_series(1, 10) AS g(a)
+done CREATE VIEW
+ready I
+> 15 CREATE VIEW ro_view13 AS SELECT a, b FROM (SELECT * FROM base_tbl) AS t
+done CREATE VIEW
+ready I
+> 16 CREATE VIEW rw_view14 AS SELECT ctid, a, b FROM base_tbl
+done CREATE VIEW
+ready I
+> 17 CREATE VIEW rw_view15 AS SELECT a, upper(b) FROM base_tbl
+done CREATE VIEW
+ready I
+> 18 CREATE VIEW rw_view16 AS SELECT a, b, a AS aa FROM base_tbl
+done CREATE VIEW
+ready I
+> 19 CREATE VIEW ro_view17 AS SELECT * FROM ro_view1
+done CREATE VIEW
+ready I
+> 20 CREATE VIEW ro_view18 AS SELECT * FROM (VALUES(1)) AS tmp(a)
+done CREATE VIEW
+ready I
+> 21 CREATE SEQUENCE uv_seq
+done CREATE SEQUENCE
+ready I
+> 22 CREATE VIEW ro_view19 AS SELECT * FROM uv_seq
+done CREATE VIEW
+ready I
+> 23 CREATE VIEW ro_view20 AS SELECT a, b, generate_series(1, a) g FROM base_tbl
+done CREATE VIEW
+ready I
+> 24 SELECT table_name, is_insertable_into
+columns table_name:19:64:-1:0 is_insertable_into:1043:-1:7:0
+row ro_view1 | NO
+row ro_view10 | NO
+row ro_view11 | NO
+row ro_view12 | NO
+row ro_view13 | NO
+row ro_view17 | NO
+row ro_view18 | NO
+row ro_view19 | NO
+row ro_view2 | NO
+row ro_view20 | NO
+row ro_view3 | NO
+row ro_view4 | NO
+row ro_view5 | NO
+row ro_view6 | NO
+row ro_view7 | NO
+row ro_view8 | NO
+row ro_view9 | NO
+row rw_view14 | YES
+row rw_view15 | YES
+row rw_view16 | YES
+done SELECT 20
+ready I
+> 25 SELECT table_name, is_updatable, is_insertable_into
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0
+row ro_view1 | NO | NO
+row ro_view10 | NO | NO
+row ro_view11 | NO | NO
+row ro_view12 | NO | NO
+row ro_view13 | NO | NO
+row ro_view17 | NO | NO
+row ro_view18 | NO | NO
+row ro_view19 | NO | NO
+row ro_view2 | NO | NO
+row ro_view20 | NO | NO
+row ro_view3 | NO | NO
+row ro_view4 | NO | NO
+row ro_view5 | NO | NO
+row ro_view6 | NO | NO
+row ro_view7 | NO | NO
+row ro_view8 | NO | NO
+row ro_view9 | NO | NO
+row rw_view14 | YES | YES
+row rw_view15 | YES | YES
+row rw_view16 | YES | YES
+done SELECT 20
+ready I
+> 26 SELECT table_name, column_name, is_updatable
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 is_updatable:1043:-1:7:0
+row ro_view1 | a | NO
+row ro_view1 | b | NO
+row ro_view10 | a | NO
+row ro_view11 | a | NO
+row ro_view11 | b | NO
+row ro_view12 | a | NO
+row ro_view13 | a | NO
+row ro_view13 | b | NO
+row ro_view17 | a | NO
+row ro_view17 | b | NO
+row ro_view18 | a | NO
+... 30 more lines, 5af58026a2933727
+ready I
+> 27 DELETE FROM ro_view1
+error | S ERROR | C 55000 | M cannot delete from view "ro_view1" | D Views containing DISTINCT are not automatically updatable. | H To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+ready I
+> 28 DELETE FROM ro_view2
+error | S ERROR | C 55000 | M cannot delete from view "ro_view2" | D Views containing GROUP BY are not automatically updatable. | H To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+ready I
+> 29 DELETE FROM ro_view3
+error | S ERROR | C 55000 | M cannot delete from view "ro_view3" | D Views containing HAVING are not automatically updatable. | H To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+ready I
+> 30 DELETE FROM ro_view4
+error | S ERROR | C 55000 | M cannot delete from view "ro_view4" | D Views that return aggregate functions are not automatically updatable. | H To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+ready I
+> 31 DELETE FROM ro_view5
+error | S ERROR | C 55000 | M cannot delete from view "ro_view5" | D Views that return window functions are not automatically updatable. | H To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+ready I
+> 32 DELETE FROM ro_view6
+error | S ERROR | C 55000 | M cannot delete from view "ro_view6" | D Views containing UNION, INTERSECT, or EXCEPT are not automatically updatable. | H To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+ready I
+> 33 UPDATE ro_view7 SET a=a+1
+error | S ERROR | C 55000 | M cannot update view "ro_view7" | D Views containing WITH are not automatically updatable. | H To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+ready I
+> 34 UPDATE ro_view8 SET a=a+1
+error | S ERROR | C 55000 | M cannot update view "ro_view8" | D Views containing LIMIT or OFFSET are not automatically updatable. | H To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+ready I
+> 35 UPDATE ro_view9 SET a=a+1
+error | S ERROR | C 55000 | M cannot update view "ro_view9" | D Views containing LIMIT or OFFSET are not automatically updatable. | H To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+ready I
+> 36 UPDATE ro_view10 SET a=a+1
+error | S ERROR | C 55000 | M cannot update view "ro_view10" | D Views that do not select from a single table or view are not automatically updatable. | H To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+ready I
+> 37 UPDATE ro_view11 SET a=a+1
+error | S ERROR | C 55000 | M cannot update view "ro_view11" | D Views that do not select from a single table or view are not automatically updatable. | H To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+ready I
+> 38 UPDATE ro_view12 SET a=a+1
+error | S ERROR | C 55000 | M cannot update view "ro_view12" | D Views that do not select from a single table or view are not automatically updatable. | H To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+ready I
+> 39 INSERT INTO ro_view13 VALUES (3, 'Row 3')
+error | S ERROR | C 55000 | M cannot insert into view "ro_view13" | D Views that do not select from a single table or view are not automatically updatable. | H To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+ready I
+> 40 MERGE INTO ro_view13 AS t USING (VALUES (1, 'Row 1')) AS v(a,b) ON t.a = v.a
+error | S ERROR | C 55000 | M cannot delete from view "ro_view13" | D Views that do not select from a single table or view are not automatically updatable. | H To enable deleting from the view using MERGE, provide an INSTEAD OF DELETE trigger.
+ready I
+> 41 MERGE INTO ro_view13 AS t USING (VALUES (2, 'Row 2')) AS v(a,b) ON t.a = v.a
+error | S ERROR | C 55000 | M cannot update view "ro_view13" | D Views that do not select from a single table or view are not automatically updatable. | H To enable updating the view using MERGE, provide an INSTEAD OF UPDATE trigger.
+ready I
+> 42 MERGE INTO ro_view13 AS t USING (VALUES (3, 'Row 3')) AS v(a,b) ON t.a = v.a
+error | S ERROR | C 55000 | M cannot insert into view "ro_view13" | D Views that do not select from a single table or view are not automatically updatable. | H To enable inserting into the view using MERGE, provide an INSTEAD OF INSERT trigger.
+ready I
+> 43 MERGE INTO ro_view13 AS t USING (VALUES (2, 'Row 2')) AS v(a,b) ON t.a = v.a
+done MERGE 0
+ready I
+> 44 MERGE INTO ro_view13 AS t USING (VALUES (3, 'Row 3')) AS v(a,b) ON t.a = v.a
+done MERGE 0
+ready I
+> 45 INSERT INTO rw_view14 VALUES (null, 3, 'Row 3')
+error | S ERROR | C 0A000 | M cannot insert into column "ctid" of view "rw_view14" | D View columns that refer to system columns are not updatable.
+ready I
+> 46 INSERT INTO rw_view14 (a, b) VALUES (3, 'Row 3')
+done INSERT 0 1
+ready I
+> 47 UPDATE rw_view14 SET ctid=null WHERE a=3
+error | S ERROR | C 0A000 | M cannot update column "ctid" of view "rw_view14" | D View columns that refer to system columns are not updatable.
+ready I
+> 48 UPDATE rw_view14 SET b='ROW 3' WHERE a=3
+done UPDATE 1
+ready I
+> 49 SELECT * FROM base_tbl
+columns a:23:4:-1:0 b:25:-1:-1:0
+row -1 | Row -1
+row -2 | Row -2
+row 0 | Row 0
+row 1 | Row 1
+row 2 | Row 2
+row 3 | ROW 3
+done SELECT 6
+ready I
+> 50 DELETE FROM rw_view14 WHERE a=3
+done DELETE 1
+ready I
+> 51 MERGE INTO rw_view14  AS t
+error | S ERROR | C 0A000 | M cannot merge into column "ctid" of view "rw_view14" | D View columns that refer to system columns are not updatable.
+ready I
+> 52 MERGE INTO rw_view14  AS t
+done MERGE 2
+ready I
+> 53 SELECT * FROM base_tbl ORDER BY a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row -2 | Row -2
+row -1 | Row -1
+row 0 | Row 0
+row 1 | Row 1
+row 2 | Merged row 2
+row 3 | Merged row 3
+done SELECT 6
+ready I
+> 54 MERGE INTO rw_view14  AS t
+done MERGE 2
+ready I
+> 55 SELECT * FROM base_tbl ORDER BY a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row -2 | Row -2
+row -1 | Row -1
+row 0 | Row 0
+row 1 | Row 1
+row 2 | Row 2
+done SELECT 5
+ready I
+> 56 INSERT INTO rw_view15 VALUES (3, 'ROW 3')
+error | S ERROR | C 0A000 | M cannot insert into column "upper" of view "rw_view15" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> 57 INSERT INTO rw_view15 (a) VALUES (3)
+done INSERT 0 1
+ready I
+> 58 INSERT INTO rw_view15 (a) VALUES (3) ON CONFLICT DO NOTHING
+done INSERT 0 0
+ready I
+> 59 SELECT * FROM rw_view15
+columns a:23:4:-1:0 upper:25:-1:-1:0
+row -1 | ROW -1
+row -2 | ROW -2
+row 0 | ROW 0
+row 1 | ROW 1
+row 2 | ROW 2
+row 3 | UNSPECIFIED
+done SELECT 6
+ready I
+> 60 INSERT INTO rw_view15 (a) VALUES (3) ON CONFLICT (a) DO NOTHING
+done INSERT 0 0
+ready I
+> 61 SELECT * FROM rw_view15
+columns a:23:4:-1:0 upper:25:-1:-1:0
+row -1 | ROW -1
+row -2 | ROW -2
+row 0 | ROW 0
+row 1 | ROW 1
+row 2 | ROW 2
+row 3 | UNSPECIFIED
+done SELECT 6
+ready I
+> 62 INSERT INTO rw_view15 (a) VALUES (3) ON CONFLICT (a) DO UPDATE set a = excluded.a
+done INSERT 0 1
+ready I
+> 63 SELECT * FROM rw_view15
+columns a:23:4:-1:0 upper:25:-1:-1:0
+row -1 | ROW -1
+row -2 | ROW -2
+row 0 | ROW 0
+row 1 | ROW 1
+row 2 | ROW 2
+row 3 | UNSPECIFIED
+done SELECT 6
+ready I
+> 64 INSERT INTO rw_view15 (a) VALUES (3) ON CONFLICT (a) DO UPDATE set upper = 'blarg'
+error | S ERROR | C 0A000 | M cannot insert into column "upper" of view "rw_view15" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> 65 SELECT * FROM rw_view15
+columns a:23:4:-1:0 upper:25:-1:-1:0
+row -1 | ROW -1
+row -2 | ROW -2
+row 0 | ROW 0
+row 1 | ROW 1
+row 2 | ROW 2
+row 3 | UNSPECIFIED
+done SELECT 6
+ready I
+> 66 SELECT * FROM rw_view15
+columns a:23:4:-1:0 upper:25:-1:-1:0
+row -1 | ROW -1
+row -2 | ROW -2
+row 0 | ROW 0
+row 1 | ROW 1
+row 2 | ROW 2
+row 3 | UNSPECIFIED
+done SELECT 6
+ready I
+> 67 ALTER VIEW rw_view15 ALTER COLUMN upper SET DEFAULT 'NOT SET'
+done ALTER VIEW
+ready I
+> 68 INSERT INTO rw_view15 (a) VALUES (4)
+error | S ERROR | C 0A000 | M cannot insert into column "upper" of view "rw_view15" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> 69 UPDATE rw_view15 SET upper='ROW 3' WHERE a=3
+error | S ERROR | C 0A000 | M cannot update column "upper" of view "rw_view15" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> 70 UPDATE rw_view15 SET upper=DEFAULT WHERE a=3
+error | S ERROR | C 0A000 | M cannot update column "upper" of view "rw_view15" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> 71 UPDATE rw_view15 SET a=4 WHERE a=3
+done UPDATE 1
+ready I
+> 72 SELECT * FROM base_tbl
+columns a:23:4:-1:0 b:25:-1:-1:0
+row -1 | Row -1
+row -2 | Row -2
+row 0 | Row 0
+row 1 | Row 1
+row 2 | Row 2
+row 4 | Unspecified
+done SELECT 6
+ready I
+> 73 DELETE FROM rw_view15 WHERE a=4
+done DELETE 1
+ready I
+> 74 INSERT INTO rw_view16 VALUES (3, 'Row 3', 3)
+error | S ERROR | C 42601 | M multiple assignments to same column "a"
+ready I
+> 75 INSERT INTO rw_view16 (a, b) VALUES (3, 'Row 3')
+done INSERT 0 1
+ready I
+> 76 UPDATE rw_view16 SET a=3, aa=-3 WHERE a=3
+error | S ERROR | C 42601 | M multiple assignments to same column "a"
+ready I
+> 77 UPDATE rw_view16 SET aa=-3 WHERE a=3
+done UPDATE 1
+ready I
+> 78 SELECT * FROM base_tbl
+columns a:23:4:-1:0 b:25:-1:-1:0
+row -1 | Row -1
+row -2 | Row -2
+row -3 | Row 3
+row 0 | Row 0
+row 1 | Row 1
+row 2 | Row 2
+done SELECT 6
+ready I
+> 79 DELETE FROM rw_view16 WHERE a=-3
+done DELETE 1
+ready I
+> 80 INSERT INTO ro_view17 VALUES (3, 'ROW 3')
+error | S ERROR | C 55000 | M cannot insert into view "ro_view1" | D Views containing DISTINCT are not automatically updatable. | H To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+ready I
+> 81 DELETE FROM ro_view18
+error | S ERROR | C 55000 | M cannot delete from view "ro_view18" | D Views that do not select from a single table or view are not automatically updatable. | H To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+ready I
+> 82 MERGE INTO ro_view18 AS t USING (VALUES (1, 'Row 1')) AS v(a,b) ON t.a = v.a
+done MERGE 0
+ready I
+> 83 UPDATE ro_view19 SET last_value=1000
+error | S ERROR | C 55000 | M cannot update view "ro_view19" | D Views that do not select from a single table or view are not automatically updatable. | H To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+ready I
+> 84 UPDATE ro_view20 SET b=upper(b)
+error | S ERROR | C 55000 | M cannot update view "ro_view20" | D Views that return set-returning functions are not automatically updatable. | H To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+ready I
+> 85 CREATE RULE rw_view16_ins_rule AS ON INSERT TO rw_view16
+done CREATE RULE
+ready I
+> 86 CREATE RULE rw_view16_upd_rule AS ON UPDATE TO rw_view16
+done CREATE RULE
+ready I
+> 87 CREATE RULE rw_view16_del_rule AS ON DELETE TO rw_view16
+done CREATE RULE
+ready I
+> 88 INSERT INTO rw_view16 (a, b) VALUES (3, 'Row 3')
+error | S ERROR | C 55000 | M cannot insert into view "rw_view16" | D Views with conditional DO INSTEAD rules are not automatically updatable. | H To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+ready I
+> 89 UPDATE rw_view16 SET b='ROW 2' WHERE a=2
+error | S ERROR | C 55000 | M cannot update view "rw_view16" | D Views with conditional DO INSTEAD rules are not automatically updatable. | H To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+ready I
+> 90 DELETE FROM rw_view16 WHERE a=2
+error | S ERROR | C 55000 | M cannot delete from view "rw_view16" | D Views with conditional DO INSTEAD rules are not automatically updatable. | H To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+ready I
+> 91 MERGE INTO rw_view16 AS t USING (VALUES (3, 'Row 3')) AS v(a,b) ON t.a = v.a
+error | S ERROR | C 0A000 | M cannot execute MERGE on relation "rw_view16" | D MERGE is not supported for relations with rules.
+ready I
+> 92 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 16 other objects | D drop cascades to view ro_view1\ndrop cascades to view ro_view17\ndrop cascades to view ro_view2\ndrop cascades to view ro_view3\ndrop cascades to view ro_view4\ndrop cascades to view ro_view5\ndrop cascades to view ro_view6\ndrop cascades to view ro_view7\ndrop cascades to view ro_view8\ndrop cascades to view ro_view9\ndrop cascades to view ro_view11\ndrop cascades to view ro_view13\ndrop cascades to view rw_view14\ndrop cascades to view rw_view15\ndrop cascades to view rw_view16\ndrop cascades to view ro_view20
+done DROP TABLE
+ready I
+> 93 DROP VIEW ro_view10, ro_view12, ro_view18
+done DROP VIEW
+ready I
+> 94 DROP SEQUENCE uv_seq CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to view ro_view19
+done DROP SEQUENCE
+ready I
+> 95 CREATE TABLE base_tbl (a int PRIMARY KEY, b text DEFAULT 'Unspecified')
+done CREATE TABLE
+ready I
+> 96 INSERT INTO base_tbl SELECT i, 'Row ' || i FROM generate_series(-2, 2) g(i)
+done INSERT 0 5
+ready I
+> 97 CREATE VIEW rw_view1 AS SELECT * FROM base_tbl WHERE a>0
+done CREATE VIEW
+ready I
+> 98 SELECT table_name, is_insertable_into
+columns table_name:19:64:-1:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | YES
+done SELECT 1
+ready I
+> 99 SELECT table_name, is_updatable, is_insertable_into
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | YES | YES
+done SELECT 1
+ready I
+> 100 SELECT table_name, column_name, is_updatable
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 is_updatable:1043:-1:7:0
+row rw_view1 | a | YES
+row rw_view1 | b | YES
+done SELECT 2
+ready I
+> 101 INSERT INTO rw_view1 VALUES (3, 'Row 3')
+done INSERT 0 1
+ready I
+> 102 INSERT INTO rw_view1 (a) VALUES (4)
+done INSERT 0 1
+ready I
+> 103 UPDATE rw_view1 SET a=5 WHERE a=4
+done UPDATE 1
+ready I
+> 104 DELETE FROM rw_view1 WHERE b='Row 2'
+done DELETE 1
+ready I
+> 105 SELECT * FROM base_tbl
+columns a:23:4:-1:0 b:25:-1:-1:0
+row -1 | Row -1
+row -2 | Row -2
+row 0 | Row 0
+row 1 | Row 1
+row 3 | Row 3
+row 5 | Unspecified
+done SELECT 6
+ready I
+> 106 MERGE INTO rw_view1 t
+columns merge_action:25:-1:-1:0 a:23:4:-1:0 b:25:-1:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+row DELETE | 3 | ROW 3 | 3 | Row 3
+row INSERT | 2 | ROW 2 | 2 | Unspecified
+row UPDATE | 1 | ROW 1 | 1 | ROW 1
+done MERGE 3
+ready I
+> 107 SELECT * FROM base_tbl ORDER BY a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row -2 | Row -2
+row -1 | Row -1
+row 0 | Row 0
+row 1 | ROW 1
+row 2 | Unspecified
+row 5 | Unspecified
+done SELECT 6
+ready I
+> 108 MERGE INTO rw_view1 t
+columns merge_action:25:-1:-1:0 a:23:4:-1:0 b:25:-1:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+row DELETE | 2 | R2 | 2 | Unspecified
+row DELETE | null | null | 5 | Unspecified
+row INSERT | 3 | R3 | 3 | Unspecified
+row UPDATE | 1 | R1 | 1 | R1
+done MERGE 4
+ready I
+> 109 SELECT * FROM base_tbl ORDER BY a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row -2 | Row -2
+row -1 | Row -1
+row 0 | Row 0
+row 1 | R1
+row 3 | Unspecified
+done SELECT 5
+ready I
+> 110 EXPLAIN (costs off) UPDATE rw_view1 SET a=6 WHERE a=5
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: ((a > 0) AND (a = 5))
+row   ->  Index Scan using base_tbl_pkey on base_tbl
+row Update on base_tbl
+done EXPLAIN
+ready I
+> 111 EXPLAIN (costs off) DELETE FROM rw_view1 WHERE a=5
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: ((a > 0) AND (a = 5))
+row   ->  Index Scan using base_tbl_pkey on base_tbl
+row Delete on base_tbl
+done EXPLAIN
+ready I
+> 112 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: ((a > 0) AND (a = 5))
+row   ->  Index Scan using base_tbl_pkey on base_tbl
+row Merge on base_tbl
+done EXPLAIN
+ready I
+> 113 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     Index Cond: (a > 0)
+row               ->  Bitmap Index Scan on base_tbl_pkey
+row               ->  Function Scan on generate_series
+row               Recheck Cond: (a > 0)
+row         ->  Bitmap Heap Scan on base_tbl
+row         ->  Hash
+row         Hash Cond: (base_tbl.a = generate_series.generate_series)
+row   ->  Hash Join
+row Merge on base_tbl
+done EXPLAIN
+ready I
+> 114 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     Index Cond: (a > 0)
+row               ->  Bitmap Index Scan on base_tbl_pkey
+row               ->  Function Scan on generate_series
+row               Recheck Cond: (a > 0)
+row         ->  Bitmap Heap Scan on base_tbl
+row         ->  Hash
+row         Hash Cond: (base_tbl.a = generate_series.generate_series)
+row   ->  Hash Left Join
+row Merge on base_tbl
+done EXPLAIN
+ready I
+> 115 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     Index Cond: (a > 0)
+row               ->  Bitmap Index Scan on base_tbl_pkey
+row               ->  Function Scan on generate_series
+row               Recheck Cond: (a > 0)
+row         ->  Bitmap Heap Scan on base_tbl
+row         ->  Hash
+row         Hash Cond: (base_tbl.a = generate_series.generate_series)
+row   ->  Hash Right Join
+row Merge on base_tbl
+done EXPLAIN
+ready I
+> 116 CREATE TABLE base_tbl_hist(ts timestamptz default now(), a int, b text)
+done CREATE TABLE
+ready I
+> 117 CREATE RULE base_tbl_log AS ON INSERT TO rw_view1 DO ALSO
+done CREATE RULE
+ready I
+> 118 SELECT table_name, is_updatable, is_insertable_into
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | YES | YES
+done SELECT 1
+ready I
+> 119 INSERT INTO rw_view1 VALUES (9, DEFAULT), (10, DEFAULT)
+done INSERT 0 2
+ready I
+> 120 SELECT a, b FROM base_tbl_hist
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 10 | null
+row 9 | null
+done SELECT 2
+ready I
+> 121 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to view rw_view1
+done DROP TABLE
+ready I
+> 122 DROP TABLE base_tbl_hist
+done DROP TABLE
+ready I
+> 123 CREATE TABLE base_tbl (a int PRIMARY KEY, b text DEFAULT 'Unspecified')
+done CREATE TABLE
+ready I
+> 124 INSERT INTO base_tbl SELECT i, 'Row ' || i FROM generate_series(-2, 2) g(i)
+done INSERT 0 5
+ready I
+> 125 CREATE VIEW rw_view1 AS SELECT b AS bb, a AS aa FROM base_tbl WHERE a>0
+done CREATE VIEW
+ready I
+> 126 CREATE VIEW rw_view2 AS SELECT aa AS aaa, bb AS bbb FROM rw_view1 WHERE aa<10
+done CREATE VIEW
+ready I
+> 127 SELECT table_name, is_insertable_into
+columns table_name:19:64:-1:0 is_insertable_into:1043:-1:7:0
+row rw_view2 | YES
+done SELECT 1
+ready I
+> 128 SELECT table_name, is_updatable, is_insertable_into
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0
+row rw_view2 | YES | YES
+done SELECT 1
+ready I
+> 129 SELECT table_name, column_name, is_updatable
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 is_updatable:1043:-1:7:0
+row rw_view2 | aaa | YES
+row rw_view2 | bbb | YES
+done SELECT 2
+ready I
+> 130 INSERT INTO rw_view2 VALUES (3, 'Row 3')
+done INSERT 0 1
+ready I
+> 131 INSERT INTO rw_view2 (aaa) VALUES (4)
+done INSERT 0 1
+ready I
+> 132 SELECT * FROM rw_view2
+columns aaa:23:4:-1:0 bbb:25:-1:-1:0
+row 1 | Row 1
+row 2 | Row 2
+row 3 | Row 3
+row 4 | Unspecified
+done SELECT 4
+ready I
+> 133 UPDATE rw_view2 SET bbb='Row 4' WHERE aaa=4
+done UPDATE 1
+ready I
+> 134 DELETE FROM rw_view2 WHERE aaa=2
+done DELETE 1
+ready I
+> 135 SELECT * FROM rw_view2
+columns aaa:23:4:-1:0 bbb:25:-1:-1:0
+row 1 | Row 1
+row 3 | Row 3
+row 4 | Row 4
+done SELECT 3
+ready I
+> 136 MERGE INTO rw_view2 t
+columns merge_action:25:-1:-1:0 a:23:4:-1:0 b:25:-1:-1:0 aaa:23:4:-1:0 bbb:25:-1:-1:0
+row DELETE | 3 | R3 | 3 | Row 3
+row INSERT | 5 | R5 | 5 | Unspecified
+row UPDATE | 4 | R4 | 4 | R4
+done MERGE 3
+ready I
+> 137 SELECT * FROM rw_view2 ORDER BY aaa
+columns aaa:23:4:-1:0 bbb:25:-1:-1:0
+row 1 | Row 1
+row 4 | R4
+row 5 | Unspecified
+done SELECT 3
+ready I
+> 138 MERGE INTO rw_view2 t
+columns merge_action:25:-1:-1:0 a:23:4:-1:0 b:25:-1:-1:0 aaa:23:4:-1:0 bbb:25:-1:-1:0
+row DELETE | 4 | r4 | 4 | R4
+row INSERT | 6 | r6 | 6 | Unspecified
+row UPDATE | 5 | r5 | 5 | r5
+row UPDATE | null | null | 1 | Not matched by source
+done MERGE 4
+ready I
+> 139 SELECT * FROM rw_view2 ORDER BY aaa
+columns aaa:23:4:-1:0 bbb:25:-1:-1:0
+row 1 | Not matched by source
+row 5 | r5
+row 6 | Unspecified
+done SELECT 3
+ready I
+> 140 EXPLAIN (costs off) UPDATE rw_view2 SET aaa=5 WHERE aaa=4
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: ((a < 10) AND (a > 0) AND (a = 4))
+row   ->  Index Scan using base_tbl_pkey on base_tbl
+row Update on base_tbl
+done EXPLAIN
+ready I
+> 141 EXPLAIN (costs off) DELETE FROM rw_view2 WHERE aaa=4
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: ((a < 10) AND (a > 0) AND (a = 4))
+row   ->  Index Scan using base_tbl_pkey on base_tbl
+row Delete on base_tbl
+done EXPLAIN
+ready I
+> 142 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to view rw_view1\ndrop cascades to view rw_view2
+done DROP TABLE
+ready I
+> 143 CREATE TABLE base_tbl (a int PRIMARY KEY, b text DEFAULT 'Unspecified')
+done CREATE TABLE
+ready I
+> 144 INSERT INTO base_tbl SELECT i, 'Row ' || i FROM generate_series(-2, 2) g(i)
+done INSERT 0 5
+ready I
+> 145 CREATE VIEW rw_view1 AS SELECT * FROM base_tbl WHERE a>0 OFFSET 0
+done CREATE VIEW
+ready I
+> 146 CREATE VIEW rw_view2 AS SELECT * FROM rw_view1 WHERE a<10
+done CREATE VIEW
+ready I
+> 147 SELECT table_name, is_insertable_into
+columns table_name:19:64:-1:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | NO
+row rw_view2 | NO
+done SELECT 2
+ready I
+> 148 SELECT table_name, is_updatable, is_insertable_into
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | NO | NO
+row rw_view2 | NO | NO
+done SELECT 2
+ready I
+> 149 SELECT table_name, column_name, is_updatable
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 is_updatable:1043:-1:7:0
+row rw_view1 | a | NO
+row rw_view1 | b | NO
+row rw_view2 | a | NO
+row rw_view2 | b | NO
+done SELECT 4
+ready I
+> 150 CREATE RULE rw_view1_ins_rule AS ON INSERT TO rw_view1
+done CREATE RULE
+ready I
+> 151 SELECT table_name, is_insertable_into
+columns table_name:19:64:-1:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | YES
+row rw_view2 | YES
+done SELECT 2
+ready I
+> 152 SELECT table_name, is_updatable, is_insertable_into
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | NO | YES
+row rw_view2 | NO | YES
+done SELECT 2
+ready I
+> 153 SELECT table_name, column_name, is_updatable
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 is_updatable:1043:-1:7:0
+row rw_view1 | a | NO
+row rw_view1 | b | NO
+row rw_view2 | a | NO
+row rw_view2 | b | NO
+done SELECT 4
+ready I
+> 154 CREATE RULE rw_view1_upd_rule AS ON UPDATE TO rw_view1
+done CREATE RULE
+ready I
+> 155 SELECT table_name, is_insertable_into
+columns table_name:19:64:-1:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | YES
+row rw_view2 | YES
+done SELECT 2
+ready I
+> 156 SELECT table_name, is_updatable, is_insertable_into
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | NO | YES
+row rw_view2 | NO | YES
+done SELECT 2
+ready I
+> 157 SELECT table_name, column_name, is_updatable
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 is_updatable:1043:-1:7:0
+row rw_view1 | a | NO
+row rw_view1 | b | NO
+row rw_view2 | a | NO
+row rw_view2 | b | NO
+done SELECT 4
+ready I
+> 158 CREATE RULE rw_view1_del_rule AS ON DELETE TO rw_view1
+done CREATE RULE
+ready I
+> 159 SELECT table_name, is_insertable_into
+columns table_name:19:64:-1:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | YES
+row rw_view2 | YES
+done SELECT 2
+ready I
+> 160 SELECT table_name, is_updatable, is_insertable_into
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | YES | YES
+row rw_view2 | YES | YES
+done SELECT 2
+ready I
+> 161 SELECT table_name, column_name, is_updatable
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 is_updatable:1043:-1:7:0
+row rw_view1 | a | YES
+row rw_view1 | b | YES
+row rw_view2 | a | YES
+row rw_view2 | b | YES
+done SELECT 4
+ready I
+> 162 INSERT INTO rw_view2 VALUES (3, 'Row 3') RETURNING *
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 3 | Row 3
+done INSERT 0 1
+ready I
+> 163 UPDATE rw_view2 SET b='Row three' WHERE a=3 RETURNING *
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 3 | Row three
+done UPDATE 1
+ready I
+> 164 SELECT * FROM rw_view2
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | Row 1
+row 2 | Row 2
+row 3 | Row three
+done SELECT 3
+ready I
+> 165 DELETE FROM rw_view2 WHERE a=3 RETURNING *
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 3 | Row three
+done DELETE 1
+ready I
+> 166 SELECT * FROM rw_view2
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | Row 1
+row 2 | Row 2
+done SELECT 2
+ready I
+> 167 MERGE INTO rw_view2 t USING (VALUES (3, 'Row 3')) AS v(a,b) ON t.a = v.a
+error | S ERROR | C 0A000 | M cannot execute MERGE on relation "rw_view1" | D MERGE is not supported for relations with rules.
+ready I
+> 168 EXPLAIN (costs off) UPDATE rw_view2 SET a=3 WHERE a=2
+columns QUERY PLAN:25:-1:-1:0
+row                           Index Cond: (a > 0)
+row                     ->  Bitmap Index Scan on base_tbl_pkey
+row                     Recheck Cond: (a > 0)
+row               ->  Bitmap Heap Scan on base_tbl base_tbl_1
+row               Filter: ((rw_view1.a < 10) AND (rw_view1.a = 2))
+row               Index Cond: (a = 2)
+row         ->  Index Scan using base_tbl_pkey on base_tbl
+row         ->  Subquery Scan on rw_view1
+row   ->  Nested Loop
+row Update on base_tbl
+done EXPLAIN
+ready I
+> 169 EXPLAIN (costs off) DELETE FROM rw_view2 WHERE a=2
+columns QUERY PLAN:25:-1:-1:0
+row                           Index Cond: (a > 0)
+row                     ->  Bitmap Index Scan on base_tbl_pkey
+row                     Recheck Cond: (a > 0)
+row               ->  Bitmap Heap Scan on base_tbl base_tbl_1
+row               Filter: ((rw_view1.a < 10) AND (rw_view1.a = 2))
+row               Index Cond: (a = 2)
+row         ->  Index Scan using base_tbl_pkey on base_tbl
+row         ->  Subquery Scan on rw_view1
+row   ->  Nested Loop
+row Delete on base_tbl
+done EXPLAIN
+ready I
+> 170 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to view rw_view1\ndrop cascades to view rw_view2
+done DROP TABLE
+ready I
+> 171 CREATE TABLE base_tbl (a int PRIMARY KEY, b text DEFAULT 'Unspecified')
+done CREATE TABLE
+ready I
+> 172 INSERT INTO base_tbl SELECT i, 'Row ' || i FROM generate_series(-2, 2) g(i)
+done INSERT 0 5
+ready I
+> 173 CREATE VIEW rw_view1 AS SELECT * FROM base_tbl WHERE a>0 OFFSET 0
+done CREATE VIEW
+ready I
+> 174 CREATE VIEW rw_view2 AS SELECT * FROM rw_view1 WHERE a<10
+done CREATE VIEW
+ready I
+> 175 SELECT table_name, is_insertable_into
+columns table_name:19:64:-1:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | NO
+row rw_view2 | NO
+done SELECT 2
+ready I
+> 176 SELECT table_name, is_updatable, is_insertable_into,
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0 is_trigger_updatable:1043:-1:7:0 is_trigger_deletable:1043:-1:7:0 is_trigger_insertable_into:1043:-1:7:0
+row rw_view1 | NO | NO | NO | NO | NO
+row rw_view2 | NO | NO | NO | NO | NO
+done SELECT 2
+ready I
+> 177 SELECT table_name, column_name, is_updatable
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 is_updatable:1043:-1:7:0
+row rw_view1 | a | NO
+row rw_view1 | b | NO
+row rw_view2 | a | NO
+row rw_view2 | b | NO
+done SELECT 4
+ready I
+> 178 CREATE FUNCTION rw_view1_trig_fn()
+done CREATE FUNCTION
+ready I
+> 179 CREATE TRIGGER rw_view1_ins_trig INSTEAD OF INSERT ON rw_view1
+done CREATE TRIGGER
+ready I
+> 180 SELECT table_name, is_insertable_into
+columns table_name:19:64:-1:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | NO
+row rw_view2 | NO
+done SELECT 2
+ready I
+> 181 SELECT table_name, is_updatable, is_insertable_into,
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0 is_trigger_updatable:1043:-1:7:0 is_trigger_deletable:1043:-1:7:0 is_trigger_insertable_into:1043:-1:7:0
+row rw_view1 | NO | NO | NO | NO | YES
+row rw_view2 | NO | NO | NO | NO | NO
+done SELECT 2
+ready I
+> 182 SELECT table_name, column_name, is_updatable
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 is_updatable:1043:-1:7:0
+row rw_view1 | a | NO
+row rw_view1 | b | NO
+row rw_view2 | a | NO
+row rw_view2 | b | NO
+done SELECT 4
+ready I
+> 183 CREATE TRIGGER rw_view1_upd_trig INSTEAD OF UPDATE ON rw_view1
+done CREATE TRIGGER
+ready I
+> 184 SELECT table_name, is_insertable_into
+columns table_name:19:64:-1:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | NO
+row rw_view2 | NO
+done SELECT 2
+ready I
+> 185 SELECT table_name, is_updatable, is_insertable_into,
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0 is_trigger_updatable:1043:-1:7:0 is_trigger_deletable:1043:-1:7:0 is_trigger_insertable_into:1043:-1:7:0
+row rw_view1 | NO | NO | YES | NO | YES
+row rw_view2 | NO | NO | NO | NO | NO
+done SELECT 2
+ready I
+> 186 SELECT table_name, column_name, is_updatable
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 is_updatable:1043:-1:7:0
+row rw_view1 | a | NO
+row rw_view1 | b | NO
+row rw_view2 | a | NO
+row rw_view2 | b | NO
+done SELECT 4
+ready I
+> 187 CREATE TRIGGER rw_view1_del_trig INSTEAD OF DELETE ON rw_view1
+done CREATE TRIGGER
+ready I
+> 188 SELECT table_name, is_insertable_into
+columns table_name:19:64:-1:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | NO
+row rw_view2 | NO
+done SELECT 2
+ready I
+> 189 SELECT table_name, is_updatable, is_insertable_into,
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0 is_trigger_updatable:1043:-1:7:0 is_trigger_deletable:1043:-1:7:0 is_trigger_insertable_into:1043:-1:7:0
+row rw_view1 | NO | NO | YES | YES | YES
+row rw_view2 | NO | NO | NO | NO | NO
+done SELECT 2
+ready I
+> 190 SELECT table_name, column_name, is_updatable
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 is_updatable:1043:-1:7:0
+row rw_view1 | a | NO
+row rw_view1 | b | NO
+row rw_view2 | a | NO
+row rw_view2 | b | NO
+done SELECT 4
+ready I
+> 191 INSERT INTO rw_view2 VALUES (3, 'Row 3') RETURNING *
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 3 | Row 3
+done INSERT 0 1
+ready I
+> 192 UPDATE rw_view2 SET b='Row three' WHERE a=3 RETURNING *
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 3 | Row three
+done UPDATE 1
+ready I
+> 193 SELECT * FROM rw_view2
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | Row 1
+row 2 | Row 2
+row 3 | Row three
+done SELECT 3
+ready I
+> 194 DELETE FROM rw_view2 WHERE a=3 RETURNING *
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 3 | Row three
+done DELETE 1
+ready I
+> 195 SELECT * FROM rw_view2
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | Row 1
+row 2 | Row 2
+done SELECT 2
+ready I
+> 196 MERGE INTO rw_view2 t
+columns merge_action:25:-1:-1:0 a:23:4:-1:0 b:25:-1:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+row DELETE | 1 | R1 | 1 | Row 1
+row INSERT | 3 | R3 | 3 | R3
+row UPDATE | 2 | R2 | 2 | R2
+done MERGE 3
+ready I
+> 197 SELECT * FROM base_tbl ORDER BY a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row -2 | Row -2
+row -1 | Row -1
+row 0 | Row 0
+row 2 | R2
+row 3 | R3
+done SELECT 5
+ready I
+> 198 MERGE INTO rw_view2 t
+columns merge_action:25:-1:-1:0 a:23:4:-1:0 b:25:-1:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+row INSERT | 1 | r1 | 1 | r1
+row UPDATE | 2 | r2 | 2 | r2
+row UPDATE | null | null | 3 | Not matched by source
+done MERGE 3
+ready I
+> 199 SELECT * FROM base_tbl ORDER BY a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row -2 | Row -2
+row -1 | Row -1
+row 0 | Row 0
+row 1 | r1
+row 2 | r2
+row 3 | Not matched by source
+done SELECT 6
+ready I
+> 200 EXPLAIN (costs off) UPDATE rw_view2 SET a=3 WHERE a=2
+columns QUERY PLAN:25:-1:-1:0
+row                     Index Cond: (a > 0)
+row               ->  Bitmap Index Scan on base_tbl_pkey
+row               Recheck Cond: (a > 0)
+row         ->  Bitmap Heap Scan on base_tbl
+row         Filter: ((rw_view1.a < 10) AND (rw_view1.a = 2))
+row   ->  Subquery Scan on rw_view1
+row Update on rw_view1 rw_view1_1
+done EXPLAIN
+ready I
+> 201 EXPLAIN (costs off) DELETE FROM rw_view2 WHERE a=2
+columns QUERY PLAN:25:-1:-1:0
+row                     Index Cond: (a > 0)
+row               ->  Bitmap Index Scan on base_tbl_pkey
+row               Recheck Cond: (a > 0)
+row         ->  Bitmap Heap Scan on base_tbl
+row         Filter: ((rw_view1.a < 10) AND (rw_view1.a = 2))
+row   ->  Subquery Scan on rw_view1
+row Delete on rw_view1 rw_view1_1
+done EXPLAIN
+ready I
+> 202 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                           Index Cond: (a > 0)
+row                     ->  Bitmap Index Scan on base_tbl_pkey
+row                     Recheck Cond: (a > 0)
+row               ->  Bitmap Heap Scan on base_tbl
+row               ->  Function Scan on generate_series x
+row               Filter: (rw_view1.a < 10)
+row         ->  Hash
+row         ->  Subquery Scan on rw_view1
+row         Hash Cond: (rw_view1.a = x.x)
+row   ->  Hash Right Join
+row Merge on rw_view1 rw_view1_1
+done EXPLAIN
+ready I
+> 203 DROP TRIGGER rw_view1_del_trig ON rw_view1
+done DROP TRIGGER
+ready I
+> 204 MERGE INTO rw_view2 t
+error | S ERROR | C 55000 | M cannot delete from view "rw_view1" | D Views containing LIMIT or OFFSET are not automatically updatable. | H To enable deleting from the view using MERGE, provide an INSTEAD OF DELETE trigger.
+ready I
+> 205 MERGE INTO rw_view2 t
+done MERGE 3
+ready I
+> 206 DROP TRIGGER rw_view1_ins_trig ON rw_view1
+done DROP TRIGGER
+ready I
+> 207 MERGE INTO rw_view2 t
+error | S ERROR | C 55000 | M cannot insert into view "rw_view1" | D Views containing LIMIT or OFFSET are not automatically updatable. | H To enable inserting into the view using MERGE, provide an INSTEAD OF INSERT trigger.
+ready I
+> 208 MERGE INTO rw_view2 t
+done MERGE 3
+ready I
+> 209 CREATE TRIGGER rw_view2_upd_trig INSTEAD OF UPDATE ON rw_view2
+done CREATE TRIGGER
+ready I
+> 210 MERGE INTO rw_view2 t
+error | S ERROR | C 0A000 | M cannot merge into view "rw_view2" | D MERGE is not supported for views with INSTEAD OF triggers for some actions but not all. | H To enable merging into the view, either provide a full set of INSTEAD OF triggers or drop the existing INSTEAD OF triggers.
+ready I
+> 211 MERGE INTO rw_view2 t
+done MERGE 3
+ready I
+> 212 SELECT * FROM base_tbl ORDER BY a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row -2 | Row -2
+row -1 | Row -1
+row 0 | Row 0
+row 1 | R1
+row 2 | R2
+row 3 | R3
+done SELECT 6
+ready I
+> 213 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to view rw_view1\ndrop cascades to view rw_view2
+done DROP TABLE
+ready I
+> 214 DROP FUNCTION rw_view1_trig_fn()
+done DROP FUNCTION
+ready I
+> 215 CREATE TABLE base_tbl (a int PRIMARY KEY, b text DEFAULT 'Unspecified')
+done CREATE TABLE
+ready I
+> 216 INSERT INTO base_tbl SELECT i, 'Row ' || i FROM generate_series(-2, 2) g(i)
+done INSERT 0 5
+ready I
+> 217 CREATE VIEW rw_view1 AS SELECT b AS bb, a AS aa FROM base_tbl
+done CREATE VIEW
+ready I
+> 218 CREATE FUNCTION rw_view1_aa(x rw_view1)
+done CREATE FUNCTION
+ready I
+> 219 UPDATE rw_view1 v SET bb='Updated row 2' WHERE rw_view1_aa(v)=2
+columns rw_view1_aa:23:4:-1:0 bb:25:-1:-1:0
+row 2 | Updated row 2
+done UPDATE 1
+ready I
+> 220 SELECT * FROM base_tbl
+columns a:23:4:-1:0 b:25:-1:-1:0
+row -1 | Row -1
+row -2 | Row -2
+row 0 | Row 0
+row 1 | Row 1
+row 2 | Updated row 2
+done SELECT 5
+ready I
+> 221 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: (a = 2)
+row   ->  Index Scan using base_tbl_pkey on base_tbl
+row Update on base_tbl
+done EXPLAIN
+ready I
+> 222 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to view rw_view1\ndrop cascades to function rw_view1_aa(rw_view1)
+done DROP TABLE
+ready I
+> 223 CREATE USER regress_view_user1
+done CREATE ROLE
+ready I
+> 224 CREATE USER regress_view_user2
+done CREATE ROLE
+ready I
+> 225 CREATE USER regress_view_user3
+done CREATE ROLE
+ready I
+> 226 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+parameter is_superuser=off
+ready I
+> 227 CREATE TABLE base_tbl(a int, b text, c float)
+error | S ERROR | C 42501 | M permission denied for schema public | P 14
+ready I
+> 228 INSERT INTO base_tbl VALUES (1, 'Row 1', 1.0)
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 13
+ready I
+> 229 CREATE VIEW rw_view1 AS SELECT b AS bb, c AS cc, a AS aa FROM base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 63
+ready I
+> 230 INSERT INTO rw_view1 VALUES ('Row 2', 2.0, 2)
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 231 GRANT SELECT ON base_tbl TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist
+ready I
+> 232 GRANT SELECT ON rw_view1 TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist
+ready I
+> 233 GRANT UPDATE (a,c) ON base_tbl TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist
+ready I
+> 234 GRANT UPDATE (bb,cc) ON rw_view1 TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist
+ready I
+> 235 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 236 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+parameter is_superuser=off
+ready I
+> 237 CREATE VIEW rw_view2 AS SELECT b AS bb, c AS cc, a AS aa FROM base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 63
+ready I
+> 238 SELECT * FROM base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 15
+ready I
+> 239 SELECT * FROM rw_view1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 15
+ready I
+> 240 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 241 INSERT INTO base_tbl VALUES (3, 'Row 3', 3.0)
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 13
+ready I
+> 242 INSERT INTO rw_view1 VALUES ('Row 3', 3.0, 3)
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 243 INSERT INTO rw_view2 VALUES ('Row 3', 3.0, 3)
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 13
+ready I
+> 244 MERGE INTO rw_view1 t
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 245 MERGE INTO rw_view2 t
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 246 UPDATE base_tbl SET a=a, c=c
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 8
+ready I
+> 247 UPDATE base_tbl SET b=b
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 8
+ready I
+> 248 UPDATE rw_view1 SET bb=bb, cc=cc
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 8
+ready I
+> 249 UPDATE rw_view1 SET aa=aa
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 8
+ready I
+> 250 UPDATE rw_view2 SET aa=aa, cc=cc
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 251 UPDATE rw_view2 SET bb=bb
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 252 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 253 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 254 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 255 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 256 DELETE FROM base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 13
+ready I
+> 257 DELETE FROM rw_view1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 258 DELETE FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 13
+ready I
+> 259 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 260 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+parameter is_superuser=off
+ready I
+> 261 GRANT INSERT, DELETE ON base_tbl TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist
+ready I
+> 262 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 263 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+parameter is_superuser=off
+ready I
+> 264 INSERT INTO base_tbl VALUES (3, 'Row 3', 3.0)
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 13
+ready I
+> 265 INSERT INTO rw_view1 VALUES ('Row 4', 4.0, 4)
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 266 INSERT INTO rw_view2 VALUES ('Row 4', 4.0, 4)
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 13
+ready I
+> 267 DELETE FROM base_tbl WHERE a=1
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 13
+ready I
+> 268 DELETE FROM rw_view1 WHERE aa=2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 269 DELETE FROM rw_view2 WHERE aa=2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 13
+ready I
+> 270 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 271 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 272 SELECT * FROM base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 15
+ready I
+> 273 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 274 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+parameter is_superuser=off
+ready I
+> 275 REVOKE INSERT, DELETE ON base_tbl FROM regress_view_user2
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist
+ready I
+> 276 GRANT INSERT, DELETE ON rw_view1 TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist
+ready I
+> 277 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 278 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+parameter is_superuser=off
+ready I
+> 279 INSERT INTO base_tbl VALUES (5, 'Row 5', 5.0)
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 13
+ready I
+> 280 INSERT INTO rw_view1 VALUES ('Row 5', 5.0, 5)
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 281 INSERT INTO rw_view2 VALUES ('Row 6', 6.0, 6)
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 13
+ready I
+> 282 DELETE FROM base_tbl WHERE a=3
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 13
+ready I
+> 283 DELETE FROM rw_view1 WHERE aa=3
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 284 DELETE FROM rw_view2 WHERE aa=4
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 13
+ready I
+> 285 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 286 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 287 SELECT * FROM base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 15
+ready I
+> 288 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 289 DROP TABLE base_tbl CASCADE
+error | S ERROR | C 42P01 | M table "base_tbl" does not exist
+ready I
+> 290 CREATE TABLE base_tbl(a int, b text, c float)
+done CREATE TABLE
+ready I
+> 291 INSERT INTO base_tbl VALUES (1, 'Row 1', 1.0)
+done INSERT 0 1
+ready I
+> 292 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+parameter is_superuser=off
+ready I
+> 293 CREATE VIEW rw_view1 AS SELECT * FROM base_tbl
+error | S ERROR | C 42501 | M permission denied for schema public
+ready I
+> 294 SELECT * FROM rw_view1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 15
+ready I
+> 295 SELECT * FROM rw_view1 FOR UPDATE
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 15
+ready I
+> 296 UPDATE rw_view1 SET b = 'foo' WHERE a = 1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 8
+ready I
+> 297 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.a = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 298 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 299 CREATE VIEW rw_view2 AS SELECT * FROM rw_view1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 39
+ready I
+> 300 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 301 SELECT * FROM rw_view2 FOR UPDATE
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 302 UPDATE rw_view2 SET b = 'bar' WHERE a = 1
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 303 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.a = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 304 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 305 GRANT SELECT ON base_tbl TO regress_view_user1
+done GRANT
+ready I
+> 306 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+parameter is_superuser=off
+ready I
+> 307 SELECT * FROM rw_view1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 15
+ready I
+> 308 SELECT * FROM rw_view1 FOR UPDATE
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 15
+ready I
+> 309 UPDATE rw_view1 SET b = 'foo' WHERE a = 1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 8
+ready I
+> 310 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.a = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 311 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 312 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 313 SELECT * FROM rw_view2 FOR UPDATE
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 314 UPDATE rw_view2 SET b = 'bar' WHERE a = 1
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 315 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.a = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 316 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+ready I
+> 317 GRANT SELECT ON rw_view1 TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist
+ready I
+> 318 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 319 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 320 SELECT * FROM rw_view2 FOR UPDATE
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 321 UPDATE rw_view2 SET b = 'bar' WHERE a = 1
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 322 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.a = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 323 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 324 GRANT UPDATE ON base_tbl TO regress_view_user1
+done GRANT
+ready I
+> 325 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+parameter is_superuser=off
+ready I
+> 326 SELECT * FROM rw_view1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 15
+ready I
+> 327 SELECT * FROM rw_view1 FOR UPDATE
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 15
+ready I
+> 328 UPDATE rw_view1 SET b = 'foo' WHERE a = 1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 8
+ready I
+> 329 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.a = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 330 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 331 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 332 SELECT * FROM rw_view2 FOR UPDATE
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 333 UPDATE rw_view2 SET b = 'bar' WHERE a = 1
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 334 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.a = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 335 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+ready I
+> 336 GRANT UPDATE ON rw_view1 TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist
+ready I
+> 337 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 338 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 339 SELECT * FROM rw_view2 FOR UPDATE
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 340 UPDATE rw_view2 SET b = 'bar' WHERE a = 1
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 341 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.a = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 342 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 343 REVOKE UPDATE ON base_tbl FROM regress_view_user1
+done REVOKE
+ready I
+> 344 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+parameter is_superuser=off
+ready I
+> 345 SELECT * FROM rw_view1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 15
+ready I
+> 346 SELECT * FROM rw_view1 FOR UPDATE
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 15
+ready I
+> 347 UPDATE rw_view1 SET b = 'foo' WHERE a = 1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 8
+ready I
+> 348 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.a = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 349 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 350 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 351 SELECT * FROM rw_view2 FOR UPDATE
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 352 UPDATE rw_view2 SET b = 'bar' WHERE a = 1
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 353 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.a = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 354 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 355 DROP TABLE base_tbl CASCADE
+done DROP TABLE
+ready I
+> 356 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+parameter is_superuser=off
+ready I
+> 357 CREATE TABLE base_tbl(a int, b text, c float)
+error | S ERROR | C 42501 | M permission denied for schema public | P 14
+ready I
+> 358 INSERT INTO base_tbl VALUES (1, 'Row 1', 1.0)
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 13
+ready I
+> 359 CREATE VIEW rw_view1 AS SELECT b AS bb, c AS cc, a AS aa FROM base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 63
+ready I
+> 360 ALTER VIEW rw_view1 SET (security_invoker = true)
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist
+ready I
+> 361 INSERT INTO rw_view1 VALUES ('Row 2', 2.0, 2)
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 362 GRANT SELECT ON rw_view1 TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist
+ready I
+> 363 GRANT UPDATE (bb,cc) ON rw_view1 TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist
+ready I
+> 364 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 365 SELECT * FROM base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 15
+ready I
+> 366 SELECT * FROM rw_view1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 15
+ready I
+> 367 INSERT INTO base_tbl VALUES (3, 'Row 3', 3.0)
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 13
+ready I
+> 368 INSERT INTO rw_view1 VALUES ('Row 3', 3.0, 3)
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 369 UPDATE base_tbl SET a=a
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 8
+ready I
+> 370 UPDATE rw_view1 SET bb=bb, cc=cc
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 8
+ready I
+> 371 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 372 DELETE FROM base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 13
+ready I
+> 373 DELETE FROM rw_view1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 374 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 375 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+ready I
+> 376 GRANT SELECT ON base_tbl TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist
+ready I
+> 377 GRANT UPDATE (a,c) ON base_tbl TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist
+ready I
+> 378 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 379 SELECT * FROM base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 15
+ready I
+> 380 SELECT * FROM rw_view1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 15
+ready I
+> 381 UPDATE base_tbl SET a=a, c=c
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 8
+ready I
+> 382 UPDATE base_tbl SET b=b
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 8
+ready I
+> 383 UPDATE rw_view1 SET cc=cc
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 8
+ready I
+> 384 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 385 UPDATE rw_view1 SET aa=aa
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 8
+ready I
+> 386 UPDATE rw_view1 SET bb=bb
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 8
+ready I
+> 387 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 388 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 389 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+ready I
+> 390 GRANT INSERT, DELETE ON base_tbl TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist
+ready I
+> 391 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 392 INSERT INTO base_tbl VALUES (3, 'Row 3', 3.0)
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 13
+ready I
+> 393 INSERT INTO rw_view1 VALUES ('Row 4', 4.0, 4)
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 394 DELETE FROM base_tbl WHERE a=1
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 13
+ready I
+> 395 DELETE FROM rw_view1 WHERE aa=2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 396 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 397 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+ready I
+> 398 REVOKE INSERT, DELETE ON base_tbl FROM regress_view_user2
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist
+ready I
+> 399 GRANT INSERT, DELETE ON rw_view1 TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist
+ready I
+> 400 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 401 INSERT INTO rw_view1 VALUES ('Row 4', 4.0, 4)
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 402 DELETE FROM rw_view1 WHERE aa=2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 403 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 404 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+ready I
+> 405 GRANT INSERT, DELETE ON base_tbl TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist
+ready I
+> 406 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 407 INSERT INTO rw_view1 VALUES ('Row 4', 4.0, 4)
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 408 DELETE FROM rw_view1 WHERE aa=2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 409 MERGE INTO rw_view1 t USING (VALUES (3)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 410 SELECT * FROM base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 15
+ready I
+> 411 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 412 DROP TABLE base_tbl CASCADE
+error | S ERROR | C 42P01 | M table "base_tbl" does not exist
+ready I
+> 413 CREATE TABLE base_tbl(a int, b text, c float)
+done CREATE TABLE
+ready I
+> 414 INSERT INTO base_tbl VALUES (1, 'Row 1', 1.0)
+done INSERT 0 1
+ready I
+> 415 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+parameter is_superuser=off
+ready I
+> 416 CREATE VIEW rw_view1 AS SELECT b AS bb, c AS cc, a AS aa FROM base_tbl
+error | S ERROR | C 42501 | M permission denied for schema public
+ready I
+> 417 ALTER VIEW rw_view1 SET (security_invoker = true)
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist
+ready I
+> 418 SELECT * FROM rw_view1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 15
+ready I
+> 419 UPDATE rw_view1 SET aa=aa
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 8
+ready I
+> 420 MERGE INTO rw_view1 t USING (VALUES (2, 'Row 2', 2.0)) AS v(a,b,c) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 421 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 422 CREATE VIEW rw_view2 AS SELECT cc AS ccc, aa AS aaa, bb AS bbb FROM rw_view1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 69
+ready I
+> 423 GRANT SELECT, UPDATE ON rw_view2 TO regress_view_user3
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist
+ready I
+> 424 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 425 UPDATE rw_view2 SET aaa=aaa
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 426 MERGE INTO rw_view2 t USING (VALUES (2, 'Row 2', 2.0)) AS v(a,b,c) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 427 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 428 GRANT SELECT ON base_tbl TO regress_view_user1
+done GRANT
+ready I
+> 429 GRANT UPDATE (a, b) ON base_tbl TO regress_view_user1
+done GRANT
+ready I
+> 430 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+parameter is_superuser=off
+ready I
+> 431 SELECT * FROM rw_view1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 15
+ready I
+> 432 UPDATE rw_view1 SET aa=aa, bb=bb
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 8
+ready I
+> 433 UPDATE rw_view1 SET cc=cc
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 8
+ready I
+> 434 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 435 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 436 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 437 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 438 UPDATE rw_view2 SET aaa=aaa
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 439 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 440 SET SESSION AUTHORIZATION regress_view_user3
+done SET
+parameter session_authorization=regress_view_user3
+ready I
+> 441 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 442 UPDATE rw_view2 SET aaa=aaa
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 443 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 444 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+ready I
+> 445 GRANT SELECT ON rw_view1 TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist
+ready I
+> 446 GRANT UPDATE (bb, cc) ON rw_view1 TO regress_view_user2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist
+ready I
+> 447 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 448 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 449 UPDATE rw_view2 SET bbb=bbb
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 450 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 451 SET SESSION AUTHORIZATION regress_view_user3
+done SET
+parameter session_authorization=regress_view_user3
+ready I
+> 452 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 453 UPDATE rw_view2 SET bbb=bbb
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 454 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 455 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 456 GRANT SELECT ON base_tbl TO regress_view_user2
+done GRANT
+ready I
+> 457 GRANT UPDATE (a, c) ON base_tbl TO regress_view_user2
+done GRANT
+ready I
+> 458 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+parameter is_superuser=off
+ready I
+> 459 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 460 UPDATE rw_view2 SET aaa=aaa
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 461 UPDATE rw_view2 SET bbb=bbb
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 462 UPDATE rw_view2 SET ccc=ccc
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 463 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 464 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 465 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 466 SET SESSION AUTHORIZATION regress_view_user3
+done SET
+parameter session_authorization=regress_view_user3
+ready I
+> 467 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 468 UPDATE rw_view2 SET aaa=aaa
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 469 UPDATE rw_view2 SET bbb=bbb
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 470 UPDATE rw_view2 SET ccc=ccc
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 471 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 472 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 473 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 474 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 475 GRANT SELECT ON base_tbl TO regress_view_user3
+done GRANT
+ready I
+> 476 GRANT UPDATE (a, c) ON base_tbl TO regress_view_user3
+done GRANT
+ready I
+> 477 SET SESSION AUTHORIZATION regress_view_user3
+done SET
+parameter session_authorization=regress_view_user3
+parameter is_superuser=off
+ready I
+> 478 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 479 UPDATE rw_view2 SET aaa=aaa
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 480 UPDATE rw_view2 SET bbb=bbb
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 481 UPDATE rw_view2 SET ccc=ccc
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 482 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 483 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 484 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 485 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 486 REVOKE SELECT, UPDATE ON base_tbl FROM regress_view_user1
+done REVOKE
+ready I
+> 487 SET SESSION AUTHORIZATION regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+parameter is_superuser=off
+ready I
+> 488 SELECT * FROM rw_view1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 15
+ready I
+> 489 UPDATE rw_view1 SET aa=aa
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 8
+ready I
+> 490 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.aa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 12
+ready I
+> 491 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 492 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 493 UPDATE rw_view2 SET aaa=aaa
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 494 UPDATE rw_view2 SET bbb=bbb
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 495 UPDATE rw_view2 SET ccc=ccc
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 496 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 497 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 498 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 499 SET SESSION AUTHORIZATION regress_view_user3
+done SET
+parameter session_authorization=regress_view_user3
+ready I
+> 500 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 501 UPDATE rw_view2 SET aaa=aaa
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 502 UPDATE rw_view2 SET bbb=bbb
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 503 UPDATE rw_view2 SET ccc=ccc
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 504 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 505 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 506 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 507 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 508 REVOKE SELECT, UPDATE ON base_tbl FROM regress_view_user2
+done REVOKE
+ready I
+> 509 SET SESSION AUTHORIZATION regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+parameter is_superuser=off
+ready I
+> 510 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 511 UPDATE rw_view2 SET aaa=aaa
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 512 UPDATE rw_view2 SET bbb=bbb
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 513 UPDATE rw_view2 SET ccc=ccc
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 514 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 515 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 516 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 517 SET SESSION AUTHORIZATION regress_view_user3
+done SET
+parameter session_authorization=regress_view_user3
+ready I
+> 518 SELECT * FROM rw_view2
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 15
+ready I
+> 519 UPDATE rw_view2 SET aaa=aaa
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 520 UPDATE rw_view2 SET bbb=bbb
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 521 UPDATE rw_view2 SET ccc=ccc
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 8
+ready I
+> 522 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 523 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 524 MERGE INTO rw_view2 t USING (VALUES (1)) AS v(a) ON t.aaa = v.a
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 12
+ready I
+> 525 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 526 DROP TABLE base_tbl CASCADE
+done DROP TABLE
+ready I
+> 527 DROP USER regress_view_user1
+done DROP ROLE
+ready I
+> 528 DROP USER regress_view_user2
+done DROP ROLE
+ready I
+> 529 DROP USER regress_view_user3
+done DROP ROLE
+ready I
+> 530 CREATE TABLE base_tbl (a int PRIMARY KEY, b text DEFAULT 'Unspecified', c serial)
+done CREATE TABLE
+ready I
+> 531 INSERT INTO base_tbl VALUES (1, 'Row 1')
+done INSERT 0 1
+ready I
+> 532 INSERT INTO base_tbl VALUES (2, 'Row 2')
+done INSERT 0 1
+ready I
+> 533 INSERT INTO base_tbl VALUES (3)
+done INSERT 0 1
+ready I
+> 534 CREATE VIEW rw_view1 AS SELECT a AS aa, b AS bb FROM base_tbl
+done CREATE VIEW
+ready I
+> 535 ALTER VIEW rw_view1 ALTER COLUMN bb SET DEFAULT 'View default'
+done ALTER VIEW
+ready I
+> 536 INSERT INTO rw_view1 VALUES (4, 'Row 4')
+done INSERT 0 1
+ready I
+> 537 INSERT INTO rw_view1 (aa) VALUES (5)
+done INSERT 0 1
+ready I
+> 538 MERGE INTO rw_view1 t USING (VALUES (6)) AS v(a) ON t.aa = v.a
+done MERGE 1
+ready I
+> 539 SELECT * FROM base_tbl
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 1 | Row 1 | 1
+row 2 | Row 2 | 2
+row 3 | Unspecified | 3
+row 4 | Row 4 | 4
+row 5 | View default | 5
+row 6 | View default | 6
+done SELECT 6
+ready I
+> 540 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to view rw_view1
+done DROP TABLE
+ready I
+> 541 CREATE TABLE base_tbl (a int PRIMARY KEY, b text DEFAULT 'Unspecified')
+done CREATE TABLE
+ready I
+> 542 INSERT INTO base_tbl VALUES (1, 'Row 1')
+done INSERT 0 1
+ready I
+> 543 INSERT INTO base_tbl VALUES (2, 'Row 2')
+done INSERT 0 1
+ready I
+> 544 CREATE FUNCTION rw_view1_trig_fn()
+done CREATE FUNCTION
+ready I
+> 545 CREATE TRIGGER rw_view1_ins_trig AFTER INSERT ON base_tbl
+done CREATE TRIGGER
+ready I
+> 546 CREATE VIEW rw_view1 AS SELECT a AS aa, b AS bb FROM base_tbl
+done CREATE VIEW
+ready I
+> 547 INSERT INTO rw_view1 VALUES (3, 'Row 3')
+done INSERT 0 1
+ready I
+> 548 select * from base_tbl
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | Row 3
+row 2 | Row 2
+row 3 | Row 3
+done SELECT 3
+ready I
+> 549 DROP VIEW rw_view1
+done DROP VIEW
+ready I
+> 550 DROP TRIGGER rw_view1_ins_trig on base_tbl
+done DROP TRIGGER
+ready I
+> 551 DROP FUNCTION rw_view1_trig_fn()
+done DROP FUNCTION
+ready I
+> 552 DROP TABLE base_tbl
+done DROP TABLE
+ready I
+> 553 CREATE TABLE base_tbl (a int, b int)
+done CREATE TABLE
+ready I
+> 554 INSERT INTO base_tbl VALUES (1,2), (4,5), (3,-3)
+done INSERT 0 3
+ready I
+> 555 CREATE VIEW rw_view1 AS SELECT * FROM base_tbl ORDER BY a+b
+done CREATE VIEW
+ready I
+> 556 SELECT * FROM rw_view1
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 2
+row 3 | -3
+row 4 | 5
+done SELECT 3
+ready I
+> 557 INSERT INTO rw_view1 VALUES (7,-8)
+done INSERT 0 1
+ready I
+> 558 SELECT * FROM rw_view1
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 2
+row 3 | -3
+row 4 | 5
+row 7 | -8
+done SELECT 4
+ready I
+> 559 EXPLAIN (verbose, costs off) UPDATE rw_view1 SET b = b + 1 RETURNING *
+columns QUERY PLAN:25:-1:-1:0
+row         Output: (base_tbl.b + 1), base_tbl.ctid
+row   ->  Seq Scan on public.base_tbl
+row   Output: base_tbl.a, base_tbl.b
+row Update on public.base_tbl
+done EXPLAIN
+ready I
+> 560 UPDATE rw_view1 SET b = b + 1 RETURNING *
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 3
+row 3 | -2
+row 4 | 6
+row 7 | -7
+done UPDATE 4
+ready I
+> 561 SELECT * FROM rw_view1
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 3
+row 3 | -2
+row 4 | 6
+row 7 | -7
+done SELECT 4
+ready I
+> 562 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to view rw_view1
+done DROP TABLE
+ready I
+> 563 CREATE TABLE base_tbl (a int, arr int[])
+done CREATE TABLE
+ready I
+> 564 INSERT INTO base_tbl VALUES (1,ARRAY[2]), (3,ARRAY[4])
+done INSERT 0 2
+ready I
+> 565 CREATE VIEW rw_view1 AS SELECT * FROM base_tbl
+done CREATE VIEW
+ready I
+> 566 UPDATE rw_view1 SET arr[1] = 42, arr[2] = 77 WHERE a = 3
+done UPDATE 1
+ready I
+> 567 SELECT * FROM rw_view1
+columns a:23:4:-1:0 arr:1007:-1:-1:0
+row 1 | {2}
+row 3 | {42,77}
+done SELECT 2
+ready I
+> 568 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to view rw_view1
+done DROP TABLE
+ready I
+> 569 CREATE TABLE base_tbl(a float)
+done CREATE TABLE
+ready I
+> 570 INSERT INTO base_tbl SELECT i/10.0 FROM generate_series(1,10) g(i)
+done INSERT 0 10
+ready I
+> 571 CREATE VIEW rw_view1 AS
+done CREATE VIEW
+ready I
+> 572 INSERT INTO rw_view1 VALUES (null, null, 1.1, null)
+error | S ERROR | C 0A000 | M cannot insert into column "ctid" of view "rw_view1" | D View columns that refer to system columns are not updatable.
+ready I
+> 573 INSERT INTO rw_view1 (s, c, a) VALUES (null, null, 1.1)
+error | S ERROR | C 0A000 | M cannot insert into column "s" of view "rw_view1" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> 574 INSERT INTO rw_view1 (s, c, a) VALUES (default, default, 1.1)
+error | S ERROR | C 0A000 | M cannot insert into column "s" of view "rw_view1" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> 575 INSERT INTO rw_view1 (a) VALUES (1.1) RETURNING a, s, c
+columns a:701:8:-1:0 s:701:8:-1:0 c:701:8:-1:0
+row 1.1 | 0.891207360061435 | 0.453596121425577
+done INSERT 0 1
+ready I
+> 576 UPDATE rw_view1 SET s = s WHERE a = 1.1
+error | S ERROR | C 0A000 | M cannot update column "s" of view "rw_view1" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> 577 UPDATE rw_view1 SET a = 1.05 WHERE a = 1.1 RETURNING s
+columns s:701:8:-1:0
+row 0.867423225594017
+done UPDATE 1
+ready I
+> 578 DELETE FROM rw_view1 WHERE a = 1.05
+done DELETE 1
+ready I
+> 579 CREATE VIEW rw_view2 AS
+done CREATE VIEW
+ready I
+> 580 INSERT INTO rw_view2 VALUES (null, null, null, 1.1, null)
+error | S ERROR | C 0A000 | M cannot insert into column "t" of view "rw_view2" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> 581 INSERT INTO rw_view2(s, c, base_a) VALUES (null, null, 1.1)
+error | S ERROR | C 0A000 | M cannot insert into column "s" of view "rw_view1" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> 582 INSERT INTO rw_view2(base_a) VALUES (1.1) RETURNING t
+columns t:701:8:-1:0
+row 1.96475965724865
+done INSERT 0 1
+ready I
+> 583 UPDATE rw_view2 SET s = s WHERE base_a = 1.1
+error | S ERROR | C 0A000 | M cannot update column "s" of view "rw_view1" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> 584 UPDATE rw_view2 SET t = t WHERE base_a = 1.1
+error | S ERROR | C 0A000 | M cannot update column "t" of view "rw_view2" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> 585 UPDATE rw_view2 SET base_a = 1.05 WHERE base_a = 1.1
+done UPDATE 1
+ready I
+> 586 DELETE FROM rw_view2 WHERE base_a = 1.05 RETURNING base_a, s, c, t
+columns base_a:701:8:-1:0 s:701:8:-1:0 c:701:8:-1:0 t:701:8:-1:0
+row 1.05 | 0.867423225594017 | 0.497571047891727 | 1.74331530998317
+done DELETE 1
+ready I
+> 587 CREATE VIEW rw_view3 AS
+done CREATE VIEW
+ready I
+> 588 INSERT INTO rw_view3 VALUES (null, null, null, null)
+error | S ERROR | C 0A000 | M cannot insert into column "t" of view "rw_view3" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> 589 INSERT INTO rw_view3(s) VALUES (null)
+error | S ERROR | C 0A000 | M cannot insert into column "s" of view "rw_view1" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> 590 UPDATE rw_view3 SET s = s
+error | S ERROR | C 0A000 | M cannot update column "s" of view "rw_view1" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> 591 DELETE FROM rw_view3 WHERE s = sin(0.1)
+done DELETE 1
+ready I
+> 592 SELECT * FROM base_tbl ORDER BY a
+columns a:701:8:-1:0
+row 0.2
+row 0.3
+row 0.4
+row 0.5
+row 0.6
+row 0.7
+row 0.8
+row 0.9
+row 1
+done SELECT 9
+ready I
+> 593 SELECT table_name, is_insertable_into
+columns table_name:19:64:-1:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | YES
+row rw_view2 | YES
+row rw_view3 | NO
+done SELECT 3
+ready I
+> 594 SELECT table_name, is_updatable, is_insertable_into
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | YES | YES
+row rw_view2 | YES | YES
+row rw_view3 | NO | NO
+done SELECT 3
+ready I
+> 595 SELECT table_name, column_name, is_updatable
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 is_updatable:1043:-1:7:0
+row rw_view1 | ctid | NO
+row rw_view1 | s | NO
+row rw_view1 | a | YES
+row rw_view1 | c | NO
+row rw_view2 | s | NO
+row rw_view2 | c | NO
+row rw_view2 | t | NO
+row rw_view2 | base_a | YES
+row rw_view2 | ctid | NO
+row rw_view3 | s | NO
+row rw_view3 | c | NO
+row rw_view3 | t | NO
+row rw_view3 | ctid | NO
+done SELECT 13
+ready I
+> 596 SELECT events & 4 != 0 AS upd,
+columns upd:16:1:-1:0 ins:16:1:-1:0 del:16:1:-1:0
+row f | f | t
+done SELECT 1
+ready I
+> 597 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 3 other objects | D drop cascades to view rw_view1\ndrop cascades to view rw_view2\ndrop cascades to view rw_view3
+done DROP TABLE
+ready I
+> 598 CREATE TABLE base_tbl (id int, idplus1 int GENERATED ALWAYS AS (id + 1) STORED)
+done CREATE TABLE
+ready I
+> 599 CREATE VIEW rw_view1 AS SELECT * FROM base_tbl
+done CREATE VIEW
+ready I
+> 600 INSERT INTO base_tbl (id) VALUES (1)
+done INSERT 0 1
+ready I
+> 601 INSERT INTO rw_view1 (id) VALUES (2)
+done INSERT 0 1
+ready I
+> 602 INSERT INTO base_tbl (id, idplus1) VALUES (3, DEFAULT)
+done INSERT 0 1
+ready I
+> 603 INSERT INTO rw_view1 (id, idplus1) VALUES (4, DEFAULT)
+done INSERT 0 1
+ready I
+> 604 INSERT INTO base_tbl (id, idplus1) VALUES (5, 6)
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "idplus1" | D Column "idplus1" is a generated column.
+ready I
+> 605 INSERT INTO rw_view1 (id, idplus1) VALUES (6, 7)
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "idplus1" | D Column "idplus1" is a generated column.
+ready I
+> 606 SELECT * FROM base_tbl
+columns id:23:4:-1:0 idplus1:23:4:-1:0
+row 1 | 2
+row 2 | 3
+row 3 | 4
+row 4 | 5
+done SELECT 4
+ready I
+> 607 UPDATE base_tbl SET id = 2000 WHERE id = 2
+done UPDATE 1
+ready I
+> 608 UPDATE rw_view1 SET id = 3000 WHERE id = 3
+done UPDATE 1
+ready I
+> 609 SELECT * FROM base_tbl
+columns id:23:4:-1:0 idplus1:23:4:-1:0
+row 1 | 2
+row 2000 | 2001
+row 3000 | 3001
+row 4 | 5
+done SELECT 4
+ready I
+> 610 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to view rw_view1
+done DROP TABLE
+ready I
+> 611 CREATE TABLE base_tbl_parent (a int)
+done CREATE TABLE
+ready I
+> 612 CREATE TABLE base_tbl_child (CHECK (a > 0)) INHERITS (base_tbl_parent)
+done CREATE TABLE
+ready I
+> 613 INSERT INTO base_tbl_parent SELECT * FROM generate_series(-8, -1)
+done INSERT 0 8
+ready I
+> 614 INSERT INTO base_tbl_child SELECT * FROM generate_series(1, 8)
+done INSERT 0 8
+ready I
+> 615 CREATE VIEW rw_view1 AS SELECT * FROM base_tbl_parent
+done CREATE VIEW
+ready I
+> 616 CREATE VIEW rw_view2 AS SELECT * FROM ONLY base_tbl_parent
+done CREATE VIEW
+ready I
+> 617 SELECT * FROM rw_view1 ORDER BY a
+columns a:23:4:-1:0
+row -8
+row -7
+row -6
+row -5
+row -4
+row -3
+row -2
+row -1
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+done SELECT 16
+ready I
+> 618 SELECT * FROM ONLY rw_view1 ORDER BY a
+columns a:23:4:-1:0
+row -8
+row -7
+row -6
+row -5
+row -4
+row -3
+row -2
+row -1
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+done SELECT 16
+ready I
+> 619 SELECT * FROM rw_view2 ORDER BY a
+columns a:23:4:-1:0
+row -8
+row -7
+row -6
+row -5
+row -4
+row -3
+row -2
+row -1
+done SELECT 8
+ready I
+> 620 INSERT INTO rw_view1 VALUES (-100), (100)
+done INSERT 0 2
+ready I
+> 621 INSERT INTO rw_view2 VALUES (-200), (200)
+done INSERT 0 2
+ready I
+> 622 UPDATE rw_view1 SET a = a*10 WHERE a IN (-1, 1)
+done UPDATE 2
+ready I
+> 623 UPDATE ONLY rw_view1 SET a = a*10 WHERE a IN (-2, 2)
+done UPDATE 2
+ready I
+> 624 UPDATE rw_view2 SET a = a*10 WHERE a IN (-3, 3)
+done UPDATE 1
+ready I
+> 625 UPDATE ONLY rw_view2 SET a = a*10 WHERE a IN (-4, 4)
+done UPDATE 1
+ready I
+> 626 DELETE FROM rw_view1 WHERE a IN (-5, 5)
+done DELETE 2
+ready I
+> 627 DELETE FROM ONLY rw_view1 WHERE a IN (-6, 6)
+done DELETE 2
+ready I
+> 628 DELETE FROM rw_view2 WHERE a IN (-7, 7)
+done DELETE 1
+ready I
+> 629 DELETE FROM ONLY rw_view2 WHERE a IN (-8, 8)
+done DELETE 1
+ready I
+> 630 SELECT * FROM ONLY base_tbl_parent ORDER BY a
+columns a:23:4:-1:0
+row -200
+row -100
+row -40
+row -30
+row -20
+row -10
+row 100
+row 200
+done SELECT 8
+ready I
+> 631 SELECT * FROM base_tbl_child ORDER BY a
+columns a:23:4:-1:0
+row 3
+row 4
+row 7
+row 8
+row 10
+row 20
+done SELECT 6
+ready I
+> 632 MERGE INTO rw_view1 t USING (VALUES (-200), (10)) AS v(a) ON t.a = v.a
+done MERGE 2
+ready I
+> 633 MERGE INTO ONLY rw_view1 t USING (VALUES (-100), (20)) AS v(a) ON t.a = v.a
+done MERGE 2
+ready I
+> 634 MERGE INTO rw_view2 t USING (VALUES (-40), (3)) AS v(a) ON t.a = v.a
+done MERGE 1
+ready I
+> 635 MERGE INTO ONLY rw_view2 t USING (VALUES (-30), (4)) AS v(a) ON t.a = v.a
+done MERGE 1
+ready I
+> 636 SELECT * FROM ONLY base_tbl_parent ORDER BY a
+columns a:23:4:-1:0
+row -199
+row -99
+row -39
+row -29
+row -20
+row -10
+row 100
+row 200
+done SELECT 8
+ready I
+> 637 SELECT * FROM base_tbl_child ORDER BY a
+columns a:23:4:-1:0
+row 3
+row 4
+row 7
+row 8
+row 11
+row 21
+done SELECT 6
+ready I
+> 638 CREATE TABLE other_tbl_parent (id int)
+done CREATE TABLE
+ready I
+> 639 CREATE TABLE other_tbl_child () INHERITS (other_tbl_parent)
+done CREATE TABLE
+ready I
+> 640 INSERT INTO other_tbl_parent VALUES (7),(200)
+done INSERT 0 2
+ready I
+> 641 INSERT INTO other_tbl_child VALUES (8),(100)
+done INSERT 0 2
+ready I
+> 642 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  Seq Scan on base_tbl_child base_tbl_parent_2
+row                     ->  Seq Scan on base_tbl_parent base_tbl_parent_1
+row                     ->  Seq Scan on other_tbl_child other_tbl_parent_2
+row                     ->  Seq Scan on other_tbl_parent other_tbl_parent_1
+row               ->  Append
+row               ->  Append
+row               Sort Key: base_tbl_parent.a
+row               Sort Key: other_tbl_parent.id
+row         ->  Sort
+row         ->  Sort
+row         Merge Cond: (base_tbl_parent.a = other_tbl_parent.id)
+row   ->  Merge Join
+row   Update on base_tbl_child base_tbl_parent_2
+row   Update on base_tbl_parent base_tbl_parent_1
+row Update on base_tbl_parent
+done EXPLAIN
+ready I
+> 643 UPDATE rw_view1 SET a = a + 1000 FROM other_tbl_parent WHERE a = id
+done UPDATE 4
+ready I
+> 644 SELECT * FROM ONLY base_tbl_parent ORDER BY a
+columns a:23:4:-1:0
+row -199
+row -99
+row -39
+row -29
+row -20
+row -10
+row 1100
+row 1200
+done SELECT 8
+ready I
+> 645 SELECT * FROM base_tbl_child ORDER BY a
+columns a:23:4:-1:0
+row 3
+row 4
+row 11
+row 21
+row 1007
+row 1008
+done SELECT 6
+ready I
+> 646 DROP TABLE base_tbl_parent, base_tbl_child CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to view rw_view1\ndrop cascades to view rw_view2
+done DROP TABLE
+ready I
+> 647 DROP TABLE other_tbl_parent CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to table other_tbl_child
+done DROP TABLE
+ready I
+> 648 CREATE TABLE base_tbl (a int, b int DEFAULT 10)
+done CREATE TABLE
+ready I
+> 649 INSERT INTO base_tbl VALUES (1,2), (2,3), (1,-1)
+done INSERT 0 3
+ready I
+> 650 CREATE VIEW rw_view1 AS SELECT * FROM base_tbl WHERE a < b
+done CREATE VIEW
+ready I
+> 651 SELECT * FROM information_schema.views WHERE table_name = 'rw_view1'
+columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 view_definition:1043:-1:-1:0 check_option:1043:-1:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0 is_trigger_updatable:1043:-1:7:0 is_trigger_deletable:1043:-1:7:0 is_trigger_insertable_into:1043:-1:7:0
+row o | public | rw_view1 | \x2053454c45435420612c0a20202020620a20202046524f4d20626173655f74626c0a20205748455245202861203c2062293b | LOCAL | YES | YES | NO | NO | NO
+done SELECT 1
+ready I
+> 652 INSERT INTO rw_view1 VALUES(3,4)
+done INSERT 0 1
+ready I
+> 653 INSERT INTO rw_view1 VALUES(4,3)
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view1" | D Failing row contains (4, 3).
+ready I
+> 654 INSERT INTO rw_view1 VALUES(5,null)
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view1" | D Failing row contains (5, null).
+ready I
+> 655 UPDATE rw_view1 SET b = 5 WHERE a = 3
+done UPDATE 1
+ready I
+> 656 UPDATE rw_view1 SET b = -5 WHERE a = 3
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view1" | D Failing row contains (3, -5).
+ready I
+> 657 INSERT INTO rw_view1(a) VALUES (9)
+done INSERT 0 1
+ready I
+> 658 INSERT INTO rw_view1(a) VALUES (10)
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view1" | D Failing row contains (10, 10).
+ready I
+> 659 SELECT * FROM base_tbl ORDER BY a, b
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | -1
+row 1 | 2
+row 2 | 3
+row 3 | 5
+row 9 | 10
+done SELECT 5
+ready I
+> 660 MERGE INTO rw_view1 t USING (VALUES (10)) AS v(a) ON t.a = v.a
+done MERGE 1
+ready I
+> 661 MERGE INTO rw_view1 t USING (VALUES (11)) AS v(a) ON t.a = v.a
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view1" | D Failing row contains (11, 10).
+ready I
+> 662 MERGE INTO rw_view1 t USING (VALUES (1)) AS v(a) ON t.a = v.a
+done MERGE 1
+ready I
+> 663 MERGE INTO rw_view1 t USING (VALUES (2)) AS v(a) ON t.a = v.a
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view1" | D Failing row contains (3, 3).
+ready I
+> 664 SELECT * FROM base_tbl ORDER BY a, b
+columns a:23:4:-1:0 b:23:4:-1:0
+row 0 | 2
+row 1 | -1
+row 2 | 3
+row 3 | 5
+row 9 | 10
+row 10 | 11
+done SELECT 6
+ready I
+> 665 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to view rw_view1
+done DROP TABLE
+ready I
+> 666 CREATE TABLE base_tbl (a int)
+done CREATE TABLE
+ready I
+> 667 CREATE VIEW rw_view1 AS SELECT * FROM base_tbl WHERE a > 0
+done CREATE VIEW
+ready I
+> 668 CREATE VIEW rw_view2 AS SELECT * FROM rw_view1 WHERE a < 10
+done CREATE VIEW
+ready I
+> 669 SELECT * FROM information_schema.views WHERE table_name = 'rw_view2'
+columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 view_definition:1043:-1:-1:0 check_option:1043:-1:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0 is_trigger_updatable:1043:-1:7:0 is_trigger_deletable:1043:-1:7:0 is_trigger_insertable_into:1043:-1:7:0
+row o | public | rw_view2 | \x2053454c45435420610a20202046524f4d2072775f76696577310a20205748455245202861203c203130293b | CASCADED | YES | YES | NO | NO | NO
+done SELECT 1
+ready I
+> 670 INSERT INTO rw_view2 VALUES (-5)
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view1" | D Failing row contains (-5).
+ready I
+> 671 INSERT INTO rw_view2 VALUES (5)
+done INSERT 0 1
+ready I
+> 672 INSERT INTO rw_view2 VALUES (15)
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view2" | D Failing row contains (15).
+ready I
+> 673 SELECT * FROM base_tbl
+columns a:23:4:-1:0
+row 5
+done SELECT 1
+ready I
+> 674 UPDATE rw_view2 SET a = a - 10
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view1" | D Failing row contains (-5).
+ready I
+> 675 UPDATE rw_view2 SET a = a + 10
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view2" | D Failing row contains (15).
+ready I
+> 676 CREATE OR REPLACE VIEW rw_view2 AS SELECT * FROM rw_view1 WHERE a < 10
+done CREATE VIEW
+ready I
+> 677 SELECT * FROM information_schema.views WHERE table_name = 'rw_view2'
+columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 view_definition:1043:-1:-1:0 check_option:1043:-1:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0 is_trigger_updatable:1043:-1:7:0 is_trigger_deletable:1043:-1:7:0 is_trigger_insertable_into:1043:-1:7:0
+row o | public | rw_view2 | \x2053454c45435420610a20202046524f4d2072775f76696577310a20205748455245202861203c203130293b | LOCAL | YES | YES | NO | NO | NO
+done SELECT 1
+ready I
+> 678 INSERT INTO rw_view2 VALUES (-10)
+done INSERT 0 1
+ready I
+> 679 INSERT INTO rw_view2 VALUES (20)
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view2" | D Failing row contains (20).
+ready I
+> 680 SELECT * FROM base_tbl
+columns a:23:4:-1:0
+row -10
+row 5
+done SELECT 2
+ready I
+> 681 ALTER VIEW rw_view1 SET (check_option=here)
+error | S ERROR | C 22023 | M invalid value for enum option "check_option": here | D Valid values are "local" and "cascaded".
+ready I
+> 682 ALTER VIEW rw_view1 SET (check_option=local)
+done ALTER VIEW
+ready I
+> 683 INSERT INTO rw_view2 VALUES (-20)
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view1" | D Failing row contains (-20).
+ready I
+> 684 INSERT INTO rw_view2 VALUES (30)
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view2" | D Failing row contains (30).
+ready I
+> 685 ALTER VIEW rw_view2 RESET (check_option)
+done ALTER VIEW
+ready I
+> 686 SELECT * FROM information_schema.views WHERE table_name = 'rw_view2'
+columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 view_definition:1043:-1:-1:0 check_option:1043:-1:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0 is_trigger_updatable:1043:-1:7:0 is_trigger_deletable:1043:-1:7:0 is_trigger_insertable_into:1043:-1:7:0
+row o | public | rw_view2 | \x2053454c45435420610a20202046524f4d2072775f76696577310a20205748455245202861203c203130293b | NONE | YES | YES | NO | NO | NO
+done SELECT 1
+ready I
+> 687 INSERT INTO rw_view2 VALUES (30)
+done INSERT 0 1
+ready I
+> 688 SELECT * FROM base_tbl
+columns a:23:4:-1:0
+row -10
+row 30
+row 5
+done SELECT 3
+ready I
+> 689 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to view rw_view1\ndrop cascades to view rw_view2
+done DROP TABLE
+ready I
+> 690 CREATE TABLE base_tbl (a int)
+done CREATE TABLE
+ready I
+> 691 CREATE VIEW rw_view1 AS SELECT * FROM base_tbl WITH CHECK OPTION
+done CREATE VIEW
+ready I
+> 692 CREATE VIEW rw_view2 AS SELECT * FROM rw_view1 WHERE a > 0
+done CREATE VIEW
+ready I
+> 693 CREATE VIEW rw_view3 AS SELECT * FROM rw_view2 WITH CHECK OPTION
+done CREATE VIEW
+ready I
+> 694 SELECT * FROM information_schema.views WHERE table_name LIKE E'rw\\_view_' ORDER BY table_name
+columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 view_definition:1043:-1:-1:0 check_option:1043:-1:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0 is_trigger_updatable:1043:-1:7:0 is_trigger_deletable:1043:-1:7:0 is_trigger_insertable_into:1043:-1:7:0
+row o | public | rw_view1 | \x2053454c45435420610a20202046524f4d20626173655f74626c3b | CASCADED | YES | YES | NO | NO | NO
+row o | public | rw_view2 | \x2053454c45435420610a20202046524f4d2072775f76696577310a20205748455245202861203e2030293b | NONE | YES | YES | NO | NO | NO
+row o | public | rw_view3 | \x2053454c45435420610a20202046524f4d2072775f76696577323b | CASCADED | YES | YES | NO | NO | NO
+done SELECT 3
+ready I
+> 695 INSERT INTO rw_view1 VALUES (-1)
+done INSERT 0 1
+ready I
+> 696 INSERT INTO rw_view1 VALUES (1)
+done INSERT 0 1
+ready I
+> 697 INSERT INTO rw_view2 VALUES (-2)
+done INSERT 0 1
+ready I
+> 698 INSERT INTO rw_view2 VALUES (2)
+done INSERT 0 1
+ready I
+> 699 INSERT INTO rw_view3 VALUES (-3)
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view2" | D Failing row contains (-3).
+ready I
+> 700 INSERT INTO rw_view3 VALUES (3)
+done INSERT 0 1
+ready I
+> 701 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 3 other objects | D drop cascades to view rw_view1\ndrop cascades to view rw_view2\ndrop cascades to view rw_view3
+done DROP TABLE
+ready I
+> 702 CREATE TABLE base_tbl (a int, b int[])
+done CREATE TABLE
+ready I
+> 703 CREATE VIEW rw_view1 AS SELECT * FROM base_tbl WHERE a = ANY (b)
+done CREATE VIEW
+ready I
+> 704 INSERT INTO rw_view1 VALUES (1, ARRAY[1,2,3])
+done INSERT 0 1
+ready I
+> 705 INSERT INTO rw_view1 VALUES (10, ARRAY[4,5])
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view1" | D Failing row contains (10, {4,5}).
+ready I
+> 706 UPDATE rw_view1 SET b[2] = -b[2] WHERE a = 1
+done UPDATE 1
+ready I
+> 707 UPDATE rw_view1 SET b[1] = -b[1] WHERE a = 1
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view1" | D Failing row contains (1, {-1,-2,3}).
+ready I
+> 708 PREPARE ins(int, int[]) AS INSERT INTO rw_view1 VALUES($1, $2)
+done PREPARE
+ready I
+> 709 EXECUTE ins(2, ARRAY[1,2,3])
+done INSERT 0 1
+ready I
+> 710 EXECUTE ins(10, ARRAY[4,5])
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view1" | D Failing row contains (10, {4,5}).
+ready I
+> 711 DEALLOCATE PREPARE ins
+done DEALLOCATE
+ready I
+> 712 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to view rw_view1
+done DROP TABLE
+ready I
+> 713 CREATE TABLE base_tbl (a int)
+done CREATE TABLE
+ready I
+> 714 CREATE TABLE ref_tbl (a int PRIMARY KEY)
+done CREATE TABLE
+ready I
+> 715 INSERT INTO ref_tbl SELECT * FROM generate_series(1,10)
+done INSERT 0 10
+ready I
+> 716 CREATE VIEW rw_view1 AS
+done CREATE VIEW
+ready I
+> 717 INSERT INTO rw_view1 VALUES (5)
+done INSERT 0 1
+ready I
+> 718 INSERT INTO rw_view1 VALUES (15)
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view1" | D Failing row contains (15).
+ready I
+> 719 UPDATE rw_view1 SET a = a + 5
+done UPDATE 1
+ready I
+> 720 UPDATE rw_view1 SET a = a + 5
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view1" | D Failing row contains (15).
+ready I
+> 721 EXPLAIN (costs off) INSERT INTO rw_view1 VALUES (5)
+columns QUERY PLAN:25:-1:-1:0
+row           Index Cond: (a = b.a)
+row     ->  Index Only Scan using ref_tbl_pkey on ref_tbl r
+row   ->  Result
+row   SubPlan 1
+row Insert on base_tbl b
+done EXPLAIN
+ready I
+> 722 EXPLAIN (costs off) UPDATE rw_view1 SET a = a + 5
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on ref_tbl r
+row           Index Cond: (a = b.a)
+row         ->  Hash
+row         ->  Seq Scan on base_tbl b
+row         Hash Cond: (b.a = r.a)
+row     ->  Index Only Scan using ref_tbl_pkey on ref_tbl r_1
+row   ->  Hash Join
+row   SubPlan 1
+row Update on base_tbl b
+done EXPLAIN
+ready I
+> 723 DROP TABLE base_tbl, ref_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to view rw_view1
+done DROP TABLE
+ready I
+> 724 CREATE TABLE base_tbl (a int, b int)
+done CREATE TABLE
+ready I
+> 725 CREATE FUNCTION base_tbl_trig_fn()
+done CREATE FUNCTION
+ready I
+> 726 CREATE TRIGGER base_tbl_trig BEFORE INSERT OR UPDATE ON base_tbl
+done CREATE TRIGGER
+ready I
+> 727 CREATE VIEW rw_view1 AS SELECT * FROM base_tbl WHERE a < b WITH CHECK OPTION
+done CREATE VIEW
+ready I
+> 728 INSERT INTO rw_view1 VALUES (5,0)
+done INSERT 0 1
+ready I
+> 729 INSERT INTO rw_view1 VALUES (15, 20)
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view1" | D Failing row contains (15, 10).
+ready I
+> 730 UPDATE rw_view1 SET a = 20, b = 30
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view1" | D Failing row contains (20, 10).
+ready I
+> 731 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to view rw_view1
+done DROP TABLE
+ready I
+> 732 DROP FUNCTION base_tbl_trig_fn()
+done DROP FUNCTION
+ready I
+> 733 CREATE TABLE base_tbl (a int, b int)
+done CREATE TABLE
+ready I
+> 734 CREATE VIEW rw_view1 AS SELECT a FROM base_tbl WHERE a < b
+done CREATE VIEW
+ready I
+> 735 CREATE FUNCTION rw_view1_trig_fn()
+done CREATE FUNCTION
+ready I
+> 736 CREATE TRIGGER rw_view1_trig
+done CREATE TRIGGER
+ready I
+> 737 CREATE VIEW rw_view2 AS
+done CREATE VIEW
+ready I
+> 738 INSERT INTO rw_view2 VALUES (-5)
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view2" | D Failing row contains (-5).
+ready I
+> 739 MERGE INTO rw_view2 t USING (VALUES (-5)) AS v(a) ON t.a = v.a
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view2" | D Failing row contains (-5).
+ready I
+> 740 INSERT INTO rw_view2 VALUES (5)
+done INSERT 0 1
+ready I
+> 741 MERGE INTO rw_view2 t USING (VALUES (6)) AS v(a) ON t.a = v.a
+done MERGE 1
+ready I
+> 742 INSERT INTO rw_view2 VALUES (50)
+done INSERT 0 1
+ready I
+> 743 MERGE INTO rw_view2 t USING (VALUES (60)) AS v(a) ON t.a = v.a
+done MERGE 1
+ready I
+> 744 UPDATE rw_view2 SET a = a - 10
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view2" | D Failing row contains (-5).
+ready I
+> 745 MERGE INTO rw_view2 t USING (VALUES (6)) AS v(a) ON t.a = v.a
+error | S ERROR | C 44000 | M new row violates check option for view "rw_view2" | D Failing row contains (-4).
+ready I
+> 746 SELECT * FROM base_tbl
+columns a:23:4:-1:0 b:23:4:-1:0
+row 5 | 10
+row 50 | 10
+row 6 | 10
+row 60 | 10
+done SELECT 4
+ready I
+> 747 ALTER VIEW rw_view2 SET (check_option=cascaded)
+done ALTER VIEW
+ready I
+> 748 INSERT INTO rw_view2 VALUES (100)
+done INSERT 0 1
+ready I
+> 749 UPDATE rw_view2 SET a = 200 WHERE a = 5
+done UPDATE 1
+ready I
+> 750 SELECT * FROM base_tbl
+columns a:23:4:-1:0 b:23:4:-1:0
+row 100 | 10
+row 200 | 10
+row 50 | 10
+row 6 | 10
+row 60 | 10
+done SELECT 5
+ready I
+> 751 DROP TRIGGER rw_view1_trig ON rw_view1
+done DROP TRIGGER
+ready I
+> 752 CREATE RULE rw_view1_ins_rule AS ON INSERT TO rw_view1
+done CREATE RULE
+ready I
+> 753 CREATE RULE rw_view1_upd_rule AS ON UPDATE TO rw_view1
+done CREATE RULE
+ready I
+> 754 INSERT INTO rw_view2 VALUES (-10)
+done INSERT 0 1
+ready I
+> 755 INSERT INTO rw_view2 VALUES (5)
+done INSERT 0 1
+ready I
+> 756 INSERT INTO rw_view2 VALUES (20)
+done INSERT 0 1
+ready I
+> 757 UPDATE rw_view2 SET a = 30 WHERE a = 5
+done UPDATE 1
+ready I
+> 758 INSERT INTO rw_view2 VALUES (5)
+done INSERT 0 1
+ready I
+> 759 UPDATE rw_view2 SET a = -5 WHERE a = 5
+done UPDATE 1
+ready I
+> 760 SELECT * FROM base_tbl
+columns a:23:4:-1:0 b:23:4:-1:0
+row -10 | 10
+row -5 | 10
+row 100 | 10
+row 20 | 10
+row 200 | 10
+row 30 | 10
+row 50 | 10
+row 6 | 10
+row 60 | 10
+done SELECT 9
+ready I
+> 761 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to view rw_view1\ndrop cascades to view rw_view2
+done DROP TABLE
+ready I
+> 762 DROP FUNCTION rw_view1_trig_fn()
+done DROP FUNCTION
+ready I
+> 763 CREATE TABLE base_tbl (a int)
+done CREATE TABLE
+ready I
+> 764 CREATE VIEW rw_view1 AS SELECT a,10 AS b FROM base_tbl
+done CREATE VIEW
+ready I
+> 765 CREATE RULE rw_view1_ins_rule AS ON INSERT TO rw_view1
+done CREATE RULE
+ready I
+> 766 CREATE VIEW rw_view2 AS
+done CREATE VIEW
+ready I
+> 767 INSERT INTO rw_view2 VALUES (2,3)
+done INSERT 0 1
+ready I
+> 768 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to view rw_view1\ndrop cascades to view rw_view2
+done DROP TABLE
+ready I
+> 769 CREATE TABLE base_tbl (person text, visibility text)
+done CREATE TABLE
+ready I
+> 770 INSERT INTO base_tbl VALUES ('Tom', 'public'),
+done INSERT 0 3
+ready I
+> 771 CREATE VIEW rw_view1 AS
+done CREATE VIEW
+ready I
+> 772 CREATE FUNCTION snoop(anyelement)
+done CREATE FUNCTION
+ready I
+> 773 CREATE OR REPLACE FUNCTION leakproof(anyelement)
+done CREATE FUNCTION
+ready I
+> 774 SELECT * FROM rw_view1 WHERE snoop(person)
+columns person:25:-1:-1:0
+notice | S NOTICE | C 00000 | M snooped value: Tom | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+row Tom
+notice | S NOTICE | C 00000 | M snooped value: Dick | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Harry | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+row Harry
+done SELECT 2
+ready I
+> 775 UPDATE rw_view1 SET person=person WHERE snoop(person)
+notice | S NOTICE | C 00000 | M snooped value: Tom | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Dick | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Harry | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+done UPDATE 2
+ready I
+> 776 DELETE FROM rw_view1 WHERE NOT snoop(person)
+notice | S NOTICE | C 00000 | M snooped value: Dick | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Tom | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Harry | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+done DELETE 0
+ready I
+> 777 ALTER VIEW rw_view1 SET (security_barrier = true)
+done ALTER VIEW
+ready I
+> 778 SELECT table_name, is_insertable_into
+columns table_name:19:64:-1:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | YES
+done SELECT 1
+ready I
+> 779 SELECT table_name, is_updatable, is_insertable_into
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0
+row rw_view1 | YES | YES
+done SELECT 1
+ready I
+> 780 SELECT table_name, column_name, is_updatable
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 is_updatable:1043:-1:7:0
+row rw_view1 | person | YES
+done SELECT 1
+ready I
+> 781 SELECT * FROM rw_view1 WHERE snoop(person)
+columns person:25:-1:-1:0
+notice | S NOTICE | C 00000 | M snooped value: Tom | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+row Tom
+notice | S NOTICE | C 00000 | M snooped value: Harry | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+row Harry
+done SELECT 2
+ready I
+> 782 UPDATE rw_view1 SET person=person WHERE snoop(person)
+notice | S NOTICE | C 00000 | M snooped value: Tom | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Harry | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+done UPDATE 2
+ready I
+> 783 DELETE FROM rw_view1 WHERE NOT snoop(person)
+notice | S NOTICE | C 00000 | M snooped value: Tom | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Harry | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+done DELETE 0
+ready I
+> 784 MERGE INTO rw_view1 t
+notice | S NOTICE | C 00000 | M snooped value: Tom | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Harry | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+done MERGE 2
+ready I
+> 785 EXPLAIN (costs off) SELECT * FROM rw_view1 WHERE snoop(person)
+columns QUERY PLAN:25:-1:-1:0
+row         Filter: (visibility = 'public'::text)
+row   ->  Seq Scan on base_tbl
+row   Filter: snoop(rw_view1.person)
+row Subquery Scan on rw_view1
+done EXPLAIN
+ready I
+> 786 EXPLAIN (costs off) UPDATE rw_view1 SET person=person WHERE snoop(person)
+columns QUERY PLAN:25:-1:-1:0
+row         Filter: ((visibility = 'public'::text) AND snoop(person))
+row   ->  Seq Scan on base_tbl
+row Update on base_tbl
+done EXPLAIN
+ready I
+> 787 EXPLAIN (costs off) DELETE FROM rw_view1 WHERE NOT snoop(person)
+columns QUERY PLAN:25:-1:-1:0
+row         Filter: ((visibility = 'public'::text) AND (NOT snoop(person)))
+row   ->  Seq Scan on base_tbl
+row Delete on base_tbl
+done EXPLAIN
+ready I
+> 788 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Values Scan on "*VALUES*"
+row               Filter: (visibility = 'public'::text)
+row         ->  Materialize
+row         ->  Seq Scan on base_tbl
+row         Join Filter: (base_tbl.person = "*VALUES*".column1)
+row   ->  Nested Loop
+row Merge on base_tbl
+done EXPLAIN
+ready I
+> 789 CREATE VIEW rw_view2 WITH (security_barrier = true) AS
+done CREATE VIEW
+ready I
+> 790 SELECT table_name, is_insertable_into
+columns table_name:19:64:-1:0 is_insertable_into:1043:-1:7:0
+row rw_view2 | YES
+done SELECT 1
+ready I
+> 791 SELECT table_name, is_updatable, is_insertable_into
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0
+row rw_view2 | YES | YES
+done SELECT 1
+ready I
+> 792 SELECT table_name, column_name, is_updatable
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 is_updatable:1043:-1:7:0
+row rw_view2 | person | YES
+done SELECT 1
+ready I
+> 793 SELECT * FROM rw_view2 WHERE snoop(person)
+columns person:25:-1:-1:0
+notice | S NOTICE | C 00000 | M snooped value: Tom | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Tom | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+row Tom
+notice | S NOTICE | C 00000 | M snooped value: Harry | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Harry | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+row Harry
+done SELECT 2
+ready I
+> 794 UPDATE rw_view2 SET person=person WHERE snoop(person)
+notice | S NOTICE | C 00000 | M snooped value: Tom | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Tom | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Harry | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Harry | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+done UPDATE 2
+ready I
+> 795 DELETE FROM rw_view2 WHERE NOT snoop(person)
+notice | S NOTICE | C 00000 | M snooped value: Tom | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Tom | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Harry | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Harry | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+done DELETE 0
+ready I
+> 796 MERGE INTO rw_view2 t
+notice | S NOTICE | C 00000 | M snooped value: Tom | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Tom | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Harry | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: Harry | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+done MERGE 2
+ready I
+> 797 EXPLAIN (costs off) SELECT * FROM rw_view2 WHERE snoop(person)
+columns QUERY PLAN:25:-1:-1:0
+row               Filter: (visibility = 'public'::text)
+row         ->  Seq Scan on base_tbl
+row         Filter: snoop(rw_view1.person)
+row   ->  Subquery Scan on rw_view1
+row   Filter: snoop(rw_view2.person)
+row Subquery Scan on rw_view2
+done EXPLAIN
+ready I
+> 798 EXPLAIN (costs off) UPDATE rw_view2 SET person=person WHERE snoop(person)
+columns QUERY PLAN:25:-1:-1:0
+row         Filter: ((visibility = 'public'::text) AND snoop(person) AND snoop(person))
+row   ->  Seq Scan on base_tbl
+row Update on base_tbl
+done EXPLAIN
+ready I
+> 799 EXPLAIN (costs off) DELETE FROM rw_view2 WHERE NOT snoop(person)
+columns QUERY PLAN:25:-1:-1:0
+row         Filter: ((visibility = 'public'::text) AND snoop(person) AND (NOT snoop(person)))
+row   ->  Seq Scan on base_tbl
+row Delete on base_tbl
+done EXPLAIN
+ready I
+> 800 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               Filter: ((visibility = 'public'::text) AND snoop(person))
+row         ->  Seq Scan on base_tbl
+row         ->  Values Scan on "*VALUES*"
+row         Join Filter: (base_tbl.person = "*VALUES*".column1)
+row   ->  Nested Loop
+row Merge on base_tbl
+done EXPLAIN
+ready I
+> 801 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to view rw_view1\ndrop cascades to view rw_view2
+done DROP TABLE
+ready I
+> 802 CREATE TABLE uv_upsert_hide_tab (id int PRIMARY KEY, secret int, vis boolean)
+done CREATE TABLE
+ready I
+> 803 INSERT INTO uv_upsert_hide_tab VALUES (1, 111, false), (2, 333, true)
+done INSERT 0 2
+ready I
+> 804 CREATE FUNCTION uv_upsert_hide_leak(x int) RETURNS boolean
+done CREATE FUNCTION
+ready I
+> 805 CREATE VIEW uv_upsert_leak_inner WITH (security_barrier) AS
+done CREATE VIEW
+ready I
+> 806 CREATE VIEW uv_upsert_leak_outer WITH (security_barrier) AS
+done CREATE VIEW
+ready I
+> 807 INSERT INTO uv_upsert_leak_outer VALUES (1, 0, true)
+error | S ERROR | C 55000 | M conflicting row is not visible through view "uv_upsert_leak_inner"
+ready I
+> 808 INSERT INTO uv_upsert_leak_outer VALUES (2, 0, true)
+error | S ERROR | C P0001 | M leaked 333 | W PL/pgSQL function uv_upsert_hide_leak(integer) line 1 at RAISE
+ready I
+> 809 CREATE VIEW uv_upsert_leak_plain_outer AS
+done CREATE VIEW
+ready I
+> 810 INSERT INTO uv_upsert_leak_plain_outer VALUES (1, 0, true)
+error | S ERROR | C 55000 | M conflicting row is not visible through view "uv_upsert_leak_inner"
+ready I
+> 811 INSERT INTO uv_upsert_leak_plain_outer VALUES (2, 0, true)
+error | S ERROR | C P0001 | M leaked 333 | W PL/pgSQL function uv_upsert_hide_leak(integer) line 1 at RAISE
+ready I
+> 812 DROP VIEW uv_upsert_leak_plain_outer, uv_upsert_leak_outer, uv_upsert_leak_inner
+done DROP VIEW
+ready I
+> 813 DROP FUNCTION uv_upsert_hide_leak(int)
+done DROP FUNCTION
+ready I
+> 814 DROP TABLE uv_upsert_hide_tab
+done DROP TABLE
+ready I
+> 815 CREATE TABLE base_tbl(id int PRIMARY KEY, data text, deleted boolean)
+done CREATE TABLE
+ready I
+> 816 INSERT INTO base_tbl VALUES (1, 'Row 1', false), (2, 'Row 2', true)
+done INSERT 0 2
+ready I
+> 817 CREATE RULE base_tbl_ins_rule AS ON INSERT TO base_tbl
+done CREATE RULE
+ready I
+> 818 CREATE RULE base_tbl_del_rule AS ON DELETE TO base_tbl
+done CREATE RULE
+ready I
+> 819 CREATE VIEW rw_view1 WITH (security_barrier=true) AS
+done CREATE VIEW
+ready I
+> 820 SELECT * FROM rw_view1
+columns id:23:4:-1:0 data:25:-1:-1:0
+row 1 | Row 1
+done SELECT 1
+ready I
+> 821 EXPLAIN (costs off) DELETE FROM rw_view1 WHERE id = 1 AND snoop(data)
+columns QUERY PLAN:25:-1:-1:0
+row               Filter: ((NOT deleted) AND snoop(data))
+row               Index Cond: (id = 1)
+row               Index Cond: (id = 1)
+row         ->  Index Scan using base_tbl_pkey on base_tbl
+row         ->  Index Scan using base_tbl_pkey on base_tbl base_tbl_1
+row   ->  Nested Loop
+row Update on base_tbl base_tbl_1
+done EXPLAIN
+ready I
+> 822 DELETE FROM rw_view1 WHERE id = 1 AND snoop(data)
+notice | S NOTICE | C 00000 | M snooped value: Row 1 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+done DELETE 0
+ready I
+> 823 EXPLAIN (costs off) INSERT INTO rw_view1 VALUES (2, 'New row 2')
+columns QUERY PLAN:25:-1:-1:0
+row 
+row               Index Cond: (id = 2)
+row           Index Cond: (id = 2)
+row           Index Cond: (id = 2)
+row         ->  Index Scan using base_tbl_pkey on base_tbl
+row         One-Time Filter: ((InitPlan 1).col1 IS NOT TRUE)
+row         One-Time Filter: (InitPlan 1).col1
+row     ->  Index Only Scan using base_tbl_pkey on base_tbl t
+row     ->  Index Only Scan using base_tbl_pkey on base_tbl t
+row   ->  Result
+row   ->  Result
+row   InitPlan 1
+row   InitPlan 1
+row Insert on base_tbl
+row Update on base_tbl
+done EXPLAIN
+ready I
+> 824 INSERT INTO rw_view1 VALUES (2, 'New row 2')
+done INSERT 0 0
+ready I
+> 825 SELECT * FROM base_tbl
+columns id:23:4:-1:0 data:25:-1:-1:0 deleted:16:1:-1:0
+row 1 | Row 1 | t
+row 2 | New row 2 | f
+done SELECT 2
+ready I
+> 826 DROP TABLE base_tbl CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to view rw_view1
+done DROP TABLE
+ready I
+> 827 CREATE TABLE t1 (a int, b float, c text)
+done CREATE TABLE
+ready I
+> 828 CREATE INDEX t1_a_idx ON t1(a)
+done CREATE INDEX
+ready I
+> 829 INSERT INTO t1
+done INSERT 0 10
+ready I
+> 830 ANALYZE t1
+done ANALYZE
+ready I
+> 831 CREATE TABLE t11 (d text) INHERITS (t1)
+done CREATE TABLE
+ready I
+> 832 CREATE INDEX t11_a_idx ON t11(a)
+done CREATE INDEX
+ready I
+> 833 INSERT INTO t11
+done INSERT 0 10
+ready I
+> 834 ANALYZE t11
+done ANALYZE
+ready I
+> 835 CREATE TABLE t12 (e int[]) INHERITS (t1)
+done CREATE TABLE
+ready I
+> 836 CREATE INDEX t12_a_idx ON t12(a)
+done CREATE INDEX
+ready I
+> 837 INSERT INTO t12
+done INSERT 0 10
+ready I
+> 838 ANALYZE t12
+done ANALYZE
+ready I
+> 839 CREATE TABLE t111 () INHERITS (t11, t12)
+notice | S NOTICE | C 00000 | M merging multiple inherited definitions of column "a"
+notice | S NOTICE | C 00000 | M merging multiple inherited definitions of column "b"
+notice | S NOTICE | C 00000 | M merging multiple inherited definitions of column "c"
+done CREATE TABLE
+ready I
+> 840 CREATE INDEX t111_a_idx ON t111(a)
+done CREATE INDEX
+ready I
+> 841 INSERT INTO t111
+done INSERT 0 10
+ready I
+> 842 ANALYZE t111
+done ANALYZE
+ready I
+> 843 CREATE VIEW v1 WITH (security_barrier=true) AS
+done CREATE VIEW
+ready I
+> 844 SELECT * FROM v1 WHERE a=3
+columns a:23:4:-1:0 b:701:8:-1:0 c:25:-1:-1:0 d:25:-1:-1:0
+done SELECT 0
+ready I
+> 845 SELECT * FROM v1 WHERE a=8
+columns a:23:4:-1:0 b:701:8:-1:0 c:25:-1:-1:0 d:25:-1:-1:0
+row 8 | 8 | t1 | t11d
+row 8 | 8 | t11 | t11d
+row 8 | 8 | t111 | t11d
+row 8 | 8 | t12 | t11d
+done SELECT 4
+ready I
+> 846 EXPLAIN (VERBOSE, COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                                   Filter: (t12_1.a = t1_1.a)
+row                                   Filter: (t12_2.a = t1_1.a)
+row                             ->  Seq Scan on public.t111 t12_2
+row                             ->  Seq Scan on public.t12 t12_1
+row                       ->  Append
+row                     Filter: ((t1_1.a <> 6) AND EXISTS(SubPlan 1) AND snoop(t1_1.a) AND leakproof(t1_1.a))
+row                     Filter: ((t1_2.a <> 6) AND EXISTS(SubPlan 1) AND snoop(t1_2.a) AND leakproof(t1_2.a))
+row                     Filter: ((t1_3.a <> 6) AND EXISTS(SubPlan 1) AND snoop(t1_3.a) AND leakproof(t1_3.a))
+row                     Filter: ((t1_4.a <> 6) AND EXISTS(SubPlan 1) AND snoop(t1_4.a) AND leakproof(t1_4.a))
+row                     Index Cond: ((t1_1.a > 5) AND (t1_1.a < 7))
+row                     Index Cond: ((t1_2.a > 5) AND (t1_2.a < 7))
+... 21 more lines, fb9de3f503497474
+ready I
+> 847 UPDATE v1 SET a=100 WHERE snoop(a) AND leakproof(a) AND a < 7 AND a != 6
+done UPDATE 0
+ready I
+> 848 SELECT * FROM v1 WHERE a=100
+columns a:23:4:-1:0 b:701:8:-1:0 c:25:-1:-1:0 d:25:-1:-1:0
+done SELECT 0
+ready I
+> 849 SELECT * FROM t1 WHERE a=100
+columns a:23:4:-1:0 b:701:8:-1:0 c:25:-1:-1:0
+done SELECT 0
+ready I
+> 850 EXPLAIN (VERBOSE, COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                                   Filter: (t12_1.a = t1_1.a)
+row                                   Filter: (t12_2.a = t1_1.a)
+row                             ->  Seq Scan on public.t111 t12_2
+row                             ->  Seq Scan on public.t12 t12_1
+row                       ->  Append
+row                     Filter: (EXISTS(SubPlan 1) AND snoop(t1_1.a) AND leakproof(t1_1.a))
+row                     Filter: (EXISTS(SubPlan 1) AND snoop(t1_2.a) AND leakproof(t1_2.a))
+row                     Filter: (EXISTS(SubPlan 1) AND snoop(t1_3.a) AND leakproof(t1_3.a))
+row                     Filter: (EXISTS(SubPlan 1) AND snoop(t1_4.a) AND leakproof(t1_4.a))
+row                     Index Cond: ((t1_1.a > 5) AND (t1_1.a = 8))
+row                     Index Cond: ((t1_2.a > 5) AND (t1_2.a = 8))
+... 21 more lines, 916073f89b06bea6
+ready I
+> 851 UPDATE v1 SET a=a+1 WHERE snoop(a) AND leakproof(a) AND a = 8
+notice | S NOTICE | C 00000 | M snooped value: 8 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 8 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 8 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 8 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+done UPDATE 4
+ready I
+> 852 SELECT * FROM v1 WHERE b=8
+columns a:23:4:-1:0 b:701:8:-1:0 c:25:-1:-1:0 d:25:-1:-1:0
+row 9 | 8 | t1 | t11d
+row 9 | 8 | t11 | t11d
+row 9 | 8 | t111 | t11d
+row 9 | 8 | t12 | t11d
+done SELECT 4
+ready I
+> 853 DELETE FROM v1 WHERE snoop(a) AND leakproof(a)
+notice | S NOTICE | C 00000 | M snooped value: 6 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 7 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 9 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 10 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 9 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 6 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 7 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 9 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 10 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 9 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 6 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 7 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 9 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 10 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 9 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 6 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 7 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 9 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 10 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+notice | S NOTICE | C 00000 | M snooped value: 9 | W PL/pgSQL function snoop(anyelement) line 3 at RAISE
+done DELETE 20
+ready I
+> 854 TABLE t1
+columns a:23:4:-1:0 b:701:8:-1:0 c:25:-1:-1:0
+row 1 | 1 | t1
+row 1 | 1 | t11
+row 1 | 1 | t111
+row 1 | 1 | t12
+row 2 | 2 | t1
+row 2 | 2 | t11
+row 2 | 2 | t111
+row 2 | 2 | t12
+row 3 | 3 | t1
+row 3 | 3 | t11
+row 3 | 3 | t111
+row 3 | 3 | t12
+row 4 | 4 | t1
+row 4 | 4 | t11
+row 4 | 4 | t111
+row 4 | 4 | t12
+row 5 | 5 | t1
+row 5 | 5 | t11
+row 5 | 5 | t111
+row 5 | 5 | t12
+done SELECT 20
+ready I
+> 855 DROP TABLE t1, t11, t12, t111 CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to view v1
+done DROP TABLE
+ready I
+> 856 DROP FUNCTION snoop(anyelement)
+done DROP FUNCTION
+ready I
+> 857 DROP FUNCTION leakproof(anyelement)
+done DROP FUNCTION
+ready I
+> 858 CREATE TABLE tx1 (a integer)
+done CREATE TABLE
+ready I
+> 859 CREATE TABLE tx2 (b integer)
+done CREATE TABLE
+ready I
+> 860 CREATE TABLE tx3 (c integer)
+done CREATE TABLE
+ready I
+> 861 CREATE VIEW vx1 AS SELECT a FROM tx1 WHERE EXISTS(SELECT 1 FROM tx2 JOIN tx3 ON b=c)
+done CREATE VIEW
+ready I
+> 862 INSERT INTO vx1 values (1)
+done INSERT 0 1
+ready I
+> 863 SELECT * FROM tx1
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 864 SELECT * FROM vx1
+columns a:23:4:-1:0
+done SELECT 0
+ready I
+> 865 DROP VIEW vx1
+done DROP VIEW
+ready I
+> 866 DROP TABLE tx1
+done DROP TABLE
+ready I
+> 867 DROP TABLE tx2
+done DROP TABLE
+ready I
+> 868 DROP TABLE tx3
+done DROP TABLE
+ready I
+> 869 CREATE TABLE tx1 (a integer)
+done CREATE TABLE
+ready I
+> 870 CREATE TABLE tx2 (b integer)
+done CREATE TABLE
+ready I
+> 871 CREATE TABLE tx3 (c integer)
+done CREATE TABLE
+ready I
+> 872 CREATE VIEW vx1 AS SELECT a FROM tx1 WHERE EXISTS(SELECT 1 FROM tx2 JOIN tx3 ON b=c)
+done CREATE VIEW
+ready I
+> 873 INSERT INTO vx1 VALUES (1)
+done INSERT 0 1
+ready I
+> 874 INSERT INTO vx1 VALUES (1)
+done INSERT 0 1
+ready I
+> 875 SELECT * FROM tx1
+columns a:23:4:-1:0
+row 1
+row 1
+done SELECT 2
+ready I
+> 876 SELECT * FROM vx1
+columns a:23:4:-1:0
+done SELECT 0
+ready I
+> 877 DROP VIEW vx1
+done DROP VIEW
+ready I
+> 878 DROP TABLE tx1
+done DROP TABLE
+ready I
+> 879 DROP TABLE tx2
+done DROP TABLE
+ready I
+> 880 DROP TABLE tx3
+done DROP TABLE
+ready I
+> 881 CREATE TABLE tx1 (a integer, b integer)
+done CREATE TABLE
+ready I
+> 882 CREATE TABLE tx2 (b integer, c integer)
+done CREATE TABLE
+ready I
+> 883 CREATE TABLE tx3 (c integer, d integer)
+done CREATE TABLE
+ready I
+> 884 ALTER TABLE tx1 DROP COLUMN b
+done ALTER TABLE
+ready I
+> 885 ALTER TABLE tx2 DROP COLUMN c
+done ALTER TABLE
+ready I
+> 886 ALTER TABLE tx3 DROP COLUMN d
+done ALTER TABLE
+ready I
+> 887 CREATE VIEW vx1 AS SELECT a FROM tx1 WHERE EXISTS(SELECT 1 FROM tx2 JOIN tx3 ON b=c)
+done CREATE VIEW
+ready I
+> 888 INSERT INTO vx1 VALUES (1)
+done INSERT 0 1
+ready I
+> 889 INSERT INTO vx1 VALUES (1)
+done INSERT 0 1
+ready I
+> 890 SELECT * FROM tx1
+columns a:23:4:-1:0
+row 1
+row 1
+done SELECT 2
+ready I
+> 891 SELECT * FROM vx1
+columns a:23:4:-1:0
+done SELECT 0
+ready I
+> 892 DROP VIEW vx1
+done DROP VIEW
+ready I
+> 893 DROP TABLE tx1
+done DROP TABLE
+ready I
+> 894 DROP TABLE tx2
+done DROP TABLE
+ready I
+> 895 DROP TABLE tx3
+done DROP TABLE
+ready I
+> 896 CREATE TABLE t1 (a int, b text, c int)
+done CREATE TABLE
+ready I
+> 897 INSERT INTO t1 VALUES (1, 'one', 10)
+done INSERT 0 1
+ready I
+> 898 CREATE TABLE t2 (cc int)
+done CREATE TABLE
+ready I
+> 899 INSERT INTO t2 VALUES (10), (20)
+done INSERT 0 2
+ready I
+> 900 CREATE VIEW v1 WITH (security_barrier = true) AS
+done CREATE VIEW
+ready I
+> 901 CREATE VIEW v2 WITH (security_barrier = true) AS
+done CREATE VIEW
+ready I
+> 902 INSERT INTO v2 VALUES (2, 'two', 20)
+done INSERT 0 1
+ready I
+> 903 INSERT INTO v2 VALUES (-2, 'minus two', 20)
+error | S ERROR | C 44000 | M new row violates check option for view "v1" | D Failing row contains (-2, minus two, 20).
+ready I
+> 904 INSERT INTO v2 VALUES (3, 'three', 30)
+error | S ERROR | C 44000 | M new row violates check option for view "v2" | D Failing row contains (3, three, 30).
+ready I
+> 905 UPDATE v2 SET b = 'ONE' WHERE a = 1
+done UPDATE 1
+ready I
+> 906 UPDATE v2 SET a = -1 WHERE a = 1
+error | S ERROR | C 44000 | M new row violates check option for view "v1" | D Failing row contains (-1, ONE, 10).
+ready I
+> 907 UPDATE v2 SET c = 30 WHERE a = 1
+error | S ERROR | C 44000 | M new row violates check option for view "v2" | D Failing row contains (1, ONE, 30).
+ready I
+> 908 DELETE FROM v2 WHERE a = 2
+done DELETE 1
+ready I
+> 909 SELECT * FROM v2
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 1 | ONE | 10
+done SELECT 1
+ready I
+> 910 DROP VIEW v2
+done DROP VIEW
+ready I
+> 911 DROP VIEW v1
+done DROP VIEW
+ready I
+> 912 DROP TABLE t2
+done DROP TABLE
+ready I
+> 913 DROP TABLE t1
+done DROP TABLE
+ready I
+> 914 CREATE TABLE t1 (a int)
+done CREATE TABLE
+ready I
+> 915 CREATE VIEW v1 WITH (security_barrier = true) AS
+done CREATE VIEW
+ready I
+> 916 CREATE RULE v1_upd_rule AS ON UPDATE TO v1 DO INSTEAD
+done CREATE RULE
+ready I
+> 917 CREATE VIEW v2 WITH (security_barrier = true) AS
+done CREATE VIEW
+ready I
+> 918 EXPLAIN (COSTS OFF) UPDATE v2 SET a = 1
+columns QUERY PLAN:25:-1:-1:0
+row                           ->  Seq Scan on t1 t1_1
+row                           One-Time Filter: (InitPlan 1).col1
+row                     ->  Result
+row               ->  Seq Scan on t1
+row               ->  Subquery Scan on v1
+row               Sort Key: t1.a
+row               Sort Key: v1.a
+row         ->  Sort
+row         ->  Sort
+row         Merge Cond: (t1.a = v1.a)
+row     ->  Result
+row   ->  Merge Join
+row   InitPlan 1
+row Update on t1
+done EXPLAIN
+ready I
+> 919 DROP VIEW v2
+done DROP VIEW
+ready I
+> 920 DROP VIEW v1
+done DROP VIEW
+ready I
+> 921 DROP TABLE t1
+done DROP TABLE
+ready I
+> 922 CREATE TABLE t1 (a int, b text)
+done CREATE TABLE
+ready I
+> 923 CREATE VIEW v1 AS SELECT null::int AS a
+done CREATE VIEW
+ready I
+> 924 CREATE OR REPLACE VIEW v1 AS SELECT * FROM t1 WHERE a > 0 WITH CHECK OPTION
+done CREATE VIEW
+ready I
+> 925 INSERT INTO v1 VALUES (1, 'ok')
+done INSERT 0 1
+ready I
+> 926 INSERT INTO v1 VALUES (-1, 'invalid')
+error | S ERROR | C 44000 | M new row violates check option for view "v1" | D Failing row contains (-1, invalid).
+ready I
+> 927 DROP VIEW v1
+done DROP VIEW
+ready I
+> 928 DROP TABLE t1
+done DROP TABLE
+ready I
+> 929 create table uv_pt (a int, b int, v varchar) partition by range (a, b)
+done CREATE TABLE
+ready I
+> 930 create table uv_pt1 (b int not null, v varchar, a int not null) partition by range (b)
+done CREATE TABLE
+ready I
+> 931 create table uv_pt11 (like uv_pt1)
+done CREATE TABLE
+ready I
+> 932 alter table uv_pt11 drop a
+done ALTER TABLE
+ready I
+> 933 alter table uv_pt11 add a int
+done ALTER TABLE
+ready I
+> 934 alter table uv_pt11 drop a
+done ALTER TABLE
+ready I
+> 935 alter table uv_pt11 add a int not null
+done ALTER TABLE
+ready I
+> 936 alter table uv_pt1 attach partition uv_pt11 for values from (2) to (5)
+done ALTER TABLE
+ready I
+> 937 alter table uv_pt attach partition uv_pt1 for values from (1, 2) to (1, 10)
+done ALTER TABLE
+ready I
+> 938 create view uv_ptv as select * from uv_pt
+done CREATE VIEW
+ready I
+> 939 select events & 4 != 0 AS upd,
+columns upd:16:1:-1:0 ins:16:1:-1:0 del:16:1:-1:0
+row t | t | t
+done SELECT 1
+ready I
+> 940 select pg_catalog.pg_column_is_updatable('uv_pt'::regclass, 1::smallint, false)
+columns pg_column_is_updatable:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 941 select pg_catalog.pg_column_is_updatable('uv_pt'::regclass, 2::smallint, false)
+columns pg_column_is_updatable:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 942 select table_name, is_updatable, is_insertable_into
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0
+row uv_ptv | YES | YES
+done SELECT 1
+ready I
+> 943 select table_name, column_name, is_updatable
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 is_updatable:1043:-1:7:0
+row uv_ptv | a | YES
+row uv_ptv | b | YES
+row uv_ptv | v | YES
+done SELECT 3
+ready I
+> 944 insert into uv_ptv values (1, 2)
+done INSERT 0 1
+ready I
+> 945 select tableoid::regclass, * from uv_pt
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 v:1043:-1:-1:0
+row uv_pt11 | 1 | 2 | null
+done SELECT 1
+ready I
+> 946 create view uv_ptv_wco as select * from uv_pt where a = 0 with check option
+done CREATE VIEW
+ready I
+> 947 insert into uv_ptv_wco values (1, 2)
+error | S ERROR | C 44000 | M new row violates check option for view "uv_ptv_wco" | D Failing row contains (1, 2, null).
+ready I
+> 948 merge into uv_ptv t
+error | S ERROR | C 21000 | M MERGE command cannot affect row a second time | H Ensure that not more than one source row matches any one target row.
+ready I
+> 949 merge into uv_ptv t
+error | S ERROR | C 23514 | M no partition of relation "uv_pt1" found for row | D Partition key of the failing row contains (b) = (5). | s public | t uv_pt1
+ready I
+> 950 merge into uv_ptv t
+done MERGE 2
+ready I
+> 951 select tableoid::regclass, * from uv_pt order by a, b
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 v:1043:-1:-1:0
+row uv_pt11 | 1 | 3 | null
+row uv_pt11 | 1 | 4 | null
+done SELECT 2
+ready I
+> 952 drop view uv_ptv, uv_ptv_wco
+done DROP VIEW
+ready I
+> 953 drop table uv_pt, uv_pt1, uv_pt11
+done DROP TABLE
+ready I
+> 954 create table wcowrtest (a int) partition by list (a)
+done CREATE TABLE
+ready I
+> 955 create table wcowrtest1 partition of wcowrtest for values in (1)
+done CREATE TABLE
+ready I
+> 956 create view wcowrtest_v as select * from wcowrtest where wcowrtest = '(2)'::wcowrtest with check option
+done CREATE VIEW
+ready I
+> 957 insert into wcowrtest_v values (1)
+error | S ERROR | C 44000 | M new row violates check option for view "wcowrtest_v" | D Failing row contains (1).
+ready I
+> 958 alter table wcowrtest add b text
+done ALTER TABLE
+ready I
+> 959 create table wcowrtest2 (b text, c int, a int)
+done CREATE TABLE
+ready I
+> 960 alter table wcowrtest2 drop c
+done ALTER TABLE
+ready I
+> 961 alter table wcowrtest attach partition wcowrtest2 for values in (2)
+done ALTER TABLE
+ready I
+> 962 create table sometable (a int, b text)
+done CREATE TABLE
+ready I
+> 963 insert into sometable values (1, 'a'), (2, 'b')
+done INSERT 0 2
+ready I
+> 964 create view wcowrtest_v2 as
+done CREATE VIEW
+ready I
+> 965 insert into wcowrtest_v2 values (2, 'no such row in sometable')
+error | S ERROR | C 44000 | M new row violates check option for view "wcowrtest_v2" | D Failing row contains (2, no such row in sometable).
+ready I
+> 966 drop view wcowrtest_v, wcowrtest_v2
+done DROP VIEW
+ready I
+> 967 drop table wcowrtest, sometable
+done DROP TABLE
+ready I
+> 968 create table uv_iocu_tab (a text unique, b float)
+done CREATE TABLE
+ready I
+> 969 insert into uv_iocu_tab values ('xyxyxy', 0)
+done INSERT 0 1
+ready I
+> 970 create view uv_iocu_view as
+done CREATE VIEW
+ready I
+> 971 insert into uv_iocu_view (a, b) values ('xyxyxy', 1)
+done INSERT 0 1
+ready I
+> 972 select * from uv_iocu_tab
+columns a:25:-1:-1:0 b:701:8:-1:0
+row xyxyxy | 0
+done SELECT 1
+ready I
+> 973 insert into uv_iocu_view (a, b) values ('xyxyxy', 1)
+done INSERT 0 1
+ready I
+> 974 select * from uv_iocu_tab
+columns a:25:-1:-1:0 b:701:8:-1:0
+row xyxyxy | 1
+done SELECT 1
+ready I
+> 975 insert into uv_iocu_view (a, b) values ('xyxyxy', 3)
+done INSERT 0 1
+ready I
+> 976 select * from uv_iocu_tab
+columns a:25:-1:-1:0 b:701:8:-1:0
+row xyxyxy | 2
+done SELECT 1
+ready I
+> 977 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: uv_iocu_tab_a_key
+row   Conflict Filter: ((excluded.b + '1'::double precision) > '0'::double precision)
+row   Conflict Resolution: UPDATE
+row Insert on uv_iocu_tab
+done EXPLAIN
+ready I
+> 978 insert into uv_iocu_view (a, b) values ('xyxyxy', 3)
+done INSERT 0 1
+ready I
+> 979 select * from uv_iocu_tab
+columns a:25:-1:-1:0 b:701:8:-1:0
+row xyxyxy | 3
+done SELECT 1
+ready I
+> 980 drop view uv_iocu_view
+done DROP VIEW
+ready I
+> 981 drop table uv_iocu_tab
+done DROP TABLE
+ready I
+> 982 create table uv_upsert_hide_tab (id int primary key, secret int, vis boolean)
+done CREATE TABLE
+ready I
+> 983 insert into uv_upsert_hide_tab values (1, 111, false), (2, 222, true)
+done INSERT 0 2
+ready I
+> 984 create view uv_upsert_barrier with (security_barrier) as
+done CREATE VIEW
+ready I
+> 985 create function uv_upsert_hide_leak(x int) returns boolean
+done CREATE FUNCTION
+ready I
+> 986 insert into uv_upsert_barrier values (1, 0, true)
+error | S ERROR | C 55000 | M conflicting row is not visible through view "uv_upsert_barrier"
+ready I
+> 987 insert into uv_upsert_barrier values (1, 0, true)
+error | S ERROR | C 55000 | M conflicting row is not visible through view "uv_upsert_barrier"
+ready I
+> 988 select * from uv_upsert_hide_tab order by id
+columns id:23:4:-1:0 secret:23:4:-1:0 vis:16:1:-1:0
+row 1 | 111 | f
+row 2 | 222 | t
+done SELECT 2
+ready I
+> 989 insert into uv_upsert_barrier values (1, 0, true) on conflict (id) do nothing
+done INSERT 0 0
+ready I
+> 990 insert into uv_upsert_barrier values (2, 0, true)
+columns id:23:4:-1:0 secret:23:4:-1:0 vis:16:1:-1:0
+row 2 | 333 | t
+done INSERT 0 1
+ready I
+> 991 insert into uv_upsert_barrier values (2, 0, true)
+columns id:23:4:-1:0 secret:23:4:-1:0 vis:16:1:-1:0
+row 2 | 333 | f
+done INSERT 0 1
+ready I
+> 992 select * from uv_upsert_hide_tab order by id
+columns id:23:4:-1:0 secret:23:4:-1:0 vis:16:1:-1:0
+row 1 | 111 | f
+row 2 | 333 | f
+done SELECT 2
+ready I
+> 993 update uv_upsert_hide_tab set vis = true where id = 2
+done UPDATE 1
+ready I
+> 994 create view uv_upsert_plain as
+done CREATE VIEW
+ready I
+> 995 insert into uv_upsert_plain values (1, 0, true)
+error | S ERROR | C 55000 | M conflicting row is not visible through view "uv_upsert_plain"
+ready I
+> 996 create view uv_upsert_checkopt as
+done CREATE VIEW
+ready I
+> 997 insert into uv_upsert_checkopt values (1, 0, true)
+error | S ERROR | C 55000 | M conflicting row is not visible through view "uv_upsert_checkopt"
+ready I
+> 998 select * from uv_upsert_hide_tab order by id
+columns id:23:4:-1:0 secret:23:4:-1:0 vis:16:1:-1:0
+row 1 | 111 | f
+row 2 | 333 | t
+done SELECT 2
+ready I
+> 999 create table uv_upsert_vis_ids (id int primary key)
+done CREATE TABLE
+ready I
+> 1000 insert into uv_upsert_vis_ids values (2)
+done INSERT 0 1
+ready I
+> 1001 create view uv_upsert_sublink as
+done CREATE VIEW
+ready I
+> 1002 insert into uv_upsert_sublink values (1, 0, true)
+error | S ERROR | C 55000 | M conflicting row is not visible through view "uv_upsert_sublink"
+ready I
+> 1003 insert into uv_upsert_sublink values (2, 0, true)
+columns id:23:4:-1:0 secret:23:4:-1:0 vis:16:1:-1:0
+row 2 | 444 | t
+done INSERT 0 1
+ready I
+> 1004 drop view uv_upsert_sublink,
+done DROP VIEW
+ready I
+> 1005 drop function uv_upsert_hide_leak(int)
+done DROP FUNCTION
+ready I
+> 1006 drop table uv_upsert_hide_tab, uv_upsert_vis_ids
+done DROP TABLE
+ready I
+> 1007 create table uv_upsert_hide_tab (id int primary key, secret int, vis boolean)
+done CREATE TABLE
+ready I
+> 1008 insert into uv_upsert_hide_tab values (1, 111, false), (2, 333, true)
+done INSERT 0 2
+ready I
+> 1009 create view uv_upsert_barrier with (security_barrier) as
+done CREATE VIEW
+ready I
+> 1010 create view uv_upsert_plain_over_barrier as select * from uv_upsert_barrier where secret > 0
+done CREATE VIEW
+ready I
+> 1011 insert into uv_upsert_plain_over_barrier values (1, 1, true)
+error | S ERROR | C 55000 | M conflicting row is not visible through view "uv_upsert_barrier"
+ready I
+> 1012 create view uv_upsert_plain_shows as
+done CREATE VIEW
+ready I
+> 1013 create view uv_upsert_barrier_over_plain with (security_barrier) as
+done CREATE VIEW
+ready I
+> 1014 insert into uv_upsert_barrier_over_plain values (1, 1, true)
+error | S ERROR | C 55000 | M conflicting row is not visible through view "uv_upsert_barrier_over_plain"
+ready I
+> 1015 create view uv_upsert_plain_hides as
+done CREATE VIEW
+ready I
+> 1016 create view uv_upsert_barrier_over_hides with (security_barrier) as
+done CREATE VIEW
+ready I
+> 1017 insert into uv_upsert_barrier_over_hides values (1, 1, true)
+error | S ERROR | C 55000 | M conflicting row is not visible through view "uv_upsert_plain_hides"
+ready I
+> 1018 insert into uv_upsert_barrier_over_hides values (2, 1, true)
+columns id:23:4:-1:0 secret:23:4:-1:0 vis:16:1:-1:0
+row 2 | 444 | t
+done INSERT 0 1
+ready I
+> 1019 create view uv_upsert_barrier_noquals_over_hides with (security_barrier) as
+done CREATE VIEW
+ready I
+> 1020 insert into uv_upsert_barrier_noquals_over_hides values (1, 1, true)
+error | S ERROR | C 55000 | M conflicting row is not visible through view "uv_upsert_plain_hides"
+ready I
+> 1021 create view uv_upsert_wco_over_hides as
+done CREATE VIEW
+ready I
+> 1022 insert into uv_upsert_wco_over_hides values (1, 1, true)
+error | S ERROR | C 55000 | M conflicting row is not visible through view "uv_upsert_plain_hides"
+ready I
+> 1023 create view uv_upsert_mid as
+done CREATE VIEW
+ready I
+> 1024 create view uv_upsert_barrier_over_mid with (security_barrier) as
+done CREATE VIEW
+ready I
+> 1025 insert into uv_upsert_barrier_over_mid values (1, 1, true)
+error | S ERROR | C 55000 | M conflicting row is not visible through view "uv_upsert_plain_hides"
+ready I
+> 1026 select * from uv_upsert_hide_tab order by id
+columns id:23:4:-1:0 secret:23:4:-1:0 vis:16:1:-1:0
+row 1 | 111 | f
+row 2 | 444 | t
+done SELECT 2
+ready I
+> 1027 drop view uv_upsert_barrier_over_mid,
+done DROP VIEW
+ready I
+> 1028 drop table uv_upsert_hide_tab
+done DROP TABLE
+ready I
+> 1029 create table uv_upsert_casc_tab (id int primary key, a int, b int)
+done CREATE TABLE
+ready I
+> 1030 insert into uv_upsert_casc_tab values (1, 1, 1)
+done INSERT 0 1
+ready I
+> 1031 create view uv_upsert_casc_inner as select * from uv_upsert_casc_tab where a > 0
+done CREATE VIEW
+ready I
+> 1032 create view uv_upsert_casc_outer as
+done CREATE VIEW
+ready I
+> 1033 insert into uv_upsert_casc_outer values (1, 5, 5)
+error | S ERROR | C 44000 | M new row violates check option for view "uv_upsert_casc_inner" | D Failing row contains (1, -1, 1).
+ready I
+> 1034 select * from uv_upsert_casc_tab
+columns id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row 1 | 1 | 1
+done SELECT 1
+ready I
+> 1035 insert into uv_upsert_casc_tab values (3, -1, 1)
+done INSERT 0 1
+ready I
+> 1036 insert into uv_upsert_casc_outer values (3, 1, 1)
+error | S ERROR | C 55000 | M conflicting row is not visible through view "uv_upsert_casc_inner"
+ready I
+> 1037 drop view uv_upsert_casc_outer, uv_upsert_casc_inner
+done DROP VIEW
+ready I
+> 1038 drop table uv_upsert_casc_tab
+done DROP TABLE
+ready I
+> 1039 create table uv_upsert_pt (id int primary key, secret int, vis boolean)
+done CREATE TABLE
+ready I
+> 1040 create table uv_upsert_pt1 (vis boolean, secret int, id int not null)
+done CREATE TABLE
+ready I
+> 1041 alter table uv_upsert_pt attach partition uv_upsert_pt1 for values from (0) to (100)
+done ALTER TABLE
+ready I
+> 1042 insert into uv_upsert_pt values (1, 111, false), (2, 222, true)
+done INSERT 0 2
+ready I
+> 1043 create view uv_upsert_ptv as select * from uv_upsert_pt where vis
+done CREATE VIEW
+ready I
+> 1044 insert into uv_upsert_ptv values (1, 0, true)
+error | S ERROR | C 55000 | M conflicting row is not visible through view "uv_upsert_ptv"
+ready I
+> 1045 insert into uv_upsert_ptv values (2, 0, true)
+columns id:23:4:-1:0 secret:23:4:-1:0 vis:16:1:-1:0
+row 2 | 333 | t
+done INSERT 0 1
+ready I
+> 1046 select * from uv_upsert_pt order by id
+columns id:23:4:-1:0 secret:23:4:-1:0 vis:16:1:-1:0
+row 1 | 111 | f
+row 2 | 333 | t
+done SELECT 2
+ready I
+> 1047 drop view uv_upsert_ptv
+done DROP VIEW
+ready I
+> 1048 drop table uv_upsert_pt
+done DROP TABLE
+ready I
+> 1049 create table uv_iocu_tab (a int unique, b text)
+done CREATE TABLE
+ready I
+> 1050 create view uv_iocu_view as
+done CREATE VIEW
+ready I
+> 1051 insert into uv_iocu_view (aa,bb) values (1,'x')
+done INSERT 0 1
+ready I
+> 1052 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: uv_iocu_tab_a_key
+row   Conflict Filter: ((excluded.a > 0) AND (excluded.b <> ''::text) AND ((excluded.*)::text IS NOT NULL))
+row   Conflict Resolution: UPDATE
+row Insert on uv_iocu_tab
+done EXPLAIN
+ready I
+> 1053 insert into uv_iocu_view (aa,bb) values (1,'y')
+done INSERT 0 1
+ready I
+> 1054 select * from uv_iocu_view
+columns bb:25:-1:-1:0 aa:23:4:-1:0 cc:25:-1:-1:0
+row Rejected: (y,1,"(1,y)") | 1 | (1,"Rejected: (y,1,""(1,y)"")")
+done SELECT 1
+ready I
+> 1055 delete from uv_iocu_view
+done DELETE 1
+ready I
+> 1056 insert into uv_iocu_view (aa,bb) values (1,'x')
+done INSERT 0 1
+ready I
+> 1057 insert into uv_iocu_view (aa) values (1)
+done INSERT 0 1
+ready I
+> 1058 select * from uv_iocu_view
+columns bb:25:-1:-1:0 aa:23:4:-1:0 cc:25:-1:-1:0
+row Rejected: (,1,"(1,)") | 1 | (1,"Rejected: (,1,""(1,)"")")
+done SELECT 1
+ready I
+> 1059 alter table uv_iocu_tab alter column b set default 'table default'
+done ALTER TABLE
+ready I
+> 1060 insert into uv_iocu_view (aa) values (1)
+done INSERT 0 1
+ready I
+> 1061 select * from uv_iocu_view
+columns bb:25:-1:-1:0 aa:23:4:-1:0 cc:25:-1:-1:0
+row Rejected: ("table default",1,"(1,""table default"")") | 1 | (1,"Rejected: (""table default"",1,""(1,""""table default"""")"")")
+done SELECT 1
+ready I
+> 1062 alter view uv_iocu_view alter column bb set default 'view default'
+done ALTER VIEW
+ready I
+> 1063 insert into uv_iocu_view (aa) values (1)
+done INSERT 0 1
+ready I
+> 1064 select * from uv_iocu_view
+columns bb:25:-1:-1:0 aa:23:4:-1:0 cc:25:-1:-1:0
+row Rejected: ("view default",1,"(1,""view default"")") | 1 | (1,"Rejected: (""view default"",1,""(1,""""view default"""")"")")
+done SELECT 1
+ready I
+> 1065 insert into uv_iocu_view (aa) values (1)
+error | S ERROR | C 0A000 | M cannot insert into column "cc" of view "uv_iocu_view" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> 1066 drop view uv_iocu_view
+done DROP VIEW
+ready I
+> 1067 drop table uv_iocu_tab
+done DROP TABLE
+ready I
+> 1068 create user regress_view_user1
+done CREATE ROLE
+ready I
+> 1069 create user regress_view_user2
+done CREATE ROLE
+ready I
+> 1070 set session authorization regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+parameter is_superuser=off
+ready I
+> 1071 create table base_tbl(a int unique, b text, c float)
+error | S ERROR | C 42501 | M permission denied for schema public | P 14
+ready I
+> 1072 insert into base_tbl values (1,'xxx',1.0)
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 13
+ready I
+> 1073 create view rw_view1 as select b as bb, c as cc, a as aa from base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 63
+ready I
+> 1074 grant select (aa,bb) on rw_view1 to regress_view_user2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist
+ready I
+> 1075 grant insert on rw_view1 to regress_view_user2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist
+ready I
+> 1076 grant update (bb) on rw_view1 to regress_view_user2
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist
+ready I
+> 1077 set session authorization regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 1078 insert into rw_view1 values ('yyy',2.0,1)
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 1079 insert into rw_view1 values ('yyy',2.0,1)
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 1080 insert into rw_view1 values ('yyy',2.0,1)
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 1081 insert into rw_view1 values ('zzz',2.0,1)
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 1082 insert into rw_view1 values ('zzz',2.0,1)
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 13
+ready I
+> 1083 reset session authorization
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 1084 select * from base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 15
+ready I
+> 1085 set session authorization regress_view_user1
+done SET
+parameter session_authorization=regress_view_user1
+parameter is_superuser=off
+ready I
+> 1086 grant select (a,b) on base_tbl to regress_view_user2
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist
+ready I
+> 1087 grant insert (a,b) on base_tbl to regress_view_user2
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist
+ready I
+> 1088 grant update (a,b) on base_tbl to regress_view_user2
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist
+ready I
+> 1089 set session authorization regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+ready I
+> 1090 create view rw_view2 as select b as bb, c as cc, a as aa from base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 63
+ready I
+> 1091 insert into rw_view2 (aa,bb) values (1,'xxx')
+error | S ERROR | C 42P01 | M relation "rw_view2" does not exist | P 13
+ready I
+> 1092 create view rw_view3 as select b as bb, a as aa from base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 54
+ready I
+> 1093 insert into rw_view3 (aa,bb) values (1,'xxx')
+error | S ERROR | C 42P01 | M relation "rw_view3" does not exist | P 13
+ready I
+> 1094 reset session authorization
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 1095 select * from base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 15
+ready I
+> 1096 set session authorization regress_view_user2
+done SET
+parameter session_authorization=regress_view_user2
+parameter is_superuser=off
+ready I
+> 1097 create view rw_view4 as select aa, bb, cc FROM rw_view1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 48
+ready I
+> 1098 insert into rw_view4 (aa,bb) values (1,'yyy')
+error | S ERROR | C 42P01 | M relation "rw_view4" does not exist | P 13
+ready I
+> 1099 create view rw_view5 as select aa, bb FROM rw_view1
+error | S ERROR | C 42P01 | M relation "rw_view1" does not exist | P 44
+ready I
+> 1100 insert into rw_view5 (aa,bb) values (1,'yyy')
+error | S ERROR | C 42P01 | M relation "rw_view5" does not exist | P 13
+ready I
+> 1101 reset session authorization
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 1102 select * from base_tbl
+error | S ERROR | C 42P01 | M relation "base_tbl" does not exist | P 15
+ready I
+> 1103 drop view rw_view5
+error | S ERROR | C 42P01 | M view "rw_view5" does not exist
+ready I
+> 1104 drop view rw_view4
+error | S ERROR | C 42P01 | M view "rw_view4" does not exist
+ready I
+> 1105 drop view rw_view3
+error | S ERROR | C 42P01 | M view "rw_view3" does not exist
+ready I
+> 1106 drop view rw_view2
+error | S ERROR | C 42P01 | M view "rw_view2" does not exist
+ready I
+> 1107 drop view rw_view1
+error | S ERROR | C 42P01 | M view "rw_view1" does not exist
+ready I
+> 1108 drop table base_tbl
+error | S ERROR | C 42P01 | M table "base_tbl" does not exist
+ready I
+> 1109 drop user regress_view_user1
+done DROP ROLE
+ready I
+> 1110 drop user regress_view_user2
+done DROP ROLE
+ready I
+> 1111 create table base_tab_def (a int, b text default 'Table default',
+done CREATE TABLE
+ready I
+> 1112 create view base_tab_def_view as select * from base_tab_def
+done CREATE VIEW
+ready I
+> 1113 alter view base_tab_def_view alter b set default 'View default'
+done ALTER VIEW
+ready I
+> 1114 alter view base_tab_def_view alter d set default 'View default'
+done ALTER VIEW
+ready I
+> 1115 insert into base_tab_def values (1)
+done INSERT 0 1
+ready I
+> 1116 insert into base_tab_def values (2), (3)
+done INSERT 0 2
+ready I
+> 1117 insert into base_tab_def values (4, default, default, default, default)
+done INSERT 0 1
+ready I
+> 1118 insert into base_tab_def values (5, default, default, default, default),
+done INSERT 0 2
+ready I
+> 1119 insert into base_tab_def_view values (11)
+done INSERT 0 1
+ready I
+> 1120 insert into base_tab_def_view values (12), (13)
+done INSERT 0 2
+ready I
+> 1121 insert into base_tab_def_view values (14, default, default, default, default)
+done INSERT 0 1
+ready I
+> 1122 insert into base_tab_def_view values (15, default, default, default, default),
+done INSERT 0 2
+ready I
+> 1123 insert into base_tab_def_view values (17), (default)
+done INSERT 0 2
+ready I
+> 1124 select * from base_tab_def order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:25:-1:-1:0 d:25:-1:-1:0 e:25:-1:-1:0
+row 1 | Table default | Table default | null | null
+row 2 | Table default | Table default | null | null
+row 3 | Table default | Table default | null | null
+row 4 | Table default | Table default | null | null
+row 5 | Table default | Table default | null | null
+row 6 | Table default | Table default | null | null
+row 11 | View default | Table default | View default | null
+row 12 | View default | Table default | View default | null
+row 13 | View default | Table default | View default | null
+row 14 | View default | Table default | View default | null
+row 15 | View default | Table default | View default | null
+row 16 | View default | Table default | View default | null
+row 17 | View default | Table default | View default | null
+row null | View default | Table default | View default | null
+done SELECT 14
+ready I
+> 1125 create function base_tab_def_view_instrig_func() returns trigger
+done CREATE FUNCTION
+ready I
+> 1126 create trigger base_tab_def_view_instrig instead of insert on base_tab_def_view
+done CREATE TRIGGER
+ready I
+> 1127 truncate base_tab_def
+done TRUNCATE TABLE
+ready I
+> 1128 insert into base_tab_def values (1)
+done INSERT 0 1
+ready I
+> 1129 insert into base_tab_def values (2), (3)
+done INSERT 0 2
+ready I
+> 1130 insert into base_tab_def values (4, default, default, default, default)
+done INSERT 0 1
+ready I
+> 1131 insert into base_tab_def values (5, default, default, default, default),
+done INSERT 0 2
+ready I
+> 1132 insert into base_tab_def_view values (11)
+done INSERT 0 1
+ready I
+> 1133 insert into base_tab_def_view values (12), (13)
+done INSERT 0 2
+ready I
+> 1134 insert into base_tab_def_view values (14, default, default, default, default)
+done INSERT 0 1
+ready I
+> 1135 insert into base_tab_def_view values (15, default, default, default, default),
+done INSERT 0 2
+ready I
+> 1136 insert into base_tab_def_view values (17), (default)
+done INSERT 0 2
+ready I
+> 1137 select * from base_tab_def order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:25:-1:-1:0 d:25:-1:-1:0 e:25:-1:-1:0
+row 1 | Table default | Table default | null | null
+row 2 | Table default | Table default | null | null
+row 3 | Table default | Table default | null | null
+row 4 | Table default | Table default | null | null
+row 5 | Table default | Table default | null | null
+row 6 | Table default | Table default | null | null
+row 11 | View default | null | View default | null
+row 12 | View default | null | View default | null
+row 13 | View default | null | View default | null
+row 14 | View default | null | View default | null
+row 15 | View default | null | View default | null
+row 16 | View default | null | View default | null
+row 17 | View default | null | View default | null
+row null | View default | null | View default | null
+done SELECT 14
+ready I
+> 1138 drop trigger base_tab_def_view_instrig on base_tab_def_view
+done DROP TRIGGER
+ready I
+> 1139 drop function base_tab_def_view_instrig_func
+done DROP FUNCTION
+ready I
+> 1140 create rule base_tab_def_view_ins_rule as on insert to base_tab_def_view
+done CREATE RULE
+ready I
+> 1141 truncate base_tab_def
+done TRUNCATE TABLE
+ready I
+> 1142 insert into base_tab_def values (1)
+done INSERT 0 1
+ready I
+> 1143 insert into base_tab_def values (2), (3)
+done INSERT 0 2
+ready I
+> 1144 insert into base_tab_def values (4, default, default, default, default)
+done INSERT 0 1
+ready I
+> 1145 insert into base_tab_def values (5, default, default, default, default),
+done INSERT 0 2
+ready I
+> 1146 insert into base_tab_def_view values (11)
+done INSERT 0 1
+ready I
+> 1147 insert into base_tab_def_view values (12), (13)
+done INSERT 0 2
+ready I
+> 1148 insert into base_tab_def_view values (14, default, default, default, default)
+done INSERT 0 1
+ready I
+> 1149 insert into base_tab_def_view values (15, default, default, default, default),
+done INSERT 0 2
+ready I
+> 1150 insert into base_tab_def_view values (17), (default)
+done INSERT 0 2
+ready I
+> 1151 select * from base_tab_def order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:25:-1:-1:0 d:25:-1:-1:0 e:25:-1:-1:0
+row 1 | Table default | Table default | null | null
+row 2 | Table default | Table default | null | null
+row 3 | Table default | Table default | null | null
+row 4 | Table default | Table default | null | null
+row 5 | Table default | Table default | null | null
+row 6 | Table default | Table default | null | null
+row 11 | View default | null | View default | null
+row 12 | View default | null | View default | null
+row 13 | View default | null | View default | null
+row 14 | View default | null | View default | null
+row 15 | View default | null | View default | null
+row 16 | View default | null | View default | null
+row 17 | View default | null | View default | null
+row null | View default | null | View default | null
+done SELECT 14
+ready I
+> 1152 drop rule base_tab_def_view_ins_rule on base_tab_def_view
+done DROP RULE
+ready I
+> 1153 create rule base_tab_def_view_ins_rule as on insert to base_tab_def_view
+done CREATE RULE
+ready I
+> 1154 truncate base_tab_def
+done TRUNCATE TABLE
+ready I
+> 1155 insert into base_tab_def values (1)
+done INSERT 0 1
+ready I
+> 1156 insert into base_tab_def values (2), (3)
+done INSERT 0 2
+ready I
+> 1157 insert into base_tab_def values (4, default, default, default, default)
+done INSERT 0 1
+ready I
+> 1158 insert into base_tab_def values (5, default, default, default, default),
+done INSERT 0 2
+ready I
+> 1159 insert into base_tab_def_view values (11)
+done INSERT 0 1
+ready I
+> 1160 insert into base_tab_def_view values (12), (13)
+done INSERT 0 2
+ready I
+> 1161 insert into base_tab_def_view values (14, default, default, default, default)
+done INSERT 0 1
+ready I
+> 1162 insert into base_tab_def_view values (15, default, default, default, default),
+done INSERT 0 2
+ready I
+> 1163 insert into base_tab_def_view values (17), (default)
+done INSERT 0 2
+ready I
+> 1164 select * from base_tab_def order by a, c NULLS LAST
+columns a:23:4:-1:0 b:25:-1:-1:0 c:25:-1:-1:0 d:25:-1:-1:0 e:25:-1:-1:0
+row 1 | Table default | Table default | null | null
+row 2 | Table default | Table default | null | null
+row 3 | Table default | Table default | null | null
+row 4 | Table default | Table default | null | null
+row 5 | Table default | Table default | null | null
+row 6 | Table default | Table default | null | null
+row 11 | View default | Table default | View default | null
+row 11 | View default | null | View default | null
+row 12 | View default | Table default | View default | null
+row 12 | View default | null | View default | null
+row 13 | View default | Table default | View default | null
+... 13 more lines, 72aa6fcf4e7418a3
+ready I
+> 1165 drop rule base_tab_def_view_ins_rule on base_tab_def_view
+done DROP RULE
+ready I
+> 1166 create rule base_tab_def_view_ins_rule as on insert to base_tab_def_view
+done CREATE RULE
+ready I
+> 1167 truncate base_tab_def
+done TRUNCATE TABLE
+ready I
+> 1168 insert into base_tab_def_view values (1, default, default, default, default)
+done INSERT 0 1
+ready I
+> 1169 insert into base_tab_def_view values (2, default, default, default, default),
+done INSERT 0 2
+ready I
+> 1170 select * from base_tab_def order by a, e nulls first
+columns a:23:4:-1:0 b:25:-1:-1:0 c:25:-1:-1:0 d:25:-1:-1:0 e:25:-1:-1:0
+row 1 | View default | Table default | View default | null
+row 1 | View default | Table default | null | xxx
+row 2 | View default | Table default | View default | null
+row 2 | View default | Table default | null | xxx
+row 3 | View default | Table default | View default | null
+row 3 | View default | Table default | null | xxx
+done SELECT 6
+ready I
+> 1171 drop view base_tab_def_view
+done DROP VIEW
+ready I
+> 1172 drop table base_tab_def
+done DROP TABLE
+ready I
+> 1173 create table base_tab (a serial, b int[], c text, d text default 'Table default')
+done CREATE TABLE
+ready I
+> 1174 create view base_tab_view as select c, a, b from base_tab
+done CREATE VIEW
+ready I
+> 1175 alter view base_tab_view alter column c set default 'View default'
+done ALTER VIEW
+ready I
+> 1176 insert into base_tab_view (b[1], b[2], c, b[5], b[4], a, b[3])
+done INSERT 0 2
+ready I
+> 1177 select * from base_tab order by a
+columns a:23:4:-1:0 b:1007:-1:-1:0 c:25:-1:-1:0 d:25:-1:-1:0
+row 1 | {1,2,3,4,5} | View default | Table default
+row 100 | {10,11,12,13,14} | C value | Table default
+done SELECT 2
+ready I
+> 1178 drop view base_tab_view
+done DROP VIEW
+ready I
+> 1179 drop table base_tab
+done DROP TABLE
+ready I

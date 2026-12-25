@@ -80,6 +80,7 @@ use crate::ir::{ColId, Rel};
 pub(crate) use sizes::{Sizes, tables};
 
 use inits::Init;
+use program::Views;
 
 pub use build::table_ref;
 pub use generic::{Generic, plan_generic};
@@ -244,7 +245,8 @@ pub fn plan(bound: &Bound) -> SqlResult<Query> {
 
 /// Plans `bound` under `settings`.
 pub fn plan_with(bound: &Bound, settings: &PlanSettings) -> SqlResult<Query> {
-    plan_statement(bound.stmt.clone(), bound.next_col, (&bound.sizes, settings))
+    let by = (&bound.sizes, settings);
+    Ok(plan_statement(bound.stmt.clone(), bound.next_col, by)?.0)
 }
 
 /// The `UPDATE` of an `ON CONFLICT`.
@@ -263,7 +265,7 @@ pub(crate) fn plan_statement(
     stmt: Statement,
     next_col: ColId,
     by: (&Sizes, &PlanSettings),
-) -> SqlResult<Query> {
+) -> SqlResult<(Query, Views)> {
     plan_named(stmt, next_col, by, None)
 }
 
@@ -273,7 +275,7 @@ pub(crate) fn plan_named(
     next_col: ColId,
     by: (&Sizes, &PlanSettings),
     names: Option<&Names>,
-) -> SqlResult<Query> {
+) -> SqlResult<(Query, Views)> {
     let mut inits = subquery::Inits::new(next_col);
     let mut beside = joined::Beside::of(&mut stmt, &mut inits);
     subquery::hoist(&mut stmt, &mut inits);
@@ -300,6 +302,13 @@ pub(crate) fn plan_named(
         beside_sets: sets,
         ..build::Builder::default()
     };
+    let mut views = Views::default();
+    views.add(None, &stmt);
+    for (i, init) in inits.iter().enumerate() {
+        if let Init::Write(w) = init {
+            views.add(Some(i), &w.stmt);
+        }
+    }
     let init = inits.iter().map(|i| b.init(i));
     let mut init = init.collect::<SqlResult<Vec<_>>>()?;
     let mut root = statement::root(&mut b, stmt, beside.as_ref())?;
@@ -328,5 +337,5 @@ pub(crate) fn plan_named(
         looked_at.into_iter().for_each(choose);
         quals::order_quals(p);
     }
-    Ok(Query { init, root })
+    Ok((Query { init, root }, views))
 }

@@ -43,10 +43,10 @@ impl Target<'_> {
                 if self.claim(key, value).await? {
                     return Ok(Alone::Done);
                 }
-                // It broke none, or it would not have come to be inserted.
-                self.broken(&mut row);
+                // It broke no `CHECK`, or it would not have come to be inserted.
+                let broken = self.broken(&mut row);
                 if self.table.has_row_id() && self.is_row(key) {
-                    self.with_next_id(row).await?;
+                    self.with_next_id(row, &broken).await?;
                     return Ok(Alone::Row(true));
                 }
                 let row = match kind {
@@ -89,6 +89,7 @@ impl Target<'_> {
                 let added = { self.check(&new, &broken) }
                     .and_then(|()| self.update(&mut list, (&old, &new), needs))
                     .and_then(|()| self.refer(&mut list, &new, Some(&old)))
+                    .and_then(|()| self.check_views(&new, &broken))
                     .map(|()| self.gone(&old, Some(&new)));
                 (new, added)
             }
@@ -106,14 +107,15 @@ impl Target<'_> {
 
     /// Inserts `row` under a row id that no row has: an id from before a restart with the clock
     /// set back is passed over.
-    pub(super) async fn with_next_id(&mut self, mut row: Vec<Datum>) -> Result<()> {
+    pub(super) async fn with_next_id(&mut self, mut row: Vec<Datum>, broken: &Datum) -> Result<()> {
         let mut list = List::default();
         loop {
             list.clear();
             self.put_row_id(&mut row);
             let added = self
-                .insert(&mut list, &row, Datum::Null)
-                .and_then(|()| self.refer(&mut list, &row, None));
+                .insert(&mut list, &row, broken)
+                .and_then(|()| self.refer(&mut list, &row, None))
+                .and_then(|()| self.check_views(&row, broken));
             if list.ops.is_empty() || self.claim(&list.to, &list.value).await? {
                 if self.write.conflict.is_some() {
                     // Those before the row's own insert were done for the id that was not free.

@@ -1,0 +1,1648 @@
+> create table t (a int primary key, b text default 'base', c int default 7, d numeric(6,2))
+done CREATE TABLE
+ready I
+> create view v as select a, b, c, a + 1 as next from t where a > 0
+done CREATE VIEW
+ready I
+> insert into v (a, b) values (1, default)
+done INSERT 0 1
+ready I
+> insert into v (a, b) values (2, default), (3, 'x')
+done INSERT 0 2
+ready I
+> insert into v values (4, 'four')
+done INSERT 0 1
+ready I
+> insert into v values (5, 'five', 5) returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 5 | five | 5 | 6
+done INSERT 0 1
+ready I
+> insert into v values (0, 'hidden') returning a, next, v.b, c * 2 as twice
+columns a:23:4:-1:0 next:23:4:-1:0 b:25:-1:-1:0 twice:23:4:-1:0
+row 0 | 1 | hidden | 14
+done INSERT 0 1
+ready I
+> insert into v select 6, 'six', 6 union all select 7, 'seven', 7 returning next
+columns next:23:4:-1:0
+row 7
+row 8
+done INSERT 0 2
+ready I
+> insert into v (c, a) select c, a + 10 from v where a < 2 returning next
+columns next:23:4:-1:0
+row 12
+done INSERT 0 1
+ready I
+> insert into v (c, a) select c, a + 10 from v where a < 3 returning *
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(11) already exists. | s public | t t | n t_pkey
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:1700:-1:393222:0
+row 0 | hidden | 7 | null
+row 1 | base | 7 | null
+row 2 | base | 7 | null
+row 3 | x | 7 | null
+row 4 | four | 7 | null
+row 5 | five | 5 | null
+row 6 | six | 6 | null
+row 7 | seven | 7 | null
+row 11 | base | 7 | null
+done SELECT 9
+ready I
+> update v set b = 'new' where next = 3 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 2 | new | 7 | 3
+done UPDATE 1
+ready I
+> update v set b = b || '!', c = next where a in (3, 0) returning a, b, c, next
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 3 | x! | 4 | 4
+done UPDATE 1
+ready I
+> update v set (b, c) = ('pair', a) where a = 4 returning b, c
+columns b:25:-1:-1:0 c:23:4:-1:0
+row pair | 4
+done UPDATE 1
+ready I
+> update v set b = default where a = 1 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 1 | null | 7 | 2
+done UPDATE 1
+ready I
+> update v set c = default where a = 2 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 2 | new | null | 3
+done UPDATE 1
+ready I
+> update v x set a = x.a + 100 where x.next = 8 returning x.a, x.next
+columns a:23:4:-1:0 next:23:4:-1:0
+row 107 | 108
+done UPDATE 1
+ready I
+> update v set a = -1 where a = 6 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row -1 | six | 6 | 0
+done UPDATE 1
+ready I
+> delete from v where a = 0 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+done DELETE 0
+ready I
+> delete from v where b = 'hidden'
+done DELETE 0
+ready I
+> delete from v where next > 100 returning b, next
+columns b:25:-1:-1:0 next:23:4:-1:0
+row seven | 108
+done DELETE 1
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:1700:-1:393222:0
+row -1 | six | 6 | null
+row 0 | hidden | 7 | null
+row 1 | null | 7 | null
+row 2 | new | null | null
+row 3 | x! | 4 | null
+row 4 | pair | 4 | null
+row 5 | five | 5 | null
+row 11 | base | 7 | null
+done SELECT 8
+ready I
+> insert into v default values
+error | S ERROR | C 23502 | M null value in column "a" of relation "t" violates not-null constraint | D Failing row contains (null, base, 7, null). | s public | t t | c a
+ready I
+> insert into v (a, next) values (20, 1)
+error | S ERROR | C 0A000 | M cannot insert into column "next" of view "v" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> insert into v (a, next) values (20, default)
+error | S ERROR | C 0A000 | M cannot insert into column "next" of view "v" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> insert into v (a, next) values (20, default), (21, default)
+error | S ERROR | C 0A000 | M cannot insert into column "next" of view "v" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> insert into v values (20, 'a', 1, 2)
+error | S ERROR | C 0A000 | M cannot insert into column "next" of view "v" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> insert into v select 20, 'a', 1, 2
+error | S ERROR | C 0A000 | M cannot insert into column "next" of view "v" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> update v set next = 3
+error | S ERROR | C 0A000 | M cannot update column "next" of view "v" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> update v set next = 3, a = 2
+error | S ERROR | C 0A000 | M cannot update column "next" of view "v" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> update v set next = default where false
+error | S ERROR | C 0A000 | M cannot update column "next" of view "v" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> insert into v (a, a) values (1, 2)
+error | S ERROR | C 42701 | M column "a" specified more than once | P 19
+ready I
+> insert into v (nope) values (1)
+error | S ERROR | C 42703 | M column "nope" of relation "v" does not exist | P 16
+ready I
+> insert into v (next) values (1) returning nope
+error | S ERROR | C 42703 | M column "nope" does not exist | P 43
+ready I
+> insert into v (a, b) values (1)
+error | S ERROR | C 42601 | M INSERT has more target columns than expressions | P 19
+ready I
+> insert into v (a) values ('x')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | P 27
+ready I
+> insert into v (a, b[1]) values (1, 'x')
+error | S ERROR | C 42804 | M cannot subscript type text because it does not support subscripting
+ready I
+> update v set nope = 1
+error | S ERROR | C 42703 | M column "nope" of relation "v" does not exist | P 14
+ready I
+> update v set v.a = 1
+error | S ERROR | C 42703 | M column "v" of relation "v" does not exist | H SET target columns cannot be qualified with the relation name. | P 14
+ready I
+> update v set a = 1, a = 2
+error | S ERROR | C 42601 | M multiple assignments to same column "a"
+ready I
+> update v set next = 1 where nope
+error | S ERROR | C 42703 | M column "nope" does not exist | P 29
+ready I
+> delete from v returning tableoid
+error | S ERROR | C 42703 | M column "tableoid" does not exist | P 25
+ready I
+> delete from v where d > 1
+error | S ERROR | C 42703 | M column "d" does not exist | P 21
+ready I
+> insert into v (a) values (v.c)
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "v" | D There is an entry for table "v", but it cannot be referenced from this part of the query. | P 27
+ready I
+> insert into v (b) values ('null')
+error | S ERROR | C 23502 | M null value in column "a" of relation "t" violates not-null constraint | D Failing row contains (null, null, 7, null). | s public | t t | c a
+ready I
+> insert into v (a) values (1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> alter table t add constraint small check (c < 1000)
+done ALTER TABLE
+ready I
+> insert into v (a, c) values (30, 1000)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "small" | D Failing row contains (30, base, 1000, null). | s public | t t | n small
+ready I
+> update v set c = 5000 where a = 1
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "small" | D Failing row contains (1, null, 5000, null). | s public | t t | n small
+ready I
+> insert into v (a) values (99999999999)
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> insert into v (a) values ($1)
+error | S ERROR | C 42P02 | M there is no parameter $1 | P 27
+ready I
+> create view w (x, y, z, more) as select a, b, c, a from v where c < 50
+done CREATE VIEW
+ready I
+> insert into w values (40, 'w', 4) returning *
+columns x:23:4:-1:0 y:25:-1:-1:0 z:23:4:-1:0 more:23:4:-1:0
+row 40 | w | 4 | 40
+done INSERT 0 1
+ready I
+> insert into w values (41, 'w', 100) returning *
+columns x:23:4:-1:0 y:25:-1:-1:0 z:23:4:-1:0 more:23:4:-1:0
+row 41 | w | 100 | 41
+done INSERT 0 1
+ready I
+> insert into w values (42, 'w', 4, 43)
+error | S ERROR | C 42601 | M multiple assignments to same column "a"
+ready I
+> insert into w (x, more) values (42, default)
+done INSERT 0 1
+ready I
+> insert into w (x, more) values (42, default), (43, default)
+error | S ERROR | C 42601 | M multiple assignments to same column "a"
+ready I
+> insert into w (y, more) values ('more', 44) returning *
+columns x:23:4:-1:0 y:25:-1:-1:0 z:23:4:-1:0 more:23:4:-1:0
+row 44 | more | 7 | 44
+done INSERT 0 1
+ready I
+> update w set x = 1, more = 2
+error | S ERROR | C 42601 | M multiple assignments to same column "a"
+ready I
+> update w set more = 45, z = z + 1 where x = 44 returning *
+columns x:23:4:-1:0 y:25:-1:-1:0 z:23:4:-1:0 more:23:4:-1:0
+row 45 | more | 8 | 45
+done UPDATE 1
+ready I
+> update w set z = 0 where x = 41 returning *
+columns x:23:4:-1:0 y:25:-1:-1:0 z:23:4:-1:0 more:23:4:-1:0
+done UPDATE 0
+ready I
+> update w set y = v.b from v where w.x = 40 and v.a = 41 returning w.*, v.*
+columns x:23:4:-1:0 y:25:-1:-1:0 z:23:4:-1:0 more:23:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 40 | w | 4 | 40 | 41 | w | 100 | 42
+done UPDATE 1
+ready I
+> update w set y = t.b from t where t.a = w.x and t.c = 5 returning w.y, t.a
+columns y:25:-1:-1:0 a:23:4:-1:0
+row five | 5
+done UPDATE 1
+ready I
+> delete from w using v where w.more = v.a and v.c > 4 returning w.x, v.next
+columns x:23:4:-1:0 next:23:4:-1:0
+row 1 | 2
+row 5 | 6
+row 11 | 12
+row 42 | 43
+row 45 | 46
+done DELETE 5
+ready I
+> create view odd as select x, more, y || '?' as asked, more as again from w
+done CREATE VIEW
+ready I
+> insert into odd (x, asked) values (1, 'a')
+error | S ERROR | C 0A000 | M cannot insert into column "asked" of view "odd" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> insert into odd (more) values (46) returning *
+columns x:23:4:-1:0 more:23:4:-1:0 asked:25:-1:-1:0 again:23:4:-1:0
+row 46 | 46 | base? | 46
+done INSERT 0 1
+ready I
+> insert into odd (more, again) values (46, 47)
+error | S ERROR | C 42601 | M multiple assignments to same column "more"
+ready I
+> update odd set again = again + 1 where asked = 'base?' and x = 46 returning *
+columns x:23:4:-1:0 more:23:4:-1:0 asked:25:-1:-1:0 again:23:4:-1:0
+row 47 | 47 | base? | 47
+done UPDATE 1
+ready I
+> delete from odd where again = 47 returning asked
+columns asked:25:-1:-1:0
+row base?
+done DELETE 1
+ready I
+> alter view v alter b set default 'of v'
+done ALTER VIEW
+ready I
+> insert into v (a) values (50) returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 50 | of v | 7 | 51
+done INSERT 0 1
+ready I
+> insert into v (a, b) values (51, default), (52, 'k') returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 51 | of v | 7 | 52
+row 52 | k | 7 | 53
+done INSERT 0 2
+ready I
+> insert into w (x) values (53) returning *
+columns x:23:4:-1:0 y:25:-1:-1:0 z:23:4:-1:0 more:23:4:-1:0
+row 53 | of v | 7 | 53
+done INSERT 0 1
+ready I
+> alter view w alter column y set default 'of w', alter z set default 1 + 1
+done ALTER VIEW
+ready I
+> insert into w (x) values (54) returning *
+columns x:23:4:-1:0 y:25:-1:-1:0 z:23:4:-1:0 more:23:4:-1:0
+row 54 | of w | 2 | 54
+done INSERT 0 1
+ready I
+> insert into w (x, z) values (55, 5), (56, default) returning *
+columns x:23:4:-1:0 y:25:-1:-1:0 z:23:4:-1:0 more:23:4:-1:0
+row 55 | of w | 5 | 55
+row 56 | of w | 2 | 56
+done INSERT 0 2
+ready I
+> insert into v default values
+error | S ERROR | C 23502 | M null value in column "a" of relation "t" violates not-null constraint | D Failing row contains (null, of v, 7, null). | s public | t t | c a
+ready I
+> update w set y = default, z = default where x = 55 returning *
+columns x:23:4:-1:0 y:25:-1:-1:0 z:23:4:-1:0 more:23:4:-1:0
+row 55 | of w | 2 | 55
+done UPDATE 1
+ready I
+> update v set c = default, b = default where a = 55 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 55 | of v | null | 56
+done UPDATE 1
+ready I
+> alter view w alter column y drop default
+done ALTER VIEW
+ready I
+> insert into w (x) values (57) returning *
+columns x:23:4:-1:0 y:25:-1:-1:0 z:23:4:-1:0 more:23:4:-1:0
+row 57 | of v | 2 | 57
+done INSERT 0 1
+ready I
+> alter view v alter next set default 3
+done ALTER VIEW
+ready I
+> insert into v (a) values (58)
+error | S ERROR | C 0A000 | M cannot insert into column "next" of view "v" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> insert into w (x) values (58)
+error | S ERROR | C 0A000 | M cannot insert into column "next" of view "v" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> update v set c = 1 where a = 57 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 57 | of v | 1 | 58
+done UPDATE 1
+ready I
+> alter view v alter next drop default
+done ALTER VIEW
+ready I
+> alter view w alter more set default 9
+done ALTER VIEW
+ready I
+> insert into w (x) values (58)
+error | S ERROR | C 42601 | M multiple assignments to same column "a"
+ready I
+> insert into w (more) values (58) returning *
+columns x:23:4:-1:0 y:25:-1:-1:0 z:23:4:-1:0 more:23:4:-1:0
+row 58 | of v | 2 | 58
+done INSERT 0 1
+ready I
+> alter table w alter more drop default
+done ALTER TABLE
+ready I
+> alter table w alter x set not null
+error | S ERROR | C 42809 | M ALTER action ALTER COLUMN ... SET NOT NULL cannot be performed on relation "w" | D This operation is not supported for views.
+ready I
+> alter table w add check (x > 1)
+error | S ERROR | C 42809 | M ALTER action ADD CONSTRAINT cannot be performed on relation "w" | D This operation is not supported for views.
+ready I
+> alter view w alter nope set default 1
+error | S ERROR | C 42703 | M column "nope" of relation "w" does not exist
+ready I
+> alter view w alter x set default 'x'
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x"
+ready I
+> alter view w alter x set default y
+error | S ERROR | C 0A000 | M cannot use column reference in DEFAULT expression
+ready I
+> alter view w alter x set default sum(1)
+error | S ERROR | C 42803 | M aggregate functions are not allowed in DEFAULT expressions
+ready I
+> alter table w alter z drop default, alter y set default 'q'
+done ALTER TABLE
+ready I
+> insert into w (x) values (59) returning *
+columns x:23:4:-1:0 y:25:-1:-1:0 z:23:4:-1:0 more:23:4:-1:0
+row 59 | q | 7 | 59
+done INSERT 0 1
+ready I
+> create or replace view w (x, y, z, more, last) as select a, b, c, a, 'last' from v where c < 50
+done CREATE VIEW
+ready I
+> insert into w (x) values (60) returning *
+columns x:23:4:-1:0 y:25:-1:-1:0 z:23:4:-1:0 more:23:4:-1:0 last:25:-1:-1:0
+row 60 | q | 7 | 60 | last
+done INSERT 0 1
+ready I
+> alter view w rename y to why
+done ALTER VIEW
+ready I
+> insert into w (x) values (61) returning why
+columns why:25:-1:-1:0
+row q
+done INSERT 0 1
+ready I
+> select adnum, pg_get_expr(adbin, adrelid) from pg_attrdef where adrelid = 'w'::regclass order by 1
+columns adnum:21:2:-1:0 pg_get_expr:25:-1:-1:0
+row 2 | 'q'::text
+done SELECT 1
+ready I
+> select column_name, column_default, is_updatable from information_schema.columns where table_name in ('v', 'w', 'odd') order by table_name, ordinal_position
+columns column_name:19:64:-1:0 column_default:1043:-1:-1:0 is_updatable:1043:-1:7:0
+row x | null | YES
+row more | null | YES
+row asked | null | NO
+row again | null | YES
+row a | null | YES
+row b | 'of v'::text | YES
+row c | null | YES
+row next | null | NO
+row x | null | YES
+row why | 'q'::text | YES
+row z | null | YES
+row more | null | YES
+row last | null | NO
+done SELECT 13
+ready I
+> create sequence s
+done CREATE SEQUENCE
+ready I
+> create view n as select a, b from t
+done CREATE VIEW
+ready I
+> alter view n alter a set default nextval('s') + 1000
+done ALTER VIEW
+ready I
+> insert into n default values returning *
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1001 | base
+done INSERT 0 1
+ready I
+> insert into n (b) values ('b'), (default) returning *
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1002 | b
+row 1003 | base
+done INSERT 0 2
+ready I
+> insert into n (b) select b from t where a < 3 returning a
+columns a:23:4:-1:0
+row 1004
+row 1005
+row 1006
+done INSERT 0 3
+ready I
+> drop sequence s
+error | S ERROR | C 2BP01 | M cannot drop sequence s because other objects depend on it | D default value for column a of view n depends on sequence s | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop sequence s cascade
+notice | S NOTICE | C 00000 | M drop cascades to default value for column a of view n
+done DROP SEQUENCE
+ready I
+> insert into n default values
+error | S ERROR | C 23502 | M null value in column "a" of relation "t" violates not-null constraint | D Failing row contains (null, base, 7, null). | s public | t t | c a
+ready I
+> drop view n
+done DROP VIEW
+ready I
+> drop view odd
+done DROP VIEW
+ready I
+> drop view w
+done DROP VIEW
+ready I
+> delete from t where a > 30
+done DELETE 20
+ready I
+> create view v1 as select distinct a from t
+done CREATE VIEW
+ready I
+> create view v2 as select a from t group by a
+done CREATE VIEW
+ready I
+> create view v3 as select 1 as a from t having true
+done CREATE VIEW
+ready I
+> create view v4 as select a from t union all select a from t
+done CREATE VIEW
+ready I
+> create view v5 as with q as (select 1) select a from t
+done CREATE VIEW
+ready I
+> create view v6 as select a from t limit 5
+done CREATE VIEW
+ready I
+> create view v7 as select a from t offset 1
+done CREATE VIEW
+ready I
+> create view v8 as select max(a) as a from t
+done CREATE VIEW
+ready I
+> create view v9 as select a, row_number() over () from t
+done CREATE VIEW
+ready I
+> create view v10 as select a, generate_series(1, 2) from t
+done CREATE VIEW
+ready I
+> create view v11 as select t.a from t, v x
+done CREATE VIEW
+ready I
+> create view v12 as select t.a from t join v using (a)
+done CREATE VIEW
+ready I
+> create view v13 as select a from (select a from t) x
+done CREATE VIEW
+ready I
+> create view v14 as select 1 as a
+done CREATE VIEW
+ready I
+> create view v15 (a) as values (1)
+done CREATE VIEW
+ready I
+> create view v16 as select g as a from generate_series(1, 2) g
+done CREATE VIEW
+ready I
+> create view v17 as select a + 1 as a from t
+done CREATE VIEW
+ready I
+> create view v18 as select a, c from v1
+error | S ERROR | C 42703 | M column "c" does not exist | P 30
+ready I
+> create view v18 as select a from v1
+done CREATE VIEW
+ready I
+> create view v19 as select a, (select max(b) from t x) as m from t where a = (select min(a) from t)
+done CREATE VIEW
+ready I
+> create view v20 as select tableoid, a from t
+done CREATE VIEW
+ready I
+> create view v21 as select a from t order by b
+done CREATE VIEW
+ready I
+> insert into v1 values (1)
+error | S ERROR | C 55000 | M cannot insert into view "v1" | D Views containing DISTINCT are not automatically updatable. | H To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+ready I
+> insert into v2 values (1)
+error | S ERROR | C 55000 | M cannot insert into view "v2" | D Views containing GROUP BY are not automatically updatable. | H To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+ready I
+> insert into v3 values (1)
+error | S ERROR | C 55000 | M cannot insert into view "v3" | D Views containing HAVING are not automatically updatable. | H To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+ready I
+> insert into v4 values (1)
+error | S ERROR | C 55000 | M cannot insert into view "v4" | D Views containing UNION, INTERSECT, or EXCEPT are not automatically updatable. | H To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+ready I
+> update v5 set a = 1
+error | S ERROR | C 55000 | M cannot update view "v5" | D Views containing WITH are not automatically updatable. | H To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+ready I
+> update v6 set a = 1
+error | S ERROR | C 55000 | M cannot update view "v6" | D Views containing LIMIT or OFFSET are not automatically updatable. | H To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+ready I
+> update v7 set a = 1
+error | S ERROR | C 55000 | M cannot update view "v7" | D Views containing LIMIT or OFFSET are not automatically updatable. | H To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+ready I
+> delete from v8
+error | S ERROR | C 55000 | M cannot delete from view "v8" | D Views that return aggregate functions are not automatically updatable. | H To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+ready I
+> delete from v9
+error | S ERROR | C 55000 | M cannot delete from view "v9" | D Views that return window functions are not automatically updatable. | H To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+ready I
+> delete from v10
+error | S ERROR | C 55000 | M cannot delete from view "v10" | D Views that return set-returning functions are not automatically updatable. | H To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+ready I
+> insert into v11 values (1)
+error | S ERROR | C 55000 | M cannot insert into view "v11" | D Views that do not select from a single table or view are not automatically updatable. | H To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+ready I
+> update v12 set a = 1 where a = 5
+error | S ERROR | C 55000 | M cannot update view "v12" | D Views that do not select from a single table or view are not automatically updatable. | H To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+ready I
+> delete from v13 where a is null
+error | S ERROR | C 55000 | M cannot delete from view "v13" | D Views that do not select from a single table or view are not automatically updatable. | H To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+ready I
+> insert into v14 default values
+error | S ERROR | C 55000 | M cannot insert into view "v14" | D Views that do not select from a single table or view are not automatically updatable. | H To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+ready I
+> insert into v15 values (1)
+error | S ERROR | C 55000 | M cannot insert into view "v15" | D Views that do not select from a single table or view are not automatically updatable. | H To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+ready I
+> delete from v16
+error | S ERROR | C 55000 | M cannot delete from view "v16" | D Views that do not select from a single table or view are not automatically updatable. | H To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+ready I
+> insert into v17 values (1)
+error | S ERROR | C 55000 | M cannot insert into view "v17" | D Views that have no updatable columns are not automatically updatable. | H To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+ready I
+> update v17 set a = 1
+error | S ERROR | C 55000 | M cannot update view "v17" | D Views that have no updatable columns are not automatically updatable. | H To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+ready I
+> delete from v17 where a = 5 returning *
+columns a:23:4:-1:0
+row 5
+done DELETE 1
+ready I
+> insert into v18 values (1)
+error | S ERROR | C 55000 | M cannot insert into view "v1" | D Views containing DISTINCT are not automatically updatable. | H To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+ready I
+> update v18 set a = 1
+error | S ERROR | C 55000 | M cannot update view "v1" | D Views containing DISTINCT are not automatically updatable. | H To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+ready I
+> insert into v19 (m) values ('x')
+error | S ERROR | C 0A000 | M cannot insert into column "m" of view "v19" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> insert into v19 (a) values (1)
+done INSERT 0 1
+ready I
+> update v19 set a = a where m is not null returning *
+columns a:23:4:-1:0 m:25:-1:-1:0
+row -1 | x!
+done UPDATE 1
+ready I
+> delete from v19 where a = 3 returning m
+columns m:25:-1:-1:0
+done DELETE 0
+ready I
+> insert into v20 values (1, 2)
+error | S ERROR | C 0A000 | M cannot insert into column "tableoid" of view "v20" | D View columns that refer to system columns are not updatable.
+ready I
+> insert into v20 (a) values (70) returning a
+columns a:23:4:-1:0
+row 70
+done INSERT 0 1
+ready I
+> update v21 set a = 71 where a = 70 returning *
+columns a:23:4:-1:0
+row 71
+done UPDATE 1
+ready I
+> delete from v21 where a = 71
+done DELETE 1
+ready I
+> insert into v1 (nope) values (1)
+error | S ERROR | C 42703 | M column "nope" of relation "v1" does not exist | P 17
+ready I
+> insert into v1 values (1) returning nope
+error | S ERROR | C 42703 | M column "nope" does not exist | P 37
+ready I
+> update v1 set a = 1 where $1
+error | S ERROR | C 42P02 | M there is no parameter $1 | P 27
+ready I
+> select table_name, is_updatable, is_insertable_into, check_option from information_schema.views where table_schema = 'public' order by 1
+columns table_name:19:64:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0 check_option:1043:-1:-1:0
+row v | YES | YES | NONE
+row v1 | NO | NO | NONE
+row v10 | NO | NO | NONE
+row v11 | NO | NO | NONE
+row v12 | NO | NO | NONE
+row v13 | NO | NO | NONE
+row v14 | NO | NO | NONE
+row v15 | NO | NO | NONE
+row v16 | NO | NO | NONE
+row v17 | NO | NO | NONE
+row v18 | NO | NO | NONE
+row v19 | YES | YES | NONE
+row v2 | NO | NO | NONE
+row v20 | YES | YES | NONE
+row v21 | YES | YES | NONE
+row v3 | NO | NO | NONE
+row v4 | NO | NO | NONE
+row v5 | NO | NO | NONE
+row v6 | NO | NO | NONE
+row v7 | NO | NO | NONE
+row v8 | NO | NO | NONE
+row v9 | NO | NO | NONE
+done SELECT 22
+ready I
+> select table_name, is_insertable_into from information_schema.tables where table_schema = 'public' order by 1
+columns table_name:19:64:-1:0 is_insertable_into:1043:-1:7:0
+row t | YES
+row v | YES
+row v1 | NO
+row v10 | NO
+row v11 | NO
+row v12 | NO
+row v13 | NO
+row v14 | NO
+row v15 | NO
+row v16 | NO
+row v17 | NO
+row v18 | NO
+row v19 | YES
+row v2 | NO
+row v20 | YES
+row v21 | YES
+row v3 | NO
+row v4 | NO
+row v5 | NO
+row v6 | NO
+row v7 | NO
+row v8 | NO
+row v9 | NO
+done SELECT 23
+ready I
+> select relname, pg_relation_is_updatable(oid, false) from pg_class where relkind = 'v' and relname like 'v%' and relnamespace = 'public'::regnamespace order by 1
+columns relname:19:64:-1:0 pg_relation_is_updatable:23:4:-1:0
+row v | 28
+row v1 | 0
+row v10 | 0
+row v11 | 0
+row v12 | 0
+row v13 | 0
+row v14 | 0
+row v15 | 0
+row v16 | 0
+row v17 | 16
+row v18 | 0
+row v19 | 28
+row v2 | 0
+row v20 | 28
+row v21 | 28
+row v3 | 0
+row v4 | 0
+row v5 | 0
+row v6 | 0
+row v7 | 0
+row v8 | 0
+row v9 | 0
+done SELECT 22
+ready I
+> select attrelid::regclass, attname, pg_column_is_updatable(attrelid, attnum, false) from pg_attribute where attrelid in ('v'::regclass, 'v17'::regclass, 'v19'::regclass, 'v20'::regclass) and attnum > 0 order by 1, 2
+columns attrelid:2205:4:-1:0 attname:19:64:-1:0 pg_column_is_updatable:16:1:-1:0
+row v | a | t
+row v | b | t
+row v | c | t
+row v | next | f
+row v17 | a | f
+row v19 | a | t
+row v19 | m | f
+row v20 | a | t
+row v20 | tableoid | f
+done SELECT 9
+ready I
+> select pg_relation_is_updatable(1, true), pg_column_is_updatable(1, 1::smallint, true), pg_column_is_updatable('v'::regclass, 9::smallint, true), pg_column_is_updatable('v'::regclass, 0::smallint, true)
+columns pg_relation_is_updatable:23:4:-1:0 pg_column_is_updatable:16:1:-1:0 pg_column_is_updatable:16:1:-1:0 pg_column_is_updatable:16:1:-1:0
+row 0 | f | f | f
+done SELECT 1
+ready I
+> drop view v1 cascade
+notice | S NOTICE | C 00000 | M drop cascades to view v18
+done DROP VIEW
+ready I
+> drop view v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v19, v20, v21
+done DROP VIEW
+ready I
+> create view sys as select relname from pg_class
+done CREATE VIEW
+ready I
+> create view r as select 1 as a
+done CREATE VIEW
+ready I
+> create view r2 as select a from r
+done CREATE VIEW
+ready I
+> create or replace view r as select a from r2
+done CREATE VIEW
+ready I
+> insert into r values (1)
+error | S ERROR | C 42P17 | M infinite recursion detected in rules for relation "r"
+ready I
+> delete from r
+error | S ERROR | C 42P17 | M infinite recursion detected in rules for relation "r"
+ready I
+> create view c1 as select a, b, c from t where c < 100
+done CREATE VIEW
+ready I
+> create view c2 as select a, b, c from c1 where a > 10 with local check option
+done CREATE VIEW
+ready I
+> create view c3 as select a, b, c from c2 where b <> 'no'
+done CREATE VIEW
+ready I
+> create view c4 as select a, c, b from c3 with cascaded check option
+done CREATE VIEW
+ready I
+> insert into c1 values (80, 'c1', 200)
+done INSERT 0 1
+ready I
+> insert into c2 values (81, 'c2', 200)
+done INSERT 0 1
+ready I
+> insert into c2 values (5, 'c2', 200)
+error | S ERROR | C 44000 | M new row violates check option for view "c2" | D Failing row contains (5, c2, 200, null).
+ready I
+> insert into c2 values (9, 'c2', 1)
+error | S ERROR | C 44000 | M new row violates check option for view "c2" | D Failing row contains (9, c2, 1, null).
+ready I
+> insert into c3 values (82, 'no', 200)
+done INSERT 0 1
+ready I
+> insert into c3 values (9, 'no', 200)
+error | S ERROR | C 44000 | M new row violates check option for view "c2" | D Failing row contains (9, no, 200, null).
+ready I
+> insert into c4 values (83, 200, 'no')
+error | S ERROR | C 44000 | M new row violates check option for view "c1" | D Failing row contains (83, no, 200, null).
+ready I
+> insert into c4 values (9, 200, 'no')
+error | S ERROR | C 44000 | M new row violates check option for view "c1" | D Failing row contains (9, no, 200, null).
+ready I
+> insert into c4 values (9, 2, 'no')
+error | S ERROR | C 44000 | M new row violates check option for view "c2" | D Failing row contains (9, no, 2, null).
+ready I
+> insert into c4 values (83, 2, 'no')
+error | S ERROR | C 44000 | M new row violates check option for view "c3" | D Failing row contains (83, no, 2, null).
+ready I
+> insert into c4 values (83, null, 'x')
+error | S ERROR | C 44000 | M new row violates check option for view "c1" | D Failing row contains (83, x, null, null).
+ready I
+> insert into c4 values (83, 2, null)
+error | S ERROR | C 44000 | M new row violates check option for view "c3" | D Failing row contains (83, null, 2, null).
+ready I
+> insert into c4 values (83, 2, 'yes'), (84, 2, 'yes'), (8, 2, 'yes')
+error | S ERROR | C 44000 | M new row violates check option for view "c2" | D Failing row contains (8, yes, 2, null).
+ready I
+> insert into c4 values (83, 2, 'yes') returning *
+columns a:23:4:-1:0 c:23:4:-1:0 b:25:-1:-1:0
+row 83 | 2 | yes
+done INSERT 0 1
+ready I
+> update c4 set b = 'no' where a = 83
+error | S ERROR | C 44000 | M new row violates check option for view "c3" | D Failing row contains (83, no, 2, null).
+ready I
+> update c4 set c = c + 98 where a = 83
+error | S ERROR | C 44000 | M new row violates check option for view "c1" | D Failing row contains (83, yes, 100, null).
+ready I
+> update c4 set a = 7 where a = 83
+error | S ERROR | C 44000 | M new row violates check option for view "c2" | D Failing row contains (7, yes, 2, null).
+ready I
+> update c4 set a = 84 where a = 83 returning *
+columns a:23:4:-1:0 c:23:4:-1:0 b:25:-1:-1:0
+row 84 | 2 | yes
+done UPDATE 1
+ready I
+> update c4 set b = x.b from (values (84, 'no')) x (a, b) where c4.a = x.a
+error | S ERROR | C 44000 | M new row violates check option for view "c3" | D Failing row contains (84, no, 2, null).
+ready I
+> update c1 set c = 200 where a = 84
+done UPDATE 1
+ready I
+> update c4 set c = 1 where a = 84
+done UPDATE 0
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:1700:-1:393222:0
+row -1 | six | 6 | null
+row 0 | hidden | 7 | null
+row 1 | base | 7 | null
+row 2 | new | null | null
+row 3 | x! | 4 | null
+row 80 | c1 | 200 | null
+row 81 | c2 | 200 | null
+row 82 | no | 200 | null
+row 84 | yes | 200 | null
+done SELECT 9
+ready I
+> insert into c4 values (84, 200, 'no')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(84) already exists. | s public | t t | n t_pkey
+ready I
+> insert into c4 values (null, 200, 'no')
+error | S ERROR | C 23502 | M null value in column "a" of relation "t" violates not-null constraint | D Failing row contains (null, no, 200, null). | s public | t t | c a
+ready I
+> insert into c4 values (85, 1000, 'no')
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "small" | D Failing row contains (85, no, 1000, null). | s public | t t | n small
+ready I
+> insert into c4 (a) values (86) returning *
+columns a:23:4:-1:0 c:23:4:-1:0 b:25:-1:-1:0
+row 86 | 7 | base
+done INSERT 0 1
+ready I
+> select table_name, view_definition, check_option from information_schema.views where table_name in ('c1', 'c2', 'c3', 'c4') order by table_name
+columns table_name:19:64:-1:0 view_definition:1043:-1:-1:0 check_option:1043:-1:-1:0
+row c1 | \x2053454c45435420612c0a20202020622c0a20202020630a20202046524f4d20740a20205748455245202863203c20313030293b | NONE
+row c2 | \x2053454c45435420612c0a20202020622c0a20202020630a20202046524f4d2063310a20205748455245202861203e203130293b | LOCAL
+row c3 | \x2053454c45435420612c0a20202020622c0a20202020630a20202046524f4d2063320a20205748455245202862203c3e20276e6f273a3a74657874293b | NONE
+row c4 | \x2053454c45435420612c0a20202020632c0a20202020620a20202046524f4d2063333b | CASCADED
+done SELECT 4
+ready I
+> select relname, reloptions from pg_class where relname in ('c1', 'c2', 'c3', 'c4') order by 1
+columns relname:19:64:-1:0 reloptions:1009:-1:-1:0
+row c1 | null
+row c2 | {check_option=local}
+row c3 | null
+row c4 | {check_option=cascaded}
+done SELECT 4
+ready I
+> alter view c4 reset (check_option)
+done ALTER VIEW
+ready I
+> insert into c4 values (87, 200, 'no')
+done INSERT 0 1
+ready I
+> insert into c4 values (8, 200, 'no')
+error | S ERROR | C 44000 | M new row violates check option for view "c2" | D Failing row contains (8, no, 200, null).
+ready I
+> alter view c3 set (check_option = LOCAL)
+done ALTER VIEW
+ready I
+> insert into c4 values (88, 200, 'no')
+error | S ERROR | C 44000 | M new row violates check option for view "c3" | D Failing row contains (88, no, 200, null).
+ready I
+> insert into c4 values (8, 200, 'x')
+error | S ERROR | C 44000 | M new row violates check option for view "c2" | D Failing row contains (8, x, 200, null).
+ready I
+> alter view c3 reset (check_option)
+done ALTER VIEW
+ready I
+> alter view c3 set (security_barrier, check_option = 'cascaded')
+done ALTER VIEW
+ready I
+> insert into c4 values (88, 200, 'x')
+error | S ERROR | C 44000 | M new row violates check option for view "c1" | D Failing row contains (88, x, 200, null).
+ready I
+> update c4 set c = 3 where b = 'x' or 1 / (a - a) = 1
+error | S ERROR | C 22012 | M division by zero
+ready I
+> select reloptions from pg_class where relname = 'c3'
+columns reloptions:1009:-1:-1:0
+row {security_barrier=true,check_option=cascaded}
+done SELECT 1
+ready I
+> create or replace view c3 as select a, b, c from c2 where b <> 'never'
+done CREATE VIEW
+ready I
+> select reloptions from pg_class where relname = 'c3'
+columns reloptions:1009:-1:-1:0
+row null
+done SELECT 1
+ready I
+> create or replace view c3 with (check_option = cascaded, security_barrier = off) as select a, b, c from c2 where b <> 'never'
+done CREATE VIEW
+ready I
+> insert into c4 values (88, 200, 'x')
+error | S ERROR | C 44000 | M new row violates check option for view "c1" | D Failing row contains (88, x, 200, null).
+ready I
+> create view bad as select distinct a from t with check option
+error | S ERROR | C 0A000 | M WITH CHECK OPTION is supported only on automatically updatable views | H Views containing DISTINCT are not automatically updatable.
+ready I
+> create view bad (a, b, c) as select distinct a from t with check option
+error | S ERROR | C 0A000 | M WITH CHECK OPTION is supported only on automatically updatable views | H Views containing DISTINCT are not automatically updatable.
+ready I
+> create view bad (a, b, c) as select a from t with check option
+error | S ERROR | C 42601 | M CREATE VIEW specifies more column names than columns
+ready I
+> create view bad as select nope from t with check option
+error | S ERROR | C 42703 | M column "nope" does not exist | P 27
+ready I
+> create view bad as select a + 1 as q from t with local check option
+error | S ERROR | C 0A000 | M WITH CHECK OPTION is supported only on automatically updatable views | H Views that have no updatable columns are not automatically updatable.
+ready I
+> create view bad with (check_option = foo) as select a from t
+error | S ERROR | C 22023 | M invalid value for enum option "check_option": foo | D Valid values are "local" and "cascaded".
+ready I
+> create view bad with (check_option) as select a from t
+error | S ERROR | C 22023 | M invalid value for enum option "check_option": true | D Valid values are "local" and "cascaded".
+ready I
+> create view bad with (check_option = local) as select a from t with cascaded check option
+error | S ERROR | C 22023 | M parameter "check_option" specified more than once
+ready I
+> create view bad with (check_option = local, check_option = local) as select a from t
+error | S ERROR | C 22023 | M parameter "check_option" specified more than once
+ready I
+> create view good with (check_option = 'Local') as select a from t where a > (select min(a) from t)
+done CREATE VIEW
+ready I
+> insert into good values (-5)
+error | S ERROR | C 44000 | M new row violates check option for view "good" | D Failing row contains (-5, base, 7, null).
+ready I
+> insert into good values (500) returning *
+columns a:23:4:-1:0
+row 500
+done INSERT 0 1
+ready I
+> delete from good where a = 500
+done DELETE 1
+ready I
+> create view agg as select count(*) as n from t
+done CREATE VIEW
+ready I
+> alter view agg set (check_option = local)
+error | S ERROR | C 0A000 | M WITH CHECK OPTION is supported only on automatically updatable views | H Views that return aggregate functions are not automatically updatable.
+ready I
+> alter view agg set (check_option = nope)
+error | S ERROR | C 22023 | M invalid value for enum option "check_option": nope | D Valid values are "local" and "cascaded".
+ready I
+> alter view agg set (security_barrier, check_option)
+error | S ERROR | C 22023 | M invalid value for enum option "check_option": true | D Valid values are "local" and "cascaded".
+ready I
+> drop view agg, good
+done DROP VIEW
+ready I
+> drop view c1 cascade
+notice | S NOTICE | C 00000 | M drop cascades to 3 other objects | D drop cascades to view c2\ndrop cascades to view c3\ndrop cascades to view c4
+done DROP VIEW
+ready I
+> delete from t where a > 60
+done DELETE 6
+ready I
+> create view b1 with (security_barrier) as select a, b from t where a <> 1
+done CREATE VIEW
+ready I
+> create view b2 as select a, b from b1 where a <> 2
+done CREATE VIEW
+ready I
+> update b2 set b = 'x' where 10 / (a - 1) > 100
+done UPDATE 0
+ready I
+> update b2 set b = 'x' where 10 / (a - 1) = 5 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 3 | x
+done UPDATE 1
+ready I
+> delete from b1 where 10 / (a - 1) > 100
+done DELETE 0
+ready I
+> drop view b1 cascade
+notice | S NOTICE | C 00000 | M drop cascades to view b2
+done DROP VIEW
+ready I
+> create table u (a int, k int)
+done CREATE TABLE
+ready I
+> insert into u values (1, 1), (2, 2), (3, null)
+done INSERT 0 3
+ready I
+> create view e as select a, b, c, exists (select 1 from u where u.a = t.a) as has from t where exists (select from u where k = a)
+done CREATE VIEW
+ready I
+> select * from e order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 has:16:1:-1:0
+row -1 | six | 6 | f
+row 0 | hidden | 7 | f
+row 1 | base | 7 | t
+row 2 | new | null | t
+row 3 | x | 4 | t
+done SELECT 5
+ready I
+> update e set b = 'has' where a = 1 returning a, b
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | has
+done UPDATE 1
+ready I
+> update e set c = 1 where a = 2 and exists (select from u where u.a = e.a) returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 2 | 1
+done UPDATE 1
+ready I
+> update e set c = 2 where has and a = 1 returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 1 | 2
+done UPDATE 1
+ready I
+> delete from e where not has
+done DELETE 2
+ready I
+> create view i as select a, b from t where a in (select a from u) with check option
+done CREATE VIEW
+ready I
+> insert into i values (1000, 'x')
+error | S ERROR | C 44000 | M new row violates check option for view "i" | D Failing row contains (1000, x, 7, null).
+ready I
+> update i set b = 'in' where a = 1 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | in
+done UPDATE 1
+ready I
+> create view l as select * from t where c > (select count(*) from u) with check option
+done CREATE VIEW
+ready I
+> insert into l values (200, 'l', 3)
+error | S ERROR | C 44000 | M new row violates check option for view "l" | D Failing row contains (200, l, 3, null).
+ready I
+> insert into l values (200, 'l', 4) returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:1700:-1:393222:0
+row 200 | l | 4 | null
+done INSERT 0 1
+ready I
+> update l set c = c - 1 where a = 200
+error | S ERROR | C 44000 | M new row violates check option for view "l" | D Failing row contains (200, l, 3, null).
+ready I
+> insert into u values (4, 4)
+done INSERT 0 1
+ready I
+> update l set c = 4 where a = 200
+done UPDATE 0
+ready I
+> update l set c = 5 where a = 200
+done UPDATE 0
+ready I
+> select * from l where a = 200
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:1700:-1:393222:0
+done SELECT 0
+ready I
+> create table h (x int, y int[], z jsonb)
+done CREATE TABLE
+ready I
+> create view hv as select y, x, z, y as yy from h where x > 0 with check option
+done CREATE VIEW
+ready I
+> insert into hv (x, y) values (1, '{1,2}'), (2, null) returning *
+columns y:1007:-1:-1:0 x:23:4:-1:0 z:3802:-1:-1:0 yy:1007:-1:-1:0
+row {1,2} | 1 | null | {1,2}
+row null | 2 | null | null
+done INSERT 0 2
+ready I
+> insert into hv (x) values (0)
+error | S ERROR | C 44000 | M new row violates check option for view "hv" | D Failing row contains (0, null, null).
+ready I
+> insert into hv (x, y[2], y[1]) values (3, 7, 8) returning y
+columns y:1007:-1:-1:0
+row {8,7}
+done INSERT 0 1
+ready I
+> update hv set y[1] = 5, z['k'] = '1' where x = 1 returning *
+columns y:1007:-1:-1:0 x:23:4:-1:0 z:3802:-1:-1:0 yy:1007:-1:-1:0
+row {5,2} | 1 | {"k": 1} | {5,2}
+done UPDATE 1
+ready I
+> update hv set y[1] = 5, yy[2] = 6 where x = 1 returning *
+columns y:1007:-1:-1:0 x:23:4:-1:0 z:3802:-1:-1:0 yy:1007:-1:-1:0
+row {5,6} | 1 | {"k": 1} | {5,6}
+done UPDATE 1
+ready I
+> update hv set y = '{}', yy[2] = 6 where x = 1
+error | S ERROR | C 42601 | M multiple assignments to same column "y"
+ready I
+> insert into hv (x, y[1], yy[2]) values (4, 1, 2) returning *
+columns y:1007:-1:-1:0 x:23:4:-1:0 z:3802:-1:-1:0 yy:1007:-1:-1:0
+row {1,2} | 4 | null | {1,2}
+done INSERT 0 1
+ready I
+> update hv set x = -x where x = 2
+error | S ERROR | C 44000 | M new row violates check option for view "hv" | D Failing row contains (-2, null, null).
+ready I
+> delete from hv where yy[1] = 5 returning x
+columns x:23:4:-1:0
+row 1
+done DELETE 1
+ready I
+> select * from h order by x
+columns x:23:4:-1:0 y:1007:-1:-1:0 z:3802:-1:-1:0
+row 2 | null | null
+row 3 | {8,7} | null
+row 4 | {1,2} | null
+done SELECT 3
+ready I
+> create table g (id int generated always as identity, k int generated by default as identity primary key, v text)
+done CREATE TABLE
+ready I
+> create view gv as select v, id, k from g
+done CREATE VIEW
+ready I
+> insert into gv values ('a') returning *
+columns v:25:-1:-1:0 id:23:4:-1:0 k:23:4:-1:0
+row a | 1 | 1
+done INSERT 0 1
+ready I
+> insert into gv values ('b', 5)
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "id" | D Column "id" is an identity column defined as GENERATED ALWAYS. | H Use OVERRIDING SYSTEM VALUE to override.
+ready I
+> insert into gv (id, v) values (default, 'c') returning *
+columns v:25:-1:-1:0 id:23:4:-1:0 k:23:4:-1:0
+row c | 2 | 2
+done INSERT 0 1
+ready I
+> insert into gv overriding system value values ('b', 50, 51) returning *
+columns v:25:-1:-1:0 id:23:4:-1:0 k:23:4:-1:0
+row b | 50 | 51
+done INSERT 0 1
+ready I
+> insert into gv overriding user value values ('b', 60, 61) returning *
+columns v:25:-1:-1:0 id:23:4:-1:0 k:23:4:-1:0
+row b | 3 | 3
+done INSERT 0 1
+ready I
+> insert into gv overriding user value select 'q', 70, 71 returning *
+columns v:25:-1:-1:0 id:23:4:-1:0 k:23:4:-1:0
+row q | 4 | 4
+done INSERT 0 1
+ready I
+> update gv set id = 1
+error | S ERROR | C 428C9 | M column "id" can only be updated to DEFAULT | D Column "id" is an identity column defined as GENERATED ALWAYS.
+ready I
+> update gv set id = default
+error | S ERROR | C 428C9 | M column "id" can only be updated to DEFAULT | D Column "id" is an identity column defined as GENERATED ALWAYS.
+ready I
+> update gv set k = 100 where k = 51 returning *
+columns v:25:-1:-1:0 id:23:4:-1:0 k:23:4:-1:0
+row b | 50 | 100
+done UPDATE 1
+ready I
+> create table f (r int references g)
+done CREATE TABLE
+ready I
+> create view fv as select r as ref from f where r <> 100 with check option
+done CREATE VIEW
+ready I
+> insert into fv values (1), (2) returning *
+columns ref:23:4:-1:0
+row 1
+row 2
+done INSERT 0 2
+ready I
+> insert into fv values (7)
+error | S ERROR | C 23503 | M insert or update on table "f" violates foreign key constraint "f_r_fkey" | D Key (r)=(7) is not present in table "g". | s public | t f | n f_r_fkey
+ready I
+> insert into fv values (100)
+error | S ERROR | C 44000 | M new row violates check option for view "fv" | D Failing row contains (100).
+ready I
+> update fv set ref = 9 where ref = 1
+error | S ERROR | C 23503 | M insert or update on table "f" violates foreign key constraint "f_r_fkey" | D Key (r)=(9) is not present in table "g". | s public | t f | n f_r_fkey
+ready I
+> delete from gv where k = 1
+error | S ERROR | C 23503 | M update or delete on table "g" violates foreign key constraint "f_r_fkey" on table "f" | D Key (k)=(1) is still referenced from table "f". | s public | t f | n f_r_fkey
+ready I
+> alter table t rename a to key
+done ALTER TABLE
+ready I
+> alter table t drop column d
+error | S ERROR | C 2BP01 | M cannot drop column d of table t because other objects depend on it | D view l depends on column d of table t | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table t add column later int default 11
+done ALTER TABLE
+ready I
+> insert into v (a, b) values (90, 'x') returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 90 | x | 7 | 91
+done INSERT 0 1
+ready I
+> insert into v (b) values ('x')
+error | S ERROR | C 23502 | M null value in column "key" of relation "t" violates not-null constraint | D Failing row contains (null, x, 7, null, 11). | s public | t t | c key
+ready I
+> update v set a = 91 where a = 90 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 91 | x | 7 | 92
+done UPDATE 1
+ready I
+> select * from t where key = 91
+columns key:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:1700:-1:393222:0 later:23:4:-1:0
+row 91 | x | 7 | null | 11
+done SELECT 1
+ready I
+> insert into v (key) values (1)
+error | S ERROR | C 42703 | M column "key" of relation "v" does not exist | P 16
+ready I
+> delete from v where a = 91
+done DELETE 1
+ready I
+> prepare p (int, text) as insert into v (a, b) values ($1, $2) returning next, b
+done PREPARE
+ready I
+> execute p (92, 'prepared')
+columns next:23:4:-1:0 b:25:-1:-1:0
+row 93 | prepared
+done INSERT 0 1
+ready I
+> execute p (92, 'again')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (key)=(92) already exists. | s public | t t | n t_pkey
+ready I
+> prepare q as update v set c = $1 where a = $2 returning *
+done PREPARE
+ready I
+> execute q (9, 92)
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 92 | prepared | 9 | 93
+done UPDATE 1
+ready I
+> prepare o as delete from v where a = $1
+done PREPARE
+ready I
+> create or replace view v as select key as a, b, c, key + 2 as next from t where key > 100
+done CREATE VIEW
+ready I
+> execute q (10, 92)
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+done UPDATE 0
+ready I
+> execute p (93, 'x')
+columns next:23:4:-1:0 b:25:-1:-1:0
+row 95 | x
+done INSERT 0 1
+ready I
+> execute o (92)
+done DELETE 0
+ready I
+> begin
+done BEGIN
+ready T
+> update v set c = 12 where a = 101
+done UPDATE 0
+ready T
+> insert into v (a) values (101), (102) returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 101 | of v | 7 | 103
+row 102 | of v | 7 | 104
+done INSERT 0 2
+ready T
+> update v set c = 12 where a = 101 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 101 | of v | 12 | 103
+done UPDATE 1
+ready T
+> savepoint one
+done SAVEPOINT
+ready T
+> delete from v
+done DELETE 3
+ready T
+> rollback to one
+done ROLLBACK
+ready T
+> select * from v order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 101 | of v | 12 | 103
+row 102 | of v | 7 | 104
+row 200 | l | 4 | 202
+done SELECT 3
+ready T
+> rollback
+done ROLLBACK
+ready I
+> copy v from stdin
+error | S ERROR | C 42809 | M cannot copy to view "v" | H To enable copying to a view, provide an INSTEAD OF INSERT trigger.
+ready I
+> copy v to stdout
+error | S ERROR | C 42809 | M cannot copy from view "v" | H Try the COPY (SELECT ...) TO variant.
+ready I
+> copy v (a) to stdout
+error | S ERROR | C 42809 | M cannot copy from view "v" | H Try the COPY (SELECT ...) TO variant.
+ready I
+> create index on v (a)
+error | S ERROR | C 42809 | M cannot create index on relation "v" | D This operation is not supported for views.
+ready I
+> delete from pg_views
+error | S ERROR | C 55000 | M cannot delete from view "pg_views" | D Views that do not select from a single table or view are not automatically updatable. | H To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+ready I
+> insert into sys values ('x')
+error | S ERROR | C 23502 | M null value in column "oid" of relation "pg_class" violates not-null constraint | D Failing row contains (null, x, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null). | s pg_catalog | t pg_class | c oid
+ready I
+> create or replace view v as select key as a, b, c, key + 2 as next from t where c > 0 with check option
+done CREATE VIEW
+ready I
+> insert into t values (201, 'x', 1), (202, 'x', 1), (203, 'x', 5), (204, 'x', 1)
+done INSERT 0 4
+ready I
+> begin
+done BEGIN
+ready T
+> update t set c = 0 where key = 201
+done UPDATE 1
+ready T
+> update t set c = c + 1 where key > 201
+done UPDATE 3
+ready T
+> delete from t where key = 204
+done DELETE 1
+ready T
+> @B & update v set b = 'later', c = c * 10 where a > 200 and c < 5 returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 202 | later | 20 | 204
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update v set c = 5 where a > 200
+done UPDATE 2
+ready T
+> @B & update v set c = c - 5 where a = 202
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 44000 | M new row violates check option for view "v" | D Failing row contains (202, later, 0, null, 11).
+ready I
+> begin
+done BEGIN
+ready T
+> update v set c = 0 where a = 203
+error | S ERROR | C 44000 | M new row violates check option for view "v" | D Failing row contains (203, x, 0, null, 11).
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> update v set c = 8 where a = 203
+done UPDATE 1
+ready T
+> @B & delete from v where next = 205 returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 next:23:4:-1:0
+row 203 | x | 8 | 205
+done DELETE 1
+ready I
+> begin
+done BEGIN
+ready T
+> insert into v values (210, 'first', 1)
+done INSERT 0 1
+ready T
+> @B & insert into v values (210, 'second', 0)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (key)=(210) already exists. | s public | t t | n t_pkey
+ready I
+> insert into v values (210, 'third', 0)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (key)=(210) already exists. | s public | t t | n t_pkey
+ready I
+> select * from t where key > 200 order by key
+columns key:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:1700:-1:393222:0 later:23:4:-1:0
+row 201 | x | 0 | null | 11
+row 202 | later | 5 | null | 11
+row 210 | first | 1 | null | 11
+done SELECT 3
+ready I
+> create table twice (a int, b int default 5)
+done CREATE TABLE
+ready I
+> create view twice1 as select a, b from twice
+done CREATE VIEW
+ready I
+> alter view twice1 alter column b set default 6
+done ALTER VIEW
+ready I
+> create view twice2 as select a, b as x, b as y from twice1
+done CREATE VIEW
+ready I
+> insert into twice2 (a, x, y) values (1, 2, default)
+done INSERT 0 1
+ready I
+> insert into twice2 (a, x, y) values (2, default, 3)
+done INSERT 0 1
+ready I
+> insert into twice2 (a, x, y) values (3, default, default)
+done INSERT 0 1
+ready I
+> insert into twice2 (a, x) values (4, default)
+done INSERT 0 1
+ready I
+> insert into twice2 (a, x, y) values (5, 1, 2)
+error | S ERROR | C 42601 | M multiple assignments to same column "b"
+ready I
+> insert into twice2 (a, x, y) values (6, 1, default), (7, 2, default)
+error | S ERROR | C 42601 | M multiple assignments to same column "b"
+ready I
+> alter view twice2 alter column y set default 8
+done ALTER VIEW
+ready I
+> insert into twice2 (a, x, y) values (8, 2, default)
+error | S ERROR | C 42601 | M multiple assignments to same column "b"
+ready I
+> insert into twice2 (a, x, y) values (9, default, default)
+done INSERT 0 1
+ready I
+> insert into twice2 (a) values (10)
+done INSERT 0 1
+ready I
+> select * from twice order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 2
+row 2 | 3
+row 3 | 6
+row 4 | 6
+row 9 | 8
+row 10 | 8
+done SELECT 6
+ready I
+> create table long (a int primary key, x int, y int)
+done CREATE TABLE
+ready I
+> insert into long values (1, 0, 1), (2, 0, 2), (3, 1, 3)
+done INSERT 0 3
+ready I
+> create view long1 as select a, x + x as x, y from long
+done CREATE VIEW
+ready I
+> create view long2 as select a, x + x as x, y from long1
+done CREATE VIEW
+ready I
+> create view long3 as select a, x + x as x, y from long2 with check option
+done CREATE VIEW
+ready I
+> create view long4 as select a, x + x as x, y from long3
+done CREATE VIEW
+ready I
+> create view long5 as select a, x + x as x, y from long4
+done CREATE VIEW
+ready I
+> create view long6 as select a, x + x as x, y from long5
+done CREATE VIEW
+ready I
+> create view long7 as select a, x + x as x, y from long6
+done CREATE VIEW
+ready I
+> create view long8 as select a, x + x as x, y from long7
+done CREATE VIEW
+ready I
+> create view long9 as select a, x + x as x, y from long8
+done CREATE VIEW
+ready I
+> create view long10 as select a, x + x as x, y from long9
+done CREATE VIEW
+ready I
+> create view long11 as select a, x + x as x, y from long10
+done CREATE VIEW
+ready I
+> create view long12 as select a, x + x as x, y from long11
+done CREATE VIEW
+ready I
+> create view long13 as select a, x + x as x, y from long12
+done CREATE VIEW
+ready I
+> create view long14 as select a, x + x as x, y from long13
+done CREATE VIEW
+ready I
+> create view long15 as select a, x + x as x, y from long14
+done CREATE VIEW
+ready I
+> create view long16 as select a, x + x as x, y from long15
+done CREATE VIEW
+ready I
+> create view long17 as select a, x + x as x, y from long16
+done CREATE VIEW
+ready I
+> create view long18 as select a, x + x as x, y from long17
+done CREATE VIEW
+ready I
+> create view long19 as select a, x + x as x, y from long18
+done CREATE VIEW
+ready I
+> create view long20 as select a, x + x as x, y from long19
+done CREATE VIEW
+ready I
+> create view long21 as select a, x + x as x, y from long20
+done CREATE VIEW
+ready I
+> create view long22 as select a, x + x as x, y from long21
+done CREATE VIEW
+ready I
+> create view long23 as select a, x + x as x, y from long22
+done CREATE VIEW
+ready I
+> create view long24 as select a, x + x as x, y from long23
+done CREATE VIEW
+ready I
+> create view long25 as select a, x + x as x, y from long24
+done CREATE VIEW
+ready I
+> create view long26 as select a, x + x as x, y from long25
+done CREATE VIEW
+ready I
+> create view long27 as select a, x + x as x, y from long26
+done CREATE VIEW
+ready I
+> create view long28 as select a, x + x as x, y from long27
+done CREATE VIEW
+ready I
+> create view long29 as select a, x + x as x, y from long28
+done CREATE VIEW
+ready I
+> create view long30 as select a, x + x as x, y from long29
+done CREATE VIEW
+ready I
+> delete from long30 where a = 1 returning a
+columns a:23:4:-1:0
+row 1
+done DELETE 1
+ready I
+> update long30 set y = 5 where a = 2 returning a, y
+columns a:23:4:-1:0 y:23:4:-1:0
+row 2 | 5
+done UPDATE 1
+ready I
+> insert into long30 (a, y) values (4, 4) returning a
+columns a:23:4:-1:0
+row 4
+done INSERT 0 1
+ready I
+> delete from long9 where x > 5 returning a, x
+columns a:23:4:-1:0 x:23:4:-1:0
+row 3 | 512
+done DELETE 1
+ready I
+> begin
+done BEGIN
+ready T
+> delete from long14 where x > 5
+done DELETE 0
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> update long14 set y = 1 returning x
+columns x:23:4:-1:0
+row 0
+row null
+done UPDATE 2
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select * from long order by a
+columns a:23:4:-1:0 x:23:4:-1:0 y:23:4:-1:0
+row 2 | 0 | 5
+row 4 | null | 4
+done SELECT 2
+ready I
+> \parse - insert into v (a, b, c) values ($1, $2, $3) returning next
+> \describe s -
+> \bind - - ['211' 'bound' '3']
+> \execute - 0
+> \bind - - ['212' 'bound' '0']
+> \execute - 0
+> \sync
+parsed
+parameters 23 25 23
+columns next:23:4:-1:0
+bound
+row 213
+done INSERT 0 1
+bound
+error | S ERROR | C 44000 | M new row violates check option for view "v" | D Failing row contains (212, bound, 0, null, 11).
+ready I

@@ -264,6 +264,7 @@ pub(crate) const VIEWS: System = System {
         ("search_path", TypeKind::Text),
         ("security_barrier", TypeKind::Bool),
         ("security_invoker", TypeKind::Bool),
+        ("check_option", TypeKind::Text),
     ],
 };
 

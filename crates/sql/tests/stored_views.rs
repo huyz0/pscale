@@ -5,7 +5,8 @@ use std::sync::Arc;
 use pscale_exec::scalar::eval::Env;
 use pscale_sql::utility::{CreateView, NewView, Utility, utility};
 use pscale_sql::{
-    Catalog, MemCatalog, Needed, Settings, SqlError, TableDef, ViewDef, ViewOptions, bind_sql,
+    Catalog, CheckOption, MemCatalog, Needed, Settings, SqlError, TableDef, ViewDef, ViewOptions,
+    bind_sql,
 };
 
 #[derive(Default)]
@@ -128,6 +129,24 @@ fn the_text_of_a_view_is_its_query() {
         ),
     ] {
         assert_eq!(c.read(sql).expect(sql).text, text);
+    }
+}
+
+/// The limit is of what the views add: a statement may have a longer list than that.
+#[test]
+fn a_long_list_is_written_through_a_view() {
+    let mut c = Views::new();
+    c.create("create view v as select a, c + 1 as x, a::text as y from t");
+    c.create("create view w as select a, x + 1 as x, y || 'z' as y from v");
+    let of = |f: fn(i32) -> String| (0..9_000).map(f).collect::<Vec<_>>().join(", ");
+    for (column, list) in [
+        ("x", of(|i| i.to_string())),
+        ("y", of(|i| format!("'{i}'"))),
+    ] {
+        for sql in ["delete from w", "update w set a = 1"] {
+            let sql = format!("{sql} where {column} in ({list}) returning x, y");
+            assert_eq!(c.columns(&sql).map_err(code).unwrap(), ["x", "y"]);
+        }
     }
 }
 
@@ -264,8 +283,29 @@ fn what_is_no_view_is_refused() {
     let both = ViewOptions {
         barrier: Some(false),
         invoker: Some(true),
+        check: None,
     };
     assert_eq!(options(sql), both);
+    for (sql, check) in [
+        (
+            "create view v as select a from t with check option",
+            CheckOption::Cascaded,
+        ),
+        (
+            "create view v as select a from t with cascaded check option",
+            CheckOption::Cascaded,
+        ),
+        (
+            "create view v as select a from t with local check option",
+            CheckOption::Local,
+        ),
+        (
+            "create view v with (check_option = 'LOCAL') as select a from t",
+            CheckOption::Local,
+        ),
+    ] {
+        assert_eq!(options(sql).check, Some(check), "{sql}");
+    }
     for (sql, state, message, position) in [
         (
             "create view v as select nope from t",
@@ -288,14 +328,14 @@ fn what_is_no_view_is_refused() {
         (
             "create view v as select 1 with check option",
             "0A000",
-            "WITH CHECK OPTION is not supported",
+            "WITH CHECK OPTION is supported only on automatically updatable views",
             None,
         ),
         (
-            "create view v with (check_option = local) as select 1",
-            "0A000",
-            "WITH CHECK OPTION is not supported",
-            None,
+            "create view v with (check_option = local) as select nope from t",
+            "42703",
+            "column \"nope\" does not exist",
+            Some(53),
         ),
         (
             "create view v as select $1",

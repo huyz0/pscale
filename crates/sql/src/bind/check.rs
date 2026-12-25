@@ -4,7 +4,7 @@
 use pg_query::protobuf::Node;
 use pg_query::protobuf::node::Node as N;
 
-use super::dml::strip_slots;
+use super::slots::strip_slots;
 use super::{Binder, Clause, Scope, Settings, inner, location};
 use crate::catalog::{Catalog, CheckDef, ColumnDef, MemCatalog, TableDef};
 use crate::error::{SqlError, SqlResult};
@@ -176,8 +176,15 @@ impl Binder<'_> {
 
     /// Which `CHECK` of `table` a new row with the columns `row` is the first to break, by its
     /// place among them, or null: `ExecRelCheck`. None if there are none.
-    pub(crate) fn checks(&mut self, table: &TableDef, row: &[ColId]) -> SqlResult<Option<Expr>> {
-        if table.checks.is_empty() {
+    /// It may be one that the views it is written through do not have too: which of their `options` it
+    /// fails is then told below zero.
+    pub(crate) fn checks(
+        &mut self,
+        table: &TableDef,
+        row: &[ColId],
+        options: Vec<Expr>,
+    ) -> SqlResult<Option<Expr>> {
+        if table.checks.is_empty() && options.is_empty() {
             return Ok(None);
         }
         let ty = SqlType::new(INT4);
@@ -200,6 +207,13 @@ impl Binder<'_> {
                 test: BoolTest::IsFalse,
             };
             whens.push((broken, constant(Value::Int(i))));
+        }
+        for (e, i) in options.into_iter().zip(1..) {
+            let fails = Expr::BoolTest {
+                arg: Box::new(e),
+                test: BoolTest::IsNotTrue,
+            };
+            whens.push((fails, constant(Value::Int(-i))));
         }
         // A null where none may be is told before any condition is computed.
         if whens.iter().any(|(e, _)| may_fail(e)) {

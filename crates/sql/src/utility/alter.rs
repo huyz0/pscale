@@ -41,6 +41,8 @@ pub struct AlterTable {
     pub steps: Vec<(Pass, Action)>,
     /// What the first that is written calls itself if only a table has it.
     pub of_tables: Option<&'static str>,
+    /// The same if a view does not have it either.
+    pub not_of_views: Option<&'static str>,
     sql: String,
 }
 
@@ -198,6 +200,10 @@ pub(super) fn alter(a: &AlterTableStmt, sql: &str) -> SqlResult<AlterTable> {
     }
     let owner = |a: &Action| matches!(a, Action::Owner(_) | Action::Options { .. });
     let of_tables = steps.iter().find(|s| !owner(&s.2)).map(|s| s.1);
+    let default = |a: &Action| matches!(a, Action::SetDefault(..) | Action::DropDefault(_));
+    let not_of_views = { steps.iter() }
+        .find(|s| !owner(&s.2) && !default(&s.2))
+        .map(|s| s.1);
     if of == Kind::Index || of == Kind::Sequence && of_tables.is_some() {
         return Err(refused());
     }
@@ -208,6 +214,7 @@ pub(super) fn alter(a: &AlterTableStmt, sql: &str) -> SqlResult<AlterTable> {
         of,
         steps: steps.into_iter().map(|s| (s.0, s.2)).collect(),
         of_tables,
+        not_of_views,
         sql: sql.to_string(),
     })
 }
@@ -221,9 +228,6 @@ fn view_step(c: &AlterTableCmd, sql: &str) -> SqlResult<(Pass, &'static str, Act
     let reset = match T::try_from(c.subtype) {
         Ok(T::AtSetRelOptions) => false,
         Ok(T::AtResetRelOptions) => true,
-        Ok(T::AtColumnDefault) => {
-            return Err(SqlError::unsupported("a default of a view's column"));
-        }
         _ => return step(c, sql),
     };
     let Some(N::List(all)) = c.def.as_deref().and_then(inner) else {

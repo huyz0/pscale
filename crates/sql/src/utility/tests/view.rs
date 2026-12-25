@@ -51,13 +51,17 @@ fn the_options_of_a_view_are_set_and_reset() {
     let sql = "alter view v reset (security_barrier, check_option, nope)";
     assert_eq!(options(sql), (Some(false), None, true));
     assert_eq!(ViewOptions::default().barrier, None);
+    assert_eq!(
+        ok("alter view v set (check_option = cascaded)").tag(),
+        "ALTER VIEW"
+    );
+    assert_eq!(ok("alter view v alter a set default 1").tag(), "ALTER VIEW");
     for (options, code) in [
         ("set (security_barrier = 2.5)", "22023"),
         ("set (nope)", "22023"),
-        ("set (check_option = local)", "0A000"),
+        ("set (check_option = nope)", "22023"),
         ("set (nowhere.security_barrier)", "22023"),
         ("reset (security_barrier = 1)", "42601"),
-        ("alter a set default 1", "0A000"),
     ] {
         let sql = format!("alter view v {options}");
         assert_eq!(err(&sql).0, code, "{sql}");
