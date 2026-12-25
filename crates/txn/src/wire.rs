@@ -6,8 +6,8 @@ use std::time::Duration;
 use pscale_clock::Timestamp;
 
 use crate::{
-    Branch, Chain, Current, Insert, Isolation, LockMode, Message, Place, Probe, Say, Seek, Seeker,
-    Stake, TxnError, TxnName, Way,
+    Branch, Chain, Current, IfHeld, Insert, Isolation, LockMode, Message, Place, Probe, Say, Seek,
+    Seeker, Stake, TxnError, TxnName, Way,
 };
 
 /// The most a list is given room for before any of it was read.
@@ -254,6 +254,12 @@ wire_enum! {
         1 => Changed(key),
         2 => Deleted,
         3 => SelfModified,
+        4 => Held,
+    }
+    IfHeld {
+        0 => Wait,
+        1 => Skip,
+        2 => Stop,
     }
     Isolation {
         0 => ReadCommitted,
@@ -388,6 +394,10 @@ mod tests {
         same(Current::Changed(Box::from(&b"key"[..])));
         same(Current::Deleted);
         same(Current::SelfModified);
+        same(Current::Held);
+        for held in [IfHeld::Wait, IfHeld::Skip, IfHeld::Stop] {
+            same(held);
+        }
         same(Isolation::ReadCommitted);
         same(Isolation::RepeatableRead);
         same(Isolation::Serializable);

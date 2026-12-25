@@ -8,12 +8,14 @@
 
 mod init;
 mod joined;
+mod locks;
 mod refs;
 mod schema;
 mod test;
 
 pub use init::{Gives, InitValue, Known, Query, Recursion, Subplan};
 pub use joined::{Joined, OnConflict};
+pub use locks::{IfHeld, Leaf, LookAgain, RowLock, Strength};
 pub use refs::{IndexRef, Match, Measure, NearRef, TableRef, WordsRef};
 pub use test::range_tests;
 
@@ -355,6 +357,16 @@ pub enum PhysicalPlan {
         limit: Option<Expr>,
         /// Rows skipped first; an `int8` expression without columns.
         offset: Option<Expr>,
+    },
+    /// `FOR UPDATE` and the like: every row of the input whose rows of tables are locked, as it is
+    /// once they are.
+    LockRows {
+        /// The input.
+        input: Box<PhysicalPlan>,
+        /// The rows to lock, in this order.
+        locks: Vec<RowLock>,
+        /// How a row that changed before it was locked is looked at again.
+        again: Box<LookAgain>,
     },
     /// An equi-join: the right side is built into a hash table.
     HashJoin {

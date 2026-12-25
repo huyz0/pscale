@@ -1,0 +1,42 @@
+permutation s1lock s2lock s1svpt s3lock s1lock2 s2c s1c s3c
+step s1lock: SELECT * FROM justthis FOR SHARE;
+answer s1lock
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2lock: SELECT * FROM justthis FOR SHARE;
+answer s2lock
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s1svpt: SAVEPOINT foo;
+answer s1svpt
+  done SAVEPOINT
+  ready T
+step s3lock: SELECT * FROM justthis FOR UPDATE;
+waits
+step s1lock2: SELECT * FROM justthis FOR SHARE;
+answer s1lock2
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s3lock
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s3c: COMMIT;
+answer s3c
+  done COMMIT
+  ready I

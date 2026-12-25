@@ -7,8 +7,8 @@ use bench::*;
 
 use pscale_clock::Timestamp;
 use pscale_txn::{
-    Branch, CommitRecord, Current, Engine, Insert, Isolation, Layout, LockMode, Outcome, Prepare,
-    RecordError, RowLock, Settings, Standing, Step, TxnError,
+    Branch, CommitRecord, Current, Engine, IfHeld, Insert, Isolation, Layout, LockMode, Outcome,
+    Prepare, RecordError, RowLock, RowOp, RowOps, Settings, Standing, Step, TxnError,
 };
 
 #[test]
@@ -380,4 +380,38 @@ fn a_commit_record_s_bytes_have_not_changed() {
     let golden = b"\x01\x02\x03\x04\x05\x06\x07\x08\0\0\0\x02\0\0\0\x03key\0\0\0\x05value\
                    \0\0\0\x03kez\xff\xff\xff\xff";
     assert_eq!(out, golden);
+}
+
+/// Its client may know that it committed before the group does: who would not wait for a holder finds
+/// out what became of this one. One that may still go on is passed over.
+#[test]
+fn a_lock_that_does_not_wait_waits_for_an_outcome() {
+    for (held, commits) in [
+        (IfHeld::Skip, true),
+        (IfHeld::Stop, true),
+        (IfHeld::Skip, false),
+    ] {
+        let mut b = Bench::new();
+        let t = b.begin(RC);
+        let got = b.lock(t, b"b", LockMode::Update);
+        assert_eq!(got, Ok(Step::Done(RowLock::Locked)));
+        let late = b.begin(RC);
+        let view = b.e.view(late).unwrap();
+        let mut ops = RowOps::default();
+        ops.push(RowOp::Lock(b"b", LockMode::KeyShare));
+        let mut found = Vec::new();
+        let how = (held, 1, 9);
+        let mut lock = |b: &mut Bench| {
+            found.clear();
+            let went = b.e.lock_rows(late, view, &ops, how, &mut found).unwrap();
+            (went, found.clone())
+        };
+        assert_eq!(lock(&mut b), (Step::Done(()), vec![Current::Held]));
+        let p = b.prepare(t, 9);
+        assert_eq!(lock(&mut b), (Step::Wait(t), vec![]));
+        let end = commits.then_some(p.ts);
+        b.e.resolve(outcome(t, 9, end), 10).unwrap();
+        assert_eq!(b.e.take_woken(), [late]);
+        assert_eq!(lock(&mut b), (Step::Done(()), vec![Current::Same]));
+    }
 }

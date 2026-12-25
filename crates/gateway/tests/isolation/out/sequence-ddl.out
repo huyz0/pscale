@@ -1,0 +1,147 @@
+permutation s1alter s1commit s2nv
+step s1alter: ALTER SEQUENCE seq1 MAXVALUE 10;
+answer s1alter
+  done ALTER SEQUENCE
+  ready T
+step s1commit: COMMIT;
+answer s1commit
+  done COMMIT
+  ready I
+step s2nv: SELECT nextval('seq1') FROM generate_series(1, 15);
+answer s2nv
+  columns nextval:20:8:-1:0
+  row 1
+  row 2
+  row 3
+  row 4
+  row 5
+  row 6
+  row 7
+  row 8
+  row 9
+  row 10
+  error | S ERROR | C 2200H | M nextval: reached maximum value of sequence "seq1" (10)
+  ready I
+permutation s1alter s2nv s1commit
+step s1alter: ALTER SEQUENCE seq1 MAXVALUE 10;
+answer s1alter
+  done ALTER SEQUENCE
+  ready T
+step s2nv: SELECT nextval('seq1') FROM generate_series(1, 15);
+waits
+step s1commit: COMMIT;
+answer s1commit
+  done COMMIT
+  ready I
+answer s2nv
+  columns nextval:20:8:-1:0
+  row 1
+  row 2
+  row 3
+  row 4
+  row 5
+  row 6
+  row 7
+  row 8
+  row 9
+  row 10
+  error | S ERROR | C 2200H | M nextval: reached maximum value of sequence "seq1" (10)
+  ready I
+permutation s1restart s2nv s1commit
+step s1restart: ALTER SEQUENCE seq1 RESTART WITH 5;
+answer s1restart
+  done ALTER SEQUENCE
+  ready T
+step s2nv: SELECT nextval('seq1') FROM generate_series(1, 15);
+waits
+step s1commit: COMMIT;
+answer s1commit
+  done COMMIT
+  ready I
+answer s2nv
+  columns nextval:20:8:-1:0
+  row 5
+  row 6
+  row 7
+  row 8
+  row 9
+  row 10
+  row 11
+  row 12
+  row 13
+  row 14
+  row 15
+  row 16
+  row 17
+  row 18
+  row 19
+  done SELECT 15
+  ready I
+permutation s1restart s2nv s1commit
+step s1restart: ALTER SEQUENCE seq1 RESTART WITH 5;
+answer s1restart
+  done ALTER SEQUENCE
+  ready T
+step s2nv: SELECT nextval('seq1') FROM generate_series(1, 15);
+waits
+step s1commit: COMMIT;
+answer s1commit
+  done COMMIT
+  ready I
+answer s2nv
+  columns nextval:20:8:-1:0
+  row 5
+  row 6
+  row 7
+  row 8
+  row 9
+  row 10
+  row 11
+  row 12
+  row 13
+  row 14
+  row 15
+  row 16
+  row 17
+  row 18
+  row 19
+  done SELECT 15
+  ready I
+permutation s2begin s2nv s1alter2 s2commit s1commit
+step s2begin: BEGIN;
+answer s2begin
+  done BEGIN
+  ready T
+step s2nv: SELECT nextval('seq1') FROM generate_series(1, 15);
+answer s2nv
+  columns nextval:20:8:-1:0
+  row 1
+  row 2
+  row 3
+  row 4
+  row 5
+  row 6
+  row 7
+  row 8
+  row 9
+  row 10
+  row 11
+  row 12
+  row 13
+  row 14
+  row 15
+  done SELECT 15
+  ready T
+step s1alter2: ALTER SEQUENCE seq1 MAXVALUE 20;
+waits
+step s2commit: COMMIT;
+answer s2commit
+  done COMMIT
+  ready I
+answer s1alter2
+  done ALTER SEQUENCE
+  ready T
+step s1commit: COMMIT;
+answer s1commit
+  done COMMIT
+  ready I

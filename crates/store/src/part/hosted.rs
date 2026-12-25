@@ -10,8 +10,8 @@ use std::task::Poll;
 use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 use pscale_txn::{
-    BeginOptions, Branch, Current, Engine, Insert, LockMode, RowOp, RowOps, RowsStop, Stake, Step,
-    TxnError, View,
+    BeginOptions, Branch, Current, Engine, IfHeld, Insert, LockMode, RowOp, RowOps, RowsStop,
+    Stake, Step, TxnError, View,
 };
 
 use super::said::{Opening, Point, Sought, Tell};
@@ -317,6 +317,15 @@ impl Hosted {
             Ok(v) => self.txn.run_rows(v, ops, from).await,
             Err(e) => (from, Err(e)),
         }
+    }
+
+    pub(crate) async fn lock_rows(
+        &self,
+        view: Point,
+        ops: &RowOps,
+        how: (IfHeld, usize),
+    ) -> Result<Vec<Current>, StoreError> {
+        self.txn.lock_rows(self.view(view)?, ops, how).await
     }
 
     /// What needs no answer.

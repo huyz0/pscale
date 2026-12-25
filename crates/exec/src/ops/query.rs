@@ -18,7 +18,7 @@ use crate::error::{ExecError, Result, SqlState};
 use crate::eval::Val;
 use crate::interrupt::Interrupt;
 use crate::memory::{MemoryBudget, Reservation};
-use crate::plan::{InitValue, Query};
+use crate::plan::{InitValue, Query, Strength};
 use crate::scalar::Style;
 use crate::scalar::eval::{Env, Init, LazyValues, Patterns, eval_row};
 use crate::scalar::session::Session;
@@ -189,6 +189,11 @@ impl LazyValues for Lazy<'_> {
     fn pull(&self, index: usize, out: &mut Batch) -> Result<bool> {
         self.next_rows(index, out)
     }
+
+    fn put(&self, index: usize, rows: Batch) -> Result<()> {
+        self.kept.rows[index].borrow_mut().put(rows);
+        Ok(())
+    }
 }
 
 /// What a plan is found to be when it is checked.
@@ -209,6 +214,8 @@ pub struct Ready {
     query: Query,
     /// Whether others read its init values too, any number of times ([`Run::swap_values`]).
     lends: bool,
+    /// The tables whose rows it locks, and how.
+    locks: Vec<(u64, Strength)>,
     checked: OnceLock<Result<Checked>>,
     quick: AtomicBool,
 }
@@ -216,8 +223,12 @@ pub struct Ready {
 impl Ready {
     /// `query`, not checked yet.
     pub fn new(query: Query) -> Ready {
+        let mut locks = Vec::new();
+        let init = query.init.iter().flat_map(InitValue::plans);
+        init.chain([&query.root]).for_each(|p| p.locks(&mut locks));
         Ready {
             query,
+            locks,
             lends: false,
             checked: OnceLock::new(),
             quick: AtomicBool::new(false),
@@ -231,6 +242,11 @@ impl Ready {
             lends: true,
             ..Ready::new(query)
         }
+    }
+
+    /// The tables whose rows it locks, by id, and how strongly.
+    pub fn locks(&self) -> &[(u64, Strength)] {
+        &self.locks
     }
 
     /// What [`Ready::set_quick`] was last told; false before that.

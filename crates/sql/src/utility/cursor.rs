@@ -235,7 +235,8 @@ pub(super) fn declare(sql: &str, text: &str, d: &DeclareCursorStmt) -> SqlResult
     let said = has(SCROLL) || has(NO_SCROLL);
     Ok(Declare {
         name: d.portalname.clone(),
-        scroll: said.then(|| has(SCROLL)),
+        // What it locks is fetched once.
+        scroll: (said || locks.is_some()).then(|| has(SCROLL)),
         hold: has(HOLD),
         binary: has(BINARY),
         query: after(text, before(sql, text), Token::For)?,

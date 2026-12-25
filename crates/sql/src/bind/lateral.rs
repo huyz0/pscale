@@ -55,7 +55,10 @@ fn refused() -> SqlError {
 /// Whether `rel` can be taken apart (`is_simple_subquery`).
 fn is_simple(rel: &Rel) -> bool {
     match rel {
-        Rel::Filter { input, .. } | Rel::Project { input, .. } => is_simple(input),
+        Rel::Filter { input, .. } => is_simple(input),
+        Rel::Project { input, exprs } => {
+            !exprs.iter().any(|(_, e)| e.is_volatile()) && is_simple(input)
+        }
         Rel::Aggregate { .. }
         | Rel::Window { .. }
         | Rel::First { .. }
@@ -64,6 +67,22 @@ fn is_simple(rel: &Rel) -> bool {
         | Rel::Append { .. }
         | Rel::With { .. } => false,
         _ => true,
+    }
+}
+
+/// `rel`, a subquery that is not one with the query around it. If it reads that, a `LIMIT` of all rows says
+/// so: what it found for a row that is locked stays as it was.
+pub(super) fn kept_apart(rel: Rel) -> Rel {
+    let mut read = Vec::new();
+    rel.free_columns(&mut read);
+    match rel {
+        rel if read.is_empty() => rel,
+        rel @ Rel::Limit { .. } => rel,
+        rel => Rel::Limit {
+            input: Box::new(rel),
+            limit: None,
+            offset: None,
+        },
     }
 }
 

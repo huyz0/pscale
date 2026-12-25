@@ -1,0 +1,531 @@
+# `FOR UPDATE` and the like: what waits for them, what does not, and what a row that another
+# transaction changed meanwhile is by the time it is locked.
+create table t (id int primary key, n int, s text)
+create index t_n on t (n)
+insert into t select g, g % 3, 'r' || g from generate_series(1, 9) g
+create table u (id int primary key, t_id int, v int)
+insert into u select g, (g + 1) / 2, g * 10 from generate_series(1, 12) g
+create table k (a int, b text)
+insert into k values (1, 'x'), (2, 'y'), (2, 'y')
+# Modes: which of them another session gets at once.
+begin
+select id from t where id = 1 for key share
+@B begin
+@B select id from t where id = 1 for key share nowait
+@B select id from t where id = 1 for share nowait
+@B select id from t where id = 1 for no key update nowait
+@B rollback
+@B select id from t where id = 1 for update nowait
+rollback
+begin
+select id from t where id = 1 for share
+@B select id from t where id = 1 for share nowait
+@B select id from t where id = 1 for no key update nowait
+@B select id from t where id = 1 for update nowait
+rollback
+begin
+select id from t where id = 1 for no key update
+@B select id from t where id = 1 for key share nowait
+@B select id from t where id = 1 for share nowait
+@B select id from t where id = 1 for no key update nowait
+rollback
+begin
+select id from t where id = 1 for update
+@B select id from t where id = 1 for key share nowait
+@B select id from t where id = 1
+@B select id from t order by id for update skip locked
+@B select id from t order by id limit 2 for share skip locked
+@B select id from t order by id offset 1 limit 2 for share skip locked
+@B select count(*) from (select id from t for update skip locked) x
+rollback
+# No more rows are locked than are given or skipped.
+begin
+select id from t order by id limit 2 for update
+@B select id from t order by id for update skip locked
+@B select id from t order by id limit 1 for update skip locked
+rollback
+begin
+select id from t order by id offset 2 limit 1 for update
+@B select id from t order by id for update skip locked
+rollback
+begin
+select id from t where n = 1 order by id limit 2 for update
+@B select id from t order by id for update skip locked
+rollback
+begin
+select id from t where s > 'r3' and n > 0 order by id for update
+@B select id from t order by id for update skip locked
+rollback
+begin
+select id from t where id > 3 limit 0 for update
+@B select count(*) from (select id from t for update skip locked) x
+rollback
+# A stronger lock of one's own.
+begin
+select id from t where id = 2 for key share
+select id from t where id = 2 for update
+@B select id from t where id = 2 for key share nowait
+rollback
+begin
+savepoint a
+select id from t where id = 2 for update
+rollback to a
+@B select id from t where id = 2 for update nowait
+rollback
+# Rows without a primary key.
+begin
+select * from k where b = 'y' for update
+@B select * from k for update skip locked
+@B select a from k where a = 2 for share nowait
+rollback
+# Rows that change while they are waited for.
+begin
+update t set n = 10, s = 'new' where id = 1
+@B & select id, n, s from t where id = 1 for update
+commit
+@B ?
+begin
+update t set n = 20 where id = 1
+@B & select id, n from t where n = 10 for update
+commit
+@B ?
+begin
+update t set n = 11 where id = 1
+@B & select id, n from t where n > 5 for share
+commit
+@B ?
+begin
+delete from t where id = 1
+@B & select id, n from t where id <= 3 order by id for update
+commit
+@B ?
+begin
+update t set n = 0 where id = 2
+@B & select id, n, n + id as m from t order by n, id for update
+commit
+@B ?
+begin
+update t set n = -5 where id in (4, 5)
+@B & select id, n from t order by id limit 3 for update
+commit
+@B ?
+begin
+update t set n = 7 where id = 5
+@B & select id, n from t where n < 0 order by id limit 3 for update
+rollback
+@B ?
+begin
+update t set n = 7 where id = 5
+@B & select id, n from t where n < 0 order by id limit 3 for update
+commit
+@B ?
+# A changed key.
+begin
+update t set id = 50 where id = 5
+@B & select id, n from t where id in (4, 5) order by id for update
+commit
+@B ?
+begin
+update t set id = 5 where id = 50
+@B & select id, n from t where s = 'r5' for update
+commit
+@B ?
+# Joins: the row that changed with what it was joined to.
+begin
+update t set n = 100 where id = 3
+@B & select t.id, t.n, u.id, u.v from t join u on u.t_id = t.id where t.id in (2, 3) order by u.id for update of t
+commit
+@B ?
+begin
+update u set v = 1000 where id = 5
+@B & select t.id, t.n, u.id, u.v from t join u on u.t_id = t.id where t.id in (2, 3) order by u.id for update
+commit
+@B ?
+begin
+update u set t_id = 2 where id = 5
+@B & select t.id, t.n, u.id, u.v from t join u on u.t_id = t.id where t.id in (2, 3) order by u.id for update
+commit
+@B ?
+begin
+update t set n = 101 where id = 3
+@B & select t.id, t.n, u.id, u.v from t left join u on u.t_id = t.id and u.v > 50 where t.id in (3, 9) order by t.id, u.id for update of t
+commit
+@B ?
+begin
+update t set n = 102 where id = 9
+@B & select t.id, t.n, u.id, u.v from t left join u on u.t_id = t.id where t.id in (3, 9) order by t.id, u.id for update of t
+commit
+@B ?
+begin
+update t set n = 103 where id = 3
+update u set v = v + 1 where t_id = 3
+@B & select t.id, t.n, u.id, u.v from t, u where u.t_id = t.id and t.id = 3 order by u.id for update of u for share of t
+commit
+@B ?
+begin
+select id from t where id = 3 for update
+@B select t.id, u.id from t join u on u.t_id = t.id where t.id < 5 order by u.id for update of u nowait
+@B select t.id, u.id from t join u on u.t_id = t.id where t.id < 5 order by u.id for update of t skip locked
+@B select t.id, u.id from t join u on u.t_id = t.id where t.id = 3 order by u.id for update nowait
+@B select t.id, u.id from t join u on u.t_id = t.id where t.id < 5 order by u.id limit 1 for update skip locked
+rollback
+begin
+update t set n = 104 where id = 3
+@B & select t.id, n, g from t, generate_series(1, 2) g where id = 3 order by g for update of t
+commit
+@B ?
+begin
+update t set n = 105 where id = 3
+@B & select x.id, x.n, x.c from (select id, n, (select count(*) from u where t_id = 3) c from t where n > 50) x where x.id = 3 for update
+commit
+@B ?
+begin
+update t set n = 6 where id = 3
+@B & select id, n from t where id = 3 and n > (select avg(n) from t where n < 90) for update
+commit
+@B ?
+# Locks in subqueries and WITH.
+begin
+update t set n = 8 where id = 6
+@B & select * from (select id, n from t where id in (6, 7) order by id limit 1 for update) x
+commit
+@B ?
+begin
+update t set n = 9 where id = 6
+@B & with x as (select id, n from t where id in (6, 7) for update) select * from x order by id
+commit
+@B ?
+begin
+with x as (select id from t where id = 6 for update) select 1
+@B select id from t where id = 6 for update nowait
+rollback
+begin
+select id from u where t_id in (select id from t where id = 6 for update) order by id
+@B select id from t where id = 6 for update nowait
+@B select id from u where t_id = 6 order by id for update nowait
+rollback
+begin
+select (select id from t where id = 6 for update) as id
+@B select id from t where id = 6 for update nowait
+rollback
+begin
+select id from u where t_id in (select id from t where id = 6) order by id for update
+@B select id from t where id = 6 for update nowait
+@B select id from u order by id for update skip locked
+rollback
+# A queue of jobs.
+create table jobs (id int primary key, done bool default false, by_whom text)
+insert into jobs select g from generate_series(1, 5) g
+begin
+update jobs set done = true, by_whom = 'a' where id in (select id from jobs where not done order by id limit 1 for update skip locked) returning id
+@B begin
+@B update jobs set done = true, by_whom = 'b' where id in (select id from jobs where not done order by id limit 2 for update skip locked) returning id
+@B commit
+delete from jobs where id = (select id from jobs where not done order by id desc limit 1 for update skip locked) returning id
+commit
+select * from jobs order by id
+insert into jobs (id, by_whom) select id + 10, 'c' from jobs where done order by id limit 2 for share returning *
+# Its own changes.
+begin
+update t set n = 77 where id = 7
+select id, n from t where id = 7 for update
+delete from t where id = 8
+select id from t where id >= 7 order by id for update
+insert into t values (20, 1, 'mine')
+select id from t where id = 20 for key share
+rollback
+# One snapshot for the transaction.
+@B begin isolation level repeatable read
+@B select count(*) from t
+update t set n = 1 where id = 7
+delete from t where id = 8
+@B select id, n from t where id = 9 for update
+@B savepoint a
+@B select id, n from t where id = 7 for update
+@B rollback to a
+@B select id, n from t where id = 8 for share
+@B rollback to a
+@B select id, n from t where id >= 7 order by id for update skip locked
+@B rollback
+begin
+update t set n = 2 where id = 7
+@B begin isolation level repeatable read
+@B & select id, n from t where id = 7 for update
+rollback
+@B ?
+@B commit
+# What a row that changed is compared with.
+create table v (id int primary key, a int)
+insert into v values (1, 1), (2, 2), (3, 3), (4, 4)
+create table w (id int primary key, a int)
+insert into w values (1, 1), (2, 2), (3, 3)
+begin
+update w set a = 2 where id = 1
+@B & select id, a from w where a in (select a from v) order by id for update
+commit
+@B ?
+update w set a = 1 where id = 1
+begin
+update w set a = 2 where id = 1
+@B & select id, a from w where exists (select 1 from v where v.a = w.a) order by id for update
+commit
+@B ?
+begin
+update w set a = 9 where id = 1
+@B & select id, a from w where a in (select a from v) order by id for update
+commit
+@B ?
+update w set a = 9 where id = 3
+begin
+update w set a = 2 where id = 3
+@B & select id, a from w where not exists (select 1 from v where v.a = w.a) order by id for update
+commit
+@B ?
+begin
+update w set a = 3 where id = 1
+@B update w set a = a + 10 where a in (select a from v) returning id, a
+commit
+delete from w
+insert into w values (1, 1), (2, 2)
+begin
+update w set a = 3 where id = 1
+@B & update w set a = a + 10 where a in (select a from v) returning id, a
+commit
+@B ?
+# Subqueries that read the row around them.
+create table p (id int primary key)
+insert into p select generate_series(1, 9)
+delete from w
+insert into w values (1, 1), (2, 2), (3, 7)
+begin
+select w.id, s.id as v from w, lateral (select * from v where v.a = w.a) s order by 1 for update
+@B select id from v order by id for update skip locked
+@B select id from w order by id for update skip locked
+rollback
+begin
+select w.id, s.id as v from w left join lateral (select * from v where v.a >= w.a order by a desc limit 1) s on true order by 1 for update of w
+@B select id from v order by id for update skip locked
+@B select id from w order by id for update skip locked
+rollback
+begin
+select w.id, s.id as v from w, lateral (select * from v where v.a >= w.a order by a limit 1) s order by 1 for update
+@B select id from v order by id for update skip locked
+rollback
+begin
+select w.id, s.id as v from w, lateral (select * from v where v.a <= w.a order by a desc limit 1 for share) s where w.id < 3 order by 1
+@B select id from v order by id for update skip locked
+@B select id from w order by id for update skip locked
+rollback
+begin
+select id, (select a from v where v.id = w.id for update) as a from w where id > 1 order by id
+@B select id from v order by id for update skip locked
+rollback
+begin
+select id from w where exists (select from v where v.id = w.id and v.a < 3 for update) order by id
+@B select id from v order by id for update skip locked
+rollback
+begin
+select id from w where a > any (select a from v where id < 3 for update) order by id
+@B select id from v order by id for update skip locked
+rollback
+# The same for a row that changed.
+begin
+update w set a = 2 where id = 1
+@B & select id, a from w where a in (select s.a from v, lateral (select * from v x where x.a >= v.a order by x.a limit 1) s) order by id for update
+commit
+@B ?
+begin
+update w set a = 3 where id = 1
+@B & select w.id, w.a, s.id as v from w left join lateral (select * from v where v.a >= w.a order by a desc limit 1) s on true order by 1 for update of w
+commit
+@B ?
+begin
+update w set a = 9 where id = 1
+@B & select w.id, w.a, s.id as v, s.a as va from w left join lateral (select * from v where v.a > w.a order by a limit 1) s on s.a > w.a order by 1 for update of w
+commit
+@B ?
+begin
+update w set a = 3 where id = 2
+@B & select w.id, w.a, s.id as v from w, lateral (select v.id, v.a + w.id as n from v where v.a <> w.a and v.id < 5 offset 0) s where s.n > w.a order by 1, 3 for update of w
+commit
+@B ?
+begin
+update w set a = 2 where id = 1
+@B & select w.id, w.a, s.id, n from w, lateral (select v.id, v.a - w.a as n from v where v.a < w.a) s order by 1, 3 for update of w
+commit
+@B ?
+begin
+update w set a = 4 where id = 1
+@B & select w.id, w.a, s.id, n from w left join lateral (select v.id, v.a - w.a as n, v.a as b from v where v.a > w.a order by v.a limit 1) s on n + w.a < 4 order by 1, 3 for update of w
+commit
+@B ?
+begin
+update w set a = 3 where id = 1
+@B & select w.id, w.a, s.id, n from w left join lateral (select v.id, x.a - w.a as n, x.id as x, random() + w.a > 0 as r from v join v x on x.id = v.id where v.a >= w.a offset 0) s on n < 2 order by 1, 3, x for update of w
+commit
+@B ?
+update w set a = 9 where id = 1
+begin
+update w set a = 4 where id = 2
+@B & select id, a, (select min(a) from v where v.a > w.a) as next from w where (select count(*) from v where v.a >= w.a) > 1 order by id for update
+commit
+@B ?
+begin
+update v set a = 5 where id = 1
+@B & select w.id, s.a from w, lateral (select * from v where v.id = w.id limit 1 for update) s order by 1
+commit
+@B ?
+begin
+update v set a = 1 where id = 1
+@B & select w.id, s.a from w, lateral (select * from v where v.a >= w.a) s order by 1, 2 for update
+commit
+@B ?
+begin
+update v set a = 6 where id = 1
+@B & update w set a = 0 where id = 1 and exists (select from v where v.id = w.id and v.a < 9 for update) returning id
+commit
+@B ?
+begin
+select w.id, n from w, lateral (select v.a + w.a as n from v) s order by 1, 2 limit 1 for update
+@B select id from v order by id for update skip locked
+rollback
+select w.id, n from w, lateral (select v.a + w.a as n from v where v.id < 3) s where n > 4 order by 1, 2 for update
+select w.id, n from w, lateral (select v.a + w.a as n from v join p on p.id = v.id + w.id) s order by 1, 2 for update
+select w.id, n from w left join lateral (select v.a + w.a as n from v) s on n > 4 order by 1, 2 for update of w
+select w.id, s.id as v from w, lateral (select v.id, random() from v where v.a = w.a offset 0) s order by 1 for update
+select w.id, s.id as v from w, lateral (select v.id from v where v.a = w.a and random() >= 0) s order by 1 for update
+create sequence sq
+select w.id, s.id as v from w, (select v.id, nextval('sq') from v) s where w.id = s.id order by 1 for update of s
+select w.id, s.id as v from w, lateral (select v.id, nextval('sq') from v where v.a = w.a) s order by 1 for update
+select w.id, s.id as v from w, lateral (select v.id, 1 from v where v.a = w.a) s order by 1 for update of s
+select w.id, s.id as v from w, lateral (select v.id, 1 from v where v.a = w.a offset 0) s order by 1 for update of s
+select w.id, s.id as v from w, lateral (select v.id, nextval('sq') from v where v.a = w.a) s order by 1 for update of s
+select w.id, s.id as v from w, lateral (select v.id from v, lateral (select v.a + w.a as k limit 1) z where z.k > 4) s order by 1, 2 for update
+select w.id, s.id as v from w, lateral (select v.id from v, generate_series(1, w.id) g where g = v.id) s order by 1, 2 for update
+select w.id, s.id as v from w, lateral (select v.id from v left join p on p.id = w.id) s order by 1, 2 for update of w
+# Those that Postgres does not make one with the query around them keep what they found.
+delete from v
+delete from w
+insert into v values (1, 1), (2, 2), (3, 3), (4, 4)
+insert into w values (1, 1), (2, 2), (3, 7)
+begin
+update w set a = 2 where id = 1
+@B & select w.id, w.a, s.id as v from w, lateral (select v.id, clock_timestamp() as t from v where v.a = w.a) s order by 1, 3 for update of w
+commit
+@B ?
+update w set a = 1 where id = 1
+begin
+update w set a = 2 where id = 1
+@B & select w.id, w.a, s.n from w, lateral (select v.a + w.a as n, random() < 2 as r from v where v.id < 3) s order by 1, 3 for update of w
+commit
+@B ?
+update w set a = 1 where id = 1
+begin
+update w set a = 2 where id = 1
+@B & select w.id, w.a, s.id as v, u from w, lateral (select v.id, unnest(array[5, 6]) as u from v where v.a = w.a) s order by 1, 3, 4 for update of w
+commit
+@B ?
+update w set a = 1 where id = 1
+begin
+update w set a = 2 where id = 1
+@B & select w.id, w.a, s.id as v, u from w, lateral (select v.id, generate_series(1, w.a) as u from v where v.id < 3) s order by 1, 3, 4 for update of w
+commit
+@B ?
+update w set a = 1 where id = 1
+begin
+update w set a = 2 where id = 1
+@B & select w.id, w.a, s.id as v from w, lateral (with c as (select * from v) select c.id from c where c.a = w.a) s order by 1, 3 for update of w
+commit
+@B ?
+update w set a = 1 where id = 1
+begin
+update w set a = 2 where id = 1
+@B & select w.id, w.a, s.id as v from w left join lateral (with c as (select * from v) select c.id from c where c.a = w.a) s on true order by 1, 3 for update of w
+commit
+@B ?
+update w set a = 1 where id = 1
+begin
+update w set a = 2 where id = 1
+@B & select w.id, w.a, s.id as v from w, lateral (select x.id from (with c as (select * from v) select c.id from c where c.a = w.a) x) s order by 1, 3 for update of w
+commit
+@B ?
+update w set a = 1 where id = 1
+begin
+update w set a = 2 where id = 1
+@B & select w.id, w.a, s.id as v from w, lateral (select v.id from v where v.a = w.a) s order by 1, 3 for update of w
+commit
+@B ?
+update w set a = 1 where id = 1
+begin
+update w set a = 2 where id = 1
+@B & select w.id, w.a, x.n from w, lateral (values (w.a + 10)) x (n) order by 1, 3 for update of w
+commit
+@B ?
+update w set a = 1 where id = 1
+begin
+update w set a = 2 where id = 1
+@B & select w.id, w.a, x.n from w left join lateral (values (w.a + 10)) x (n) on x.n < 12 order by 1, 3 for update of w
+commit
+@B ?
+update w set a = 1 where id = 1
+begin
+update w set a = 2 where id = 1
+@B & select w.id, w.a, x.n from w, lateral (values (w.a + 10), (w.a + 20)) x (n) order by 1, 3 for update of w
+commit
+@B ?
+update w set a = 1 where id = 1
+begin
+update w set a = 2 where id = 1
+@B & select w.id, w.a, s.n from (select w.id, w.a from w) w, lateral (select w.a + 1 as n offset 0) s order by 1, 3 for update of w
+commit
+@B ?
+update w set a = 1 where id = 1
+select w.id, s.id as v from w, lateral (with c as (select 1 as k) select v.id from v, c where v.a = w.a) s order by 1 for update
+select w.id, s.id as v from w, lateral (with c as (select w.a as k) select v.id from v, c where v.a = c.k) s order by 1 for share of s
+begin
+select w.id, s.id as v from w, lateral (with c as (select * from v) select v.id from v, c where v.a = w.a and c.id = v.id) s order by 1 for update of s
+@B select id from v order by id for update skip locked
+@B select id from w order by id for update skip locked
+rollback
+select w.id, s.id as v, u from w, lateral (select v.id, unnest(array[5, 6]) as u from v where v.a = w.a) s order by 1, 3 for update
+drop sequence sq
+drop table v, w, p
+# What may not write.
+begin read only
+select id from t for update
+rollback
+begin read only
+select id from t for key share
+rollback
+begin read only
+select * from (select id from t limit 1 for share) x
+rollback
+begin read only
+select t.id from t, u for no key update of t for share of u
+rollback
+begin read only
+select id from t where false for update
+rollback
+set lock_timeout = '50ms'
+@B begin
+@B select id from t where id = 3 for update
+select id from t where id = 3 for update
+select id from t where id = 3 for update nowait
+@B rollback
+reset lock_timeout
+# System tables.
+select 1 from pg_class where false for update
+select 1 from pg_tables where false for share
+select k.id from k, pg_class c where false for update of k
+# Empty.
+delete from k
+select * from k for update
+# What `EXPLAIN` shows.
+insert into u select g, g % 40, g from generate_series(1, 2000) g
+set enable_mergejoin = off
+set enable_nestloop = off
+explain (costs off) select * from k for update
+explain (costs off) select a from k where b = 'x' order by a limit 2 for no key update skip locked
+explain (costs off) select * from k, u where k.a = u.v and u.v < 5 for update of k
+explain (costs off, analyze, timing off, summary off) select * from k where a > 0 for share
+drop table t, u, k, jobs

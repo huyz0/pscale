@@ -10,6 +10,7 @@ mod conflict;
 mod cost;
 mod expr;
 mod node;
+mod outs;
 mod reads;
 mod subplan;
 mod tree;

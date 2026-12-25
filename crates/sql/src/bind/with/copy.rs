@@ -71,6 +71,10 @@ fn numbers(rel: &mut Rel, made: &mut dyn FnMut(Of, &mut u32), read: &mut dyn FnM
                 work.iter_mut().for_each(|(id, _)| made(Of::Query, id));
             }
         }
+        Rel::LockRows { marks, .. } => {
+            let cols = marks.iter_mut().flat_map(|m| &mut m.cols);
+            cols.for_each(|id| read(Of::Column, id));
+        }
         Rel::Filter { .. }
         | Rel::Join { .. }
         | Rel::Sort { .. }

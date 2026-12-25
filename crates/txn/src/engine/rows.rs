@@ -136,6 +136,17 @@ impl RowOps {
     }
 }
 
+/// What becomes of a row that another transaction has locked (`LockWaitPolicy`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IfHeld {
+    /// It is waited for.
+    Wait,
+    /// It is passed over: [`Current::Held`].
+    Skip,
+    /// The rows end with it, [`Current::Held`] too.
+    Stop,
+}
+
 /// Why [`Engine::run_rows`] did not go on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RowsStop {
@@ -172,6 +183,43 @@ impl Engine {
             }
         }
         (to, RowsStop::Done)
+    }
+
+    /// Locks the rows of `ops`, all of them [`RowOp::Lock`], from the one that `found` has no answer
+    /// for, as [`Engine::lock_current`] does each, and adds where each is now; at most `turn` of them.
+    /// It ends once `want` of all that were found are locked. The next may have to be waited for,
+    /// unless `held` is [`IfHeld::Wait`] only for the outcome of a transaction that is committing.
+    ///
+    /// # Panics
+    ///
+    /// If one is another operation.
+    pub fn lock_rows(
+        &mut self,
+        id: TxnId,
+        view: View,
+        ops: &RowOps,
+        (held, want, turn): (IfHeld, usize, usize),
+        found: &mut Vec<Current>,
+    ) -> Result<Step<()>, TxnError> {
+        let mut left = want.saturating_sub(found.iter().filter(|f| f.is_locked()).count());
+        let end = ops.len().min(found.len() + turn);
+        while found.len() < end && left > 0 {
+            let RowOp::Lock(key, mode) = ops.get(found.len()) else {
+                panic!("not a lock of a row");
+            };
+            match self.lock_found(id, view, (key, mode), held == IfHeld::Wait)? {
+                Step::Wait(by) => return Ok(Step::Wait(by)),
+                Step::Done(now) => {
+                    left -= usize::from(now.is_locked());
+                    let stops = held == IfHeld::Stop && now == Current::Held;
+                    found.push(now);
+                    if stops {
+                        break;
+                    }
+                }
+            }
+        }
+        Ok(Step::Done(()))
     }
 
     fn run_row(

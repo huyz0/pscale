@@ -217,6 +217,7 @@ pub fn run(addr: &str, text: &str, theirs: &[Step]) -> Vec<Step> {
         Client::login(addr, &[&given, options].concat())
     };
     let mut out = Vec::new();
+    let mut answered = std::collections::BTreeSet::new();
     for line in steps(text) {
         let (who, act) = match line.strip_prefix('@') {
             Some(rest) => rest.split_once(' ').expect("a session, then what it does"),
@@ -251,10 +252,8 @@ pub fn run(addr: &str, text: &str, theirs: &[Step]) -> Vec<Step> {
             .entry(who.into())
             .or_insert_with(|| login(&[]).expect("logs in"));
         let answer = if act == "?" {
-            let none = theirs
-                .get(out.len())
-                .is_some_and(|s| s.answer == ["no answer"]);
-            if none && !c.answers(WAITS) {
+            // Its `&` was answered at once, so nothing should come.
+            if answered.remove(who) && !c.answers(WAITS) {
                 vec!["no answer".into()]
             } else {
                 c.until_ready()
@@ -273,8 +272,10 @@ pub fn run(addr: &str, text: &str, theirs: &[Step]) -> Vec<Step> {
             }
             let due = theirs.get(out.len()).is_some_and(|s| s.answer != ["waits"]);
             if c.answers(if due { Duration::from_secs(20) } else { WAITS }) {
+                answered.insert(who.to_owned());
                 c.until_ready()
             } else {
+                answered.remove(who);
                 vec!["waits".into()]
             }
         } else if let Some(messages) = act.strip_prefix("\\copying ") {

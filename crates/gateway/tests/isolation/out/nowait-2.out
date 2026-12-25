@@ -1,0 +1,78 @@
+permutation s1a s2a s2b s1b s2c
+step s1a: SELECT * FROM foo FOR SHARE NOWAIT;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0
+  row 1 | x
+  done SELECT 1
+  ready T
+step s2a: SELECT * FROM foo FOR SHARE NOWAIT;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0
+  row 1 | x
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM foo FOR UPDATE NOWAIT;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0
+  error | S ERROR | C 55P03 | M could not obtain lock on row in relation "foo"
+  ready E
+step s1b: COMMIT;
+answer s1b
+  done COMMIT
+  ready I
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+permutation s2a s1a s2b s1b s2c
+step s2a: SELECT * FROM foo FOR SHARE NOWAIT;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0
+  row 1 | x
+  done SELECT 1
+  ready T
+step s1a: SELECT * FROM foo FOR SHARE NOWAIT;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0
+  row 1 | x
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM foo FOR UPDATE NOWAIT;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0
+  error | S ERROR | C 55P03 | M could not obtain lock on row in relation "foo"
+  ready E
+step s1b: COMMIT;
+answer s1b
+  done COMMIT
+  ready I
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+permutation s2a s2b s1a s1b s2c
+step s2a: SELECT * FROM foo FOR SHARE NOWAIT;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0
+  row 1 | x
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM foo FOR UPDATE NOWAIT;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0
+  row 1 | x
+  done SELECT 1
+  ready T
+step s1a: SELECT * FROM foo FOR SHARE NOWAIT;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0
+  error | S ERROR | C 55P03 | M could not obtain lock on row in relation "foo"
+  ready E
+step s1b: COMMIT;
+answer s1b
+  done ROLLBACK
+  ready I
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I

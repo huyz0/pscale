@@ -1,0 +1,2028 @@
+> create table t (id int primary key, n int, s text)
+done CREATE TABLE
+ready I
+> create index t_n on t (n)
+done CREATE INDEX
+ready I
+> insert into t select g, g % 3, 'r' || g from generate_series(1, 9) g
+done INSERT 0 9
+ready I
+> create table u (id int primary key, t_id int, v int)
+done CREATE TABLE
+ready I
+> insert into u select g, (g + 1) / 2, g * 10 from generate_series(1, 12) g
+done INSERT 0 12
+ready I
+> create table k (a int, b text)
+done CREATE TABLE
+ready I
+> insert into k values (1, 'x'), (2, 'y'), (2, 'y')
+done INSERT 0 3
+ready I
+> begin
+done BEGIN
+ready T
+> select id from t where id = 1 for key share
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B select id from t where id = 1 for key share nowait
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B select id from t where id = 1 for share nowait
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B select id from t where id = 1 for no key update nowait
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B rollback
+done ROLLBACK
+ready I
+> @B select id from t where id = 1 for update nowait
+columns id:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "t"
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select id from t where id = 1 for share
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B select id from t where id = 1 for share nowait
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> @B select id from t where id = 1 for no key update nowait
+columns id:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "t"
+ready I
+> @B select id from t where id = 1 for update nowait
+columns id:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "t"
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select id from t where id = 1 for no key update
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B select id from t where id = 1 for key share nowait
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> @B select id from t where id = 1 for share nowait
+columns id:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "t"
+ready I
+> @B select id from t where id = 1 for no key update nowait
+columns id:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "t"
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select id from t where id = 1 for update
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B select id from t where id = 1 for key share nowait
+columns id:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "t"
+ready I
+> @B select id from t where id = 1
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> @B select id from t order by id for update skip locked
+columns id:23:4:-1:0
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 8
+ready I
+> @B select id from t order by id limit 2 for share skip locked
+columns id:23:4:-1:0
+row 2
+row 3
+done SELECT 2
+ready I
+> @B select id from t order by id offset 1 limit 2 for share skip locked
+columns id:23:4:-1:0
+row 3
+row 4
+done SELECT 2
+ready I
+> @B select count(*) from (select id from t for update skip locked) x
+columns count:20:8:-1:0
+row 8
+done SELECT 1
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select id from t order by id limit 2 for update
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready T
+> @B select id from t order by id for update skip locked
+columns id:23:4:-1:0
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 7
+ready I
+> @B select id from t order by id limit 1 for update skip locked
+columns id:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select id from t order by id offset 2 limit 1 for update
+columns id:23:4:-1:0
+row 3
+done SELECT 1
+ready T
+> @B select id from t order by id for update skip locked
+columns id:23:4:-1:0
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 6
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select id from t where n = 1 order by id limit 2 for update
+columns id:23:4:-1:0
+row 1
+row 4
+done SELECT 2
+ready T
+> @B select id from t order by id for update skip locked
+columns id:23:4:-1:0
+row 2
+row 3
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 7
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select id from t where s > 'r3' and n > 0 order by id for update
+columns id:23:4:-1:0
+row 4
+row 5
+row 7
+row 8
+done SELECT 4
+ready T
+> @B select id from t order by id for update skip locked
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 6
+row 9
+done SELECT 5
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select id from t where id > 3 limit 0 for update
+columns id:23:4:-1:0
+done SELECT 0
+ready T
+> @B select count(*) from (select id from t for update skip locked) x
+columns count:20:8:-1:0
+row 9
+done SELECT 1
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select id from t where id = 2 for key share
+columns id:23:4:-1:0
+row 2
+done SELECT 1
+ready T
+> select id from t where id = 2 for update
+columns id:23:4:-1:0
+row 2
+done SELECT 1
+ready T
+> @B select id from t where id = 2 for key share nowait
+columns id:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "t"
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> select id from t where id = 2 for update
+columns id:23:4:-1:0
+row 2
+done SELECT 1
+ready T
+> rollback to a
+done ROLLBACK
+ready T
+> @B select id from t where id = 2 for update nowait
+columns id:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select * from k where b = 'y' for update
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 2 | y
+row 2 | y
+done SELECT 2
+ready T
+> @B select * from k for update skip locked
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | x
+done SELECT 1
+ready I
+> @B select a from k where a = 2 for share nowait
+columns a:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "k"
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 10, s = 'new' where id = 1
+done UPDATE 1
+ready T
+> @B & select id, n, s from t where id = 1 for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 s:25:-1:-1:0
+row 1 | 10 | new
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 20 where id = 1
+done UPDATE 1
+ready T
+> @B & select id, n from t where n = 10 for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0
+done SELECT 0
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 11 where id = 1
+done UPDATE 1
+ready T
+> @B & select id, n from t where n > 5 for share
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | 11
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where id = 1
+done DELETE 1
+ready T
+> @B & select id, n from t where id <= 3 order by id for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0
+row 2 | 2
+row 3 | 0
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 0 where id = 2
+done UPDATE 1
+ready T
+> @B & select id, n, n + id as m from t order by n, id for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 m:23:4:-1:0
+row 3 | 0 | 3
+row 6 | 0 | 6
+row 9 | 0 | 9
+row 4 | 1 | 5
+row 7 | 1 | 8
+row 2 | 0 | 2
+row 5 | 2 | 7
+row 8 | 2 | 10
+done SELECT 8
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = -5 where id in (4, 5)
+done UPDATE 2
+ready T
+> @B & select id, n from t order by id limit 3 for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0
+row 2 | 0
+row 3 | 0
+row 4 | -5
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 7 where id = 5
+done UPDATE 1
+ready T
+> @B & select id, n from t where n < 0 order by id limit 3 for update
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0
+row 4 | -5
+row 5 | -5
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 7 where id = 5
+done UPDATE 1
+ready T
+> @B & select id, n from t where n < 0 order by id limit 3 for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0
+row 4 | -5
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set id = 50 where id = 5
+done UPDATE 1
+ready T
+> @B & select id, n from t where id in (4, 5) order by id for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0
+row 4 | -5
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set id = 5 where id = 50
+done UPDATE 1
+ready T
+> @B & select id, n from t where s = 'r5' for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0
+row 5 | 7
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 100 where id = 3
+done UPDATE 1
+ready T
+> @B & select t.id, t.n, u.id, u.v from t join u on u.t_id = t.id where t.id in (2, 3) order by u.id for update of t
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 id:23:4:-1:0 v:23:4:-1:0
+row 2 | 0 | 3 | 30
+row 2 | 0 | 4 | 40
+row 3 | 100 | 5 | 50
+row 3 | 100 | 6 | 60
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> update u set v = 1000 where id = 5
+done UPDATE 1
+ready T
+> @B & select t.id, t.n, u.id, u.v from t join u on u.t_id = t.id where t.id in (2, 3) order by u.id for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 id:23:4:-1:0 v:23:4:-1:0
+row 2 | 0 | 3 | 30
+row 2 | 0 | 4 | 40
+row 3 | 100 | 5 | 1000
+row 3 | 100 | 6 | 60
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> update u set t_id = 2 where id = 5
+done UPDATE 1
+ready T
+> @B & select t.id, t.n, u.id, u.v from t join u on u.t_id = t.id where t.id in (2, 3) order by u.id for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 id:23:4:-1:0 v:23:4:-1:0
+row 2 | 0 | 3 | 30
+row 2 | 0 | 4 | 40
+row 3 | 100 | 6 | 60
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 101 where id = 3
+done UPDATE 1
+ready T
+> @B & select t.id, t.n, u.id, u.v from t left join u on u.t_id = t.id and u.v > 50 where t.id in (3, 9) order by t.id, u.id for update of t
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 id:23:4:-1:0 v:23:4:-1:0
+row 3 | 101 | 6 | 60
+row 9 | 0 | null | null
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 102 where id = 9
+done UPDATE 1
+ready T
+> @B & select t.id, t.n, u.id, u.v from t left join u on u.t_id = t.id where t.id in (3, 9) order by t.id, u.id for update of t
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 id:23:4:-1:0 v:23:4:-1:0
+row 3 | 101 | 6 | 60
+row 9 | 102 | null | null
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 103 where id = 3
+done UPDATE 1
+ready T
+> update u set v = v + 1 where t_id = 3
+done UPDATE 1
+ready T
+> @B & select t.id, t.n, u.id, u.v from t, u where u.t_id = t.id and t.id = 3 order by u.id for update of u for share of t
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 id:23:4:-1:0 v:23:4:-1:0
+row 3 | 103 | 6 | 61
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> select id from t where id = 3 for update
+columns id:23:4:-1:0
+row 3
+done SELECT 1
+ready T
+> @B select t.id, u.id from t join u on u.t_id = t.id where t.id < 5 order by u.id for update of u nowait
+columns id:23:4:-1:0 id:23:4:-1:0
+row 2 | 3
+row 2 | 4
+row 2 | 5
+row 3 | 6
+row 4 | 7
+row 4 | 8
+done SELECT 6
+ready I
+> @B select t.id, u.id from t join u on u.t_id = t.id where t.id < 5 order by u.id for update of t skip locked
+columns id:23:4:-1:0 id:23:4:-1:0
+row 2 | 3
+row 2 | 4
+row 2 | 5
+row 4 | 7
+row 4 | 8
+done SELECT 5
+ready I
+> @B select t.id, u.id from t join u on u.t_id = t.id where t.id = 3 order by u.id for update nowait
+columns id:23:4:-1:0 id:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "t"
+ready I
+> @B select t.id, u.id from t join u on u.t_id = t.id where t.id < 5 order by u.id limit 1 for update skip locked
+columns id:23:4:-1:0 id:23:4:-1:0
+row 2 | 3
+done SELECT 1
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 104 where id = 3
+done UPDATE 1
+ready T
+> @B & select t.id, n, g from t, generate_series(1, 2) g where id = 3 order by g for update of t
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 g:23:4:-1:0
+row 3 | 104 | 1
+row 3 | 104 | 2
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 105 where id = 3
+done UPDATE 1
+ready T
+> @B & select x.id, x.n, x.c from (select id, n, (select count(*) from u where t_id = 3) c from t where n > 50) x where x.id = 3 for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 c:20:8:-1:0
+row 3 | 105 | 1
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 6 where id = 3
+done UPDATE 1
+ready T
+> @B & select id, n from t where id = 3 and n > (select avg(n) from t where n < 90) for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0
+row 3 | 6
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 8 where id = 6
+done UPDATE 1
+ready T
+> @B & select * from (select id, n from t where id in (6, 7) order by id limit 1 for update) x
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0
+row 6 | 8
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 9 where id = 6
+done UPDATE 1
+ready T
+> @B & with x as (select id, n from t where id in (6, 7) for update) select * from x order by id
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0
+row 6 | 9
+row 7 | 1
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> with x as (select id from t where id = 6 for update) select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B select id from t where id = 6 for update nowait
+columns id:23:4:-1:0
+row 6
+done SELECT 1
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select id from u where t_id in (select id from t where id = 6 for update) order by id
+columns id:23:4:-1:0
+row 11
+row 12
+done SELECT 2
+ready T
+> @B select id from t where id = 6 for update nowait
+columns id:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "t"
+ready I
+> @B select id from u where t_id = 6 order by id for update nowait
+columns id:23:4:-1:0
+row 11
+row 12
+done SELECT 2
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select (select id from t where id = 6 for update) as id
+columns id:23:4:-1:0
+row 6
+done SELECT 1
+ready T
+> @B select id from t where id = 6 for update nowait
+columns id:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "t"
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select id from u where t_id in (select id from t where id = 6) order by id for update
+columns id:23:4:-1:0
+row 11
+row 12
+done SELECT 2
+ready T
+> @B select id from t where id = 6 for update nowait
+columns id:23:4:-1:0
+row 6
+done SELECT 1
+ready I
+> @B select id from u order by id for update skip locked
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+row 10
+done SELECT 10
+ready I
+> rollback
+done ROLLBACK
+ready I
+> create table jobs (id int primary key, done bool default false, by_whom text)
+done CREATE TABLE
+ready I
+> insert into jobs select g from generate_series(1, 5) g
+done INSERT 0 5
+ready I
+> begin
+done BEGIN
+ready T
+> update jobs set done = true, by_whom = 'a' where id in (select id from jobs where not done order by id limit 1 for update skip locked) returning id
+columns id:23:4:-1:0
+row 1
+done UPDATE 1
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B update jobs set done = true, by_whom = 'b' where id in (select id from jobs where not done order by id limit 2 for update skip locked) returning id
+columns id:23:4:-1:0
+row 2
+row 3
+done UPDATE 2
+ready T
+> @B commit
+done COMMIT
+ready I
+> delete from jobs where id = (select id from jobs where not done order by id desc limit 1 for update skip locked) returning id
+columns id:23:4:-1:0
+row 5
+done DELETE 1
+ready T
+> commit
+done COMMIT
+ready I
+> select * from jobs order by id
+columns id:23:4:-1:0 done:16:1:-1:0 by_whom:25:-1:-1:0
+row 1 | t | a
+row 2 | t | b
+row 3 | t | b
+row 4 | f | null
+done SELECT 4
+ready I
+> insert into jobs (id, by_whom) select id + 10, 'c' from jobs where done order by id limit 2 for share returning *
+columns id:23:4:-1:0 done:16:1:-1:0 by_whom:25:-1:-1:0
+row 11 | f | c
+row 12 | f | c
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 77 where id = 7
+done UPDATE 1
+ready T
+> select id, n from t where id = 7 for update
+columns id:23:4:-1:0 n:23:4:-1:0
+row 7 | 77
+done SELECT 1
+ready T
+> delete from t where id = 8
+done DELETE 1
+ready T
+> select id from t where id >= 7 order by id for update
+columns id:23:4:-1:0
+row 7
+row 9
+done SELECT 2
+ready T
+> insert into t values (20, 1, 'mine')
+done INSERT 0 1
+ready T
+> select id from t where id = 20 for key share
+columns id:23:4:-1:0
+row 20
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> @B begin isolation level repeatable read
+done BEGIN
+ready T
+> @B select count(*) from t
+columns count:20:8:-1:0
+row 8
+done SELECT 1
+ready T
+> update t set n = 1 where id = 7
+done UPDATE 1
+ready I
+> delete from t where id = 8
+done DELETE 1
+ready I
+> @B select id, n from t where id = 9 for update
+columns id:23:4:-1:0 n:23:4:-1:0
+row 9 | 102
+done SELECT 1
+ready T
+> @B savepoint a
+done SAVEPOINT
+ready T
+> @B select id, n from t where id = 7 for update
+columns id:23:4:-1:0 n:23:4:-1:0
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> @B rollback to a
+done ROLLBACK
+ready T
+> @B select id, n from t where id = 8 for share
+columns id:23:4:-1:0 n:23:4:-1:0
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> @B rollback to a
+done ROLLBACK
+ready T
+> @B select id, n from t where id >= 7 order by id for update skip locked
+columns id:23:4:-1:0 n:23:4:-1:0
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 2 where id = 7
+done UPDATE 1
+ready T
+> @B begin isolation level repeatable read
+done BEGIN
+ready T
+> @B & select id, n from t where id = 7 for update
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0
+row 7 | 1
+done SELECT 1
+ready T
+> @B commit
+done COMMIT
+ready I
+> create table v (id int primary key, a int)
+done CREATE TABLE
+ready I
+> insert into v values (1, 1), (2, 2), (3, 3), (4, 4)
+done INSERT 0 4
+ready I
+> create table w (id int primary key, a int)
+done CREATE TABLE
+ready I
+> insert into w values (1, 1), (2, 2), (3, 3)
+done INSERT 0 3
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 1
+done UPDATE 1
+ready T
+> @B & select id, a from w where a in (select a from v) order by id for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0
+row 2 | 2
+row 3 | 3
+done SELECT 2
+ready I
+> update w set a = 1 where id = 1
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 1
+done UPDATE 1
+ready T
+> @B & select id, a from w where exists (select 1 from v where v.a = w.a) order by id for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0
+row 2 | 2
+row 3 | 3
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 9 where id = 1
+done UPDATE 1
+ready T
+> @B & select id, a from w where a in (select a from v) order by id for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0
+row 2 | 2
+row 3 | 3
+done SELECT 2
+ready I
+> update w set a = 9 where id = 3
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 3
+done UPDATE 1
+ready T
+> @B & select id, a from w where not exists (select 1 from v where v.a = w.a) order by id for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0
+row 1 | 9
+row 3 | 2
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 3 where id = 1
+done UPDATE 1
+ready T
+> @B update w set a = a + 10 where a in (select a from v) returning id, a
+columns id:23:4:-1:0 a:23:4:-1:0
+row 2 | 12
+row 3 | 12
+done UPDATE 2
+ready I
+> commit
+done COMMIT
+ready I
+> delete from w
+done DELETE 3
+ready I
+> insert into w values (1, 1), (2, 2)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 3 where id = 1
+done UPDATE 1
+ready T
+> @B & update w set a = a + 10 where a in (select a from v) returning id, a
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0
+row 2 | 12
+done UPDATE 1
+ready I
+> create table p (id int primary key)
+done CREATE TABLE
+ready I
+> insert into p select generate_series(1, 9)
+done INSERT 0 9
+ready I
+> delete from w
+done DELETE 2
+ready I
+> insert into w values (1, 1), (2, 2), (3, 7)
+done INSERT 0 3
+ready I
+> begin
+done BEGIN
+ready T
+> select w.id, s.id as v from w, lateral (select * from v where v.a = w.a) s order by 1 for update
+columns id:23:4:-1:0 v:23:4:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready T
+> @B select id from v order by id for update skip locked
+columns id:23:4:-1:0
+row 3
+row 4
+done SELECT 2
+ready I
+> @B select id from w order by id for update skip locked
+columns id:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select w.id, s.id as v from w left join lateral (select * from v where v.a >= w.a order by a desc limit 1) s on true order by 1 for update of w
+columns id:23:4:-1:0 v:23:4:-1:0
+row 1 | 4
+row 2 | 4
+row 3 | null
+done SELECT 3
+ready T
+> @B select id from v order by id for update skip locked
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+done SELECT 4
+ready I
+> @B select id from w order by id for update skip locked
+columns id:23:4:-1:0
+done SELECT 0
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select w.id, s.id as v from w, lateral (select * from v where v.a >= w.a order by a limit 1) s order by 1 for update
+columns id:23:4:-1:0 v:23:4:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready T
+> @B select id from v order by id for update skip locked
+columns id:23:4:-1:0
+row 3
+row 4
+done SELECT 2
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select w.id, s.id as v from w, lateral (select * from v where v.a <= w.a order by a desc limit 1 for share) s where w.id < 3 order by 1
+columns id:23:4:-1:0 v:23:4:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready T
+> @B select id from v order by id for update skip locked
+columns id:23:4:-1:0
+row 3
+row 4
+done SELECT 2
+ready I
+> @B select id from w order by id for update skip locked
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select id, (select a from v where v.id = w.id for update) as a from w where id > 1 order by id
+columns id:23:4:-1:0 a:23:4:-1:0
+row 2 | 2
+row 3 | 3
+done SELECT 2
+ready T
+> @B select id from v order by id for update skip locked
+columns id:23:4:-1:0
+row 1
+row 4
+done SELECT 2
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select id from w where exists (select from v where v.id = w.id and v.a < 3 for update) order by id
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready T
+> @B select id from v order by id for update skip locked
+columns id:23:4:-1:0
+row 3
+row 4
+done SELECT 2
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select id from w where a > any (select a from v where id < 3 for update) order by id
+columns id:23:4:-1:0
+row 2
+row 3
+done SELECT 2
+ready T
+> @B select id from v order by id for update skip locked
+columns id:23:4:-1:0
+row 3
+row 4
+done SELECT 2
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 1
+done UPDATE 1
+ready T
+> @B & select id, a from w where a in (select s.a from v, lateral (select * from v x where x.a >= v.a order by x.a limit 1) s) order by id for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0
+row 2 | 2
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 3 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, s.id as v from w left join lateral (select * from v where v.a >= w.a order by a desc limit 1) s on true order by 1 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 v:23:4:-1:0
+row 1 | 3 | 4
+row 2 | 2 | 4
+row 3 | 7 | null
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 9 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, s.id as v, s.a as va from w left join lateral (select * from v where v.a > w.a order by a limit 1) s on s.a > w.a order by 1 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 v:23:4:-1:0 va:23:4:-1:0
+row 1 | 9 | null | null
+row 2 | 2 | 3 | 3
+row 3 | 7 | null | null
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 3 where id = 2
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, s.id as v from w, lateral (select v.id, v.a + w.id as n from v where v.a <> w.a and v.id < 5 offset 0) s where s.n > w.a order by 1, 3 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 v:23:4:-1:0
+row 2 | 3 | 3
+row 2 | 3 | 4
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, s.id, n from w, lateral (select v.id, v.a - w.a as n from v where v.a < w.a) s order by 1, 3 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 id:23:4:-1:0 n:23:4:-1:0
+row 1 | 2 | 1 | -1
+row 2 | 3 | 1 | -2
+row 2 | 3 | 2 | -1
+row 3 | 7 | 1 | -6
+row 3 | 7 | 2 | -5
+row 3 | 7 | 3 | -4
+row 3 | 7 | 4 | -3
+done SELECT 7
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 4 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, s.id, n from w left join lateral (select v.id, v.a - w.a as n, v.a as b from v where v.a > w.a order by v.a limit 1) s on n + w.a < 4 order by 1, 3 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 id:23:4:-1:0 n:23:4:-1:0
+row 1 | 4 | null | null
+row 2 | 3 | null | null
+row 3 | 7 | null | null
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 3 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, s.id, n from w left join lateral (select v.id, x.a - w.a as n, x.id as x, random() + w.a > 0 as r from v join v x on x.id = v.id where v.a >= w.a offset 0) s on n < 2 order by 1, 3, x for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 id:23:4:-1:0 n:23:4:-1:0
+row 1 | 3 | 4 | 0
+row 2 | 3 | 3 | 0
+row 2 | 3 | 4 | 1
+row 3 | 7 | null | null
+done SELECT 4
+ready I
+> update w set a = 9 where id = 1
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 4 where id = 2
+done UPDATE 1
+ready T
+> @B & select id, a, (select min(a) from v where v.a > w.a) as next from w where (select count(*) from v where v.a >= w.a) > 1 order by id for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 next:23:4:-1:0
+done SELECT 0
+ready I
+> begin
+done BEGIN
+ready T
+> update v set a = 5 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, s.a from w, lateral (select * from v where v.id = w.id limit 1 for update) s order by 1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0
+row 1 | 5
+row 2 | 2
+row 3 | 3
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> update v set a = 1 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, s.a from w, lateral (select * from v where v.a >= w.a) s order by 1, 2 for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0
+row 2 | 4
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> update v set a = 6 where id = 1
+done UPDATE 1
+ready T
+> @B & update w set a = 0 where id = 1 and exists (select from v where v.id = w.id and v.a < 9 for update) returning id
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0
+row 1
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> select w.id, n from w, lateral (select v.a + w.a as n from v) s order by 1, 2 limit 1 for update
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | 2
+done SELECT 1
+ready T
+> @B select id from v order by id for update skip locked
+columns id:23:4:-1:0
+row 1
+row 3
+row 4
+done SELECT 3
+ready I
+> rollback
+done ROLLBACK
+ready I
+> select w.id, n from w, lateral (select v.a + w.a as n from v where v.id < 3) s where n > 4 order by 1, 2 for update
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | 6
+row 2 | 6
+row 2 | 10
+row 3 | 9
+row 3 | 13
+done SELECT 5
+ready I
+> select w.id, n from w, lateral (select v.a + w.a as n from v join p on p.id = v.id + w.id) s order by 1, 2 for update
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | 2
+row 1 | 3
+row 1 | 4
+row 1 | 6
+row 2 | 6
+row 2 | 7
+row 2 | 8
+row 2 | 10
+row 3 | 9
+row 3 | 10
+row 3 | 11
+row 3 | 13
+done SELECT 12
+ready I
+> select w.id, n from w left join lateral (select v.a + w.a as n from v) s on n > 4 order by 1, 2 for update of w
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | 6
+row 2 | 6
+row 2 | 7
+row 2 | 8
+row 2 | 10
+row 3 | 9
+row 3 | 10
+row 3 | 11
+row 3 | 13
+done SELECT 9
+ready I
+> select w.id, s.id as v from w, lateral (select v.id, random() from v where v.a = w.a offset 0) s order by 1 for update
+columns id:23:4:-1:0 v:23:4:-1:0
+row 2 | 4
+done SELECT 1
+ready I
+> select w.id, s.id as v from w, lateral (select v.id from v where v.a = w.a and random() >= 0) s order by 1 for update
+columns id:23:4:-1:0 v:23:4:-1:0
+row 2 | 4
+done SELECT 1
+ready I
+> create sequence sq
+done CREATE SEQUENCE
+ready I
+> select w.id, s.id as v from w, (select v.id, nextval('sq') from v) s where w.id = s.id order by 1 for update of s
+columns id:23:4:-1:0 v:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+done SELECT 3
+ready I
+> select w.id, s.id as v from w, lateral (select v.id, nextval('sq') from v where v.a = w.a) s order by 1 for update
+columns id:23:4:-1:0 v:23:4:-1:0
+row 2 | 4
+done SELECT 1
+ready I
+> select w.id, s.id as v from w, lateral (select v.id, 1 from v where v.a = w.a) s order by 1 for update of s
+columns id:23:4:-1:0 v:23:4:-1:0
+row 2 | 4
+done SELECT 1
+ready I
+> select w.id, s.id as v from w, lateral (select v.id, 1 from v where v.a = w.a offset 0) s order by 1 for update of s
+columns id:23:4:-1:0 v:23:4:-1:0
+row 2 | 4
+done SELECT 1
+ready I
+> select w.id, s.id as v from w, lateral (select v.id, nextval('sq') from v where v.a = w.a) s order by 1 for update of s
+columns id:23:4:-1:0 v:23:4:-1:0
+row 2 | 4
+done SELECT 1
+ready I
+> select w.id, s.id as v from w, lateral (select v.id from v, lateral (select v.a + w.a as k limit 1) z where z.k > 4) s order by 1, 2 for update
+columns id:23:4:-1:0 v:23:4:-1:0
+row 1 | 1
+row 2 | 1
+row 2 | 2
+row 2 | 3
+row 2 | 4
+row 3 | 1
+row 3 | 2
+row 3 | 3
+row 3 | 4
+done SELECT 9
+ready I
+> select w.id, s.id as v from w, lateral (select v.id from v, generate_series(1, w.id) g where g = v.id) s order by 1, 2 for update
+columns id:23:4:-1:0 v:23:4:-1:0
+row 1 | 1
+row 2 | 1
+row 2 | 2
+row 3 | 1
+row 3 | 2
+row 3 | 3
+done SELECT 6
+ready I
+> select w.id, s.id as v from w, lateral (select v.id from v left join p on p.id = w.id) s order by 1, 2 for update of w
+columns id:23:4:-1:0 v:23:4:-1:0
+row 1 | 1
+row 1 | 2
+row 1 | 3
+row 1 | 4
+row 2 | 1
+row 2 | 2
+row 2 | 3
+row 2 | 4
+row 3 | 1
+row 3 | 2
+row 3 | 3
+row 3 | 4
+done SELECT 12
+ready I
+> delete from v
+done DELETE 4
+ready I
+> delete from w
+done DELETE 3
+ready I
+> insert into v values (1, 1), (2, 2), (3, 3), (4, 4)
+done INSERT 0 4
+ready I
+> insert into w values (1, 1), (2, 2), (3, 7)
+done INSERT 0 3
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, s.id as v from w, lateral (select v.id, clock_timestamp() as t from v where v.a = w.a) s order by 1, 3 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 v:23:4:-1:0
+row 1 | 2 | 1
+row 2 | 2 | 2
+done SELECT 2
+ready I
+> update w set a = 1 where id = 1
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, s.n from w, lateral (select v.a + w.a as n, random() < 2 as r from v where v.id < 3) s order by 1, 3 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 n:23:4:-1:0
+row 1 | 2 | 2
+row 1 | 2 | 3
+row 2 | 2 | 3
+row 2 | 2 | 4
+row 3 | 7 | 8
+row 3 | 7 | 9
+done SELECT 6
+ready I
+> update w set a = 1 where id = 1
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, s.id as v, u from w, lateral (select v.id, unnest(array[5, 6]) as u from v where v.a = w.a) s order by 1, 3, 4 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 v:23:4:-1:0 u:23:4:-1:0
+row 1 | 2 | 1 | 5
+row 1 | 2 | 1 | 6
+row 2 | 2 | 2 | 5
+row 2 | 2 | 2 | 6
+done SELECT 4
+ready I
+> update w set a = 1 where id = 1
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, s.id as v, u from w, lateral (select v.id, generate_series(1, w.a) as u from v where v.id < 3) s order by 1, 3, 4 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 v:23:4:-1:0 u:23:4:-1:0
+row 1 | 2 | 1 | 1
+row 1 | 2 | 2 | 1
+row 2 | 2 | 1 | 1
+row 2 | 2 | 1 | 2
+row 2 | 2 | 2 | 1
+row 2 | 2 | 2 | 2
+row 3 | 7 | 1 | 1
+row 3 | 7 | 1 | 2
+row 3 | 7 | 1 | 3
+row 3 | 7 | 1 | 4
+row 3 | 7 | 1 | 5
+row 3 | 7 | 1 | 6
+row 3 | 7 | 1 | 7
+row 3 | 7 | 2 | 1
+row 3 | 7 | 2 | 2
+row 3 | 7 | 2 | 3
+row 3 | 7 | 2 | 4
+row 3 | 7 | 2 | 5
+row 3 | 7 | 2 | 6
+row 3 | 7 | 2 | 7
+done SELECT 20
+ready I
+> update w set a = 1 where id = 1
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, s.id as v from w, lateral (with c as (select * from v) select c.id from c where c.a = w.a) s order by 1, 3 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 v:23:4:-1:0
+row 1 | 2 | 1
+row 2 | 2 | 2
+done SELECT 2
+ready I
+> update w set a = 1 where id = 1
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, s.id as v from w left join lateral (with c as (select * from v) select c.id from c where c.a = w.a) s on true order by 1, 3 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 v:23:4:-1:0
+row 1 | 2 | 1
+row 2 | 2 | 2
+row 3 | 7 | null
+done SELECT 3
+ready I
+> update w set a = 1 where id = 1
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, s.id as v from w, lateral (select x.id from (with c as (select * from v) select c.id from c where c.a = w.a) x) s order by 1, 3 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 v:23:4:-1:0
+row 1 | 2 | 1
+row 2 | 2 | 2
+done SELECT 2
+ready I
+> update w set a = 1 where id = 1
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, s.id as v from w, lateral (select v.id from v where v.a = w.a) s order by 1, 3 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 v:23:4:-1:0
+row 2 | 2 | 2
+done SELECT 1
+ready I
+> update w set a = 1 where id = 1
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, x.n from w, lateral (values (w.a + 10)) x (n) order by 1, 3 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 n:23:4:-1:0
+row 1 | 2 | 12
+row 2 | 2 | 12
+row 3 | 7 | 17
+done SELECT 3
+ready I
+> update w set a = 1 where id = 1
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, x.n from w left join lateral (values (w.a + 10)) x (n) on x.n < 12 order by 1, 3 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 n:23:4:-1:0
+row 1 | 2 | null
+row 2 | 2 | null
+row 3 | 7 | null
+done SELECT 3
+ready I
+> update w set a = 1 where id = 1
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, x.n from w, lateral (values (w.a + 10), (w.a + 20)) x (n) order by 1, 3 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 n:23:4:-1:0
+row 1 | 2 | 11
+row 1 | 2 | 21
+row 2 | 2 | 12
+row 2 | 2 | 22
+row 3 | 7 | 17
+row 3 | 7 | 27
+done SELECT 6
+ready I
+> update w set a = 1 where id = 1
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update w set a = 2 where id = 1
+done UPDATE 1
+ready T
+> @B & select w.id, w.a, s.n from (select w.id, w.a from w) w, lateral (select w.a + 1 as n offset 0) s order by 1, 3 for update of w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 a:23:4:-1:0 n:23:4:-1:0
+row 1 | 2 | 2
+row 2 | 2 | 3
+row 3 | 7 | 8
+done SELECT 3
+ready I
+> update w set a = 1 where id = 1
+done UPDATE 1
+ready I
+> select w.id, s.id as v from w, lateral (with c as (select 1 as k) select v.id from v, c where v.a = w.a) s order by 1 for update
+columns id:23:4:-1:0 v:23:4:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready I
+> select w.id, s.id as v from w, lateral (with c as (select w.a as k) select v.id from v, c where v.a = c.k) s order by 1 for share of s
+columns id:23:4:-1:0 v:23:4:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> select w.id, s.id as v from w, lateral (with c as (select * from v) select v.id from v, c where v.a = w.a and c.id = v.id) s order by 1 for update of s
+columns id:23:4:-1:0 v:23:4:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready T
+> @B select id from v order by id for update skip locked
+columns id:23:4:-1:0
+row 3
+row 4
+done SELECT 2
+ready I
+> @B select id from w order by id for update skip locked
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> rollback
+done ROLLBACK
+ready I
+> select w.id, s.id as v, u from w, lateral (select v.id, unnest(array[5, 6]) as u from v where v.a = w.a) s order by 1, 3 for update
+error | S ERROR | C 0A000 | M FOR UPDATE is not allowed with set-returning functions in the target list
+ready I
+> drop sequence sq
+done DROP SEQUENCE
+ready I
+> drop table v, w, p
+done DROP TABLE
+ready I
+> begin read only
+done BEGIN
+ready T
+> select id from t for update
+error | S ERROR | C 25006 | M cannot execute SELECT FOR UPDATE in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> select id from t for key share
+error | S ERROR | C 25006 | M cannot execute SELECT FOR KEY SHARE in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> select * from (select id from t limit 1 for share) x
+error | S ERROR | C 25006 | M cannot execute SELECT FOR SHARE in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> select t.id from t, u for no key update of t for share of u
+error | S ERROR | C 25006 | M cannot execute SELECT FOR NO KEY UPDATE in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> select id from t where false for update
+error | S ERROR | C 25006 | M cannot execute SELECT FOR UPDATE in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> set lock_timeout = '50ms'
+done SET
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B select id from t where id = 3 for update
+columns id:23:4:-1:0
+row 3
+done SELECT 1
+ready T
+> select id from t where id = 3 for update
+columns id:23:4:-1:0
+error | S ERROR | C 55P03 | M canceling statement due to lock timeout
+ready I
+> select id from t where id = 3 for update nowait
+columns id:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "t"
+ready I
+> @B rollback
+done ROLLBACK
+ready I
+> reset lock_timeout
+done RESET
+ready I
+> select 1 from pg_class where false for update
+columns ?column?:23:4:-1:0
+done SELECT 0
+ready I
+> select 1 from pg_tables where false for share
+error | S ERROR | C 0A000 | M FOR SHARE cannot be applied to the nullable side of an outer join
+ready I
+> select k.id from k, pg_class c where false for update of k
+error | S ERROR | C 42703 | M column k.id does not exist | H Perhaps you meant to reference the column "c.oid". | P 8
+ready I
+> delete from k
+done DELETE 3
+ready I
+> select * from k for update
+columns a:23:4:-1:0 b:25:-1:-1:0
+done SELECT 0
+ready I
+> insert into u select g, g % 40, g from generate_series(1, 2000) g
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "u_pkey" | D Key (id)=(1) already exists. | s public | t u | n u_pkey
+ready I
+> set enable_mergejoin = off
+done SET
+ready I
+> set enable_nestloop = off
+done SET
+ready I
+> explain (costs off) select * from k for update
+columns QUERY PLAN:25:-1:-1:0
+row LockRows
+row   ->  Seq Scan on k
+done EXPLAIN
+ready I
+> explain (costs off) select a from k where b = 'x' order by a limit 2 for no key update skip locked
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   ->  LockRows
+row         ->  Sort
+row               Sort Key: a
+row               ->  Seq Scan on k
+row                     Filter: (b = 'x'::text)
+done EXPLAIN
+ready I
+> explain (costs off) select * from k, u where k.a = u.v and u.v < 5 for update of k
+columns QUERY PLAN:25:-1:-1:0
+row LockRows
+row   ->  Hash Join
+row         Hash Cond: (k.a = u.v)
+row         ->  Seq Scan on k
+row         ->  Hash
+row               ->  Seq Scan on u
+row                     Filter: (v < 5)
+done EXPLAIN
+ready I
+> explain (costs off, analyze, timing off, summary off) select * from k where a > 0 for share
+columns QUERY PLAN:25:-1:-1:0
+row LockRows (actual rows=0 loops=1)
+row   ->  Seq Scan on k (actual rows=0 loops=1)
+row         Filter: (a > 0)
+done EXPLAIN
+ready I
+> drop table t, u, k, jobs
+done DROP TABLE
+ready I

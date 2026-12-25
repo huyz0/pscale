@@ -2,7 +2,7 @@
 
 mod build;
 mod estimate;
-mod exprs;
+mod every;
 mod finish;
 mod first;
 #[cfg(test)]
@@ -15,6 +15,7 @@ mod joined;
 mod joinorder;
 mod keyed;
 mod lateral;
+mod locks;
 pub(crate) mod lower;
 mod lower_agg;
 mod lower_array;
@@ -29,6 +30,7 @@ mod probes;
 pub mod program;
 mod prune;
 mod pushdown;
+pub(crate) use pushdown::push;
 mod quals;
 #[cfg(test)]
 mod rows_tests;
@@ -361,6 +363,7 @@ pub(crate) fn plan_named(
     let mut inits = subquery::Inits::new(next_col);
     let mut beside = joined::Beside::of(&mut stmt, &mut inits);
     subquery::hoist(&mut stmt, &mut inits);
+    locks::take_apart_every(source(&mut stmt), &mut inits)?;
     let mut inits = inits.all;
     inits::prepare_all(&mut inits, source(&mut stmt), by)?;
     let recheck = beside.as_mut().and_then(|b| b.recheck.as_mut());

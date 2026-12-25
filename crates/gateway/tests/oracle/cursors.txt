@@ -233,7 +233,10 @@ fetch 2 c
 savepoint s
 fetch prior c
 rollback to s
-declare l cursor for select id from t for update
+insert into t values (901, 'l'), (902, 'm'), (903, 'n')
+declare l cursor for select id from t order by id for update
+fetch 2 l
+fetch prior l
 rollback
 begin
 declare c cursor for select x from generate_series(1, 10) x

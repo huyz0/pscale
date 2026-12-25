@@ -40,6 +40,10 @@ pub trait LazyValues {
     fn pull(&self, index: usize, _out: &mut Batch) -> Result<bool> {
         Err(no_rows(index))
     }
+    /// Makes `rows` those that the one reader of init value `index` reads next.
+    fn put(&self, index: usize, _rows: Batch) -> Result<()> {
+        Err(no_rows(index))
+    }
 }
 
 fn no_rows(index: usize) -> ExecError {
@@ -78,6 +82,14 @@ impl<'a> Init<'a> {
         match self {
             Init::Values(_) => Err(no_rows(index)),
             Init::Lazy(l) => Ok(*l),
+        }
+    }
+
+    /// See [`LazyValues::put`].
+    pub(crate) fn put(&self, index: usize, rows: Batch) -> Result<()> {
+        match self {
+            Init::Values(_) => Err(no_rows(index)),
+            Init::Lazy(l) => l.put(index, rows),
         }
     }
 

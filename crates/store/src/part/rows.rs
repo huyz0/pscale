@@ -34,6 +34,12 @@ impl Rows<'_> {
         })
     }
 
+    /// Whether they are nothing but locks of rows.
+    pub(super) fn are_locks(&self) -> bool {
+        let ops = self.ops();
+        (0..ops.len()).all(|i| matches!(ops.get(i), RowOp::Lock(..)))
+    }
+
     pub(super) fn put(&self, out: &mut Vec<u8>) {
         let (ops, range) = match self {
             Rows::Of(ops, range) => (*ops, range.clone()),

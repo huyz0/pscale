@@ -152,6 +152,7 @@ impl Binder<'_> {
             None => rows = Some(vec![vec![None; 0]]),
             Some(N::SelectStmt(sel))
                 if !sel.values_lists.is_empty()
+                    && sel.locking_clause.is_empty()
                     && sel.sort_clause.is_empty()
                     && sel.limit_count.is_none()
                     && sel.limit_offset.is_none()

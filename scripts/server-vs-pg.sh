@@ -10,6 +10,7 @@
 #   scripts/server-vs-pg.sh select_pk 8         one workload, one number of clients
 #   scripts/server-vs-pg.sh 'checked_*'         those whose names fit, here of a table with CHECKs
 #   scripts/server-vs-pg.sh 'serial_*'          of one whose key is a sequence's next number
+#   scripts/server-vs-pg.sh 'lock_*'            of rows that are locked
 #   PSCALE_CORES=separate scripts/server-vs-pg.sh select_pk 8
 #   scripts/server-vs-pg.sh mixed               one query on several cores (OQ-70)
 #   PSCALE_LONG=big_sort scripts/server-vs-pg.sh mixed    the same with a sort as the long query
@@ -136,7 +137,8 @@ sizes=("select_pk 40000" "select_range 10000" "tpcb_like 4000" "insert_one 16000
   "insert_indexed 16000" "insert_100 1500" "update_pk 10000" "update_100 1000" "delete_pk 10000"
   "delete_100 1000" "copy_10k 10" "checked_insert_1 16000" "checked_insert_100 1500" "checked_update_1 10000"
   "checked_update_100 1000" "update_from_1000 150" "update_from_again 1000" "upsert_1 10000"
-  "upsert_100 1000" "upsert_new_100 1500" "upsert_nothing_100 1500" "serial_insert_1 16000" "serial_insert_100 1500" "serial_insert_1000 200" "nextval 40000")
+  "upsert_100 1000" "upsert_new_100 1500" "upsert_nothing_100 1500" "serial_insert_1 16000" "serial_insert_100 1500" "serial_insert_1000 200" "nextval 40000"
+  "lock_1 20000" "lock_100 3000" "lock_next 20000")
 slow=0
 printf '%-14s %7s %10s %10s %10s %10s %6s\n' \
   workload clients pg_tps ps_tps pg_us ps_us ratio

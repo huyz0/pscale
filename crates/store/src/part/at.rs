@@ -7,7 +7,7 @@ use std::ops::Bound;
 use pscale_clock::Timestamp;
 use pscale_txlog::GroupId;
 use pscale_txn::wire::Wire;
-use pscale_txn::{Current, Insert, LockMode, RowOp, RowOps, TxnError, View, fits};
+use pscale_txn::{Current, IfHeld, Insert, LockMode, RowOp, RowOps, TxnError, View, fits};
 
 use super::said::{Op, Rows, Sought, take_some};
 use super::{Across, Locked, Part};
@@ -334,6 +334,48 @@ impl At<'_> {
         };
         let (done, r) = Self::run_there((a, part), view, ops, from).await;
         (done, self.txn.fails(r))
+    }
+
+    /// [`Txn::lock_rows`].
+    pub async fn lock_rows(
+        &self,
+        view: View,
+        ops: &RowOps,
+        (held, want): (IfHeld, usize),
+    ) -> Result<Vec<Current>, StoreError> {
+        let Some((a, part)) = &self.part else {
+            return self.txn.lock_rows(view, ops, (held, want)).await;
+        };
+        let (now, view) = (a.state().now, view.into());
+        let r = async {
+            let p = match part {
+                Part::Here(p) => {
+                    p.follow(now).await?;
+                    return p.lock_rows(view, ops, (held, want)).await;
+                }
+                Part::There(p) => p,
+            };
+            let mut found: Vec<Current> = Vec::new();
+            let (mut left, mut most) = (want, want.clamp(ROWS_AFTER_STOP, ROWS_AT_ONCE));
+            loop {
+                let from = found.len();
+                let to = some_of(ops, from, most);
+                most = ROWS_AT_ONCE.min(most * 4);
+                if left == 0 || to == from {
+                    return Ok(found);
+                }
+                let op = Op::LockRows(view, Rows::Of(ops, from..to), held, left);
+                let more = p.ask::<Vec<Current>>(now, op).await?;
+                left -= left.min(more.iter().filter(|c| c.is_locked()).count());
+                let ended = more.len() < to - from;
+                let refused = held == IfHeld::Stop && more.last() == Some(&Current::Held);
+                found.extend(more);
+                if ended || refused {
+                    return Ok(found);
+                }
+            }
+        };
+        self.txn.fails(r.await)
     }
 
     async fn run_there(

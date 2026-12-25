@@ -22,7 +22,8 @@ impl PhysicalPlan {
             PhysicalPlan::Keyed { .. }
             | PhysicalPlan::Append { .. }
             | PhysicalPlan::First { .. }
-            | PhysicalPlan::Common { .. } => vec![],
+            | PhysicalPlan::Common { .. }
+            | PhysicalPlan::LockRows { .. } => vec![],
             PhysicalPlan::Filter { predicate, .. } => vec![predicate],
             PhysicalPlan::Project { exprs, .. } => named_exprs(exprs),
             PhysicalPlan::Expand { sets, on, .. } => {
@@ -103,6 +104,7 @@ impl PhysicalPlan {
                 let all = [input].into_iter().chain(path).chain(exact);
                 all.map(|p| &**p).collect()
             }
+            PhysicalPlan::LockRows { input, again, .. } => vec![input, &again.plan],
             PhysicalPlan::HashJoin { left, right, .. }
             | PhysicalPlan::NestedLoopJoin { left, right, .. } => vec![left, right],
             PhysicalPlan::Insert { source, .. }

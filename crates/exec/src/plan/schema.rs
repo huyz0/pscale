@@ -204,6 +204,29 @@ impl PhysicalPlan {
                 }
                 input.schema()
             }
+            PhysicalPlan::LockRows {
+                input,
+                locks,
+                again,
+            } => {
+                let s = input.schema()?;
+                for l in locks {
+                    project(&s, &l.key)?;
+                    let leaf = again.leaves.get(l.leaf);
+                    if leaf.is_none_or(|f| f.stored.len() != f.columns.len()) {
+                        return Err(mismatch("a lock of no table's row".to_owned()));
+                    }
+                }
+                for f in &again.leaves {
+                    project(&s, &f.columns)?;
+                    project(&s, f.found.as_slice())?;
+                }
+                let types = |s: &Schema| s.iter().map(|f| f.ty).collect::<Vec<_>>();
+                if types(&again.plan.schema()?) != types(&s) {
+                    return Err(mismatch("another row than the one locked".to_owned()));
+                }
+                Ok(s)
+            }
             PhysicalPlan::HashJoin {
                 left,
                 right,

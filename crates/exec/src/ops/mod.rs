@@ -23,6 +23,7 @@ mod hash;
 mod join;
 mod lateral;
 mod limit;
+mod lock;
 mod matching;
 mod members;
 mod memo;
@@ -64,6 +65,7 @@ pub use expand::Expand;
 pub use join::Join;
 use lateral::Lateral;
 pub use limit::Limit;
+pub use lock::LockRows;
 pub use matching::Matching;
 pub use nearest::Nearest;
 pub use operator::{BoxedOp, Operator};
@@ -71,7 +73,7 @@ pub use project::Project;
 pub use query::{Ready, Run, Settings, collect, run_query};
 pub use scan::{Access, Scan, sole_row};
 pub use sort::Sort;
-pub use source::{KeyEnd, Matched, RowCursor, TableSource};
+pub use source::{Found, KeyEnd, Matched, RowCursor, TableSource, ToLock};
 pub use wanted::{Wanted, WantedKeys};
 pub use watch::{Seen, Told, Watch};
 pub use window::Window;
@@ -424,6 +426,10 @@ fn build_op(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Boxe
             *outer,
             schema,
         )),
+        PhysicalPlan::LockRows { input, .. } => {
+            let input = child(0, input)?;
+            Box::new(LockRows::new(plan, input, &node.again[0], budget))
+        }
         PhysicalPlan::Limit {
             input,
             limit,

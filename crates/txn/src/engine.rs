@@ -115,7 +115,7 @@ pub use data::{Base, Known, Layout, Memory};
 pub use prepared::{Parts as TxnParts, Standing};
 pub use read::LatestReader;
 pub use row::{Current, Insert};
-pub use rows::{RowOp, RowOps, RowsStop};
+pub use rows::{IfHeld, RowOp, RowOps, RowsStop};
 pub use serial::{INDEX_PREFIX, Stake};
 pub use settle::{SPREAD, is_spread};
 pub use shared::Count;
