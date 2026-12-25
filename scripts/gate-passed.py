@@ -8,9 +8,9 @@
 A state is the hash of the committed tree, the compiler, and what scripts/affected.py selects
 against origin/main. A commit put on another base, once a change below it was squashed into main,
 often has the very files that were tested on the old one: the hash says so, whatever the commits
-are. Kept beside the repository's own files, for all its worktrees; never in CI, which runs all.
+are. Kept beside the repository's own files, for all its worktrees; CI on main runs all.
 
-Used by .githooks/pre-push.
+Used by .githooks/pre-push, which CI runs for a pull request, with what earlier runs of the same one kept.
 """
 import pathlib
 import subprocess
