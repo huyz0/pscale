@@ -131,6 +131,7 @@ impl Cell {
                     l0_ratio_pct: 0,
                     l0_files_max: 20,
                     l0_merge_files: 3,
+                    l0_alike_pct: 300,
                 },
                 retire_after: RETIRE_AFTER,
             },

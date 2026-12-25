@@ -92,7 +92,7 @@ fn rows_written_again_and_again_do_not_keep_the_old_ones() {
     g.commit(0, &wide(1_000));
     g.maintain(0, &mut f).unwrap();
     // Into the run, with one more database.
-    for i in 0..7 {
+    for i in 1..Policy::default().l0_merge_files as u32 {
         g.commit(0, &[(key(3, i), Some(vec![1]))]);
         g.maintain(0, &mut f).unwrap();
     }
@@ -128,7 +128,7 @@ fn rows_held_by_a_snapshot_go_when_it_ends() {
         g.commit(0, &gone);
         let mut next = g.maintain(0, &mut f).unwrap();
         if merged {
-            for i in 0..6 {
+            for i in 2..Policy::default().l0_merge_files as u32 {
                 g.commit(0, &[(key(3, i), Some(vec![7]))]);
                 next = g.maintain(0, &mut f).unwrap();
             }
@@ -204,8 +204,8 @@ fn a_revoked_database_in_the_run_starts_no_merge_after_the_first() {
     g.nodes[0].hold(g.now());
     let gone: Rows = (0..1_000).map(|i| (key(2, i), None)).collect();
     g.commit(0, &gone);
-    // Eight files make the run, with what the snapshot holds.
-    for i in 0..6 {
+    // Five files make the run, with what the snapshot holds.
+    for i in 2..5 {
         g.maintain(0, &mut f).unwrap();
         g.commit(0, &[(key(3, i), Some(vec![2]))]);
     }

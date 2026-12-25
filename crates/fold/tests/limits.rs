@@ -71,6 +71,7 @@ fn a_compaction_that_cannot_help_is_run_once() {
         l0_ratio_pct: 1_000,
         l0_files_max: 20,
         l0_merge_files: 1,
+        l0_alike_pct: 300,
     };
     let g = Group::new(settings);
     g.elect(0);

@@ -5,7 +5,7 @@ Part of [M2](../SPEC.md); owns AC-470..489.
 ## Serves
 
 FR-O4 (no `VACUUM` to run), NFR-O11 (dead rows' bytes go within 7 days), NFR-E1 (an idle database makes no request), OQ-95 (the
-decision), OQ-54 (what a merge may drop).
+decision), OQ-54 (what a merge may drop), OQ-34 (a byte written ten times at most), NFR-O9.
 
 ## Delta
 
@@ -19,7 +19,11 @@ any more stayed in the store for good, and so did what an open snapshot had kept
   one to be called at, as it does for deletes.
 - Settings: `storage.dead_within` (6 days) and the prices.
 
-Not changed: what a merge may drop (OQ-54, `Compaction.tla`), the order of steps (`Flush.tla`), and when `plan` merges.
+- `compact::plan`: new files merged with all others in L0 whenever there were eight, so that the largest was written again and again. Now five
+  that are alike in size make one, and L0 goes into the run at 18% of its bytes instead of 10%. Three settings of a cell, `Policy`; `l0_alike_pct` at its most, 8 files and
+  10% are the old rule.
+
+Not changed: what a merge may drop (OQ-54, `Compaction.tla`, where a merge takes any files) and the order of steps (`Flush.tla`).
 Not covered: rows of dropped tables, which nothing deletes yet (OQ-91), rows that PITR will keep (M7), dead rows that are in the way
 of reads (OQ-95's other two reasons, M11), and a bucket whose log says nothing of it any more when a new leader starts: it is
 looked at when next used (OQ-58).
@@ -40,6 +44,13 @@ looked at when next used (OQ-58).
 - AC-478: Through the store, rows deleted by the last writer leave the object store, also after a restart.
 - AC-479: Folds and merges cost no more than before, beyond the noise, and the question when dead rows are due less than 5 ms for a bucket of 1,024 databases, once for each manifest.
   Every planted fault in `compact/dead.rs`, in the counts and in the folder's use of them fails a test, or has its reason.
+
+- AC-480: L0's files merge once `l0_merge_files` side by side are alike: each at most `l0_alike_pct` of the average of the newer ones. A larger one is left out, a newer small one is
+  no obstacle, and what is merged keeps its place by age.
+- AC-481: More files than one job takes always start one, whatever their sizes.
+- AC-482: Over a run of 256 MiB that is updated evenly, folds from 256 KiB to 32 MiB are written at most ten times (OQ-34), and L0 stays under 20 files (NFR-O9). Files
+  written for real agree.
+- AC-483: Point reads take at most 1.1 times as long as under the old rule, on average over the same folds.
 
 ## Test plan
 
@@ -70,6 +81,10 @@ is the measure of the merge itself (AC-115), unchanged.
 - *A key that is restored:* its database counts again from the bucket's next manifest on, not at once.
 - *Counts in clear:* how many rows and deletes a database has in a file is readable with the bucket ([security](../../../design/security.md) §3.3).
 
+- *Files that are never alike,* each a sixth of the one before: they go into the run at 20 files or 18%, as before.
+- *Folds below 256 KiB:* 10.6 times with 128 KiB and 11.0 with 64 KiB, before 25.7 and 40.1, and reads take up to 1.14 times as long. A fold that small is one made by its age, in a bucket with few writes.
+- *The model's updates are even.* Rows added at the end, or updates of few rows, make the run merge less than this, never more.
+
 ## Tasks
 
-M2.170 the counts, the rule and its use (AC-470 to AC-479).
+M2.170 the counts, the rule and its use (AC-470 to AC-479). M2.171 merges of files alike in size (AC-480 to AC-483).

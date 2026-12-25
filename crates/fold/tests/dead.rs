@@ -445,7 +445,7 @@ proptest! {
         }
         if planned {
             // One that takes L0 files only leaves the run's reasons in place, and adds none.
-            let few = Policy { l0_ratio_pct: 1 << 40, l0_files_max: 200, l0_merge_files: 2 };
+            let few = Policy { l0_ratio_pct: 1 << 40, l0_files_max: 200, l0_merge_files: 2, l0_alike_pct: 300 };
             if let Some(job) = plan(&b.set, &few, h) {
                 let out = b.store.run(&job, &b.set, &b.keys, &options).unwrap();
                 out.edit(&job, &mut b.set).unwrap();

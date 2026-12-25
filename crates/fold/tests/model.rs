@@ -32,15 +32,17 @@ fn step() -> impl Strategy<Value = (Policy, u8)> {
         1usize..5,
         1usize..9,
         prop_oneof![1u64..100, 1000u64..5000],
+        prop_oneof![50u64..300, Just(u64::MAX)],
         any::<u8>(),
     )
-        .prop_map(|(merge, max, ratio, h)| {
+        .prop_map(|(merge, max, ratio, alike, h)| {
             (
                 Policy {
                     l0_ratio_pct: ratio,
                     // Below the L0 count at times, so the planner's cap on L0 runs too.
                     l0_files_max: max,
                     l0_merge_files: merge,
+                    l0_alike_pct: alike,
                 },
                 h,
             )

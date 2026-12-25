@@ -134,6 +134,7 @@ pub fn eager() -> Settings {
             l0_ratio_pct: 0,
             l0_files_max: 20,
             l0_merge_files: 2,
+            l0_alike_pct: 300,
         },
         ..Settings::default()
     }

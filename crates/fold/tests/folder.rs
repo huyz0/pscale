@@ -77,6 +77,7 @@ fn twenty_l0_files_go_into_the_run_at_the_oldest_snapshot() {
         l0_ratio_pct: u64::MAX / (1 << 40),
         l0_files_max: 20,
         l0_merge_files: usize::MAX,
+        l0_alike_pct: 300,
     };
     let g = Group::new(Settings {
         policy: never,
@@ -183,6 +184,7 @@ fn merge_into_many(dbs: u32) -> usize {
             l0_ratio_pct: 10,
             l0_files_max: 20,
             l0_merge_files: 3,
+            l0_alike_pct: 300,
         },
         ..eager()
     });

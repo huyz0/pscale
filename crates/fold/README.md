@@ -13,8 +13,8 @@ and deleting what no manifest names (decision OQ-58).
 - `flush::flush` builds the L0 SST of one frozen part, a pure function of its rows.
 
 - `compact::plan` picks a job from an `SstSet`: L0 into the run when L0's bytes reach
-  `l0_ratio_pct` of the run they overlap or L0 holds `l0_files_max` files, else L0 into L0 at
-  `l0_merge_files`. L0 inputs are always a contiguous run of seq; a job is bottom when its inputs
+  `l0_ratio_pct` of the run they overlap or L0 holds `l0_files_max` files, else `l0_merge_files`
+  neighbours in L0 that are alike in size (`l0_alike_pct`) into one. L0 inputs are always a contiguous run of seq; a job is bottom when its inputs
   are every SST touching its range.
 - `compact::dead` says when dead rows alone are worth a merge, from the files' counts and timestamps (OQ-95),
   so that rows deleted from a bucket nobody writes to go as well.

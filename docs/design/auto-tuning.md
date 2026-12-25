@@ -37,7 +37,7 @@ Found while reading the code for this design (`main` at 08d735fc). Each is a pla
    new (L0) files only. A `DELETE` of most of a table writes small tombstones: below 10% of the run's bytes and 8 files nothing
    merges, so the dead rows are stored, billed and read past until something else is written. The same holds for old versions that
    an open snapshot held when they were last merged. pscale has no `VACUUM` to run by hand (FR-O4), so this needs §3.2.
-2. **Small L0 files are merged again and again.** At 8 files all of L0 becomes one file, which is one of the next 8. With folds
+2. **Small L0 files are merged again and again** (fixed 2026-12-25, §3.4)**.** At 8 files all of L0 becomes one file, which is one of the next 8. With folds
    far smaller than the run, a byte is written 18 times instead of 8 to 12 (§3.4).
 3. **All work on files has one thread, a bucket at a time** (`Store::round`, `crates/node/src/threads.rs`). While one bucket
    merges for minutes no other is folded, and nothing slows its writers at 20 L0 files, as NFR-O9 asks. Writers find out when
@@ -72,7 +72,7 @@ These are cell settings with the list prices as defaults. A volume cell (OQ-59) 
 | **Reads walk over dead rows** | the CPU of versions and tombstones passed over that lie **below the bucket's GC horizon**, so that a merge now would drop them | the scan, once a batch |
 | **Dead bytes are stored** | their price over time | no one: the time at which it reaches the merge's cost is known when a file is written |
 
-- The bucket's limits stay beside these: merge at 10% of the run's bytes, or at 20 files. They bound the worst case; the counters merge sooner
+- The bucket's limits stay beside these: merge at 18% of the run's bytes, or at 20 files. They bound the worst case; the counters merge sooner
   where that pays.
 - **Queues are the case to watch.** Rows are added at one end and deleted at the other, and every read of the first one
   walks over all that were deleted. It is what `VACUUM` is most often tuned for in Postgres. Here the reads
@@ -124,12 +124,21 @@ byte committed, then average and most L0 files after a fold, from a model of `pl
 | 1 MiB | 12.5; 3.6, 7 | 9.8; 3.8, 7 | 11.7; 4.4, 9 | 6.8; 6.1, 12 |
 | 256 KiB | **18.0**; 3.9, 7 | **20.7**; 4.0, 7 | 12.3; 6.8, 14 | 7.8; 7.9, 16 |
 
-- At 10% the model is above OQ-34's limit of 10 for folds of 4 MiB and less. At 20% with size classes it is below it everywhere, and L0 adds at most a fifth
+- At 10% the model is above OQ-34's limit of 10 for folds of 4 MiB and less. At 20% with size classes of eight files it is below it everywhere, and L0 adds at most a fifth
   to the stored bytes, within NFR-O9's 1.3×.
-- The price is more files to look in for small folds, 8 on average instead of 4. §3.2's first counter merges sooner where reads feel it, and OQ-95's reopen condition watches it.
-- From 10 to 20% saves up to half of the merge work. What a controller could add for each bucket is less than that, and it could be wrong. *Endure*
-  found the same for LSM trees: one robust setting beats one fitted to a workload that then changes.
-- **So:** size classes, and 20% if M5's measurement agrees. The buckets that read a lot are served by §3.2's counters.
+- The price is more files to look in for small folds, 8 on average instead of 4. Measured, each adds 0.16 µs to a warm point read of 0.88, so reads would take 1.4 times as long.
+- **Built since 2026-12-25** ([M2 upkeep](../milestones/M2/upkeep/SPEC.md)): **five** files alike in size make one, and L0 goes into the run at **18%**. Chosen among 25 such pairs as the one with the fewest bytes
+  written for which reads take at most 1.1 times as long with folds of 256 KiB to 32 MiB. Alike means at most five times the average of the newer files beside it. With `plan` itself:
+
+| Fold size | Before | Now |
+|---|---|---|
+| 16 MiB | 8.3 times; 0.6 files | 5.8; 1.2 |
+| 4 MiB | 9.5; 3.2 | 7.2; 2.4 |
+| 1 MiB | 12.2; 3.6 | 8.4; 3.5 |
+| 256 KiB | **18.0**; 3.9 | **9.7**; 4.5 |
+
+- What a controller could add for each bucket is less than that step, and it could be wrong. *Endure*
+  found the same for LSM trees: one robust setting beats one fitted to a workload that then changes. The buckets that read a lot are served by §3.2's counters.
 
 ## 4. Memory
 

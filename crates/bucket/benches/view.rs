@@ -133,7 +133,7 @@ fn scan_merged(w: &World, v: &Arc<View>, parts: &Parts) -> usize {
 
 fn bench(c: &mut Criterion) {
     let mut g = c.benchmark_group("view");
-    for l0 in [0, 4] {
+    for l0 in [0, 4, 8] {
         let (w, v) = view(l0);
         let mut i = 0u32;
         let mut point = |odd: u32| {

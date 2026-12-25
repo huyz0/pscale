@@ -4272,7 +4272,9 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
   for a bucket that is written to: 17 PUTs and 100 GETs for 256 MiB, under $0.01 a year. *Not chosen:* a limit only from a tenth of the bytes on, as first
   designed, since the tenth would be of the estimate.
   The merge takes the whole bucket (256 MiB), which also makes it a bottom job.
-- **The merge ratio is fixed** for all buckets, 20% with new files merged by size class, once M5 confirms the model. This will revise OQ-54's 10%.
+- **The merge ratio is fixed** for all buckets: since 2026-12-25 L0 goes into the run at 18% of its bytes, before 10%, and five new files alike in size make one, before all of them at eight. That revises
+  OQ-54's numbers, not its rules. A byte is written 9.7 times instead of 18 with folds of 256 KiB, 5.8 instead of 8.3 with 16 MiB, and point reads take at most 1.1 times as long, worked out from the number of files and the measured cost of each.
+  *Not chosen:* 20% and eight files, as first designed. It writes less (7.8), but leaves twice as many small files, and measured reads took 1.4 times as long.
 - **Order by deadline;** idle cores only, until a deadline is in danger. Only once a merge is late, with 20 new files or more, a bucket's commits wait up to a second each; at 30 they fail with `53400`. Files that an outage keeps from the store don't count (NFR-O6).
 - **Memory moves on each node between its caches,** at most 5% a step, by miniature simulations of them. The cap for recent rows is fixed and the same on all nodes of a group, since its replicas hold what the leader holds. Queries have a pool with a hard sum. A database's own limits are never tuned.
 - **What a tuned choice changes in a file is in the logged record,** as zone replicas rebuild it from there (OQ-21).
@@ -4290,7 +4292,7 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - *Moving memory between recent rows and caches,* as Luo and Carey do: their system has one copy, here a node that gave some away could not follow its leader. A metric shows what is lost by it.
 - *Slowing writers by the number of files alone:* with size classes 16 files are normal for small folds.
 
-**Reopen if:** M5 measures more than 10 bytes written per byte committed at 20% with size classes; point reads at 20% take more than 1.1 times what they take at 10%; or the loop moves memory back and forth, more than two reversals an hour on a steady load.
+**Reopen if:** M5 measures more than 10 bytes written per byte committed; point reads take more than 1.1 times what they took under the old merge rule; or the loop moves memory back and forth, more than two reversals an hour on a steady load.
 
 ### OQ-96: how indexes are suggested, tried and undone
 
