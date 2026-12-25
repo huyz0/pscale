@@ -64,6 +64,41 @@ fn an_index_that_serves_is_read_and_one_that_does_not_is_not_missed() {
     std::fs::remove_dir_all(&data).unwrap();
 }
 
+/// The rows from before a column of vectors have what its default gave them, or none.
+#[test]
+fn an_index_over_an_added_column_has_the_rows_from_before() {
+    let data = directory("nearest-added");
+    let store = MemStore::new(Arc::new(TokioTimer::new()), 1);
+    let running = start(&data, Some(&store));
+    let mut c = login(&running);
+    for sql in [
+        "create table t (id int primary key)",
+        "insert into t select i from generate_series(1, 20) i",
+        "alter table t add v vector(2) default '[7.2,0]', add w vector(2)",
+        "insert into t select i, ('[' || i || ',0]')::vector, ('[' || i || ',0]')::vector from generate_series(100, 999) i",
+        "create index i on t using hnsw (v vector_l2_ops)",
+        "create index j on t using hnsw (w vector_l2_ops)",
+    ] {
+        done(&mut c, sql);
+    }
+    until(&mut c, "i", "ready");
+    until(&mut c, "j", "ready");
+    // Both fail if they look at a row far away, as a scan does.
+    let near = |of: &str, n: usize| {
+        format!(
+            "select id from t where 10 / (id - 900) is not null order by {of} <-> '[7.2,0]' limit {n}"
+        )
+    };
+    let mut before = ask(&mut c, &near("v", 20)).unwrap();
+    before.sort_by_key(|id| id.parse::<u32>().unwrap());
+    let all: Vec<String> = (1..=20).map(|i| i.to_string()).collect();
+    assert_eq!(before, all);
+    assert_eq!(ask(&mut c, &near("w", 3)).unwrap(), ["100", "101", "102"]);
+    drop(c);
+    stop(running);
+    std::fs::remove_dir_all(&data).unwrap();
+}
+
 /// A portal goes on with what its session had written when it was bound.
 #[test]
 fn what_is_written_after_a_portal_was_opened_is_not_in_it() {

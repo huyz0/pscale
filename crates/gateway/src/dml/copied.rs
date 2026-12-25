@@ -36,21 +36,15 @@ impl Asked {
 
 impl Target<'_> {
     /// Adds the operations that insert `row`, the one at `at` in its list, whose keyed columns are
-    /// in `keys` too. A row id is given to it, if the table has those.
+    /// in `keys` too, its row id among them if the table has those.
     pub(crate) fn add_encoded(
         &self,
         list: &mut List,
         at: usize,
-        row: &mut Writer,
-        keys: &mut [Datum],
+        row: &Writer,
+        keys: &[Datum],
         asked: &Asked,
     ) -> Result<()> {
-        if self.table.has_row_id()
-            && let Some(last) = keys.len().checked_sub(1)
-        {
-            self.put_row_id(keys);
-            row.datum(last, &keys[last])?;
-        }
         if asked.not_null.iter().any(|c| row.is_null(*c)) {
             self.check_nulls(&decoded(row.bytes(), &self.table.rows.columns)?)?;
         }

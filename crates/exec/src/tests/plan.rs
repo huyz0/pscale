@@ -19,6 +19,8 @@ pub(super) fn t() -> TableRef {
             Field::new("n", SqlType::varchar(20), true),
         ],
         primary_key: vec![0],
+        short: None,
+        heap: 0,
     }
 }
 
@@ -420,6 +422,8 @@ fn min_and_max_resolve_as_postgres_does() {
         .map(|ty| Field::new("c", ty, true))
         .collect(),
         primary_key: vec![],
+        short: None,
+        heap: 0,
     };
     let max = |c: usize| {
         let p = PhysicalPlan::HashAggregate {

@@ -26,9 +26,11 @@ pub fn table_ref(t: &TableDef) -> SqlResult<TableRef> {
         columns: t
             .columns
             .iter()
-            .map(|c| Ok(Field::new(c.name.to_string(), ty(c.ty)?, !c.not_null)))
+            .map(|c| Ok(Field::new(c.name.to_string(), ty(c.ty)?, !c.never_null())))
             .collect::<SqlResult<_>>()?,
         primary_key: t.primary_key.clone().unwrap_or_default(),
+        short: t.short.clone(),
+        heap: t.heap,
     })
 }
 

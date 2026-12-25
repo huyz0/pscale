@@ -75,7 +75,7 @@ impl NewTable<'_> {
                 continue;
             };
             match default_text(self.sql, e, col, env) {
-                Ok(text) => col.default = Some(text),
+                Ok(text) => col.default = text,
                 Err(e) if is_refused(&e) => {
                     self.refused.get_or_insert(e);
                 }
@@ -104,6 +104,8 @@ impl NewTable<'_> {
             searches: Vec::new(),
             checks: Vec::new(),
             rows: None,
+            short: None,
+            heap: 0,
         };
         for k in std::mem::take(&mut self.conditions) {
             let none = Node::default();

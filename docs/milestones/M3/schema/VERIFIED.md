@@ -27,14 +27,11 @@ Numbers were taken on a shared 4-core cloud host and are provisional.
 
 ## Sequences, `serial` and identity columns (M3.132)
 
-- AC-453: `sessions_answer_as_postgres_does` in `crates/gateway/tests/oracle.rs` replays `sequences.txt`, some 310 statements recorded from Postgres 17.12, and
-  the test of the same name in `crates/node/tests/cluster_spread.rs` with the tables in three groups. One answers otherwise: the numbers that a failed `INSERT` took.
+- AC-453: `sessions_answer_as_postgres_does` in `crates/gateway/tests/oracle.rs` replays `sequences.txt`, some 310 statements recorded from Postgres 17.12, and the test of the same name in `crates/node/tests/cluster_spread.rs` with the tables in three groups. One answers otherwise: the numbers that a failed `INSERT` took.
   `the_files_answer_as_postgres_does` in `crates/gateway/tests/regress.rs`: 203 statements of `sequence.sql` answer alike and 103 of
   `identity.sql`; the others need roles, temporary tables, `ALTER TABLE`, `COPY`, `MERGE`, views or the system catalogs.
-  `sessions_at_once_get_numbers_of_their_own`, `a_change_keeps_others_waiting` and `an_undone_change_gives_back_what_memory_had` in `crates/catalog/tests/sequences.rs`;
-  `no_leader_gives_a_number_again` in `crates/node/tests/cluster.rs`.
-- AC-454: `few_numbers_cost_a_write` in `crates/catalog/tests/sequences.rs`: 330 calls change the log's row ten times.
-  `values_take_the_numbers_of_all_rows_at_once` in `crates/exec/src/func/sequence_tests.rs`: rows written in an `INSERT` ask once for all their numbers.
+  `sessions_at_once_get_numbers_of_their_own`, `a_change_keeps_others_waiting` and `an_undone_change_gives_back_what_memory_had` in `crates/catalog/tests/sequences.rs`; `no_leader_gives_a_number_again` in `crates/node/tests/cluster.rs`.
+- AC-454: `few_numbers_cost_a_write` in `crates/catalog/tests/sequences.rs`: 330 calls change the log's row ten times. `values_take_the_numbers_of_all_rows_at_once` in `crates/exec/src/func/sequence_tests.rs`: rows written in an `INSERT` ask once for all their numbers.
   CPU time a transaction, microseconds, one client, both servers in one run (`scripts/server-vs-pg.sh`, this 4-core VM, provisional):
 
   | Statement | Postgres 17.12 | pscale | Ratio |
@@ -46,8 +43,7 @@ Numbers were taken on a shared 4-core cloud host and are provisional.
   | `SELECT nextval(..)` | 23.5 | 25.2 | 1.07 |
 
   One row takes more than Postgres's: 6,400 instructions more than without a sequence, and each 32nd waits for the disk once more, where Postgres
-  flushes that record with the transaction's own. To write it with the caller's commit is left for later: it holds only where both are in one group.
-  Statements without a sequence, instructions each: `insert` 53,606 before and 53,899 after, `update_pk` 68,438 and 69,075.
+  flushes that record with the transaction's own. To write it with the caller's commit is left for later: it holds only where both are in one group. Statements without a sequence, instructions each: `insert` 53,606 before and 53,899 after, `update_pk` 68,438 and 69,075.
 
 ## `DROP INDEX` (M3.136)
 
@@ -55,14 +51,45 @@ Numbers were taken on a shared 4-core cloud host and are provisional.
   `who_commits_beside_a_dropped_index_is_in_some_order` in `crates/txn/tests/dropped_index.rs`: 4,000 random interleavings of up to six transactions and a drop, half of them as in a spread database.
   Those that commit read what they would have in some order. It fails without any one of: the locks moved, a read between the drop and its commit noted, the edge to who drops, the refusal of a read after it, the key read in a spread database.
   `a_drop_does_not_pass_who_read_the_index_and_is_prepared` in `crates/txn/tests/serial_dropped.rs`: a reader in doubt, and drops at each level.
-  `a_snapshot_has_no_index_that_was_dropped_before_it` in `crates/gateway/tests/dropped_index.rs`: two sessions at one snapshot beside 300 drops, which found missed rows before the catalog waited.
-  In a spread database a lookup by an index at SERIALIZABLE takes about 25 ns more of 300 for the key that a drop writes (provisional).
+  `a_snapshot_has_no_index_that_was_dropped_before_it` in `crates/gateway/tests/dropped_index.rs`: two sessions at one snapshot beside 300 drops, which found missed rows before the catalog waited. In a spread database a lookup by an index at SERIALIZABLE takes about 25 ns more of 300 for the key that a drop writes (provisional).
   `a_drop_hides_no_cycle` and `a_drop_waits_for_no_reader` in `crates/gateway/tests/dropped_index.rs`, `a_drop_hides_no_cycle_over_groups` in `crates/node/tests/cluster_dropped_index.rs`.
+
+## `ALTER TABLE` without a rewrite (M3.133)
+
+- AC-456: `sessions_answer_as_postgres_does` in `crates/gateway/tests/oracle.rs` replays `alters.txt`, some 640 statements recorded from Postgres 17.12, statements prepared before a
+  change among them, and `alters_random.txt`, 600 random ones; the test of the same name in `crates/node/tests/cluster_spread.rs` does so with the tables in three groups.
+  `the_files_answer_as_postgres_does` in `crates/gateway/tests/regress.rs`: 564 statements of `alter_table.sql` answer alike.
+  `nothing_is_left_of_what_was_added_and_taken_away` in `crates/catalog/tests/alter.rs`. What is not built is refused: `what_is_not_built_is_refused` in `crates/sql/src/utility/tests/alter.rs`.
+  Some 50 more runs of 300 to 400 random statements each (a script that asks Postgres what there is to name) differ only in what depends on the order of a table's rows, which of several duplicates or broken rows is told of, and in the numbers of a sequence after an `INSERT` that failed.
+- AC-462: `no_row_slips_past_a_constraint_that_is_added`, `no_value_moves_when_a_column_changes`, `a_change_waits_for_no_reader` and
+  `a_snapshot_keeps_its_nulls_after_its_own_change` in `crates/gateway/tests/altered.rs`. The third found that `NOT IN` trusted a `NOT NULL` newer than the snapshot.
+  `no_row_slips_past_a_constraint_over_groups` and `no_value_moves_over_groups` in `crates/node/tests/cluster_altered.rs` do the first two over three nodes, the table in another group than the catalog.
+  What a new default or `CHECK` names cannot go meanwhile: two sessions in `alters.txt`, in each order, and `what_goes_after_it_was_looked_up_is_missed` in `crates/catalog/tests/alter.rs`, for the moment
+  between the look and the lock. A run of `alters.txt` over a store that writes files all the time (`PSCALE_GATEWAY_FILES=1`) found that one.
+
+## `ADD COLUMN` (M3.137)
+
+- AC-455: `a_column_comes_and_goes_for_the_same_writes_whatever_the_rows` in `crates/catalog/tests/alter.rs`: tables of 1, 20 and 3,000 rows grow by the same bytes at each of five changes, and every row is stored as before.
+  `sessions_answer_as_postgres_does` in `crates/gateway/tests/oracle.rs` replays `adds.txt`, some 200 statements, and `adds_random.txt`, 500 random ones, recorded from Postgres 17.12, in memory and with `PSCALE_GATEWAY_FILES=1` and `3000`.
+  Some 60 more random runs of 200 to 350 statements, 32 of them over files, differ only in what depends on the order of a table's rows: which of several duplicates or broken rows is told of. One of them found that an `INSERT` into two `GENERATED ALWAYS` columns told of the first in the statement, not in the table.
+  What rows lack is bounded: `what_rows_lack_has_a_limit` in `crates/gateway/tests/altered.rs`, 320 MB of values read and tested within a statement's 256 MB. A column of vectors: `an_index_over_an_added_column_has_the_rows_from_before` in `crates/node/tests/nearest.rs`.
+- AC-462 for added columns: `an_index_over_an_added_column_has_the_rows_from_before` in `crates/node/tests/matching.rs` for the words of a default, `every_row_has_an_added_column` and `a_snapshot_has_the_columns_added_since` in `crates/gateway/tests/altered.rs`, `every_row_has_an_added_column_over_groups` in `crates/node/tests/cluster_altered.rs`.
+- Speed, provisional, on a shared cloud host: `scripts/server-vs-pg.sh 'added_*' 1`, CPU for one statement against Postgres 17.12. A row by its key, two of whose three columns it lacks, takes 0.85 of Postgres's. Over 100,000 such rows, with
+  both servers held to one core, a sum of columns that they lack takes 0.61, and one of columns that they have 0.69. With helper threads on four cores the same two take 0.86 to 0.93 and 0.97 to 1.14 of the CPU, in 0.4 of the time.
+
+## Types and primary keys (M3.138)
+
+- AC-463: `sessions_answer_as_postgres_does` in `crates/gateway/tests/oracle.rs` replays `retypes.txt`, `rekeys.txt`, `rekeys_random.txt`, `gin_alters.txt` (tables with text indexes), and `lock_alters.txt` (`FOR UPDATE` of their rows), some 1,070 statements recorded from Postgres 17.12, in memory and with `PSCALE_GATEWAY_FILES=1` and `3000`, and
+  the test of the same name in `crates/node/tests/cluster_spread.rs` with the tables in three groups. `the_files_answer_as_postgres_does` in `crates/gateway/tests/regress.rs`: 693 statements of `alter_table.sql` answer alike, 65 more than without this part.
+  Some 125 random runs of 300 to 500 statements each, 52 of them over files, found a `DROP COLUMN` that failed after a primary key went in the same statement, and two orders in which errors were told. What still differs:
+  which of several rows or indexes a write breaks is told of; a duplicate of a new primary key is told of after errors of later steps; and a change to the type that a column has already does not put its index behind the others.
+- AC-463, beside writers: `no_row_is_lost_or_doubled` in `crates/gateway/tests/altered.rs`, `no_row_is_lost_or_doubled_over_groups` in `crates/node/tests/cluster_altered.rs`. AC-462 for older snapshots: `a_snapshot_is_refused_what_was_stored_anew` in `crates/gateway/tests/altered.rs`; `what_is_stored_alike_is_not_written` there reads such a snapshot after 12 changes that write no row.
+  `no_number_of_rows_is_given_again` in `crates/catalog/tests/alter.rs` opens the database again between changes: a review found that an index could get the number of a table's rows.
+  A SERIALIZABLE reader of rows or entries that go is still found out: `a_rewrite_hides_no_cycle` in `crates/gateway/tests/dropped_index.rs`, `a_drop_hides_no_cycle_over_groups` in `crates/node/tests/cluster_dropped_index.rs`, and `crates/txn/tests/serial_dropped.rs`.
+- Speed, provisional, one run each of 500,000 rows in a release build: another type of a column with an index 1.07 s, Postgres 0.62; of the key 1.92 and 0.62; `ADD PRIMARY KEY` 1.47 and 0.10, a key dropped 1.81 and 0.003, where Postgres writes no row.
 
 ## Not built yet
 
-- AC-455: NOT-RUN: not built yet, it comes with M3.133.
-- AC-456: NOT-RUN: not built yet, it comes with M3.133.
 - AC-457: NOT-RUN: not built yet, it comes with M3.134.
 - AC-458: NOT-RUN: not built yet, it comes with M3.134.
 - AC-459: NOT-RUN: not built yet, it comes with M3.135.

@@ -121,6 +121,8 @@ fn every_aggregate_that_adds_up_does() {
             col("n", SqlType::NUMERIC),
         ],
         primary_key: vec![],
+        short: None,
+        heap: 0,
     };
     use AggFunc as F;
     let of = |f, c| (AggExpr::new(f, Some(Expr::Column(c))), "a".into());
@@ -430,6 +432,8 @@ fn helpers_read_the_same_fields_of_documents() {
             Field::new("d", SqlType::JSONB, true),
         ],
         primary_key: vec![0],
+        short: None,
+        heap: 0,
     };
     let rows: Vec<Vec<Datum>> = (0..20_000)
         .map(|i| {

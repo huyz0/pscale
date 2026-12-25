@@ -37,13 +37,18 @@ pub(crate) enum Clause {
     IndexPredicate,
     /// The key of an index, as its definition has it.
     Key,
+    /// The `USING` of an `ALTER COLUMN ... TYPE`.
+    Transform,
     Other,
 }
 
 impl Clause {
     /// Whether it is part of a definition, which has no parameters.
     pub(super) fn is_defined(self) -> bool {
-        matches!(self, Clause::Default | Clause::Check | Clause::Key)
+        matches!(
+            self,
+            Clause::Default | Clause::Check | Clause::Key | Clause::Transform
+        )
     }
 
     pub(super) fn aggregate_error(self) -> Option<&'static str> {
@@ -80,6 +85,7 @@ impl Clause {
             | Clause::WindowPartition
             | Clause::WindowOrder
             | Clause::Other => return None,
+            Clause::Transform => "aggregate functions are not allowed in transform expressions",
         })
     }
 
@@ -111,6 +117,7 @@ impl Clause {
                 "window functions are not allowed in index expressions"
             }
             Clause::IndexPredicate => "window functions are not allowed in index predicates",
+            Clause::Transform => "window functions are not allowed in transform expressions",
             Clause::Select | Clause::OrderBy | Clause::Other => return None,
         })
     }
@@ -134,6 +141,7 @@ impl Clause {
             Clause::Execute => "EXECUTE parameters",
             Clause::IndexExpression | Clause::Key => "index expressions",
             Clause::IndexPredicate => "index predicates",
+            Clause::Transform => "transform expressions",
             Clause::Select
             | Clause::GroupBy
             | Clause::OrderBy

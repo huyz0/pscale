@@ -1,22 +1,6 @@
-//! What a plan names in the catalog: tables and the indexes over them.
+//! What a plan names in the catalog: the indexes of its tables.
 
 use crate::expr::Expr;
-use crate::types::Field;
-
-/// A table's identity and columns, as the catalog resolved them.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TableRef {
-    /// The table's id in its database's catalog.
-    pub id: u64,
-    /// Its name, for errors and `EXPLAIN`.
-    pub name: String,
-    /// What the query calls it instead, for `EXPLAIN`, whose plans alone have it.
-    pub alias: Option<String>,
-    /// Every column, in attribute order.
-    pub columns: Vec<Field>,
-    /// The primary key's columns, by ordinal in `columns`.
-    pub primary_key: Vec<usize>,
-}
 
 /// A secondary or primary index of a table.
 #[derive(Clone, Debug, PartialEq, Eq)]

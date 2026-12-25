@@ -1,6 +1,5 @@
 //! One database's catalog: its cached version, its ids, and the catalog a statement plans with.
 
-use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -14,8 +13,8 @@ use crate::Error;
 use crate::numbers::Numbers;
 use crate::snapshot::Snapshot;
 use crate::stored::{
-    At, CHECKS, Cursor, FIRST_ID, FORMAT, INDEXES, PLACES, SEARCHES, SEQUENCES, STATES, TABLES,
-    VERSION, id_datum,
+    At, CHECKS, Cursor, FIRST_ID, FORMAT, HEAPS, INDEXES, PLACES, SEARCHES, SEQUENCES, STATES,
+    TABLES, VERSION, id_datum,
 };
 
 /// The groups that the tables of a database that is spread may lie in.
@@ -39,7 +38,7 @@ pub struct Database {
     cached: Mutex<Arc<Snapshot>>,
     /// Held while a version is read, so that sessions which meet a new one share its copy.
     loading: tokio::sync::Mutex<()>,
-    version_key: Vec<u8>,
+    pub(crate) version_key: Vec<u8>,
     /// How far its sequences are.
     pub(crate) numbers: Numbers,
 }
@@ -56,7 +55,7 @@ fn no_more_ids() -> Error {
     .into()
 }
 
-fn private_version() -> u64 {
+pub(crate) fn private_version() -> u64 {
     PRIVATE.fetch_sub(1, Ordering::Relaxed)
 }
 
@@ -104,7 +103,7 @@ impl Database {
                 last = last.max(c.id_or_null()?.unwrap_or(0));
             }
         }
-        for kind in [INDEXES, SEARCHES, CHECKS, SEQUENCES] {
+        for kind in [INDEXES, SEARCHES, CHECKS, SEQUENCES, HEAPS] {
             for row in kind.all(&txn, id, At::Latest, None).await?.iter() {
                 let mut c = Cursor::new(row);
                 c.id()?;
@@ -300,7 +299,7 @@ impl Database {
         }
     }
 
-    fn cached(&self) -> Arc<Snapshot> {
+    pub(crate) fn cached(&self) -> Arc<Snapshot> {
         Arc::clone(&self.cached.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
@@ -311,7 +310,7 @@ impl Database {
     }
 
     /// The committed catalog that a statement of `txn` sees.
-    async fn committed(&self, txn: &Txn, sight: Sight) -> Result<Arc<Snapshot>, Error> {
+    pub(crate) async fn committed(&self, txn: &Txn, sight: Sight) -> Result<Arc<Snapshot>, Error> {
         let view = sight.view;
         let version = match sight.version {
             Some(v) => v.as_u64(),
@@ -345,7 +344,7 @@ impl Database {
     }
 
     /// The newest committed catalog, whatever `txn`'s snapshot.
-    async fn newest(&self, txn: &Txn) -> Result<Arc<Snapshot>, Error> {
+    pub(crate) async fn newest(&self, txn: &Txn) -> Result<Arc<Snapshot>, Error> {
         let version = txn.newest_version(&self.version_key).await?.as_u64();
         let cached = self.cached();
         // A version loaded once is committed for good.
@@ -353,148 +352,5 @@ impl Database {
             return Ok(cached);
         }
         self.last_committed().await
-    }
-}
-
-/// The search indexes of `s` that nobody has committed.
-async fn own_searches(db: &Database, txn: &Txn, s: &Snapshot) -> Result<BTreeSet<u32>, Error> {
-    let mut own = BTreeSet::new();
-    for t in s.tables() {
-        for i in &t.searches {
-            let key = SEARCHES.key(db.id, &[id_datum(t.def.id), id_datum(i.id)])?;
-            if txn.newest_version(&key).await?.as_u64() == 0 {
-                own.insert(i.id);
-            }
-        }
-    }
-    Ok(own)
-}
-
-/// The catalog as one transaction sees it, statement by statement.
-#[derive(Default)]
-pub struct TxnCatalog {
-    /// How many definitions the transaction ran or undid: none means it sees a shared catalog.
-    changes: u64,
-    /// The last private catalog and what it was made from.
-    private: Option<(Basis, Arc<Snapshot>)>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Basis {
-    /// The newest committed version in it.
-    committed: u64,
-    changes: u64,
-    /// The snapshot that hides later indexes, unless the transaction reads newer ones anyway.
-    hides_after: Option<u64>,
-}
-
-impl TxnCatalog {
-    /// Notes that the transaction ran a definition, or undid some by `ROLLBACK TO`.
-    pub fn changed(&mut self) {
-        self.changes += 1;
-    }
-
-    /// Whether plans made now must not be shared with other sessions.
-    pub fn is_private(&self) -> bool {
-        self.changes > 0
-    }
-
-    /// What [`at`](Self::at) answers, if that takes no read: nothing was defined since the last
-    /// statement here.
-    pub fn known(&self, db: &Database, sight: Sight, one_snapshot: bool) -> Option<Arc<Snapshot>> {
-        let version = sight
-            .version
-            .filter(|_| !one_snapshot && self.changes == 0)?;
-        Some(db.cached()).filter(|c| c.version() == version.as_u64())
-    }
-
-    /// The catalog for a statement of `txn` that sees `sight`. With `one_snapshot`, at
-    /// REPEATABLE READ and SERIALIZABLE, names are looked up in the newest catalog, and an
-    /// index committed after the snapshot, or made by the transaction itself, is kept up to
-    /// date but not read: it may lack rows that the snapshot sees.
-    pub async fn at(
-        &mut self,
-        db: &Database,
-        txn: &Txn,
-        sight: impl Into<Sight>,
-        one_snapshot: bool,
-    ) -> Result<Arc<Snapshot>, Error> {
-        let sight = sight.into();
-        if !one_snapshot && self.changes == 0 {
-            return db.committed(txn, sight).await;
-        }
-        let view = sight.view;
-        let snapshot = view.ts().as_u64();
-        loop {
-            let committed = if one_snapshot {
-                if sight.version.is_none() {
-                    // Else that waited for them: commits on their way that are in the snapshot. A
-                    // catalog without them may have an index that is gone.
-                    txn.version_at(view, &db.version_key).await?;
-                }
-                txn.newest_version(&db.version_key).await?.as_u64()
-            } else {
-                txn.version_at(view, &db.version_key).await?.as_u64()
-            };
-            let basis = Basis {
-                committed,
-                changes: self.changes,
-                hides_after: one_snapshot.then_some(snapshot),
-            };
-            if let Some((b, s)) = &self.private
-                && *b == basis
-            {
-                return Ok(Arc::clone(s));
-            }
-            let loaded = if self.changes == 0 {
-                let newest = db.newest(txn).await?;
-                if newest.version() <= snapshot {
-                    return Ok(newest);
-                }
-                Ok(newest)
-            } else if one_snapshot {
-                let v = private_version();
-                let s = Box::pin(Snapshot::load(txn, db, At::Latest, None, v)).await;
-                s.map(Arc::new)
-            } else {
-                let v = private_version();
-                let s = Box::pin(Snapshot::load(txn, db, At::View(view), None, v)).await?;
-                // Its own search indexes are nowhere yet: they are made after the commit.
-                let own = own_searches(db, txn, &s).await?;
-                let s = Arc::new(match own.is_empty() {
-                    true => s,
-                    false => s.hiding(v, |_, i| own.contains(&i)),
-                });
-                self.private = Some((basis, Arc::clone(&s)));
-                return Ok(s);
-            };
-            // The parts of a newest catalog are read one after another: only an unchanged
-            // version makes them one, and an error of theirs one of the catalog.
-            if txn.newest_version(&db.version_key).await?.as_u64() != committed {
-                continue;
-            }
-            let loaded = loaded?;
-            let mut shown = BTreeSet::new();
-            for t in loaded.tables() {
-                for i in &t.indexes {
-                    let key = INDEXES.key(db.id, &[id_datum(t.def.id), id_datum(i.id)])?;
-                    let made = txn.newest_version(&key).await?.as_u64();
-                    if made != 0 && made <= snapshot {
-                        shown.insert((t.def.id, i.id));
-                    }
-                }
-                for i in &t.searches {
-                    let key = SEARCHES.key(db.id, &[id_datum(t.def.id), id_datum(i.id)])?;
-                    let made = txn.newest_version(&key).await?.as_u64();
-                    if made != 0 && made <= snapshot {
-                        shown.insert((t.def.id, i.id));
-                    }
-                }
-            }
-            let hidden = loaded.hiding(private_version(), |t, i| !shown.contains(&(t, i)));
-            let hidden = Arc::new(hidden);
-            self.private = Some((basis, Arc::clone(&hidden)));
-            return Ok(hidden);
-        }
     }
 }

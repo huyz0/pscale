@@ -73,7 +73,7 @@ fn found(
         _ => None,
     };
     let queries: Option<Vec<Box<[u8]>>> = queries.iter().map(bytes).collect();
-    let lexemes = Lexemes::of(&table.columns, index.column, index.config);
+    let lexemes = Lexemes::of(table, index.column, index.config);
     let (Some(queries), Some(lexemes)) = (queries, lexemes) else {
         return Ok(None);
     };
@@ -94,7 +94,7 @@ fn found(
     let sought = Sought::new(size, price, move |row| {
         !short || sought.are_found(row, &all)
     });
-    let range = about::rows_of(of.db, table.id as u32);
+    let range = about::rows_of(of.db, (table.id as u32, table.stored_under()?));
     let asked = Asked {
         range: &range,
         index: index.id,

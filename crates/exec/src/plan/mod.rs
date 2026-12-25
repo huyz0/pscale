@@ -11,12 +11,14 @@ mod joined;
 mod locks;
 mod refs;
 mod schema;
+mod table;
 mod test;
 
 pub use init::{Gives, InitValue, Known, Query, Recursion, Subplan};
 pub use joined::{Joined, OnConflict};
 pub use locks::{IfHeld, Leaf, LookAgain, RowLock, Strength};
-pub use refs::{IndexRef, Match, Measure, NearRef, TableRef, WordsRef};
+pub use refs::{IndexRef, Match, Measure, NearRef, WordsRef};
+pub use table::TableRef;
 pub use test::range_tests;
 
 use crate::expr::{AggExpr, Expr, Frame, WindowFunc};

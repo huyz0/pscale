@@ -88,22 +88,16 @@ numeric:947	a numeric has at most 38 digits (OQ-53)
 numeric:969	a numeric has at most 38 digits (OQ-53)
 numeric:979	a numeric has at most 38 digits (OQ-53)
 numeric:986	a numeric has at most 38 digits (OQ-53)
-identity:106	the type of the column was not changed (ALTER TABLE was refused)
-identity:122	the identity was not changed (ALTER TABLE was refused)
 identity:137	INHERITS is refused
 identity:269	unlogged tables are refused
 insert_conflict:141	the table that inherits from it was refused (INHERITS)
 insert_conflict:144	the table that inherits from it was refused (INHERITS)
 insert_conflict:146	the table that inherits from it was refused (INHERITS)
+identity:136	the child table was refused (INHERITS)
+identity:137	information_schema is not there yet
+identity:269	sequences are not in the system tables yet
 sequence:7	the index of pg_class does not exist here
-sequence:79	the sequence was not renamed (ALTER TABLE was refused)
-sequence:80	the sequence was not renamed (ALTER TABLE was refused)
-sequence:81	the sequence was not renamed (ALTER TABLE was refused)
-sequence:82	the sequence was not renamed (ALTER TABLE was refused)
-sequence:83	the sequence was not renamed (ALTER TABLE was refused)
 sequence:90	the temporary table was refused
-sequence:135	the sequence was not renamed (ALTER TABLE was refused)
-sequence:136	the sequence was not renamed (ALTER TABLE was refused)
 sequence:159	the temporary sequence was refused
 sequence:163	the temporary sequence was refused
 subselect:217	the temporary sequence was refused
@@ -172,3 +166,30 @@ window:233	the window leaves the order of some rows open, and the result shows i
 window:234	the window leaves the order of some rows open, and the result shows it
 window:299	the window leaves the order of some rows open, and the result shows it
 window:324	the window leaves the order of some rows open, and the result shows it
+alter_table:83	a table's rows are no type here
+alter_table:94	the composite types were refused (CREATE TYPE)
+alter_table:130	a table's rows are no type here
+alter_table:160	a table's rows are no type here
+alter_table:172	the temporary table was refused
+alter_table:175	the temporary table was refused
+alter_table:194	a table's rows are no type here
+alter_table:195	a table's rows are no type here
+alter_table:197	a table's rows are no type here
+alter_table:198	a table's rows are no type here
+alter_table:202	a table's rows are no type here
+alter_table:204	a table's rows are no type here
+alter_table:211	the role was refused (SET ROLE)
+alter_table:260	the child table was refused (INHERITS)
+alter_table:556	pg_class does not exist here
+alter_table:790	the child tables were refused (INHERITS)
+alter_table:804	the child table was refused (INHERITS)
+alter_table:914	a table's rows are no type here
+alter_table:915	a table's rows are no type here
+alter_table:947	the partitioned table was refused
+alter_table:950	the partitioned table was refused
+alter_table:979	the child table was refused (INHERITS)
+alter_table:1296	the foreign key was refused
+alter_table:1241	the child table was refused (INHERITS)
+identity:173	the partition was refused, and its other order of columns
+alter_table:181	the partitioned table was refused
+alter_table:182	the partition was refused

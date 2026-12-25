@@ -1,0 +1,827 @@
+> create table t (a int, b text, c int default 7)
+done CREATE TABLE
+ready I
+> insert into t values (1, 'x', 10), (2, 'y', 20), (3, null, 30)
+done INSERT 0 3
+ready I
+> alter table t add primary key (b)
+error | S ERROR | C 23502 | M column "b" of relation "t" contains null values | s public | t t | c b
+ready I
+> alter table t add primary key (a)
+done ALTER TABLE
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 1 | x | 10
+row 2 | y | 20
+row 3 | null | 30
+done SELECT 3
+ready I
+> select attname, attnum, attnotnull from pg_attribute where attrelid = 't'::regclass and attnum > 0 order by attnum
+columns attname:19:64:-1:0 attnum:21:2:-1:0 attnotnull:16:1:-1:0
+row a | 1 | t
+row b | 2 | f
+row c | 3 | f
+done SELECT 3
+ready I
+> select conname, contype, conkey from pg_constraint where conrelid = 't'::regclass order by conname
+columns conname:19:64:-1:0 contype:18:1:-1:0 conkey:1005:-1:-1:0
+row t_pkey | p | {1}
+done SELECT 1
+ready I
+> select indexrelid::regclass, indisunique, indisprimary, indkey from pg_index where indrelid = 't'::regclass
+columns indexrelid:2205:4:-1:0 indisunique:16:1:-1:0 indisprimary:16:1:-1:0 indkey:22:-1:-1:0
+row t_pkey | t | t | 1
+done SELECT 1
+ready I
+> insert into t values (1, 'z')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> insert into t values (null, 'z')
+error | S ERROR | C 23502 | M null value in column "a" of relation "t" violates not-null constraint | D Failing row contains (null, z, 7). | s public | t t | c a
+ready I
+> insert into t values (4, 'z') returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 4 | z | 7
+done INSERT 0 1
+ready I
+> update t set b = 'q' where a = 2 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 2 | q | 20
+done UPDATE 1
+ready I
+> select * from t where a = 2
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 2 | q | 20
+done SELECT 1
+ready I
+> delete from t where a = 4
+done DELETE 1
+ready I
+> insert into t values (3, 'conflict')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(3) already exists. | s public | t t | n t_pkey
+ready I
+> alter table t add primary key (c)
+error | S ERROR | C 42P16 | M multiple primary keys for table "t" are not allowed
+ready I
+> alter table t add constraint other primary key (b)
+error | S ERROR | C 42P16 | M multiple primary keys for table "t" are not allowed
+ready I
+> alter table t drop constraint t_pkey
+done ALTER TABLE
+ready I
+> select attname, attnum, attnotnull from pg_attribute where attrelid = 't'::regclass and attnum > 0 order by attnum
+columns attname:19:64:-1:0 attnum:21:2:-1:0 attnotnull:16:1:-1:0
+row a | 1 | t
+row b | 2 | f
+row c | 3 | f
+done SELECT 3
+ready I
+> select * from t order by a, b
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 1 | x | 10
+row 2 | q | 20
+row 3 | null | 30
+done SELECT 3
+ready I
+> insert into t values (1, 'again'), (null, 'none')
+error | S ERROR | C 23502 | M null value in column "a" of relation "t" violates not-null constraint | D Failing row contains (null, none, 7). | s public | t t | c a
+ready I
+> insert into t values (null, 'none')
+error | S ERROR | C 23502 | M null value in column "a" of relation "t" violates not-null constraint | D Failing row contains (null, none, 7). | s public | t t | c a
+ready I
+> alter table t alter a drop not null
+done ALTER TABLE
+ready I
+> insert into t values (null, 'none')
+done INSERT 0 1
+ready I
+> select a, b, c from t order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 1 | x | 10
+row 2 | q | 20
+row 3 | null | 30
+row null | none | 7
+done SELECT 4
+ready I
+> alter table t add primary key (a)
+error | S ERROR | C 23502 | M column "a" of relation "t" contains null values | s public | t t | c a
+ready I
+> delete from t where a is null
+done DELETE 1
+ready I
+> alter table t add primary key (a)
+done ALTER TABLE
+ready I
+> alter table t add primary key (a, b)
+error | S ERROR | C 42P16 | M multiple primary keys for table "t" are not allowed
+ready I
+> select * from t where b is null
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | null | 30
+done SELECT 1
+ready I
+> update t set b = 'w' where b is null
+done UPDATE 1
+ready I
+> alter table t add primary key (a, b)
+error | S ERROR | C 42P16 | M multiple primary keys for table "t" are not allowed
+ready I
+> select * from t order by a, b
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 1 | x | 10
+row 2 | q | 20
+row 3 | w | 30
+done SELECT 3
+ready I
+> select conname, contype, conkey from pg_constraint where conrelid = 't'::regclass order by conname
+columns conname:19:64:-1:0 contype:18:1:-1:0 conkey:1005:-1:-1:0
+row t_pkey | p | {1}
+done SELECT 1
+ready I
+> insert into t values (1, 'x')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> insert into t values (1, 'new')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> update t set a = 9, b = 'moved' where b = 'new' returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done UPDATE 0
+ready I
+> select * from t where a = 9 and b = 'moved'
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> alter table t drop column b
+done ALTER TABLE
+ready I
+> select * from t order by a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+done SELECT 3
+ready I
+> insert into t values (1, 5)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> insert into t values (1, 5)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> select count(*) from t
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> select attname, attnum, attnotnull, attisdropped from pg_attribute where attrelid = 't'::regclass and attnum > 0 order by attnum
+columns attname:19:64:-1:0 attnum:21:2:-1:0 attnotnull:16:1:-1:0 attisdropped:16:1:-1:0
+row a | 1 | t | f
+row ........pg.dropped.2........ | 2 | f | t
+row c | 3 | f | f
+done SELECT 3
+ready I
+> select conname, contype, conkey from pg_constraint where conrelid = 't'::regclass order by conname
+columns conname:19:64:-1:0 contype:18:1:-1:0 conkey:1005:-1:-1:0
+row t_pkey | p | {1}
+done SELECT 1
+ready I
+> alter table t add column id serial primary key
+error | S ERROR | C 42P16 | M multiple primary keys for table "t" are not allowed
+ready I
+> select a, c, id > 0 from t order by a, c, id limit 3
+error | S ERROR | C 42703 | M column "id" does not exist | P 14
+ready I
+> select count(distinct id), min(id), max(id) from t
+error | S ERROR | C 42703 | M column "id" does not exist | P 23
+ready I
+> insert into t (a) values (50) returning *
+columns a:23:4:-1:0 c:23:4:-1:0
+row 50 | 7
+done INSERT 0 1
+ready I
+> insert into t (a, id) values (50, 1)
+error | S ERROR | C 42703 | M column "id" of relation "t" does not exist | P 19
+ready I
+> alter table t drop constraint t_pkey, add constraint tk primary key (id, a)
+error | S ERROR | C 42703 | M column "id" of relation "t" does not exist
+ready I
+> select conname, contype, conkey from pg_constraint where conrelid = 't'::regclass order by conname
+columns conname:19:64:-1:0 contype:18:1:-1:0 conkey:1005:-1:-1:0
+row t_pkey | p | {1}
+done SELECT 1
+ready I
+> insert into t (a, id) values (51, 1)
+error | S ERROR | C 42703 | M column "id" of relation "t" does not exist | P 19
+ready I
+> insert into t (a, id) values (51, 1)
+error | S ERROR | C 42703 | M column "id" of relation "t" does not exist | P 19
+ready I
+> alter table t rename constraint tk to tk2
+error | S ERROR | C 42704 | M constraint "tk" for table "t" does not exist
+ready I
+> insert into t (a, id) values (51, 1)
+error | S ERROR | C 42703 | M column "id" of relation "t" does not exist | P 19
+ready I
+> alter table t drop constraint tk2
+error | S ERROR | C 42704 | M constraint "tk2" of relation "t" does not exist
+ready I
+> alter table t drop constraint tk2
+error | S ERROR | C 42704 | M constraint "tk2" of relation "t" does not exist
+ready I
+> alter table t drop constraint if exists tk2
+notice | S NOTICE | C 00000 | M constraint "tk2" of relation "t" does not exist, skipping
+done ALTER TABLE
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table u (a int, b int, c text)
+done CREATE TABLE
+ready I
+> create index ub on u (b)
+done CREATE INDEX
+ready I
+> create unique index uc on u (c)
+done CREATE INDEX
+ready I
+> insert into u select g, g % 3, 'v' || g from generate_series(1, 300) g
+done INSERT 0 300
+ready I
+> alter table u add primary key (a)
+done ALTER TABLE
+ready I
+> select a, c from u where b = 1 order by a limit 3
+columns a:23:4:-1:0 c:25:-1:-1:0
+row 1 | v1
+row 4 | v4
+row 7 | v7
+done SELECT 3
+ready I
+> select a, b from u where c = 'v77'
+columns a:23:4:-1:0 b:23:4:-1:0
+row 77 | 2
+done SELECT 1
+ready I
+> insert into u values (301, 1, 'v77')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "uc" | D Key (c)=(v77) already exists. | s public | t u | n uc
+ready I
+> insert into u values (77, 1, 'n')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "u_pkey" | D Key (a)=(77) already exists. | s public | t u | n u_pkey
+ready I
+> alter table u add primary key (b)
+error | S ERROR | C 42P16 | M multiple primary keys for table "u" are not allowed
+ready I
+> alter table u drop constraint u_pkey, add primary key (b)
+error | S ERROR | C 23505 | M could not create unique index "u_pkey" | D Key (b)=(1) is duplicated. | s public | t u | n u_pkey
+ready I
+> select count(*) from u
+columns count:20:8:-1:0
+row 300
+done SELECT 1
+ready I
+> alter table u drop constraint u_pkey, add primary key (b, a)
+done ALTER TABLE
+ready I
+> select a, c from u where b = 2 order by a limit 3
+columns a:23:4:-1:0 c:25:-1:-1:0
+row 2 | v2
+row 5 | v5
+row 8 | v8
+done SELECT 3
+ready I
+> select a, b from u where c = 'v78'
+columns a:23:4:-1:0 b:23:4:-1:0
+row 78 | 0
+done SELECT 1
+ready I
+> update u set a = a + 1000 where b = 2
+done UPDATE 100
+ready I
+> select count(*), min(a), max(a) from u where b = 2
+columns count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+row 100 | 1002 | 1299
+done SELECT 1
+ready I
+> select a, c from u where a > 1290 order by a
+columns a:23:4:-1:0 c:25:-1:-1:0
+row 1293 | v293
+row 1296 | v296
+row 1299 | v299
+done SELECT 3
+ready I
+> insert into u values (1, 1, 'dup')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "u_pkey" | D Key (b, a)=(1, 1) already exists. | s public | t u | n u_pkey
+ready I
+> begin
+done BEGIN
+ready T
+> alter table u drop constraint u_pkey
+done ALTER TABLE
+ready T
+> insert into u values (1, 1, 'dup')
+done INSERT 0 1
+ready T
+> select count(*) from u
+columns count:20:8:-1:0
+row 301
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select count(*) from u
+columns count:20:8:-1:0
+row 300
+done SELECT 1
+ready I
+> insert into u values (1, 1, 'dup')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "u_pkey" | D Key (b, a)=(1, 1) already exists. | s public | t u | n u_pkey
+ready I
+> alter table u alter b type text using 'k' || b
+done ALTER TABLE
+ready I
+> select a, b from u where b = 'k0' order by a limit 3
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 3 | k0
+row 6 | k0
+row 9 | k0
+done SELECT 3
+ready I
+> insert into u values (3, 'k0', 'dup')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "u_pkey" | D Key (b, a)=(k0, 3) already exists. | s public | t u | n u_pkey
+ready I
+> alter table u add d int not null
+error | S ERROR | C 23502 | M column "d" of relation "u" contains null values | s public | t u | c d
+ready I
+> alter table u add d int not null default 4, drop constraint u_pkey, add primary key (d, a)
+done ALTER TABLE
+ready I
+> select * from u where a = 5 and d = 4
+columns a:23:4:-1:0 b:25:-1:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+done SELECT 0
+ready I
+> alter table u drop column d
+done ALTER TABLE
+ready I
+> select count(*) from u
+columns count:20:8:-1:0
+row 300
+done SELECT 1
+ready I
+> select conname from pg_constraint where conrelid = 'u'::regclass
+columns conname:19:64:-1:0
+done SELECT 0
+ready I
+> drop table u
+done DROP TABLE
+ready I
+> create table e (a int)
+done CREATE TABLE
+ready I
+> alter table e add b int primary key
+done ALTER TABLE
+ready I
+> insert into e values (1, 1)
+done INSERT 0 1
+ready I
+> insert into e values (1, 1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "e_pkey" | D Key (b)=(1) already exists. | s public | t e | n e_pkey
+ready I
+> alter table e drop b
+done ALTER TABLE
+ready I
+> insert into e values (1), (1)
+done INSERT 0 2
+ready I
+> alter table e add b int primary key
+error | S ERROR | C 23502 | M column "b" of relation "e" contains null values | s public | t e | c b
+ready I
+> alter table e add b int default 5 primary key
+error | S ERROR | C 23505 | M could not create unique index "e_pkey" | D Key (b)=(5) is duplicated. | s public | t e | n e_pkey
+ready I
+> alter table e add b int generated always as identity primary key
+done ALTER TABLE
+ready I
+> select a, b > 0 from e order by a, b
+columns a:23:4:-1:0 ?column?:16:1:-1:0
+row 1 | t
+row 1 | t
+row 1 | t
+done SELECT 3
+ready I
+> select count(distinct b) from e
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> alter table e add constraint z primary key (a)
+error | S ERROR | C 42P16 | M multiple primary keys for table "e" are not allowed
+ready I
+> alter table e add constraint z primary key (nope)
+error | S ERROR | C 42703 | M column "nope" of relation "e" does not exist
+ready I
+> alter table e add constraint z primary key (b, b)
+error | S ERROR | C 42701 | M column "b" appears twice in primary key constraint | P 19
+ready I
+> alter table e add constraint z primary key (ctid)
+error | S ERROR | C 0A000 | M cannot alter system column "ctid"
+ready I
+> alter table e add constraint z unique (ctid)
+error | S ERROR | C 0A000 | M index creation on system columns is not supported
+ready I
+> drop table e
+done DROP TABLE
+ready I
+> create table n (a int, b int)
+done CREATE TABLE
+ready I
+> insert into n values (1, null), (1, 2), (1, 3)
+done INSERT 0 3
+ready I
+> alter table n add primary key (b)
+error | S ERROR | C 23502 | M column "b" of relation "n" contains null values | s public | t n | c b
+ready I
+> alter table n add primary key (a)
+error | S ERROR | C 23505 | M could not create unique index "n_pkey" | D Key (a)=(1) is duplicated. | s public | t n | n n_pkey
+ready I
+> alter table n add primary key (b, a)
+error | S ERROR | C 23502 | M column "b" of relation "n" contains null values | s public | t n | c b
+ready I
+> update n set b = 1 where b is null
+done UPDATE 1
+ready I
+> alter table n add primary key (b), add check (a > 1)
+error | S ERROR | C 23514 | M check constraint "n_a_check" of relation "n" is violated by some row | s public | t n | n n_a_check
+ready I
+> alter table n add primary key (a), add check (a > 1)
+error | S ERROR | C 23505 | M could not create unique index "n_pkey" | D Key (a)=(1) is duplicated. | s public | t n | n n_pkey
+ready I
+> alter table n add constraint nk primary key (b), alter a set not null
+done ALTER TABLE
+ready I
+> create unique index nk on n (a)
+error | S ERROR | C 42P07 | M relation "nk" already exists
+ready I
+> select a, b from n order by b
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 1 | 2
+row 1 | 3
+done SELECT 3
+ready I
+> create table m (a int primary key, b int)
+done CREATE TABLE
+ready I
+> insert into m values (1, 1), (2, 2)
+done INSERT 0 2
+ready I
+> alter table m alter a drop not null
+error | S ERROR | C 42P16 | M column "a" is in a primary key
+ready I
+> alter table m drop constraint m_pkey, alter a drop not null
+done ALTER TABLE
+ready I
+> alter table m alter a drop not null
+done ALTER TABLE
+ready I
+> insert into m values (null, 1)
+done INSERT 0 1
+ready I
+> select a, b from m order by a, b
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row null | 1
+done SELECT 3
+ready I
+> create table w (a int, b int)
+done CREATE TABLE
+ready I
+> insert into w values (1, 1), (2, 2)
+done INSERT 0 2
+ready I
+> create unique index wi on w (a)
+done CREATE INDEX
+ready I
+> insert into w values (2, 1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "wi" | D Key (a)=(2) already exists. | s public | t w | n wi
+ready I
+> drop table w
+done DROP TABLE
+ready I
+> create table w (a int primary key, b text)
+done CREATE TABLE
+ready I
+> insert into w select g, 'b' || g from generate_series(1, 5) g
+done INSERT 0 5
+ready I
+> begin
+done BEGIN
+ready T
+> alter table w drop constraint w_pkey
+done ALTER TABLE
+ready T
+> alter table w add primary key (b)
+done ALTER TABLE
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> alter table w drop constraint w_pkey, add primary key (a)
+done ALTER TABLE
+ready T
+> insert into w values (6, 'b1')
+done INSERT 0 1
+ready T
+> rollback to s
+done ROLLBACK
+ready T
+> insert into w values (6, 'b1')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "w_pkey" | D Key (b)=(b1) already exists. | s public | t w | n w_pkey
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> insert into w values (6, 'b6')
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> select * from w order by b
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | b1
+row 2 | b2
+row 3 | b3
+row 4 | b4
+row 5 | b5
+row 6 | b6
+done SELECT 6
+ready I
+> insert into w values (7, 'b6')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "w_pkey" | D Key (b)=(b6) already exists. | s public | t w | n w_pkey
+ready I
+> alter table w add constraint n check (a > 0), add constraint m unique (a)
+error | S ERROR | C 42P07 | M relation "m" already exists
+ready I
+> insert into w values (6, 'b7')
+done INSERT 0 1
+ready I
+> insert into w values (null, 'b7')
+error | S ERROR | C 23502 | M null value in column "a" of relation "w" violates not-null constraint | D Failing row contains (null, b7). | s public | t w | c a
+ready I
+> update w set b = 'c' || a where a < 4
+done UPDATE 3
+ready I
+> select * from w where b >= 'b5' order by b
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 5 | b5
+row 6 | b6
+row 6 | b7
+row 1 | c1
+row 2 | c2
+row 3 | c3
+done SELECT 6
+ready I
+> drop table w
+done DROP TABLE
+ready I
+> create table t (id int primary key, b int default 1, h int not null)
+done CREATE TABLE
+ready I
+> create unique index i2 on t (b, h)
+done CREATE INDEX
+ready I
+> insert into t values (1, 1, 1), (2, 1, 2), (3, 2, 1)
+done INSERT 0 3
+ready I
+> alter table t drop constraint t_pkey, drop column h cascade, add constraint k4 unique (b)
+error | S ERROR | C 23505 | M could not create unique index "k4" | D Key (b)=(1) is duplicated. | s public | t t | n k4
+ready I
+> alter table t drop constraint t_pkey, drop column h cascade
+done ALTER TABLE
+ready I
+> alter table t add constraint k4 unique (b)
+error | S ERROR | C 23505 | M could not create unique index "k4" | D Key (b)=(1) is duplicated. | s public | t t | n k4
+ready I
+> select * from t order by id
+columns id:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 2 | 1
+row 3 | 2
+done SELECT 3
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table t (id int primary key, b int default 1, h int not null)
+done CREATE TABLE
+ready I
+> insert into t values (1, 1, 1), (2, 1, 2), (3, 2, 1)
+done INSERT 0 3
+ready I
+> alter table t drop constraint t_pkey, drop column h
+done ALTER TABLE
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table t (id int primary key, b int default 1, h int not null)
+done CREATE TABLE
+ready I
+> insert into t values (1, 1, 1), (2, 1, 2), (3, 2, 1)
+done INSERT 0 3
+ready I
+> create unique index i2 on t (b, h)
+done CREATE INDEX
+ready I
+> alter table t drop constraint t_pkey, add constraint k4 unique (b)
+error | S ERROR | C 23505 | M could not create unique index "k4" | D Key (b)=(1) is duplicated. | s public | t t | n k4
+ready I
+> alter table t drop constraint t_pkey, add constraint k4 unique (id)
+done ALTER TABLE
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table t (id int primary key, b int unique, h int unique)
+done CREATE TABLE
+ready I
+> insert into t values (1, 1, 1), (2, 2, 2)
+done INSERT 0 2
+ready I
+> alter table t drop constraint t_pkey, drop constraint t_h_key
+done ALTER TABLE
+ready I
+> select * from t where b = 2
+columns id:23:4:-1:0 b:23:4:-1:0 h:23:4:-1:0
+row 2 | 2 | 2
+done SELECT 1
+ready I
+> insert into t values (1, 3, 2)
+done INSERT 0 1
+ready I
+> insert into t values (1, 3, 2)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_b_key" | D Key (b)=(3) already exists. | s public | t t | n t_b_key
+ready I
+> select id, b, h from t order by b
+columns id:23:4:-1:0 b:23:4:-1:0 h:23:4:-1:0
+row 1 | 1 | 1
+row 2 | 2 | 2
+row 1 | 3 | 2
+done SELECT 3
+ready I
+> create table ck (a int, b text, c int default 5)
+done CREATE TABLE
+ready I
+> insert into ck values (1, 'x', 2)
+done INSERT 0 1
+ready I
+> alter table ck add primary key (a)
+done ALTER TABLE
+ready I
+> \copying '2\ty\t3\n' done
+> copy ck from stdin
+copy in 0 0,0,0
+done COPY 1
+ready I
+> \copying '3\tz\t3\n1\ty\t3\n' done
+> copy ck from stdin
+copy in 0 0,0,0
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "ck_pkey" | D Key (a)=(1) already exists. | W COPY ck, line 2 | s public | t ck | n ck_pkey
+ready I
+> \copying '3\tz\n' done
+> copy ck (a, b) from stdin
+copy in 0 0,0
+done COPY 1
+ready I
+> alter table ck add column d int
+done ALTER TABLE
+ready I
+> \copying '4\tw\t1\t9\n' done
+> copy ck from stdin
+copy in 0 0,0,0,0
+done COPY 1
+ready I
+> alter table ck drop constraint ck_pkey
+done ALTER TABLE
+ready I
+> \copying '4\tw\t1\t9\n4\tv\t1\t9\n' done
+> copy ck from stdin
+copy in 0 0,0,0,0
+done COPY 2
+ready I
+> \copying '\t8\n' done
+> copy ck (b, d) from stdin with (null '')
+copy in 0 0,0
+error | S ERROR | C 23502 | M null value in column "a" of relation "ck" violates not-null constraint | D Failing row contains (null, null, 5, 8). | W COPY ck, line 1: "	8" | s public | t ck | c a
+ready I
+> alter table ck alter column a drop not null
+done ALTER TABLE
+ready I
+> \copying '\t8\n' done
+> copy ck (b, d) from stdin with (null '')
+copy in 0 0,0
+done COPY 1
+ready I
+> copy ck (d, b, a) to stdout
+copy out 0 0,0,0
+data \\N\tx\t1\n
+data \\N\ty\t2\n
+data \\N\tz\t3\n
+data 9\tw\t4\n
+data 9\tw\t4\n
+data 9\tv\t4\n
+data 8\t\\N\t\\N\n
+copied
+done COPY 7
+ready I
+> alter table ck add column e text default 'e'
+done ALTER TABLE
+ready I
+> alter table ck alter column c type text using c || '!', alter column d type numeric(4,1)
+done ALTER TABLE
+ready I
+> \copying '5\tq\tcc\t1.25\t\\N\n' done
+> copy ck from stdin
+copy in 0 0,0,0,0,0
+done COPY 1
+ready I
+> copy ck to stdout
+copy out 0 0,0,0,0,0
+data 1\tx\t2!\t\\N\te\n
+data 2\ty\t3!\t\\N\te\n
+data 3\tz\t5!\t\\N\te\n
+data 4\tw\t1!\t9.0\te\n
+data 4\tw\t1!\t9.0\te\n
+data 4\tv\t1!\t9.0\te\n
+data \\N\t\\N\t5!\t8.0\te\n
+data 5\tq\tcc\t1.3\t\\N\n
+copied
+done COPY 8
+ready I
+> begin
+done BEGIN
+ready T
+> alter table ck alter column c type int using length(c)
+done ALTER TABLE
+ready T
+> \copying '6\tq\t7\t2.5\tr\n' done
+> copy ck from stdin
+copy in 0 0,0,0,0,0
+done COPY 1
+ready T
+> copy ck to stdout
+copy out 0 0,0,0,0,0
+data 1\tx\t2\t\\N\te\n
+data 2\ty\t2\t\\N\te\n
+data 3\tz\t2\t\\N\te\n
+data 4\tw\t2\t9.0\te\n
+data 4\tw\t2\t9.0\te\n
+data 4\tv\t2\t9.0\te\n
+data \\N\t\\N\t2\t8.0\te\n
+data 5\tq\t2\t1.3\t\\N\n
+data 6\tq\t7\t2.5\tr\n
+copied
+done COPY 9
+ready T
+> rollback
+done ROLLBACK
+ready I
+> alter table ck drop column b, add primary key (d, c)
+error | S ERROR | C 23505 | M could not create unique index "ck_pkey" | D Key (d, c)=(9.0, 1!) is duplicated. | s public | t ck | n ck_pkey
+ready I
+> \copying '6\t7\t9.9\tr\n' done
+> copy ck from stdin
+copy in 0 0,0,0,0,0
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "r" | W COPY ck, line 1, column d: "r"
+ready I
+> copy ck to stdout
+copy out 0 0,0,0,0,0
+data 1\tx\t2!\t\\N\te\n
+data 2\ty\t3!\t\\N\te\n
+data 3\tz\t5!\t\\N\te\n
+data 4\tw\t1!\t9.0\te\n
+data 4\tw\t1!\t9.0\te\n
+data 4\tv\t1!\t9.0\te\n
+data \\N\t\\N\t5!\t8.0\te\n
+data 5\tq\tcc\t1.3\t\\N\n
+copied
+done COPY 8
+ready I
+> select * from ck order by d, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:25:-1:-1:0 d:1700:-1:262149:0 e:25:-1:-1:0
+row 5 | q | cc | 1.3 | null
+row null | null | 5! | 8.0 | e
+row 4 | w | 1! | 9.0 | e
+row 4 | w | 1! | 9.0 | e
+row 4 | v | 1! | 9.0 | e
+row 1 | x | 2! | null | e
+row 2 | y | 3! | null | e
+row 3 | z | 5! | null | e
+done SELECT 8
+ready I
+> drop table ck
+done DROP TABLE
+ready I

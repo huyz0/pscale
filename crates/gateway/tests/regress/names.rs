@@ -126,6 +126,8 @@ pub fn targets(sql: &str) -> BTreeSet<String> {
     for (i, w) in words.iter().enumerate() {
         let after = BEFORE.contains(&&**w)
             || (define && w == "on")
+            // `RENAME TO b`.
+            || (define && w == "to" && i > 0 && words[i - 1] == "rename")
             || (w == "from" && i > 0 && words[i - 1] == "delete");
         if after {
             let name = words[i + 1..].iter().find(|w| !SKIPPED.contains(&&***w));
@@ -164,6 +166,8 @@ fn a_statement_tells_what_it_writes() {
             &["b", "f", "sql"],
         ),
         ("alter table t alter column a type int", &["t"]),
+        ("alter index if exists i rename to j", &["i", "j"]),
+        ("alter table t rename a to b", &["t"]),
         ("set local work_mem to 1", &["work_mem"]),
     ] {
         let want: BTreeSet<String> = want.iter().map(|s| s.to_string()).collect();

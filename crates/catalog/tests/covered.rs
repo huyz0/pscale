@@ -151,6 +151,8 @@ fn case(r: &mut Entropy) -> Case {
             .map(|k| Field::new("c", SqlType::of(*k), true))
             .collect(),
         primary_key: some(r, columns, 3),
+        short: None,
+        heap: 0,
     };
     let index = IndexRef {
         id: 9,
@@ -255,6 +257,8 @@ fn a_type_whose_keys_are_not_exact_covers_nothing() {
             name: "t".into(),
             columns: vec![Field::new("c", SqlType::of(kind), true)],
             primary_key: vec![0],
+            short: None,
+            heap: 0,
         };
         let index = IndexRef {
             id: 9,

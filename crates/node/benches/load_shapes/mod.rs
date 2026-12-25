@@ -38,7 +38,7 @@ fn rows(n: u64, key: u64, len: usize) -> String {
     format!("insert into one (id, a, b) values {}", list(n, row))
 }
 
-pub const SHAPES: [Shape; 48] = [
+pub const SHAPES: [Shape; 51] = [
     shape("text_one", How::Text, |_, _| "select 1".into()),
     shape("text_pk", How::Text, |aid, _| {
         format!("select abalance from accounts where aid = {aid}")
@@ -210,6 +210,15 @@ pub const SHAPES: [Shape; 48] = [
     shape("nextval", How::Piped(1), |_, _| {
         "select nextval('numbered_id_seq')".into()
     }),
+    shape("added_pk", How::Piped(1), |_, _| {
+        "select b, c, d from added where id = $1".into()
+    }),
+    shape("added_scan", How::Text, |_, _| {
+        "select sum(c), count(d), max(a) from added".into()
+    }),
+    shape("added_scan_old", How::Text, |_, _| {
+        "select sum(a), count(b) from added".into()
+    }),
 ];
 
 /// A table whose key is a sequence's next number.
@@ -218,6 +227,14 @@ const SERIAL: &str = "create table numbered (id serial primary key, a int, b tex
 /// A table with constraints as applications have them.
 const CHECKED: &str = "create table checked (id int primary key, a int not null check (a > 0), \
      state text check (state in ('new', 'paid', 'done')), b int, check (a < b))";
+
+/// Rows from before their table's last columns, which they have not.
+const ADDED: &[&str] = &[
+    "drop table if exists added",
+    "create table added (id int primary key, a int, b text)",
+    "insert into added select aid, aid % 1000, 'a text of some length' from accounts",
+    "alter table added add c int not null default 5, add d text default 'some more text', add e int",
+];
 
 fn parse(name: &str, sql: &str) -> Vec<u8> {
     let types = sql.matches('$').count().min(1) + usize::from(sql.contains("$2"));
@@ -265,6 +282,7 @@ impl Shape {
             "serial_insert_1" | "serial_insert_100" | "serial_insert_1000" | "nextval" => {
                 &["drop table if exists numbered", SERIAL]
             }
+            "added_pk" | "added_scan" | "added_scan_old" => ADDED,
             n if n.contains("insert") => &["delete from one"],
             _ => &[],
         }

@@ -1,6 +1,6 @@
 //! Where one column of a table's rows is, told without the table.
 
-use super::{Reader, corrupt};
+use super::Reader;
 use crate::error::Result;
 use crate::types::TypeKind;
 use crate::types::packed;
@@ -8,40 +8,63 @@ use crate::types::packed;
 /// The way to a column that has a length before it, such as a `vector`: how wide each column before it
 /// is, a byte each, and 0 for one that has a length too.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Place(Box<[u8]>);
+pub struct Place {
+    before: Box<[u8]>,
+    /// What rows have there that were stored before the column was added, if not null.
+    lacked: Option<Box<[u8]>>,
+}
 
 impl Place {
     /// The column after those of the kinds `before`.
     pub fn after(before: impl IntoIterator<Item = TypeKind>) -> Place {
         // No fixed width is above 18.
         let width = |kind| packed::width(kind).unwrap_or(0) as u8;
-        Place(before.into_iter().map(width).collect())
+        Place {
+            before: before.into_iter().map(width).collect(),
+            lacked: None,
+        }
     }
 
-    /// Reads what [`Place::bytes`] gave.
+    /// The same where rows that lack the column have `value` in it.
+    pub fn lacking(self, value: Option<&[u8]>) -> Place {
+        Place {
+            lacked: value.map(Into::into),
+            ..self
+        }
+    }
+
+    /// What rows that lack the column have in it, if not null.
+    pub fn lacked(&self) -> Option<&[u8]> {
+        self.lacked.as_deref()
+    }
+
+    /// Reads what [`Place::bytes`] gave, for a column that rows lack only where it is null.
     pub fn of_bytes(bytes: &[u8]) -> Place {
-        Place(bytes.into())
+        Place {
+            before: bytes.into(),
+            lacked: None,
+        }
     }
 
-    /// It as bytes, one a column.
+    /// The way to the column as bytes, one for each before it.
     pub fn bytes(&self) -> &[u8] {
-        &self.0
+        &self.before
     }
 
-    /// The bytes of the column in the row value `row`, unless it is null. That they are a value of its kind
-    /// is not looked at.
-    pub fn find<'a>(&self, row: &'a [u8]) -> Result<Option<&'a [u8]>> {
-        let (mut r, column) = (Reader { rest: row }, self.0.len());
+    /// The bytes of the column in the row value `row`, or those that a row has which lacks it, unless
+    /// it is null. That they are a value of its kind is not looked at.
+    pub fn find<'a>(&'a self, row: &'a [u8]) -> Result<Option<&'a [u8]>> {
+        let (mut r, column) = (Reader { rest: row }, self.before.len());
         let n = usize::from(u16::from_le_bytes(r.array()?));
         if n <= column {
-            return Err(corrupt(format!("{n} columns and none after {column}")));
+            return Ok(self.lacked());
         }
         let nulls = r.take(n.div_ceil(8))?;
         let is_null = |i: usize| nulls[i / 8] >> (i % 8) & 1 == 1;
         if is_null(column) {
             return Ok(None);
         }
-        for (i, width) in self.0.iter().enumerate() {
+        for (i, width) in self.before.iter().enumerate() {
             if !is_null(i) {
                 let len = match width {
                     0 => r.len()?,
@@ -122,8 +145,8 @@ mod tests {
             let e = place.find(&row[..len]).unwrap_err();
             assert_eq!(e.state.code(), "XX001", "{len}");
         }
-        // A table of too few columns.
+        // One from before the column was added.
         let place = Place::after([TypeKind::Int8, TypeKind::Text]);
-        assert_eq!(place.find(&row).unwrap_err().state.code(), "XX001");
+        assert_eq!(place.find(&row).unwrap(), None);
     }
 }

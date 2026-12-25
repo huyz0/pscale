@@ -1,0 +1,71 @@
+# Rows that are locked in tables that `ALTER TABLE` changed.
+create table t (id int primary key, n int, gone int not null)
+insert into t select g, g * 10, 0 from generate_series(1, 6) g
+create table k (a int, b int not null)
+insert into k values (1, 1), (2, 2), (3, 3)
+# Rows from before a column was added, which another session writes while they are waited for.
+alter table t add column s text default 'old', add column m int
+alter table k add column s text default 'old', drop column b
+begin
+update t set n = n + 1 where id in (1, 2)
+update t set s = 'new' where id = 3
+delete from t where id = 4
+@B & select * from t where n < 60 order by id for update
+commit
+@B ?
+@B select * from t order by id for share skip locked
+begin
+update k set a = a + 10 where a < 3
+@B & select k.*, t.s, t.m from k join t on t.id = k.a or t.id = k.a - 10 order by k.a for update of k
+commit
+@B ?
+begin
+select * from k where a = 3 for update
+@B select a from k for update nowait
+@B select a, s from k order by a for update skip locked
+@B & update k set s = 'b' where a = 3
+commit
+@B ?
+select * from k order by a for no key update
+# A table waits for those who lock rows of it, and they for it.
+begin
+select id from t where id = 1 for key share
+@B & alter table t alter n type bigint using n * 2
+commit
+@B ?
+select * from t where id < 3 order by id for update
+begin
+alter table t drop constraint t_pkey, add primary key (n)
+@B & select id, n from t where n > 100 order by n for update
+commit
+@B ?
+select id, n from t order by n limit 1 for update
+alter table t drop constraint t_pkey
+begin
+update t set m = 1 where id = 2
+@B & select id, m, s from t where id < 4 order by id for update
+commit
+@B ?
+alter table t add column late text default 'l', drop column gone
+select * from t order by id for update
+begin
+update t set id = id + 100 where id = 5
+@B & select * from t where id > 4 order by id for update
+commit
+@B ?
+alter table k add primary key (a)
+begin
+update k set s = 'x' where a = 3
+@B & select * from k where a = 3 for key share
+@B ?
+@B & select * from k where a = 3 for share
+commit
+@B ?
+prepare p as select id, late from t where id = $1 for update
+execute p (1)
+alter table t alter late type varchar(9)
+execute p (1)
+alter table t alter late type varchar(9) using late || '!'
+execute p (1)
+alter table t drop column late
+drop table t, k

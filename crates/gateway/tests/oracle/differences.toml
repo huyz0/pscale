@@ -22,6 +22,42 @@ ready I
 why = '''no notice of little data: an index here is built anew as its table grows'''
 
 [[difference]]
+file = '''adds_random'''
+line = '''alter table t add unique (c, a)'''
+ours = '''
+error | S ERROR | C 23505 | M could not create unique index "t_c_a_key" | D Key (c, a)=(2, 5) is duplicated. | s public | t t | n t_c_a_key
+ready I
+'''
+why = '''the first of several duplicates in the order of the rows, not in that of the index'''
+
+[[difference]]
+file = '''adds_random'''
+line = '''create unique index i1 on t (a, d)'''
+ours = '''
+error | S ERROR | C 23505 | M could not create unique index "i1" | D Key (a, d)=(5, 7) is duplicated. | s public | t t | n i1
+ready E
+'''
+why = '''the first of several duplicates in the order of the rows, not in that of the index'''
+
+[[difference]]
+file = '''adds_random'''
+line = '''alter table t add unique (d, b)'''
+ours = '''
+error | S ERROR | C 23505 | M could not create unique index "t_d_b_key" | D Key (d, b)=(10, 5) is duplicated. | s public | t t | n t_d_b_key
+ready E
+'''
+why = '''the first of several duplicates in the order of the rows, not in that of the index'''
+
+[[difference]]
+file = '''adds_random'''
+line = '''alter table t add constraint k4 unique (d), alter b set default 0, validate constraint k9'''
+ours = '''
+error | S ERROR | C 23505 | M could not create unique index "k4" | D Key (d)=(10) is duplicated. | s public | t t | n k4
+ready E
+'''
+why = '''the first of several duplicates in the order of the rows, not in that of the index'''
+
+[[difference]]
 file = '''settings'''
 line = '''select 'a\\b''''
 ours = '''
@@ -50,15 +86,6 @@ file = '''statements'''
 line = '''truncate w'''
 ours = '''
 error | S ERROR | C 0A000 | M TRUNCATE TABLE is not supported
-ready I
-'''
-why = '''not supported yet, and refused as such'''
-
-[[difference]]
-file = '''statements'''
-line = '''alter table w add b int'''
-ours = '''
-error | S ERROR | C 0A000 | M ALTER TABLE is not supported
 ready I
 '''
 why = '''not supported yet, and refused as such'''
@@ -365,6 +392,15 @@ ready I
 why = '''the table was refused above'''
 
 [[difference]]
+file = '''gin_alters'''
+line = '''alter table u alter d type json using to_json(d)'''
+ours = '''
+error | S ERROR | C 0A000 | M a new type for a column that is indexed as a text is not supported
+ready I
+'''
+why = '''the index would be over the words of the document's own text, which no index is'''
+
+[[difference]]
 file = '''json'''
 line = '''create table u (a json[] unique)'''
 why = '''Postgres takes the key, and refuses the second row since json has no comparison; here the key is refused'''
@@ -404,6 +440,36 @@ row null | null | null
 error | S ERROR | C 22P05 | M unsupported Unicode escape sequence | D \u0000 cannot be converted to text. | W JSON data, line 1: "\u0000...
 ready I
 '''
+
+[[difference]]
+file = '''alters'''
+line = '''\sync'''
+ours = '''
+bound
+error | S ERROR | C 42703 | M column "d" of relation "n" does not exist | P 14
+ready I
+'''
+why = '''Postgres plans again when it binds and this server when it runs'''
+
+[[difference]]
+file = '''alters'''
+line = '''\sync'''
+ours = '''
+bound
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 31
+ready I
+'''
+why = '''Postgres plans again when it binds and this server when it runs'''
+
+[[difference]]
+file = '''alters'''
+line = '''\sync'''
+ours = '''
+bound
+error | S ERROR | C 42P01 | M relation "n" does not exist | P 13
+ready I
+'''
+why = '''Postgres plans again when it binds and this server when it runs'''
 
 [[difference]]
 file = '''snapshots'''

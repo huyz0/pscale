@@ -21,6 +21,8 @@ fn tab(id: u64, name: &str) -> TableRef {
         name: name.into(),
         columns: vec![Field::new("a", SqlType::INT8, true)],
         primary_key: vec![],
+        short: None,
+        heap: 0,
     }
 }
 

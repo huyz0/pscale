@@ -1,0 +1,1088 @@
+> create table t (a int primary key, b text)
+done CREATE TABLE
+ready I
+> insert into t select i, 'b' || i from generate_series(1, 5) i
+done INSERT 0 5
+ready I
+> alter table t add c int
+done ALTER TABLE
+ready I
+> alter table t add column d text default 'dee', add e int not null default 7
+done ALTER TABLE
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:25:-1:-1:0 e:23:4:-1:0
+row 1 | b1 | null | dee | 7
+row 2 | b2 | null | dee | 7
+row 3 | b3 | null | dee | 7
+row 4 | b4 | null | dee | 7
+row 5 | b5 | null | dee | 7
+done SELECT 5
+ready I
+> insert into t (a) values (6) returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:25:-1:-1:0 e:23:4:-1:0
+row 6 | null | null | dee | 7
+done INSERT 0 1
+ready I
+> insert into t values (7, 'b7', 1, 'd7', 8), (8, null, null, null, 9)
+done INSERT 0 2
+ready I
+> select * from t where e = 7 order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:25:-1:-1:0 e:23:4:-1:0
+row 1 | b1 | null | dee | 7
+row 2 | b2 | null | dee | 7
+row 3 | b3 | null | dee | 7
+row 4 | b4 | null | dee | 7
+row 5 | b5 | null | dee | 7
+row 6 | null | null | dee | 7
+done SELECT 6
+ready I
+> select count(*), count(c), count(d), sum(e), min(d), max(e) from t
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0 max:23:4:-1:0
+row 8 | 1 | 7 | 59 | d7 | 9
+done SELECT 1
+ready I
+> select d, count(*) from t group by d order by d
+columns d:25:-1:-1:0 count:20:8:-1:0
+row d7 | 1
+row dee | 6
+row null | 1
+done SELECT 3
+ready I
+> update t set c = a where a < 3 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:25:-1:-1:0 e:23:4:-1:0
+row 1 | b1 | 1 | dee | 7
+row 2 | b2 | 2 | dee | 7
+done UPDATE 2
+ready I
+> update t set e = e + 1 where d = 'dee'
+done UPDATE 6
+ready I
+> select a, e from t order by a
+columns a:23:4:-1:0 e:23:4:-1:0
+row 1 | 8
+row 2 | 8
+row 3 | 8
+row 4 | 8
+row 5 | 8
+row 6 | 8
+row 7 | 8
+row 8 | 9
+done SELECT 8
+ready I
+> delete from t where a = 5 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:25:-1:-1:0 e:23:4:-1:0
+row 5 | b5 | null | dee | 8
+done DELETE 1
+ready I
+> select * from t where a = 4
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:25:-1:-1:0 e:23:4:-1:0
+row 4 | b4 | null | dee | 8
+done SELECT 1
+ready I
+> select * from t where a in (3, 4, 7) order by a desc
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:25:-1:-1:0 e:23:4:-1:0
+row 7 | b7 | 1 | d7 | 8
+row 4 | b4 | null | dee | 8
+row 3 | b3 | null | dee | 8
+done SELECT 3
+ready I
+> select x.a, y.e from t x join t y on y.a = x.a + 1 order by 1
+columns a:23:4:-1:0 e:23:4:-1:0
+row 1 | 8
+row 2 | 8
+row 3 | 8
+row 6 | 8
+row 7 | 9
+done SELECT 5
+ready I
+> alter table t alter d set default 'new', alter e drop default
+done ALTER TABLE
+ready I
+> insert into t (a, e) values (9, 1) returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:25:-1:-1:0 e:23:4:-1:0
+row 9 | null | null | new | 1
+done INSERT 0 1
+ready I
+> select a, d from t order by a
+columns a:23:4:-1:0 d:25:-1:-1:0
+row 1 | dee
+row 2 | dee
+row 3 | dee
+row 4 | dee
+row 6 | dee
+row 7 | d7
+row 8 | null
+row 9 | new
+done SELECT 8
+ready I
+> alter table t alter d drop default
+done ALTER TABLE
+ready I
+> select a, d from t order by a
+columns a:23:4:-1:0 d:25:-1:-1:0
+row 1 | dee
+row 2 | dee
+row 3 | dee
+row 4 | dee
+row 6 | dee
+row 7 | d7
+row 8 | null
+row 9 | new
+done SELECT 8
+ready I
+> alter table t add a int
+error | S ERROR | C 42701 | M column "a" of relation "t" already exists
+ready I
+> alter table t add if not exists a text default 1/0
+notice | S NOTICE | C 42701 | M column "a" of relation "t" already exists, skipping
+done ALTER TABLE
+ready I
+> alter table t add column if not exists a int unique, add f bool default true
+notice | S NOTICE | C 42701 | M column "a" of relation "t" already exists, skipping
+done ALTER TABLE
+ready I
+> alter table t add xmin int
+error | S ERROR | C 42701 | M column name "xmin" conflicts with a system column name
+ready I
+> alter table t add if not exists ctid int
+error | S ERROR | C 42701 | M column name "ctid" conflicts with a system column name
+ready I
+> alter table t add g int, add g int
+error | S ERROR | C 42701 | M column "g" of relation "t" already exists
+ready I
+> alter table t add column g nothing
+error | S ERROR | C 42704 | M type "nothing" does not exist | P 28
+ready I
+> alter table t add g void
+error | S ERROR | C 42P16 | M column "g" has pseudo-type void
+ready I
+> alter table t add g int null not null
+error | S ERROR | C 42601 | M conflicting NULL/NOT NULL declarations for column "g" of table "t" | P 30
+ready I
+> alter table t add g int default 1 default 2
+error | S ERROR | C 42601 | M multiple default values specified for column "g" of table "t" | P 35
+ready I
+> alter table t add g int default 'x'
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x"
+ready I
+> alter table t add g int default b
+error | S ERROR | C 0A000 | M cannot use column reference in DEFAULT expression
+ready I
+> alter table t add g int default (select 1)
+error | S ERROR | C 0A000 | M cannot use subquery in DEFAULT expression
+ready I
+> alter table t add g int default 1/0
+error | S ERROR | C 22012 | M division by zero
+ready I
+> alter table t add g date default '2024-13-45'
+error | S ERROR | C 22008 | M date/time field value out of range: "2024-13-45" | H Perhaps you need a different "datestyle" setting.
+ready I
+> alter table t add g int default 5 check (g > 9)
+error | S ERROR | C 23514 | M check constraint "t_g_check" of relation "t" is violated by some row | s public | t t | n t_g_check
+ready I
+> alter table t add g int check (g > 9)
+done ALTER TABLE
+ready I
+> alter table t drop g
+done ALTER TABLE
+ready I
+> alter table t add g int not null
+error | S ERROR | C 23502 | M column "g" of relation "t" contains null values | s public | t t | c g
+ready I
+> alter table t add g numeric(4,1) default 12.345, add h varchar(3) default 'abcdef'
+error | S ERROR | C 22001 | M value too long for type character varying(3)
+ready I
+> alter table t add g numeric(4,1) default 12.345, add h char(4) default 'ab', add i float4 default 1.5, add j date default '2024-02-29', add k int[] default '{1,2,3}', add l jsonb default '{"b": 1, "a": [2]}', add m uuid default 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', add n bytea default '\x0102', add o interval default '1 day 2 hours', add p timestamptz default '2024-01-01 00:00+00', add q inet default '10.0.0.1', add r bit(3) default B'101'
+done ALTER TABLE
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:25:-1:-1:0 e:23:4:-1:0 f:16:1:-1:0 g:1700:-1:262149:0 h:1042:-1:8:0 i:700:4:-1:0 j:1082:4:-1:0 k:1007:-1:-1:0 l:3802:-1:-1:0 m:2950:16:-1:0 n:17:-1:-1:0 o:1186:16:-1:0 p:1184:8:-1:0 q:869:-1:-1:0 r:1560:-1:3:0
+row 1 | b1 | 1 | dee | 8 | t | 12.3 | ab   | 1.5 | 2024-02-29 | {1,2,3} | {"a": [2], "b": 1} | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | \x0102 | 1 day 02:00:00 | 2024-01-01 00:00:00+00 | 10.0.0.1 | 101
+row 2 | b2 | 2 | dee | 8 | t | 12.3 | ab   | 1.5 | 2024-02-29 | {1,2,3} | {"a": [2], "b": 1} | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | \x0102 | 1 day 02:00:00 | 2024-01-01 00:00:00+00 | 10.0.0.1 | 101
+row 3 | b3 | null | dee | 8 | t | 12.3 | ab   | 1.5 | 2024-02-29 | {1,2,3} | {"a": [2], "b": 1} | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | \x0102 | 1 day 02:00:00 | 2024-01-01 00:00:00+00 | 10.0.0.1 | 101
+row 4 | b4 | null | dee | 8 | t | 12.3 | ab   | 1.5 | 2024-02-29 | {1,2,3} | {"a": [2], "b": 1} | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | \x0102 | 1 day 02:00:00 | 2024-01-01 00:00:00+00 | 10.0.0.1 | 101
+row 6 | null | null | dee | 8 | t | 12.3 | ab   | 1.5 | 2024-02-29 | {1,2,3} | {"a": [2], "b": 1} | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | \x0102 | 1 day 02:00:00 | 2024-01-01 00:00:00+00 | 10.0.0.1 | 101
+row 7 | b7 | 1 | d7 | 8 | t | 12.3 | ab   | 1.5 | 2024-02-29 | {1,2,3} | {"a": [2], "b": 1} | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | \x0102 | 1 day 02:00:00 | 2024-01-01 00:00:00+00 | 10.0.0.1 | 101
+row 8 | null | null | null | 9 | t | 12.3 | ab   | 1.5 | 2024-02-29 | {1,2,3} | {"a": [2], "b": 1} | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | \x0102 | 1 day 02:00:00 | 2024-01-01 00:00:00+00 | 10.0.0.1 | 101
+row 9 | null | null | new | 1 | t | 12.3 | ab   | 1.5 | 2024-02-29 | {1,2,3} | {"a": [2], "b": 1} | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | \x0102 | 1 day 02:00:00 | 2024-01-01 00:00:00+00 | 10.0.0.1 | 101
+done SELECT 8
+ready I
+> select a from t where l @> '{"a": [2]}' and k[2] = 2 order by a
+columns a:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 6
+row 7
+row 8
+row 9
+done SELECT 8
+ready I
+> select attname, attnum, attnotnull, atthasdef from pg_attribute where attrelid = 't'::regclass and attnum > 0 order by attnum
+columns attname:19:64:-1:0 attnum:21:2:-1:0 attnotnull:16:1:-1:0 atthasdef:16:1:-1:0
+row a | 1 | t | f
+row b | 2 | f | f
+row c | 3 | f | f
+row d | 4 | f | f
+row e | 5 | t | f
+row f | 6 | f | t
+row ........pg.dropped.7........ | 7 | f | f
+row g | 8 | f | t
+row h | 9 | f | t
+row i | 10 | f | t
+row j | 11 | f | t
+row k | 12 | f | t
+row l | 13 | f | t
+row m | 14 | f | t
+row n | 15 | f | t
+row o | 16 | f | t
+row p | 17 | f | t
+row q | 18 | f | t
+row r | 19 | f | t
+done SELECT 19
+ready I
+> alter table t drop column d, add d int default 3
+done ALTER TABLE
+ready I
+> select a, d from t order by a
+columns a:23:4:-1:0 d:23:4:-1:0
+row 1 | 3
+row 2 | 3
+row 3 | 3
+row 4 | 3
+row 6 | 3
+row 7 | 3
+row 8 | 3
+row 9 | 3
+done SELECT 8
+ready I
+> alter table t drop column c, drop column e
+done ALTER TABLE
+ready I
+> select * from t where a = 1
+columns a:23:4:-1:0 b:25:-1:-1:0 f:16:1:-1:0 g:1700:-1:262149:0 h:1042:-1:8:0 i:700:4:-1:0 j:1082:4:-1:0 k:1007:-1:-1:0 l:3802:-1:-1:0 m:2950:16:-1:0 n:17:-1:-1:0 o:1186:16:-1:0 p:1184:8:-1:0 q:869:-1:-1:0 r:1560:-1:3:0 d:23:4:-1:0
+row 1 | b1 | t | 12.3 | ab   | 1.5 | 2024-02-29 | {1,2,3} | {"a": [2], "b": 1} | a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 | \x0102 | 1 day 02:00:00 | 2024-01-01 00:00:00+00 | 10.0.0.1 | 101 | 3
+done SELECT 1
+ready I
+> insert into t (a, b, d) values (20, 'b20', 4)
+done INSERT 0 1
+ready I
+> select a, b, f, d from t where a in (1, 20) order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 f:16:1:-1:0 d:23:4:-1:0
+row 1 | b1 | t | 3
+row 20 | b20 | t | 4
+done SELECT 2
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table h (a int, b int)
+done CREATE TABLE
+ready I
+> insert into h values (1, 10), (2, 20)
+done INSERT 0 2
+ready I
+> alter table h add c text default 'c', add d int
+done ALTER TABLE
+ready I
+> select tableoid::regclass, a from h order by a
+columns tableoid:2205:4:-1:0 a:23:4:-1:0
+row h | 1
+row h | 2
+done SELECT 2
+ready I
+> insert into h values (3, 30, 'x', 4)
+done INSERT 0 1
+ready I
+> insert into h (a) values (4)
+done INSERT 0 1
+ready I
+> select * from h order by a
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+row 1 | 10 | c | null
+row 2 | 20 | c | null
+row 3 | 30 | x | 4
+row 4 | null | c | null
+done SELECT 4
+ready I
+> update h set d = a where c = 'c'
+done UPDATE 3
+ready I
+> select * from h order by a
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+row 1 | 10 | c | 1
+row 2 | 20 | c | 2
+row 3 | 30 | x | 4
+row 4 | null | c | 4
+done SELECT 4
+ready I
+> delete from h where a = 2
+done DELETE 1
+ready I
+> alter table h drop column b
+done ALTER TABLE
+ready I
+> insert into h values (5, 'y', 6)
+done INSERT 0 1
+ready I
+> select * from h order by a
+columns a:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+row 1 | c | 1
+row 3 | x | 4
+row 4 | c | 4
+row 5 | y | 6
+done SELECT 4
+ready I
+> alter table h add check (d > 0), add unique (d)
+error | S ERROR | C 23505 | M could not create unique index "h_d_key" | D Key (d)=(4) is duplicated. | s public | t h | n h_d_key
+ready I
+> alter table h alter c set default 'z'
+done ALTER TABLE
+ready I
+> insert into h values (6, default, 6)
+done INSERT 0 1
+ready I
+> insert into h values (7, default, 7)
+done INSERT 0 1
+ready I
+> select attname, attnum, atttypid from pg_attribute where attrelid = 'h'::regclass and attnum > 0 order by attnum
+columns attname:19:64:-1:0 attnum:21:2:-1:0 atttypid:26:4:-1:0
+row a | 1 | 23
+row ........pg.dropped.2........ | 2 | 0
+row c | 3 | 25
+row d | 4 | 23
+done SELECT 4
+ready I
+> select relnatts from pg_class where relname = 'h'
+columns relnatts:21:2:-1:0
+row 4
+done SELECT 1
+ready I
+> select tableoid::regclass, count(*) from h group by tableoid
+columns tableoid:2205:4:-1:0 count:20:8:-1:0
+row h | 6
+done SELECT 1
+ready I
+> select h.tableoid::regclass, x.a from (values (1), (99)) x (a) left join h on h.a = x.a order by 2
+columns tableoid:2205:4:-1:0 a:23:4:-1:0
+row h | 1
+row null | 99
+done SELECT 2
+ready I
+> select conname, conkey, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'h'::regclass order by 1
+columns conname:19:64:-1:0 conkey:1005:-1:-1:0 pg_get_constraintdef:25:-1:-1:0
+done SELECT 0
+ready I
+> select a.attname, d.adnum, pg_get_expr(d.adbin, d.adrelid) from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum where d.adrelid = 'h'::regclass
+columns attname:19:64:-1:0 adnum:21:2:-1:0 pg_get_expr:25:-1:-1:0
+row c | 3 | 'z'::text
+done SELECT 1
+ready I
+> select indkey, pg_get_indexdef(indexrelid) from pg_index where indrelid = 'h'::regclass
+columns indkey:22:-1:-1:0 pg_get_indexdef:25:-1:-1:0
+done SELECT 0
+ready I
+> drop table h
+done DROP TABLE
+ready I
+> create table k (a int primary key)
+done CREATE TABLE
+ready I
+> insert into k values (1)
+done INSERT 0 1
+ready I
+> alter table k add b int unique
+done ALTER TABLE
+ready I
+> alter table k add c int default 5 unique check (c < 10)
+done ALTER TABLE
+ready I
+> insert into k values (2, null, 5)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k_c_key" | D Key (c)=(5) already exists. | s public | t k | n k_c_key
+ready I
+> insert into k values (2, null, 10)
+error | S ERROR | C 23514 | M new row for relation "k" violates check constraint "k_c_check" | D Failing row contains (2, null, 10). | s public | t k | n k_c_check
+ready I
+> insert into k values (2, null, 6)
+done INSERT 0 1
+ready I
+> alter table k add d int default 1 unique
+error | S ERROR | C 23505 | M could not create unique index "k_d_key" | D Key (d)=(1) is duplicated. | s public | t k | n k_d_key
+ready I
+> alter table k add d int constraint dd unique constraint dc check (d <> 3)
+done ALTER TABLE
+ready I
+> insert into k values (3, 3, 3, 3)
+error | S ERROR | C 23514 | M new row for relation "k" violates check constraint "dc" | D Failing row contains (3, 3, 3, 3). | s public | t k | n dc
+ready I
+> insert into k values (3, 3, 3, 2)
+done INSERT 0 1
+ready I
+> insert into k values (4, 4, 4, 2)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "dd" | D Key (d)=(2) already exists. | s public | t k | n dd
+ready I
+> alter table k add e int primary key
+error | S ERROR | C 42P16 | M multiple primary keys for table "k" are not allowed
+ready I
+> alter table k add e int default 1, add constraint both unique (d, e), add check (e < 2), alter e set not null
+error | S ERROR | C 42601 | M syntax error at or near "both" | P 51
+ready I
+> insert into k values (5, 5, 7, 2, 1)
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 35
+ready I
+> insert into k values (5, 5, 7, 8, 2)
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 35
+ready I
+> select * from k order by a
+columns a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0
+row 1 | null | 5 | null
+row 2 | null | 6 | null
+row 3 | 3 | 3 | 2
+done SELECT 3
+ready I
+> drop table k
+done DROP TABLE
+ready I
+> create table s (a int primary key, b text)
+done CREATE TABLE
+ready I
+> insert into s select i, 'b' || i from generate_series(1, 4) i
+done INSERT 0 4
+ready I
+> alter table s add c serial
+done ALTER TABLE
+ready I
+> select * from s order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 1 | b1 | 1
+row 2 | b2 | 2
+row 3 | b3 | 3
+row 4 | b4 | 4
+done SELECT 4
+ready I
+> insert into s (a) values (5) returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 5 | null | 5
+done INSERT 0 1
+ready I
+> alter table s add d int generated always as identity (start 100 increment 10), add e bigserial unique
+done ALTER TABLE
+ready I
+> select * from s order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:20:8:-1:0
+row 1 | b1 | 1 | 100 | 1
+row 2 | b2 | 2 | 110 | 2
+row 3 | b3 | 3 | 120 | 3
+row 4 | b4 | 4 | 130 | 4
+row 5 | null | 5 | 140 | 5
+done SELECT 5
+ready I
+> insert into s (a) values (6) returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:20:8:-1:0
+row 6 | null | 6 | 150 | 6
+done INSERT 0 1
+ready I
+> insert into s (a, d) values (7, 1)
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "d" | D Column "d" is an identity column defined as GENERATED ALWAYS. | H Use OVERRIDING SYSTEM VALUE to override.
+ready I
+> alter table s add f int default nextval('s_c_seq') * 2 check (f > 0)
+done ALTER TABLE
+ready I
+> select a, f from s order by a
+columns a:23:4:-1:0 f:23:4:-1:0
+row 1 | 14
+row 2 | 16
+row 3 | 18
+row 4 | 20
+row 5 | 22
+row 6 | 24
+done SELECT 6
+ready I
+> alter table s add g int default (random() * 0)::int unique
+error | S ERROR | C 23505 | M could not create unique index "s_g_key" | D Key (g)=(0) is duplicated. | s public | t s | n s_g_key
+ready I
+> alter table s add g int default (random() * 0)::int check (g > 0)
+error | S ERROR | C 23514 | M check constraint "s_g_check" of relation "s" is violated by some row | s public | t s | n s_g_check
+ready I
+> alter table s add g int default nullif((random() * 0)::int, 0) not null
+error | S ERROR | C 23502 | M column "g" of relation "s" contains null values | s public | t s | c g
+ready I
+> alter table s add g int default (random() * 0)::int not null, add h int default 9
+done ALTER TABLE
+ready I
+> select a, g, h from s order by a
+columns a:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 1 | 0 | 9
+row 2 | 0 | 9
+row 3 | 0 | 9
+row 4 | 0 | 9
+row 5 | 0 | 9
+row 6 | 0 | 9
+done SELECT 6
+ready I
+> update s set b = 'new' where a = 1 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:20:8:-1:0 f:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 1 | new | 1 | 100 | 1 | 14 | 0 | 9
+done UPDATE 1
+ready I
+> select pg_get_serial_sequence('s', 'c'), pg_get_serial_sequence('s', 'd')
+columns pg_get_serial_sequence:25:-1:-1:0 pg_get_serial_sequence:25:-1:-1:0
+row public.s_c_seq | public.s_d_seq
+done SELECT 1
+ready I
+> alter table s add i int default nextval('s_c_seq'), alter i set default 0
+done ALTER TABLE
+ready I
+> select count(distinct i), min(i) > 0 from s
+columns count:20:8:-1:0 ?column?:16:1:-1:0
+row 6 | t
+done SELECT 1
+ready I
+> insert into s (a) values (8) returning i
+columns i:23:4:-1:0
+row 0
+done INSERT 0 1
+ready I
+> drop table s
+done DROP TABLE
+ready I
+> alter table s add c serial
+error | S ERROR | C 42P01 | M relation "s" does not exist
+ready I
+> create table s (a int)
+done CREATE TABLE
+ready I
+> alter table s add c serial, add c int
+error | S ERROR | C 42701 | M column "c" of relation "s" already exists
+ready I
+> alter table s add c serial
+done ALTER TABLE
+ready I
+> insert into s values (1) returning *
+columns a:23:4:-1:0 c:23:4:-1:0
+row 1 | 1
+done INSERT 0 1
+ready I
+> drop table s
+done DROP TABLE
+ready I
+> create table u (a int primary key)
+done CREATE TABLE
+ready I
+> insert into u values (1), (2)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> alter table u add b int default 4
+done ALTER TABLE
+ready T
+> select * from u order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 4
+row 2 | 4
+done SELECT 2
+ready T
+> insert into u values (3)
+done INSERT 0 1
+ready T
+> savepoint p
+done SAVEPOINT
+ready T
+> alter table u add c text default 'c'
+done ALTER TABLE
+ready T
+> select * from u order by a
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 1 | 4 | c
+row 2 | 4 | c
+row 3 | 4 | c
+done SELECT 3
+ready T
+> rollback to p
+done ROLLBACK
+ready T
+> select * from u order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 4
+row 2 | 4
+row 3 | 4
+done SELECT 3
+ready T
+> alter table u add c int default 6
+done ALTER TABLE
+ready T
+> update u set c = 7 where a = 1
+done UPDATE 1
+ready T
+> commit
+done COMMIT
+ready I
+> select * from u order by a
+columns a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0
+row 1 | 4 | 7
+row 2 | 4 | 6
+row 3 | 4 | 6
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> alter table u add d int unique default (random() * 0)::int + 1 check (d > 0)
+error | S ERROR | C 23505 | M could not create unique index "u_d_key" | D Key (d)=(1) is duplicated. | s public | t u | n u_d_key
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> alter table u add d int default (random() * 0)::int + 1 check (d > 0)
+done ALTER TABLE
+ready T
+> select * from u order by a
+columns a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0
+row 1 | 4 | 7 | 1
+row 2 | 4 | 6 | 1
+row 3 | 4 | 6 | 1
+done SELECT 3
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select * from u order by a
+columns a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0
+row 1 | 4 | 7
+row 2 | 4 | 6
+row 3 | 4 | 6
+done SELECT 3
+ready I
+> alter table u add d int default 8
+done ALTER TABLE
+ready I
+> insert into u values (4, 4, 4, 4)
+done INSERT 0 1
+ready I
+> \parse r select * from u where a = $1
+> \parse w insert into u (a, b) values ($1, $2) returning b
+> \sync
+parsed
+parsed
+ready I
+> \bind - r ['1']
+> \execute - 0
+> \sync
+bound
+row 1 | 4 | 7 | 8
+done SELECT 1
+ready I
+> alter table u add e int default 9
+done ALTER TABLE
+ready I
+> \bind - w ['5' '5']
+> \execute - 0
+> \sync
+bound
+row 5
+done INSERT 0 1
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B insert into u (a) values (10)
+done INSERT 0 1
+ready T
+> & alter table u add f int default 11
+waits
+> @B insert into u (a) values (11)
+done INSERT 0 1
+ready T
+> @B commit
+done COMMIT
+ready I
+> ?
+done ALTER TABLE
+ready I
+> select * from u order by a
+columns a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0
+row 1 | 4 | 7 | 8 | 9 | 11
+row 2 | 4 | 6 | 8 | 9 | 11
+row 3 | 4 | 6 | 8 | 9 | 11
+row 4 | 4 | 4 | 4 | 9 | 11
+row 5 | 5 | 6 | 8 | 9 | 11
+row 10 | 4 | 6 | 8 | 9 | 11
+row 11 | 4 | 6 | 8 | 9 | 11
+done SELECT 7
+ready I
+> drop table u
+done DROP TABLE
+ready I
+> create table x (a int primary key, b int)
+done CREATE TABLE
+ready I
+> create index on x (b)
+done CREATE INDEX
+ready I
+> insert into x select i, i % 10 from generate_series(1, 1000) i
+done INSERT 0 1000
+ready I
+> alter table x add c int default 5, add d int
+done ALTER TABLE
+ready I
+> create index xc on x (c)
+done CREATE INDEX
+ready I
+> create index xd on x (d, c)
+done CREATE INDEX
+ready I
+> insert into x select i, i % 10, i % 7, i from generate_series(1001, 1100) i
+done INSERT 0 100
+ready I
+> set enable_seqscan = off
+done SET
+ready I
+> select count(*), sum(b) from x where c = 5
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 1014 | 4561
+done SELECT 1
+ready I
+> select count(*) from x where d is null
+columns count:20:8:-1:0
+row 1000
+done SELECT 1
+ready I
+> select a, c, d from x where d between 1010 and 1012 order by d
+columns a:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0
+row 1010 | 2 | 1010
+row 1011 | 3 | 1011
+row 1012 | 4 | 1012
+done SELECT 3
+ready I
+> select a, b, c from x where b = 3 order by a limit 3
+columns a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0
+row 3 | 3 | 5
+row 13 | 3 | 5
+row 23 | 3 | 5
+done SELECT 3
+ready I
+> update x set d = a where b = 3 and a < 100
+done UPDATE 10
+ready I
+> select a, d, c from x where d < 60 order by d
+columns a:23:4:-1:0 d:23:4:-1:0 c:23:4:-1:0
+row 3 | 3 | 5
+row 13 | 13 | 5
+row 23 | 23 | 5
+row 33 | 33 | 5
+row 43 | 43 | 5
+row 53 | 53 | 5
+done SELECT 6
+ready I
+> reset enable_seqscan
+done RESET
+ready I
+> select c, count(*) from x group by c order by c
+columns c:23:4:-1:0 count:20:8:-1:0
+row 0 | 15
+row 1 | 15
+row 2 | 14
+row 3 | 14
+row 4 | 14
+row 5 | 1014
+row 6 | 14
+done SELECT 7
+ready I
+> drop table x
+done DROP TABLE
+ready I
+> create table x (a int)
+done CREATE TABLE
+ready I
+> alter table only x add column b int default 1
+done ALTER TABLE
+ready I
+> alter table if exists nowhere add b int
+notice | S NOTICE | C 00000 | M relation "nowhere" does not exist, skipping
+done ALTER TABLE
+ready I
+> alter table x add b2 int default 1, drop column a
+done ALTER TABLE
+ready I
+> select * from x
+columns b:23:4:-1:0 b2:23:4:-1:0
+done SELECT 0
+ready I
+> drop table x
+done DROP TABLE
+ready I
+> create table y (a int, b int generated always as identity, c int)
+done CREATE TABLE
+ready I
+> alter table y add d int generated always as identity
+done ALTER TABLE
+ready I
+> insert into y (c, d, b) values (1, 1, 1)
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "b" | D Column "b" is an identity column defined as GENERATED ALWAYS. | H Use OVERRIDING SYSTEM VALUE to override.
+ready I
+> insert into y (d, b) values (1, default), (default, 1)
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "b" | D Column "b" is an identity column defined as GENERATED ALWAYS. | H Use OVERRIDING SYSTEM VALUE to override.
+ready I
+> insert into y (d, b) select 1, 1
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "b" | D Column "b" is an identity column defined as GENERATED ALWAYS. | H Use OVERRIDING SYSTEM VALUE to override.
+ready I
+> insert into y (d, b) overriding user value values (7, 7) returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0
+row null | 1 | null | 1
+done INSERT 0 1
+ready I
+> insert into y (d, b) overriding system value values (7, 7) returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0
+row null | 7 | null | 7
+done INSERT 0 1
+ready I
+> update y set d = 1, b = 1
+error | S ERROR | C 428C9 | M column "b" can only be updated to DEFAULT | D Column "b" is an identity column defined as GENERATED ALWAYS.
+ready I
+> update y set d = 1, b = default
+error | S ERROR | C 428C9 | M column "d" can only be updated to DEFAULT | D Column "d" is an identity column defined as GENERATED ALWAYS.
+ready I
+> drop table y
+done DROP TABLE
+ready I
+> create table z (a int primary key, b int)
+done CREATE TABLE
+ready I
+> insert into z select i, i from generate_series(1, 1500) i
+done INSERT 0 1500
+ready I
+> alter table z add c text default repeat('x', 300000)
+done ALTER TABLE
+ready I
+> alter table z add check (a > 0), alter b set not null
+done ALTER TABLE
+ready I
+> select count(*), min(length(c)), max(length(c)) from z
+columns count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+row 1500 | 300000 | 300000
+done SELECT 1
+ready I
+> update z set b = 0 where a = 700 returning a, b, length(c)
+columns a:23:4:-1:0 b:23:4:-1:0 length:23:4:-1:0
+row 700 | 0 | 300000
+done UPDATE 1
+ready I
+> alter table z drop c, add e text default repeat('y', 10000), add d serial check (d > 0)
+done ALTER TABLE
+ready I
+> select count(distinct d), min(length(e)), max(length(e)) from z
+columns count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+row 1500 | 10000 | 10000
+done SELECT 1
+ready I
+> drop table z
+done DROP TABLE
+ready I
+> create table ca (a int, b text)
+done CREATE TABLE
+ready I
+> insert into ca values (1, 'x'), (2, null)
+done INSERT 0 2
+ready I
+> alter table ca add column c int default 7, add column d text
+done ALTER TABLE
+ready I
+> copy ca to stdout
+copy out 0 0,0,0,0
+data 1\tx\t7\t\\N\n
+data 2\t\\N\t7\t\\N\n
+copied
+done COPY 2
+ready I
+> copy ca (d, c) to stdout
+copy out 0 0,0
+data \\N\t7\n
+data \\N\t7\n
+copied
+done COPY 2
+ready I
+> copy (select c, a from ca where c = 7 order by a) to stdout with (format csv, header)
+copy out 0 0,0
+data c,a\n
+data 7,1\n
+data 7,2\n
+copied
+done COPY 2
+ready I
+> \copying '3\ty\t\\N\tz\n4\tw\t9\t\\N\n' done
+> copy ca from stdin
+copy in 0 0,0,0,0
+done COPY 2
+ready I
+> \copying '5\n6\n' done
+> copy ca (a) from stdin
+copy in 0 0
+done COPY 2
+ready I
+> alter table ca drop column b, add column e bool default true check (e or a > 1)
+done ALTER TABLE
+ready I
+> \copying '7\t8\tq\tf\n' done
+> copy ca from stdin
+copy in 0 0,0,0,0
+done COPY 1
+ready I
+> \copying '0\t8\tq\tf\n' done
+> copy ca from stdin
+copy in 0 0,0,0,0
+error | S ERROR | C 23514 | M new row for relation "ca" violates check constraint "ca_check" | D Failing row contains (0, 8, q, f). | W COPY ca, line 1: "0	8	q	f" | s public | t ca | n ca_check
+ready I
+> \copying '8\t1\n9\t2\n' done
+> copy ca (a, c) from stdin where c > 1
+copy in 0 0,0
+done COPY 1
+ready I
+> begin
+done BEGIN
+ready T
+> alter table ca add column f int default 12 not null
+done ALTER TABLE
+ready T
+> copy ca to stdout
+copy out 0 0,0,0,0,0
+data 1\t7\t\\N\tt\t12\n
+data 2\t7\t\\N\tt\t12\n
+data 3\t\\N\tz\tt\t12\n
+data 4\t9\t\\N\tt\t12\n
+data 5\t7\t\\N\tt\t12\n
+data 6\t7\t\\N\tt\t12\n
+data 7\t8\tq\tf\t12\n
+data 9\t2\t\\N\tt\t12\n
+copied
+done COPY 8
+ready T
+> \copying '10\n' done
+> copy ca (a) from stdin
+copy in 0 0
+done COPY 1
+ready T
+> copy ca (a, f) to stdout
+copy out 0 0,0
+data 1\t12\n
+data 2\t12\n
+data 3\t12\n
+data 4\t12\n
+data 5\t12\n
+data 6\t12\n
+data 7\t12\n
+data 9\t12\n
+data 10\t12\n
+copied
+done COPY 9
+ready T
+> rollback
+done ROLLBACK
+ready I
+> copy ca to stdout
+copy out 0 0,0,0,0
+data 1\t7\t\\N\tt\n
+data 2\t7\t\\N\tt\n
+data 3\t\\N\tz\tt\n
+data 4\t9\t\\N\tt\n
+data 5\t7\t\\N\tt\n
+data 6\t7\t\\N\tt\n
+data 7\t8\tq\tf\n
+data 9\t2\t\\N\tt\n
+copied
+done COPY 8
+ready I
+> drop table ca
+done DROP TABLE
+ready I
+> create table ja (k int primary key, gone text, v int)
+done CREATE TABLE
+ready I
+> create table jb (k int, gone text, v int)
+done CREATE TABLE
+ready I
+> insert into ja select i, 'a' || i, i * 10 from generate_series(1, 5) i
+done INSERT 0 5
+ready I
+> insert into jb select i, 'b' || i, i * 100 from generate_series(1, 5) i
+done INSERT 0 5
+ready I
+> alter table ja add column w int default 7, drop column gone
+done ALTER TABLE
+ready I
+> alter table jb drop column gone, add column w text default 'late', add column n int
+done ALTER TABLE
+ready I
+> update ja set v = ja.v + jb.v, w = ja.w + 1 from jb where ja.k = jb.k and jb.w = 'late' and ja.w = 7 and ja.k < 3 returning *
+columns k:23:4:-1:0 v:23:4:-1:0 w:23:4:-1:0 k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0 n:23:4:-1:0
+row 1 | 110 | 8 | 1 | 100 | late | null
+row 2 | 220 | 8 | 2 | 200 | late | null
+done UPDATE 2
+ready I
+> update jb set n = ja.w, w = jb.w || ja.k from ja where ja.k = jb.k and ja.k > 1 returning jb.*, ja.w
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0 n:23:4:-1:0 w:23:4:-1:0
+row 2 | 200 | late2 | 8 | 8
+row 3 | 300 | late3 | 7 | 7
+row 4 | 400 | late4 | 7 | 7
+row 5 | 500 | late5 | 7 | 7
+done UPDATE 4
+ready I
+> delete from jb using ja where jb.k = ja.k and ja.w = 8 and jb.n is not distinct from 8 returning *
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0 n:23:4:-1:0 k:23:4:-1:0 v:23:4:-1:0 w:23:4:-1:0
+row 2 | 200 | late2 | 8 | 2 | 220 | 8
+done DELETE 1
+ready I
+> insert into ja (k, v) values (9, 9)
+done INSERT 0 1
+ready I
+> delete from ja using jb where ja.w = 7 and jb.w = 'late3' and jb.k = ja.k returning ja.*, jb.w
+columns k:23:4:-1:0 v:23:4:-1:0 w:23:4:-1:0 w:25:-1:-1:0
+row 3 | 30 | 7 | late3
+done DELETE 1
+ready I
+> select * from ja order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:23:4:-1:0
+row 1 | 110 | 8
+row 2 | 220 | 8
+row 4 | 40 | 7
+row 5 | 50 | 7
+row 9 | 9 | 7
+done SELECT 5
+ready I
+> select * from jb order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0 n:23:4:-1:0
+row 1 | 100 | late | null
+row 3 | 300 | late3 | 7
+row 4 | 400 | late4 | 7
+row 5 | 500 | late5 | 7
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> update ja set v = 0 where k = 4
+done UPDATE 1
+ready T
+> @B & update ja set v = ja.v + jb.v, w = ja.w + jb.v from jb where ja.k = jb.k and ja.k = 4 and jb.w like 'late%' returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns k:23:4:-1:0 v:23:4:-1:0 w:23:4:-1:0 k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0 n:23:4:-1:0
+row 4 | 400 | 407 | 4 | 400 | late4 | 7
+done UPDATE 1
+ready I
+> select a.attname, d.refobjsubid, d.deptype from pg_depend d join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid where d.refobjid in ('ja'::regclass, 'jb'::regclass) and d.refobjsubid > 0 order by d.refobjid::regclass::text, 2, 1
+columns attname:19:64:-1:0 refobjsubid:23:4:-1:0 deptype:18:1:-1:0
+row k | 1 | a
+row w | 4 | a
+row w | 4 | a
+done SELECT 3
+ready I

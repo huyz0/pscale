@@ -18,6 +18,9 @@ pub struct ColumnDef {
     pub ty: SqlType,
     /// `NOT NULL`.
     pub not_null: bool,
+    /// Whether rows that are read may hold nulls all the same: it became `NOT NULL` after the
+    /// snapshot was taken.
+    pub old_nulls: bool,
     /// The `DEFAULT` expression as SQL text, bound when an `INSERT` needs it.
     pub default: Option<String>,
     /// If it is an identity column, its sequence.
@@ -36,6 +39,25 @@ impl ColumnDef {
     /// Whether a row that is not told its value has something else than a null there.
     pub fn has_default(&self) -> bool {
         self.default.is_some() || self.identity.is_some()
+    }
+
+    /// Whether it is the row id of its table: a dropped column may be null.
+    pub fn is_row_id(&self) -> bool {
+        self.is_hidden() && self.not_null
+    }
+
+    /// The type modifier of a column that was the row id until its table got a primary key: it is as a
+    /// dropped one, but none that a statement could ever name.
+    pub const FORMER_ROW_ID: i32 = -2;
+
+    /// Whether it was the row id of its table.
+    pub fn was_row_id(&self) -> bool {
+        self.is_hidden() && self.ty.typmod == Self::FORMER_ROW_ID
+    }
+
+    /// Whether no row that is read holds a null there.
+    pub fn never_null(&self) -> bool {
+        self.not_null && !self.old_nulls
     }
 }
 
@@ -107,6 +129,10 @@ pub struct TableDef {
     pub checks: Vec<CheckDef>,
     /// The estimated row count (`pg_class.reltuples`), if known.
     pub rows: Option<f64>,
+    /// What rows read as that lack its last columns, if any may.
+    pub short: Option<Arc<pscale_exec::row::Short>>,
+    /// Under which number its rows are stored ([`TableRef::heap`](pscale_exec::plan::TableRef::heap)).
+    pub heap: u32,
 }
 
 /// A view.
@@ -283,6 +309,7 @@ mod tests {
                 name: "a".into(),
                 ty: SqlType::new(INT4),
                 not_null: true,
+                old_nulls: false,
                 default: None,
                 identity: None,
                 stats: None,
@@ -297,6 +324,8 @@ mod tests {
                 unique: false,
             }],
             rows: None,
+            short: None,
+            heap: 0,
         }
     }
 

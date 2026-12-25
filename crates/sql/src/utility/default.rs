@@ -12,8 +12,8 @@ use pscale_exec::scalar::Style;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::ops::to_text;
 
-use crate::bind::{bind_check, bind_default, inner, string};
-use crate::catalog::{ColumnDef, MemCatalog, TableDef};
+use crate::bind::{bind_check, bind_default, inner, stored, string};
+use crate::catalog::{CheckDef, ColumnDef, MemCatalog, TableDef};
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{Expr, Value};
 use crate::plan::literals;
@@ -27,15 +27,31 @@ const PG_VERSION: i32 = 170_007;
 /// `cookDefault`: checks `default`, which `sql` holds, for `column` and returns its text, to be
 /// parsed again whenever it is used. Postgres reads its strings as their types here, so a date
 /// or a time is rewritten as `env` reads it, in the one form every `DateStyle` reads alike, and
-/// the name of an object as its number.
+/// the name of an object as its number. A plain null is no default at all, unless it is cut to the
+/// length that a type gives (`AddRelationNewConstraints`).
 pub(super) fn default_text(
     sql: &str,
     default: &Node,
     column: &ColumnDef,
     env: &Env<'_>,
-) -> SqlResult<String> {
+) -> SqlResult<Option<String>> {
     let bound = bind_default(sql, default, column)?;
-    stored_text(sql, default.clone(), bound, "DEFAULT", env)
+    // As written, or cast to the column's type.
+    let given = match &bound {
+        Expr::Cast { arg, ty, .. } if ty.typmod < 0 => arg,
+        e => e,
+    };
+    let is_null = matches!(
+        given,
+        Expr::Const {
+            value: Value::Null,
+            ..
+        }
+    );
+    if is_null && column.ty.typmod < 0 {
+        return Ok(None);
+    }
+    stored_text(sql, default.clone(), bound, "DEFAULT", env).map(Some)
 }
 
 /// `cookConstraint`: checks the condition of a `CHECK` of `table`, which `sql` holds; returns its
@@ -55,6 +71,41 @@ pub(super) fn check_text(
         return Err(SqlError::unsupported("this CHECK expression"));
     }
     Ok((stored_text(sql, tree, bound, "CHECK", env)?, reads))
+}
+
+/// The text likewise of `e`, which `sql` holds and is `bound`: what a column whose type changes gets.
+pub(super) fn transform_text(sql: &str, e: &Node, bound: Expr, env: &Env<'_>) -> SqlResult<String> {
+    let mut tree = e.clone();
+    if !each_node(&mut tree, &mut unqualified) {
+        return Err(SqlError::unsupported("this USING expression"));
+    }
+    stored_text(sql, tree, bound, "USING", env)
+}
+
+/// The columns that `check` of `table`, as the catalog keeps it, reads, by ordinal.
+pub fn check_reads(check: &CheckDef, table: &TableDef) -> SqlResult<BTreeSet<usize>> {
+    let condition = stored(&check.expr, &check.name)?;
+    let mut reads = Vec::new();
+    bind_check(&MemCatalog::new(), "", &condition, table)?.columns(&mut reads);
+    Ok(reads.into_iter().map(|id| id as usize).collect())
+}
+
+/// The condition of `check` with the column `from` called `to`.
+pub fn renamed(check: &CheckDef, from: &str, to: &str) -> SqlResult<String> {
+    let mut tree = stored(&check.expr, &check.name)?;
+    each_node(&mut tree, &mut |n| {
+        if let N::ColumnRef(c) = n
+            && let [
+                Node {
+                    node: Some(N::String(s)),
+                },
+            ] = &mut c.fields[..]
+            && s.sval == from
+        {
+            s.sval = to.into();
+        }
+    });
+    expr_text(tree, "CHECK")
 }
 
 /// Leaves a column of the one table there is its own name alone.

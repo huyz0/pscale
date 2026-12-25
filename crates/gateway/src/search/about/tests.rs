@@ -1,9 +1,12 @@
+use std::ops::Bound;
+
 use pscale_exec::expr::Expr;
 use pscale_exec::row::encode;
+use pscale_exec::row::{Lacked, Short};
 use pscale_exec::scalar::eval::{Env, eval_row};
 use pscale_exec::scalar::search::{Configuration, Language, config_oid};
 use pscale_exec::scalar::vector::Vector;
-use pscale_exec::types::{Datum, SqlType, TypeKind};
+use pscale_exec::types::{Datum, Field, SqlType, TypeKind};
 use pscale_search::vectors::{Change, change};
 use pscale_search::words::{self, Words};
 use pscale_sql::search::{Method, Metric, Options};
@@ -23,6 +26,27 @@ fn columns(dims: i32) -> Vec<Field> {
         Field::new("v", vector, true),
         Field::new("after", SqlType::of(TypeKind::Text), true),
     ]
+}
+
+/// A table of these whose rows are stored under `heap`.
+fn table(dims: i32, heap: u32) -> TableRef {
+    TableRef {
+        id: 9,
+        name: "t".into(),
+        columns: columns(dims),
+        primary_key: vec![0],
+        short: None,
+        heap,
+        alias: None,
+    }
+}
+
+/// A table with these columns.
+fn of_columns(columns: &[Field]) -> TableRef {
+    TableRef {
+        columns: columns.to_vec(),
+        ..table(2, 0)
+    }
 }
 
 fn index(metric: Metric) -> SearchIndex {
@@ -51,7 +75,7 @@ fn row(v: Datum, dims: i32) -> Vec<u8> {
 
 /// What becomes of the row in the index, for one that has `v` or is gone.
 fn read(metric: Metric, v: Option<Datum>) -> String {
-    let about = write(9, &columns(2), &index(metric)).unwrap();
+    let about = write(&table(2, 0), &index(metric)).unwrap();
     let meaning = Definitions.of((5, 12), &about).unwrap();
     let row = v.map(|v| row(v, 2));
     let change = (meaning.read)(KEY, row.as_deref());
@@ -82,35 +106,46 @@ fn an_index_gets_the_vectors_that_have_a_place_in_it() {
 
 #[test]
 fn it_is_over_the_rows_of_its_table() {
-    let about = write(9, &columns(2), &index(Metric::L2)).unwrap();
-    let range = Definitions.of((5, 12), &about).unwrap().range;
     let key = |table, index| {
         let mut key = Vec::new();
         key::begin(&mut key, 5, table, index);
         key
     };
-    assert_eq!((range.start, range.end), (key(9, 0), Some(key(9, 1))));
+    for heap in [0, 77] {
+        let about = write(&table(2, heap), &index(Metric::L2)).unwrap();
+        let meaning = Definitions.of((5, 12), &about).unwrap();
+        let range = meaning.range;
+        // The key of the prefix alone is a mark in a spread database, and no row.
+        assert!(range.start > key(9, heap));
+        assert_eq!(key::all(&key(9, heap)).0, Bound::Included(range.start));
+        assert_eq!(range.end, Some(key(9, heap + 1)));
+        let v = (meaning.read)(KEY, Some(&row(vector(&[3.0, 4.0]), 2))).unwrap();
+        assert_eq!(
+            format!("{v:?}"),
+            format!("{:?}", change(KEY, Some(vec![3.0, 4.0])))
+        );
+    }
 }
 
 #[test]
 fn what_cannot_be_read_is_refused() {
-    let about = write(9, &columns(2), &index(Metric::L2)).unwrap();
+    let about = write(&table(2, 0), &index(Metric::L2)).unwrap();
     let meaning = Definitions.of((5, 12), &about).unwrap();
-    // A vector of another length, and a row of another table.
+    // A vector of another length, and what is no row.
     assert!((meaning.read)(KEY, Some(&row(vector(&[1.0]), 1))).is_err());
-    assert!((meaning.read)(KEY, Some(&[1, 0, 0])).is_err());
+    assert!((meaning.read)(KEY, Some(&[3, 0])).is_err());
     let (mut later, mut metric) = (about.to_vec(), about.to_vec());
     (later[0], metric[1]) = (3, 3);
     for bad in [&later[..], &metric, &about[..7], &[]] {
         assert!(Definitions.of((5, 12), bad).is_none(), "{bad:?}");
     }
     // A column of no one length, and one that is no vector.
-    assert!(write(9, &columns(-1), &index(Metric::L2)).is_none());
+    assert!(write(&table(-1, 0), &index(Metric::L2)).is_none());
     let of_text = SearchIndex {
         columns: vec![1],
         ..index(Metric::L2)
     };
-    assert!(write(9, &columns(2), &of_text).is_none());
+    assert!(write(&table(2, 0), &of_text).is_none());
 }
 
 fn english() -> Option<u32> {
@@ -135,7 +170,7 @@ fn over_text(config: Option<u32>) -> SearchIndex {
 /// What becomes of a row with `d` in an index over its lexemes.
 fn words_of(kind: TypeKind, config: Option<u32>, d: Option<&Datum>) -> Change {
     let columns = with_text(kind);
-    let about = write(9, &columns, &over_text(config)).unwrap();
+    let about = write(&of_columns(&columns), &over_text(config)).unwrap();
     let meaning = Definitions.of((5, 12), &about).unwrap();
     let row = d.map(|d| {
         let mut out = Vec::new();
@@ -207,7 +242,7 @@ fn a_text_with_more_words_than_a_vector_has_is_found_by_every_search() {
 
 #[test]
 fn an_index_over_no_lexemes_is_refused() {
-    let written = |kind, config| write(9, &with_text(kind), &over_text(config));
+    let written = |kind, config| write(&of_columns(&with_text(kind)), &over_text(config));
     for (kind, config) in [
         (TypeKind::Text, None),
         (TypeKind::Tsvector, english()),
@@ -224,7 +259,7 @@ fn an_index_over_no_lexemes_is_refused() {
     }
     // A vector that says it is longer than it is.
     let columns = with_text(TypeKind::Tsvector);
-    let about = write(9, &columns, &over_text(None)).unwrap();
+    let about = write(&of_columns(&columns), &over_text(None)).unwrap();
     let meaning = Definitions.of((5, 12), &about).unwrap();
     let mut row = Vec::new();
     let vector = of(TypeKind::Tsvector, "cat");
@@ -232,4 +267,69 @@ fn an_index_over_no_lexemes_is_refused() {
     let at = row.len() - 7;
     row[at] = 0xff;
     assert!((meaning.read)(KEY, Some(&row)).is_err());
+}
+
+#[test]
+fn a_row_from_before_the_column_was_added_has_the_words_of_its_default() {
+    let columns = with_text(TypeKind::Text);
+    let value = |d: Datum| {
+        let mut out = Vec::new();
+        encode(&[d], &columns[1..], &mut out).unwrap();
+        Lacked::of(&out).unwrap()
+    };
+    let mut old = Vec::new();
+    encode(&[Datum::Int4(1)], &columns[..1], &mut old).unwrap();
+    let of_default = |n: usize| {
+        let value = value(of(TypeKind::Text, &"x".repeat(n)));
+        let table = TableRef {
+            short: Some(Arc::new(Short::new(1, vec![value]).unwrap())),
+            ..of_columns(&columns)
+        };
+        write(&table, &over_text(english())).is_some()
+    };
+    assert_eq!([4096, 4097].map(of_default), [true, false]);
+    let none = format!("{:?}", Change::delete(KEY));
+    for (heap, lacked, want) in [
+        (
+            0,
+            value(of(TypeKind::Text, "two cats")),
+            has(&["two", "cat"]),
+        ),
+        (
+            7,
+            value(of(TypeKind::Text, "two cats")),
+            has(&["two", "cat"]),
+        ),
+        (0, value(of(TypeKind::Text, "")), none.clone()),
+        (0, value(Datum::Null), none.clone()),
+        (0, Lacked::None, none),
+    ] {
+        let table = TableRef {
+            short: Some(Arc::new(Short::new(1, vec![lacked]).unwrap())),
+            heap,
+            ..of_columns(&columns)
+        };
+        let about = write(&table, &over_text(english())).unwrap();
+        let meaning = Definitions.of((5, 12), &about).unwrap();
+        assert_eq!(meaning.range, rows_of(5, (9, heap)));
+        let change = (meaning.read)(KEY, Some(&old)).unwrap();
+        assert_eq!(format!("{change:?}"), want);
+        // One that has the column has its own.
+        let mut new = Vec::new();
+        encode(
+            &[Datum::Int4(1), of(TypeKind::Text, "dogs")],
+            &columns,
+            &mut new,
+        )
+        .unwrap();
+        let change = (meaning.read)(KEY, Some(&new)).unwrap();
+        assert_eq!(format!("{change:?}"), has(&["dog"]));
+        if about[0] == lexemes::FORM {
+            continue;
+        }
+        // Every part is there or it is refused.
+        for end in 0..about.len() - 1 {
+            assert!(Definitions.of((5, 12), &about[..end]).is_none(), "{end}");
+        }
+    }
 }

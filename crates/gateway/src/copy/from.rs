@@ -316,6 +316,7 @@ impl From {
         self.begin(to)?;
         let csv = self.options.format == CopyFormat::Csv;
         for (i, c) in to.columns.iter().enumerate() {
+            self.give_id(to, i)?;
             let Some(field) = self.fields.all.get(i) else {
                 let e = format!("missing data for column \"{}\"", c.name);
                 return Err(to.within(bad(e), text));
@@ -400,6 +401,7 @@ impl From {
         self.begin(to)?;
         let mut at = 2;
         for (i, c) in to.columns.iter().enumerate() {
+            self.give_id(to, i)?;
             let (keyed, place) = (to.keyed(c), to.place(i, c));
             let mut read = || -> Result<()> {
                 let Some(v) = binary::value(row, &mut at)? else {
@@ -444,6 +446,20 @@ impl From {
         Ok(self.row.begin(to.read.columns.len())?)
     }
 
+    /// Gives the row that is read its row id, if that comes after `read` columns: a row is written in
+    /// the order of its columns, and those that a table got later follow its row id.
+    #[inline]
+    fn give_id(&mut self, to: &Destination, read: usize) -> Result<()> {
+        if let Some((after, place)) = to.row_id
+            && after == read
+        {
+            let id = Datum::Int8(to.st.tenure.next_row_id());
+            self.row.datum(place, &id)?;
+            self.keys[place] = id;
+        }
+        Ok(())
+    }
+
     /// Has the row that was read wait to be written.
     fn add(
         &mut self,
@@ -451,12 +467,13 @@ impl From {
         target: &Target<'_>,
         line: (u64, Option<&str>),
     ) -> Result<()> {
+        self.give_id(to, to.columns.len())?;
         // What says that a value is the default follows the values, if anything may.
         for i in to.columns.len()..to.read.columns.len() {
             let is = self.defaults.get(i - to.columns.len()).copied();
             self.row.datum(i, &Datum::Bool(is.unwrap_or(false)))?;
         }
-        let row = (&mut self.row, &mut self.keys[..]);
+        let row = (&self.row, &self.keys[..]);
         self.pending.add(to, target, row, line)
     }
 }

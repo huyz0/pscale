@@ -1,12 +1,19 @@
 //! A generic plan's size for the cache's budget: every expression of every plan node counts,
 //! and a literal's text counts by its length.
 
+use std::sync::Arc;
+
+use pscale_exec::row::{Lacked, Short};
+
 use super::plan_generic;
 use crate::plan::PlanSettings;
-use crate::{MemCatalog, Settings, bind_sql};
+use crate::{Catalog, MemCatalog, Settings, bind_sql};
 
 fn bytes_with(sql: &str, settings: &PlanSettings) -> usize {
-    let mut c = MemCatalog::new();
+    bytes_of(MemCatalog::new(), sql, settings)
+}
+
+fn bytes_of(mut c: MemCatalog, sql: &str, settings: &PlanSettings) -> usize {
     c.apply_ddl(
         "create table t (a int4 primary key, b int4, c text); create index t_b on t (b);
          create table u (x int4, y text)",
@@ -81,4 +88,28 @@ fn a_literal_kept_in_the_plan_counts_its_text() {
     // One copy, in the group key; the select list reads the group.
     assert!(grown >= 2 * 4_000 - 1_000, "{grown}");
     assert!(grown <= 2 * 4_000 + 1_000, "{grown}");
+}
+
+/// A plan keeps what the rows of its tables lack after the catalog has other values.
+#[test]
+fn what_rows_lack_counts() {
+    let of = |n: usize, sql: &str| {
+        let mut c = MemCatalog::new();
+        c.apply_ddl("create table old (a int4 primary key, b text)")
+            .expect("ddl");
+        let mut old = (*c.table("public", "old").expect("there")).clone();
+        let lacked = vec![Lacked::Value(vec![0; n].into())];
+        old.short = Some(Arc::new(Short::new(1, lacked).expect("short")));
+        c.put(old);
+        bytes_of(c, sql, &PlanSettings::default())
+    };
+    for sql in [
+        "select b from old where a = 1",
+        "select count(*) from old",
+        "insert into old values (1, 'b')",
+        "update old set b = 'c'",
+        "delete from old where a = 1",
+    ] {
+        assert!(of(100_000, sql) - of(1, sql) >= 99_999, "{sql}");
+    }
 }

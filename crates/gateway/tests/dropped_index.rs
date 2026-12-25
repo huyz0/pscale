@@ -115,6 +115,49 @@ fn a_drop_hides_no_cycle() {
     }
 }
 
+/// What stores the rows or the index's entries anew, and what takes them back to where they were.
+const REWRITES: [[&str; 2]; 2] = [
+    [
+        "alter table t alter b type bigint",
+        "alter table t alter b type int",
+    ],
+    [
+        "alter table t drop constraint t_pkey",
+        "alter table t add primary key (a)",
+    ],
+];
+
+/// One read `t` before its rows were stored anew and wrote `u`; who comes after reads `u` and writes
+/// what the first one missed.
+#[test]
+fn a_rewrite_hides_no_cycle() {
+    let mut s = Sessions::start(3);
+    let rows: &[&[&str]] = &[
+        &["select b from t where a = 1"],
+        &["select count(*) from t where b + 0 = 7"],
+    ];
+    for read in READS.iter().chain(rows) {
+        for change in REWRITES {
+            for (times, change) in [&change[..1], &change[..]].into_iter().enumerate() {
+                s.done(1, BEGIN);
+                s.done(1, "insert into u values (1)");
+                read.iter().for_each(|sql| drop(s.done(1, sql)));
+                change.iter().for_each(|sql| drop(s.done(0, sql)));
+                s.done(2, BEGIN);
+                s.done(2, "select a from u");
+                s.done(2, "insert into t values (1, 7)");
+                s.done(2, "commit");
+                assert!(!s.goes(1, &["commit"]), "{read:?} {change:?}");
+                s.done(0, "delete from t");
+                s.done(0, "delete from u");
+                if times == 0 {
+                    s.done(0, REWRITES.iter().find(|r| r[0] == change[0]).unwrap()[1]);
+                }
+            }
+        }
+    }
+}
+
 /// Who only read by the index goes on, and is not waited for.
 #[test]
 fn a_drop_waits_for_no_reader() {

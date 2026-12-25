@@ -48,7 +48,12 @@ pub(crate) fn key_of(
 ) -> Option<(u64, Vec<u8>)> {
     let (table, values) = sole_row(plan, param)?;
     let mut k = Vec::with_capacity(key::PREFIX);
-    key::begin(&mut k, db, u32::try_from(table.id).ok()?, 0);
+    key::begin(
+        &mut k,
+        db,
+        u32::try_from(table.id).ok()?,
+        table.stored_under().ok()?,
+    );
     let found = key::find(&mut k, &values).ok()?;
     found.then_some((table.id, k))
 }

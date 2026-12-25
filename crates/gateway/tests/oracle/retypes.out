@@ -1,0 +1,857 @@
+> create table t (a int primary key, b text, c int default 5, d varchar(5), e numeric(6,2), f date default '2024-01-02')
+done CREATE TABLE
+ready I
+> insert into t select i, i::text, i * 10, 'd' || i, i + 0.25, date '2024-01-01' + i from generate_series(1, 5) i
+done INSERT 0 5
+ready I
+> insert into t values (6, null, null, null, null, null)
+done INSERT 0 1
+ready I
+> alter table t alter c type bigint
+done ALTER TABLE
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:20:8:-1:0 d:1043:-1:9:0 e:1700:-1:393222:0 f:1082:4:-1:0
+row 1 | 1 | 10 | d1 | 1.25 | 2024-01-02
+row 2 | 2 | 20 | d2 | 2.25 | 2024-01-03
+row 3 | 3 | 30 | d3 | 3.25 | 2024-01-04
+row 4 | 4 | 40 | d4 | 4.25 | 2024-01-05
+row 5 | 5 | 50 | d5 | 5.25 | 2024-01-06
+row 6 | null | null | null | null | null
+done SELECT 6
+ready I
+> select c + 9000000000 from t where a = 1
+columns ?column?:20:8:-1:0
+row 9000000010
+done SELECT 1
+ready I
+> insert into t (a) values (7) returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:20:8:-1:0 d:1043:-1:9:0 e:1700:-1:393222:0 f:1082:4:-1:0
+row 7 | null | 5 | null | null | 2024-01-02
+done INSERT 0 1
+ready I
+> alter table t alter column b set data type int
+error | S ERROR | C 42804 | M column "b" cannot be cast automatically to type integer | H You might need to specify "USING b::integer".
+ready I
+> alter table t alter b type int using b::int
+done ALTER TABLE
+ready I
+> select b + 1 from t order by a
+columns ?column?:23:4:-1:0
+row 2
+row 3
+row 4
+row 5
+row 6
+row null
+row null
+done SELECT 7
+ready I
+> alter table t alter b type int using b::int * 2, alter c type text
+done ALTER TABLE
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:1043:-1:9:0 e:1700:-1:393222:0 f:1082:4:-1:0
+row 1 | 2 | 10 | d1 | 1.25 | 2024-01-02
+row 2 | 4 | 20 | d2 | 2.25 | 2024-01-03
+row 3 | 6 | 30 | d3 | 3.25 | 2024-01-04
+row 4 | 8 | 40 | d4 | 4.25 | 2024-01-05
+row 5 | 10 | 50 | d5 | 5.25 | 2024-01-06
+row 6 | null | null | null | null | null
+row 7 | null | 5 | null | null | 2024-01-02
+done SELECT 7
+ready I
+> insert into t (a) values (8) returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:1043:-1:9:0 e:1700:-1:393222:0 f:1082:4:-1:0
+row 8 | null | 5 | null | null | 2024-01-02
+done INSERT 0 1
+ready I
+> alter table t alter c type int
+error | S ERROR | C 42804 | M column "c" cannot be cast automatically to type integer | H You might need to specify "USING c::integer".
+ready I
+> alter table t alter c type int using length(c)
+done ALTER TABLE
+ready I
+> alter table t alter c drop default, alter c type int using length(c)
+error | S ERROR | C 42883 | M function length(integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 60
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:1043:-1:9:0 e:1700:-1:393222:0 f:1082:4:-1:0
+row 1 | 2 | 2 | d1 | 1.25 | 2024-01-02
+row 2 | 4 | 2 | d2 | 2.25 | 2024-01-03
+row 3 | 6 | 2 | d3 | 3.25 | 2024-01-04
+row 4 | 8 | 2 | d4 | 4.25 | 2024-01-05
+row 5 | 10 | 2 | d5 | 5.25 | 2024-01-06
+row 6 | null | null | null | null | null
+row 7 | null | 1 | null | null | 2024-01-02
+row 8 | null | 1 | null | null | 2024-01-02
+done SELECT 8
+ready I
+> alter table t alter d type varchar(8)
+done ALTER TABLE
+ready I
+> alter table t alter d type text
+done ALTER TABLE
+ready I
+> alter table t alter d type varchar(8)
+done ALTER TABLE
+ready I
+> alter table t alter d type varchar(2)
+done ALTER TABLE
+ready I
+> alter table t alter d type varchar(2) using left(d, 1)
+done ALTER TABLE
+ready I
+> alter table t alter e type numeric(8,2)
+done ALTER TABLE
+ready I
+> alter table t alter e type numeric(8,1)
+done ALTER TABLE
+ready I
+> alter table t alter e type numeric(3,2)
+done ALTER TABLE
+ready I
+> alter table t alter e type numeric
+done ALTER TABLE
+ready I
+> alter table t alter e type int
+done ALTER TABLE
+ready I
+> alter table t alter e type float8
+done ALTER TABLE
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:1043:-1:6:0 e:701:8:-1:0 f:1082:4:-1:0
+row 1 | 2 | 2 | d | 1 | 2024-01-02
+row 2 | 4 | 2 | d | 2 | 2024-01-03
+row 3 | 6 | 2 | d | 3 | 2024-01-04
+row 4 | 8 | 2 | d | 4 | 2024-01-05
+row 5 | 10 | 2 | d | 5 | 2024-01-06
+row 6 | null | null | null | null | null
+row 7 | null | 1 | null | null | 2024-01-02
+row 8 | null | 1 | null | null | 2024-01-02
+done SELECT 8
+ready I
+> alter table t alter f type timestamp
+done ALTER TABLE
+ready I
+> alter table t alter f type text
+done ALTER TABLE
+ready I
+> alter table t alter f type date
+error | S ERROR | C 42804 | M column "f" cannot be cast automatically to type date | H You might need to specify "USING f::date".
+ready I
+> alter table t alter f drop default, alter f type date using f::date
+done ALTER TABLE
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:1043:-1:6:0 e:701:8:-1:0 f:1082:4:-1:0
+row 1 | 2 | 2 | d | 1 | 2024-01-02
+row 2 | 4 | 2 | d | 2 | 2024-01-03
+row 3 | 6 | 2 | d | 3 | 2024-01-04
+row 4 | 8 | 2 | d | 4 | 2024-01-05
+row 5 | 10 | 2 | d | 5 | 2024-01-06
+row 6 | null | null | null | null | null
+row 7 | null | 1 | null | null | 2024-01-02
+row 8 | null | 1 | null | null | 2024-01-02
+done SELECT 8
+ready I
+> select attname, atttypid::regtype, atttypmod, atthasdef from pg_attribute where attrelid = 't'::regclass and attnum > 0 order by attnum
+columns attname:19:64:-1:0 atttypid:2206:4:-1:0 atttypmod:23:4:-1:0 atthasdef:16:1:-1:0
+row a | integer | -1 | f
+row b | integer | -1 | f
+row c | integer | -1 | t
+row d | character varying | 6 | f
+row e | double precision | -1 | f
+row f | date | -1 | f
+done SELECT 6
+ready I
+> alter table t alter z type int
+error | S ERROR | C 42703 | M column "z" of relation "t" does not exist
+ready I
+> alter table t alter z type int using z + 1
+error | S ERROR | C 42703 | M column "z" does not exist | P 38
+ready I
+> alter table t alter a type int using z + 1
+error | S ERROR | C 42703 | M column "z" does not exist | P 38
+ready I
+> alter table t alter ctid type int
+error | S ERROR | C 0A000 | M cannot alter system column "ctid"
+ready I
+> alter table t alter a type nothing
+error | S ERROR | C 42704 | M type "nothing" does not exist
+ready I
+> alter table t alter a type serial
+error | S ERROR | C 42704 | M type "serial" does not exist
+ready I
+> alter table t alter a type void
+error | S ERROR | C 42P16 | M column "a" has pseudo-type void
+ready I
+> alter table t alter a type int using (select 1)
+error | S ERROR | C 0A000 | M cannot use subquery in transform expression | P 38
+ready I
+> alter table t alter a type int using sum(a)
+error | S ERROR | C 42803 | M aggregate functions are not allowed in transform expressions | P 38
+ready I
+> alter table t alter a type int using row_number() over ()
+error | S ERROR | C 42P20 | M window functions are not allowed in transform expressions | P 38
+ready I
+> alter table t alter a type int using generate_series(1, 2)
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in transform expressions | P 38
+ready I
+> alter table t alter a type int using $1
+error | S ERROR | C 42P02 | M there is no parameter $1 | P 38
+ready I
+> alter table t alter a type date
+error | S ERROR | C 42804 | M column "a" cannot be cast automatically to type date | H You might need to specify "USING a::date".
+ready I
+> alter table t alter a type date using a
+error | S ERROR | C 42804 | M result of USING clause for column "a" cannot be cast automatically to type date | H You might need to add an explicit cast.
+ready I
+> alter table t alter a type varchar(3)[]
+error | S ERROR | C 42804 | M column "a" cannot be cast automatically to type character varying[] | H You might need to specify "USING a::character varying(3)[]".
+ready I
+> alter table t alter b type boolean using 'maybe'
+error | S ERROR | C 22P02 | M invalid input syntax for type boolean: "maybe"
+ready I
+> alter table t alter b type bigint, alter b type text
+error | S ERROR | C 0A000 | M cannot alter type of column "b" twice
+ready I
+> alter table t alter b type int, alter b type int
+done ALTER TABLE
+ready I
+> alter table t alter b type int using t.a, alter a type bigint using public.t.b
+error | S ERROR | C 23502 | M column "a" of relation "t" contains null values | s public | t t | c a
+ready I
+> select a, b from t order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 2
+row 2 | 4
+row 3 | 6
+row 4 | 8
+row 5 | 10
+row 6 | null
+row 7 | null
+row 8 | null
+done SELECT 8
+ready I
+> alter table if exists nothing alter a type int
+notice | S NOTICE | C 00000 | M relation "nothing" does not exist, skipping
+done ALTER TABLE
+ready I
+> alter table t drop column b, alter e type text using b::text || '!', add b int default 3
+done ALTER TABLE
+ready I
+> select a, e, b from t order by a
+columns a:23:4:-1:0 e:25:-1:-1:0 b:23:4:-1:0
+row 1 | 2! | 3
+row 2 | 4! | 3
+row 3 | 6! | 3
+row 4 | 8! | 3
+row 5 | 10! | 3
+row 6 | null | 3
+row 7 | null | 3
+row 8 | null | 3
+done SELECT 8
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table t (a int primary key, b int unique, c int check (c > 0), d text, check (b < c), constraint named check (d <> 'x'))
+done CREATE TABLE
+ready I
+> create index i1 on t (c, b)
+done CREATE INDEX
+ready I
+> create unique index i2 on t (d)
+done CREATE INDEX
+ready I
+> insert into t values (1, 1, 2, 'a'), (2, 2, 4, 'b'), (3, 3, 6, 'c'), (10, 10, 20, 'j'), (11, null, null, null)
+done INSERT 0 5
+ready I
+> alter table t alter a type text
+done ALTER TABLE
+ready I
+> select a from t order by a
+columns a:25:-1:-1:0
+row 1
+row 10
+row 11
+row 2
+row 3
+done SELECT 5
+ready I
+> select * from t where a = '10'
+columns a:25:-1:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:25:-1:-1:0
+row 10 | 10 | 20 | j
+done SELECT 1
+ready I
+> select * from t where a = 10
+error | S ERROR | C 42883 | M operator does not exist: text = integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 25
+ready I
+> select * from t where a > '1' and a < '3' order by a
+columns a:25:-1:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:25:-1:-1:0
+row 10 | 10 | 20 | j
+row 11 | null | null | null
+row 2 | 2 | 4 | b
+done SELECT 3
+ready I
+> insert into t values ('10', 0, 1, 'z')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(10) already exists. | s public | t t | n t_pkey
+ready I
+> insert into t values ('10x', 10, 11, 'z')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_b_key" | D Key (b)=(10) already exists. | s public | t t | n t_b_key
+ready I
+> insert into t values ('10x', 20, 21, 'z')
+done INSERT 0 1
+ready I
+> select a from t where b = 20
+columns a:25:-1:-1:0
+row 10x
+done SELECT 1
+ready I
+> alter table t alter b type text
+error | S ERROR | C 42883 | M operator does not exist: text < integer | H No operator matches the given name and argument types. You might need to add explicit type casts.
+ready I
+> alter table t alter c type text
+error | S ERROR | C 42883 | M operator does not exist: text > integer | H No operator matches the given name and argument types. You might need to add explicit type casts.
+ready I
+> alter table t alter b type bigint, alter c type numeric(5,1)
+done ALTER TABLE
+ready I
+> insert into t values ('x', 9, 0, 'q')
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_c_check" | D Failing row contains (x, 9, 0.0, q). | s public | t t | n t_c_check
+ready I
+> insert into t values ('x', 9, 5, 'q')
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_check" | D Failing row contains (x, 9, 5.0, q). | s public | t t | n t_check
+ready I
+> insert into t values ('x', 9, 9.04, 'q')
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_check" | D Failing row contains (x, 9, 9.0, q). | s public | t t | n t_check
+ready I
+> insert into t values ('x', 9, 9.06, 'q')
+done INSERT 0 1
+ready I
+> select * from t where c = 9.1
+columns a:25:-1:-1:0 b:20:8:-1:0 c:1700:-1:327685:0 d:25:-1:-1:0
+row x | 9 | 9.1 | q
+done SELECT 1
+ready I
+> select * from t where c between 4 and 20 order by c
+columns a:25:-1:-1:0 b:20:8:-1:0 c:1700:-1:327685:0 d:25:-1:-1:0
+row 2 | 2 | 4.0 | b
+row 3 | 3 | 6.0 | c
+row x | 9 | 9.1 | q
+row 10 | 10 | 20.0 | j
+done SELECT 4
+ready I
+> select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 't'::regclass order by 1
+columns conname:19:64:-1:0 pg_get_constraintdef:25:-1:-1:0
+row named | CHECK ((d <> 'x'::text))
+row t_b_key | UNIQUE (b)
+row t_c_check | CHECK ((c > (0)::numeric))
+row t_check | CHECK (((b)::numeric < c))
+row t_pkey | PRIMARY KEY (a)
+done SELECT 5
+ready I
+> select indexrelid::regclass, indisunique, indisprimary, indkey from pg_index where indrelid = 't'::regclass order by indexrelid::regclass::text
+columns indexrelid:2205:4:-1:0 indisunique:16:1:-1:0 indisprimary:16:1:-1:0 indkey:22:-1:-1:0
+row i1 | f | f | 3 2
+row i2 | t | f | 4
+row t_b_key | t | f | 2
+row t_pkey | t | t | 1
+done SELECT 4
+ready I
+> alter table t alter a type int using 1
+error | S ERROR | C 23505 | M could not create unique index "t_pkey" | D Key (a)=(1) is duplicated. | s public | t t | n t_pkey
+ready I
+> alter table t alter b type int using 1
+error | S ERROR | C 23505 | M could not create unique index "t_b_key" | D Key (b)=(1) is duplicated. | s public | t t | n t_b_key
+ready I
+> alter table t alter d type int using 1
+error | S ERROR | C 42883 | M operator does not exist: integer <> text | H No operator matches the given name and argument types. You might need to add explicit type casts.
+ready I
+> alter table t alter d type jsonb using to_jsonb(d)
+error | S ERROR | C 42883 | M operator does not exist: jsonb <> text | H No operator matches the given name and argument types. You might need to add explicit type casts.
+ready I
+> alter table t alter d type json using to_json(d)
+error | S ERROR | C 42704 | M data type json has no default operator class for access method "btree" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> alter table t alter c type int using c * -1
+error | S ERROR | C 23514 | M check constraint "t_check" of relation "t" is violated by some row | s public | t t | n t_check
+ready I
+> alter table t alter c type int using 1
+error | S ERROR | C 23514 | M check constraint "t_check" of relation "t" is violated by some row | s public | t t | n t_check
+ready I
+> alter table t alter a type int using null
+error | S ERROR | C 23502 | M column "a" of relation "t" contains null values | s public | t t | c a
+ready I
+> alter table t alter a type int using replace(translate(a, '3x', '27'), '107', '8')::int
+error | S ERROR | C 23505 | M could not create unique index "t_pkey" | D Key (a)=(2) is duplicated. | s public | t t | n t_pkey
+ready I
+> alter table t alter a type int using b
+error | S ERROR | C 23502 | M column "a" of relation "t" contains null values | s public | t t | c a
+ready I
+> select a from t order by a
+columns a:25:-1:-1:0
+row 1
+row 10
+row 10x
+row 11
+row 2
+row 3
+row x
+done SELECT 7
+ready I
+> delete from t where a = 'x'
+done DELETE 1
+ready I
+> alter table t alter a type varchar(2) using a || 'xxx'
+error | S ERROR | C 22001 | M value too long for type character varying(2)
+ready I
+> alter table t alter a type bigint using case when a = '10x' then 100 else a::bigint end
+done ALTER TABLE
+ready I
+> select * from t order by a
+columns a:20:8:-1:0 b:20:8:-1:0 c:1700:-1:327685:0 d:25:-1:-1:0
+row 1 | 1 | 2.0 | a
+row 2 | 2 | 4.0 | b
+row 3 | 3 | 6.0 | c
+row 10 | 10 | 20.0 | j
+row 11 | null | null | null
+row 100 | 20 | 21.0 | z
+done SELECT 6
+ready I
+> select * from t where a = 100
+columns a:20:8:-1:0 b:20:8:-1:0 c:1700:-1:327685:0 d:25:-1:-1:0
+row 100 | 20 | 21.0 | z
+done SELECT 1
+ready I
+> update t set a = a + 1 where a = 100 returning *
+columns a:20:8:-1:0 b:20:8:-1:0 c:1700:-1:327685:0 d:25:-1:-1:0
+row 101 | 20 | 21.0 | z
+done UPDATE 1
+ready I
+> delete from t where a = 101 returning *
+columns a:20:8:-1:0 b:20:8:-1:0 c:1700:-1:327685:0 d:25:-1:-1:0
+row 101 | 20 | 21.0 | z
+done DELETE 1
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table t (a int primary key, b int)
+done CREATE TABLE
+ready I
+> insert into t values (1, 10), (2, 20)
+done INSERT 0 2
+ready I
+> alter table t add c int default 7, add d text
+done ALTER TABLE
+ready I
+> insert into t values (3, 30, 8, 'three')
+done INSERT 0 1
+ready I
+> alter table t alter c type text, alter b type bigint using b * c
+done ALTER TABLE
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:20:8:-1:0 c:25:-1:-1:0 d:25:-1:-1:0
+row 1 | 70 | 7 | null
+row 2 | 140 | 7 | null
+row 3 | 240 | 8 | three
+done SELECT 3
+ready I
+> alter table t add e int default 4, alter c type int using c::int + 1, alter d set default 'dd', alter b set not null, add check (c > 7), add unique (c, a)
+done ALTER TABLE
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:20:8:-1:0 c:23:4:-1:0 d:25:-1:-1:0 e:23:4:-1:0
+row 1 | 70 | 8 | null | 4
+row 2 | 140 | 8 | null | 4
+row 3 | 240 | 9 | three | 4
+done SELECT 3
+ready I
+> alter table t alter d type varchar(4), alter c type int using c + 1, add f serial, add g int not null default 1, drop column e
+error | S ERROR | C 22001 | M value too long for type character varying(4)
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:20:8:-1:0 c:23:4:-1:0 d:25:-1:-1:0 e:23:4:-1:0
+row 1 | 70 | 8 | null | 4
+row 2 | 140 | 8 | null | 4
+row 3 | 240 | 9 | three | 4
+done SELECT 3
+ready I
+> insert into t (a, b, c) values (4, 40, 40) returning *
+columns a:23:4:-1:0 b:20:8:-1:0 c:23:4:-1:0 d:25:-1:-1:0 e:23:4:-1:0
+row 4 | 40 | 40 | dd | 4
+done INSERT 0 1
+ready I
+> alter table t alter c type int using null, alter c set not null
+error | S ERROR | C 23502 | M column "c" of relation "t" contains null values | s public | t t | c c
+ready I
+> alter table t alter c type int using c - 100
+error | S ERROR | C 23514 | M check constraint "t_c_check" of relation "t" is violated by some row | s public | t t | n t_c_check
+ready I
+> alter table t alter b type int using nullif(b, 40)
+error | S ERROR | C 23502 | M column "b" of relation "t" contains null values | s public | t t | c b
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table t (a int, b int default 5, c text default 'abc', d varchar(3) default 'xy', e timestamptz default now(), f numeric default 1.5, g date default '2024-05-06', h int[] default '{1,2}', i text default 5, j char(4) default 'ab')
+done CREATE TABLE
+ready I
+> alter table t alter b type text, alter c type varchar(2), alter d type text, alter f type int, alter g type timestamp, alter h type bigint[], alter j type text
+done ALTER TABLE
+ready I
+> select attname, atttypid::regtype, pg_get_expr(adbin, adrelid) from pg_attribute join pg_attrdef on attrelid = adrelid and attnum = adnum where attrelid = 't'::regclass order by attnum
+columns attname:19:64:-1:0 atttypid:2206:4:-1:0 pg_get_expr:25:-1:-1:0
+row b | text | 5
+row c | character varying | 'abc'::text
+row d | text | 'xy'::character varying
+row e | timestamp with time zone | now()
+row f | integer | 1.5
+row g | timestamp without time zone | '2024-05-06'::date
+row h | bigint[] | '{1,2}'::integer[]
+row i | text | 5
+row j | text | 'ab'::bpchar
+done SELECT 9
+ready I
+> insert into t (a) values (1)
+error | S ERROR | C 22001 | M value too long for type character varying(2)
+ready I
+> alter table t alter c drop default
+done ALTER TABLE
+ready I
+> insert into t (a) values (1) returning b, c, d, f, g, h, i, j
+columns b:25:-1:-1:0 c:1043:-1:6:0 d:25:-1:-1:0 f:23:4:-1:0 g:1114:8:-1:0 h:1016:-1:-1:0 i:25:-1:-1:0 j:25:-1:-1:0
+row 5 | null | xy | 2 | 2024-05-06 00:00:00 | {1,2} | 5 | ab
+done INSERT 0 1
+ready I
+> alter table t alter i type int
+error | S ERROR | C 42804 | M column "i" cannot be cast automatically to type integer | H You might need to specify "USING i::integer".
+ready I
+> alter table t alter h type int
+error | S ERROR | C 42804 | M column "h" cannot be cast automatically to type integer | H You might need to specify "USING h::integer".
+ready I
+> alter table t alter i type int using i::int
+done ALTER TABLE
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table t (a serial, b int generated always as identity, c smallserial, d int)
+done CREATE TABLE
+ready I
+> insert into t (d) values (1), (2)
+done INSERT 0 2
+ready I
+> alter table t alter a type bigint
+done ALTER TABLE
+ready I
+> insert into t (d) values (3) returning *
+columns a:20:8:-1:0 b:23:4:-1:0 c:21:2:-1:0 d:23:4:-1:0
+row 3 | 3 | 3 | 3
+done INSERT 0 1
+ready I
+> alter table t alter b type bigint
+done ALTER TABLE
+ready I
+> insert into t (d) values (4) returning *
+columns a:20:8:-1:0 b:20:8:-1:0 c:21:2:-1:0 d:23:4:-1:0
+row 4 | 4 | 4 | 4
+done INSERT 0 1
+ready I
+> select currval('t_b_seq'), currval('t_a_seq')
+columns currval:20:8:-1:0 currval:20:8:-1:0
+row 4 | 4
+done SELECT 1
+ready I
+> alter table t alter b type smallint
+done ALTER TABLE
+ready I
+> alter table t alter b type text
+error | S ERROR | C 22023 | M identity column type must be smallint, integer, or bigint
+ready I
+> alter table t alter b type numeric
+error | S ERROR | C 22023 | M identity column type must be smallint, integer, or bigint
+ready I
+> alter table t alter c type int
+done ALTER TABLE
+ready I
+> insert into t (d) values (5) returning *
+columns a:20:8:-1:0 b:21:2:-1:0 c:23:4:-1:0 d:23:4:-1:0
+row 5 | 5 | 5 | 5
+done INSERT 0 1
+ready I
+> alter table t alter a type text
+done ALTER TABLE
+ready I
+> insert into t (d) values (6) returning *
+columns a:25:-1:-1:0 b:21:2:-1:0 c:23:4:-1:0 d:23:4:-1:0
+row 6 | 6 | 6 | 6
+done INSERT 0 1
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table h (a int, b text)
+done CREATE TABLE
+ready I
+> insert into h values (1, '1'), (2, '2'), (2, '2')
+done INSERT 0 3
+ready I
+> create index on h (b)
+done CREATE INDEX
+ready I
+> alter table h alter b type int using b::int
+done ALTER TABLE
+ready I
+> select * from h order by a, b
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 2 | 2
+done SELECT 3
+ready I
+> select * from h where b = 2
+columns a:23:4:-1:0 b:23:4:-1:0
+row 2 | 2
+row 2 | 2
+done SELECT 2
+ready I
+> alter table h add c int default 3, alter a type text
+done ALTER TABLE
+ready I
+> insert into h values ('z', 9, 9)
+done INSERT 0 1
+ready I
+> select * from h order by a, b
+columns a:25:-1:-1:0 b:23:4:-1:0 c:23:4:-1:0
+row 1 | 1 | 3
+row 2 | 2 | 3
+row 2 | 2 | 3
+row z | 9 | 9
+done SELECT 4
+ready I
+> delete from h where a = '2'
+done DELETE 2
+ready I
+> select * from h order by a, b
+columns a:25:-1:-1:0 b:23:4:-1:0 c:23:4:-1:0
+row 1 | 1 | 3
+row z | 9 | 9
+done SELECT 2
+ready I
+> drop table h
+done DROP TABLE
+ready I
+> create table t (a int primary key, b int)
+done CREATE TABLE
+ready I
+> insert into t values (1, 1), (2, 2)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (3, 3)
+done INSERT 0 1
+ready T
+> alter table t alter b type text using 'b' || b
+done ALTER TABLE
+ready T
+> select * from t order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | b1
+row 2 | b2
+row 3 | b3
+done SELECT 3
+ready T
+> update t set b = 'changed' where a = 2
+done UPDATE 1
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> alter table t alter a type text
+done ALTER TABLE
+ready T
+> insert into t values ('4', '4')
+done INSERT 0 1
+ready T
+> select * from t order by a
+columns a:25:-1:-1:0 b:25:-1:-1:0
+row 1 | b1
+row 2 | changed
+row 3 | b3
+row 4 | 4
+done SELECT 4
+ready T
+> rollback to s
+done ROLLBACK
+ready T
+> select * from t where a = 2
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 2 | changed
+done SELECT 1
+ready T
+> insert into t values (4, '4')
+done INSERT 0 1
+ready T
+> alter table t alter b type varchar(20)
+done ALTER TABLE
+ready T
+> commit
+done COMMIT
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:1043:-1:24:0
+row 1 | b1
+row 2 | changed
+row 3 | b3
+row 4 | 4
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> alter table t alter a type text
+done ALTER TABLE
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select * from t where a = 3
+columns a:23:4:-1:0 b:1043:-1:24:0
+row 3 | b3
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> drop table t
+done DROP TABLE
+ready T
+> rollback
+done ROLLBACK
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table t (a int primary key, b int)
+done CREATE TABLE
+ready I
+> insert into t values (1, 1)
+done INSERT 0 1
+ready I
+> \parse p select * from t where a = $1
+> \sync
+parsed
+ready I
+> \bind - p ['1']
+> \execute - 0
+> \sync
+bound
+row 1 | 1
+done SELECT 1
+ready I
+> alter table t alter b type text
+done ALTER TABLE
+ready I
+> \bind - p ['1']
+> \execute - 0
+> \sync
+error | S ERROR | C 0A000 | M cached plan must not change result type
+ready I
+> alter table t alter b type int using b::int
+done ALTER TABLE
+ready I
+> \bind - p ['1']
+> \sync
+bound
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table met (a int primary key, b text, c int unique)
+done CREATE TABLE
+ready I
+> insert into met values (1, 'one', 10), (2, 'two', 20), (3, 'three', 30)
+done INSERT 0 3
+ready I
+> alter table met add column d int default 7, add column e text default 'old', add column f int
+done ALTER TABLE
+ready I
+> insert into met (a, b, c) values (1, 'x', 11), (4, 'four', 40) on conflict (a) do update set b = met.b || excluded.b || met.d || met.e, f = met.d + excluded.a returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:25:-1:-1:0 f:23:4:-1:0
+row 1 | onex7old | 10 | 7 | old | 8
+row 4 | four | 40 | 7 | old | null
+done INSERT 0 2
+ready I
+> insert into met (a, b, c, d) values (9, 'x', 20, 1) on conflict (c) do update set d = met.d + excluded.d where met.f is null returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:25:-1:-1:0 f:23:4:-1:0
+row 2 | two | 20 | 8 | old | null
+done INSERT 0 1
+ready I
+> insert into met (a, c) values (3, 99), (5, 30), (6, 60) on conflict do nothing returning a, d, e
+columns a:23:4:-1:0 d:23:4:-1:0 e:25:-1:-1:0
+row 6 | 7 | old
+done INSERT 0 1
+ready I
+> alter table met alter column c type bigint using c * 2, alter column a type text
+done ALTER TABLE
+ready I
+> insert into met (a, b, c) values ('1', 'y', 1), ('7', 'z', 40), ('8', 'w', 80) on conflict (c) do update set b = excluded.b
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "met_pkey" | D Key (a)=(1) already exists. | s public | t met | n met_pkey
+ready I
+> insert into met (a, b, c) values ('1', 'y', 1), ('7', 'z', 41), ('8', 'w', 81) on conflict (a) do update set b = excluded.b, c = excluded.c returning *
+columns a:25:-1:-1:0 b:25:-1:-1:0 c:20:8:-1:0 d:23:4:-1:0 e:25:-1:-1:0 f:23:4:-1:0
+row 1 | y | 1 | 7 | old | 8
+row 7 | z | 41 | 7 | old | null
+row 8 | w | 81 | 7 | old | null
+done INSERT 0 3
+ready I
+> alter table met drop constraint met_pkey
+done ALTER TABLE
+ready I
+> insert into met (a, b, c) values ('1', 'q', 1), ('1', 'r', 2) on conflict (c) do update set b = excluded.b returning *
+columns a:25:-1:-1:0 b:25:-1:-1:0 c:20:8:-1:0 d:23:4:-1:0 e:25:-1:-1:0 f:23:4:-1:0
+row 1 | q | 1 | 7 | old | 8
+row 1 | r | 2 | 7 | old | null
+done INSERT 0 2
+ready I
+> insert into met (a, b, c) values ('1', 'q', 1) on conflict (a) do nothing
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> insert into met (a, b, c) values ('1', 'q', 1), ('1', 'q', 3) on conflict do nothing returning *
+columns a:25:-1:-1:0 b:25:-1:-1:0 c:20:8:-1:0 d:23:4:-1:0 e:25:-1:-1:0 f:23:4:-1:0
+row 1 | q | 3 | 7 | old | null
+done INSERT 0 1
+ready I
+> delete from met where c < 3
+done DELETE 2
+ready I
+> alter table met drop column e, add primary key (c), alter column b set default 'none'
+done ALTER TABLE
+ready I
+> insert into met (a, c) values ('m', 41), ('n', 42), ('o', 43) on conflict (c) do update set a = excluded.a, b = excluded.b returning *
+columns a:25:-1:-1:0 b:25:-1:-1:0 c:20:8:-1:0 d:23:4:-1:0 f:23:4:-1:0
+row m | none | 41 | 7 | null
+row n | none | 42 | 7 | null
+row o | none | 43 | 7 | null
+done INSERT 0 3
+ready I
+> select * from met order by c
+columns a:25:-1:-1:0 b:25:-1:-1:0 c:20:8:-1:0 d:23:4:-1:0 f:23:4:-1:0
+row 1 | q | 3 | 7 | null
+row 2 | two | 40 | 8 | null
+row m | none | 41 | 7 | null
+row n | none | 42 | 7 | null
+row o | none | 43 | 7 | null
+row 3 | three | 60 | 7 | null
+row 4 | four | 80 | 7 | null
+row 8 | w | 81 | 7 | null
+row 6 | null | 120 | 7 | null
+done SELECT 9
+ready I

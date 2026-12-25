@@ -90,6 +90,8 @@ fn entries_give_the_rows_they_cover_whichever_way_they_are_read() {
         name: "t".into(),
         columns: ["id", "a", "b"].map(field).into(),
         primary_key: vec![0],
+        short: None,
+        heap: 0,
     };
     let index = IndexRef {
         id: 9,
@@ -125,7 +127,7 @@ fn entries_give_the_rows_they_cover_whichever_way_they_are_read() {
             let all = (Bound::Unbounded, Bound::Unbounded);
             let entries = Chunks::new(rows.clone(), view, all, None, None);
             let held = MemoryBudget::new(1 << 20).reservation();
-            let mut cursor = Indexed::new(entries, held);
+            let mut cursor = Indexed::new(entries, 0, held);
             assert!(!cursor.covers(&table, &index, &[true; 3]) && !cursor.lends());
             assert!(cursor.covers(&table, &index, &wanted) && cursor.lends());
             cursor

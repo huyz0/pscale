@@ -9,7 +9,7 @@ mod assign;
 mod call;
 mod check;
 pub use check::check_columns;
-pub(crate) use check::{bind_check, bind_key, stored};
+pub(crate) use check::{bind_check, bind_key, bind_transform, stored};
 mod clause;
 mod coerce;
 mod column;
