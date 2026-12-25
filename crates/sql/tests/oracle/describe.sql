@@ -2027,3 +2027,8 @@ insert into t (a) values (1) on conflict ((a + 1)) do nothing
 insert into t (a) values (1) on conflict on constraint t_pkey do update set b = 'x'
 --# describe
 insert into t (a) values (1) on conflict on constraint t_b do nothing
+select pg_typeof($1)
+--# describe
+select pg_typeof($1), $1::int
+--# describe
+select pg_typeof($1::int), $1

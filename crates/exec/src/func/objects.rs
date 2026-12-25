@@ -122,6 +122,9 @@ pub(super) static ASKED: &[Entry] = asked! {
     2508 "pg_get_constraintdef" (Oid, Bool) -> Text;
     1716 "pg_get_expr" (PgNodeTree, Oid) -> Text;
     2509 "pg_get_expr" (PgNodeTree, Oid, Bool) -> Text;
+    1573 "pg_get_ruledef" (Oid) -> Text;
+    2504 "pg_get_ruledef" (Oid, Bool) -> Text;
+    2098 "pg_get_functiondef" (Oid) -> Text;
     2162 "pg_get_function_arguments" (Oid) -> Text;
     2232 "pg_get_function_identity_arguments" (Oid) -> Text;
     3808 "pg_get_function_arg_default" (Oid, Int4) -> Text;

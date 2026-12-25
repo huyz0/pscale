@@ -1,0 +1,4 @@
+# PostgreSQL 17.12, by scripts/pg-syscat.py. Do not edit.
+oid	definition	pretty
+12108	CREATE RULE pg_settings_u AS\n    ON UPDATE TO pg_catalog.pg_settings\n   WHERE (new.name = old.name) DO  SELECT set_config(old.name, new.setting, false) AS set_config;	CREATE RULE pg_settings_u AS\n    ON UPDATE TO pg_settings\n   WHERE new.name = old.name DO  SELECT set_config(old.name, new.setting, false) AS set_config;
+12109	CREATE RULE pg_settings_n AS\n    ON UPDATE TO pg_catalog.pg_settings DO INSTEAD NOTHING;	CREATE RULE pg_settings_n AS\n    ON UPDATE TO pg_settings DO INSTEAD NOTHING;

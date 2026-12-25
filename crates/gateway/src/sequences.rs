@@ -65,9 +65,9 @@ fn failed(e: Error) -> ExecError {
 
 impl Caller {
     /// The catalog that the statement sees.
-    fn seen(&self) -> Result<Arc<Snapshot>> {
+    pub(crate) fn seen(&self) -> Result<Arc<Snapshot>> {
         let seen = self.lent.with(|gucs, _| Ok(gucs.seen()))?;
-        seen.ok_or_else(|| ExecError::unsupported("a sequence outside a statement"))
+        seen.ok_or_else(|| ExecError::unsupported("a catalog outside a statement"))
     }
 
     /// `init_sequence`: the sequence `id`.
@@ -105,16 +105,21 @@ impl Caller {
         })
     }
 
-    fn data(&self) -> Result<Arc<Open>> {
-        let gone = || ExecError::unsupported("a sequence outside a session");
+    pub(crate) fn data(&self) -> Result<Arc<Open>> {
+        let gone = || ExecError::unsupported("storage outside a session");
         self.open.upgrade().ok_or_else(gone)
     }
 
     /// Waits for `f`, unless the query is asked to stop.
     fn wait<T>(&self, f: impl Future<Output = Result<T, Error>>) -> Result<T> {
+        self.waits(async { f.await.map_err(failed) })
+    }
+
+    /// [`wait`](Self::wait) for what fails as a query does.
+    pub(crate) fn waits<T>(&self, f: impl Future<Output = Result<T>>) -> Result<T> {
         let f = async { Ok::<_, Failure>(f.await) };
         match blocking(|| Handle::current().block_on(self.stop.unless(pin!(f)))) {
-            Ok(done) => done.map_err(failed),
+            Ok(done) => done,
             Err(e) => {
                 self.stop.interrupt.check()?;
                 Err(ExecError::new(SqlState::InternalError, e.0.message))

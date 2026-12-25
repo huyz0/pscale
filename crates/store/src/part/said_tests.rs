@@ -67,6 +67,7 @@ fn an_operation_is_of_its_part_s_database() {
             is_of(&Op::Tail(Bound::Included(a), e, 1))
                 && is_of(&Op::Tail(i, Bound::Excluded(a), 1)),
             is_of(&Op::Weigh(Bound::Included(a), e)) && is_of(&Op::Weigh(i, Bound::Excluded(a))),
+            is_of(&Op::Size(Bound::Included(a), e)) && is_of(&Op::Size(i, Bound::Excluded(a))),
         ];
         for op in [
             RowOp::Lock(a, mode),

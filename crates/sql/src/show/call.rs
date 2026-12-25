@@ -7,7 +7,7 @@ use super::{Kind, Printer, function, uncast};
 use crate::error::SqlResult;
 use crate::ir::{ArrayForm, CastKind, Expr, Form, Value};
 use crate::pgcat::pg;
-use crate::types::{ANY, Oid};
+use crate::types::{ANY, NAME, Oid};
 
 impl Printer<'_> {
     pub(super) fn call(&mut self, e: &Expr, oid: Oid, args: &[Expr], form: &Form) -> SqlResult<()> {
@@ -72,12 +72,18 @@ impl Printer<'_> {
         Ok(())
     }
 
-    /// `j['a']['b']`.
+    /// `j['a']['b']`, or `n[0]` of a name.
     fn path(&mut self, args: &[Expr]) -> SqlResult<()> {
         let [of, path] = args else {
             return Ok(());
         };
         self.base(of)?;
+        if of.ty().oid == NAME {
+            self.push("[");
+            self.expr(path, false)?;
+            self.push("]");
+            return Ok(());
+        }
         let Expr::Array {
             form: ArrayForm::Build { .. },
             args,

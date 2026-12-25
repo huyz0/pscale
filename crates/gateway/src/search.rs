@@ -207,6 +207,16 @@ impl Keeper {
             .status(self.data.store(), (self.bucket, &at), key)
             .await
     }
+
+    /// The bytes that its files take; none if they cannot be asked.
+    pub(crate) async fn size(&self, table: (u32, u32), index: u32) -> Option<u64> {
+        let id = self.data.id();
+        let at = about::rows_of(id, table).start;
+        let key = (id, u64::from(index));
+        let service = &self.searches.service;
+        let size = service.size(self.data.store(), (self.bucket, &at), key);
+        size.await.ok()
+    }
 }
 
 /// The indexes that tasks open: each channel closes when that has ended, also by a panic.

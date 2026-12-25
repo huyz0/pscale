@@ -8,12 +8,14 @@ use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{AggCall, ArrayForm, Bounds, Expr, Form, Rel, SubqueryKind, Value};
 use crate::resolve::{self, Ctx, can_coerce};
 use crate::types::{
-    self, BOOL, INT2VECTOR, INT4, JSONB, OIDVECTOR, Oid, SqlType, TEXT, UNKNOWN, element_type,
-    is_polymorphic, is_supported, subscript_type, type_name,
+    self, BOOL, CHAR, INT2VECTOR, INT4, JSONB, NAME, OIDVECTOR, Oid, SqlType, TEXT, UNKNOWN,
+    element_type, is_polymorphic, is_supported, subscript_type, type_name,
 };
 
 /// `jsonb_extract_path`, which is `#>` too.
 const JSONB_EXTRACT_PATH: Oid = 3217;
+/// `raw_array_subscript_handler`.
+const BYTE_OF_NAME: Oid = 6180;
 
 /// `MAXDIM`.
 const MAX_DIMS: usize = 6;
@@ -232,6 +234,9 @@ impl Binder<'_> {
                 form: Form::Subscript,
             });
         }
+        if array.oid == NAME {
+            return self.byte_of_name(value, of);
+        }
         let element = self.element_of(array, loc)?;
         let value = self.as_array(value, loc)?;
         let array = value.ty();
@@ -244,6 +249,39 @@ impl Binder<'_> {
             form,
             args,
             ty: SqlType { oid, ..array },
+        })
+    }
+
+    /// `array_get_element` of a `name`, an array of 64 `"char"`s from 0 on.
+    fn byte_of_name(&mut self, name: Expr, of: &[&AIndices]) -> SqlResult<Expr> {
+        let mut args = vec![name];
+        if self.subscripts(of, &mut args)?.is_some() {
+            return Err(SqlError::new(
+                SqlState::FEATURE_NOT_SUPPORTED,
+                "slices of fixed-length arrays not implemented",
+            ));
+        }
+        let ty = SqlType::new(CHAR);
+        if args.len() > 2 {
+            // It has one dimension, but the others are computed too.
+            let fails = |e: &Expr| !matches!(e, Expr::Const { .. } | Expr::Col { .. });
+            if args[2..].iter().any(fails) {
+                return Err(SqlError::unsupported(
+                    "a name with several computed subscripts",
+                ));
+            }
+            args.truncate(2);
+            args[1] = Expr::Const {
+                value: Value::Null,
+                ty: SqlType::new(INT4),
+                slot: None,
+            };
+        }
+        Ok(Expr::Func {
+            oid: BYTE_OF_NAME,
+            args,
+            ty,
+            form: Form::Subscript,
         })
     }
 

@@ -217,6 +217,15 @@ impl Hosted {
         self.txn.weigh(start, end).await
     }
 
+    /// [`Txn::size`].
+    pub(crate) async fn size(
+        &self,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+    ) -> Result<u64, StoreError> {
+        self.txn.size(start, end).await
+    }
+
     pub(crate) async fn lock_object(&self, key: &[u8], mode: LockMode) -> Result<(), StoreError> {
         self.txn.lock_object(key, mode).await
     }

@@ -72,6 +72,9 @@ pub fn expr(e: &Expr, schema: &[Field], params: &[Datum]) -> String {
         Expr::Cast { arg, to } => format!("CAST({} AS {})", r(arg), type_name(*to)),
         Expr::AssignCast { .. } => unreachable!("the generator makes no assignment casts"),
         Expr::Func { func, args } => {
+            if func.name() == "raw_array_subscript_handler" {
+                return format!("({})[{}]", r(&args[0]), r(&args[1]));
+            }
             // Quoted, a name with a grammar of its own is a plain call.
             let name = match func.name() {
                 n @ ("extract" | "overlaps" | "overlay" | "position" | "substring" | "time"

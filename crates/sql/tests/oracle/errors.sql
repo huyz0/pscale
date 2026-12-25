@@ -2051,3 +2051,23 @@ insert into t (a, b) values (1, 2, 3)
 insert into t (a, b, c) values (1, 2)
 --# describe
 insert into t (a, b) select 1
+--# error
+select ('abc'::name)[0:1]
+--# error
+select ('abc'::name)[true]
+--# error
+select pg_typeof()
+--# error
+select pg_typeof(1, 2)
+--# error
+select pg_typeof(distinct 1)
+--# error
+select pg_typeof(nope)
+--# error
+select pg_typeof(1) over ()
+--# error
+select pg_typeof(a), count(*) from t
+--# error
+select pg_typeof(a) from t group by b
+--# error
+select b from t group by b having pg_typeof(a) is not null

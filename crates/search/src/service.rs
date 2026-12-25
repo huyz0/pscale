@@ -298,6 +298,16 @@ impl Service {
         self.part(bucket).status(rows, at, key).await
     }
 
+    /// The bytes of the files that the index `key` has in the bucket with the key `at`, which is `bucket`.
+    pub async fn size(
+        &self,
+        rows: &dyn Rows,
+        (bucket, at): (u64, &[u8]),
+        key: IndexKey,
+    ) -> Result<u64> {
+        self.part(bucket).size(rows, at, key).await
+    }
+
     /// The index `key` over rows in `bucket`, which has the key `at`, open and with every commit that `rows` had when this was
     /// called. A search at a snapshot below which all is applied
     /// ([`Txn::read_index`](../../pscale_store/struct.Txn.html#method.read_index) waits for that, and comes

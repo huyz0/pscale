@@ -34,6 +34,21 @@ pub enum Identity {
     Schema,
 }
 
+/// What takes storage.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SizeOf {
+    /// A table without its indexes, or an index, by its number.
+    Relation(u32),
+    /// All indexes of a table.
+    Indexes(u32),
+    /// A table with its indexes, or an index.
+    Total(u32),
+    /// A database.
+    Database(u32),
+    /// The database of this name, which there has to be.
+    Named(String),
+}
+
 /// What a session's functions ask of the server that runs it.
 pub trait Host: Send + Sync {
     /// The value of the setting `name`, as `SHOW` prints it; `None` if there is none.
@@ -70,6 +85,13 @@ pub trait Host: Send + Sync {
 
     /// The name of the sequence that column `column` of the table called `table` owns.
     fn serial_sequence(&self, table: &str, column: &str) -> Result<Option<String>>;
+
+    /// About how many bytes each of `of` takes; none for what there is not, or cannot be asked now. It
+    /// may wait for files.
+    fn sizes(&self, of: &[SizeOf]) -> Result<Vec<Option<i64>>> {
+        let _ = of;
+        Err(ExecError::unsupported("a size outside a server"))
+    }
 
     /// Waits for so long, unless the query is asked to stop.
     fn sleep(&self, time: Duration) -> Result<()>;

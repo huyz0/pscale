@@ -44,10 +44,6 @@ feature = "could not implement recursive UNION"
 reason = "Postgres refuses it with the same words, but not before it plans the statement"
 
 [[refused]]
-feature = "function pg_typeof"
-reason = "regtype is outside the M3 types"
-
-[[refused]]
 feature = "function pg_collation_for"
 reason = "the binder keeps no collation of an expression: every one it accepts orders by bytes"
 

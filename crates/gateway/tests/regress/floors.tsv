@@ -3,7 +3,7 @@
 # refused itself and now runs over what an earlier one left: note it when they do.
 aggregates	316	106
 alter_table	763	453
-arrays	329	112
+arrays	339	112
 bit	122	0
 boolean	93	0
 case	49	12
@@ -21,9 +21,9 @@ float8	136	18
 functional_deps	0	34
 guc	166	15
 horology	388	0
-identity	165	61
+identity	165	62
 inet	93	4
-insert	46	202
+insert	46	203
 insert_conflict	113	83
 int2	69	0
 int4	97	0
@@ -59,7 +59,7 @@ select_having	23	0
 select_implicit	38	4
 sequence	213	19
 strings	447	0
-subselect	111	79
+subselect	112	79
 text	74	0
 time	39	0
 timestamp	143	22
@@ -74,7 +74,7 @@ update	73	95
 uuid	38	1
 varchar	8	10
 window	268	28
-with	142	68
+with	144	68
 foreign_key	480	552
 create_view	161	96
 updatable_views	377	441

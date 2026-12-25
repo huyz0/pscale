@@ -11,6 +11,7 @@ mod answer;
 mod arrays;
 mod bits;
 mod block;
+mod bytes;
 mod command;
 mod copy;
 mod cursor;

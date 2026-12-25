@@ -30,7 +30,7 @@ files! {
     checks defaults keywords pg_aggregate pg_am pg_amop pg_amproc pg_attribute pg_auth_members pg_authid pg_cast pg_class pg_collation pg_constraint
     pg_conversion pg_depend pg_description pg_extension pg_index pg_language pg_namespace pg_opclass
     pg_operator pg_opfamily pg_proc pg_range pg_rewrite pg_tablespace pg_ts_config pg_ts_config_map
-    pg_ts_dict pg_ts_parser pg_ts_template pg_type sql_features sql_implementation_info sql_parts
+    pg_ts_dict pg_ts_parser pg_ts_template pg_type rules sql_features sql_implementation_info sql_parts
     sql_sizing views;
     /// What was written by hand in the same form.
     written "own": pg_am pg_extension pg_opclass pg_opfamily pg_type;

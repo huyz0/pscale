@@ -13,7 +13,7 @@ that a new database has no rows in, rows that say something of the server they c
 databases, its locales, statistics) and the trees of views' rules, for which `<>` stands.
 views.tsv has the text of every system view, and what stands for it where that is no query here;
 defaults.tsv has those of functions' defaults, and checks.tsv those of check constraints:
-`pg_get_expr` and its like read them there. keywords.tsv is what `pg_get_keywords` gives.
+`pg_get_expr` and its like read them there. rules.tsv has the rules that are not views'. keywords.tsv is what `pg_get_keywords` gives.
 
 Cannot catch: a table that pscale should fill for itself and does not; the tests of
 crates/gateway compare those with Postgres.
@@ -154,6 +154,9 @@ def main():
     write("checks", version, ["oid", "definition", "expression"], db.must("""
         select oid::text, pg_get_constraintdef(oid), pg_get_expr(conbin, 0) from pg_constraint
         where contype = 'c' and oid < 16384 order by oid"""))
+    write("rules", version, ["oid", "definition", "pretty"], db.must("""
+        select oid::text, pg_get_ruledef(oid), pg_get_ruledef(oid, true) from pg_rewrite
+        where rulename <> '_RETURN' and oid < 16384 order by oid"""))
     write("keywords", version, ["word", "catcode", "barelabel", "catdesc", "baredesc"],
           db.must("select * from pg_get_keywords()"))
     del db

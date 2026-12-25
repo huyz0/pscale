@@ -65,6 +65,7 @@ use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, Rel};
 use crate::plan::Sizes;
 use crate::types::{SqlType, type_name};
+pub(crate) use call::PG_TYPEOF;
 pub(crate) use clause::Clause;
 pub use copy::CopyFrom;
 pub(crate) use from::keep_only;

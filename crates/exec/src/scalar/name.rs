@@ -3,7 +3,7 @@
 use crate::error::{ExecError, Result, SqlState};
 
 /// `NAMEDATALEN - 1`.
-const LONGEST: usize = 63;
+pub(crate) const LONGEST: usize = 63;
 
 /// How many bytes of the text `b` a `name` keeps, which are whole characters.
 #[inline]
