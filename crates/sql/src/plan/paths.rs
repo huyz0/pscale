@@ -237,6 +237,10 @@ fn map_children(p: P, f: &mut impl FnMut(P) -> P) -> P {
             input: g(input),
             keys,
         },
+        P::First { input, on } => P::First {
+            input: g(input),
+            on,
+        },
         P::Limit {
             input,
             limit,

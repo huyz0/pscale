@@ -222,6 +222,7 @@ pub(crate) fn order_quals(p: &mut P) {
         | P::HashAggregate { input, .. }
         | P::Window { input, .. }
         | P::Sort { input, .. }
+        | P::First { input, .. }
         | P::Limit { input, .. } => order_quals(input),
         P::Append { inputs, .. } => inputs.iter_mut().for_each(order_quals),
         P::Nearest { input, path, .. } => {

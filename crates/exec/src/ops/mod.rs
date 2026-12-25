@@ -17,6 +17,7 @@ mod each;
 mod expand;
 mod few;
 mod fields;
+mod first;
 mod gate;
 mod hash;
 mod join;
@@ -391,6 +392,9 @@ fn build_op(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Boxe
             let sort = Sort::new(whole(0, input)?, keys.clone(), budget);
             let repeats = with.repeats(plan) == Some(true);
             Box::new(sort.with_helpers(with.shared).repeating(repeats))
+        }
+        PhysicalPlan::First { input, on } => {
+            Box::new(first::First::new(whole(0, input)?, on.clone(), budget))
         }
         PhysicalPlan::Nearest { .. } | PhysicalPlan::Matching { .. } => {
             few::build(plan, node, budget, (with.shared, with.watch))

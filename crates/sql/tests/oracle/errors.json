@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "b9c6e9b810545d0d55af17558adbdcb3964aabda94b55c89e862f30a95f08255", "cases": [
+{"server_version": 170012, "corpus_sha256": "c2b1004cd5a3977017040d7a0452f0926dc0fbadbc04e0f528f5c54dcbdd774a", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -788,5 +788,9 @@
 {"mode": "describe", "sql": "insert into u as q values (1) on conflict (x, y) do update set z = u.z", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"u\"", "position": 68, "hint": "Perhaps you meant to reference the table alias \"q\"."}},
 {"mode": "describe", "sql": "insert into u as excluded values (1) on conflict (x, y) do update set z = excluded.z", "error": {"code": "42P09", "message": "table reference \"excluded\" is ambiguous", "position": 75}},
 {"mode": "describe", "sql": "insert into u values (nope) on conflict (nope) do nothing", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 23}},
-{"mode": "describe", "sql": "insert into u values (1) on conflict (x) do nothing returning nope", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 63}}
+{"mode": "describe", "sql": "insert into u values (1) on conflict (x) do nothing returning nope", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 63}},
+{"mode": "error", "sql": "select distinct on (a, c) a, b, c from t order by a, b, c", "error": {"code": "42P10", "message": "SELECT DISTINCT ON expressions must match initial ORDER BY expressions", "position": 24}},
+{"mode": "error", "sql": "select distinct on (c, b, a) a from t order by a, d, b, c", "error": {"code": "42P10", "message": "SELECT DISTINCT ON expressions must match initial ORDER BY expressions", "position": 24}},
+{"mode": "error", "sql": "select distinct on (c, a, d) a from t order by a, b, c", "error": {"code": "42P10", "message": "SELECT DISTINCT ON expressions must match initial ORDER BY expressions", "position": 21}},
+{"mode": "error", "sql": "select distinct on (b) a from t order by a, b", "error": {"code": "42P10", "message": "SELECT DISTINCT ON expressions must match initial ORDER BY expressions", "position": 21}}
 ]}

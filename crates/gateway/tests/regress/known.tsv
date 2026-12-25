@@ -135,6 +135,7 @@ strings:416	no escape_string_warning
 subselect:84	the view was refused
 timestamptz:378	pg_proc calls age immutable though it reads the time zone: Postgres fails when it plans, before the columns
 timestamptz:381	pg_proc calls age immutable though it reads the time zone: Postgres fails when it plans, before the columns
+tsrf:59	which row comes first of those equal in the key, the statement does not say
 tsrf:65	the operator the file makes was refused (CREATE OPERATOR)
 uuid:26	one of the indexes was refused (hash)
 window:2	equal rows come in another order

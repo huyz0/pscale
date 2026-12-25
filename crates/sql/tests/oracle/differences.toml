@@ -17,10 +17,6 @@ reason = "an aggregate that reads only the outer query's columns is that query's
 masks = ["0A000", "42803"]
 
 [[refused]]
-feature = "DISTINCT ON"
-reason = "FR-Q1 (v1), after the M3 subset; checked against ORDER BY as Postgres does, then refused"
-
-[[refused]]
 feature = "FETCH ... WITH TIES"
 reason = "needs a ties-aware limit operator in the executor"
 
@@ -68,8 +64,9 @@ feature = "FULL JOIN with USING or NATURAL"
 reason = "the merged column is a COALESCE of both sides; lands with FULL JOIN in the executor"
 
 [[refused]]
-feature = "ORDER BY ... USING"
-reason = "needs operator-class lookup the M3 catalog tables do not carry"
+feature = "ORDER BY USING another operator"
+reason = "`<` and `>` are taken; the others need the operator classes, which the catalog tables here do not carry"
+masks = ["42809", "42883"]
 
 [[refused]]
 feature = "multiple-column assignment"

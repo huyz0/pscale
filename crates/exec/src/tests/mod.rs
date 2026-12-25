@@ -13,6 +13,7 @@ mod expand;
 mod expr;
 mod fields;
 mod fields_read;
+mod first;
 mod join;
 mod join_few;
 mod join_gate;

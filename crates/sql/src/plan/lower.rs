@@ -3,14 +3,14 @@
 //! literals become typed values. What the executor cannot express is refused with `0A000`.
 
 use pscale_exec::arrays::ArrayFunc;
-use pscale_exec::expr::{AggFunc, BinaryOp, Expr as X, Func, Ordered, UnaryOp};
+use pscale_exec::expr::{BinaryOp, Expr as X, Func, UnaryOp};
 use pscale_exec::plan::SortKey as XSort;
 use pscale_exec::types::{Datum, SqlType as XType, TypeKind};
 
 use super::interval::{interval_literal, read_interval};
 use super::operator::{binary_op, function_of, op_row, unsupported_func, unsupported_op};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{AggCall, BoolTest, CastKind, ColId, Expr, SortKey, Value};
+use crate::ir::{BoolTest, CastKind, ColId, Expr, SortKey, Value};
 use crate::pgcat::{OpRow, pg};
 use crate::types::{self, Oid, SqlType};
 
@@ -353,29 +353,6 @@ impl Lowerer<'_> {
             args: lowered,
         })
     }
-}
-
-/// The executor's aggregate for a `pg_proc` aggregate.
-pub(crate) fn agg_func(a: &AggCall) -> SqlResult<AggFunc> {
-    if a.arg.is_none() {
-        return Ok(AggFunc::CountStar);
-    }
-    Ok(match AggFunc::named(a.name) {
-        // `percentile_cont` and `percentile_disc` have two forms each.
-        Some(AggFunc::Ordered(f)) if a.direct.iter().any(|e| takes_each(f, e)) => {
-            AggFunc::Ordered(f.each())
-        }
-        Some(f) => f,
-        None => {
-            let what = format!("aggregate {} in the executor", a.name);
-            return Err(SqlError::unsupported(&what));
-        }
-    })
-}
-
-/// Whether `e`, the direct argument of `f`, is an array of what `f` takes.
-fn takes_each(f: Ordered, e: &Expr) -> bool {
-    !f.is_rank() && types::element_type(e.ty().oid).is_some()
 }
 
 /// The kind both operands of an operator are compared in, `left` being the first: the

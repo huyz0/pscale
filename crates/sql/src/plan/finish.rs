@@ -75,12 +75,12 @@ pub(crate) fn finish(p: &mut P, folding: &Folding<'_>) -> SqlResult<()> {
     finish_in(p, false, folding)
 }
 
-/// `finish` under a restriction folded to `false` or null when `gated`: a LIMIT below a filter
-/// is a subquery Postgres plans separately, and it plans none under a constant-false
-/// restriction (`relation_excluded_by_constraints`), so nothing in it is folded; everything
-/// of this query level still is.
+/// `finish` under a restriction folded to `false` or null when `gated`: a LIMIT or DISTINCT ON
+/// below a filter is a subquery Postgres plans separately, and it plans none under a
+/// constant-false restriction (`relation_excluded_by_constraints`), so nothing in it is folded;
+/// everything of this query level still is.
 fn finish_in(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
-    if gated && matches!(p, P::Limit { .. }) {
+    if gated && matches!(p, P::Limit { .. } | P::First { .. }) {
         *p = P::Values {
             schema: schema(p)?,
             rows: Vec::new(),
@@ -199,6 +199,7 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
             keys.iter_mut()
                 .try_for_each(|k| fold(&mut k.expr, &s, folding))
         }
+        P::First { input, .. } => finish_in(input, gated, folding),
         P::Limit {
             input,
             limit,

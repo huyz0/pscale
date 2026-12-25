@@ -76,11 +76,17 @@ impl Binder<'_> {
         };
         // ORDER BY, then GROUP BY (Postgres's order), then DISTINCT.
         self.clause = Clause::OrderBy;
-        let order = self.sort_clause(&s.sort_clause, &mut targets)?;
+        let mut order = self.sort_clause(&s.sort_clause, &mut targets)?;
+        let sorted = !order.is_empty();
         self.clause = Clause::GroupBy;
         let groups = self.group_clause(&s.group_clause, &mut targets)?;
-        let distinct = !s.distinct_clause.is_empty();
+        let mut distinct = !s.distinct_clause.is_empty();
+        // The targets of `DISTINCT ON`.
+        let mut first_of: Vec<usize> = Vec::new();
         if distinct && s.distinct_clause.iter().any(|n| n.node.is_some()) {
+            distinct = false;
+            // It may hold what `ORDER BY` may.
+            self.clause = Clause::OrderBy;
             // transformDistinctOnClause's check, then the refusal.
             let mut on = Vec::with_capacity(s.distinct_clause.len());
             for n in &s.distinct_clause {
@@ -91,16 +97,31 @@ impl Binder<'_> {
             }
             // Postgres matches select-list entries, not equal expressions: an ORDER BY
             // position naming a second copy of the DISTINCT ON expression does not match.
-            let skipped = order.iter().any(|k| !on.iter().any(|&(d, _)| d == k.0));
-            let unmatched = on.iter().find(|&&(d, _)| !order.iter().any(|k| d == k.0));
-            if skipped && let Some(&(_, loc)) = unmatched {
+            // Those that match come first: none is after one that does not, nor left out then.
+            let mut rest = order
+                .iter()
+                .skip_while(|k| on.iter().any(|&(d, _)| d == k.0));
+            let skipped = rest.next().is_some();
+            let late = rest.find_map(|k| on.iter().find(|&&(d, _)| d == k.0));
+            let left = || on.iter().find(|&&(d, _)| !order.iter().any(|k| d == k.0));
+            if skipped && let Some(&(_, loc)) = late.or_else(left) {
                 return Err(self.err_at(
                     SqlState::INVALID_COLUMN_REFERENCE,
                     "SELECT DISTINCT ON expressions must match initial ORDER BY expressions",
                     loc,
                 ));
             }
-            return Err(SqlError::unsupported("DISTINCT ON"));
+            // It sorts by those that `ORDER BY` leaves out, after the others.
+            for (i, loc) in on {
+                if first_of.contains(&i) {
+                    continue;
+                }
+                first_of.push(i);
+                if !order.iter().any(|k| k.0 == i) {
+                    self.compared(targets[i].expr.ty().oid, loc)?;
+                    order.push((i, false, false, loc));
+                }
+            }
         }
         if distinct {
             for t in targets.iter().filter(|t| !t.junk) {
@@ -204,12 +225,14 @@ impl Binder<'_> {
         let acts = |(i, t): (usize, &super::target::Target)| {
             t.expr.acts() && !order.iter().any(|k| k.0 == i)
         };
-        let sets_last = !distinct
+        let sets_last = sorted
+            && !distinct
             && (targets.iter().any(|t| t.expr.gives_rows())
                 || targets.iter().enumerate().any(acts))
             && !order.iter().any(|k| targets[k.0].expr.gives_rows());
-        if sets_last && !order.is_empty() {
+        if sets_last {
             rel = self.sort_before_sets(rel, &order, &mut targets);
+            rel = first(rel, first_of.iter().map(|&i| targets[i].expr.clone()));
         }
         let mut values: Vec<&mut Expr> = targets.iter_mut().map(|t| &mut t.expr).collect();
         rel = self.expand_sets(rel, &mut values);
@@ -270,6 +293,7 @@ impl Binder<'_> {
                 input: Box::new(rel),
                 keys,
             };
+            rel = first(rel, first_of.iter().map(|&i| targets[i].expr.clone()));
         }
         if limit.is_some() || offset.is_some() {
             rel = Rel::Limit {
@@ -322,6 +346,18 @@ impl Binder<'_> {
             self.refuse_later("FOR UPDATE and FOR SHARE");
         }
         Ok(())
+    }
+}
+
+/// The first of those rows of `rel` that are equal in `on`, if there are any such columns.
+fn first(rel: Rel, on: impl Iterator<Item = Expr>) -> Rel {
+    let on: Vec<Expr> = on.collect();
+    match on.is_empty() {
+        true => rel,
+        false => Rel::First {
+            input: Box::new(rel),
+            on,
+        },
     }
 }
 

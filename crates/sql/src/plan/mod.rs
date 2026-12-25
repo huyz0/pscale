@@ -4,6 +4,7 @@ mod build;
 mod estimate;
 mod exprs;
 mod finish;
+mod first;
 #[cfg(test)]
 mod functions_tests;
 pub(crate) mod generic;
@@ -15,6 +16,7 @@ mod joinorder;
 mod keyed;
 mod lateral;
 pub(crate) mod lower;
+mod lower_agg;
 mod lower_array;
 mod lower_window;
 pub(crate) mod matching;

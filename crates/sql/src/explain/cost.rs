@@ -256,6 +256,15 @@ impl Cost {
         }
     }
 
+    /// The first of each stretch of rows equal in `keys` columns (`create_unique_path`).
+    pub(super) fn unique(self, keys: usize) -> Cost {
+        Cost {
+            total: self.total + self.rows * OPERATOR * keys as f64,
+            rows: clamp(self.rows.min(DISTINCT)),
+            ..self
+        }
+    }
+
     pub(super) fn grouped(self, keys: usize, aggregates: usize) -> Cost {
         let startup = self.total + self.rows * OPERATOR * (keys + aggregates) as f64;
         let rows = match keys {

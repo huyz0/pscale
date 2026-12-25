@@ -104,6 +104,20 @@ pub fn plan(p: &PhysicalPlan) -> Result<String> {
                 order_by(keys, &s)
             )
         }
+        PhysicalPlan::First { input, on } => {
+            let s = names(&input.schema()?, "c");
+            let on: Vec<String> = on.iter().map(|&i| s[i].name.clone()).collect();
+            // Its order is that of the sort below it, which a subquery would lose.
+            let PhysicalPlan::Sort { input, keys } = &**input else {
+                return Err(ExecError::unsupported("DISTINCT ON over no sort"));
+            };
+            format!(
+                "SELECT DISTINCT ON ({}) * FROM ({}) s ORDER BY {}",
+                on.join(", "),
+                sub(input)?,
+                order_by(keys, &s)
+            )
+        }
         PhysicalPlan::Limit {
             input,
             limit,

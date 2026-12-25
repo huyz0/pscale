@@ -177,6 +177,13 @@ pub enum Rel {
         /// How many rows it is taken to give, once the planner knows.
         rows: f64,
     },
+    /// `DISTINCT ON`: the first row of each stretch of equal `on`, over a sort by them.
+    First {
+        /// The input.
+        input: Box<Rel>,
+        /// Columns of the input.
+        on: Vec<Expr>,
+    },
     /// `OFFSET` then `LIMIT`.
     Limit {
         /// The input.
@@ -201,6 +208,7 @@ impl Rel {
             Rel::Common(c) => c.cols.clone(),
             Rel::Filter { input, .. }
             | Rel::Sort { input, .. }
+            | Rel::First { input, .. }
             | Rel::Limit { input, .. }
             | Rel::With { input, .. } => input.output(),
             Rel::Project { exprs, .. } => exprs.iter().map(|(id, e)| (*id, e.ty())).collect(),
@@ -255,6 +263,7 @@ impl Rel {
             | Rel::Aggregate { input, .. }
             | Rel::Window { input, .. }
             | Rel::Sort { input, .. }
+            | Rel::First { input, .. }
             | Rel::Limit { input, .. }
             | Rel::With { input, .. } => [Some(input), None],
             Rel::Join { left, right, .. } => [Some(left), Some(right)],
@@ -303,6 +312,7 @@ impl Rel {
                 keys.chain(frame.exprs()).chain(calls).for_each(f);
             }
             Rel::Sort { keys, .. } => keys.iter().for_each(|k| f(&k.expr)),
+            Rel::First { on, .. } => on.iter().for_each(f),
             Rel::Limit { limit, offset, .. } => limit.iter().chain(offset).for_each(f),
         }
     }
@@ -320,6 +330,7 @@ impl Rel {
             | Rel::Aggregate { input, .. }
             | Rel::Window { input, .. }
             | Rel::Sort { input, .. }
+            | Rel::First { input, .. }
             | Rel::Limit { input, .. } => ([Some(input), None], &mut []),
             Rel::Join { left, right, .. } => ([Some(left), Some(right)], &mut []),
         };
@@ -359,6 +370,7 @@ impl Rel {
                 keys.chain(frame.exprs_mut()).chain(calls).for_each(f);
             }
             Rel::Sort { keys, .. } => keys.iter_mut().for_each(|k| f(&mut k.expr)),
+            Rel::First { on, .. } => on.iter_mut().for_each(f),
             Rel::Limit { limit, offset, .. } => {
                 limit.iter_mut().chain(offset.iter_mut()).for_each(f)
             }

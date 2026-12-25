@@ -47,6 +47,7 @@ pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
         | PhysicalPlan::Matching { .. }
         | PhysicalPlan::HashAggregate { .. }
         | PhysicalPlan::Window { .. }
+        | PhysicalPlan::First { .. }
         | PhysicalPlan::Limit { .. }
         | PhysicalPlan::HashJoin { .. }
         | PhysicalPlan::NestedLoopJoin { .. } => {}

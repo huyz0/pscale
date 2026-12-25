@@ -94,6 +94,7 @@ pub(super) fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             each_expr(input, f);
             path.iter_mut().chain(exact).for_each(|p| each_expr(p, f));
         }
+        P::First { input, .. } => each_expr(input, f),
         P::Nearest {
             input, path, query, ..
         } => {

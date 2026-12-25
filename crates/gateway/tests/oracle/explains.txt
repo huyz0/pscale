@@ -166,3 +166,7 @@ explain (analyze, costs off, timing off, summary off) select t.id, l.* from t le
 explain (costs off, format json) select id, (select max(tid) from u where n = s) from t where v = 3
 explain (costs off, format yaml) select id from t where v in (select tid from u where n = s limit 3) or v = 3
 explain (costs off, verbose) with q as materialized (select tid from u) select id, (select count(*) from q where tid = v), (select max(tid) from q) from t
+explain (costs off) select distinct on (v) v, id from t order by v, id desc
+explain (costs off, verbose) select distinct on (s) s, id + 1 from t where v < 3 order by s
+explain (costs off, format json) select distinct on (v) v from t limit 2
+explain (costs off) select distinct on (v) v, id from t where v = 3

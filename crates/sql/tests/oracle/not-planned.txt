@@ -1,4 +1,3 @@
-insert into t (a, b, c) select distinct on (x) x, z, y from u where x is not null order by x, y on conflict (a) do update set b = coalesce(excluded.b, 0) + coalesce(t.b, 0), c = excluded.c returning a, b, c: DISTINCT ON is not supported
 select * from (select a, random() < 2 r from t union all select x, true from u) s where r and a < 3: a volatile function outside a session is not supported yet
 select a, x from t full join u on a = x: FULL JOIN in the executor is not supported
 select abbrev, utc_offset, is_dst from pg_timezone_abbrevs() where abbrev in ('UTC', 'EST', 'EDT', 'IST', 'NZDT', 'Z') order by abbrev: ZoneAbbrevs by reference is not supported yet
