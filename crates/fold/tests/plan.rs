@@ -55,6 +55,7 @@ fn by_files(files_max: usize, merge: usize) -> Policy {
         l0_ratio_pct: u64::MAX / 1_000_000,
         l0_files_max: files_max,
         l0_merge_files: merge,
+        l0_alike_pct: 300,
     }
 }
 

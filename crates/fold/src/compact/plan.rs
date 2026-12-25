@@ -13,16 +13,21 @@ pub struct Policy {
     /// L0 goes into the run at this many files ([`l0_files`]) whatever its bytes (NFR-O9 throttles writes at
     /// 20).
     pub l0_files_max: usize,
-    /// L0 merges into one L0 at this many files; with no run yet, it makes the run instead.
+    /// This many files of L0 that are alike in size merge into one L0; with no run yet, this many of any
+    /// size make the run instead.
     pub l0_merge_files: usize,
+    /// A file is like the newer ones it lies next to if its bytes are at most this percentage of their
+    /// average. So a file is not written again until those added to it make it several times larger.
+    pub l0_alike_pct: u64,
 }
 
 impl Default for Policy {
     fn default() -> Self {
         Policy {
-            l0_ratio_pct: 10,
+            l0_ratio_pct: 18,
             l0_files_max: 20,
-            l0_merge_files: 8,
+            l0_merge_files: 5,
+            l0_alike_pct: 500,
         }
     }
 }
@@ -52,6 +57,33 @@ pub(super) fn hull<'a>(entries: impl Iterator<Item = &'a SstEntry>) -> KeyRange 
     out.unwrap_or_default()
 }
 
+/// The newest files of `l0`, which is sorted by seq, that are enough and alike: `policy` merges them.
+fn alike<'a, 'e>(l0: &'a [&'e SstEntry], policy: &Policy) -> Option<&'a [&'e SstEntry]> {
+    let folds: Vec<&[&SstEntry]> = l0.chunk_by(|a, b| a.seq == b.seq).collect();
+    (1..=folds.len()).rev().find_map(|end| {
+        let (mut bytes, mut files, mut start) = (0u128, 0, end);
+        while let Some(older) = start.checked_sub(1) {
+            let one: u128 = folds[older]
+                .iter()
+                .map(|e| u128::from(e.meta.object_len))
+                .sum();
+            let newer = (end - start) as u128;
+            if newer > 0 && one * 100 * newer > u128::from(policy.l0_alike_pct) * bytes {
+                break;
+            }
+            bytes += one;
+            files += sorted_files(folds[older], &KeyRange::all()).len();
+            start = older;
+        }
+        if files < policy.l0_merge_files || (end - start < 2 && policy.l0_merge_files > 1) {
+            return None;
+        }
+        let entries = |folds: &[&[&SstEntry]]| folds.iter().map(|f| f.len()).sum::<usize>();
+        let from = entries(&folds[..start]);
+        Some(&l0[from..from + entries(&folds[start..end])])
+    })
+}
+
 /// The job `policy` calls for now, at `horizon`, or none.
 pub fn plan(set: &SstSet, policy: &Policy, horizon: u64) -> Option<Job> {
     let mut l0: Vec<&SstEntry> = set.ssts.iter().filter(|e| e.level == 0).collect();
@@ -72,6 +104,8 @@ pub fn plan(set: &SstSet, policy: &Policy, horizon: u64) -> Option<Job> {
         }
         (files, seqs, take) = (files + more, seqs + 1, take + one.len());
     }
+    // More than one job takes: as many as `l0_files_max`, whatever the last ones left out count as.
+    let too_many = take < l0.len() || files >= policy.l0_files_max;
     l0.truncate(take);
     let l0_range = hull(l0.iter().copied());
     let run: Vec<&SstEntry> = set
@@ -81,17 +115,16 @@ pub fn plan(set: &SstSet, policy: &Policy, horizon: u64) -> Option<Job> {
         .collect();
     let bytes = |es: &[&SstEntry]| es.iter().map(|e| e.meta.object_len).sum::<u64>();
     let (l0_bytes, run_bytes) = (bytes(&l0), bytes(&run));
-    let into_run = files >= policy.l0_files_max
+    let into_run = too_many
         || (run_bytes > 0 && l0_bytes * 100 >= policy.l0_ratio_pct * run_bytes)
         || (run_bytes == 0 && files >= policy.l0_merge_files);
     let (inputs, level, seq): (Vec<&SstEntry>, u8, u64) = if into_run {
         let level = run.iter().map(|e| e.level).min().unwrap_or(1);
         (l0.iter().chain(&run).copied().collect(), level, 0)
-    } else if files >= policy.l0_merge_files && (seqs > 1 || policy.l0_merge_files < 2) {
-        let seq = l0.last().map_or(0, |e| e.seq);
-        (l0.clone(), 0, seq)
     } else {
-        return None;
+        let like = alike(&l0, policy)?;
+        let seq = like.last().map_or(0, |e| e.seq);
+        (like.to_vec(), 0, seq)
     };
     let range = hull(inputs.iter().copied());
     let bottom = set

@@ -65,7 +65,7 @@ Design: [storage format](../../../design/storage-format.md) §2 and §3,
   pick, and places outputs at the job's level and seq; `plan` takes L0 inputs only as a contiguous
   run of seq, oldest first, and calls a job bottom only when its inputs are every SST touching
   its range.
-- AC-108: `plan` picks L0 into the run when L0 bytes reach `l0_ratio` (10%) of the run bytes they
+- AC-108 (its numbers and which files L0 merges with changed by [upkeep](../upkeep/SPEC.md), AC-480): `plan` picks L0 into the run when L0 bytes reach `l0_ratio` (10%) of the run bytes they
   overlap or L0 holds ≥ `l0_files_max` (20) files, else L0 into L0 when L0 holds ≥
   `l0_merge_files` (8) files, else nothing; with no run yet, L0 at `l0_merge_files` makes the
   run: table tests at each threshold and one below.

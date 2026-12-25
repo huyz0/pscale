@@ -228,8 +228,8 @@ The writer returns `SstMeta`: the directory plus, for each large database (at mo
 256 MiB, v1's top-index budget). The manifest stores it, so a hot open makes no request, and
 `touches` and `has_older_overlap` work per key range for large databases and per database for
 small ones. Small databases cost the manifest about 40 B a row. A bucket holds at most 1,024
-databases (NFR-S7), an L1+ level's SSTs partition them, and L0 is at most 8 SSTs deep, so small
-rows take at most about (8 + levels) × 1,024 × 40 B ≈ 480 KiB at 4 levels; large databases bring
+databases (NFR-S7), an L1+ level's SSTs partition them, and L0 is at most 20 SSTs deep (`l0_files_max`), so small
+rows take at most about (20 + levels) × 1,024 × 40 B ≈ 960 KiB at 4 levels; large databases bring
 ~3 KiB per 256 MiB of their data, which a ~256 MiB bucket bounds (a bucket whose manifest
 outgrows 2 MiB splits).
 
