@@ -33,5 +33,5 @@ Ask the owner only for what only he can do: credentials, money, repository setti
 ## Enforced by
 
 - `scripts/check-commit-msg.sh`: subject, length, `Spec:`, attribution, from `.githooks/commit-msg`; in CI on every commit of the PR (`--ci`) and on the PR title and body (`--title`).
-- `.githooks/pre-commit` (fmt and `scripts/tree-checks.sh`) and `.githooks/pre-push` (`scripts/gate.sh`); CI runs `scripts/gate.sh`.
+- `.githooks/pre-commit` (fmt and `scripts/tree-checks.sh`) and `.githooks/pre-push` (`scripts/gate.sh`, unless it passed on the same files: run the hook by hand to test a stacked change ahead); CI runs `scripts/gate.sh`.
 - Not mechanical: whether Evidence is true, and that the review happened. The `review` skill.
