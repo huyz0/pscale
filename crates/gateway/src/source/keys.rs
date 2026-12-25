@@ -15,6 +15,9 @@ use super::found::Found;
 use super::only::Only;
 use super::{Cursor, corrupt};
 
+/// The bytes of rows made together, about: they stay in the processor's cache.
+const BYTES: usize = 64 << 10;
+
 /// Keys, or beginnings of keys, in order and each once.
 pub(super) struct Keys {
     bytes: Vec<u8>,
@@ -97,12 +100,48 @@ pub(super) struct Gets {
     pub(super) found: Found,
     /// What the keys take, where they may be many.
     _held: Option<Reservation>,
+    /// Whether the rows may be made of the keys, and how.
+    sure: bool,
+    only: Option<Covered>,
+    /// The rows made last.
+    made: Vec<u8>,
+    ends: Vec<usize>,
 }
 
 impl Gets {
     pub(super) fn new(keys: Keys, found: Found) -> Self {
-        let _held = None;
-        Gets { keys, found, _held }
+        Gets {
+            keys,
+            found,
+            _held: None,
+            sure: false,
+            only: None,
+            made: Vec::new(),
+            ends: Vec::new(),
+        }
+    }
+
+    /// That every key has a row that the reader wants, unless told otherwise.
+    pub(super) fn sure(mut self, sure: bool) -> Self {
+        self.sure = sure;
+        self
+    }
+
+    /// Makes the rows of the next keys, at most `max`.
+    fn make(&mut self, max: usize) -> Result<()> {
+        self.made.clear();
+        self.ends.clear();
+        let Some(only) = &mut self.only else {
+            return Ok(());
+        };
+        while self.ends.len() < max && self.made.len() < BYTES {
+            let Some(key) = self.keys.next() else {
+                break;
+            };
+            only.push(key, &[], &mut self.made)?;
+            self.ends.push(self.made.len());
+        }
+        Ok(())
     }
 
     /// Whose keys are in `held`.
@@ -113,7 +152,52 @@ impl Gets {
 }
 
 impl RowCursor for Gets {
+    fn knows(&mut self, table: &TableRef, wanted: &[bool]) -> bool {
+        if self.sure {
+            let key = IndexRef {
+                id: 0,
+                name: String::new(),
+                columns: table.primary_key.clone(),
+                unique: true,
+            };
+            self.only = Covered::of(table, &key, wanted);
+        }
+        self.only.is_some()
+    }
+
+    fn lends(&self) -> bool {
+        self.only.is_some()
+    }
+
+    fn rows<'a>(&'a mut self, max: usize, rows: &mut Vec<&'a [u8]>) -> Result<()> {
+        if self.only.is_none() {
+            if max > 0 {
+                rows.extend(self.next_row()?);
+            }
+            return Ok(());
+        }
+        if self.only.as_ref().is_some_and(|o| o.same().is_some()) {
+            let count = max.min(self.keys.left().len());
+            self.keys.next += count;
+            let row = self.only.as_ref().and_then(Covered::same);
+            rows.extend(std::iter::repeat_n(row.unwrap_or_default(), count));
+            return Ok(());
+        }
+        self.make(max)?;
+        let mut from = 0;
+        rows.extend(self.ends.iter().map(|&to| {
+            let row = &self.made[from..to];
+            from = to;
+            row
+        }));
+        Ok(())
+    }
+
     fn next_row(&mut self) -> Result<Option<&[u8]>> {
+        if self.only.is_some() {
+            self.make(1)?;
+            return Ok(self.ends.first().map(|&end| &self.made[..end]));
+        }
         loop {
             if let Some(i) = self.found.advance() {
                 return Ok(Some(self.found.row(i)));

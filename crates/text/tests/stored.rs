@@ -91,5 +91,14 @@ fn stored_queries_are_checked() {
         }
     }
     assert!(refused > 100, "{refused}");
+    // Items of eight bytes: what it is, flags, the length of a word, and where it is.
+    let of = |items: &[[u8; 8]], text: &[u8]| {
+        let count = (items.len() as u32).to_le_bytes();
+        let bytes = [&count, items.as_flattened(), text].concat();
+        Query::checked(&bytes).is_some()
+    };
+    let (word, not) = ([0, 0, 2, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0]);
+    assert!(of(&[word], "é".as_bytes()) && !of(&[word], b"\xc3a"));
+    assert!(of(&[not, word], b"ab") && !of(&[not], b"") && !of(&[word, word], b"ab"));
     assert!(Query::checked(&[0; 4]).is_some_and(Query::is_empty));
 }

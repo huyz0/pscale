@@ -101,6 +101,8 @@ it; the commit stands, and the index is marked invalid and rebuilt.
 - **The row has the last word.** The executor fetches each hit's row at the snapshot anyway, and
   drops a hit whose row is gone or fails its quals. A condition that the lexemes in the index decide alone is not
   evaluated again (OQ-93): the index is exact at the snapshot, own writes included.
+  If the key has all that is read of the row, the row is not fetched either, but under SERIALIZABLE it is: who
+  deletes it, or changes it so that the search no longer finds it, conflicts by its key.
 - **READ COMMITTED** re-evaluates a changed row before updating it, as Postgres does.
 - **SERIALIZABLE.** In a one-group database a search for words takes one SIREAD lock on the table's range, with
   the query beside it: a write conflicts if the query finds the row's old or new version. Postgres's GIN locks the pages that hold the

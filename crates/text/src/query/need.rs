@@ -225,6 +225,7 @@ mod tests {
     fn of_long_and_deep_queries_less_is_told() {
         let words = |n: usize| vec!["a"; n].join("&");
         assert!(told(&words(250)).is_some() && told(&words(251)).is_none());
+        assert!(told(&format!("!{}", words(250))).is_some());
         let deep = |n: usize| "(a|b&".repeat(n) + "c" + &")".repeat(n);
         let (nine, more) = (told(&deep(9)).unwrap(), told(&deep(40)).unwrap());
         assert!(nine.contains('c') && !more.contains('c'));

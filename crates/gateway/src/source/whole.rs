@@ -104,6 +104,10 @@ impl RowCursor for Whole {
         self.rows.covers(table, index, wanted)
     }
 
+    fn knows(&mut self, table: &TableRef, wanted: &[bool]) -> bool {
+        self.rows.knows(table, wanted)
+    }
+
     fn lends(&self) -> bool {
         self.rows.lends()
     }

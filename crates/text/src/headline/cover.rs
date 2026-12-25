@@ -82,7 +82,7 @@ impl<'a> Covers<'a> {
                 to,
             };
             // A part under `!` may be there.
-            if first < last && execute(self.query, &between, false, steps)? == Answer::Yes {
+            if first < last && execute(self.query, &between, steps)? == Answer::Yes {
                 return Ok(Some((all[first] as usize, all[last - 1] as usize)));
             }
         }
@@ -155,6 +155,9 @@ fn hits<'a, W: Watch>(
     if query.is_empty() {
         return Ok(None);
     }
+    // Each operator may wait for its right side, with a list for its left one.
+    let most = size_of::<Open<'a>>() + size_of::<Hit<'a>>();
+    steps.hold(query.len() * most)?;
     let mut open: Stack<Open<'a>> = Stack::default();
     let mut at = 0;
     loop {
@@ -202,6 +205,10 @@ fn hits<'a, W: Watch>(
                 }
                 Some(Open::Right(Operator::And, left)) => {
                     some = some.zip(left).map(|(mut right, mut left)| {
+                        // Their order does not matter, and the longer one stays where it is.
+                        if left.len() < right.len() {
+                            std::mem::swap(&mut left, &mut right);
+                        }
                         left.append(&mut right);
                         left
                     });

@@ -299,8 +299,11 @@ fn compare(c: &mut Client, open: &mut bool, r: &mut Entropy) -> (usize, bool) {
         assert!(answer.is_ok() || answer.clone().unwrap_err().contains("22012"));
         return (0, answer.is_ok());
     }
-    let sql = match r.below(4) {
+    let sql = match r.below(6) {
         0 => format!("select count(*), sum(id) from t where {cond}"),
+        // Which rows they are says all that is asked for.
+        4 => format!("select count(*) from t where {cond}"),
+        5 => format!("select id from t where {cond} and id % 3 > 0 order by id desc"),
         1 => format!(
             "select id, n from t where {cond} order by id limit {}",
             1 + r.below(20)

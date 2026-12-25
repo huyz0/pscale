@@ -7,6 +7,9 @@ use crate::steps::Steps;
 use crate::vector::{Place, Stored, Vector};
 use std::borrow::Cow;
 
+mod row;
+use row::row;
+
 /// An answer where places may not be known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Answer {
@@ -54,15 +57,13 @@ pub(crate) struct Hit<'a> {
 /// the places of phrases in phrases.
 pub fn finds<W: Watch>(vector: Vector<'_>, query: Query<'_>, watch: W) -> Result<bool, W::Stop> {
     // Phrases without places are not found, so this is never `Maybe`.
-    Ok(!query.is_empty() && execute(query, &vector, false, &mut Steps::new(watch))? != Answer::No)
+    Ok(!query.is_empty() && execute(query, &vector, &mut Steps::new(watch))? != Answer::No)
 }
 
-/// Whether a query finds what has these terms. `unsure`: a phrase whose places
-/// are not known is `Maybe`, not `No`.
+/// Whether a query finds what has these terms. A phrase whose places are not known is `No`.
 pub(crate) fn execute<'a, W: Watch>(
     query: Query<'_>,
     terms: &impl Terms<'a>,
-    unsure: bool,
     steps: &mut Steps<W>,
 ) -> Result<Answer, W::Stop> {
     enum Open {
@@ -89,9 +90,13 @@ pub(crate) fn execute<'a, W: Watch>(
             Item::Operator {
                 operator: Operator::Phrase,
                 ..
-            } => match phrase(query, at, terms, false, &mut Hit::default(), steps)? {
-                Answer::Maybe if !unsure => Answer::No,
-                answer => answer,
+            } => match row(query, at, terms, steps)? {
+                Some(true) => Answer::Yes,
+                Some(false) => Answer::No,
+                None => match phrase(query, at, terms, false, &mut Hit::default(), steps)? {
+                    Answer::Maybe => Answer::No,
+                    answer => answer,
+                },
             },
             Item::Operator { operator, left, .. } => {
                 open.push(Open::Left(operator, at));

@@ -4097,3 +4097,47 @@ ts_headline	x@y.com. <br/> cat the of running foo-bar the état <br/> -3 10.2.3 
 ts_headline	état 1.5, -3 stone, fish run\nstone. run-1.5 stone run fish, dog 1.5 état\nhttp://b.org/z <br/> -3 the état-the dog, fish bird. bird état running\nétat -3-<br/>\nstone stone bird the http://b.org/z. fishstone--3-running, <br/> the. running thebird stone état <br/> stone running http://b.org/z-running runningthe running <br/> fish <br/> 1.5. -3 stone\nrunrun-http://b.org/z. the--3 <br/> the 1.5 bird-bird. fishbird run état bird, stone. dog-dog -3 étatstone stoneétat dog running 1.5 -3 1.5 dog dog, running 1.5. dog\nthe <br/> <br/> fish dog stone, <br/> fish. 1.5\n-3 http://b.org/z stone <br/> -3-running état dog the fish dog-3bird\nbird stone-bird bird, état. bird birdthe bird état\nthe the. bird fish fish run running run. run fish\nhttp://b.org/z fish stone 1.5 1.5 dog run. fish run. http://b.org/z stone, fishstone étatdog bird, 1.5 dog. running, état running-<br/>-état run the, bird bird the stone-3fish running fish stone dog http://b.org/z the-bird run. the the dog run1.5. http://b.org/z état the, fish fish\nstone bird stone-birdstone. <br/>-3\nétat fish\nbird-fish -3-bird the running, running 1.5 run fish état bird\nthe <br/> running stone 1.5, run fish, bird, 1.5 -3 fish run, <br/> the run-the-run the 1.5, run état. -3 <br/> 1.5 état bird, http://b.org/z. http://b.org/zfish the-fish -3-bird <br/>-<br/>, run. état\n-3 http://b.org/z, dog dog -3 fishdog 1.5 	('cat' <-> 'dog')	MaxFragments=2, ShortWord=-1, MaxFragments=10	ERROR 22023 ShortWord must be >= 0
 ts_headline	état dog dog river\nriver\nétat dog dog état river 	'42'	MaxWords=4, MinWords=3,fraEgmentdelimiter=" | ",MaxFragments=1	ERROR 22023 unrecognized headline parameter: "fraEgmentdelimiter"
 ts_headline	état of état www.a.com/x?y <br/>-itx@y.com-www.a.com/x?y to état-	'bird'		état of état www.a.com/x?y  -itx@y.com-www.a.com/x?y to état-
+match	abc 'a\\\\b' 'x y' '!&<16385>' z abcdefghj abc c ab	(d:c <-> abc)<->z&!abcdefg<0>' '|!(abcdefgh<3>abcdefghj) <-> (!é:*B | A | ab:D*)		false
+match	b:13254,30105d	((!z:cD | z&c <-> (abc | abcdefghj:B)) <3> ((abcdefg|b:ca)|abcdefghij))		false
+query_cmp	!(!abcdefgh:a <3> abcdefghj:c)&(d | the & abcdefgh:c <3> b) | !!abcdefghij:B	b1<>>ab		ERROR 42601 syntax error in tsquery: "b1<>>ab"
+query_cmp	(d:B | !ab)<->!abcdefghij<->b	(d:B & !ab)<2>!abcdefghij<->b		-1
+query_cmp	(z<3>a)	!!d		1
+to_tsquery	!(((z<2>abthe'a'efgh) & !'a') <-> ('it''s':*<->the & 'a':* <3> éa))	english		!( 'z' <2> ( 'abth' <2> 'efgh' ) <4> 'éa' )
+to_tsquery	(b1:c* & 'x y'&(d <-> '!&'))<0>!!a:DB	french		( 'b1':*C & 'x' ) <0> !!'a':BD
+ts_headline	&amp;cat\nto dog\nfish 3e5 to to -3 offish dog x@y.com it fish -3 3e5 1.5 1.5 -3-it--3 &amp;. dog of -3 1.5 to cat the -3 3e5, fish of cat &amp; 1.5 the cat dog 	'3e5'	MaxWords=4, MinWords=3	<b>3e5</b> to to -3
+ts_headline	-3 	'cat'	"MaxWords"=30	-3 
+ts_headline	-3 -3 cat 1.5 cat -3--3, 1.5 1.5, -3 1.5 cat -3 1.5-cat -3 cat. -3 1.5-cat cat -3-1.5, -3, -3. cat -3 1.5 -3 -3 1.5, -3 1.5 cat 1.5 1.5 1.5\n1.5 -3 -3 -3 -3-1.5 cat -3, 1.5. cat -3cat 1.5 1.5\n-3cat--3. 1.5 -3 1.5 1.5-1.5 1.5 cat 1.5 -3 cat -3 -3. cat. 1.5cat 1.5 1.5. -3 1.5 -3 cat 1.5 cat. -3 cat1.5 -3, 1.5-cat cat 1.5 cat 1.5 cat -3 1.5 1.5 1.5 1.5 -3, -3. 1.5 1.5--3 1.5 cat -3 cat -3 cat\n-3 cat-1.5\n1.5. -3 -3 cat cat -3\n1.5-1.5 -3 1.5 cat -3. cat1.5 1.5 cat 1.5 cat -3. 1.5 -3 cat cat. cat cat cat -3 cat cat, -3 cat cat, -3, cat cat. 1.5 -3 cat cat--3 cat 1.5-cat 1.5 1.5 -3 1.5. 1.5\ncat, 1.5 -3 -3-3 cat -3 1.5 1.5 -3 1.5 -3. 1.5-1.5\ncat 1.5. 1.5\ncat -3 -3 1.5 -3 cat cat -3, 1.5cat -3 cat cat -3 -3. 1.5 cat\n-3\ncat 1.5 cat cat cat\ncat 1.5. -3 cat 1.5 -3 cat cat -3-cat-1.5 1.5 -3 1.5--3 1.5-cat. 1.5 1.5 cat-cat, -3 1.5 cat 1.5 1.5\ncat -3. cat cat-cat\n-3 cat -3 1.5 cat -3cat -3, cat\ncat cat -3, 1.5 cat cat -3 cat\n1.5, cat -3 -3, cat-cat -3\n	(!('1.5' <-> 'cat') <2> '1.5')	MaxWords=4, MinWords=2, MaxFragments=2, StartSel='<"MaxWords"=30<', StopSel="it's"	<"MaxWords"=30<catit's <"MaxWords"=30<1.5it's <"MaxWords"=30<catit's ... <"MaxWords"=30<catit's <"MaxWords"=30<catit's. <"MaxWords"=30<1.5it's
+ts_headline	10.2.3 10.2.3 fish. fish fish http://b.org/z-10.2.3 of fishhttp://b.org/z <b><b> cats\ncats of 10.2.3 <b> <b> catshttp://b.org/z 10.2.3. <b>\nof <b>\n10.2.3 http://b.org/z cats <b>\nfish, http://b.org/z-<b> of cats http://b.org/z-<b> of of <b>. of-cats 	((('10.2.3' <3> 'fish') & (b.org <2> '1.5')) | (('1.5' <2> 'cat') | (cat & 'fish')))	StartSel=<, StopSel=>,MaxWords=7, MinWords=1,MaxFragments=3	 <fish> http://<b.org>/z-10.2.3 ... <b.org>/z    <cats>\n<cats> ... <fish>, http://<b.org>/z-  of <cats>
+ts_headline	3e5 	(c:* <3> 'cat')	MaxWords= E'a'=4, MinWords=1	ERROR 42601 invalid parameter list format: "MaxWords= E'a'=4, MinWords=1"
+ts_headline	42. to 42\nbird river to of of bird 42 river river bird bird river-état\nof\n42état birdétat état to état état état 42 of-42\nbird to\n42\nbird. of-état. river 42 bird to of bird-to to 42 of bird. 42 to\n42\nriver 42 of, to\nof to bird-état état to river bird 42, river\nof to. bird état river état 42 état river of\nétat\nto étatto\n42 to bird, of état, étatbird\n42 42 to état to état42 of to\nto, of river to river, état\nbird 	((('42' | c:*) <2> ('r':* | 'r':*)) | 'cat')	MaxWords=4, MinWords=2, FragmentDelimiter='##'	<b>42</b>\nbird <b>river</b>
+ts_headline	bird. dog dog <br/>\nfoo-bar, run x@y.com, <b> runbird &amp;. dog &amp; <b>dogdog fish -3 <br/> <br/>, running<br/>-fish run fish cats, <b> dog bird foo-bar bird catsrunning &amp;. &amp;fish\nx@y.com runfish\nrun 	((('1.5' <-> 'dog') | !cat) <3> (!'x@y.com' | 'dog'))		bird. <b>dog</b> <b>dog</b>  \nfoo-bar, run <b>x@y.com</b>,   runbird &amp;. <b>dog</b> &amp;  dogdog
+ts_headline	http://b.org/z river stone bird\nbird\nwell-known <b> stone\nfish fish, fish fish dog\nriver bird, http://b.org/z-bird-of\nfish, bird <b>-bird http://b.org/z river <b> bird http://b.org/z running\nthecat well-known, <b> fish catof thebird bird, well-known http://b.org/z-	((stone:A <2> 'fish') | !cat)	MaxWords=7, MinWords=1	<b>stone</b>\n<b>fish</b> <b>fish</b>
+ts_headline	http://b.org/z www.a.com/x?y 42-www.a.com/x?ya\nwww.a.com/x?y\ncat, cat\nstone-cats <br/> river run to\nétat of www.a.com/x?y\nit, -3, it http://b.org/z. www.a.com/x?y-cat-run 3e5 42, -3 cats, www.a.com/x?y-<b> 42. catsofx@y.com fish running the 1.5 river &amp; 	((('3e5' & 'r':*) | !'é':*) | (('&amp;' <2> 'fish') | (dog:* <2> '10.2.3')))	MaxWords=4, MinWords=1	<b>run</b> to\n<b>état</b>
+ts_headline	river 	'fish'	MaxFragments=1,startsel\n = 007 , stopsel=+5	river 
+ts_headline	well-known it it well-known it it it-well-known stone. it 	(!'42' | (stone:A | 'fish'))	MaxWords=4, MinWords=3 fragmentdelimiter=" | " MaxWords=100	known <b>stone</b>. it 
+ts_headline	www.a.com/x?y 3e5 1.5, thebird état running\nhttp://b.org/z run\nx@y.com, 42, x@y.com état fish3e5 10.2.3of 1.5a\n&amp;\nwww.a.com/x?y\ncats-1.5 run. river www.a.com/x?y running x@y.com foo-bar bird well-known http://b.org/z the\n&amp; stone. -3 &amp;-<b>-well-known. running, 	((c:* & ('10.2.3' | known)) | (('fish' | 'é':*) <-> ('x@y.com' & '3e5')))	MaxWords=4, MinWords=3	<b>cats</b>-1.5 run. river
+ts_rank_cd	abcdefghi:11955,7229d,6730 ' ':8 ab:40168,49680C,53737,16132*,47067C,64025A A:5A	abcdefghi & A	2	368198fb
+ts_rank_cd	abcdefghi:36* '!&' 'a:1':5,3C d:11A,1d,35A,12A,16d,3b	(d|z)	63	3ba94ac7
+vector_asked	00000001616263e2646566670000015ae4	A		ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x64 0x65
+vector_asked	0000000262000002e20d3334f664000000	abcdefg		ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf6 0x64
+vector_asked	0000000c61000001130c6162636465666768696a000005c00100028004c0078008616263000001c00261626364656667686a000005400100024003c004c00761626364656667686a00000540020004400540068008c3a9610000050001800240054006c00861626364656667686a0000011589c3a9000002c00340057a0000050003c00440054006c00862310000058001000200058007400861620000006162636465666768696a0000015d75	(!d<->é | the | the)<2>!abc:*a&!A:D <0> !!abcdefghj:ca		true 3f800000 3fd55555
+vector_asked	0000000c61626364656667680000010004c3a9000005c00180024004c0054006c3a961000005d29c152b9f6768d96bd174686500000061626364656667000002c001800562310000006162636465666700000061626364656667686a00000100066162636465666768696a000002cd4cd4ba640000012dc3c3a96100000580020003c00400070008746865000001246a	é <0> abcdefgh		true 3f2beb2f 3e088889
+match	b:6 d:4,2	((c<3>b)|(!b<->d))<2>d		true
+query_cmp	!!abc	a&b		1
+ts_headline	a cat	cat	StartSel='a\\\\b'	a a\\bcat</b>
+ts_headline	dog a-b stone it the, a-b it run	run & dog	MaxWords=8,MinWords=2,ShortWord=20,MaxFragments=0	<b>dog</b> a-
+ts_rank_cd	a:4 b:4,2	a|b	4	3d4ccccd
+ts_rank_cd	b:2A c:4 d:2	b&c&d	5	3dd30bb2
+ts_rank_of	a:1,5B b:8B	a&b	{0,1e-20,1e-20,1}	00000000
+vector_asked	000000036100000100006200000100016300000200000001	((!c<2>c)|(b&c))		true 3d8c1100 3e4ccccd
+websearch	cat or_ cat orb	simple		'cat' & 'or' & 'cat' & 'orb'
+query_cmp	c & (!a <-> b)	d & (!a <2> b)		1
+query_cmp	c & (a <-> b)	d & (a <2> b)		1
+query_cmp	c & (a <-> !b)	d & (a <2> !b)		1
+query_cmp	d & (!a <-> b)	c & (!a <2> b)		1
+query_cmp	d & (a <-> b)	c & (a <2> b)		1
+query_cmp	d & (a <-> !b)	c & (a <2> !b)		1
+query_cmp	a <-> c	b <2> c		-1
+query_cmp	b <-> c	a <2> c		1
+match	b c:2	!(a & b) <-> c		true
+match	b c:2	!(!!a & b) <-> c		true

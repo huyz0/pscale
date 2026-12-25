@@ -319,6 +319,29 @@ def large():
     yield "ts_headline", "a cat", "cat", "StartSel=" + "x" * 32767
     yield "ts_headline", "a cat", "cat", "StopSel=" + "x" * 32768
     most = " | ".join(f"(a <-> b{n})" for n in range(500))
+    # As large as may be, and a byte more: crates/text/tests/edges.rs has these too.
+    full = [f"{n:05}" + "x" * 2041 for n in range(512)]
+    for last in ("x" * 1023, "x" * 1024):
+        for more in ([], ["y"], ["y", "z"]):
+            words = [*full, last, *more]
+            yield "vector", " ".join(words), "", ""
+            yield "vector_receive", (len(words).to_bytes(4) + b"".join(w.encode() + bytes(3) for w in words)).hex(), "", ""
+    for last in ("x" * 510, "x" * 511):
+        words = [*full, last, "y"]
+        yield "query", " & ".join(words), "", ""
+        parts = b"".join(b"\1\0\0" + w.encode() + b"\0" for w in words)
+        if len(last) > 510:
+            # The other one does not fit in the table that these are read into.
+            yield "query_receive", ((2 * len(words) - 1).to_bytes(4) + b"\2\2" * (len(words) - 1) + parts).hex(), "", ""
+    for count in (0xfffff, 0x100000):
+        yield "vector_receive", count.to_bytes(4).hex(), "", ""
+    yield "query_receive", (0x3fffffff // 12 + 1).to_bytes(4).hex(), "", ""
+    for n in (2046, 2047):
+        yield "array_to_tsvector", "x" * n, "", ""
+        yield "vector_receive", "00000001" + "78" * n + "000000", "", ""
+        yield "query_receive", "00000001010000" + "78" * n + "00", "", ""
+    for n in (255, 256, 257):
+        yield "vector_receive", "000000016100" + n.to_bytes(2).hex() + "".join((at + 1).to_bytes(2).hex() for at in range(n)), "", ""
     yield "ts_rewrite", most, "a", " & ".join("x" * 2047 for _ in range(2))
     yield "ts_rewrite", most, "b7", "a & b"
     yield "ts_rewrite", most, "a", "z:*A"

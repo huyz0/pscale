@@ -168,6 +168,7 @@ fn a_length_is_kept_in_a_byte() {
 fn a_ranking_comes_back_from_its_bytes() {
     for query in ["", "cat", "cats \"big dogs of war\" cat \"cat\" bird"] {
         let asked = asked(query);
+        let words = asked.words().len() as u32;
         let counts = counts(&asked, &["cat dog", "bird"]);
         let by = Weighing { k1: 0.5, b: 0.25 };
         let ranking = Ranking::new(ENGLISH, by, asked, counts);
@@ -181,6 +182,12 @@ fn a_ranking_comes_back_from_its_bytes() {
         }
         bytes.push(0);
         assert_eq!(Ranking::of_bytes(&bytes), None);
+        // A word that is not in its list: the last phrase ends with one and its distance.
+        if !query.is_empty() {
+            let at = bytes.len() - 9;
+            bytes[at..at + 4].copy_from_slice(&words.to_le_bytes());
+            assert_eq!(Ranking::of_bytes(&bytes[..at + 8]), None);
+        }
     }
 }
 
