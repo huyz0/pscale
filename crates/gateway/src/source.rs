@@ -17,7 +17,7 @@ use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
 use pscale_search::ranked::{Asked, Counts};
 use pscale_sql::plan::program::{BESIDE_ROW, CHANGED_ROW, COPIED_ROWS, MET_ROWS, WRITTEN_ROWS};
-use pscale_store::{Chunk, KeyRange, StoreError, Txn, Weight};
+use pscale_store::{StoreError, Txn};
 use pscale_syscat::{Directory, is_system};
 use pscale_txn::View;
 use tokio::runtime::Handle;
@@ -31,6 +31,7 @@ mod beside;
 mod broad;
 mod chunks;
 mod found;
+mod group;
 mod keys;
 mod lock;
 mod matching;
@@ -43,6 +44,7 @@ mod whole;
 
 use chunks::Chunks;
 use found::Found;
+use group::{InGroup, read};
 use keys::{Gets, Indexed, Keys};
 use several::Several;
 
@@ -106,9 +108,17 @@ pub(crate) struct Reader {
     pub(crate) wait: Duration,
     /// Whether scans by an index that holds all they read look up no rows.
     pub(crate) covered: bool,
+    /// Whether what it reads is to be known by row, as the transaction is serializable.
+    pub(crate) serializable: bool,
 }
 
 impl Reader {
+    /// Whether the rows that a search finds may be left unread. A search is disturbed by what others write that it
+    /// would find, and not by what is gone: who deletes a row meets only those that read it.
+    fn may_leave_rows(&self) -> bool {
+        self.covered && !self.serializable
+    }
+
     /// The group of `table`, unless all are in the transaction's own.
     fn group_of(&self, table: &TableRef) -> Result<Option<u64>> {
         if !self.spread {
@@ -280,7 +290,7 @@ impl TableSource for Reader {
         };
         // An index that ranks has all rows with a word that is asked for; of vectors it may miss some.
         let all = index.measure == Measure::Bm25 && keys.left().len() < rows;
-        let found = Found::new(self.rows_of(table)?, self.view, self.budget.reservation());
+        let found = Found::known(self.rows_of(table)?, self.view, self.budget.reservation());
         let rows = Gets::new(keys, found).holding(held);
         let rows = self.completed(table, Box::new(rows));
         Ok(Some(Near { rows, all }))
@@ -304,110 +314,16 @@ impl TableSource for Reader {
             return Ok(None);
         };
         let count = keys.left().len();
-        let found = Found::new(self.rows_of(table)?, self.view, self.budget.reservation());
-        let rows = Gets::new(keys, found).holding(held);
+        let found = Found::known(self.rows_of(table)?, self.view, self.budget.reservation());
+        let rows = Gets::new(keys, found)
+            .holding(held)
+            .sure(exact && self.may_leave_rows());
         Ok(Some(Matched {
             rows: self.completed(table, Box::new(rows)),
             count,
             of,
             exact,
         }))
-    }
-}
-
-/// The rows of one group; `None` for the transaction's own.
-#[derive(Clone)]
-struct InGroup {
-    txn: Arc<Txn>,
-    stop: Arc<Stop>,
-    group: Option<u64>,
-}
-
-/// Reads the row under `key` into `row`, in the transaction's own group or the one given; false if
-/// there is none.
-fn read(
-    (txn, stop, group): (&Txn, &Stop, Option<u64>),
-    view: View,
-    key: &[u8],
-    row: &mut Vec<u8>,
-) -> Result<bool> {
-    let found = |found: Option<&[u8]>| {
-        row.clear();
-        row.extend_from_slice(found.unwrap_or_default());
-        found.is_some()
-    };
-    match group {
-        None => settle(stop, txn.read(view, key, found)),
-        Some(g) => settle(stop, async {
-            txn.at(g).await?.read(view, key, found).await
-        }),
-    }
-}
-
-impl InGroup {
-    /// [`Txn::cuts`]; none for a group that is not the transaction's own.
-    fn cuts(&self, lo: Bound<&[u8]>, hi: Bound<&[u8]>) -> Result<Vec<Vec<u8>>> {
-        settle(&self.stop, async {
-            Ok(match self.group {
-                None => self.txn.cuts(lo, hi).await,
-                Some(g) => self.txn.at(g).await?.cuts(lo, hi).await,
-            })
-        })
-    }
-
-    /// [`Txn::weigh`]. It fails only if the statement is told to stop.
-    fn weigh(&self, lo: Bound<&[u8]>, hi: Bound<&[u8]>) -> Result<Option<Weight>> {
-        settle(&self.stop, async {
-            Ok(match self.group {
-                None => self.txn.weigh(lo, hi).await,
-                Some(g) => self.txn.weigh_at(g, lo, hi).await,
-            })
-        })
-    }
-
-    /// [`Txn::tail`].
-    fn tail(&self, lo: Bound<&[u8]>, hi: Bound<&[u8]>, keys: usize) -> Result<Option<Vec<u8>>> {
-        match self.group {
-            None => settle(&self.stop, self.txn.tail(lo, hi, keys)),
-            Some(g) => settle(&self.stop, async {
-                self.txn.at(g).await?.tail(lo, hi, keys).await
-            }),
-        }
-    }
-
-    /// [`Txn::read_many`].
-    fn read_many(&self, view: View, keys: &[&[u8]], chunk: &mut Chunk) -> Result<usize> {
-        match self.group {
-            None => settle(&self.stop, self.txn.read_many(view, keys, chunk)),
-            Some(g) => settle(&self.stop, async {
-                self.txn.at(g).await?.read_many(view, keys, chunk).await
-            }),
-        }
-    }
-
-    /// [`Txn::scan_many`].
-    fn scan_many(&self, view: View, ranges: &[KeyRange], chunk: &mut Chunk) -> Result<usize> {
-        match self.group {
-            None => settle(&self.stop, self.txn.scan_many(view, ranges, chunk)),
-            Some(g) => settle(&self.stop, async {
-                self.txn.at(g).await?.scan_many(view, ranges, chunk).await
-            }),
-        }
-    }
-
-    fn scan(
-        &self,
-        view: View,
-        lo: Bound<&[u8]>,
-        hi: Bound<&[u8]>,
-        chunk: &mut Chunk,
-    ) -> Result<()> {
-        match self.group {
-            None => settle(&self.stop, self.txn.scan(view, lo, hi, chunk)),
-            Some(g) => settle(&self.stop, async {
-                self.txn.at(g).await?.scan(view, lo, hi, chunk).await
-            }),
-        }
     }
 }
 

@@ -13,7 +13,9 @@ impl Scan {
     /// the keys.
     pub(super) fn asked(&self, cx: &Context<'_>) -> Result<(Rows, bool)> {
         let (Some((index, only)), Some((keys, parts))) = (&self.index, &self.keys) else {
-            return Ok((self.begun(cx.source.scan(&self.table)?, false)?, false));
+            let mut all = cx.source.scan(&self.table)?;
+            all.knows(&self.table, &self.wanted);
+            return Ok((self.begun(all, false)?, false));
         };
         let keys = &keys.rows;
         if keys.is_empty() {

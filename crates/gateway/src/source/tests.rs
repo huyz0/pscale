@@ -17,7 +17,8 @@ use pscale_txn::Isolation;
 
 use super::beside::Beside;
 use super::chunks::Chunks;
-use super::keys::Indexed;
+use super::found::Found;
+use super::keys::{Gets, Indexed, Keys};
 use super::{Cursor, InGroup};
 
 const ROWS: u32 = 40_000;
@@ -164,6 +165,73 @@ fn entries_give_the_rows_they_cover_whichever_way_they_are_read() {
                 cursor.turn().unwrap();
                 assert!(all_of(&mut cursor, max) == want, "{wanted:?} {max} back");
             }
+        }
+    });
+}
+
+/// Rows that are not there, made of the keys that a search finds, the second column of the key first.
+#[test]
+fn keys_give_the_rows_that_a_search_is_sure_of() {
+    let field = |name: &str| Field::new(name, SqlType::INT4, false);
+    let table = TableRef {
+        heap: 0,
+        short: None,
+        alias: None,
+        id: 7,
+        name: "t".into(),
+        columns: ["a", "b", "c"].map(field).into(),
+        primary_key: vec![1, 0],
+    };
+    let store = common::open(&common::Disk::default());
+    common::run(async {
+        let t = common::begin(&store, Isolation::ReadCommitted);
+        let view = t.view().unwrap();
+        let rows = InGroup {
+            txn: Arc::new(t),
+            stop: Arc::default(),
+            group: None,
+        };
+        let of = |i: i32| [i % 10, i / 10, 0].map(Datum::Int4);
+        let keys: Vec<Vec<u8>> = (0..3_000)
+            .map(|i| {
+                let mut key = Vec::new();
+                row_key(&mut key, 1, &table, &of(i)).unwrap();
+                key
+            })
+            .collect();
+        let open = |sure: bool| {
+            let keys = Keys::whole(keys.iter().rev().map(Vec::as_slice)).unwrap();
+            let held = MemoryBudget::new(1 << 20).reservation();
+            Gets::new(keys, Found::known(rows.clone(), view, held)).sure(sure)
+        };
+        for wanted in [[true, true, false], [true, false, false], [false; 3]] {
+            let row = |i: i32| {
+                let of = of(i).into_iter().zip(wanted);
+                let of: Vec<_> = of.map(|(d, w)| if w { d } else { Datum::Null }).collect();
+                let mut out = Vec::new();
+                encode(&of, &table.columns, &mut out).unwrap();
+                out
+            };
+            let mut want: Vec<_> = (0..3_000).map(row).collect();
+            for max in [1, 7, 1_024] {
+                let mut cursor = open(true);
+                assert!(!cursor.knows(&table, &[true; 3]) && !cursor.lends());
+                assert!(cursor.knows(&table, &wanted) && cursor.lends());
+                assert!(all_of(&mut cursor, max) == want, "{wanted:?} {max}");
+            }
+            let mut cursor = open(true);
+            assert!(cursor.knows(&table, &wanted));
+            assert_eq!(cursor.next_row().unwrap(), Some(&want[0][..]));
+            assert!(all_of(&mut cursor, 5) == want[1..], "{wanted:?}");
+            want.reverse();
+            let mut cursor = open(true);
+            cursor.turn().unwrap();
+            assert!(cursor.knows(&table, &wanted));
+            assert!(all_of(&mut cursor, 1_024) == want, "{wanted:?} back");
+            // Else they are looked for, in vain.
+            let mut cursor = open(false);
+            assert!(!cursor.knows(&table, &wanted) && !cursor.lends());
+            assert!(all_of(&mut cursor, 7).is_empty());
         }
     });
 }

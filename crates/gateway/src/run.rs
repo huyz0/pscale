@@ -126,6 +126,7 @@ impl Statement {
             look: self.look,
             wait: self.wait,
             covered: self.covered,
+            serializable: self.serializable,
         };
         Ok(Run::new(Arc::clone(query), settings, Arc::new(source))?)
     }

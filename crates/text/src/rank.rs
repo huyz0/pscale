@@ -451,7 +451,7 @@ fn cover<W: Watch>(
     let spots = &between.found.spots;
     let mut fits = |between: &mut Between<'_>, n: usize| {
         between.add(&spots[n]);
-        Ok(execute(query, between, false, steps)? != Answer::No)
+        Ok(execute(query, between, steps)? != Answer::No)
     };
     between.these.fill((0, 0));
     let mut end = from;

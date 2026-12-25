@@ -44,6 +44,13 @@ pub trait RowCursor {
         false
     }
 
+    /// Whether it gives its rows without looking them up, by their keys, as the reader reads no columns but
+    /// the `wanted` ones, a flag each: all others are null then. Asked before the first row, of a cursor
+    /// over a table.
+    fn knows(&mut self, _table: &TableRef, _wanted: &[bool]) -> bool {
+        false
+    }
+
     /// Whether [`RowCursor::rows`] gives many rows at once from where they lie; asked before each
     /// batch.
     fn lends(&self) -> bool {

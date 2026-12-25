@@ -222,6 +222,9 @@ fn a_headline_can_be_stopped() {
     let wide = "MaxWords=5000, MinWords=4999";
     assert_eq!(choose(&text, "a", wide, allowed(MANY, 100)), Err("time"));
     let words = vec!["a"; 10_000].join("|");
+    // None of these is there, but each word is compared with each.
+    let others = vec!["a1"; 10_000].join("|");
+    assert_eq!(choose(&text, &others, "", allowed(MANY, 100)), Err("time"));
     assert_eq!(choose(&text, &words, "", allowed(MANY, 100)), Err("time"));
     // Every word of one side goes with every one of the other.
     let both = |n| vec!["(a&b)"; n].join("|");
