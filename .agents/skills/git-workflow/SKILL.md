@@ -33,5 +33,5 @@ Ask the owner only for what only he can do: credentials, money, repository setti
 ## Enforced by
 
 - `scripts/check-commit-msg.sh`: subject, length, `Spec:`, attribution, from `.githooks/commit-msg`; in CI on every commit of the PR (`--ci`) and on the PR title and body (`--title`).
-- `.githooks/pre-commit` (fmt and `scripts/tree-checks.sh`) and `.githooks/pre-push` (`scripts/gate.sh`, unless it passed on the same files: run the hook by hand to test a stacked change ahead); CI runs `scripts/gate.sh`.
+- `.githooks/pre-commit` (fmt and `scripts/tree-checks.sh`) and `.githooks/pre-push` (`scripts/gate.sh`, unless it passed on the same files: run the hook by hand to test a stacked change ahead). CI runs the same hook on a PR: open a stacked PR against `main` ahead of its turn, with the commits below in it. Rebase and push once those are squashed and its first run is green, which a push would cancel; the same files are not run again.
 - Not mechanical: whether Evidence is true, and that the review happened. The `review` skill.

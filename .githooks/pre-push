@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The gate before anything reaches GitHub, on what this branch changed since
-# origin/main (scripts/affected.py); CI runs the same script on the PR, and
+# origin/main (scripts/affected.py); CI runs this hook on the PR and the gate with
 # --all on main and nightly. Files that it passed on before are not built and
 # tested again (scripts/gate-passed.py): only the checks of the tree run.
 set -euo pipefail

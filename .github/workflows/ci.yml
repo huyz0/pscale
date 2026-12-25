@@ -139,16 +139,40 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /opt/ghc
           df -h /
 
+      # A PR stacked on others is opened ahead of its turn, with their commits in
+      # it, and has the very same files again once they are squashed and it is
+      # rebased. What the gate passed on is kept for each PR (GitHub shares a
+      # cache of a PR with no other); main runs everything anyway.
+      - name: files as they are now
+        id: files
+        if: github.event_name == 'pull_request'
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
+      - name: whether the gate passed on them before, in this PR
+        id: before
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: .git/gate-passed
+          key: gate-passed-${{ steps.files.outputs.tree }}
+
       - name: gate
         env:
           BASE: ${{ needs.changes.outputs.base }}
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" = pull_request ] && [ -n "$BASE" ]; then
-            scripts/gate.sh --base "$BASE"
+            .githooks/pre-push
           else
             scripts/gate.sh --all
           fi
+
+      - name: keep that it passed
+        if: github.event_name == 'pull_request' && steps.before.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .git/gate-passed
+          key: gate-passed-${{ steps.files.outputs.tree }}
 
       - name: disk used
         if: always()
