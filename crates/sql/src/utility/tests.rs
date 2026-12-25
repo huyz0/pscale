@@ -6,6 +6,7 @@ use pscale_exec::scalar::datetime::DateStyle;
 
 mod alter;
 mod checks;
+mod foreign;
 
 /// A name for a check, as the catalog makes one up where nothing else is named.
 fn named(column: Option<&str>, before: &[NewCheck]) -> String {
@@ -301,7 +302,6 @@ fn what_is_not_supported_says_so() {
         "create table t (a point)",
         "create table t (a text collate \"C\")",
         "create table t (a text storage external)",
-        "create table t (a int references u)",
         "create table t (a int unique deferrable)",
         "create table t (a int unique nulls not distinct)",
         "create table t (a int, unique (a) include (a))",

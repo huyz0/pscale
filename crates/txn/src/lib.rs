@@ -25,8 +25,8 @@ use pscale_clock::Timestamp;
 
 pub use engine::{
     Base, Chain, Commit, Count, Current, Engine, INDEX_PREFIX, IfHeld, Insert, Known, LatestReader,
-    Layout, Memory, RowLock, RowOp, RowOps, RowsStop, SPREAD, Settings, Stake, Standing, TxnParts,
-    View, fits, is_spread,
+    Layout, Memory, ROW_FOLLOWS, Referred, RowLock, RowOp, RowOps, RowsStop, SPREAD, Settings,
+    Stake, Standing, TxnParts, View, fits, is_spread, row_behind,
 };
 pub use error::TxnError;
 pub use lock::{LockMode, WaitPolicy};

@@ -49,6 +49,9 @@ const OTHERWISE: specs::Excused = specs::Excused {
         ("update-conflict-out", 2),
         ("upsert-free-key", 2),
     ],
+    // One transaction read what the next deletes, and has just committed: where it only read, that may not be
+    // known yet, and the next one is refused for it.
+    up_to: &[("keys-left-serializable", 2)],
     check: spec::orders::some_order_gives,
 };
 

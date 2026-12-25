@@ -1,5 +1,11 @@
 //! Where in what `COPY FROM` reads something is wrong, as `CopyFromErrorCallback` says it.
 
+use pscale_exec::types::TypeKind;
+use pscale_store::StoreError;
+use pscale_txn::TxnError;
+
+use crate::error::Failure;
+
 /// The most of a line or a value that is shown.
 const SHOWN: usize = 100;
 
@@ -42,4 +48,20 @@ impl At<'_> {
             }
         }
     }
+}
+
+/// Whether the input function of a `kind` said `e` of what it was given: such a row can be left out.
+pub(super) fn is_of_value(e: &Failure, kind: TypeKind) -> bool {
+    match &e.0.code {
+        // The parsers of names and types raise it, whoever asks.
+        b"42601" | b"22023" => !kind.element().unwrap_or(kind).is_reg(),
+        b"3F000" | b"42602" | b"42704" | b"42725" | b"42883" | b"42P01" | b"42P02" | b"54000"
+        | b"54023" => true,
+        code => code.starts_with(b"22"),
+    }
+}
+
+/// What the store says of a row that it does not take.
+pub(super) fn too_big() -> Failure {
+    StoreError::from(TxnError::RowTooLarge).into()
 }

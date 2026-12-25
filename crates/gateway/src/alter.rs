@@ -81,6 +81,9 @@ impl Session {
             let built = Box::pin(db.build_index(&txn, (altered.table, *index), style));
             self.stop.unless(pin!(built)).await?;
         }
+        for key in &altered.foreign {
+            Box::pin(self.validate(*key)).await?;
+        }
         Ok(())
     }
 

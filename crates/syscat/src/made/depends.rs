@@ -21,8 +21,9 @@ const NAMESPACE: u32 = 2615;
 type Address = (u32, u32, i32);
 
 /// Those of each table: on its schema, and of its indexes, keys, defaults and `CHECK`s on its
-/// columns, and of the last two on the relations that they name; and those of each sequence, on its
-/// schema and the column that it is of.
+/// columns, and of the last two on the relations that they name; those of each foreign key, on the
+/// columns of both tables and the index that it goes by; and those of each sequence, on its schema
+/// and the column that it is of.
 pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
     let mut one = |(class, object, _): Address, on: Address, kind: u8| {
         to(&[
@@ -89,6 +90,21 @@ pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
                 }
             }
         }
+    }
+    for k in of.catalog.tables().flat_map(|t| &t.foreign) {
+        let key = (CONSTRAINT, k.id, 0);
+        let sides = [(k.table, &k.columns, b'a'), (k.of, &k.keys, b'n')];
+        for (table, columns, kind) in sides {
+            let Some(t) = of.catalog.by_id(table) else {
+                continue;
+            };
+            for (i, c) in columns.iter().enumerate() {
+                if !columns[..i].contains(c) {
+                    one(key, (CLASS, table, t.attnum(*c).into()), kind)?;
+                }
+            }
+        }
+        one(key, (CLASS, k.index, 0), b'n')?;
     }
     for (oid, t, i, c) in default_numbers(of.catalog) {
         if has_default(c)? {

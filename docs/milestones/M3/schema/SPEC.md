@@ -54,7 +54,7 @@ The server refused each of these with `0A000`, so hardly any real schema could b
 - AC-453, AC-454: recorded sessions, a simulated cluster whose leader is lost between `nextval`s, and a count of log records.
 - AC-455, AC-456: a random test against Postgres; one that reads rows from before each change, in memory and in files.
 - AC-462, AC-463: sessions at each level that write beside every kind of change, on real threads; for AC-463 also statements recorded from Postgres, and random ones.
-- AC-457: the simulated cluster, with random interleavings of both sides; it catches a missing lock on the row referred to.
+- AC-457: sessions at every level on real threads that write both sides while the key comes and goes, on one node and over three; every order of a few sessions, recorded from Postgres; and the question asked in the simulated cluster. They catch a missing lock on the row referred to.
 - AC-458, AC-459: recorded sessions and Postgres's own files.
 - AC-460: every condition of the oracle files, printed by both.
 - AC-461: recorded sessions, random transactions at SERIALIZABLE with a drop between their reads and writes, checked for an order, the same as SQL in one group and over three, and the random test of `CREATE INDEX` beside writers, which drops them too.
@@ -80,7 +80,7 @@ The server refused each of these with `0A000`, so hardly any real schema could b
   of a search path.
 - A lost leader must not give a number twice: numbers are handed out only after the log has them.
 - Rows with fewer columns than their table reach every reader of rows, folds and indexes: one place decodes them.
-- Checks of foreign keys on another node cost a message for each batch, never one for each row.
+- Checks of foreign keys on another node cost a message for each batch, never one for each row. To look by an index for rows that refer to ones that are gone costs one for each of those, and at SERIALIZABLE, or for a row changed since a REPEATABLE READ snapshot, each key referred to is asked for by itself.
 
 ## Tasks
 

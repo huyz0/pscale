@@ -84,6 +84,7 @@ pub(crate) enum Op<'a> {
     /// The same, for the commit timestamp of its newest version, and perhaps for a row.
     LockNewest(&'a [u8], LockMode, Option<Sought<'a>>),
     LockCurrent(Point, &'a [u8], LockMode),
+    Refer(Point, &'a [u8], Option<u32>),
     Insert(&'a [u8], &'a [u8]),
     Write(&'a [u8], Option<&'a [u8]>),
     Moved(&'a [u8], &'a [u8]),
@@ -251,6 +252,7 @@ impl<'a> Op<'a> {
             | Op::Wrote(k)
             | Op::LockObject(k, _)
             | Op::LockCurrent(_, k, _)
+            | Op::Refer(_, k, _)
             | Op::Insert(k, _)
             | Op::Write(k, _) => ours(k),
             Op::Reads(_, keys) => keys.len() <= LOOKUPS && keys.iter().all(|k| ours(k)),
@@ -377,6 +379,12 @@ impl<'a> Op<'a> {
                     put_some(r.end.as_deref(), out);
                 }
             }
+            Op::Refer(view, key, heap) => {
+                out.push(18);
+                view.put(out);
+                put_bytes(key, out);
+                heap.put(out);
+            }
         }
     }
 
@@ -434,6 +442,7 @@ impl<'a> Op<'a> {
                 let (view, rows) = (Wire::take(b)?, Rows::take(b)?);
                 Op::LockRows(view, rows, Wire::take(b)?, Wire::take(b)?)
             }
+            18 => Op::Refer(Wire::take(b)?, take_key(b)?, Wire::take(b)?),
             _ => return None,
         })
     }

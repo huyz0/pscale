@@ -1,0 +1,297 @@
+CREATE TABLE pktable ( id1 INT4 PRIMARY KEY, id2 VARCHAR(4) UNIQUE, id3 REAL UNIQUE, UNIQUE(id1, id2, id3) )
+CREATE TABLE fktable ( x1 INT4 REFERENCES pktable(id1), x2 VARCHAR(4) REFERENCES pktable(id2), x3 REAL REFERENCES pktable(id3), x4 TEXT, x5 INT2 )
+ALTER TABLE fktable ADD CONSTRAINT fk_2_3 FOREIGN KEY (x2) REFERENCES pktable(id3)
+ALTER TABLE fktable ADD CONSTRAINT fk_2_1 FOREIGN KEY (x2) REFERENCES pktable(id1)
+ALTER TABLE fktable ADD CONSTRAINT fk_3_1 FOREIGN KEY (x3) REFERENCES pktable(id1)
+ALTER TABLE fktable ADD CONSTRAINT fk_1_2 FOREIGN KEY (x1) REFERENCES pktable(id2)
+ALTER TABLE fktable ADD CONSTRAINT fk_1_3 FOREIGN KEY (x1) REFERENCES pktable(id3)
+ALTER TABLE fktable ADD CONSTRAINT fk_4_2 FOREIGN KEY (x4) REFERENCES pktable(id2)
+ALTER TABLE fktable ADD CONSTRAINT fk_5_1 FOREIGN KEY (x5) REFERENCES pktable(id1)
+ALTER TABLE fktable ADD CONSTRAINT fk_123_123 FOREIGN KEY (x1,x2,x3) REFERENCES pktable(id1,id2,id3)
+ALTER TABLE fktable ADD CONSTRAINT fk_213_213 FOREIGN KEY (x2,x1,x3) REFERENCES pktable(id2,id1,id3)
+ALTER TABLE fktable ADD CONSTRAINT fk_253_213 FOREIGN KEY (x2,x5,x3) REFERENCES pktable(id2,id1,id3)
+ALTER TABLE fktable ADD CONSTRAINT fk_123_231 FOREIGN KEY (x1,x2,x3) REFERENCES pktable(id2,id3,id1)
+ALTER TABLE fktable ADD CONSTRAINT fk_241_132 FOREIGN KEY (x2,x4,x1) REFERENCES pktable(id1,id3,id2)
+DROP TABLE pktable, fktable
+CREATE TABLE pktable ( id int primary key, other int )
+CREATE TABLE fktable ( id int primary key, fk int references pktable deferrable initially deferred )
+INSERT INTO pktable VALUES (5, 10)
+BEGIN
+INSERT INTO fktable VALUES (0, 20)
+UPDATE fktable SET id = id + 1
+COMMIT
+BEGIN
+INSERT INTO fktable VALUES (0, 20)
+SAVEPOINT savept1
+UPDATE fktable SET id = id + 1
+COMMIT
+BEGIN
+SAVEPOINT savept1
+INSERT INTO fktable VALUES (0, 20)
+RELEASE SAVEPOINT savept1
+UPDATE fktable SET id = id + 1
+COMMIT
+BEGIN
+INSERT INTO fktable VALUES (0, 20)
+SAVEPOINT savept1
+UPDATE fktable SET id = id + 1
+ROLLBACK TO savept1
+COMMIT
+INSERT INTO fktable VALUES (1, 5)
+ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey DEFERRABLE INITIALLY IMMEDIATE
+BEGIN
+UPDATE pktable SET id = 10 WHERE id = 5
+COMMIT
+BEGIN
+INSERT INTO fktable VALUES (0, 20)
+COMMIT
+ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey NOT DEFERRABLE
+ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey NOT DEFERRABLE INITIALLY DEFERRED
+ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey NO INHERIT
+ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey NOT VALID
+CREATE TABLE users ( id INT PRIMARY KEY, name VARCHAR NOT NULL )
+INSERT INTO users VALUES (1, 'Jozko')
+INSERT INTO users VALUES (2, 'Ferko')
+INSERT INTO users VALUES (3, 'Samko')
+CREATE TABLE tasks ( id INT PRIMARY KEY, owner INT REFERENCES users ON UPDATE CASCADE ON DELETE SET NULL, worker INT REFERENCES users ON UPDATE CASCADE ON DELETE SET NULL, checked_by INT REFERENCES users ON UPDATE CASCADE ON DELETE SET NULL )
+INSERT INTO tasks VALUES (1,1,NULL,NULL)
+INSERT INTO tasks VALUES (2,2,2,NULL)
+INSERT INTO tasks VALUES (3,3,3,3)
+SELECT * FROM tasks ORDER BY id
+UPDATE users SET id = 4 WHERE id = 3
+SELECT * FROM tasks ORDER BY id
+DELETE FROM users WHERE id = 4
+SELECT * FROM tasks ORDER BY id
+BEGIN
+UPDATE tasks set id=id WHERE id=2
+SELECT * FROM tasks ORDER BY id
+DELETE FROM users WHERE id = 2
+SELECT * FROM tasks ORDER BY id
+COMMIT
+create table selfref ( a int primary key, b int, foreign key (b) references selfref (a) on update cascade on delete cascade )
+insert into selfref (a, b) values (0, 0), (1, 1)
+begin
+update selfref set a = 123 where a = 0
+select a, b from selfref
+update selfref set a = 456 where a = 123
+select a, b from selfref
+commit
+create table defp (f1 int primary key)
+create table defc (f1 int default 0 references defp on delete set default)
+insert into defp values (0), (1), (2)
+insert into defc values (2)
+select * from defc
+delete from defp where f1 = 2
+select * from defc
+delete from defp where f1 = 0
+alter table defc alter column f1 set default 1
+delete from defp where f1 = 0
+select * from defc
+delete from defp where f1 = 1
+create table pp (f1 int primary key)
+create table cc (f1 int references pp on update no action on delete no action)
+insert into pp values(12)
+insert into pp values(11)
+update pp set f1 = 24 - f1
+insert into cc values(13)
+update pp set f1 = 24 - f1
+update pp set f1 = 24 - f1
+delete from pp where f1 = 13
+drop table pp, cc
+create table pp (f1 int primary key)
+create table cc (f1 int references pp on update restrict on delete restrict)
+insert into pp values(12)
+insert into pp values(11)
+update pp set f1 = 24 - f1
+insert into cc values(13)
+update pp set f1 = 24 - f1
+delete from pp where f1 = 13
+drop table pp, cc
+create table t1 (a integer primary key, b text)
+create table t2 (a integer primary key, b integer references t1)
+delete from t1 where a = 1
+create table pktable2 (a int, b int, c int, d int, e int, primary key (d, e))
+create table fktable2 (d int, e int, foreign key (d, e) references pktable2)
+insert into pktable2 values (1, 2, 3, 4, 5)
+insert into fktable2 values (4, 5)
+delete from pktable2
+update pktable2 set d = 5
+drop table pktable2, fktable2
+create table pktable1 (a int primary key)
+create table pktable2 (a int, b int, primary key (a, b))
+create table fktable2 ( a int, b int, very_very_long_column_name_to_exceed_63_characters int, foreign key (very_very_long_column_name_to_exceed_63_characters) references pktable1, foreign key (a, very_very_long_column_name_to_exceed_63_characters) references pktable2, foreign key (a, very_very_long_column_name_to_exceed_63_characters) references pktable2 )
+select conname from pg_constraint where conrelid = 'fktable2'::regclass order by conname
+drop table pktable1, pktable2, fktable2
+create table pktable2(f1 int primary key)
+create table fktable2(f1 int references pktable2 deferrable initially deferred)
+insert into pktable2 values(1)
+begin
+insert into fktable2 values(1)
+savepoint x
+delete from fktable2
+rollback to x
+commit
+begin
+insert into fktable2 values(2)
+savepoint x
+delete from fktable2
+rollback to x
+commit
+begin
+insert into fktable2 values(2)
+alter table fktable2 drop constraint fktable2_f1_fkey
+commit
+begin
+delete from pktable2 where f1 = 1
+alter table fktable2 drop constraint fktable2_f1_fkey
+commit
+drop table pktable2, fktable2
+create table pktable2 (a float8, b float8, primary key (a, b))
+create table fktable2 (x float8, y float8, foreign key (x, y) references pktable2 (a, b) on update cascade)
+insert into pktable2 values ('-0', '-0')
+insert into fktable2 values ('-0', '-0')
+select * from pktable2
+select * from fktable2
+update pktable2 set a = '0' where a = '-0'
+select * from pktable2
+select * from fktable2
+drop table pktable2, fktable2
+CREATE TABLE fk_notpartitioned_pk (fdrop1 int, a int, fdrop2 int, b int, PRIMARY KEY (a, b))
+ALTER TABLE fk_notpartitioned_pk DROP COLUMN fdrop1, DROP COLUMN fdrop2
+create table n (v numeric primary key, f real unique)
+create table m (id int primary key, v numeric references n on update cascade, f real references n (f) on update cascade)
+insert into n values (1.0, 'NaN'), (2, '-0')
+insert into m values (1, 1.00, 'NaN'), (2, 2.000, 0)
+insert into m values (3, 1.01, null)
+select * from m order by id
+update n set v = 1.000 where v = 1
+select * from m order by id
+update n set v = v * 1.50, f = f + 1
+select * from m order by id
+delete from m
+update m set f = 5
+drop table m, n
+create table big (id int primary key, t text unique, d date unique, u uuid unique, j jsonb unique, b bytea unique, c char(5) unique, i inet unique, bo bool unique, arr int[] unique)
+create table small (id bigint references big on update cascade, t varchar(20) references big (t) on update cascade on delete cascade, d timestamp references big (d) on update cascade on delete cascade, u uuid references big (u) on delete set null, j jsonb references big (j) on update cascade on delete set null, b bytea references big (b) on delete cascade, c text references big (c) on update cascade on delete cascade, i cidr references big (i) on update cascade on delete cascade, bo bool references big (bo) on update set null, arr int[] references big (arr) on update cascade on delete set null, n int)
+insert into big select i, 't' || i, date '2020-01-01' + i, ('00000000-0000-0000-0000-00000000000' || i)::uuid, jsonb_build_object('a', i), ('\x0' || i)::bytea, 'c' || i, ('10.0.0.' || i)::inet, null, array[i, null] from generate_series(1, 9) i
+insert into small select id, t, d, u, j, b, null, i, bo, arr, id from big where id < 8
+insert into small (c, n) values ('c8', 8)
+insert into small (c, n) values ('c1   ', 9)
+insert into small (d, n) values ('2020-01-02 00:00:01', 10)
+insert into small (d, n) values ('2020-01-02 00:00:00', 10)
+insert into small (n, i) values (11, '10.0.0.0/24')
+select * from small order by n
+update big set id = id + 100 where id in (1, 2)
+update big set t = 'x' || t, d = d + 50 where id < 5
+update big set j = '{"a": 1.0}' where id = 101
+update big set j = jsonb_set(j, '{b}', '1'), arr = arr || 7, i = '11.0.0.0/8' where id = 101
+update big set i = '11.0.0.1/8' where id = 101
+update big set c = 'd' || id
+select * from small order by n
+delete from big where id = 3
+delete from big where id > 5
+update small set id = null
+delete from big where id > 5
+select * from small order by n
+delete from big
+select * from small order by n
+drop table small, big
+create table a (i smallint primary key, n numeric unique)
+create table z (b bigint references a on update cascade on delete cascade, f float8 references a (n))
+create table z (b bigint references a on update cascade on delete cascade, f int references a (n) on update cascade on delete set null)
+insert into a values (1, 1.0), (2, 2.5), (3, 3.00), (4, -4)
+insert into z values (1, 1), (70000, 3)
+insert into z values (3, 3), (4, -4), (null, 2)
+insert into z values (3, 3), (4, -4), (-32768, null)
+insert into z values (3, 3), (4, -4), (null, null)
+update a set n = 7.5 where i = 1
+update a set n = 7 where i = 1
+update a set n = 7.0 where i = 1
+update a set i = 9 where i = 4
+select * from z order by b
+delete from a where i = 9
+delete from a where n = 7
+select * from z order by b
+drop table z, a
+create table a (i int primary key, s text unique)
+create table b (id int primary key, a int not null default 5 references a on delete set default on update cascade check (a < 100), s name references a (s) on delete set null on update cascade)
+insert into a values (1, 'x'), (5, 'five'), (7, 'seven')
+insert into b values (1, 1, 'x'), (2, 7, 'seven'), (3, 7, 'x')
+update a set i = 200 where i = 7
+delete from a where i = 1
+select * from b order by id
+delete from a where i = 5
+select * from b order by id
+update a set s = repeat('y', 100) where i = 7
+update a set s = repeat('y', 63) where i = 7
+select * from b order by id
+alter table b alter a drop default
+delete from b where id = 2
+delete from a where i = 7
+drop table b
+create table b (id int primary key, a int references a on delete set null, unique (a))
+insert into b values (1, 5), (2, 7)
+delete from a returning i, (select count(*) from b)
+select * from b order by id
+drop table b, a
+create table a (i int primary key)
+create table b (i int primary key references a on delete cascade on update cascade)
+create table c (i int references b on delete cascade on update cascade, k int references c2)
+create table c (i int references b on delete cascade on update cascade, k int, check (i < 5000))
+insert into a select generate_series(1, 1500)
+insert into b select generate_series(1, 1500)
+insert into c select i, i from generate_series(1, 1500) i
+insert into c select i, i from generate_series(1, 1500) i
+delete from a where i % 2 = 0
+select count(*), sum(i) from b
+select count(*), sum(i), sum(k) from c
+update a set i = i + 1 where i % 4 = 1
+select count(*), sum(i) from b
+select count(*), sum(i), sum(k) from c
+update a set i = i + 9000 where i = (select max(i) from c)
+delete from b where i < 1000
+select count(*), sum(i), sum(k) from c
+\parse q delete from a where i = $1 returning i
+\bind - q ['2']
+\execute - 0
+\bind - q ['1002']
+\execute - 0
+\sync
+select count(*) from b
+insert into b values (1), (2), (3)
+insert into c (i) select 3 from generate_series(1, 3)
+insert into c (i) select null from generate_series(1, 3)
+drop table c, b, a
+create table n (v numeric primary key)
+create table m (id int primary key, v int references n on update cascade on delete set null)
+insert into n values (4.00), (5.0), (6)
+insert into m values (1, 4), (2, 5), (3, 6)
+update n set v = v + 10
+select * from m order by id
+delete from n where v = 15
+select * from m order by id
+drop table m, n
+create table jp (k int primary key, u int unique, note text)
+create table jc (id int primary key, f int, p int references jp on delete set null on update cascade, q int references jp (u))
+insert into jp select i, i * 10, 'p' || i from generate_series(1, 6) i
+insert into jc select i, 0, i, i * 10 from generate_series(1, 4) i
+select c.conname, d.refclassid::regclass, d.refobjid::regclass, d.refobjsubid, d.deptype from pg_depend d join pg_constraint c on c.oid = d.objid and d.classid = 'pg_constraint'::regclass where c.conrelid = 'jc'::regclass and c.contype = 'f' order by 1, 3, 4, 5
+update jc set p = s.v from (values (1, 5), (2, 99)) s (id, v) where jc.id = s.id
+update jc set p = s.v from (values (1, 5), (2, 6), (2, 6)) s (id, v) where jc.id = s.id returning jc.*, s.*
+update jp set k = jp.k + 100 from jc where jc.p = jp.k and jc.id < 3 returning jp.*, jc.id
+select * from jc order by id
+delete from jp using jc where jc.p = jp.k and jc.id = 1 returning *
+delete from jp using jc where jc.q = jp.u and jc.id = 3
+delete from jp using jc where jc.p = jp.k and jc.id = 2 returning jp.k
+select * from jc order by id
+begin
+update jc set f = 1 where id = 3
+@B & update jc set p = s.v from (values (3, 0, 99), (4, 0, 6)) s (id, f, v) where jc.id = s.id and jc.f = s.f returning jc.*
+commit
+@B ?
+begin
+update jc set f = 2 where id = 3
+@B & update jc set p = s.v from (values (3, 1, 6), (3, 2, 99)) s (id, f, v) where jc.id = s.id and jc.f + s.f > 2 returning jc.*
+commit
+@B ?
+select * from jc order by id

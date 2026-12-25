@@ -276,7 +276,7 @@ impl Served {
         if matches!(
             op,
             Op::Read(..) | Op::Reads(..) | Op::Few(..) | Op::LockCurrent(..) | Op::Insert(..)
-        ) || matches!(op, Op::Write(..) | Op::Rows(..))
+        ) || matches!(op, Op::Write(..) | Op::Rows(..) | Op::Refer(..))
             || matches!(op, Op::LockRows(..))
             || matches!(&op, Op::Scan(s) if s.view.is_some())
         {
@@ -312,6 +312,7 @@ impl Served {
                 }
             }
             Op::LockCurrent(view, key, mode) => part.lock_current(view, key, mode).await?.put(out),
+            Op::Refer(view, key, heap) => part.refer(view, key, heap).await?.put(out),
             Op::Insert(key, value) => part.insert_unique(now, key, value).await?.put(out),
             Op::Write(key, value) => part.write(now, key, value)?,
             Op::Moved(old, new) => part.note_move(old, new)?,

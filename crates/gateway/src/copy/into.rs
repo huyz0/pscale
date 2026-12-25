@@ -11,8 +11,8 @@ use pscale_exec::types::{Datum, SqlType};
 use pscale_sql::SqlState;
 use pscale_sql::plan::program::Write;
 
-use super::context::{At, cut};
-use super::from::{LONGEST, too_big};
+use super::context::{At, cut, too_big};
+use super::from::LONGEST;
 use crate::dml::{Asked, List, Source, Target};
 use crate::error::{Failure, Result};
 use crate::pace::Pace;

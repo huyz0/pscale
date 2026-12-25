@@ -76,9 +76,7 @@ impl<'a> Reader<'a> {
                 always: None,
             });
         }
-        if attrs::any_deferrable(self.sql, d.constraints.iter().filter_map(constraint))? {
-            self.refuse("a deferrable constraint");
-        }
+        let deferrals = attrs::deferrals(self.sql, d.constraints.iter().filter_map(constraint))?;
         let (here, sql) = (self.before + self.columns.len(), self.sql);
         let said = |what: &str, at| {
             let e = format!("{what} for column \"{name}\" of table \"{table}\"");
@@ -88,7 +86,10 @@ impl<'a> Reader<'a> {
         let twice_default = |at| said("multiple default values specified", at);
         let both = |at| said("both default and identity specified", at);
         let (mut nullable, mut identity) = (false, false);
-        for k in d.constraints.iter().filter_map(constraint) {
+        for (k, deferral) in { d.constraints.iter() }
+            .filter_map(constraint)
+            .zip(deferrals)
+        {
             let at = k.location;
             match ConstrType::try_from(k.contype) {
                 Ok(t @ (ConstrType::ConstrNull | ConstrType::ConstrNotnull)) => {
@@ -120,7 +121,7 @@ impl<'a> Reader<'a> {
                     }
                     (col.not_null, identity) = (true, true);
                 }
-                _ => self.constraint(k, vec![name.clone()]),
+                _ => self.constraint(k, Some(name), deferral)?,
             }
             if identity && col.default.is_some() {
                 return Err(both(at));

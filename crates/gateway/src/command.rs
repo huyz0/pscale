@@ -8,7 +8,7 @@ use pscale_exec::batch::{Batch, Column};
 use pscale_exec::types::{Datum, SqlType};
 use pscale_sql::SqlError;
 use pscale_sql::types::TEXT;
-use pscale_sql::utility::{Level, Mode, SetValue, TableName, Utility};
+use pscale_sql::utility::{Action, Level, Mode, SetValue, TableName, Utility};
 use pscale_syscat::is_built_in;
 use pscale_wire::{Field, PgError, Severity};
 
@@ -130,6 +130,13 @@ impl Session {
             Utility::Begin { modes, .. } => notices.extend(self.block.begin(modes)?),
             Utility::Commit { chain } | Utility::Rollback { chain } => {
                 let commit = matches!(u, Utility::Commit { .. });
+                if commit {
+                    let needless = self.block.end_needless();
+                    if let Err(e) = self.settle().await {
+                        notices.extend(needless);
+                        return Err(e);
+                    }
+                }
                 let (committed, notice) = self.end(commit, *chain).await?;
                 if !committed {
                     tag = "ROLLBACK";
@@ -149,6 +156,10 @@ impl Session {
             Utility::SetTransaction(modes) => {
                 self.needs_block("SET TRANSACTION", notices);
                 self.block.set_modes(modes)?;
+            }
+            Utility::SetConstraints(names, wait) => {
+                self.needs_block("SET CONSTRAINTS", notices);
+                self.set_constraints(names, *wait).await?;
             }
             Utility::SetCharacteristics(modes) => self.set_defaults(modes)?,
             Utility::Set {
@@ -216,6 +227,13 @@ impl Session {
             }
             Utility::AlterTable(a) => {
                 self.check_writable(tag)?;
+                let gone = a.steps.iter().filter_map(|(_, s)| match s {
+                    Action::DropConstraint { name, .. } => Some(&**name),
+                    _ => None,
+                });
+                let gone: Vec<&str> = gone.collect();
+                self.not_waited_for(std::slice::from_ref(&a.table), tag, &gone)
+                    .await?;
                 self.alter(a, notices).await?;
             }
             Utility::Rename(r) => {
@@ -229,6 +247,8 @@ impl Session {
                 if c.concurrently {
                     self.alone("CREATE INDEX CONCURRENTLY")?;
                 }
+                self.not_waited_for(std::slice::from_ref(&c.table), tag, &[])
+                    .await?;
                 if c.expr.is_some() {
                     // It may name a configuration.
                     self.see().await?;
@@ -264,6 +284,7 @@ impl Session {
                 }
                 self.not_built_in(&d.names, matches!(u, Utility::DropIndex(_)))
                     .await?;
+                let unused = self.not_waited_for(&d.names, tag, &[]).await;
                 let txn = self.define()?;
                 let path = &self.gucs.get().bind.search_path;
                 let mut all = Vec::new();
@@ -280,6 +301,8 @@ impl Session {
                 let done = self.stop.unless(pin!(dropped)).await;
                 self.tell(all, notices);
                 done?;
+                // Postgres tells first what else would go.
+                unused?;
                 self.block.define();
             }
             Utility::CreateDatabase {
@@ -348,11 +371,23 @@ impl Session {
         }));
     }
 
+    /// `PreventCommandIfReadOnly`.
+    pub(crate) fn check_writable(&self, what: &str) -> Result<()> {
+        if !self.block.modes().read_only {
+            return Ok(());
+        }
+        fail(
+            b"25006",
+            format!("cannot execute {what} in a read-only transaction"),
+        )
+    }
+
     /// `WarnNoTransactionBlock`.
     fn needs_block(&self, what: &str, notices: &mut Vec<PgError>) {
         if !self.block.is_shared() {
             notices.push(match what {
                 "SET LOCAL" => warn("SET LOCAL can only be used in transaction blocks"),
+                "SET CONSTRAINTS" => warn("SET CONSTRAINTS can only be used in transaction blocks"),
                 _ => warn("SET TRANSACTION can only be used in transaction blocks"),
             });
         }

@@ -156,6 +156,9 @@ impl Database {
                 None => notices.push(missing("index", t, d.if_exists)?),
             }
         }
+        for one in &drop {
+            Self::is_free(one, &self.table(txn, one.0.table).await?, path)?;
+        }
         let called = |(r, name): &(Relation, &str)| (r.id, index_called(path, &r.schema, name));
         let of: Vec<_> = drop.iter().map(called).collect();
         let uses = self.uses_of(txn, &of, &[], path).await?;
@@ -163,7 +166,7 @@ impl Database {
         self.let_go(txn, d.cascade, &gone, &uses, notices).await?;
         for (found, name) in &drop {
             let table = self.table(txn, found.table).await?;
-            self.drop_of(txn, found, name, &table, path).await?;
+            self.drop_of(txn, found, name, &table).await?;
         }
         if !drop.is_empty() {
             self.bump(txn)?;
@@ -171,17 +174,14 @@ impl Database {
         Ok(())
     }
 
-    /// Drops index `name` of `table`, unless a constraint needs it.
-    async fn drop_of(
-        &self,
-        txn: &Txn,
-        found: &Relation,
-        name: &str,
+    /// Refuses to drop index `name` of `table` if a constraint is made of it.
+    fn is_free(
+        (found, name): &(Relation, &str),
         table: &Table,
         path: &[String],
     ) -> Result<(), Error> {
-        let search = table.searches.iter().any(|i| i.id == found.id);
-        if table.primary_key_id == Some(found.id) || table.unique_constraints.contains(name) {
+        let of_key = table.primary_key_id == Some(found.id);
+        if of_key || table.unique_constraints.contains(*name) {
             let def = &table.def;
             let on = shown(path, &def.schema, &def.name);
             let on = format!("constraint {name} on table {on}");
@@ -195,7 +195,18 @@ impl Database {
             .with_hint(format!("You can drop {on} instead."))
             .into());
         }
-        match search {
+        Ok(())
+    }
+
+    /// Drops index `name` of `table`.
+    async fn drop_of(
+        &self,
+        txn: &Txn,
+        found: &Relation,
+        name: &str,
+        table: &Table,
+    ) -> Result<(), Error> {
+        match table.searches.iter().any(|i| i.id == found.id) {
             true => {
                 self.forget_search(txn, (found.table, &found.schema), (found.id, name))
                     .await?;
@@ -285,6 +296,9 @@ impl Database {
             self.release(txn, schema, &i.name).await?;
             txn.write(&SEARCHES.key(db, &[id_datum(id), id_datum(i.id)])?, None)?;
             self.mark(txn, i.id)?;
+        }
+        for k in &table.foreign {
+            self.forget_foreign(txn, k)?;
         }
         for c in &table.def.checks {
             txn.write(&CHECKS.key(db, &[id_datum(id), id_datum(c.id)])?, None)?;

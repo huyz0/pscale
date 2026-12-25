@@ -38,7 +38,7 @@ fn rows(n: u64, key: u64, len: usize) -> String {
     format!("insert into one (id, a, b) values {}", list(n, row))
 }
 
-pub const SHAPES: [Shape; 51] = [
+pub const SHAPES: [Shape; 55] = [
     shape("text_one", How::Text, |_, _| "select 1".into()),
     shape("text_pk", How::Text, |aid, _| {
         format!("select abalance from accounts where aid = {aid}")
@@ -195,6 +195,21 @@ pub const SHAPES: [Shape; 51] = [
                               and $2 / 10000000 % 8 * 12000 + $2 / 100 % 100 * 100 + 100"
             .into()
     }),
+    shape("refer_insert_1", How::Piped(1), |_, _| {
+        "insert into refers values ($2, $1, 'a text of some length')".into()
+    }),
+    // A hundred rows referred to, or one.
+    shape("refer_insert_100", How::Piped(1), |_, _| {
+        "insert into refers select $2 + a.i * 10 + b.i, $1 + a.i * 10 + b.i, 'some text' \
+         from ten a, ten b"
+            .into()
+    }),
+    shape("refer_insert_same", How::Piped(1), |_, _| {
+        "insert into refers select $2 + a.i * 10 + b.i, $1, 'some text' from ten a, ten b".into()
+    }),
+    shape("refer_update_1", How::Piped(1), |_, _| {
+        "update refers set a = a % 100000 + 1 where id = $1".into()
+    }),
     shape("serial_insert_1", How::Piped(1), |_, _| {
         "insert into numbered (a, b) values ($1, 'a text of some length') returning id".into()
     }),
@@ -227,6 +242,10 @@ const SERIAL: &str = "create table numbered (id serial primary key, a int, b tex
 /// A table with constraints as applications have them.
 const CHECKED: &str = "create table checked (id int primary key, a int not null check (a > 0), \
      state text check (state in ('new', 'paid', 'done')), b int, check (a < b))";
+
+/// A table whose rows refer to those of another.
+const REFERS: &str =
+    "create table refers (id int primary key, a int not null references accounts, b text)";
 
 /// Rows from before their table's last columns, which they have not.
 const ADDED: &[&str] = &[
@@ -278,6 +297,14 @@ impl Shape {
                 "drop table if exists checked",
                 CHECKED,
                 "insert into checked select aid, aid, 'new', aid + 1 from accounts",
+            ],
+            "refer_insert_1" | "refer_insert_100" | "refer_insert_same" => {
+                &["drop table if exists refers", REFERS]
+            }
+            "refer_update_1" => &[
+                "drop table if exists refers",
+                REFERS,
+                "insert into refers select aid, aid, 'some text' from accounts",
             ],
             "serial_insert_1" | "serial_insert_100" | "serial_insert_1000" | "nextval" => {
                 &["drop table if exists numbered", SERIAL]

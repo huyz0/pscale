@@ -10,6 +10,7 @@ mod depth;
 mod error;
 pub mod explain;
 mod ffi;
+pub mod foreign;
 pub mod parse;
 mod pgcat;
 pub mod plan;

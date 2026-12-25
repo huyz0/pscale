@@ -26,6 +26,8 @@ buckets' memory, and the `Replica` that puts it on a txlog group.
 - **Rows:** `insert_unique` answers from the newest version at every level, `lock_current`
   follows a row through updates, moves to another key (`note_move`) and deletes, as Postgres
   follows `t_ctid`. Moves are kept only while an older snapshot is open.
+- **Foreign keys:** `refer` says whether the newest row, or unique entry, is there and locks it for `KEY SHARE`; in a spread
+  database it waits for one whose commit is still in doubt here.
 - **Objects:** `lock_object` is a table lock: past the snapshot, in arrival order; `write_derived`
   and `scan_latest` write and read past the snapshot under it (index entries, the catalog).
 - **SERIALIZABLE:** Postgres's SSI on keys and scanned ranges, with the commit-order and

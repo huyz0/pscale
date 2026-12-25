@@ -20,6 +20,7 @@ use crate::rows::Rows;
 use crate::tables::Table;
 
 mod depends;
+mod foreign;
 pub(crate) mod relations;
 pub(crate) mod sequences;
 

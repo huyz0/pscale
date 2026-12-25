@@ -22,6 +22,22 @@ pub(crate) struct Dependent {
     what: String,
     /// The relation, likewise.
     of: String,
+    /// Whether it is a foreign key.
+    foreign: bool,
+}
+
+impl Dependent {
+    /// Orders foreign keys by age, after the rest.
+    pub(crate) fn age(&self) -> Option<u32> {
+        self.foreign.then_some(self.part)
+    }
+
+    /// A foreign key depends on the columns too, of which `column` goes.
+    pub(crate) fn through(&mut self, column: &str) {
+        if self.foreign {
+            self.of = column.to_string();
+        }
+    }
 }
 
 /// A relation's name in a message: with its schema, unless `path` leads to it.
@@ -170,11 +186,14 @@ impl Database {
                 if known || gone.contains(&table) {
                     continue;
                 }
-                let def = self.table(txn, table).await?.def;
+                let one = self.table(txn, table).await?;
+                let def = &one.def;
                 let on = format!("table {}", shown(path, &def.schema, &def.name));
                 let what = if is_check(part) {
                     let check = def.checks.iter().find(|c| c.id == part);
-                    let name = &check.ok_or_else(corrupt)?.name;
+                    let foreign = one.foreign.iter().find(|k| k.id == part);
+                    let name = check.map(|c| &c.name).or(foreign.map(|k| &k.name));
+                    let name = name.ok_or_else(corrupt)?;
                     format!("constraint {name} on {on}")
                 } else {
                     let column = def.columns.get(part as usize).ok_or_else(corrupt)?;
@@ -185,6 +204,7 @@ impl Database {
                     part,
                     what,
                     of: name.clone(),
+                    foreign: one.foreign.iter().any(|k| k.id == part),
                 });
             }
             // What names the last of them comes first.
@@ -233,7 +253,13 @@ impl Database {
         });
         for d in dependents {
             let group = self.group_of(txn, d.table).await?;
-            let mut def = (*self.table(txn, d.table).await?.def).clone();
+            let table = self.table(txn, d.table).await?;
+            if let Some(k) = table.foreign.iter().find(|k| k.id == d.part) {
+                self.forget_foreign(txn, k)?;
+                self.fence(txn, (d.table, group)).await?;
+                continue;
+            }
+            let mut def = (*table.def).clone();
             self.note_uses(txn, &def, true)?;
             if is_check(d.part) {
                 def.checks.retain(|c| c.id != d.part);

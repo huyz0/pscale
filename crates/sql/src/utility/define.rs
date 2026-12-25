@@ -3,6 +3,7 @@
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{ConstrType, Constraint, CreateStmt, Node, RangeVar};
 
+use super::foreign::NewForeign;
 use super::storage::storage;
 use super::syntax;
 use crate::bind::{inner, string};
@@ -86,6 +87,8 @@ pub struct NewTable<'a> {
     pub uniques: Vec<KeyDef>,
     /// Its `CHECK` constraints, which follow with [`settle`](Self::settle).
     pub checks: Vec<NewCheck>,
+    /// Its foreign keys.
+    pub foreign: Vec<NewForeign>,
     /// The sequences of its `serial` and identity columns.
     pub sequences: Vec<NewSequence>,
     /// The group it is to lie in, `WITH (pscale.group = n)`; none if that is left to the server.
@@ -126,6 +129,7 @@ pub(super) struct Reader<'a> {
     /// Key constraints in the order written, with whether each is the primary key.
     pub(super) keys: Vec<(bool, &'a Constraint, Vec<String>)>,
     pub(super) checks: Vec<&'a Constraint>,
+    pub(super) foreign: Vec<NewForeign>,
     pub(super) sequences: Vec<NewSequence>,
     /// The first feature not supported: refused only if nothing else is wrong.
     pub(super) refused: Option<SqlError>,
@@ -141,6 +145,7 @@ impl<'a> Reader<'a> {
             columns: Vec::new(),
             keys: Vec::new(),
             checks: Vec::new(),
+            foreign: Vec::new(),
             sequences: Vec::new(),
             refused: None,
         }
@@ -151,12 +156,23 @@ impl<'a> Reader<'a> {
             .get_or_insert_with(|| SqlError::unsupported(feature));
     }
 
-    /// A key, or a constraint that is refused; `keys` are its columns' names.
-    fn constraint(&mut self, k: &'a Constraint, keys: Vec<String>) {
+    /// A constraint of the table, or of `column` with what follows it of when it is tested.
+    fn constraint(
+        &mut self,
+        k: &'a Constraint,
+        column: Option<&str>,
+        (deferrable, deferred): (bool, bool),
+    ) -> SqlResult<()> {
         let feature = match ConstrType::try_from(k.contype) {
             Ok(t @ (ConstrType::ConstrPrimary | ConstrType::ConstrUnique)) => {
+                let keys = match column {
+                    Some(name) => vec![name.to_string()],
+                    None => { k.keys.iter().filter_map(string) }
+                        .map(Into::into)
+                        .collect(),
+                };
                 self.keys.push((t == ConstrType::ConstrPrimary, k, keys));
-                if k.deferrable || k.initdeferred {
+                if k.deferrable || deferrable {
                     "a deferrable constraint"
                 } else if k.nulls_not_distinct {
                     "NULLS NOT DISTINCT"
@@ -167,20 +183,27 @@ impl<'a> Reader<'a> {
                 } else if !k.options.is_empty() {
                     "index storage parameters"
                 } else {
-                    return;
+                    return Ok(());
                 }
             }
             Ok(ConstrType::ConstrCheck) => {
                 self.checks.push(k);
-                return;
+                return Ok(());
             }
-            Ok(ConstrType::ConstrForeign) => "FOREIGN KEY",
+            Ok(ConstrType::ConstrForeign) => {
+                let mut new = NewForeign::read(k, self.sql, column)?;
+                new.deferrable |= deferrable;
+                new.deferred |= deferred;
+                self.foreign.push(new);
+                return Ok(());
+            }
             Ok(ConstrType::ConstrExclusion) => "EXCLUDE",
             Ok(ConstrType::ConstrGenerated) => "a generated column",
             // One that says when the constraint before it is checked.
-            _ => return,
+            _ => return Ok(()),
         };
         self.refuse(feature);
+        Ok(())
     }
 
     /// `transformIndexConstraints`: the keys by ordinal, one per set of columns.
@@ -323,8 +346,7 @@ fn read<'a>(c: &'a CreateStmt, table: &'a str, sql: &'a str) -> SqlResult<NewTab
         match inner(e) {
             Some(N::ColumnDef(d)) => r.column(d)?,
             Some(N::Constraint(k)) => {
-                let keys = k.keys.iter().filter_map(string).map(str::to_string);
-                r.constraint(k, keys.collect());
+                r.constraint(k, None, (false, false))?;
             }
             _ => r.refuse("LIKE"),
         }
@@ -367,6 +389,7 @@ fn read<'a>(c: &'a CreateStmt, table: &'a str, sql: &'a str) -> SqlResult<NewTab
         primary_key,
         uniques,
         checks: Vec::new(),
+        foreign: r.foreign,
         sequences: r.sequences,
         group,
         refused: r.refused,

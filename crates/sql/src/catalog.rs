@@ -174,7 +174,7 @@ impl TableDef {
             return Some(key(&i.columns));
         }
         let check = self.checks.iter().any(|c| c.name == name);
-        check.then_some(Constraint::Check)
+        check.then_some(Constraint::Other)
     }
 }
 
@@ -183,8 +183,8 @@ impl TableDef {
 pub enum Constraint {
     /// `PRIMARY KEY` or `UNIQUE`, and its columns in the table's order.
     Key(Vec<usize>),
-    /// `CHECK`.
-    Check,
+    /// One without an index: `CHECK` or `FOREIGN KEY`.
+    Other,
 }
 
 /// The catalog as of one version: everything a plan built under it may rely on.

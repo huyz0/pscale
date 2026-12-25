@@ -13,8 +13,8 @@ use crate::Error;
 use crate::numbers::Numbers;
 use crate::snapshot::Snapshot;
 use crate::stored::{
-    At, CHECKS, Cursor, FIRST_ID, FORMAT, HEAPS, INDEXES, PLACES, SEARCHES, SEQUENCES, STATES,
-    TABLES, VERSION, id_datum,
+    At, CHECKS, Cursor, FIRST_ID, FOREIGN, FORMAT, HEAPS, INDEXES, PLACES, SEARCHES, SEQUENCES,
+    STATES, TABLES, VERSION, id_datum,
 };
 
 /// The groups that the tables of a database that is spread may lie in.
@@ -103,7 +103,7 @@ impl Database {
                 last = last.max(c.id_or_null()?.unwrap_or(0));
             }
         }
-        for kind in [INDEXES, SEARCHES, CHECKS, SEQUENCES, HEAPS] {
+        for kind in [INDEXES, SEARCHES, CHECKS, SEQUENCES, HEAPS, FOREIGN] {
             for row in kind.all(&txn, id, At::Latest, None).await?.iter() {
                 let mut c = Cursor::new(row);
                 c.id()?;

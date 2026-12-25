@@ -9,11 +9,13 @@ use pscale_sim::Entropy;
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead};
 use pscale_txn::LockMode::{NoKeyUpdate, Update};
 use pscale_txn::{
-    Current, IfHeld, Insert, Memory, RowOp, RowOps, RowsStop, Step, TxnError, TxnId, View,
+    Current, IfHeld, Insert, Memory, Referred, RowOp, RowOps, RowsStop, Step, TxnError, TxnId, View,
 };
 
 const INSERTED: Result<Step<Memory<Insert>>, TxnError> =
     Ok(Step::Done(Memory::Has(Insert::Inserted)));
+
+const KEPT: Result<Step<Memory<Referred>>, TxnError> = Ok(Step::Done(Memory::Has(Referred::Kept)));
 
 /// What a list and calls one by one leave behind: the transaction's rows, or its error.
 type Left = Result<Vec<(String, String)>, TxnError>;
@@ -37,6 +39,12 @@ fn one_by_one(h: &mut H, t: TxnId, view: View, ops: &RowOps) -> (Left, Vec<usize
             },
             RowOp::Delete(k) => h.e.write_derived(t, k, None).map(|()| true),
             RowOp::Moved(a, b) => h.e.note_move(t, a, b).map(|()| true),
+            RowOp::Refer(k, heap) => {
+                Ok(h.e.refer(t, view, (k, heap), None, false)).map(|r| r == KEPT)
+            }
+            RowOp::There(k) => {
+                (h.e.read_latest(t)).map(|r| matches!(r.get(k), Memory::Has(Some(_))))
+            }
         };
         match usual {
             Ok(true) => {}
@@ -66,7 +74,7 @@ fn rows_of(h: &mut H, t: TxnId) -> Vec<(String, String)> {
 #[test]
 fn a_list_of_operations_does_what_each_alone_does() {
     let (mut stops, mut errors) = (0, 0);
-    for seed in 0..2_000 {
+    for seed in 0..3_000 {
         let mut rng = Entropy::new(seed);
         let iso = LEVELS[rng.below(3) as usize];
         let mut ops = RowOps::default();
@@ -75,7 +83,7 @@ fn a_list_of_operations_does_what_each_alone_does() {
             let to = [b'0' + rng.below(8) as u8];
             let value = i.to_string();
             let mode = if rng.chance(0.5) { NoKeyUpdate } else { Update };
-            ops.push(match rng.below(9) {
+            ops.push(match rng.below(11) {
                 0 | 1 => RowOp::Insert(&key, value.as_bytes()),
                 2 => RowOp::Lock(&key, mode),
                 3 => RowOp::Put(&key, value.as_bytes()),
@@ -83,6 +91,8 @@ fn a_list_of_operations_does_what_each_alone_does() {
                 5 => RowOp::Fresh(&key, value.as_bytes()),
                 6 => RowOp::Moved(&key, &to),
                 7 => RowOp::Seen(&key),
+                8 => RowOp::Refer(&key, None),
+                9 => RowOp::There(&key),
                 _ => RowOp::Object(&key, mode),
             });
         }

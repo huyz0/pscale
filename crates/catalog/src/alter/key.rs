@@ -139,11 +139,10 @@ impl Change<'_> {
         db.put_column(txn, self.id, at, &row_id())?;
         let of = (self.id, &*def.schema, &*def.name);
         db.put_table(txn, of, width.max(at + 1), (None, None, &[at]))?;
-        self.store_anew(table).await?;
-        // Those that are written anew have one each.
-        match former {
-            Some(_) => Ok(()),
-            None => db.put_added(txn, self.id, at, None),
+        if former.is_none() {
+            // The rows, all written anew, have one each.
+            db.put_added(txn, self.id, at, None)?;
         }
+        self.store_anew(table).await
     }
 }

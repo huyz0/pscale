@@ -5,20 +5,20 @@ use std::sync::Arc;
 
 use pscale_exec::plan::TableRef;
 use pscale_exec::row::{Lacked, Short};
+use pscale_sql::foreign::{ForeignKey, RefAction};
 use pscale_sql::plan::table_ref;
 use pscale_sql::search::{Holds, Method, Options, SearchIndex};
 use pscale_sql::types::SqlType;
-use pscale_sql::{
-    Catalog, CheckDef, ColumnDef, Constraint, Identity, IndexDef, SequenceDef, TableDef,
-};
+use pscale_sql::{CheckDef, ColumnDef, Identity, IndexDef, SequenceDef, TableDef};
 use pscale_store::Txn;
 
 use crate::database::is_private;
+use crate::define::schema_known;
 use crate::relations::Indexes;
 use crate::sequence::read_sequence;
 use crate::stored::{
-    ADDED, At, CHECKS, COLUMNS, Cursor, HEAPS, INDEXES, PLACES, SEARCHES, SEQUENCES, TABLES,
-    corrupt,
+    ADDED, At, CHECKS, COLUMNS, Cursor, FOREIGN, HEAPS, INDEXES, PLACES, SEARCHES, SEQUENCES,
+    TABLES, corrupt,
 };
 use crate::{Database, Error};
 
@@ -39,6 +39,10 @@ pub struct Table {
     pub searches: Vec<SearchIndex>,
     /// The names of those of its indexes that a `UNIQUE` constraint made.
     pub unique_constraints: BTreeSet<String>,
+    /// Its foreign keys.
+    pub foreign: Vec<Arc<ForeignKey>>,
+    /// Those that refer to it, its own among them.
+    pub referred: Vec<Arc<ForeignKey>>,
     /// The group that its rows, its indexes and its lock are in.
     pub group: u64,
 }
@@ -47,6 +51,14 @@ impl Table {
     /// Whether its key is the hidden row id.
     pub fn has_row_id(&self) -> bool {
         self.primary_key_name.is_none()
+    }
+
+    /// Whether a constraint of it is called `name`.
+    pub fn has_constraint(&self, name: &str) -> bool {
+        self.primary_key_name.as_deref() == Some(name)
+            || self.unique_constraints.contains(name)
+            || self.def.checks.iter().any(|c| c.name == name)
+            || self.foreign.iter().any(|k| k.name == name)
     }
 
     /// The place of the hidden row id among its columns, if it has one: the last when the table was
@@ -85,7 +97,7 @@ pub(crate) struct Later {
 /// Every table of a database as of one version.
 #[derive(Debug, Default)]
 pub struct Snapshot {
-    version: u64,
+    pub(crate) version: u64,
     names: BTreeMap<String, BTreeMap<String, Arc<Table>>>,
     ids: BTreeMap<u32, Arc<Table>>,
     pub(crate) indexes: Indexes,
@@ -152,19 +164,20 @@ impl Snapshot {
         }
     }
 
+    /// Whether there is a schema `name`.
+    pub fn has_schema(&self, name: &str) -> bool {
+        schema_known(name)
+    }
+
     /// Whether a constraint of a table in `schema` is named `name`. Each has a name of its own in its
     /// table alone, so several may be.
-    pub(crate) fn has_constraint(&self, schema: &str, name: &str) -> bool {
+    pub fn has_constraint(&self, schema: &str, name: &str) -> bool {
         let tables = self
             .names
             .get(schema)
             .into_iter()
             .flat_map(BTreeMap::values);
-        tables.into_iter().any(|t| {
-            t.primary_key_name.as_deref() == Some(name)
-                || t.def.checks.iter().any(|c| c.name == name)
-                || t.unique_constraints.contains(name)
-        })
+        tables.into_iter().any(|t| t.has_constraint(name))
     }
 
     /// Its tables, by id.
@@ -229,6 +242,8 @@ impl Snapshot {
                     indexes: t.indexes.clone(),
                     searches: t.searches.clone(),
                     unique_constraints: t.unique_constraints.clone(),
+                    foreign: t.foreign.clone(),
+                    referred: t.referred.clone(),
                     group: t.group,
                 })
             });
@@ -337,6 +352,7 @@ impl Snapshot {
                 no_inherit: c.flag()?,
             });
         }
+        let (mut foreign, mut referred) = read_foreign(txn, db, at, only).await?;
         let mut out = Snapshot {
             version,
             sequences: Arc::new(sequences),
@@ -386,6 +402,8 @@ impl Snapshot {
                 indexes,
                 searches,
                 unique_constraints: constraints.remove(&id).unwrap_or_default(),
+                foreign: foreign.remove(&id).unwrap_or_default(),
+                referred: referred.remove(&id).unwrap_or_default(),
                 group: groups.get(&id).copied().unwrap_or(of.home()),
             }));
         }
@@ -395,6 +413,8 @@ impl Snapshot {
             indexes.is_empty(),
             searches.is_empty(),
             checks.is_empty(),
+            foreign.is_empty(),
+            only.is_some() || referred.is_empty(),
             added.is_empty(),
             heaps.is_empty(),
             identities.is_empty(),
@@ -404,6 +424,45 @@ impl Snapshot {
         }
         Ok(out)
     }
+}
+
+/// Foreign keys by one of their tables.
+type ByTable = BTreeMap<u32, Vec<Arc<ForeignKey>>>;
+
+/// The foreign keys by the table whose rows refer, and by the one referred to: of table `only` just those
+/// that it has.
+async fn read_foreign(
+    txn: &Txn,
+    db: u64,
+    at: At,
+    only: Option<u32>,
+) -> Result<(ByTable, ByTable), Error> {
+    let (mut own, mut referred) = (ByTable::new(), ByTable::new());
+    for row in FOREIGN.all(txn, db, at, only).await?.iter() {
+        let mut c = Cursor::new(row);
+        let action = |s: String| RefAction::of_letter(&s).ok_or_else(corrupt);
+        let k = Arc::new(ForeignKey {
+            table: c.id()?,
+            id: c.id()?,
+            name: c.text()?,
+            columns: c.ordinals(usize::MAX)?,
+            of: c.id()?,
+            keys: c.ordinals(usize::MAX)?,
+            index: c.id()?,
+            full: c.flag()?,
+            on_update: action(c.text()?)?,
+            on_delete: action(c.text()?)?,
+            set: c.ordinals(usize::MAX)?,
+            deferrable: c.flag()?,
+            deferred: c.flag()?,
+            valid: c.flag()?,
+        });
+        referred.entry(k.of).or_default().push(Arc::clone(&k));
+        own.entry(k.table).or_default().push(k);
+    }
+    // They are looked after by age, whatever tables they are of.
+    referred.values_mut().for_each(|v| v.sort_by_key(|k| k.id));
+    Ok((own, referred))
 }
 
 /// Reads a row of [`SEARCHES`] after its table's id.
@@ -420,28 +479,4 @@ fn search_index(c: &mut Cursor, width: usize) -> Result<SearchIndex, Error> {
         columns,
         options,
     })
-}
-
-impl Catalog for Snapshot {
-    fn version(&self) -> u64 {
-        self.version
-    }
-
-    fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>> {
-        self.find(schema, name).map(|t| Arc::clone(&t.def))
-    }
-
-    fn sequence(&self, schema: &str, name: &str) -> Option<u32> {
-        self.find_sequence(schema, name).map(|s| s.id)
-    }
-
-    fn constraint(&self, table: &TableDef, name: &str) -> Option<Constraint> {
-        let of = self.ids.get(&table.id)?;
-        let primary = of.primary_key_name.as_deref().unwrap_or_default();
-        table.constraint(name, primary, |i| of.unique_constraints.contains(&i.name))
-    }
-
-    fn schema_exists(&self, schema: &str) -> bool {
-        matches!(schema, "public" | "pg_catalog" | "information_schema")
-    }
 }

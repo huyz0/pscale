@@ -9,6 +9,7 @@ use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::types::{SqlType, TEXT};
 use pscale_sql::{ColumnDef, check_columns, shown_default};
 
+use super::foreign::foreign;
 use super::{
     BTREE, GIN, HEAP, Of, Wanted, char, indexes as indexes_of, list, numbers, schema, sequences,
     shorts, storage, text, xid,
@@ -37,6 +38,8 @@ struct Relation<'a> {
     columns: usize,
     has_index: bool,
     checks: usize,
+    /// As a table with a foreign key, or one that others refer to, has.
+    has_triggers: bool,
     /// How many rows are known of. Nobody counted a table, which then has no pages either.
     rows: Option<f32>,
     options: Datum,
@@ -66,7 +69,8 @@ impl Relation<'_> {
             Int2(self.columns as i16),
             Int2(self.checks as i16),
             Bool(false),
-            Bool(false),
+            // Those that Postgres looks after a foreign key by, on both sides.
+            Bool(self.has_triggers),
             Bool(false),
             Bool(false),
             Bool(false),
@@ -95,6 +99,7 @@ pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
                 columns: t.attributes().count(),
                 has_index: indexes_of(t).next().is_some(),
                 checks: t.def.checks.len(),
+                has_triggers: !(t.foreign.is_empty() && t.referred.is_empty()),
                 rows: None,
                 options: Null,
             };
@@ -114,6 +119,7 @@ pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
                 columns: i.columns.len(),
                 has_index: false,
                 checks: 0,
+                has_triggers: false,
                 rows: Some(0.0),
                 options: options.transpose()?.unwrap_or(Null),
             };
@@ -130,6 +136,7 @@ pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
             columns: sequences::COLUMNS.len(),
             has_index: false,
             checks: 0,
+            has_triggers: false,
             rows: Some(1.0),
             options: Null,
         };
@@ -436,7 +443,8 @@ pub(super) fn constraints(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()
             ])?;
         }
     }
-    checks(of, wanted, to)
+    checks(of, wanted, to)?;
+    foreign(of, wanted, to)
 }
 
 /// The number of the first default: those of a catalog are counted from here.

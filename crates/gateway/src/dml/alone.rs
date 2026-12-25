@@ -87,16 +87,20 @@ impl Target<'_> {
                     list.ops.push(RowOp::Object(now, LockMode::Update));
                 }
                 let added = { self.check(&new, &broken) }
-                    .and_then(|()| self.update(&mut list, (&old, &new), needs));
+                    .and_then(|()| self.update(&mut list, (&old, &new), needs))
+                    .and_then(|()| self.refer(&mut list, &new, Some(&old)))
+                    .map(|()| self.gone(&old, Some(&new)));
                 (new, added)
             }
             _ => {
-                let added = self.delete(&mut list, &row);
+                let gone = self.gone(&row, None);
+                let added = self.delete(&mut list, &row).map(|()| gone);
                 (row, added)
             }
         };
         self.run_one(&list, 0, &row).await?;
-        added?;
+        self.after.lose(added?)?;
+        self.look_referred(&mut list).await?;
         self.keep(self.kept(&list, row, beside)?)
     }
 
@@ -107,7 +111,9 @@ impl Target<'_> {
         loop {
             list.clear();
             self.put_row_id(&mut row);
-            let added = self.insert(&mut list, &row, Datum::Null);
+            let added = self
+                .insert(&mut list, &row, Datum::Null)
+                .and_then(|()| self.refer(&mut list, &row, None));
             if list.ops.is_empty() || self.claim(&list.to, &list.value).await? {
                 if self.write.conflict.is_some() {
                     // Those before the row's own insert were done for the id that was not free.
@@ -117,6 +123,7 @@ impl Target<'_> {
                 }
                 self.run_one(&list, 0, &row).await?;
                 added?;
+                self.look_referred(&mut list).await?;
                 return self.keep(self.written.is_some().then_some(list.value));
             }
         }

@@ -3915,7 +3915,8 @@ does that come to on OQ-65's protocol, and what must outlive a leader?
   the lease's start as the low mark `[mem]`. Here writers cannot get below a read for the reason above, except between prepare and outcome.
 
 **What a client sees.** Postgres refuses only dangerous structures: two conflicts in a row, of which the last commits first. Here one conflict
-is enough, if the reader wrote as well: more `40001` under contention, never a wrong answer, and none for a conflict of who only reads, which Postgres may refuse. Which one of two fails can differ too (FR-X1, FR-X2). While an
+is enough, if the reader wrote as well: more `40001` under contention, never a wrong answer, and none for a conflict of who only reads, which Postgres may refuse. Which one of two fails can differ too (FR-X1, FR-X2). A group
+where a transaction only read hears of its outcome a moment after the client: who changes what it read and commits within that moment is refused too. While an
 outcome is not known, as its deciding group has no leader, those who write what was read there wait or are refused until it is.
 
 **Not chosen**
@@ -4183,7 +4184,18 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - **`ALTER TABLE` waits for the table's writers and not for its readers,** as `DROP` does, where Postgres locks out both. A statement that reads goes on with the plan it has. A transaction at one snapshot reads the rows of that snapshot by the
   names of now, as Postgres does for a table that it had not touched, and what it writes has to pass the constraints of now. A `NOT NULL` that is newer than the snapshot does not hold for those rows, so its planner is not told of it.
 - **A dropped column has an empty name in the catalog,** as the hidden row id has, and no statement can name either. A null is no default, unless the type's length is applied to it: `pg_attrdef` has no row for one either.
-- **Foreign keys lock the row referred to for key share,** in the current version and not the snapshot's, by the batch at the end of the statement. Actions are writes of their own; deferred ones run at `COMMIT`.
+- **A foreign key asks one question of the store: is there a row under this key, and does it stay?** `Engine::refer` finds the newest row or unique entry and locks it for key share in one step, with no value sent.
+  Of an entry it locks the row as well, and waits there first with nothing held: `FOR UPDATE` and `DELETE` begin with the row, so the two meet where Postgres has them meet and do not deadlock.
+  A statement's questions go in a batch after each list of rows that it writes, equal ones next to each other once, and to another group's node in one message. What was not found is looked at again when the statement ends, since a later row of it may be the one
+  meant: 64 rows at a time, in one message for the rows and one for each key's questions. A key that is added is tested by the chunk too. In a spread database a row whose commit is still on its way to its group is waited for: its client may have heard of the commit from another group.
+- **What is gone is looked for when the statement ends,** and only if a value that others refer to changed, to the bit (`ri_KeysEqual`). The referring table is locked, and searched by an index or key that begins with the columns, else in one pass for all values that are gone, where Postgres
+  makes a pass for each. By an index each value that is gone is a range of its own, and so a message of its own if the two tables lie on different nodes. `CASCADE`, `SET NULL` and `SET DEFAULT` are statements of our own through the plan cache, one for each value, so that everything a write minds (`CHECK`s, indexes, further keys) holds for them.
+- **Checks look at the newest rows, also at one snapshot.** There a row that was found and changed while it was waited for gives `40001`, as `RI_FKey_*` with a crosscheck snapshot does, and so does one that refers to what is gone but is not in the snapshot.
+  At SERIALIZABLE each question is a read of the snapshot, so that it counts as one in the search for cycles, and goes by itself, not in a batch.
+- **A deferred check remembers the row's key, not its values,** and looks at what is there at `COMMIT`. A definition on a table with such checks waiting is refused with `55006`, as in Postgres. A check whose answer cannot change any more is done at once and does not wait.
+- **A foreign key keeps its number when a column's type changes,** where Postgres makes another constraint: another session may have deleted a row referred to and wait for the table that changes, and has to find the key again. Postgres's one looks for nothing that waited in its own transaction, and leaves rows that refer to none.
+- **A foreign key is kept with the table that refers;** the catalog has a row for each table and index that it needs, so that `DROP` finds it. Whoever adds one locks the other table against writers, tests the rows that are there with the same question, and remembers up to 4,096 keys that it found.
+  Whoever writes the rows of a table anew locks those that refer to it.
 
 **Evidence**
 - `ExecRelCheck` goes by the relation cache's list, which `CheckConstraintFetch` sorts by name; `ExecConstraints` tests `NOT NULL` first; `ExecUpdateAct` calls it before `table_tuple_update`, which waits
@@ -4191,6 +4203,7 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - `SEQ_LOG_VALS` is 32: Postgres logs a sequence that many numbers ahead, and skips them after a crash (`sequence.c`) `[src]`.
 - `ATPrepCmd` and `ATRewriteCatalogs` give the passes, `ATRewriteTable` tests `NOT NULL`s in the order of the columns and then each new check (`tablecmds.c`) `[src]`.
 - A type's change drops what depends on the column and makes it again from its text, constraints' indexes before others (`ATExecAlterColumnType`, `ATPostAlterTypeCleanup`, same file) `[src]`.
+- `RI_FKey_check` asks for the row with the newest snapshot below REPEATABLE READ, `ri_PerformCheck` gives the crosscheck snapshot, `RI_FKey_fk_upd_check_required` leaves out rows whose columns stay (`ri_triggers.c`) `[src]`.
 - `attmissingval` keeps the default of an added column in Postgres since 11 (`heap_getnextattr`, `catalog/pg_attribute.h`) `[src]`.
 
 **Not chosen**
@@ -4206,6 +4219,8 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - *Rows rewritten where they are:* a key holds one version for each commit, so an old reader could go on, but with another key the old and new rows lie in one range and no one could tell them apart.
 - *A primary key as a unique index beside a row id,* so that adding one writes no row: every read by key would then take two looks, for the life of the table.
 - *Rows completed when they are folded into files:* a fold would need the catalog of each database, and a row may be younger than the definition that it is read by.
+- *A foreign key's question as a `SELECT ... FOR KEY SHARE`,* as Postgres has it: a plan, a snapshot and a row's value for a yes or no.
+- *Actions written straight to the store by the batch:* faster for many keys at once, but it would have to know all that a write minds a second time.
 - *A block of numbers for each node:* numbers out of order over sessions, which `serial` keys and their indexes would show. One node leads a database's catalog anyway.
 
 **Reopen if:** `scripts/server-vs-pg.sh` shows an insert with constraints or a `serial` key that takes more CPU than Postgres's, or a table in a spread database waits for numbers from its anchor for more than a tenth of its inserts' time.

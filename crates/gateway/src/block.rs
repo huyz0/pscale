@@ -13,6 +13,7 @@ use pscale_txn::Isolation;
 use pscale_wire::{PgError, Severity, TxStatus, moved};
 
 use crate::error::{Result, fail};
+use crate::foreign::Waits;
 use crate::guc::{Gucs, Saved};
 use crate::host::Lent;
 use crate::search::Keeper;
@@ -50,6 +51,7 @@ struct Savepoint {
     numbers: pscale_catalog::Mark,
     /// Its part of the session's memory.
     _held: Reservation,
+    waits: Waits,
 }
 
 /// When a portal was made: it lives until its transaction ends or that point is undone.
@@ -87,6 +89,8 @@ pub(crate) struct Block {
     untold: bool,
     /// The range whose portals a failed block has forgotten.
     lost: (u64, u64),
+    /// What is left to its end.
+    pub(crate) waits: Waits,
 }
 
 fn warning(code: &[u8; 5], message: &'static str) -> PgError {
@@ -123,6 +127,7 @@ impl Block {
             gone: false,
             untold: false,
             lost: (0, 0),
+            waits: Waits::default(),
         }
     }
 
@@ -136,16 +141,6 @@ impl Block {
 
     pub(crate) fn is_failed(&self) -> bool {
         self.state == State::Failed
-    }
-
-    /// Whether the transaction ends with the statement, and not with a command.
-    pub(crate) fn ends_itself(&self) -> bool {
-        matches!(self.state, State::Single | State::Implicit)
-    }
-
-    /// `IsTransactionBlock`: whether later statements belong to it.
-    pub(crate) fn is_shared(&self) -> bool {
-        matches!(self.state, State::Implicit | State::Block | State::Failed)
     }
 
     pub(crate) fn modes(&self) -> &Modes {
@@ -296,6 +291,7 @@ impl Block {
         self.outdated = false;
         gucs.forget();
         self.savepoints.clear();
+        self.waits = Waits::default();
         self.undone.clear();
         match self.before.take() {
             Some(saved) if !kept => gucs.restore(saved),
@@ -401,6 +397,7 @@ impl Block {
             mark: self.clock,
             numbers: self.lent.numbers.own.mark(),
             _held: held,
+            waits: self.waits.clone(),
         });
         Ok(())
     }
@@ -451,6 +448,7 @@ impl Block {
         let s = &self.savepoints[i];
         gucs.restore(s.gucs.clone());
         self.modes = s.modes;
+        self.waits = s.waits.clone();
         // What was undone in it already is part of this, so a range is kept per point gone back to.
         self.undone.retain(|(a, _)| *a <= s.mark);
         if s.mark < self.clock {

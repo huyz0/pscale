@@ -1,0 +1,93 @@
+# COPY into tables with foreign keys: with a key and without, straight and through conditions and defaults.
+create table p (a int primary key, b text, c int unique)
+insert into p select i, 'p' || i, 10 * i from generate_series(1, 50) i
+create table f (a int references p, b text, id int primary key)
+\copying '1\tx\t1\n2\ty\t2\n\\N\tz\t3\n' done
+copy f from stdin
+\copying '3\tx\t4\n99\ty\t5\n98\tz\t6\n' done
+copy f from stdin
+select * from f order by id
+\copying '3\tx\t4\n4\ty\t4\n' done
+copy f from stdin
+\copying '99\tx\t4\n4\ty\t1\n' done
+copy f from stdin
+\copying '99\tx\t4\n4\ty\tz\n' done
+copy f from stdin
+\copying '1,q,7\n51,q,8\n' done
+copy f from stdin with (format csv)
+\copying '7\t9\n51\t8\n' done
+copy f (a, id) from stdin where a < 51
+\copying '51\t10\n8\t11\n' done
+copy f (a, id) from stdin where id > 9
+delete from p where a = 7
+delete from p where a = 9
+select a, id from f order by id
+drop table f
+# Without a key, by a unique constraint, with a default and a check.
+create table g (n int default 20 references p (c), t text check (t <> 'no'))
+\copying 'a\nb\n' done
+copy g (t) from stdin
+\copying '30\tc\n31\td\n' done
+copy g from stdin
+\copying '30\tc\n31\tno\n' done
+copy g from stdin
+alter table g add column m int references p on delete set null, drop constraint g_t_check, alter n drop default
+\copying '10\tx\t5\n40\ty\t\\N\n' done
+copy g from stdin
+\copying '10\tx\t5\n40\ty\t66\n' done
+copy g from stdin
+\copying '11\tx\t5\n40\ty\t66\n' done
+copy g from stdin
+delete from p where a = 5
+select * from g order by n, t
+drop table g
+# Rows that refer to rows of the same table, in any order.
+create table s (id int primary key, up int references s)
+\copying '3\t1\n1\t\\N\n2\t3\n4\t4\n' done
+copy s from stdin
+\copying '5\t7\n6\t5\n' done
+copy s from stdin
+\copying '5\t7\n6\t5\n7\t6\n' done
+copy s from stdin
+select * from s order by id
+drop table s
+# Checked at the end of the transaction, and MATCH FULL.
+create table d (a int, b int, foreign key (a) references p deferrable initially deferred)
+begin
+\copying '60\t1\n1\t1\n' done
+copy d from stdin
+insert into p values (60)
+commit
+\copying '61\t1\n1\t1\n' done
+copy d from stdin
+begin
+\copying '61\t1\n' done
+copy d from stdin
+savepoint a
+\copying '62\t1\n' done
+copy d from stdin
+rollback to a
+insert into p values (61)
+commit
+select * from d order by a, b
+drop table d
+create table p2 (a int, b text, primary key (a, b))
+insert into p2 values (1, 'a')
+create table e (x text, a int, b text, foreign key (a, b) references p2 match full)
+\copying 'q\t1\ta\nr\t\\N\t\\N\n' done
+copy e from stdin
+\copying 'q\t1\ta\nr\t\\N\ta\n' done
+copy e from stdin
+\copying 'q\t1\tb\nr\t\\N\ta\n' done
+copy e from stdin
+select * from e order by x
+drop table e, p2
+# With another session's row on its way out.
+create table h (a int references p)
+begin
+delete from p where a = 1
+@B \copying '2\n' done
+@B copy h from stdin
+rollback
+select * from h order by a
+drop table h, p

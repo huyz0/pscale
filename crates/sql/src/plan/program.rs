@@ -59,6 +59,13 @@ pub struct With {
 }
 
 impl With {
+    /// The tables whose rows it may change or delete.
+    pub fn changes(&self) -> Vec<u64> {
+        let updates = |w: &Write| w.conflict.as_ref().is_some_and(|c| c.update.is_some());
+        let changes = |w: &&Arc<Write>| w.kind != WriteKind::Insert || updates(w);
+        self.writes().filter(changes).map(|w| w.table.id).collect()
+    }
+
     /// Its writes, those of the `WITH` first.
     pub fn writes(&self) -> impl Iterator<Item = &Arc<Write>> {
         let main = match &self.main {

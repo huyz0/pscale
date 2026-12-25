@@ -1,6 +1,8 @@
 //! What a statement writes before its rows go out: its own write, and those in its `WITH`, all of
 //! which see the tables as they were before it.
 
+use std::collections::VecDeque;
+
 use pscale_catalog::{Snapshot, Table};
 use pscale_exec::batch::Batch;
 use pscale_exec::ops::Run;
@@ -10,6 +12,7 @@ use pscale_sql::plan::program::{Part, Write};
 
 use crate::dml::{self, List, Wrote};
 use crate::error::Result;
+use crate::foreign::After;
 use crate::pace::Pace;
 use crate::run::Statement;
 use crate::written::Written;
@@ -23,6 +26,8 @@ pub(crate) struct Ran {
     pub(crate) rows: Option<Written>,
     /// Has the init values computed so far.
     pub(crate) values: Option<Run>,
+    /// What is to be done for foreign keys once all is written.
+    pub(crate) after: VecDeque<After>,
 }
 
 /// Runs the writes of `program`, with the room of `list`.
@@ -38,14 +43,15 @@ pub(crate) async fn writes(
         main => (main, None),
     };
     for part in with.iter().flat_map(|w| &w.before) {
-        beside(st, part, catalog, list, &mut ran.values).await?;
+        beside(st, part, catalog, list, &mut ran).await?;
     }
     if let Program::Write(w) = main {
         let wrote = write(st, w, catalog, list, ran.values.as_mut()).await?;
+        ran.after.extend(wrote.after);
         (ran.count, ran.rows, ran.values) = (wrote.count, wrote.rows, Some(wrote.source));
     }
     for part in with.iter().flat_map(|w| &w.after) {
-        beside(st, part, catalog, list, &mut ran.values).await?;
+        beside(st, part, catalog, list, &mut ran).await?;
     }
     Ok(ran)
 }
@@ -56,9 +62,10 @@ async fn beside(
     Part { init, write: w, .. }: &Part,
     catalog: &Snapshot,
     list: &mut List,
-    values: &mut Option<Run>,
+    ran: &mut Ran,
 ) -> Result<()> {
-    let mut wrote = write(st, w, catalog, list, values.as_mut()).await?;
+    let mut wrote = write(st, w, catalog, list, ran.values.as_mut()).await?;
+    ran.after.extend(wrote.after);
     let mut run = match (&w.returning, wrote.rows) {
         (Some(q), Some(rows)) => {
             let mut run = st.run(q, rows)?;
@@ -74,7 +81,7 @@ async fn beside(
         _ => wrote.source,
     };
     run.give_rows(*init, &Batch::empty())?;
-    *values = Some(run);
+    ran.values = Some(run);
     Ok(())
 }
 

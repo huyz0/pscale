@@ -7,6 +7,7 @@ use pscale_txn::{LockMode, RowOp};
 use super::Target;
 use super::list::List;
 use crate::error::Result;
+use crate::foreign::{Gone, is_alike};
 
 impl Target<'_> {
     /// Inserts `row`, which has its row id.
@@ -61,5 +62,33 @@ impl Target<'_> {
             self.value(row, &mut list.value)?;
         }
         Ok(())
+    }
+
+    /// Notes what `new`, stored under `list.to`, refers to; `old` is what it was, under `list.key`.
+    pub(super) fn refer(
+        &self,
+        list: &mut List,
+        new: &[Datum],
+        old: Option<&[Datum]>,
+    ) -> Result<()> {
+        if self.watch.refers.is_empty() {
+            return Ok(());
+        }
+        let old = old.filter(|_| list.key == list.to);
+        let (refs, to) = (&mut list.refs, &list.to[..]);
+        self.watch.refer(self.st, refs, (to, new), old)
+    }
+
+    /// What others may refer to of `old`, which is `new` from now on, or no more.
+    pub(super) fn gone(&self, old: &[Datum], new: Option<&[Datum]>) -> Option<Gone> {
+        let of = &self.watch.referred;
+        if of.is_empty() || new.is_some_and(|new| of.iter().all(|c| is_alike(&old[*c], &new[*c]))) {
+            return None;
+        }
+        let some = |row: &[Datum]| of.iter().map(|c| row[*c].clone()).collect();
+        Some(Gone {
+            old: some(old),
+            new: new.map(some),
+        })
     }
 }

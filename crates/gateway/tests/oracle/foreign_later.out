@@ -1,0 +1,678 @@
+> create table p (id int primary key)
+done CREATE TABLE
+ready I
+> create table c (id int primary key, p int constraint k references p deferrable initially deferred, q int references p deferrable)
+done CREATE TABLE
+ready I
+> insert into c values (1, 1, null)
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "k" | D Key (p)=(1) is not present in table "p". | s public | t c | n k
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c values (1, 1, null)
+done INSERT 0 1
+ready T
+> insert into p values (1)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c values (2, 2, null)
+done INSERT 0 1
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> insert into p values (2)
+done INSERT 0 1
+ready T
+> set constraints k immediate
+done SET CONSTRAINTS
+ready T
+> rollback to a
+done ROLLBACK
+ready T
+> set constraints all immediate
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "k" | D Key (p)=(2) is not present in table "p". | s public | t c | n k
+ready E
+> rollback to a
+done ROLLBACK
+ready T
+> commit
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "k" | D Key (p)=(2) is not present in table "p". | s public | t c | n k
+ready I
+> select * from c
+columns id:23:4:-1:0 p:23:4:-1:0 q:23:4:-1:0
+row 1 | 1 | null
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c values (3, null, 3)
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_q_fkey" | D Key (q)=(3) is not present in table "p". | s public | t c | n c_q_fkey
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> set constraints all deferred
+done SET CONSTRAINTS
+ready T
+> insert into c values (3, null, 3)
+done INSERT 0 1
+ready T
+> insert into p values (3)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> set constraints c_q_fkey deferred
+done SET CONSTRAINTS
+ready T
+> delete from p where id = 3
+done DELETE 1
+ready T
+> insert into p values (3)
+done INSERT 0 1
+ready T
+> delete from p where id = 1
+done DELETE 1
+ready T
+> commit
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "k" on table "c" | D Key (id)=(1) is still referenced from table "c". | s public | t c | n k
+ready I
+> begin
+done BEGIN
+ready T
+> delete from p where id = 1
+done DELETE 1
+ready T
+> insert into c values (9, 9, null)
+done INSERT 0 1
+ready T
+> set constraints all immediate
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "k" on table "c" | D Key (id)=(1) is still referenced from table "c". | s public | t c | n k
+ready E
+> commit
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c values (9, 9, null)
+done INSERT 0 1
+ready T
+> update c set id = 10 where id = 9
+done UPDATE 1
+ready T
+> commit
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "k" | D Key (p)=(9) is not present in table "p". | s public | t c | n k
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c values (9, 9, null)
+done INSERT 0 1
+ready T
+> delete from c where id = 9
+done DELETE 1
+ready T
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c values (9, 9, null)
+done INSERT 0 1
+ready T
+> update c set p = 1 where id = 9
+done UPDATE 1
+ready T
+> commit
+done COMMIT
+ready I
+> select * from c order by id
+columns id:23:4:-1:0 p:23:4:-1:0 q:23:4:-1:0
+row 1 | 1 | null
+row 3 | null | 3
+row 9 | 1 | null
+done SELECT 3
+ready I
+> set constraints all deferred
+notice | S WARNING | C 25P01 | M SET CONSTRAINTS can only be used in transaction blocks
+done SET CONSTRAINTS
+ready I
+> set constraints nope deferred
+notice | S WARNING | C 25P01 | M SET CONSTRAINTS can only be used in transaction blocks
+error | S ERROR | C 42704 | M constraint "nope" does not exist
+ready I
+> begin
+done BEGIN
+ready T
+> set constraints nope deferred
+error | S ERROR | C 42704 | M constraint "nope" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> set constraints public.k, c_q_fkey immediate
+done SET CONSTRAINTS
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> set constraints other.k immediate
+error | S ERROR | C 3F000 | M schema "other" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> set constraints c_pkey deferred
+error | S ERROR | C 42809 | M constraint "c_pkey" is not deferrable
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> set constraints c_pkey immediate
+done SET CONSTRAINTS
+ready T
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c values (20, 20, null)
+done INSERT 0 1
+ready T
+> alter table c add x int
+error | S ERROR | C 55006 | M cannot ALTER TABLE "c" because it has pending trigger events
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c values (20, 20, null)
+done INSERT 0 1
+ready T
+> drop table c
+error | S ERROR | C 55006 | M cannot DROP TABLE "c" because it has pending trigger events
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c values (20, 20, null)
+done INSERT 0 1
+ready T
+> create index on c (p)
+error | S ERROR | C 55006 | M cannot CREATE INDEX "c" because it has pending trigger events
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c values (20, 20, null)
+done INSERT 0 1
+ready T
+> insert into p values (20)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> delete from p where id = 20
+done DELETE 1
+ready T
+> alter table p add x int
+error | S ERROR | C 55006 | M cannot ALTER TABLE "p" because it has pending trigger events
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> delete from p where id = 20
+done DELETE 1
+ready T
+> drop table p cascade
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to constraint k on table c\ndrop cascades to constraint c_q_fkey on table c
+error | S ERROR | C 55006 | M cannot DROP TABLE "p" because it has pending trigger events
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c values (30, 30, null)
+done INSERT 0 1
+ready T
+> commit and chain
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "k" | D Key (p)=(30) is not present in table "p". | s public | t c | n k
+ready I
+> select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> insert into c values (31, 31, null); select 2
+done INSERT 0 1
+columns ?column?:23:4:-1:0
+row 2
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "k" | D Key (p)=(31) is not present in table "p". | s public | t c | n k
+ready I
+> insert into c values (31, 31, null); insert into p values (31)
+done INSERT 0 1
+done INSERT 0 1
+ready I
+> begin; insert into c values (32, 32, null); insert into p values (32); commit
+done BEGIN
+done INSERT 0 1
+done INSERT 0 1
+done COMMIT
+ready I
+> insert into c values (33, 33, null); commit
+done INSERT 0 1
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "k" | D Key (p)=(33) is not present in table "p". | s public | t c | n k
+ready I
+> \parse a insert into c values ($1, $2, null)
+> \bind - a ['40' '40']
+> \execute - 0
+> \sync
+parsed
+bound
+done INSERT 0 1
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "k" | D Key (p)=(40) is not present in table "p". | s public | t c | n k
+ready I
+> \bind - a ['41' '41']
+> \execute - 0
+> \parse b insert into p values (41)
+> \bind - b []
+> \execute - 0
+> \sync
+bound
+done INSERT 0 1
+parsed
+bound
+done INSERT 0 1
+ready I
+> select * from c order by id
+columns id:23:4:-1:0 p:23:4:-1:0 q:23:4:-1:0
+row 1 | 1 | null
+row 3 | null | 3
+row 9 | 1 | null
+row 20 | 20 | null
+row 31 | 31 | null
+row 32 | 32 | null
+row 41 | 41 | null
+done SELECT 7
+ready I
+> alter table c alter constraint k not deferrable
+done ALTER TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c values (50, 50, null)
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "k" | D Key (p)=(50) is not present in table "p". | s public | t c | n k
+ready E
+> rollback
+done ROLLBACK
+ready I
+> alter table c alter constraint k deferrable initially deferred
+done ALTER TABLE
+ready I
+> alter table c alter constraint k initially immediate
+done ALTER TABLE
+ready I
+> alter table c alter constraint c_pkey deferrable
+error | S ERROR | C 42809 | M constraint "c_pkey" of relation "c" is not a foreign key constraint
+ready I
+> alter table c alter constraint nix deferrable
+error | S ERROR | C 42704 | M constraint "nix" of relation "c" does not exist
+ready I
+> select conname, condeferrable, condeferred, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'c'::regclass order by 1
+columns conname:19:64:-1:0 condeferrable:16:1:-1:0 condeferred:16:1:-1:0 pg_get_constraintdef:25:-1:-1:0
+row c_pkey | f | f | PRIMARY KEY (id)
+row c_q_fkey | t | f | FOREIGN KEY (q) REFERENCES p(id) DEFERRABLE
+row k | f | f | FOREIGN KEY (p) REFERENCES p(id)
+done SELECT 3
+ready I
+> drop table c, p
+done DROP TABLE
+ready I
+> create table p (id int primary key, a int, b text, unique (b, a))
+done CREATE TABLE
+ready I
+> create table c (id int primary key, a int, b text, z varchar)
+done CREATE TABLE
+ready I
+> insert into p values (1, 1, 'a'), (2, 2, 'b')
+done INSERT 0 2
+ready I
+> insert into c values (1, 1, 'a', 'q'), (2, 2, 'a', null), (3, null, 'z', null)
+done INSERT 0 3
+ready I
+> alter table c add foreign key (a) references p
+done ALTER TABLE
+ready I
+> alter table c add foreign key (a, b) references p (a, b)
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_a_b_fkey" | D Key (a, b)=(2, a) is not present in table "p". | s public | t c | n c_a_b_fkey
+ready I
+> alter table c add constraint ab foreign key (a, b) references p (a, b) not valid
+done ALTER TABLE
+ready I
+> insert into c values (4, 2, 'a', null)
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "ab" | D Key (a, b)=(2, a) is not present in table "p". | s public | t c | n ab
+ready I
+> alter table c validate constraint ab
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "ab" | D Key (a, b)=(2, a) is not present in table "p". | s public | t c | n ab
+ready I
+> update c set b = 'b' where id = 2
+done UPDATE 1
+ready I
+> alter table c validate constraint ab
+done ALTER TABLE
+ready I
+> alter table c validate constraint ab
+done ALTER TABLE
+ready I
+> alter table c add foreign key (a, b) references p (a, b) match full
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_a_b_fkey" | D MATCH FULL does not allow mixing of null and nonnull key values. | s public | t c | n c_a_b_fkey
+ready I
+> alter table c add foreign key (a, b) references p (a)
+error | S ERROR | C 42830 | M there is no unique constraint matching given keys for referenced table "p"
+ready I
+> alter table c add foreign key (a, b) references p (a, a)
+error | S ERROR | C 42830 | M foreign key referenced-columns list must not contain duplicates
+ready I
+> alter table c add foreign key (a) references p (a)
+error | S ERROR | C 42830 | M there is no unique constraint matching given keys for referenced table "p"
+ready I
+> alter table c add foreign key (a, b) references p
+error | S ERROR | C 42830 | M number of referencing and referenced columns for foreign key disagree
+ready I
+> alter table c add foreign key (z) references p
+error | S ERROR | C 42804 | M foreign key constraint "c_z_fkey" cannot be implemented | D Key columns "z" and "id" are of incompatible types: character varying and integer.
+ready I
+> alter table c add foreign key (nope) references p
+error | S ERROR | C 42703 | M column "nope" referenced in foreign key constraint does not exist
+ready I
+> alter table c add foreign key (a) references p (nope)
+error | S ERROR | C 42703 | M column "nope" referenced in foreign key constraint does not exist
+ready I
+> alter table c add foreign key (a) references nope
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready I
+> alter table c add foreign key (ctid) references p
+error | S ERROR | C 0A000 | M system columns cannot be used in foreign keys
+ready I
+> alter table c add foreign key (a) references p (id) on delete set null (b)
+error | S ERROR | C 42P10 | M column "b" referenced in ON DELETE SET action must be part of foreign key
+ready I
+> alter table c add foreign key (a, b) references p (a, b) on delete set null (b, b)
+done ALTER TABLE
+ready I
+> alter table c add constraint ab foreign key (a) references p
+error | S ERROR | C 42710 | M constraint "ab" for relation "c" already exists
+ready I
+> select conname, contype, convalidated, conindid::regclass, confrelid::regclass, confupdtype, confdeltype, confmatchtype, conkey, confkey, confdelsetcols, conpfeqop, conppeqop, conffeqop, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'c'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 convalidated:16:1:-1:0 conindid:2205:4:-1:0 confrelid:2205:4:-1:0 confupdtype:18:1:-1:0 confdeltype:18:1:-1:0 confmatchtype:18:1:-1:0 conkey:1005:-1:-1:0 confkey:1005:-1:-1:0 confdelsetcols:1005:-1:-1:0 conpfeqop:1028:-1:-1:0 conppeqop:1028:-1:-1:0 conffeqop:1028:-1:-1:0 pg_get_constraintdef:25:-1:-1:0
+row ab | f | t | p_b_a_key | p | a | a | s | {2,3} | {2,3} | null | {96,98} | {96,98} | {96,98} | FOREIGN KEY (a, b) REFERENCES p(a, b)
+row c_a_b_fkey | f | t | p_b_a_key | p | a | n | s | {2,3} | {2,3} | {3} | {96,98} | {96,98} | {96,98} | FOREIGN KEY (a, b) REFERENCES p(a, b) ON DELETE SET NULL (b)
+row c_a_fkey | f | t | p_pkey | p | a | a | s | {2} | {1} | null | {96} | {96} | {96} | FOREIGN KEY (a) REFERENCES p(id)
+row c_pkey | p | t | c_pkey | - |   |   |   | {1} | null | null | null | null | null | PRIMARY KEY (id)
+done SELECT 4
+ready I
+> alter table p drop column a
+error | S ERROR | C 2BP01 | M cannot drop column a of table p because other objects depend on it | D constraint ab on table c depends on column a of table p\nconstraint c_a_b_fkey on table c depends on column a of table p | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table p drop column a cascade
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to constraint ab on table c\ndrop cascades to constraint c_a_b_fkey on table c
+done ALTER TABLE
+ready I
+> alter table c add w int references p default 1
+done ALTER TABLE
+ready I
+> alter table c add v int references p default 9
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_v_fkey" | D Key (v)=(9) is not present in table "p". | s public | t c | n c_v_fkey
+ready I
+> alter table c add u int check (u > 0) references p, add foreign key (id) references p (id) not valid
+done ALTER TABLE
+ready I
+> alter table p alter id type bigint
+done ALTER TABLE
+ready I
+> alter table c alter w type text
+error | S ERROR | C 42804 | M foreign key constraint "c_w_fkey" cannot be implemented | D Key columns "w" and "id" are of incompatible types: text and bigint.
+ready I
+> alter table c alter w type numeric
+error | S ERROR | C 42804 | M foreign key constraint "c_w_fkey" cannot be implemented | D Key columns "w" and "id" are of incompatible types: numeric and bigint.
+ready I
+> alter table p rename id to nr
+done ALTER TABLE
+ready I
+> alter table c rename w to ww
+done ALTER TABLE
+ready I
+> alter table c rename constraint c_w_fkey to renamed
+done ALTER TABLE
+ready I
+> insert into c (id, ww) values (10, 77)
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "renamed" | D Key (ww)=(77) is not present in table "p". | s public | t c | n renamed
+ready I
+> update p set nr = 5 where nr = 1
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "c_a_fkey" on table "c" | D Key (nr)=(1) is still referenced from table "c". | s public | t c | n c_a_fkey
+ready I
+> alter table p drop constraint p_pkey
+error | S ERROR | C 2BP01 | M cannot drop constraint p_pkey on table p because other objects depend on it | D constraint c_a_fkey on table c depends on index p_pkey\nconstraint renamed on table c depends on index p_pkey\nconstraint c_u_fkey on table c depends on index p_pkey\nconstraint c_id_fkey on table c depends on index p_pkey | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table p drop constraint p_pkey cascade
+notice | S NOTICE | C 00000 | M drop cascades to 4 other objects | D drop cascades to constraint c_a_fkey on table c\ndrop cascades to constraint renamed on table c\ndrop cascades to constraint c_u_fkey on table c\ndrop cascades to constraint c_id_fkey on table c
+done ALTER TABLE
+ready I
+> select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'c'::regclass order by 1
+columns conname:19:64:-1:0 pg_get_constraintdef:25:-1:-1:0
+row c_pkey | PRIMARY KEY (id)
+row c_u_check | CHECK ((u > 0))
+done SELECT 2
+ready I
+> drop table p, c
+done DROP TABLE
+ready I
+> create table p (id int primary key, a int unique, up int references p, ua int references p (a), n int)
+done CREATE TABLE
+ready I
+> alter table p drop column a
+error | S ERROR | C 2BP01 | M cannot drop column a of table p because other objects depend on it | D constraint p_ua_fkey on table p depends on column a of table p | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table p drop column id
+error | S ERROR | C 2BP01 | M cannot drop column id of table p because other objects depend on it | D constraint p_up_fkey on table p depends on column id of table p | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table p drop column a cascade
+notice | S NOTICE | C 00000 | M drop cascades to constraint p_ua_fkey on table p
+done ALTER TABLE
+ready I
+> insert into p values (1, 1, null, 2), (2, 1, null, 3)
+done INSERT 0 2
+ready I
+> alter table p drop column id cascade
+notice | S NOTICE | C 00000 | M drop cascades to constraint p_up_fkey on table p
+done ALTER TABLE
+ready I
+> select * from p order by n
+columns up:23:4:-1:0 ua:23:4:-1:0 n:23:4:-1:0
+row 1 | null | 2
+row 1 | null | 3
+done SELECT 2
+ready I
+> alter table p drop column up
+done ALTER TABLE
+ready I
+> drop table p
+done DROP TABLE
+ready I
+> create table p (id int primary key, a int, unique (id, a))
+done CREATE TABLE
+ready I
+> create table c (p int references p, a int, foreign key (p, a) references p (id, a))
+done CREATE TABLE
+ready I
+> alter table p drop column id
+error | S ERROR | C 2BP01 | M cannot drop column id of table p because other objects depend on it | D constraint c_p_fkey on table c depends on column id of table p\nconstraint c_p_a_fkey on table c depends on column id of table p | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table c drop column a
+done ALTER TABLE
+ready I
+> alter table p drop column id cascade
+notice | S NOTICE | C 00000 | M drop cascades to constraint c_p_fkey on table c
+done ALTER TABLE
+ready I
+> drop table p, c
+done DROP TABLE
+ready I
+> create table p (id int primary key)
+done CREATE TABLE
+ready I
+> create table c (id int primary key, p int constraint k references p deferrable initially deferred)
+done CREATE TABLE
+ready I
+> insert into p values (1)
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> delete from p
+done DELETE 1
+ready T
+> alter table c drop constraint k
+error | S ERROR | C 55006 | M cannot ALTER TABLE "p" because it has pending trigger events
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> delete from p
+done DELETE 1
+ready T
+> drop table c
+done DROP TABLE
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c values (1, 5)
+done INSERT 0 1
+ready T
+> drop table p cascade
+notice | S NOTICE | C 00000 | M drop cascades to constraint k on table c
+done DROP TABLE
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c values (1, 5)
+done INSERT 0 1
+ready T
+> drop table p
+error | S ERROR | C 2BP01 | M cannot drop table p because other objects depend on it | D constraint k on table c depends on table p | H Use DROP ... CASCADE to drop the dependent objects too.
+ready E
+> rollback
+done ROLLBACK
+ready I
+> drop table c, p
+done DROP TABLE
+ready I
+> create table held (a int primary key)
+done CREATE TABLE
+ready I
+> create table holds (a int references held deferrable initially deferred)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> declare h cursor with hold for select 1 as one
+done DECLARE CURSOR
+ready T
+> insert into holds values (1)
+done INSERT 0 1
+ready T
+> commit
+error | S ERROR | C 23503 | M insert or update on table "holds" violates foreign key constraint "holds_a_fkey" | D Key (a)=(1) is not present in table "held". | s public | t holds | n holds_a_fkey
+ready I
+> fetch all from h
+error | S ERROR | C 34000 | M cursor "h" does not exist
+ready I
+> begin
+done BEGIN
+ready T
+> declare h cursor with hold for select 2 as two
+done DECLARE CURSOR
+ready T
+> insert into holds values (1)
+done INSERT 0 1
+ready T
+> insert into held values (1)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> fetch all from h
+columns two:23:4:-1:0
+row 2
+done FETCH 1
+ready I
+> close h
+done CLOSE CURSOR
+ready I
+> drop table held, holds
+done DROP TABLE
+ready I

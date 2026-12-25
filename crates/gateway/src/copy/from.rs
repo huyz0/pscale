@@ -5,17 +5,16 @@ use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::ops::{assign_cast, input};
 use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::utility::{CopyFormat, CopyOptions, Header};
-use pscale_store::StoreError;
-use pscale_txn::TxnError;
 use pscale_wire::{PgError, Severity};
 
 use super::binary::{self, bad};
-use super::context::{At, cut};
+use super::context::{At, cut, is_of_value, too_big};
 use super::fields::{Field, Fields};
 use super::into::{Destination, Pending, comes_first};
 use super::lines::{Line, Lines};
 use crate::dml::Target;
 use crate::error::{Failure, Result};
+use crate::foreign::After;
 use crate::params::{self, Of, utf8};
 
 /// A line or a row as it comes, of more bytes, is refused: sixteen times what a table's row may be, for
@@ -33,6 +32,8 @@ pub(crate) struct CopyIn {
     held: pscale_exec::memory::Reservation,
     /// Rows written.
     count: u64,
+    /// What they leave to be done for foreign keys.
+    after: Option<After>,
 }
 
 /// How the rows are read.
@@ -76,6 +77,7 @@ impl CopyIn {
             },
             rest: Vec::new(),
             count: 0,
+            after: None,
         }
     }
 
@@ -135,12 +137,18 @@ impl CopyIn {
         Ok(())
     }
 
-    /// Writes what is left once all has come; returns how many rows were written.
-    pub(super) async fn finish(&mut self, notices: &mut Vec<PgError>) -> Result<u64> {
+    /// Writes what is left once all has come; returns how many rows were written, and what is to be done
+    /// for their foreign keys.
+    pub(super) async fn finish(
+        &mut self,
+        notices: &mut Vec<PgError>,
+    ) -> Result<(u64, Option<After>)> {
         let rest = std::mem::take(&mut self.rest);
         self.read(&rest, true, notices).await?;
         let mut target = Target::new(&self.to.st, &self.to.write, &self.to.table).await?;
+        target.go_on(self.after.take());
         self.count += self.from.pending.write(&self.to, &mut target).await?;
+        let after = target.after();
         match self.from.skipped {
             0 => {}
             1 => notices.push(notice(
@@ -150,7 +158,7 @@ impl CopyIn {
                 "{n} rows were skipped due to data type incompatibility"
             ))),
         }
-        Ok(self.count)
+        Ok((self.count, after))
     }
 
     /// Reads the rows of `input`, of which all has come if `ended`; returns how far they go.
@@ -160,8 +168,11 @@ impl CopyIn {
         ended: bool,
         notices: &mut Vec<PgError>,
     ) -> Result<usize> {
-        let CopyIn { to, from, .. } = self;
+        let CopyIn {
+            to, from, after, ..
+        } = self;
         let mut target = Target::new(&to.st, &to.write, &to.table).await?;
+        target.go_on(after.take());
         let mut at = 0;
         while !from.ended {
             let step = match from.options.format {
@@ -171,7 +182,11 @@ impl CopyIn {
             match step {
                 Ok(Some(read)) => at += read,
                 // What follows the mark that ends the rows is not kept.
-                Ok(None) => return Ok(if from.ended { input.len() } else { at }),
+                Ok(None) if !from.ended => {
+                    self.after = target.after();
+                    return Ok(at);
+                }
+                Ok(None) => break,
                 Err(e) => {
                     // What the query that the rows before it go through says of them comes first.
                     if !to.is_plain {
@@ -185,6 +200,7 @@ impl CopyIn {
                 self.count += from.pending.write(to, &mut target).await?;
             }
         }
+        self.after = target.after();
         Ok(input.len())
     }
 }
@@ -197,24 +213,8 @@ fn check_size(len: usize) -> Result<()> {
     }
 }
 
-/// What the store says of a row that it does not take.
-pub(super) fn too_big() -> Failure {
-    StoreError::from(TxnError::RowTooLarge).into()
-}
-
 fn notice(message: String) -> PgError {
     PgError::new(Severity::Notice, *b"00000", message)
-}
-
-/// Whether the input function of a `kind` said `e` of what it was given: such a row can be left out.
-fn is_of_value(e: &Failure, kind: TypeKind) -> bool {
-    match &e.0.code {
-        // The parsers of names and types raise it, whoever asks.
-        b"42601" | b"22023" => !kind.element().unwrap_or(kind).is_reg(),
-        b"3F000" | b"42602" | b"42704" | b"42725" | b"42883" | b"42P01" | b"42P02" | b"54000"
-        | b"54023" => true,
-        code => code.starts_with(b"22"),
-    }
 }
 
 impl From {

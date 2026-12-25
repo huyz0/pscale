@@ -110,8 +110,8 @@ impl Client {
                 Memory::Below(b) => {
                     let files = b.files.expect("asked until known");
                     let found = self.p.files[&b.bucket].get(&files, &key, b.ts).await?;
-                    let live = found.is_some_and(|f| f.value.is_some());
-                    known = Some(Known { files, live });
+                    let value = found.and_then(|f| f.value).map(|v| v.to_vec());
+                    known = Some(Known { files, value });
                 }
             }
         }

@@ -56,6 +56,8 @@ impl Rows<'_> {
                 RowOp::Moved(k, _) => (5, k),
                 RowOp::Fresh(k, _) => (6, k),
                 RowOp::Seen(k) => (7, k),
+                RowOp::Refer(k, _) => (8, k),
+                RowOp::There(k) => (9, k),
             };
             out.push(kind);
             put_bytes(key, out);
@@ -65,7 +67,8 @@ impl Rows<'_> {
                 | RowOp::Put(_, v)
                 | RowOp::Moved(_, v)
                 | RowOp::Fresh(_, v) => put_bytes(v, out),
-                RowOp::Delete(_) | RowOp::Seen(_) => {}
+                RowOp::Refer(_, heap) => heap.put(out),
+                RowOp::Delete(_) | RowOp::Seen(_) | RowOp::There(_) => {}
             }
         }
     }
@@ -83,6 +86,8 @@ impl Rows<'_> {
                 5 => RowOp::Moved(key, take_key(b)?),
                 6 => RowOp::Fresh(key, take_bytes(b)?),
                 7 => RowOp::Seen(key),
+                8 => RowOp::Refer(key, Wire::take(b)?),
+                9 => RowOp::There(key),
                 _ => return None,
             });
         }

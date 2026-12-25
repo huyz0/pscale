@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
+use pscale_sql::{Catalog, Constraint, TableDef};
+
 use crate::snapshot::{Snapshot, Table};
 
 /// What a relation is.
@@ -118,5 +120,33 @@ impl Snapshot {
         }
         let (table, name) = self.indexes().names.get(&id)?;
         Some((&self.by_id(*table)?.def.schema, name))
+    }
+}
+
+impl Catalog for Snapshot {
+    fn version(&self) -> u64 {
+        self.version
+    }
+
+    fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>> {
+        self.find(schema, name).map(|t| Arc::clone(&t.def))
+    }
+
+    fn sequence(&self, schema: &str, name: &str) -> Option<u32> {
+        self.find_sequence(schema, name).map(|s| s.id)
+    }
+
+    fn constraint(&self, table: &TableDef, name: &str) -> Option<Constraint> {
+        let of = self.by_id(table.id)?;
+        let primary = of.primary_key_name.as_deref().unwrap_or_default();
+        let made = table.constraint(name, primary, |i| of.unique_constraints.contains(&i.name));
+        made.or_else(|| {
+            let foreign = of.foreign.iter().any(|k| k.name == name);
+            foreign.then_some(Constraint::Other)
+        })
+    }
+
+    fn schema_exists(&self, schema: &str) -> bool {
+        matches!(schema, "public" | "pg_catalog" | "information_schema")
     }
 }

@@ -219,3 +219,16 @@ copy ck from stdin
 copy ck to stdout
 select * from ck order by d, c
 drop table ck
+# A key that goes from a table whose rows lack columns.
+create table lacks (a int primary key, b text)
+insert into lacks values (1, 'x'), (2, 'y')
+alter table lacks add column c int default 9
+alter table lacks add column d text default 'new'
+insert into lacks values (3, 'z', 1, 'own')
+alter table lacks drop constraint lacks_pkey
+insert into lacks (a) values (1)
+select * from lacks order by a, b
+alter table lacks add column e int default 5, add primary key (a)
+delete from lacks where b is null
+alter table lacks add column e int default 5, add primary key (a)
+select * from lacks order by a

@@ -218,6 +218,31 @@ pub(crate) const HEAPS: System = System {
     columns: &[("table_id", TypeKind::Int8), ("heap", TypeKind::Int8)],
 };
 
+/// Every foreign key, by the table whose rows refer.
+pub(crate) const FOREIGN: System = System {
+    id: 16,
+    key: 2,
+    columns: &[
+        ("table_id", TypeKind::Int8),
+        ("id", TypeKind::Int8),
+        ("name", TypeKind::Text),
+        ("columns", TypeKind::Text),
+        // The table referred to, its columns and the id of their key.
+        ("of", TypeKind::Int8),
+        ("keys", TypeKind::Text),
+        ("index", TypeKind::Int8),
+        ("full", TypeKind::Bool),
+        // The letters of `pg_constraint`.
+        ("on_update", TypeKind::Text),
+        ("on_delete", TypeKind::Text),
+        // The columns that `ON DELETE SET` is about, if not all.
+        ("set", TypeKind::Text),
+        ("deferrable", TypeKind::Bool),
+        ("deferred", TypeKind::Bool),
+        ("valid", TypeKind::Bool),
+    ],
+};
+
 /// Where a scan reads.
 #[derive(Clone, Copy)]
 pub(crate) enum At {
@@ -436,9 +461,9 @@ impl Cursor {
 
     /// Ordinals, each below `width`.
     pub(crate) fn ordinals(&mut self, width: usize) -> Result<Vec<usize>, Error> {
-        self.text()?
-            .split(',')
-            .map(|n| n.parse().ok().filter(|n| *n < width).ok_or_else(corrupt))
+        let all = self.text()?;
+        let some = all.split(',').filter(|_| !all.is_empty());
+        some.map(|n| n.parse().ok().filter(|n| *n < width).ok_or_else(corrupt))
             .collect()
     }
 }

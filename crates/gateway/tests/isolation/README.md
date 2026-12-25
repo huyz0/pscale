@@ -3,7 +3,8 @@
 `specs/` holds files copied unchanged from the PostgreSQL 17.12 source, directory
 `src/test/isolation/specs/`; `out/` what a Postgres 17.12 answered to them through
 `../support/spec.rs`. Our own are `net-key-update`, `several-keys-update`,
-`upsert-free-key` and `upsert-unique-read`. `../isolation.rs` runs every permutation of them on the server.
+`upsert-free-key`, `upsert-unique-read` and those whose names begin with `keys-`. `../isolation.rs`
+runs every permutation of them on the server.
 
 Not run, by the first thing the server refuses in each (`PSCALE_SPECS=<dir> cargo test -p
 pscale-gateway --test isolation sort -- --ignored --nocapture` tells it again):
