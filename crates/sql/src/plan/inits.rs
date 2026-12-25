@@ -95,7 +95,7 @@ impl Init {
 /// Writes to the references in `rel` how many rows each of the inits has.
 fn note(rel: &mut Rel, rows: &[f64]) {
     if let Rel::Common(c) = rel {
-        c.rows = rows.get(c.id as usize).copied().unwrap_or(0.0);
+        c.rows = rows.get(c.id as usize).copied().unwrap_or(c.rows);
     }
     if let Rel::Lateral {
         index, rows: of, ..

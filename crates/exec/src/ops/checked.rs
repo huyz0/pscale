@@ -49,6 +49,7 @@ pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
         | PhysicalPlan::Window { .. }
         | PhysicalPlan::First { .. }
         | PhysicalPlan::Limit { .. }
+        | PhysicalPlan::LockRows { .. }
         | PhysicalPlan::HashJoin { .. }
         | PhysicalPlan::NestedLoopJoin { .. } => {}
         other => {
@@ -73,6 +74,11 @@ pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
             };
             let inputs = plan.children().into_iter().map(again);
             (Vec::new(), inputs.collect::<Result<_>>()?)
+        }
+        // The other plan is seldom run.
+        PhysicalPlan::LockRows { input, again, .. } => {
+            let (plan, node) = (again.plan.clone(), check(&again.plan)?);
+            (vec![check(input)?], vec![Arc::new(Again { plan, node })])
         }
         _ => {
             let children = plan.children().into_iter().map(check);

@@ -345,12 +345,21 @@ impl Builder<'_> {
                     layout: b.layout,
                 }
             }
+            Rel::LockRows {
+                input,
+                marks,
+                leaves,
+                again,
+            } => self.lock_rows((input, again.as_deref()), marks, leaves)?,
             Rel::Limit {
                 input,
                 limit,
                 offset,
             } => {
                 let b = self.rel(input)?;
+                if limit.is_none() && offset.is_none() {
+                    return Ok(b);
+                }
                 let low = Lowerer { layout: &[] };
                 Built {
                     plan: P::Limit {

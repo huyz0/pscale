@@ -8,7 +8,7 @@ use pscale_exec::plan::Gives;
 use super::inits::Init;
 use super::joined::Beside;
 use crate::bind::{DoUpdate, Statement};
-use crate::ir::{ColId, Common, Expr, Rel, SortKey};
+use crate::ir::{ColId, Common, Expr, Leaf, Mark, Rel, SortKey};
 
 fn expr(e: &Expr, out: &mut BTreeSet<ColId>) {
     e.visit(&mut |x| match x {
@@ -31,6 +31,7 @@ pub(crate) fn beside_sets(r: &Rel, out: &mut BTreeSet<ColId>) {
             out.extend(from.iter());
             args.iter().for_each(|e| expr(e, out));
         }
+        Rel::LockRows { marks, leaves, .. } => locks(marks, leaves, out),
         n => n.each_expr(|e| expr(e, out)),
     });
 }
@@ -57,6 +58,7 @@ pub(crate) fn rel(r: &mut Rel, out: &mut BTreeSet<ColId>) {
         Rel::Aggregate { groups, aggs, .. } if !groups.is_empty() => {
             aggs.retain(|(id, a)| wanted(id, out) || a.is_volatile());
         }
+        Rel::LockRows { marks, leaves, .. } => locks(marks, leaves, out),
         Rel::Common(Common { cols, from, .. }) | Rel::Lateral { cols, from, .. } => {
             let read = cols.iter().zip(from);
             let read: Vec<ColId> = read
@@ -105,6 +107,12 @@ pub(crate) fn rel(r: &mut Rel, out: &mut BTreeSet<ColId>) {
             },
         };
     }
+}
+
+/// What locks read of their input.
+fn locks(marks: &[Mark], leaves: &[Leaf], out: &mut BTreeSet<ColId>) {
+    out.extend(marks.iter().flat_map(Mark::key));
+    out.extend(leaves.iter().flat_map(|l| &l.cols));
 }
 
 /// The keys of the sort that `r` is, or that is under it with nothing but windows between.
@@ -156,7 +164,7 @@ fn unsorted(r: &mut Rel) {
 }
 
 /// The same for a subquery within an expression, which is left as it is.
-fn subquery(r: &Rel, out: &mut BTreeSet<ColId>) {
+pub(super) fn subquery(r: &Rel, out: &mut BTreeSet<ColId>) {
     r.walk(&mut |n| {
         match n {
             Rel::Append { inputs, .. } => by_place(inputs, out),

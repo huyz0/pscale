@@ -1,0 +1,804 @@
+permutation s1_begin s1_lcksvpt s1_tuplock1 s2_tuplock1 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_lcksvpt: SELECT * FROM multixact_conflict FOR KEY SHARE; SAVEPOINT foo;
+answer s1_lcksvpt
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  done SAVEPOINT
+  ready T
+step s1_tuplock1: SELECT * FROM multixact_conflict FOR KEY SHARE;
+answer s1_tuplock1
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock1: SELECT * FROM multixact_conflict FOR KEY SHARE;
+answer s2_tuplock1
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+permutation s1_begin s1_lcksvpt s1_tuplock1 s2_tuplock2 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_lcksvpt: SELECT * FROM multixact_conflict FOR KEY SHARE; SAVEPOINT foo;
+answer s1_lcksvpt
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  done SAVEPOINT
+  ready T
+step s1_tuplock1: SELECT * FROM multixact_conflict FOR KEY SHARE;
+answer s1_tuplock1
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock2: SELECT * FROM multixact_conflict FOR SHARE;
+answer s2_tuplock2
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+permutation s1_begin s1_lcksvpt s1_tuplock1 s2_tuplock3 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_lcksvpt: SELECT * FROM multixact_conflict FOR KEY SHARE; SAVEPOINT foo;
+answer s1_lcksvpt
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  done SAVEPOINT
+  ready T
+step s1_tuplock1: SELECT * FROM multixact_conflict FOR KEY SHARE;
+answer s1_tuplock1
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock3: SELECT * FROM multixact_conflict FOR NO KEY UPDATE;
+answer s2_tuplock3
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+permutation s1_begin s1_lcksvpt s1_tuplock1 s2_tuplock4 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_lcksvpt: SELECT * FROM multixact_conflict FOR KEY SHARE; SAVEPOINT foo;
+answer s1_lcksvpt
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  done SAVEPOINT
+  ready T
+step s1_tuplock1: SELECT * FROM multixact_conflict FOR KEY SHARE;
+answer s1_tuplock1
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock4: SELECT * FROM multixact_conflict FOR UPDATE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock4
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_lcksvpt s1_tuplock2 s2_tuplock1 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_lcksvpt: SELECT * FROM multixact_conflict FOR KEY SHARE; SAVEPOINT foo;
+answer s1_lcksvpt
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  done SAVEPOINT
+  ready T
+step s1_tuplock2: SELECT * FROM multixact_conflict FOR SHARE;
+answer s1_tuplock2
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock1: SELECT * FROM multixact_conflict FOR KEY SHARE;
+answer s2_tuplock1
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+permutation s1_begin s1_lcksvpt s1_tuplock2 s2_tuplock2 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_lcksvpt: SELECT * FROM multixact_conflict FOR KEY SHARE; SAVEPOINT foo;
+answer s1_lcksvpt
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  done SAVEPOINT
+  ready T
+step s1_tuplock2: SELECT * FROM multixact_conflict FOR SHARE;
+answer s1_tuplock2
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock2: SELECT * FROM multixact_conflict FOR SHARE;
+answer s2_tuplock2
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+permutation s1_begin s1_lcksvpt s1_tuplock2 s2_tuplock3 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_lcksvpt: SELECT * FROM multixact_conflict FOR KEY SHARE; SAVEPOINT foo;
+answer s1_lcksvpt
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  done SAVEPOINT
+  ready T
+step s1_tuplock2: SELECT * FROM multixact_conflict FOR SHARE;
+answer s1_tuplock2
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock3: SELECT * FROM multixact_conflict FOR NO KEY UPDATE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock3
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_lcksvpt s1_tuplock2 s2_tuplock4 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_lcksvpt: SELECT * FROM multixact_conflict FOR KEY SHARE; SAVEPOINT foo;
+answer s1_lcksvpt
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  done SAVEPOINT
+  ready T
+step s1_tuplock2: SELECT * FROM multixact_conflict FOR SHARE;
+answer s1_tuplock2
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock4: SELECT * FROM multixact_conflict FOR UPDATE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock4
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_lcksvpt s1_tuplock3 s2_tuplock1 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_lcksvpt: SELECT * FROM multixact_conflict FOR KEY SHARE; SAVEPOINT foo;
+answer s1_lcksvpt
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  done SAVEPOINT
+  ready T
+step s1_tuplock3: SELECT * FROM multixact_conflict FOR NO KEY UPDATE;
+answer s1_tuplock3
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock1: SELECT * FROM multixact_conflict FOR KEY SHARE;
+answer s2_tuplock1
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+permutation s1_begin s1_lcksvpt s1_tuplock3 s2_tuplock2 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_lcksvpt: SELECT * FROM multixact_conflict FOR KEY SHARE; SAVEPOINT foo;
+answer s1_lcksvpt
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  done SAVEPOINT
+  ready T
+step s1_tuplock3: SELECT * FROM multixact_conflict FOR NO KEY UPDATE;
+answer s1_tuplock3
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock2: SELECT * FROM multixact_conflict FOR SHARE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock2
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_lcksvpt s1_tuplock3 s2_tuplock3 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_lcksvpt: SELECT * FROM multixact_conflict FOR KEY SHARE; SAVEPOINT foo;
+answer s1_lcksvpt
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  done SAVEPOINT
+  ready T
+step s1_tuplock3: SELECT * FROM multixact_conflict FOR NO KEY UPDATE;
+answer s1_tuplock3
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock3: SELECT * FROM multixact_conflict FOR NO KEY UPDATE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock3
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_lcksvpt s1_tuplock3 s2_tuplock4 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_lcksvpt: SELECT * FROM multixact_conflict FOR KEY SHARE; SAVEPOINT foo;
+answer s1_lcksvpt
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  done SAVEPOINT
+  ready T
+step s1_tuplock3: SELECT * FROM multixact_conflict FOR NO KEY UPDATE;
+answer s1_tuplock3
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock4: SELECT * FROM multixact_conflict FOR UPDATE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock4
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_lcksvpt s1_tuplock4 s2_tuplock1 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_lcksvpt: SELECT * FROM multixact_conflict FOR KEY SHARE; SAVEPOINT foo;
+answer s1_lcksvpt
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  done SAVEPOINT
+  ready T
+step s1_tuplock4: SELECT * FROM multixact_conflict FOR UPDATE;
+answer s1_tuplock4
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock1: SELECT * FROM multixact_conflict FOR KEY SHARE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock1
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_lcksvpt s1_tuplock4 s2_tuplock2 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_lcksvpt: SELECT * FROM multixact_conflict FOR KEY SHARE; SAVEPOINT foo;
+answer s1_lcksvpt
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  done SAVEPOINT
+  ready T
+step s1_tuplock4: SELECT * FROM multixact_conflict FOR UPDATE;
+answer s1_tuplock4
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock2: SELECT * FROM multixact_conflict FOR SHARE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock2
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_lcksvpt s1_tuplock4 s2_tuplock3 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_lcksvpt: SELECT * FROM multixact_conflict FOR KEY SHARE; SAVEPOINT foo;
+answer s1_lcksvpt
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  done SAVEPOINT
+  ready T
+step s1_tuplock4: SELECT * FROM multixact_conflict FOR UPDATE;
+answer s1_tuplock4
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock3: SELECT * FROM multixact_conflict FOR NO KEY UPDATE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock3
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_lcksvpt s1_tuplock4 s2_tuplock4 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_lcksvpt: SELECT * FROM multixact_conflict FOR KEY SHARE; SAVEPOINT foo;
+answer s1_lcksvpt
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  done SAVEPOINT
+  ready T
+step s1_tuplock4: SELECT * FROM multixact_conflict FOR UPDATE;
+answer s1_tuplock4
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock4: SELECT * FROM multixact_conflict FOR UPDATE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock4
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_tuplock1 s2_tuplock1 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_tuplock1: SELECT * FROM multixact_conflict FOR KEY SHARE;
+answer s1_tuplock1
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock1: SELECT * FROM multixact_conflict FOR KEY SHARE;
+answer s2_tuplock1
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+permutation s1_begin s1_tuplock1 s2_tuplock2 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_tuplock1: SELECT * FROM multixact_conflict FOR KEY SHARE;
+answer s1_tuplock1
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock2: SELECT * FROM multixact_conflict FOR SHARE;
+answer s2_tuplock2
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+permutation s1_begin s1_tuplock1 s2_tuplock3 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_tuplock1: SELECT * FROM multixact_conflict FOR KEY SHARE;
+answer s1_tuplock1
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock3: SELECT * FROM multixact_conflict FOR NO KEY UPDATE;
+answer s2_tuplock3
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+permutation s1_begin s1_tuplock1 s2_tuplock4 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_tuplock1: SELECT * FROM multixact_conflict FOR KEY SHARE;
+answer s1_tuplock1
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock4: SELECT * FROM multixact_conflict FOR UPDATE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock4
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_tuplock2 s2_tuplock1 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_tuplock2: SELECT * FROM multixact_conflict FOR SHARE;
+answer s1_tuplock2
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock1: SELECT * FROM multixact_conflict FOR KEY SHARE;
+answer s2_tuplock1
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+permutation s1_begin s1_tuplock2 s2_tuplock2 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_tuplock2: SELECT * FROM multixact_conflict FOR SHARE;
+answer s1_tuplock2
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock2: SELECT * FROM multixact_conflict FOR SHARE;
+answer s2_tuplock2
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+permutation s1_begin s1_tuplock2 s2_tuplock3 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_tuplock2: SELECT * FROM multixact_conflict FOR SHARE;
+answer s1_tuplock2
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock3: SELECT * FROM multixact_conflict FOR NO KEY UPDATE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock3
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_tuplock2 s2_tuplock4 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_tuplock2: SELECT * FROM multixact_conflict FOR SHARE;
+answer s1_tuplock2
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock4: SELECT * FROM multixact_conflict FOR UPDATE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock4
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_tuplock3 s2_tuplock1 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_tuplock3: SELECT * FROM multixact_conflict FOR NO KEY UPDATE;
+answer s1_tuplock3
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock1: SELECT * FROM multixact_conflict FOR KEY SHARE;
+answer s2_tuplock1
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+permutation s1_begin s1_tuplock3 s2_tuplock2 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_tuplock3: SELECT * FROM multixact_conflict FOR NO KEY UPDATE;
+answer s1_tuplock3
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock2: SELECT * FROM multixact_conflict FOR SHARE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock2
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_tuplock3 s2_tuplock3 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_tuplock3: SELECT * FROM multixact_conflict FOR NO KEY UPDATE;
+answer s1_tuplock3
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock3: SELECT * FROM multixact_conflict FOR NO KEY UPDATE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock3
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_tuplock3 s2_tuplock4 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_tuplock3: SELECT * FROM multixact_conflict FOR NO KEY UPDATE;
+answer s1_tuplock3
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock4: SELECT * FROM multixact_conflict FOR UPDATE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock4
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_tuplock4 s2_tuplock1 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_tuplock4: SELECT * FROM multixact_conflict FOR UPDATE;
+answer s1_tuplock4
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock1: SELECT * FROM multixact_conflict FOR KEY SHARE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock1
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_tuplock4 s2_tuplock2 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_tuplock4: SELECT * FROM multixact_conflict FOR UPDATE;
+answer s1_tuplock4
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock2: SELECT * FROM multixact_conflict FOR SHARE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock2
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_tuplock4 s2_tuplock3 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_tuplock4: SELECT * FROM multixact_conflict FOR UPDATE;
+answer s1_tuplock4
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock3: SELECT * FROM multixact_conflict FOR NO KEY UPDATE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock3
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_tuplock4 s2_tuplock4 s1_commit
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_tuplock4: SELECT * FROM multixact_conflict FOR UPDATE;
+answer s1_tuplock4
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_tuplock4: SELECT * FROM multixact_conflict FOR UPDATE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_tuplock4
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I

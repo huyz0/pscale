@@ -784,9 +784,21 @@ ready T
 > rollback to s
 done ROLLBACK
 ready T
-> declare l cursor for select id from t for update
+> insert into t values (901, 'l'), (902, 'm'), (903, 'n')
+done INSERT 0 3
+ready T
+> declare l cursor for select id from t order by id for update
 done DECLARE CURSOR
 ready T
+> fetch 2 l
+columns id:23:4:-1:0
+row 901
+row 902
+done FETCH 2
+ready T
+> fetch prior l
+error | S ERROR | C 55000 | M cursor can only scan forward | H Declare it with SCROLL option to enable backward scan.
+ready E
 > rollback
 done ROLLBACK
 ready I

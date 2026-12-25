@@ -26,6 +26,15 @@ pub(super) struct Work {
 }
 
 impl Work {
+    /// Those of `batch`, which are few.
+    pub(super) fn of(batch: Batch) -> Work {
+        Work {
+            filled: 1,
+            batches: vec![batch],
+            ..Work::default()
+        }
+    }
+
     /// The next batch, for the only one who reads it; false after the last.
     pub(super) fn give(&mut self, out: &mut Batch) -> bool {
         if self.read == self.filled {

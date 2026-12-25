@@ -17,7 +17,7 @@ use pscale_sql::plan::program::{Write, WriteKind};
 use pscale_sql::{Catalog, SqlError};
 use pscale_store::{Pin, Txn};
 use pscale_syscat::Directory;
-use pscale_txn::{LockMode, View};
+use pscale_txn::View;
 
 use crate::ahead::{self, Ahead};
 use crate::answer::{Rows, Tag};
@@ -25,6 +25,7 @@ use crate::dml;
 use crate::error::{Failure, Result, fail};
 use crate::explain::Explaining;
 use crate::guc::{Look, follow};
+use crate::locks::Locked;
 use crate::pace::Pace;
 use crate::planning::planning;
 use crate::portal::Plan;
@@ -139,7 +140,7 @@ pub(crate) struct Last {
 }
 
 /// The name of a write in its errors, and its tag.
-fn names(kind: &WriteKind) -> (&'static str, &'static str) {
+pub(crate) fn names(kind: &WriteKind) -> (&'static str, &'static str) {
     match kind {
         WriteKind::Insert => ("INSERT", "INSERT 0"),
         WriteKind::Update(_) => ("UPDATE", "UPDATE"),
@@ -274,23 +275,19 @@ impl Session {
     /// Plans `text` and begins to run it: a write runs to its end.
     pub(crate) async fn start(&mut self, text: Text<'_>) -> Result<Rows> {
         let (mut seen, mut locked) = match self.lock_and_see(text).await? {
-            Some((seen, id)) => (seen, Some(id)),
-            None => (self.see().await?, None),
+            Some(both) => both,
+            None => (self.see().await?, Locked::default()),
         };
         let mut planned = self.plan(text, &seen)?;
         // Only the table lock keeps an index from being added that this write would not know of:
         // the catalog that counts is the one seen after it is held.
-        while let Program::Write(w) = &planned.program
-            && locked != Some(w.table.id)
-        {
-            let (what, _) = names(&w.kind);
+        while let Some((id, mode, what)) = locked.next(&planned.program) {
             self.check_writable(what)?;
-            let id = w.table.id;
             let table = table_of(&seen.catalog, id)?;
             let table = (id as u32, table.group);
-            let lock = self.db.data.lock_table(&seen.txn, table, LockMode::Share);
+            let lock = self.db.data.lock_table(&seen.txn, table, mode);
             self.stop.unless(pin!(lock)).await?;
-            locked = Some(id);
+            locked.add(id, mode);
             let again = self.see().await?;
             if again.catalog.version() != seen.catalog.version() {
                 planned = self.plan(text, &again)?;

@@ -25,6 +25,7 @@ mod from;
 mod grouping;
 mod integer;
 mod lateral;
+pub(crate) mod locks;
 mod missing;
 mod named_cast;
 pub(crate) mod names;

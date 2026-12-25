@@ -16,7 +16,7 @@ use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::{Datum, Field};
 
 use super::PlanSettings;
-use super::exprs::each_expr;
+use super::every::every_expr;
 use super::program::Program;
 use super::slot::{Slot, slot_to_param};
 use crate::bind::{Bound, Statement};
@@ -326,17 +326,6 @@ fn shift_inits(e: &mut X, own: usize, moved: usize) {
         };
     }
     children_mut(e, &mut |c| shift_inits(c, own, moved));
-}
-
-/// Calls `f` on every expression of `q`.
-fn every_expr(q: &mut Query, f: &mut impl FnMut(&mut X)) {
-    for v in &mut q.init {
-        if let InitValue::Expr(e) = v {
-            f(e);
-        }
-        v.plans_mut().for_each(|p| each_expr(p, f));
-    }
-    each_expr(&mut q.root, f);
 }
 
 #[cfg(test)]

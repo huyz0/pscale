@@ -21,12 +21,13 @@ feature = "FETCH ... WITH TIES"
 reason = "needs a ties-aware limit operator in the executor"
 
 [[refused]]
-feature = "FOR UPDATE and FOR SHARE"
-reason = "row locks arrive with the transaction wiring of the SQL front"
+feature = "FOR SHARE cannot be applied to the nullable side of an outer join"
+reason = "Postgres says so too, once it plans the query: after it was described"
 
 [[refused]]
 feature = "GROUPING SETS, ROLLUP and CUBE"
 reason = "FR-Q1 (v1), after the M3 subset"
+masks = ["0A000:FOR UPDATE is not allowed with"]
 
 [[refused]]
 feature = "TABLESAMPLE"

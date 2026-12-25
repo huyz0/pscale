@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::batch::{Batch, Column};
 use crate::error::{ExecError, Result};
-use crate::ops::{KeyEnd, RowCursor, TableSource};
+use crate::ops::{Found, KeyEnd, RowCursor, TableSource, ToLock};
 use crate::plan::{IndexRef, TableRef};
 use crate::row::{decode_into, encode};
 use crate::scalar::ops::cmp;
@@ -247,5 +247,10 @@ impl TableSource for MemSource {
         })?;
         let rows = Arc::new(rows);
         Ok(self.cursor(rows))
+    }
+
+    /// Nobody else locks or changes its rows.
+    fn lock(&self, of: ToLock<'_>, want: usize) -> Result<Vec<Found>> {
+        Ok(vec![Found::Same; want.min(of.rows.len())])
     }
 }

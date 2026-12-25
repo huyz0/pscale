@@ -1,5 +1,6 @@
 //! The logical plan: relations over the bound expressions.
 
+use pscale_exec::plan::{IfHeld, Strength};
 use pscale_exec::sets::SetFunc;
 use std::sync::Arc;
 
@@ -193,6 +194,52 @@ pub enum Rel {
         /// `OFFSET`, likewise.
         offset: Option<Expr>,
     },
+    /// `FOR UPDATE` and the like: the rows of the input whose rows of tables are locked, as they are
+    /// then.
+    LockRows {
+        /// The input.
+        input: Box<Rel>,
+        /// The tables whose rows are locked.
+        marks: Vec<Mark>,
+        /// What a row of the input is joined from, once the planner knows.
+        leaves: Vec<Leaf>,
+        /// The input over the one row that each of `leaves` has then.
+        again: Option<Box<Rel>>,
+    },
+}
+
+/// A table whose rows a query locks (`RowMarkClause`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mark {
+    /// The table.
+    pub table: Arc<TableDef>,
+    /// The ids of its scan's columns.
+    pub cols: Vec<ColId>,
+    /// How strong the locks are.
+    pub strength: Strength,
+    /// What to do about a row that another transaction has locked.
+    pub held: IfHeld,
+}
+
+impl Mark {
+    /// Its columns that are the table's primary key, or the hidden row id.
+    pub fn key(&self) -> Vec<ColId> {
+        match &self.table.primary_key {
+            Some(key) => key.iter().map(|&k| self.cols[k]).collect(),
+            None => self.cols.last().copied().into_iter().collect(),
+        }
+    }
+}
+
+/// One of the tables, functions and subqueries that a row to lock is joined from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Leaf {
+    /// The init that stands for its row.
+    pub work: u32,
+    /// The columns that are read of it.
+    pub cols: Vec<ColId>,
+    /// One of `cols`, never null, if an outer join may find no row of it.
+    pub found: Option<ColId>,
 }
 
 impl Rel {
@@ -210,6 +257,7 @@ impl Rel {
             | Rel::Sort { input, .. }
             | Rel::First { input, .. }
             | Rel::Limit { input, .. }
+            | Rel::LockRows { input, .. }
             | Rel::With { input, .. } => input.output(),
             Rel::Project { exprs, .. } => exprs.iter().map(|(id, e)| (*id, e.ty())).collect(),
             Rel::Join {
@@ -267,6 +315,7 @@ impl Rel {
             | Rel::Limit { input, .. }
             | Rel::With { input, .. } => [Some(input), None],
             Rel::Join { left, right, .. } => [Some(left), Some(right)],
+            Rel::LockRows { input, again, .. } => [Some(input), again.as_deref()],
         };
         let many = match self {
             Rel::Append { inputs, .. } | Rel::With { defs: inputs, .. } => &inputs[..],
@@ -275,9 +324,10 @@ impl Rel {
         many.iter().chain(pair.into_iter().flatten())
     }
 
-    /// Whether any expression in it calls a function that may give another value on every call.
+    /// Whether any expression in it calls a function that may give another value on every call, or it
+    /// locks rows: it is then run once, where it is.
     pub fn draws(&self) -> bool {
-        let mut draws = false;
+        let mut draws = matches!(self, Rel::LockRows { .. });
         self.each_expr(|e| draws = draws || e.draws());
         draws || self.inputs().any(Rel::draws)
     }
@@ -285,7 +335,11 @@ impl Rel {
     /// Calls `f` on every expression this node holds (not its inputs').
     pub fn each_expr<'a>(&'a self, mut f: impl FnMut(&'a Expr)) {
         match self {
-            Rel::Scan { .. } | Rel::Append { .. } | Rel::With { .. } | Rel::Common(_) => {}
+            Rel::Scan { .. }
+            | Rel::Append { .. }
+            | Rel::With { .. }
+            | Rel::LockRows { .. }
+            | Rel::Common(_) => {}
             Rel::Values { rows, .. } => rows.iter().flatten().for_each(f),
             Rel::Filter { pred, .. } => f(pred),
             Rel::Project { exprs, .. } => exprs.iter().for_each(|(_, e)| f(e)),
@@ -333,6 +387,7 @@ impl Rel {
             | Rel::First { input, .. }
             | Rel::Limit { input, .. } => ([Some(input), None], &mut []),
             Rel::Join { left, right, .. } => ([Some(left), Some(right)], &mut []),
+            Rel::LockRows { input, again, .. } => ([Some(input), again.as_deref_mut()], &mut []),
         };
         many.iter_mut().chain(pair.into_iter().flatten())
     }
@@ -340,7 +395,11 @@ impl Rel {
     /// Calls `f` on every expression this node holds, mutably.
     pub fn each_expr_mut(&mut self, mut f: impl FnMut(&mut Expr)) {
         match self {
-            Rel::Scan { .. } | Rel::Append { .. } | Rel::With { .. } | Rel::Common(_) => {}
+            Rel::Scan { .. }
+            | Rel::Append { .. }
+            | Rel::With { .. }
+            | Rel::LockRows { .. }
+            | Rel::Common(_) => {}
             Rel::Values { rows, .. } => rows.iter_mut().flatten().for_each(f),
             Rel::Filter { pred, .. } => f(pred),
             Rel::Project { exprs, .. } => exprs.iter_mut().for_each(|(_, e)| f(e)),

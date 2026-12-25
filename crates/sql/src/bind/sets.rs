@@ -410,6 +410,7 @@ impl Binder<'_> {
             cols.push(ScopeCol { name, id, ty });
             id
         });
+        self.entry(Some(&item_name), super::locks::Kind::Function);
         let item = Item {
             name: Some(item_name),
             table: None,

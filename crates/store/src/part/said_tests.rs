@@ -79,12 +79,20 @@ fn an_operation_is_of_its_part_s_database() {
             ops.push(op);
             all.push(is_of(&Op::Rows(now, Rows::Of(&ops, 0..2))));
         }
+        let mut locks = RowOps::default();
+        [b, a].iter().for_each(|k| locks.push(RowOp::Lock(k, mode)));
+        let locks = Rows::Of(&locks, 0..2);
+        all.push(is_of(&Op::LockRows(now, locks, IfHeld::Skip, 1)));
         all
     };
     assert!(of(&ours, &ours).iter().all(|of| *of));
     assert!(!of(&theirs, &ours).iter().any(|of| *of));
     assert!(!is_of(&scan(Bound::Unbounded, Bound::Unbounded, None)));
     assert!(is_of(&Op::Holds));
+    let mut put = RowOps::default();
+    put.push(RowOp::Put(&ours, b"v"));
+    let put = Rows::Of(&put, 0..1);
+    assert!(!is_of(&Op::LockRows(now, put, IfHeld::Skip, 1)), "no lock");
     let many = |n| is_of(&Op::Reads(now, vec![&ours[..]; n].into()));
     assert!(many(LOOKUPS) && !many(LOOKUPS + 1));
     let few = |n, r: KeyRange| is_of(&Op::Few(now, vec![r; n].into()));

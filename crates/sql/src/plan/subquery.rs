@@ -35,6 +35,15 @@ impl Inits {
         self.all.len() - 1
     }
 
+    /// Makes `rows` an init, and gives the number that a `Common` which is hoisted later reads it by.
+    pub(super) fn rows(&mut self, rows: Rel) -> u32 {
+        let at = self.push(Init::Rows(rows));
+        // Those of a `WITH` count from 0.
+        let id = u32::MAX - at as u32;
+        self.with.insert(id, at);
+        id
+    }
+
     pub(super) fn new_col(&mut self) -> ColId {
         self.next_col += 1;
         self.next_col - 1
@@ -102,7 +111,10 @@ pub(super) fn hoist_rel(rel: &mut Rel, init: &mut Inits) {
         return;
     }
     if matches!(rel, Rel::Filter { pred, .. } if semi::holds_subquery(pred)) {
-        let taken = std::mem::replace(rel, crate::bind::one_row());
+        let mut taken = std::mem::replace(rel, crate::bind::one_row());
+        if let Rel::Filter { pred, .. } = &mut taken {
+            lock_once(pred, init);
+        }
         *rel = semi::joins(taken);
     }
     lateral::hoist(rel, init);
@@ -110,11 +122,34 @@ pub(super) fn hoist_rel(rel: &mut Rel, init: &mut Inits) {
     for i in rel.inputs_mut() {
         hoist_rel(i, init);
     }
+    if let Rel::LockRows { input, .. } = rel {
+        super::locks::share(input, init);
+    }
+}
+
+/// Makes what locks rows in the subqueries of `e` inits of rows, but for those that run at most once
+/// as they are: the query is then asked of the rows that were locked, however often.
+fn lock_once(e: &mut Expr, init: &mut Inits) {
+    if let Expr::Subquery { kind, rel, .. } = e {
+        let mut free = Vec::new();
+        rel.free_columns(&mut free);
+        if !free.is_empty() || matches!(kind, SubqueryKind::Any { .. }) {
+            super::locks::once(rel, init);
+        }
+    }
+    e.children_mut()
+        .into_iter()
+        .for_each(|c| lock_once(c, init));
 }
 
 fn hoist_expr(e: &mut Expr, init: &mut Inits) {
+    lock_once(e, init);
+    hoist_within(e, init);
+}
+
+fn hoist_within(e: &mut Expr, init: &mut Inits) {
     for c in e.children_mut() {
-        hoist_expr(c, init);
+        hoist_within(c, init);
     }
     if matches!(e, Expr::Subquery { .. }) {
         let taken = std::mem::replace(
@@ -134,6 +169,7 @@ pub(super) fn hoist_values(pred: &mut Expr, input: &Rel, init: &mut Inits) {
     let taken = std::mem::replace(pred, Expr::And(Vec::new()));
     semi::conjuncts(taken, &mut all);
     for c in &mut all {
+        lock_once(c, init);
         if !semi::is_join(c, input) {
             hoist_expr(c, init);
         }

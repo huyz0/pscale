@@ -13,6 +13,11 @@ use super::target::Target;
 impl Binder<'_> {
     /// `VALUES (...), (...)`.
     pub(crate) fn values(&mut self, s: &SelectStmt) -> SqlResult<(Rel, Vec<OutputColumn>)> {
+        if let Some(N::LockingClause(l)) = s.locking_clause.first().and_then(inner) {
+            let what = super::locks::lock_name(l.strength);
+            let e = format!("{what} cannot be applied to VALUES");
+            return Err(SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, e));
+        }
         let saved = self.clause;
         self.clause = Clause::Values;
         let mut rows: Vec<Vec<Expr>> = Vec::with_capacity(s.values_lists.len());

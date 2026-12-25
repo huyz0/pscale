@@ -1595,3 +1595,227 @@ select distinct on (c, b, a) a from t order by a, d, b, c
 select distinct on (c, a, d) a from t order by a, b, c
 --# error
 select distinct on (b) a from t order by a, b
+--# describe
+select distinct a from t for update
+--# describe
+select distinct a from t for no key update
+--# describe
+select a, count(*) from t group by a for update
+--# describe
+select a from t group by a having a > 1 for share
+--# describe
+select 1 from t having true for share
+--# describe
+select 1 from t having count(*) > 0 for share
+--# describe
+select count(*) from t for key share
+--# describe
+select sum(a) from t for update of t
+--# describe
+select row_number() over () from t for update
+--# describe
+select generate_series(1, a) from t for update
+--# describe
+select a from t order by generate_series(1, a) for update
+--# describe
+select a from t for update of s2.t
+--# describe
+select a from t for update of public.t
+--# describe
+select * from t join v on t.a = v.a for update of nope, t
+--# describe
+select * from t j1 join v on j1.a = v.a for update of t
+--# describe
+select * from t j1 join v on j1.a = v.a for update of j1, v
+--# describe
+select * from (t join v on t.a = v.a) as j for update of j
+--# describe
+select * from (t join v on t.a = v.a) as j for update of t
+--# describe
+select * from (t join v on t.a = v.a) as j for update
+--# describe
+select * from t join v using (a) for update of t, v
+--# describe
+select * from generate_series(1, 2) g for update
+--# describe
+select * from generate_series(1, 2) g for update of g
+--# describe
+select * from t, generate_series(1, 2) g for update
+--# describe
+select * from t, generate_series(1, 2) g for update of g
+--# describe
+select * from (values (1)) x(a) for update
+--# describe
+select * from (values (1)) x(a) for update of x
+--# describe
+select * from t, (values (1)) x(q) for update of x
+--# describe
+select * from t, (values (1)) x(q) for update
+--# describe
+values (1) for update
+--# describe
+values (1) for share of t
+--# describe
+with x as (select 1 as q) select * from x for update
+--# describe
+with x as (select 1 as q) select * from x for update of x
+--# describe
+with x as (select 1 as q) select * from x, t for update
+--# describe
+with x as (select 1 as q) select * from x, t for update of t
+--# describe
+with t as (select 1 as q) select * from t for update of t
+--# describe
+select * from t left join v on t.a = v.a for update
+--# describe
+select * from t left join v on t.a = v.a for update of v
+--# describe
+select * from t left join v on t.a = v.a for update of t
+--# describe
+select * from t right join v on t.a = v.a for update of t
+--# describe
+select * from t right join v on t.a = v.a for update of v
+--# describe
+select * from t full join v on t.a = v.a for update of v
+--# describe
+select * from t full join v on t.a = v.a for update of t
+--# describe
+select * from t full join v on t.a = v.a for update
+--# describe
+select * from t left join v on t.a = v.a where v.a > 1 for update of v
+--# describe
+select * from t left join v on t.a = v.a where v.id is null for update of v
+--# describe
+select * from t left join (select * from v) x on t.a = x.a for update of x
+--# describe
+select * from t left join (select v.* from v join w on true) x on t.a = x.a for update
+--# describe
+select * from (select distinct a from t) x for update
+--# describe
+select * from (select a from t group by a) x for update
+--# describe
+select * from (select count(*) from t) x for update
+--# describe
+select * from (select a from t union select a from v) x for update
+--# describe
+select * from (select a from t union all select a from v) x for update of x
+--# describe
+select * from (select a, row_number() over () from t) x for update
+--# describe
+select * from (select generate_series(1, a) from t) x for update
+--# describe
+select * from (select a from t limit 1) x for update
+--# describe
+select * from (select a from t offset 1) x for update of x
+--# describe
+select * from (select a from t order by b) x for update of x
+--# describe
+select * from (select a from t for share) x for update
+--# describe
+select * from (select a from (select distinct a from t) y) x for update
+--# describe
+select * from (select * from generate_series(1, 2)) x for update
+--# describe
+select * from (with y as (select 1 as q) select * from y) x for update
+--# describe
+select * from (select 1 as q) x for update
+--# describe
+select * from (values (1), (2)) x for update of nope
+--# describe
+select a from t union all select a from v for update
+--# describe
+select a from t intersect select a from v for share
+--# describe
+select a from t except (select a from v for share)
+--# describe
+(select a from t for update) except select a from v
+--# describe
+(select a from t order by a limit 1 for update) union all select a from v
+--# describe
+select * from t where a in (select a from v for update)
+--# describe
+select * from t where a in (select a from v union select 1 for update)
+--# describe
+select * from t where exists (select 1 from v where v.a = t.a for update)
+--# describe
+select (select a from v limit 1 for update) from t
+--# describe
+select (select count(*) from v for update) from t
+--# describe
+select 1 for update
+--# describe
+select 1 for update of t
+--# describe
+select a from t for update for share
+--# describe
+select a from t for update of t for share of nope
+--# describe
+select a from t for update of t, t
+--# describe
+select a from t for update nowait
+--# describe
+select a from t for share skip locked
+--# describe
+select a from t for update of t nowait for share of t skip locked
+--# describe
+insert into u (x, y) select a, b from t for update
+--# describe
+insert into u (x, y) values (1, 'a') for update
+--# describe
+insert into u (x, y) select count(*), 'a' from t for update
+--# describe
+update t set b = 'x' where a in (select a from v for update skip locked limit 1)
+--# describe
+delete from t where a = (select a from v order by id limit 1 for no key update nowait)
+--# describe
+with x as (select a from t for update) select * from x, t for share
+--# describe
+with recursive x(n) as (select a from t for update union all select n + 1 from x) select * from x
+--# describe
+with recursive x(n) as (select a from t union all select n + 1 from x join t on true for update of t) select * from x
+--# describe
+with recursive x(n) as (select a from t union all (select n + 1 from x limit 1)) select * from x for update
+--# describe
+select a from t limit $1 for update
+--# describe
+select a from t where b = $1 for update of t limit $2
+--# describe
+select a from t fetch first 2 rows with ties for update
+--# describe
+select a from t order by a fetch first 2 rows with ties for update
+--# describe
+select a from t order by a fetch first 2 rows with ties for update skip locked
+--# describe
+select a from t for update order by a
+--# describe
+select a from t for update limit 1
+--# describe
+select distinct on (a) a from t for update
+--# describe
+select nope from t for update
+--# describe
+select count(*) filter (where true) from t for update
+--# describe
+select a from t group by () for update
+--# describe
+select a from t for update of
+--# describe
+select a from t for updat
+--# describe
+select * from v as t for update of v
+--# describe
+select * from pg_class for update
+--# describe
+select * from "Mixed" for update of mixed
+--# describe
+select * from "Mixed" for update of "Mixed"
+--# describe
+select * from (select t.a, v.id from t left join v on v.a = t.a order by t.a limit 5) x for update
+--# describe
+select * from (select t.a, v.id from t left join v on v.a = t.a order by t.a) x for update
+--# describe
+select * from (select t.a, v.id from t left join v on v.a = t.a for update of t) x for update
+--# describe
+select * from t left join (select 1 as q limit 1) x on true for share
+--# describe
+select * from (select a from t) for update of unnamed_subquery

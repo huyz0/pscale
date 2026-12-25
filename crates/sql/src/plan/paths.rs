@@ -119,6 +119,27 @@ pub(super) fn keep(parts: Vec<X>, used: &[usize]) -> Vec<X> {
 
 /// Chooses access paths and join methods throughout `p`, inputs first.
 pub(crate) fn choose(p: P, ways: Ways<'_>, settings: &PlanSettings) -> P {
+    let p = match has_locks(&p) {
+        true => look_again(p, ways, settings),
+        false => p,
+    };
+    pick(p, ways, settings)
+}
+
+fn has_locks(p: &P) -> bool {
+    matches!(p, P::LockRows { .. }) || p.children().into_iter().any(has_locks)
+}
+
+/// The same for what looks at locked rows again, which is a plan of its own.
+fn look_again(p: P, ways: Ways<'_>, settings: &PlanSettings) -> P {
+    let mut p = map_children(p, &mut |c| look_again(c, ways, settings));
+    if let P::LockRows { again, .. } = &mut p {
+        again.plan = choose(again.plan.clone(), ways, settings);
+    }
+    p
+}
+
+fn pick(p: P, ways: Ways<'_>, settings: &PlanSettings) -> P {
     let Ways {
         indexes,
         near,
@@ -131,10 +152,10 @@ pub(crate) fn choose(p: P, ways: Ways<'_>, settings: &PlanSettings) -> P {
             words: &Words::new(),
             ..ways
         };
-        if let Some(p) = matching(&p, words, |p| choose(p, none, settings)) {
+        if let Some(p) = matching(&p, words, |p| pick(p, none, settings)) {
             return p;
         }
-        let near = || nearest(&p, near, |p| choose(p, ways, settings));
+        let near = || nearest(&p, near, |p| pick(p, ways, settings));
         if let Some(p) = ordered(&p, indexes).or_else(near) {
             return p;
         }
@@ -144,7 +165,7 @@ pub(crate) fn choose(p: P, ways: Ways<'_>, settings: &PlanSettings) -> P {
     } else {
         p
     };
-    let p = map_children(p, &mut |c| choose(c, ways, settings));
+    let p = map_children(p, &mut |c| pick(c, ways, settings));
     // An index path is the only alternative to a scan here, so only turning index scans off
     // while sequential scans stay on removes it; turning both off leaves the index path.
     let p = match indexed {
@@ -240,6 +261,15 @@ fn map_children(p: P, f: &mut impl FnMut(P) -> P) -> P {
         P::First { input, on } => P::First {
             input: g(input),
             on,
+        },
+        P::LockRows {
+            input,
+            locks,
+            again,
+        } => P::LockRows {
+            input: g(input),
+            locks,
+            again,
         },
         P::Limit {
             input,

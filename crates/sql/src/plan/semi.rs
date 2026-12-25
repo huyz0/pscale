@@ -108,6 +108,7 @@ fn col_non_null(id: ColId, r: &Rel) -> bool {
         Rel::Sort { input, .. }
         | Rel::First { input, .. }
         | Rel::Limit { input, .. }
+        | Rel::LockRows { input, .. }
         | Rel::With { input, .. } => col_non_null(id, input),
         Rel::Project { input, exprs } => exprs
             .iter()

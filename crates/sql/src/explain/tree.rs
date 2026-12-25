@@ -51,6 +51,8 @@ fn relations(p: &P) -> usize {
         P::SeqScan { .. } | P::IndexScan { .. } | P::IndexProbe { .. } | P::PkGet { .. } => 1,
         P::Values { rows, .. } => usize::from(rows.len() > 1),
         P::Expand { .. } | P::Common { .. } => 1,
+        // Not those that it looks at again.
+        P::LockRows { input, .. } => return relations(input),
         _ => 0,
     };
     own + p.children().into_iter().map(relations).sum::<usize>()
@@ -347,6 +349,14 @@ impl<'a> Nodes<'a> {
                 n.inputs.push(input);
                 n
             }
+            P::LockRows { input, .. } => {
+                let input = self.node(input)?;
+                let mut n = Node::new("LockRows");
+                n.out.clone_from(&input.out);
+                n.cost = input.cost;
+                n.inputs.push(input);
+                n
+            }
             P::Nearest { input, index, .. } => match &**input {
                 P::Sort { input, keys } => self.nearest(input, keys, &index.name)?,
                 input => self.node(input)?,
@@ -412,58 +422,5 @@ impl<'a> Nodes<'a> {
         n.seen = seen;
         n.cost.width = width(&columns(p)?);
         Ok(n)
-    }
-
-    /// What `exprs` compute of the columns that a node has, which it gives instead of them.
-    pub(super) fn computed<'e>(
-        &self,
-        from: &[Out],
-        exprs: impl Iterator<Item = &'e X>,
-    ) -> Vec<Out> {
-        self.outs(self.printer(from, false), exprs)
-    }
-
-    /// What `exprs` compute of the columns of a node's input.
-    pub(super) fn computed_above<'e>(
-        &self,
-        from: &[Out],
-        exprs: impl Iterator<Item = &'e X>,
-    ) -> Vec<Out> {
-        self.outs(self.printer(from, true), exprs)
-    }
-
-    fn outs<'e>(&self, print: Printer<'_>, exprs: impl Iterator<Item = &'e X>) -> Vec<Out> {
-        let one = |e: &X| match e {
-            X::Column(i) if print.own || print.from.get(*i).is_some_and(|o| o.is_column) => {
-                print.from.get(*i).cloned()
-            }
-            _ => None,
-        };
-        let new = |e: &X| Out {
-            plain: Printer {
-                full: false,
-                ..print
-            }
-            .show(e),
-            full: Printer {
-                full: true,
-                ..print
-            }
-            .show(e),
-            is_column: false,
-        };
-        exprs.map(|e| one(e).unwrap_or_else(|| new(e))).collect()
-    }
-
-    /// The names that the statement knows `fields` by.
-    pub(super) fn named(&self, fields: &[Field]) -> Vec<Out> {
-        let one = |f: &Field| {
-            let id = f.name.strip_prefix('c').and_then(|id| id.parse().ok());
-            let (rel, name) = id
-                .and_then(|id| self.tree.shown.names.find(id))
-                .unwrap_or(("", &f.name));
-            Out::column(rel, name)
-        };
-        fields.iter().map(one).collect()
     }
 }

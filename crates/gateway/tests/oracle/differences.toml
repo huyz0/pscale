@@ -155,15 +155,6 @@ why = '''not supported yet, and refused as such'''
 
 [[difference]]
 file = '''statements'''
-line = '''select * from w for update'''
-ours = '''
-error | S ERROR | C 0A000 | M FOR UPDATE and FOR SHARE is not supported
-ready I
-'''
-why = '''not supported yet, and refused as such'''
-
-[[difference]]
-file = '''statements'''
 line = '''with x as (delete from w returning *) select * from x'''
 ours = '''
 error | S ERROR | C 0A000 | M data-modifying statements in WITH is not supported
@@ -670,15 +661,6 @@ ready I
 why = '''only the protocol prepares a command, and only the protocol runs it'''
 
 [[difference]]
-file = '''cursors'''
-line = '''declare l cursor for select id from t for update'''
-ours = '''
-error | S ERROR | C 0A000 | M FOR UPDATE and FOR SHARE is not supported
-ready E
-'''
-why = '''the locking clauses come with the query language'''
-
-[[difference]]
 file = '''rights'''
 line = '''create table t (a information_schema.cardinal_number)'''
 ours = '''
@@ -713,3 +695,87 @@ error | S ERROR | C 22003 | M integer out of range
 ready I
 '''
 why = '''it is no SQL function here, so no context names one'''
+
+[[difference]]
+file = '''locks'''
+line = '''select 1 from pg_class where false for update'''
+ours = '''
+error | S ERROR | C 0A000 | M locking rows of a system table is not supported
+ready I
+'''
+why = '''a system table's rows are made as they are read, so there is none to lock'''
+
+[[difference]]
+file = '''locks'''
+line = '''select 1 from pg_tables where false for share'''
+ours = '''
+error | S ERROR | C 0A000 | M locking rows of a system table is not supported
+ready I
+'''
+why = '''a system table's rows are made as they are read, so there is none to lock'''
+
+[[difference]]
+file = '''locks'''
+line = '''@B ?'''
+step = 252
+ours = '''
+columns id:23:4:-1:0 a:23:4:-1:0
+row 1 | 2
+row 2 | 2
+row 3 | 3
+done SELECT 3
+ready I
+'''
+why = '''FR-X1: the subquery is asked again for the row as it is now, where Postgres keeps the row that its join found'''
+
+[[difference]]
+file = '''locks'''
+line = '''@B ?'''
+step = 258
+ours = '''
+columns id:23:4:-1:0 a:23:4:-1:0
+row 1 | 2
+row 2 | 2
+row 3 | 3
+done SELECT 3
+ready I
+'''
+why = '''FR-X1: the subquery is asked again for the row as it is now, where Postgres keeps the row that its join found'''
+
+[[difference]]
+file = '''locks'''
+line = '''@B ?'''
+step = 269
+ours = '''
+columns id:23:4:-1:0 a:23:4:-1:0
+row 1 | 9
+done SELECT 1
+ready I
+'''
+why = '''FR-X1: the subquery is asked again for the row as it is now, where Postgres keeps the row that its join found'''
+
+[[difference]]
+file = '''locks'''
+line = '''@B ?'''
+step = 280
+ours = '''
+columns id:23:4:-1:0 a:23:4:-1:0
+row 1 | 13
+row 2 | 12
+done UPDATE 2
+ready I
+'''
+why = '''FR-X1: the subquery is asked again for the row as it is now, where Postgres keeps the row that its join found'''
+
+[[difference]]
+file = '''locks'''
+line = '''@B ?'''
+step = 320
+ours = '''
+columns id:23:4:-1:0 a:23:4:-1:0
+row 1 | 2
+row 2 | 2
+done SELECT 2
+ready I
+'''
+why = '''FR-X1: the subquery is asked again for the row as it is now, where Postgres keeps the row that its join found'''

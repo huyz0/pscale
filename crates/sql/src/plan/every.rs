@@ -1,7 +1,18 @@
-//! The expressions that a plan holds.
+//! Every expression of a plan, those of its init values with it.
 
 use pscale_exec::expr::Expr as X;
-use pscale_exec::plan::{KeyPart, PhysicalPlan as P};
+use pscale_exec::plan::{InitValue, KeyPart, PhysicalPlan as P, Query};
+
+/// Calls `f` on every expression of `q`.
+pub(super) fn every_expr(q: &mut Query, f: &mut impl FnMut(&mut X)) {
+    for v in &mut q.init {
+        if let InitValue::Expr(e) = v {
+            f(e);
+        }
+        v.plans_mut().for_each(|p| each_expr(p, f));
+    }
+    each_expr(&mut q.root, f);
+}
 
 /// Calls `f` on every expression of `p` and its inputs, and on the reference to an init value that
 /// a `Common` or a `Lateral` has.
@@ -13,11 +24,11 @@ pub(super) fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
     };
     match p {
         P::Values { rows, .. } => rows.iter_mut().flatten().for_each(&mut *f),
-        P::Common { index, .. } => as_expr(index, f),
+        P::Common { index, .. } => reference(index, f),
         P::Lateral {
             input, index, args, ..
         } => {
-            as_expr(index, f);
+            reference(index, f);
             args.iter_mut().for_each(|(e, _)| f(e));
             each_expr(input, f);
         }
@@ -95,6 +106,12 @@ pub(super) fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             path.iter_mut().chain(exact).for_each(|p| each_expr(p, f));
         }
         P::First { input, .. } => each_expr(input, f),
+        P::LockRows { input, again, .. } => {
+            let leaves = again.leaves.iter_mut();
+            leaves.for_each(|l| reference(&mut l.work, f));
+            each_expr(input, f);
+            each_expr(&mut again.plan, f);
+        }
         P::Nearest {
             input, path, query, ..
         } => {
@@ -182,8 +199,8 @@ pub(super) fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
     }
 }
 
-/// Calls `f` on a reference to init value `index`, which it may change.
-fn as_expr(index: &mut usize, f: &mut impl FnMut(&mut X)) {
+/// Calls `f` on the reference to the init value `index`.
+fn reference(index: &mut usize, f: &mut impl FnMut(&mut X)) {
     let ty = pscale_exec::types::SqlType::BOOL;
     let mut e = X::InitRef { index: *index, ty };
     f(&mut e);

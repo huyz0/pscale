@@ -83,12 +83,13 @@ impl From<SqlError> for Failure {
 impl From<ExecError> for Failure {
     fn from(e: ExecError) -> Self {
         use pscale_exec::SqlState::Source;
-        // What the store said in the middle of a scan ends what it ends elsewhere.
+        // What the store said in the middle of a scan ends what it ends elsewhere. A lock's failure has
+        // words of its own.
         for same in [
             StoreError::Txn(TxnError::SerializationFailure),
             StoreError::NotServing,
         ] {
-            if e.state == Source(same.sqlstate()) {
+            if e.state == Source(same.sqlstate()) && e.message == same.to_string() {
                 return same.into();
             }
         }
@@ -190,7 +191,7 @@ mod tests {
         }
         // Also when a scan ran into it.
         let state = pscale_exec::SqlState::Source(StoreError::NotServing.sqlstate());
-        let e = Failure::from(ExecError::new(state, "gone")).0;
+        let e = Failure::from(ExecError::new(state, StoreError::NotServing.to_string())).0;
         assert_eq!((e.severity, &e.code), (Severity::Fatal, b"57P03"));
         let e = Failure::from(StoreError::Txn(TxnError::ReadOnlyTransaction)).0;
         assert_eq!(e.severity, Severity::Error);

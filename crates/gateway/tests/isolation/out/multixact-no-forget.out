@@ -1,0 +1,244 @@
+permutation s1_show s1_commit s2_commit
+step s1_show: SELECT current_setting('default_transaction_isolation') <> 'read committed';
+answer s1_show
+  columns ?column?:16:1:-1:0
+  row f
+  done SELECT 1
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_commit: COMMIT;
+answer s2_commit
+  done COMMIT
+  ready I
+permutation s1_lock s2_update s2_abort s3_forkeyshr s1_commit
+step s1_lock: SELECT * FROM dont_forget FOR KEY SHARE;
+answer s1_lock
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_update: UPDATE dont_forget SET value = 2;
+answer s2_update
+  done UPDATE 1
+  ready T
+step s2_abort: ROLLBACK;
+answer s2_abort
+  done ROLLBACK
+  ready I
+step s3_forkeyshr: SELECT * FROM dont_forget FOR KEY SHARE;
+answer s3_forkeyshr
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+permutation s1_lock s2_update s2_commit s3_forkeyshr s1_commit
+step s1_lock: SELECT * FROM dont_forget FOR KEY SHARE;
+answer s1_lock
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_update: UPDATE dont_forget SET value = 2;
+answer s2_update
+  done UPDATE 1
+  ready T
+step s2_commit: COMMIT;
+answer s2_commit
+  done COMMIT
+  ready I
+step s3_forkeyshr: SELECT * FROM dont_forget FOR KEY SHARE;
+answer s3_forkeyshr
+  columns value:23:4:-1:0
+  row 2
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+permutation s1_lock s2_update s1_commit s3_forkeyshr s2_commit
+step s1_lock: SELECT * FROM dont_forget FOR KEY SHARE;
+answer s1_lock
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_update: UPDATE dont_forget SET value = 2;
+answer s2_update
+  done UPDATE 1
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s3_forkeyshr: SELECT * FROM dont_forget FOR KEY SHARE;
+answer s3_forkeyshr
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+step s2_commit: COMMIT;
+answer s2_commit
+  done COMMIT
+  ready I
+permutation s1_lock s2_update s2_abort s3_fornokeyupd s1_commit
+step s1_lock: SELECT * FROM dont_forget FOR KEY SHARE;
+answer s1_lock
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_update: UPDATE dont_forget SET value = 2;
+answer s2_update
+  done UPDATE 1
+  ready T
+step s2_abort: ROLLBACK;
+answer s2_abort
+  done ROLLBACK
+  ready I
+step s3_fornokeyupd: SELECT * FROM dont_forget FOR NO KEY UPDATE;
+answer s3_fornokeyupd
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+permutation s1_lock s2_update s2_commit s3_fornokeyupd s1_commit
+step s1_lock: SELECT * FROM dont_forget FOR KEY SHARE;
+answer s1_lock
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_update: UPDATE dont_forget SET value = 2;
+answer s2_update
+  done UPDATE 1
+  ready T
+step s2_commit: COMMIT;
+answer s2_commit
+  done COMMIT
+  ready I
+step s3_fornokeyupd: SELECT * FROM dont_forget FOR NO KEY UPDATE;
+answer s3_fornokeyupd
+  columns value:23:4:-1:0
+  row 2
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+permutation s1_lock s2_update s1_commit s3_fornokeyupd s2_commit
+step s1_lock: SELECT * FROM dont_forget FOR KEY SHARE;
+answer s1_lock
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_update: UPDATE dont_forget SET value = 2;
+answer s2_update
+  done UPDATE 1
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s3_fornokeyupd: SELECT * FROM dont_forget FOR NO KEY UPDATE;
+waits
+step s2_commit: COMMIT;
+answer s2_commit
+  done COMMIT
+  ready I
+answer s3_fornokeyupd
+  columns value:23:4:-1:0
+  row 2
+  done SELECT 1
+  ready I
+permutation s1_lock s2_update s2_abort s3_forupd s1_commit
+step s1_lock: SELECT * FROM dont_forget FOR KEY SHARE;
+answer s1_lock
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_update: UPDATE dont_forget SET value = 2;
+answer s2_update
+  done UPDATE 1
+  ready T
+step s2_abort: ROLLBACK;
+answer s2_abort
+  done ROLLBACK
+  ready I
+step s3_forupd: SELECT * FROM dont_forget FOR UPDATE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s3_forupd
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_lock s2_update s2_commit s3_forupd s1_commit
+step s1_lock: SELECT * FROM dont_forget FOR KEY SHARE;
+answer s1_lock
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_update: UPDATE dont_forget SET value = 2;
+answer s2_update
+  done UPDATE 1
+  ready T
+step s2_commit: COMMIT;
+answer s2_commit
+  done COMMIT
+  ready I
+step s3_forupd: SELECT * FROM dont_forget FOR UPDATE;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s3_forupd
+  columns value:23:4:-1:0
+  row 2
+  done SELECT 1
+  ready I
+permutation s1_lock s2_update s1_commit s3_forupd s2_commit
+step s1_lock: SELECT * FROM dont_forget FOR KEY SHARE;
+answer s1_lock
+  columns value:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_update: UPDATE dont_forget SET value = 2;
+answer s2_update
+  done UPDATE 1
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s3_forupd: SELECT * FROM dont_forget FOR UPDATE;
+waits
+step s2_commit: COMMIT;
+answer s2_commit
+  done COMMIT
+  ready I
+answer s3_forupd
+  columns value:23:4:-1:0
+  row 2
+  done SELECT 1
+  ready I

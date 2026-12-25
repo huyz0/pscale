@@ -2,7 +2,7 @@
 //! `DISTINCT`, `LIMIT`, and `VALUES`.
 
 use pg_query::protobuf::node::Node as N;
-use pg_query::protobuf::{LimitOption, Node, SelectStmt};
+use pg_query::protobuf::{LimitOption, SelectStmt};
 
 use super::{Binder, Clause, OutputColumn, inner, location};
 use crate::error::{SqlError, SqlResult, SqlState};
@@ -44,9 +44,9 @@ impl Binder<'_> {
         if !s.values_lists.is_empty() {
             return self.values(s);
         }
+        self.scope().level.locked |= !s.locking_clause.is_empty();
         let first_agg = self.agg_calls.len();
         let from = self.bind_from(&s.from_clause)?;
-        self.locking_clause(&s.locking_clause)?;
         self.scope().windows.named = (s.window_clause.iter())
             .filter_map(|n| match inner(n) {
                 Some(N::WindowDef(w)) => Some(super::window::Named::new((**w).clone(), None)),
@@ -190,6 +190,29 @@ impl Binder<'_> {
             t.expr = self.resolve_unknown_as_text(e);
         }
 
+        let mut from = from;
+        let gives_rows = targets.iter().any(|t| t.expr.gives_rows());
+        let refuses = [
+            (!s.distinct_clause.is_empty(), "DISTINCT clause"),
+            (!s.group_clause.is_empty(), "GROUP BY clause"),
+            (having.is_some(), "HAVING clause"),
+            (!self.scope().aggs.is_empty(), "aggregate functions"),
+            (!self.scope().windows.calls.is_empty(), "window functions"),
+            (gives_rows, "set-returning functions in the target list"),
+        ];
+        let refuses = refuses
+            .into_iter()
+            .find_map(|(has, what)| has.then_some(what));
+        let level = &mut self.scope().level;
+        level.refuses = refuses;
+        level.apart = !order.is_empty()
+            || limit.is_some()
+            || offset.is_some()
+            || s.with_clause.is_some()
+            || !s.locking_clause.is_empty()
+            || gives_rows
+            || targets.iter().any(|t| t.expr.is_volatile());
+        let marks = self.locking_clause(&s.locking_clause, from.as_mut(), pred.as_ref())?;
         let mut rel = from.unwrap_or_else(super::sets::one_row);
         if let Some(p) = pred {
             rel = Rel::Filter {
@@ -295,6 +318,7 @@ impl Binder<'_> {
             };
             rel = first(rel, first_of.iter().map(|&i| targets[i].expr.clone()));
         }
+        rel = super::locks::lock(rel, marks);
         if limit.is_some() || offset.is_some() {
             rel = Rel::Limit {
                 input: Box::new(rel),
@@ -315,38 +339,6 @@ impl Binder<'_> {
         let keep: Vec<ColId> = output.iter().map(|c| c.id).collect();
         Ok((super::from::keep_only(rel, &keep), output))
     }
-
-    /// `transformLockingClause`'s name check, then the refusal once analysis ends.
-    fn locking_clause(&mut self, list: &[Node]) -> SqlResult<()> {
-        for n in list {
-            let Some(N::LockingClause(l)) = inner(n) else {
-                continue;
-            };
-            let what = lock_name(l.strength);
-            for r in &l.locked_rels {
-                let Some(N::RangeVar(rv)) = inner(r) else {
-                    continue;
-                };
-                let found = self
-                    .scope()
-                    .items
-                    .iter()
-                    .any(|i| i.name.as_deref() == Some(rv.relname.as_str()));
-                if !found {
-                    return Err(self.err_at(
-                        SqlState::UNDEFINED_TABLE,
-                        format!(
-                            "relation \"{}\" in {what} clause not found in FROM clause",
-                            rv.relname
-                        ),
-                        rv.location,
-                    ));
-                }
-            }
-            self.refuse_later("FOR UPDATE and FOR SHARE");
-        }
-        Ok(())
-    }
 }
 
 /// The first of those rows of `rel` that are equal in `on`, if there are any such columns.
@@ -358,16 +350,5 @@ fn first(rel: Rel, on: impl Iterator<Item = Expr>) -> Rel {
             input: Box::new(rel),
             on,
         },
-    }
-}
-
-/// `LCS_asString`.
-pub(super) fn lock_name(strength: i32) -> &'static str {
-    use pg_query::protobuf::LockClauseStrength as S;
-    match S::try_from(strength) {
-        Ok(S::LcsForkeyshare) => "FOR KEY SHARE",
-        Ok(S::LcsForshare) => "FOR SHARE",
-        Ok(S::LcsFornokeyupdate) => "FOR NO KEY UPDATE",
-        _ => "FOR UPDATE",
     }
 }

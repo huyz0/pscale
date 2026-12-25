@@ -260,6 +260,25 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>, room: &mut usize) -> Rel {
                 .partition(|p| moves(p) && reads_only(p, &of));
             filter(first(Box::new(push_filter(*input, below, room)), on), above)
         }
+        // A row that is looked at again has to pass too.
+        Rel::LockRows {
+            input,
+            marks,
+            leaves,
+            again,
+        } => {
+            let of = input.output();
+            let (below, above): (Vec<Expr>, _) = preds
+                .into_iter()
+                .partition(|p| moves(p) && reads_only(p, &of));
+            let rel = Rel::LockRows {
+                input: Box::new(push_filter(*input, below.clone(), room)),
+                marks,
+                leaves,
+                again: again.map(|again| Box::new(push_filter(*again, below, room))),
+            };
+            filter(rel, above)
+        }
         Rel::Append {
             inputs,
             whole: false,
@@ -366,6 +385,53 @@ fn over_input(
     put(pred, &key, room).filter(moves)
 }
 
+/// `rel` with its outer joins reduced by `above`, which filter its rows once they are joined to others.
+fn reduce(rel: Rel, above: &[Expr]) -> Rel {
+    let Rel::Join {
+        kind,
+        left,
+        right,
+        on,
+    } = rel
+    else {
+        return rel;
+    };
+    let kind = reduced(kind, &ids(&left), &ids(&right), above);
+    let mut each = [(*left, true), (*right, true)];
+    each[0].1 = matches!(
+        kind,
+        JoinKind::Inner | JoinKind::Left | JoinKind::Semi | JoinKind::Anti
+    );
+    each[1].1 = matches!(kind, JoinKind::Inner | JoinKind::Right);
+    let [left, right] = each.map(|(rel, kept)| match kept {
+        true => Box::new(reduce(rel, above)),
+        false => Box::new(rel),
+    });
+    Rel::Join {
+        kind,
+        left,
+        right,
+        on,
+    }
+}
+
+/// What a join of kind `kind` is under filters `above`: one that rejects the rows with nulls for a side
+/// makes that side one that has a row (`reduce_outer_joins`).
+fn reduced(kind: JoinKind, l: &[ColId], r: &[ColId], above: &[Expr]) -> JoinKind {
+    let rejects = |side: &[ColId]| above.iter().any(|p| strict_on(p, side));
+    match kind {
+        JoinKind::Left if rejects(r) => JoinKind::Inner,
+        JoinKind::Right if rejects(l) => JoinKind::Inner,
+        JoinKind::Full => match (rejects(l), rejects(r)) {
+            (true, true) => JoinKind::Inner,
+            (true, false) => JoinKind::Left,
+            (false, true) => JoinKind::Right,
+            (false, false) => JoinKind::Full,
+        },
+        k => k,
+    }
+}
+
 /// A join with `above` filtering its result, conjuncts moved down where they may go.
 fn join(
     mut kind: JoinKind,
@@ -375,19 +441,7 @@ fn join(
     room: &mut usize,
 ) -> Rel {
     let (l, r) = (ids(&left), ids(&right));
-    // Outer-join reduction: a filter above that rejects the nullable side's all-null rows.
-    let rejects = |side: &[ColId]| above.iter().any(|p| strict_on(p, side));
-    kind = match kind {
-        JoinKind::Left if rejects(&r) => JoinKind::Inner,
-        JoinKind::Right if rejects(&l) => JoinKind::Inner,
-        JoinKind::Full => match (rejects(&l), rejects(&r)) {
-            (true, true) => JoinKind::Inner,
-            (true, false) => JoinKind::Left,
-            (false, true) => JoinKind::Right,
-            (false, false) => JoinKind::Full,
-        },
-        k => k,
-    };
+    kind = reduced(kind, &l, &r, &above);
     let within = |c: &[ColId], side: &[ColId]| !c.is_empty() && c.iter().all(|x| side.contains(x));
     let (mut to_left, mut to_right, mut cond, mut stay) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
@@ -407,6 +461,12 @@ fn join(
             JoinKind::Right if within(&c, &l) => to_left.push(p),
             _ => cond.push(p),
         }
+    }
+    // What an inner join's condition rejects makes the outer joins below it inner too.
+    let (mut left, mut right) = (left, right);
+    if kind == JoinKind::Inner {
+        left = reduce(left, &above);
+        right = reduce(right, &above);
     }
     for p in above {
         let c = cols(&p);

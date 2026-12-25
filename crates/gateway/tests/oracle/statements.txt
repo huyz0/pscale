@@ -94,7 +94,7 @@ prepare p as select 1
 do $$ begin end $$
 create function f() returns int as 'select 1' language sql
 merge into w using w w2 on true when matched then delete
-select * from w for update
+select 1 from w where false for update
 select current_user
 select pg_sleep(0)
 with x as (delete from w returning *) select * from x

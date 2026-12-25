@@ -100,12 +100,9 @@ pub(super) fn ordered(p: &P, indexes: &Indexes) -> Option<P> {
             limit,
             offset,
         } => {
-            let P::Sort { input, keys } = &**input else {
-                return None;
-            };
             let few = is_few(limit.as_ref(), offset.as_ref());
             Some(P::Limit {
-                input: Box::new(in_order(input, keys, few, indexes)?),
+                input: Box::new(first_rows_of(input, few, indexes)?),
                 limit: limit.clone(),
                 offset: offset.clone(),
             })
@@ -123,6 +120,27 @@ pub(super) fn ordered(p: &P, indexes: &Indexes) -> Option<P> {
             }),
             _ => None,
         },
+        _ => None,
+    }
+}
+
+/// The sort below a `LIMIT` in order, with the locks between them.
+fn first_rows_of(p: &P, few: bool, indexes: &Indexes) -> Option<P> {
+    match p {
+        P::Sort { input, keys } => in_order(input, keys, few, indexes),
+        P::Project { input, exprs } if matches!(**input, P::LockRows { .. }) => Some(P::Project {
+            input: Box::new(first_rows_of(input, few, indexes)?),
+            exprs: exprs.clone(),
+        }),
+        P::LockRows {
+            input,
+            locks,
+            again,
+        } => Some(P::LockRows {
+            input: Box::new(first_rows_of(input, few, indexes)?),
+            locks: locks.clone(),
+            again: again.clone(),
+        }),
         _ => None,
     }
 }
