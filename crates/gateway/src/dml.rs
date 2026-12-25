@@ -225,8 +225,9 @@ impl Target<'_> {
                     self.put_row_id(row);
                 }
                 match way {
-                    None => { self.insert(list, row, broken) }
-                        .and_then(|()| self.refer(list, row, None)),
+                    None => { self.insert(list, row, &broken) }
+                        .and_then(|()| self.refer(list, row, None))
+                        .and_then(|()| self.check_views(row, &broken)),
                     Some(way) => {
                         { self.check(row, &broken) }.map(|()| met = Some(self.leave(list, way)))
                     }
@@ -249,6 +250,7 @@ impl Target<'_> {
                         list.ops.push(RowOp::Lock(&list.key, mode));
                         self.update(list, (&old, &new), mode)?;
                         self.refer(list, &new, Some(&old))?;
+                        self.check_views(&new, &broken)?;
                         gone = self.gone(&old, Some(&new));
                         *row = new;
                         Ok(false)

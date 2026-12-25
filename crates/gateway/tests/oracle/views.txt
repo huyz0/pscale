@@ -1,0 +1,468 @@
+# `CREATE VIEW`, `ALTER VIEW` and `DROP VIEW`.
+create table t (a int primary key, b text, c numeric(6,2) default 1.5)
+insert into t values (1, 'one', 1), (2, 'two', 2.25), (3, null, null)
+create view v as select a, b from t where a > 1
+select * from v order by a
+select b, a from v x order by x.a desc
+select v.*, t.c from v join t using (a) order by a
+create view v as select 1
+create view t as select 1
+create or replace view t as select 1
+create view if_not (x) as select 1
+drop view if_not
+# Its columns are its own.
+create view n (x) as select a, b, c from t
+select * from n order by x
+select a from n
+create view many (x, y, z, w) as select a, b, c from t
+create view twice as select a, a from t
+create view twice (x, x) as select a, b from t
+create view named as select a + 1, count(*) from t group by a
+select * from named order by 1
+create view unnamed as select a + 1, a + 2 from t
+create view unk as select 'x' as s, null as n
+select s || '!', n from unk
+# Names in its query go on meaning what they did.
+alter table t rename to u
+select * from v order by a
+create table t (z int)
+insert into t values (77)
+select * from v order by a
+select * from n order by x
+alter table u rename column b to bb
+select * from v order by a
+alter table u add column a2 int default 9
+select * from n order by x
+alter table u rename column bb to d
+alter table u add column b text default 'new'
+select * from v order by a
+drop table t
+alter table u drop column b
+alter table u rename column d to b
+alter table u rename to t
+select * from v order by a
+# `*` is what it was.
+create view star as select * from t
+select * from star order by a
+alter table t add column later int default 5
+select * from star order by a
+select later from star
+alter table t drop column later
+alter table t drop column a2
+alter table t drop column a2 cascade
+select * from star
+select * from v order by a
+create view star as select * from t
+create view star2 as select x.*, y.a as ya from t x, t y
+select * from star2 order by a, ya
+# What depends on what.
+drop table t
+create view vv as select * from v
+create view w as select vv.a, star.b from vv join star using (a)
+drop table t
+drop view v
+drop view v restrict
+drop view v, w
+drop view vv, w
+create view vv as select * from v
+create view w as select vv.a, star.b from vv join star using (a)
+alter table t drop column b
+alter table t drop column c
+alter table t alter column b type varchar(10)
+alter table t alter column a type bigint
+alter table t drop constraint t_pkey
+alter table t drop column c cascade
+select * from star
+select * from w
+drop view v cascade
+select * from w
+create view v as select a, b from t
+create view vv as select * from v
+create view v3 as select * from vv, v
+create view v4 as select count(*) from v3
+drop table t
+drop table t cascade
+select * from v
+create table t (a int primary key, b text, c int)
+insert into t values (1, 'x', 5), (2, 'y', 6)
+# The key that a query groups by.
+create view g as select a, b, sum(c) from t group by a
+select * from g order by a
+alter table t drop constraint t_pkey
+alter table t drop constraint t_pkey cascade
+select * from g
+create view g as select a, b, sum(c) from t group by a
+alter table t add primary key (a)
+create view g as select a, b, sum(c) from t group by a
+create view g2 as select a, sum(c) from t group by a
+alter table t drop constraint t_pkey cascade
+select * from g2 order by a
+drop view g2
+# `OR REPLACE`.
+create or replace view r as select a, b from t
+create or replace view r as select a from t
+create or replace view r as select a, b as bb from t
+create or replace view r as select a, 1 as b from t
+create or replace view r as select a, b::varchar(3) from t
+create or replace view r as select b, a from t
+create or replace view r as select a, b, c + 1 as more from t where a > 1
+select * from r
+create view r2 as select * from r
+create or replace view r as select a, b, c + 1 as more, 'x' as last from t
+select * from r2 order by a
+select * from r order by a
+create or replace view r as select a, b, more, last from r2, (select 'l' as last) l
+select * from r
+create or replace view r as select a, b, c + 1 as more, 'x' as last from t
+create or replace view r (a, b, more, last, five) as select a, b, c, 'y', 5 from t
+select * from r order by a
+drop view r2, r
+# What the system tables have of it.
+create view cat (id, name, amount, at) with (security_barrier, security_invoker = false) as select a, b::varchar(9), 1.5::numeric(7,3), array[now()] from t
+select relname, relnamespace, relowner, relam, relfilenode, relkind, relnatts, relhasindex, relhasrules, relchecks, relpersistence, relispopulated, relreplident, relpages, reltuples, reloptions from pg_class where relname in ('cat', 'g') order by 1
+select relkind from pg_class where oid = 'cat'::regclass
+select attname, atttypid::regtype, attnum, atttypmod, attndims, attnotnull, atthasdef, attisdropped, attstattarget from pg_attribute where attrelid = 'cat'::regclass order by attnum
+select viewname, viewowner from pg_views where schemaname = 'public' and viewname = 'cat'
+select 'cat'::regclass, pg_table_is_visible('cat'::regclass)
+create view "Odd View" as select 1 as "Key 1"
+select '"Odd View"'::regclass
+drop view cat, "Odd View"
+# Renaming.
+create view r as select a, b from t
+create view r2 as select b, a from r where a > 0
+alter view r rename to rr
+select * from r2 order by a
+alter view rr rename column a to key
+alter view rr rename b to val
+select * from r2 order by a
+select * from rr order by key
+select a from rr
+alter table rr rename to r
+alter table r rename column key to a
+alter view r rename column nope to x
+alter view r rename column val to a
+alter view r rename column ctid to x
+alter view r rename column val to ctid
+alter view r rename column ctid to val
+select ctid from r
+alter view r rename column val to val
+alter view r rename to t
+alter view r rename to r2
+alter view t rename to x
+alter view nope rename to x
+alter view if exists nope rename to x
+alter view r rename constraint x to y
+alter table r rename constraint x to y
+alter index r rename to r9
+alter index r9 rename to r
+alter sequence r rename to r9
+# Other changes.
+alter view r owner to nobody_there
+alter view r owner to current_user
+alter view t owner to current_user
+alter view nope owner to current_user
+alter view if exists nope owner to current_user
+alter table r add column x int
+alter table r drop column a
+alter table r alter column a type text
+alter table r alter column a set not null
+alter table r add check (a > 1)
+alter table r add primary key (a)
+alter view r set (security_barrier = true)
+alter view r set (security_barrier)
+alter view r set (security_barrier = maybe)
+alter view r set (nope = 1)
+alter view r set (security_invoker = 1, security_barrier = off)
+alter view r reset (security_invoker, nope)
+alter view r reset (security_barrier = 1)
+alter view t set (security_barrier = true)
+create view o with (security_barrier) as select a from t
+create view o2 with (security_barrier = 7) as select a from t
+create view o2 with (security_barrier = 'yes', security_invoker = false) as select a from t
+create view o3 with (nope) as select a from t
+create view o3 with (toast.security_barrier) as select a from t
+select * from o order by a
+drop view o, o2
+# What cannot be a view, or done to one.
+create view bad as select nope from t
+create view bad as select * from nope
+create view bad as select a from t where a = $1
+create view bad as select a into x from t
+create view bad (x, y) as values (1), (2)
+create view bad (x) as select a frm t
+create index on r (a)
+create index on r (nope)
+drop table r
+drop index r
+drop sequence r
+drop view t
+drop view t cascade
+drop view nope
+drop view if exists nope
+drop view nowhere.v
+drop view if exists nowhere.v, nope, r2
+alter sequence r increment 2
+create view nowhere.v as select 1
+create view vals (x, y) as values (1, 'a'), (2, 'b')
+select * from vals order by x
+table vals
+create view rv as with q as (select a, b from t) select q.a, r.b from q join r on true
+select * from rv order by a, b
+create recursive view nums (n) as values (1) union all select n + 1 from nums where n < 5
+select sum(n) from nums
+create view u3 as select a from t union select 7 order by 1
+select * from u3
+create view lim as select a from t order by a desc limit 1
+select * from lim
+select * from lim where a < 2
+# Subqueries and joins with names of several places.
+create view sub as select a, (select max(a) from t) m from t o where a in (select a from r)
+select * from sub order by a
+alter table t rename to t1
+alter table t1 rename column a to k
+select * from sub order by a
+select * from rv order by a, b
+select * from g order by a
+drop table t1
+drop table t1 cascade
+select * from vals order by x
+drop view vals, nums, nope
+drop view vals, nums
+# A view stands for its query wherever a table can.
+create table s (id int, n int)
+insert into s select i, i * 10 from generate_series(1, 50) i
+create view sv as select id, n / 10 as tens from s where n > 100
+select count(*), sum(tens) from sv
+select x.id from sv x join sv y on x.id = y.tens where y.id < 14 order by 1
+insert into s select id + 100, tens from sv where id > 48 returning *
+select * from s where id in (select id from sv where tens = 20)
+with sv as (select 1 as id) select * from sv
+select * from public.sv where id = 11
+select sv.nope from sv
+create view deep as select x.tens, y.a from sv x left join (values (10, 'z')) y (n, a) on y.n = x.tens where x.id between 10 and 12
+select * from deep order by tens
+drop view deep
+# A sequence and names as constants.
+create sequence sq
+create view seqs as select nextval('sq') as n, 'sq'::regclass as r, 'sv'::regclass::text as t
+select * from seqs
+alter sequence sq rename to sq2
+select * from seqs
+drop sequence sq2
+create table named_in (v regclass default 'sv'::regclass, i int)
+insert into named_in (i) values (1) returning *
+drop view sv
+drop view sv cascade
+insert into named_in (i) values (2) returning v is null
+drop sequence sq2 cascade
+# In a transaction.
+begin
+create view tx as select id from s where id < 3
+select * from tx order by id
+savepoint a
+drop table s cascade
+select * from tx
+rollback to a
+select * from tx order by id
+alter table s rename column id to ident
+select * from tx order by id
+rollback
+select * from tx
+select id from s where id < 3 order by id
+# Another session sees it once it is there.
+begin
+create view b1 as select id from s where id < 3
+@B select * from b1
+commit
+@B select * from b1 order by id
+@B begin
+@B alter table s drop column n
+& create view b2 as select n from s
+@B rollback
+?
+select count(*) from b2
+@B begin
+@B alter table s rename to moved
+& create view b3 as select n from s
+@B commit
+?
+select count(*) from b2
+begin
+create view b3 as select n from moved
+@B & drop table moved
+commit
+@B ?
+drop table moved cascade
+create table wide (a int, b int, c int, d int)
+create view twice (c, a, b, x) as select *, 1 as b, 2 as a from wide
+create view twice as select a, b from wide
+create or replace view twice as select b, a, a from wide
+create or replace view twice as select a, b, c, c from wide
+create or replace view twice as select a, b, c, d as a from wide
+create or replace view twice as select a, b, 1 as x, 2 as y, 3 as y, 4 as x from wide
+create or replace view wide as select 1 as a, 2 as a
+create view wide as select 1 as a, 2 as a
+drop table wide cascade
+create table base (a int primary key)
+create sequence counter
+create view upon as select a, nextval('counter') as n from base
+create view further as select * from upon
+drop view upon, upon
+drop table base, base
+drop sequence counter, counter
+drop table base, base cascade
+drop sequence counter, counter
+create table four (a int, b int, c int, d int)
+create table three (a int, k int, e int)
+insert into four values (1, 2, 3, 4)
+insert into three values (1, 20, 30)
+create view alias1 as select q from four x(p, q)
+create view alias2 as select r, s from four x(p, q, r, s)
+create view alias3 as select q, z from (four cross join three) as j (p, q, r, s, t, u, z)
+create view alias4 as select c, k from four natural join three
+create view alias5 as select x.*, y.e from (select b, c from four w(o)) x, three y
+alter table four add k int default 20
+alter table four add e int default 7
+create view alias6 as select v from four x(p, q, r, s, t, v)
+alter table four drop a cascade
+select * from alias1
+select * from alias2
+select * from alias3
+create view alias4 as select c, k from four natural join three
+create view alias3 as select z from (four cross join three) as j (p, q, r, s, t, u, y, z)
+alter table four drop c
+select * from alias1
+select * from alias2
+select * from alias3
+select * from alias4
+select * from alias5
+select * from alias6
+create sequence counted
+create view of_sequence as select last_value, is_called from counted
+select * from of_sequence
+alter sequence counted rename to counted2
+create table counted (last_value text, is_called text)
+select * from of_sequence
+create view numbered as select '1259'::regclass as r, '-'::regclass as n
+select * from numbered
+create view lists as select '{four,three}'::regclass[] as r
+alter table four rename to vier
+select * from lists
+create view nextvals as select nextval('of_sequence')
+select * from nextvals
+create table moments (at timestamptz, on_day date)
+set timezone = 'America/New_York'
+set datestyle = 'ISO, MDY'
+create view moment as select date '01/02/2020' as d, '01/02/2020 10:00'::timestamptz as t, timestamp(1) 'jan 3 2020 1:2:3.456' as s, interval '1 2:03' day to minute as i, '{01/02/2020,2020-03-04}'::date[] as a, time '3:00 pm' as h, '1 mon'::interval as m
+create view moments_on as select * from moments where on_day = '03/04/2020' or at between '01/02/2020' and '02/03/2020' or on_day in ('05/06/2020', '06/07/2020')
+create view fixed as select 'now'::timestamptz = now() as same, 'today'::date - current_date as days
+create view united as select '04/05/2020' as d union select on_day from moments
+insert into moments values ('2020-01-02 00:00', '2020-05-06'), (null, '2020-06-05'), (null, '2020-04-03'), ('2020-02-03 00:00', null), ('2020-02-03 01:00', null)
+select * from moment
+select * from moments_on order by 1, 2
+select * from united order by 1
+set timezone = 'Asia/Tokyo'
+set datestyle = 'ISO, DMY'
+select * from moment
+select * from moments_on order by 1, 2
+select * from united order by 1
+select same from fixed
+reset datestyle
+reset timezone
+create view wrong as select 'abc'::numeric
+create view wrong as select '99/99/2020'::date
+create view wrong as select 1 from moments where at = 'nope'
+create view wrong as select 'nope'::regtype
+create view wrong as select 'nope'::regclass
+create view wrong as select '{1,x}'::int[] as a, 1 where 'maybe'
+create view wrong as select 1 union select 'x'
+create view wrong with (security_barrier, security_barrier = false) as select 1
+alter view moment set (security_invoker, security_invoker = off)
+create view texts as select 'it''s' as a, $$b's$$ as b, date $$2020-01-02$$ as c, 'xy' as d, u&'d\0061t' as e
+select * from texts
+drop table vier, three, moments, counted cascade
+drop sequence counted2 cascade
+create table parents (id int primary key, x int, y int)
+create table children (id int primary key, p int references parents, z int)
+insert into parents values (1, 1, 1)
+insert into children values (1, 1, 1)
+begin
+update children set z = 2 where id = 1
+@B alter table parents drop column x
+insert into parents values (2, 1)
+@B set lock_timeout = '2s'
+@B alter table parents alter y type bigint
+commit
+select * from parents, children
+drop table parents, children
+create table indexed (a int, b int)
+begin
+create view beside as select a from indexed
+@B set lock_timeout = '5s'
+@B create index on indexed (b)
+@B insert into indexed values (1, 1)
+commit
+select * from beside
+drop table indexed cascade
+create table days (d date, ts timestamp)
+insert into days values ('2024-01-31', '2024-01-31 10:00'), ('2023-12-01', '2023-12-01 11:00'), (null, null)
+create view gr1 as select ts + interval '24 hours' as x from days group by ts + interval '24 hours'
+create view gr2 as select d > '01/02/2024' as l from days group by d > '01/02/2024'
+create view gr3 as select date_trunc('month', ts - interval '1 month') as m, count(*) as n from days group by date_trunc('month', ts - interval '1 month')
+create view gr4 as select case when ts > '01/05/2024' then 1 end as c from days group by case when ts > '01/05/2024' then 1 end
+create view gr5 as select count(*) as n from days group by d > '1/1/2024' order by d > '1/1/2024'
+create view gr6 as select distinct ts + interval '24 hours' as x from days order by ts + interval '24 hours'
+create view gr8 as select d >= '01/31/2024' as a, sum(1) filter (where d >= '1/31/2024') as b from days group by d >= '01/31/2024' having bool_or(d >= '01/31/2024')
+create view gr9 as with x as (select 'zz'::int) select 1
+create view gr9 as with x as (select '01/02/2024'::date as d) select 1 as a
+set datestyle = 'ISO, DMY'
+select * from gr1 order by 1
+select * from gr2 order by 1
+select * from gr3 order by 1
+select * from gr4 order by 1
+select * from gr5
+select * from gr6
+select * from gr8
+select * from gr9
+reset datestyle
+drop table days cascade
+drop view gr9
+create table ranked (g int, v int, at date)
+insert into ranked values (1, 10, '2024-02-01'), (1, 20, '2024-01-02'), (2, 5, '2024-01-02')
+create view ranks as select x.*, row_number() over w as n, sum(v) filter (where at > '01/15/2024') over (partition by at > '01/15/2024') as s from ranked x window w as (partition by g order by v desc)
+alter table ranked rename v to vv
+alter table ranked add v int default 7
+set datestyle = 'ISO, DMY'
+select * from ranks order by g, n
+reset datestyle
+begin
+declare c cursor with hold for select * from ranks order by g, n
+fetch 1 from c
+commit
+prepare p as select n from ranks where g = $1 order by n
+execute p (1)
+create or replace view ranks as select g, vv as v, at, 0::bigint as n, 1::bigint as s from ranked
+execute p (1)
+drop table ranked cascade
+fetch all from c
+close c
+deallocate p
+create table vb (k int primary key, v int, w text)
+insert into vb select i, i * 10, 'w' || i from generate_series(1, 5) i
+create view vf as select k, v + 1 as v1 from vb where k > 2
+create table vc (k int, n int)
+insert into vc select i, 0 from generate_series(1, 5) i
+update vc set n = vf.v1 from vf where vf.k = vc.k returning vc.*, vf.*
+delete from vc using vf as x, vf as y where x.k = vc.k and y.k = vc.k and y.k > 4 returning *
+update vb set v = vf.v1 from vf where vf.k = vb.k returning vb.*
+create view vi as select table_name, column_name from information_schema.columns where table_schema = 'public' and table_name in ('vb', 'vf')
+select * from vi order by 1, 2
+select table_name, table_type, is_insertable_into from information_schema.tables where table_name in ('vb', 'vc', 'vi') order by 1
+select has_table_privilege('vi', 'select'), has_table_privilege('vi'::regclass, 'insert'), has_column_privilege('vf', 'v1', 'update'), has_any_column_privilege('vf', 'select')
+select has_column_privilege('vf', 'nope', 'select')
+select has_column_privilege('vf', 'tableoid', 'select')
+select has_column_privilege('vf', 2::int2, 'select'), has_column_privilege('vf', 3::int2, 'select'), has_column_privilege('vf', (-1)::int2, 'select')
+select classid::regclass, objsubid, refclassid::regclass, refobjsubid, deptype from pg_depend where objid = 'vf'::regclass
+select c.relname, c.relkind, pg_get_userbyid(c.relowner) from pg_class c where relname in ('vb', 'vf', 'vi') order by 1
+drop view vi, vf
+drop table vb, vc

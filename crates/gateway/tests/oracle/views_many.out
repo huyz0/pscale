@@ -1,0 +1,58 @@
+> create table many (a int primary key, x int)
+done CREATE TABLE
+ready I
+> insert into many values (1, 0)
+done INSERT 0 1
+ready I
+> create view many1 as select a, x + x as x from many
+done CREATE VIEW
+ready I
+> create view many2 as select a, x + x as x from many1
+done CREATE VIEW
+ready I
+> create view many3 as select a, x + x as x from many2
+done CREATE VIEW
+ready I
+> create view many4 as select a, x + x as x from many3
+done CREATE VIEW
+ready I
+> create view many5 as select a, x + x as x from many4
+done CREATE VIEW
+ready I
+> create view many6 as select a, x + x as x from many5
+done CREATE VIEW
+ready I
+> create view many7 as select a, x + x as x from many6
+done CREATE VIEW
+ready I
+> create view many8 as select a, x + x as x from many7
+done CREATE VIEW
+ready I
+> create view many9 as select a, x + x as x from many8
+done CREATE VIEW
+ready I
+> create view many10 as select a, x + x as x from many9
+done CREATE VIEW
+ready I
+> begin
+done BEGIN
+ready T
+> delete from many10 returning x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x
+columns x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0
+row 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+done DELETE 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> delete from many10 returning x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x
+columns x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0 x:23:4:-1:0
+row 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+done DELETE 1
+ready T
+> rollback
+done ROLLBACK
+ready I

@@ -4196,6 +4196,15 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - **A foreign key keeps its number when a column's type changes,** where Postgres makes another constraint: another session may have deleted a row referred to and wait for the table that changes, and has to find the key again. Postgres's one looks for nothing that waited in its own transaction, and leaves rows that refer to none.
 - **A foreign key is kept with the table that refers;** the catalog has a row for each table and index that it needs, so that `DROP` finds it. Whoever adds one locks the other table against writers, tests the rows that are there with the same question, and remembers up to 4,096 keys that it found.
   Whoever writes the rows of a table anew locks those that refer to it.
+- **A view is kept as its query's text, with what each name stood for:** the number of each table or view that it read, the columns that it had then by their places, and the schemas that names were looked up in. A stored view is bound from the text at each plan, with
+  those names first. Dates and times in the text are written as the session that made the view read them, as in a `DEFAULT`. So a table can be renamed, take the name of another or get more columns, and the view reads what it read, as in Postgres, which keeps the query's tree. A name in the view that was not there when it was made finds nothing.
+- **The plan has the view's query in place of the view,** since it is bound there as a subquery is. So conditions and columns that nobody reads go down into it, and a view costs what its query costs. `security_barrier` is kept and shown and holds nothing back: there is one role, which may read all, and no
+  row security.
+- **What a view needs, `DROP` and `ALTER TABLE` find in the catalog:** a row for each table, column or key (`GROUP BY` of a primary key) it needs. A change of the type of such a column is refused, and `CASCADE` drops the view, with those that read it.
+- **A write through a view is bound against the view and then put over its table,** one view after the other, as Postgres's rewriter does it, so the plan is that of the same write to the table with the views' conditions added. The conditions of the views come before the statement's own only where a
+  view is a `security_barrier`. A check option is tested in the query that makes the new rows, beside the `CHECK`s, and told of once the row is written, since Postgres tells of a duplicate key first; only a condition that fails itself is told of before. Only the columns that are read are put over the table, and only so much of them, since what a column stands for can double with each view.
+- **`CREATE VIEW` locks what it reads against definitions, and reads the catalog again until nothing changed meanwhile,** so that no table goes between.
+- **How deep views nest and how much text they bring is limited:** 256 views, one within the other, and 10,000 views read by one statement (`54001`, `54000`), since each reading binds a text anew and 14 views that each read the one before twice are 16,384.
 
 **Evidence**
 - `ExecRelCheck` goes by the relation cache's list, which `CheckConstraintFetch` sorts by name; `ExecConstraints` tests `NOT NULL` first; `ExecUpdateAct` calls it before `table_tuple_update`, which waits
@@ -4204,6 +4213,8 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - `ATPrepCmd` and `ATRewriteCatalogs` give the passes, `ATRewriteTable` tests `NOT NULL`s in the order of the columns and then each new check (`tablecmds.c`) `[src]`.
 - A type's change drops what depends on the column and makes it again from its text, constraints' indexes before others (`ATExecAlterColumnType`, `ATPostAlterTypeCleanup`, same file) `[src]`.
 - `RI_FKey_check` asks for the row with the newest snapshot below REPEATABLE READ, `ri_PerformCheck` gives the crosscheck snapshot, `RI_FKey_fk_upd_check_required` leaves out rows whose columns stay (`ri_triggers.c`) `[src]`.
+- `DefineView` stores the analysed query and compares columns by place, name, type and collation when it replaces one (`view.c`); `findDependentObjects` goes depth first, which gives the order of the names in `DROP`'s errors (`dependency.c`) `[src]`.
+- `rewriteTargetView` and `view_query_is_auto_updatable` say which views can be written to and give the messages (`rewriteHandler.c`); `ExecWithCheckOptions` runs after the indexes' entries are made (`nodeModifyTable.c`) `[src]`.
 - `attmissingval` keeps the default of an added column in Postgres since 11 (`heap_getnextattr`, `catalog/pg_attribute.h`) `[src]`.
 
 **Not chosen**
@@ -4219,6 +4230,8 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - *Rows rewritten where they are:* a key holds one version for each commit, so an old reader could go on, but with another key the old and new rows lie in one range and no one could tell them apart.
 - *A primary key as a unique index beside a row id,* so that adding one writes no row: every read by key would then take two looks, for the life of the table.
 - *Rows completed when they are folded into files:* a fold would need the catalog of each database, and a row may be younger than the definition that it is read by.
+- *A view's bound query in the catalog,* as Postgres has it (`pg_node_tree`): each change of the planner's types would need rows to be converted, and Postgres itself asks for a dump and restore between versions.
+- *A view's text rewritten when a table is renamed:* a rename would write every view, and names within a view hide one another, so the text would have to be bound to be rewritten. The names are written anew only when the query is shown.
 - *A foreign key's question as a `SELECT ... FOR KEY SHARE`,* as Postgres has it: a plan, a snapshot and a row's value for a yes or no.
 - *Actions written straight to the store by the batch:* faster for many keys at once, but it would have to know all that a write minds a second time.
 - *A block of numbers for each node:* numbers out of order over sessions, which `serial` keys and their indexes would show. One node leads a database's catalog anyway.

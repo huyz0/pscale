@@ -3,14 +3,15 @@
 use pscale_exec::func::quote_ident;
 use pscale_sql::types::{INT8, SqlType};
 use pscale_sql::utility::key_type;
-use pscale_sql::{ColumnDef, IndexDef, SqlState};
+use pscale_sql::{ColumnDef, IndexDef, Needed, SqlState};
 
 use super::Change;
 use crate::Error;
 use crate::define::{error, exists};
-use crate::depend::{index_called, shown};
+use crate::depend::{Target, index_called, shown};
 use crate::snapshot::{Snapshot, Table};
 use crate::stored::corrupt;
+use crate::view::part_of;
 
 /// The hidden key of a table without a primary key.
 pub(crate) fn row_id() -> ColumnDef {
@@ -125,10 +126,22 @@ impl Change<'_> {
         let key = (table.primary_key_id).zip(table.primary_key_name.as_deref());
         let (id, name) = key.ok_or_else(corrupt)?;
         let path = self.by.path;
-        let of = [(id, index_called(path, &def.schema, name))];
-        let uses = db.uses_of(txn, &of, &[], path).await?;
         let on = shown(path, &def.schema, &def.name);
         let gone = [format!("constraint {} on table {on}", quote_ident(name))];
+        let of = [
+            Target {
+                id,
+                part: None,
+                name: index_called(path, &def.schema, name),
+            },
+            // Queries that group by it.
+            Target {
+                id: self.id,
+                part: Some(part_of(Needed::Key)?),
+                name: gone[0].clone(),
+            },
+        ];
+        let uses = db.uses_of_parts(txn, &of, &[], path).await?;
         db.let_go(txn, cascade, &gone, &uses, self.notices).await?;
         db.release(txn, &def.schema, name).await?;
         db.mark(txn, id)?;

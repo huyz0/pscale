@@ -114,7 +114,7 @@ impl Change<'_> {
         {
             true => Ok(()),
             false => {
-                let e = "rebuilding an index that a default or a CHECK names";
+                let e = "rebuilding an index that a default, a CHECK or a view names";
                 Err(SqlError::unsupported(e).into())
             }
         }

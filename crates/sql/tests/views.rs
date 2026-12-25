@@ -7,7 +7,8 @@ use pscale_exec::scalar::eval::Env;
 use pscale_sql::cache::Prepared;
 use pscale_sql::plan::PlanSettings;
 use pscale_sql::{
-    Catalog, Constraint, MemCatalog, Settings, SqlError, Statement, TableDef, ViewDef, bind_sql,
+    Catalog, Constraint, MemCatalog, Settings, SqlError, Statement, TableDef, ViewDef, ViewOptions,
+    bind_sql,
 };
 
 struct Views {
@@ -18,11 +19,17 @@ struct Views {
 
 fn view(name: &str, query: &str) -> Arc<ViewDef> {
     Arc::new(ViewDef {
-        id: 1,
+        id: 100_000
+            + name
+                .bytes()
+                .fold(0, |id, b| (id * 31 + u32::from(b)) % 900_000),
         schema: "public".to_string(),
         name: name.to_string(),
         query: query.to_string(),
         search_path: vec!["public".to_string()],
+        columns: Vec::new(),
+        stood_for: Vec::new(),
+        options: ViewOptions::default(),
     })
 }
 
@@ -38,6 +45,7 @@ fn views() -> Views {
                 "big",
                 "select a, b as name from t where a > 10 and b <> 'none'",
             ),
+            view("many", "select count(*) as n from t"),
             view("nested", "select name from big order by 1"),
             view("outer_name", "select x from t"),
             view("broken", "select a + from t"),
@@ -152,15 +160,15 @@ fn what_is_wrong_with_or_in_a_view_is_said() {
             Some(8),
         ),
         (
-            "delete from big",
-            "0A000",
-            "writing to a view is not supported",
+            "delete from many",
+            "55000",
+            "cannot delete from view \"many\"",
             None,
         ),
         (
-            "insert into big values (1)",
-            "0A000",
-            "writing to a view is not supported",
+            "insert into many values (1)",
+            "55000",
+            "cannot insert into view \"many\"",
             None,
         ),
     ] {

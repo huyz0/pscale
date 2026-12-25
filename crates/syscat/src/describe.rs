@@ -21,6 +21,7 @@ mod exprs;
 mod foreign;
 mod functions;
 mod indexes;
+mod views;
 
 pub(crate) use exprs::{Tree, inner};
 
@@ -66,20 +67,6 @@ fn comment(oid: u32, class: Option<u32>, sub: i32) -> Option<&'static str> {
             of.find(|(at, _)| at.2 == sub).map(|(_, s)| &**s)
         }
     }
-}
-
-/// The query of a view, by `args` as those of `pg_get_viewdef` behind the first.
-fn view(oid: u32, args: &[Datum]) -> Result<Datum> {
-    static PLAIN: OnceLock<Texts> = OnceLock::new();
-    static PRETTY: OnceLock<Texts> = OnceLock::new();
-    let found = match args {
-        // Lines of no more than so many characters; 0 is what `true` gives too.
-        [Datum::Int4(1..)] => return Err(ExecError::unsupported("pg_get_viewdef in wide lines")),
-        [Datum::Int4(0) | Datum::Bool(true)] => recorded(("views", "pretty"), &PRETTY, oid),
-        [Datum::Int4(_)] => return Err(ExecError::unsupported("pg_get_viewdef in one line")),
-        _ => recorded(("views", "definition"), &PLAIN, oid),
-    };
-    Ok(found.map_or(Datum::Null, |s| Datum::Text(s.into())))
 }
 
 /// What a statement may do to the system view `oid`, by the bits of its number, and the columns
@@ -170,9 +157,11 @@ impl Path {
                 Some(name) => name.to_string(),
                 None => format!("unknown (OID={of})"),
             })),
-            1641 | 2506 | 3159 => view(of, args.get(1..).unwrap_or_default()),
+            1641 | 2506 | 3159 => self.view(of, args.get(1..).unwrap_or_default(), style),
             1640 | 2505 => match args.first() {
-                Some(Datum::Text(name)) => view(self.find(TypeKind::Regclass, name)?, &args[1..]),
+                Some(Datum::Text(name)) => {
+                    self.view(self.find(TypeKind::Regclass, name)?, &args[1..], style)
+                }
                 _ => Ok(Datum::Null),
             },
             6121 => {
@@ -205,7 +194,13 @@ impl Path {
             3842 => Ok(Datum::Int4(match updatable(of) {
                 Some((events, _)) => events,
                 None if self.is_table(of) => 4 | 8 | 16,
-                None => 0,
+                None => {
+                    let may = self.updatable(of, None)?;
+                    [(4 | 8, may.writes), (16, may.deletes)]
+                        .iter()
+                        .map(|(bits, is)| if *is { *bits } else { 0 })
+                        .sum()
+                }
             })),
             3843 => {
                 let column = match args.get(1) {
@@ -214,7 +209,12 @@ impl Path {
                 };
                 Ok(Datum::Bool(match updatable(of) {
                     Some((_, columns)) => columns.split(' ').any(|c| c.parse() == Ok(column)),
-                    None => column > 0 && self.is_table(of),
+                    None if column <= 0 => false,
+                    None if self.is_table(of) => true,
+                    None => {
+                        let may = self.updatable(of, Some(column as usize - 1))?;
+                        may.writes && may.deletes
+                    }
                 }))
             }
             1403 => self.current_schemas(matches!(args.first(), Some(Datum::Bool(true)))),

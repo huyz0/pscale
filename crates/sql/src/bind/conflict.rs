@@ -85,7 +85,9 @@ impl Binder<'_> {
             .collect();
         let item = Self::table_item(table, &excluded, "excluded", false);
         self.scope().items.push(item);
-        let assignments = self.assignments((table, ids, alias), &c.target_list)?;
+        let set = self.assignments((table, ids, alias), &c.target_list)?;
+        self.set_given(table, set.given.into_iter());
+        let assignments = set.all;
         self.clause = Clause::Where;
         let pred = match c.where_clause.as_deref() {
             Some(w) => {
@@ -140,7 +142,7 @@ impl Binder<'_> {
         let row: Vec<ColId> = (table.columns.iter())
             .map(|c| self.new_col(alias, &c.name))
             .collect();
-        let check = self.checks(table, &row)?;
+        let check = self.checks(table, &row, Vec::new())?;
         Ok(Conflict {
             arbiters,
             update: Some(DoUpdate {
@@ -154,6 +156,7 @@ impl Binder<'_> {
                     returning: Vec::new(),
                     row,
                     check,
+                    options: Vec::new(),
                 }),
             }),
         })

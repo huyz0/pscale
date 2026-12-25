@@ -10,6 +10,7 @@ use pscale_exec::memory::Reservation;
 use pscale_exec::scalar::regs::vector;
 use pscale_exec::types::array::{self, Dim};
 use pscale_exec::types::{Datum, TypeKind};
+use pscale_sql::ViewDef;
 use pscale_sql::search::{Holds, Method};
 use pscale_sql::types::{BPCHAR, TSVECTOR, VARCHAR};
 
@@ -19,10 +20,12 @@ use crate::objects::{self, OWNER};
 use crate::rows::Rows;
 use crate::tables::Table;
 
+mod defaults;
 mod depends;
 mod foreign;
 pub(crate) mod relations;
 pub(crate) mod sequences;
+mod views;
 
 pub(crate) use relations::class;
 
@@ -60,6 +63,17 @@ impl Wanted {
                 by_id.into_values().collect()
             }
         }
+    }
+}
+
+impl Wanted {
+    fn views<'a>(&self, catalog: &'a Snapshot) -> impl Iterator<Item = &'a Arc<ViewDef>> {
+        let (all, these) = match self {
+            Wanted::All => (Some(catalog.views()), &[][..]),
+            Wanted::These(ids) => (None, &ids[..]),
+        };
+        let these = these.iter().filter_map(|id| catalog.view_with(*id));
+        all.into_iter().flatten().chain(these.collect::<Vec<_>>())
     }
 }
 
@@ -260,7 +274,7 @@ pub(crate) fn make(
         ("pg_catalog", "pg_attribute") => relations::attributes(of, wanted, to),
         ("pg_catalog", "pg_index") => relations::indexes(of, wanted, to),
         ("pg_catalog", "pg_constraint") => relations::constraints(of, wanted, to),
-        ("pg_catalog", "pg_attrdef") => relations::defaults(of, wanted, to),
+        ("pg_catalog", "pg_attrdef") => defaults::defaults(of, wanted, to),
         ("pg_catalog", "pg_sequence") => sequences::sequences(of, wanted, to),
         ("pg_catalog", "pg_depend") => depends::depends(of, to),
         ("pg_catalog", "pg_authid") => to(&[
@@ -304,13 +318,13 @@ pub(crate) fn make(
 
 /// About how many rows `table` has beside the recorded ones.
 pub(crate) fn count(table: &Table, catalog: &Snapshot) -> usize {
-    let tables = catalog.tables().len();
+    let (tables, views) = (catalog.tables().len(), catalog.views().len());
     let sequences = catalog.sequences().count();
     match &*table.def.name {
-        "pg_class" => 3 * tables + sequences,
+        "pg_class" => 3 * tables + sequences + views,
         "pg_index" | "pg_constraint" => 3 * tables,
-        "pg_depend" => 6 * tables + 3 * sequences,
-        "pg_attribute" => 10 * tables + 9 * sequences,
+        "pg_depend" => 6 * tables + 3 * sequences + views,
+        "pg_attribute" => 10 * (tables + views) + 9 * sequences,
         "pg_sequence" => sequences,
         "pg_attrdef" => tables,
         "pg_authid" | "pg_database" => 1,

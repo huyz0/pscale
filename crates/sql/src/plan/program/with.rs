@@ -7,12 +7,12 @@ use pscale_exec::expr::Expr as X;
 use pscale_exec::ops::Ready;
 use pscale_exec::plan::{InitValue, PhysicalPlan as P, Query};
 
-use super::{Part, Program, With};
+use super::{Part, Program, Views, With};
 use crate::error::{SqlError, SqlResult};
 use crate::plan::every;
 
 /// Splits `query`, some of whose init values are writes.
-pub(super) fn split(query: &Arc<Ready>) -> SqlResult<Program> {
+pub(super) fn split(query: &Arc<Ready>, views: &Views) -> SqlResult<Program> {
     let (mut init, mut writes) = (Vec::new(), Vec::new());
     for (i, v) in query.init.iter().enumerate() {
         init.push(match v {
@@ -23,15 +23,19 @@ pub(super) fn split(query: &Arc<Ready>) -> SqlResult<Program> {
             v => v.clone(),
         });
     }
-    let program = |root: &P| {
+    let program = |root: &P, write: Option<usize>| {
         let (init, root) = (init.clone(), root.clone());
-        Program::one(&Arc::new(Ready::lending(Query { init, root })), true)
+        Program::one(
+            &Arc::new(Ready::lending(Query { init, root })),
+            true,
+            views.of(write),
+        )
     };
-    let main = program(&query.root)?;
+    let main = program(&query.root, None)?;
     let read = read_by(query, &query.root);
     let (mut before, mut after) = (Vec::new(), Vec::new());
     for (init, root) in in_order(query, &writes, &read) {
-        let Program::Write(write) = program(root)? else {
+        let Program::Write(write) = program(root, Some(init))? else {
             return Err(SqlError::internal("a write that is none"));
         };
         let InitValue::Write(_, name) = &query.init[init] else {

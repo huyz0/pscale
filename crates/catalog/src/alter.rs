@@ -9,11 +9,12 @@ mod key;
 mod rename;
 mod retype;
 mod rewrite;
+mod view;
 
 use std::sync::Arc;
 
 use pscale_exec::scalar::Style;
-use pscale_sql::utility::{Action, AlterTable, Pass, TableName, is_system_column};
+use pscale_sql::utility::{Action, AlterTable, Kind as Called, Pass, TableName, is_system_column};
 use pscale_sql::{CheckDef, ColumnDef, SqlError, SqlState, TableDef};
 use pscale_store::Txn;
 use pscale_txn::LockMode;
@@ -156,10 +157,18 @@ impl Database {
             }
             return Err(undefined("relation", &a.table));
         };
-        if a.sequence && found.kind() != Kind::Sequence {
-            return Err(not_a(&a.table, "a sequence"));
+        match a.of {
+            Called::Sequence if found.kind() != Kind::Sequence => {
+                return Err(not_a(&a.table, "a sequence"));
+            }
+            Called::View if found.kind() != Kind::View => return Err(not_a(&a.table, "a view")),
+            _ => {}
         }
-        if let Some(action) = a.of_tables.filter(|_| !found.is_table()) {
+        let unfit = match found.kind() {
+            Kind::View => a.not_of_views,
+            _ => a.of_tables.filter(|_| !found.is_table()),
+        };
+        if let Some(action) = unfit {
             let e = format!(
                 "ALTER action {action} cannot be performed on relation \"{}\"",
                 a.table.name
@@ -203,7 +212,7 @@ impl Database {
 
     /// Makes what was done to the relation `of` a new version of the catalog.
     async fn changed(&self, txn: &Txn, of: &Relation) -> Result<(), Error> {
-        if of.kind() != Kind::Sequence {
+        if !matches!(of.kind(), Kind::Sequence | Kind::View) {
             self.fence(txn, (of.table, of.group)).await?;
         }
         self.bump(txn)
@@ -231,6 +240,13 @@ impl Change<'_> {
         // Of any relation; the rest is of a table.
         if let Action::Owner(to) = step {
             return self.owner(to.as_deref());
+        }
+        if let Action::Options { options, reset } = step {
+            return self.set_options(*options, *reset).await;
+        }
+        if self.found.is_none() {
+            // Of a view: a sequence has nothing else.
+            return self.view_default(step).await;
         }
         let table = self.db.table(self.txn, self.id).await?;
         let def = &table.def;
@@ -264,6 +280,7 @@ impl Change<'_> {
                     .await
             }
             Action::Retype(name, _) => self.retype(&table, name).await,
+            Action::SetDefault(..) => self.new_default(def, step).await,
             Action::DropDefault(name) => {
                 let at = column(def, name)?;
                 if def.columns[at].identity.is_some() {
@@ -273,16 +290,6 @@ impl Change<'_> {
                     return Err(e.with_hint(hint).into());
                 }
                 self.set_default(def, at, None).await
-            }
-            Action::SetDefault(name, e) => {
-                let at = column(def, name)?;
-                let c = &def.columns[at];
-                if c.identity.is_some() {
-                    let is = "is an identity column";
-                    return Err(identity(SqlState::SYNTAX_ERROR, name, def, is).into());
-                }
-                let text = self.of.default_text(e, c, (self.by.style, self.by.now))?;
-                self.set_default(def, at, text).await
             }
             Action::DropNotNull(name) => {
                 let at = column(def, name)?;
@@ -346,7 +353,7 @@ impl Change<'_> {
             } => self.alter_foreign(&table, name, (*deferrable, *deferred)),
             Action::Validate(name) => self.validate(&table, name),
             Action::SetStatistics(name) => column(def, name).map(|_| ()),
-            Action::Owner(_) => Ok(()),
+            Action::Owner(_) | Action::Options { .. } => Ok(()),
         }
     }
 

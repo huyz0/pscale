@@ -4,7 +4,7 @@ use pscale_sql::foreign::ForeignKey;
 use pscale_sql::utility::{
     Kind as Called, Rename, Renamed as Part, TableName, is_system_column, renamed,
 };
-use pscale_sql::{CheckDef, IndexDef, SqlError, SqlState};
+use pscale_sql::{CheckDef, IndexDef, SqlError, SqlState, ViewColumn, ViewDef};
 use pscale_store::Txn;
 use pscale_txn::LockMode;
 
@@ -15,6 +15,21 @@ use crate::remove::skipped;
 use crate::snapshot::{Snapshot, Table};
 use crate::stored::corrupt;
 use crate::{Database, Error};
+
+fn no_column_named(name: &str) -> Error {
+    let e = format!("column \"{name}\" does not exist");
+    error(SqlState::UNDEFINED_COLUMN, e)
+}
+
+fn taken(name: &str, relation: &str) -> Error {
+    let e = format!("column \"{name}\" of relation \"{relation}\" already exists");
+    error(SqlState::DUPLICATE_COLUMN, e)
+}
+
+fn no_such(constraint: &str, table: &str) -> Error {
+    let e = format!("constraint \"{constraint}\" for table \"{table}\" does not exist");
+    error(SqlState::UNDEFINED_OBJECT, e)
+}
 
 impl Database {
     /// `ALTER ... RENAME`.
@@ -37,7 +52,9 @@ impl Database {
                     Called::Sequence if found.kind() != Kind::Sequence => {
                         return Err(not_a(&r.relation, "a sequence"));
                     }
-                    Called::View => return Err(not_a(&r.relation, "a view")),
+                    Called::View if found.kind() != Kind::View => {
+                        return Err(not_a(&r.relation, "a view"));
+                    }
                     _ => {}
                 }
                 let name = (&*r.relation.name, &*r.to);
@@ -48,6 +65,10 @@ impl Database {
                 return Err(SqlError::new(SqlState::WRONG_OBJECT_TYPE, e)
                     .with_detail(found.kind().unfit())
                     .into());
+            }
+            Part::Column(from) if found.kind() == Kind::View => {
+                let v = self.view(txn, found.id).await?;
+                self.rename_view_column(txn, &v, from, &r.to)?;
             }
             Part::Column(_) if !found.is_table() => {
                 return Err(SqlError::unsupported("renaming a column of an index").into());
@@ -102,6 +123,11 @@ impl Database {
             s.name = to.into();
             return self.put_sequence(txn, &s, s.owner);
         }
+        if of.kind() == Kind::View {
+            let mut v = (*self.view(txn, of.id).await?).clone();
+            v.name = to.into();
+            return self.put_view(txn, &v);
+        }
         let table = self.table(txn, of.table).await?;
         if of.is_table() {
             return self.put_named(txn, &table, to, table.primary_key_name.as_deref());
@@ -152,23 +178,39 @@ impl Database {
         )
     }
 
+    /// The same of a view, whose query's own names stay as they are.
+    fn rename_view_column(
+        &self,
+        txn: &Txn,
+        v: &ViewDef,
+        from: &str,
+        to: &str,
+    ) -> Result<(), Error> {
+        let at = v.columns.iter().position(|c| *c.name == *from);
+        let at = at.ok_or_else(|| no_column_named(from))?;
+        if v.columns.iter().any(|c| *c.name == *to) {
+            return Err(taken(to, &v.name));
+        }
+        let new = ViewColumn {
+            name: to.into(),
+            ..v.columns[at].clone()
+        };
+        let mut v = v.clone();
+        v.columns[at] = new;
+        self.put_column(txn, v.id, at, &v.as_table().columns[at])
+    }
+
     /// `renameatt_internal`.
     fn rename_column(&self, txn: &Txn, table: &Table, from: &str, to: &str) -> Result<(), Error> {
         let def = &table.def;
-        let at = find_column(def, from, "rename")?.ok_or_else(|| {
-            let e = format!("column \"{from}\" does not exist");
-            error(SqlState::UNDEFINED_COLUMN, e)
-        })?;
+        let at = find_column(def, from, "rename")?;
+        let at = at.ok_or_else(|| no_column_named(from))?;
         if is_system_column(to) {
             let e = format!("column name \"{to}\" conflicts with a system column name");
             return Err(error(SqlState::DUPLICATE_COLUMN, e));
         }
         if def.columns.iter().any(|c| *c.name == *to) {
-            let e = format!(
-                "column \"{to}\" of relation \"{}\" already exists",
-                def.name
-            );
-            return Err(error(SqlState::DUPLICATE_COLUMN, e));
+            return Err(taken(to, &def.name));
         }
         for c in &def.checks {
             let expr = renamed(c, from, to)?;
@@ -189,11 +231,13 @@ impl Database {
         (relation, from): (&str, &str),
         to: &str,
     ) -> Result<(), Error> {
+        if of.kind() == Kind::View {
+            return Err(no_such(from, relation));
+        }
         let table = self.table(txn, of.table).await?;
         let known = of.is_table() && table.has_constraint(from);
         if !known {
-            let e = format!("constraint \"{from}\" for table \"{relation}\" does not exist");
-            return Err(error(SqlState::UNDEFINED_OBJECT, e));
+            return Err(no_such(from, relation));
         }
         if let Some(c) = table.def.checks.iter().find(|c| c.name == from) {
             if table.has_constraint(to) {

@@ -13,9 +13,9 @@ use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::{Datum, Field};
 
 use super::PlanSettings;
-use crate::bind::Settings;
 use crate::bind::copy::{CopyFrom, copy_from};
 use crate::bind::execute::{Given, values_of};
+use crate::bind::{Settings, Statement};
 use crate::catalog::Catalog;
 use crate::error::{SqlError, SqlResult};
 use crate::types::SqlType;
@@ -108,8 +108,11 @@ pub struct Write {
     /// The table.
     pub table: TableRef,
     /// Whether the last column of `source` and `recheck` is the number of the first `CHECK` that
-    /// the new row breaks, or null.
+    /// the new row breaks, or null; or one below zero, for the view among `options` whose
+    /// `WITH CHECK OPTION` the row fails, -1 for the first.
     pub checked: bool,
+    /// The names of those views.
+    pub options: Vec<String>,
     /// What the rows of `source`, `recheck` and [`WRITTEN_ROWS`] have behind the table's columns:
     /// those of the tables of `FROM` or `USING` that are read.
     pub beside: Vec<Field>,
@@ -230,18 +233,44 @@ impl DoUpdate {
     }
 }
 
+/// The views whose `WITH CHECK OPTION` the writes of a statement are tested for.
+#[derive(Clone, Debug, Default)]
+pub struct Views {
+    /// Those of the write that is an init value, or of the statement's own.
+    all: Vec<(Option<usize>, Vec<String>)>,
+}
+
+impl Views {
+    pub(super) fn add(&mut self, write: Option<usize>, stmt: &Statement) {
+        if !stmt.options().is_empty() {
+            self.all.push((write, stmt.options().to_vec()));
+        }
+    }
+
+    /// `by` init values were placed before all others.
+    pub(super) fn shift(&mut self, by: usize) {
+        let writes = self.all.iter_mut().filter_map(|(w, _)| w.as_mut());
+        writes.for_each(|w| *w += by);
+    }
+
+    fn of(&self, write: Option<usize>) -> &[String] {
+        let found = self.all.iter().find(|(w, _)| *w == write);
+        found.map_or(&[], |(_, views)| views)
+    }
+}
+
 impl Program {
-    /// Splits `query`.
-    pub fn new(query: &Arc<Ready>) -> SqlResult<Program> {
+    /// Splits `query`, whose writes are tested for `views` as [`Write::checked`] says.
+    pub fn new(query: &Arc<Ready>, views: &Views) -> SqlResult<Program> {
         let is_write = |v: &InitValue| matches!(v, InitValue::Write(..));
         match query.init.iter().any(is_write) {
-            true => with::split(query),
-            false => Program::one(query, false),
+            true => with::split(query, views),
+            false => Program::one(query, false, views.of(None)),
         }
     }
 
     /// Splits `query`, whose writes are its root alone; `lends` if others go on with its init values.
-    fn one(query: &Arc<Ready>, lends: bool) -> SqlResult<Program> {
+    fn one(query: &Arc<Ready>, lends: bool, options: &[String]) -> SqlResult<Program> {
         let part = |root: P| Query {
             init: query.init.clone(),
             root,
@@ -359,6 +388,7 @@ impl Program {
             beside,
             joined: joined.is_some(),
             checked,
+            options: options.to_vec(),
             // A changed row is checked again with the init values that the source computed.
             source: match recheck.is_some() || updates {
                 true => Arc::new(Ready::lending(part(source))),

@@ -1,0 +1,54 @@
+# Views and writes inside a WITH.
+create table t (a int primary key, b int)
+create table u (a int primary key, b int)
+insert into t values (1, 1), (2, 2), (3, 3)
+create view v as with w as (insert into t values (9, 9) returning a) select * from w
+create view v as with w as (delete from t) select 1
+create view small as select a, b from t where b < 10 with check option
+create view tiny as select a as c, b as d from u where b < 5 with check option
+create view above as select a, b from small where a > 0 with local check option
+with w as (insert into small values (4, 4) returning *) select * from w
+with w as (insert into small values (5, 50) returning *) select * from w
+with w as (insert into small values (5, 5) returning a, b) insert into tiny select a, 4 from w returning *
+with w as (insert into small values (6, 6) returning a, b) insert into tiny select a, b from w returning *
+with w as (insert into small values (6, 60) returning a, b) insert into tiny select a, 1 from w returning *
+with w as (insert into tiny values (7, 7)) insert into small values (7, 7)
+with w as (insert into tiny values (7, 1)), x as (insert into above values (-7, 1)) insert into small values (7, 7)
+with w as (insert into tiny values (7, 1)), x as (insert into above values (7, 11)) insert into small values (8, 7)
+with w as (insert into tiny values (7, 1) returning c), x as (insert into above values (7, 1) returning a) select * from w, x
+with w as (update small set b = b + 1 where a < 3 returning *) select * from w order by a
+with w as (update small set b = b + 9 where a < 3 returning *) select * from w order by a
+with w as (delete from above where a = 3 returning *) update tiny set d = d + 1 from w where c = 5 returning w.*, tiny.*
+with w as (delete from tiny returning *) select w.*, (select count(*) from tiny) from w order by c
+select * from t order by a
+select * from u order by a
+select * from above order by a
+with recursive w as (select * from small), x as (insert into tiny select a, b - b from w returning *) select count(*) from x
+with w as (insert into nowhere values (30, 3)) select 1
+create view joined as select t.a from t, u
+with w as (delete from joined) select 1
+with w as (insert into joined values (1)) insert into small values (30, 3)
+\parse s with w as (insert into small values ($1, $2) returning *) select * from w
+\parse f with w as (insert into tiny values ($1, $2) returning *) insert into small select * from w returning a, b
+\bind - s ['40' '4']
+\execute - 0
+\bind - s ['41' '40']
+\execute - 0
+\sync
+\bind - f ['42' '4']
+\execute - 0
+\bind - f ['43' '40']
+\execute - 0
+\sync
+select * from t where a > 30 order by a
+explain (costs off) with w as (insert into small values (50, 5) returning *) select * from w
+# A value that is computed before all else.
+with w as (insert into small values (60, 40 + 10) returning *) select * from w
+with w as (insert into small values (60, 1 + 1) returning a), x as (insert into tiny values (60, 40 + 10) returning c) select * from w, x
+with w as (insert into tiny values (60, 1 + 1) returning c), x as (insert into small values (60, 40 + 10) returning a) select * from w, x
+\parse g with w as (insert into small values ($1, $2 + 1) returning a), x as (insert into tiny values ($1, $2 + 2) returning c) select a, c from w, x
+\bind - g ['61' '4']
+\execute - 0
+\bind - g ['61' '40']
+\execute - 0
+\sync

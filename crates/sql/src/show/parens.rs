@@ -28,7 +28,8 @@ impl Kind<'_> {
             Expr::Or(_) => Kind::Or,
             Expr::Not(_) | Expr::Distinct { negated: true, .. } => Kind::Not,
             Expr::Func {
-                form: Form::Words, ..
+                form: Form::Words | Form::Collated(_),
+                ..
             }
             | Expr::Array {
                 form: ArrayForm::Any { .. },
@@ -66,7 +67,10 @@ pub(super) fn needs_parens(e: &Expr, of: Kind<'_>, first: bool) -> bool {
             (_, Kind::Op(_) | Kind::Other) => true,
             _ => false,
         },
-        Expr::IsNull { .. } | Expr::BoolTest { .. } | Expr::Distinct { negated: false, .. } => {
+        Expr::IsNull { .. }
+        | Expr::BoolTest { .. }
+        | Expr::Distinct { negated: false, .. }
+        | Expr::Subquery { .. } => {
             matches!(of, Kind::Op(_) | Kind::Other)
         }
         Expr::And(_) | Expr::Not(_) | Expr::Distinct { negated: true, .. } => {
@@ -74,6 +78,10 @@ pub(super) fn needs_parens(e: &Expr, of: Kind<'_>, first: bool) -> bool {
         }
         Expr::Or(_) => !matches!(of, Kind::Or | Kind::Brackets),
         Expr::InList { .. }
+        | Expr::Func {
+            form: Form::Collated(_),
+            ..
+        }
         | Expr::Array {
             form: ArrayForm::Any { .. },
             ..

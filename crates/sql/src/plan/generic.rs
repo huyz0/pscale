@@ -64,11 +64,12 @@ pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Gene
         keep_configurations(e);
         slot_to_param(e, first, &mut slots, &mut by_loc)
     });
-    let mut query = super::plan_statement(bound.stmt, bound.next_col, (&bound.sizes, settings))?;
-    hoist(&mut query, first);
+    let (mut query, mut views) =
+        super::plan_statement(bound.stmt, bound.next_col, (&bound.sizes, settings))?;
+    views.shift(hoist(&mut query, first));
     let mut bytes = weight(&mut query);
     let query = Arc::new(Ready::new(query));
-    let program = Program::new(&query)?;
+    let program = Program::new(&query, &views)?;
     // A write's source, recheck and `RETURNING` are queries of their own.
     bytes *= match &program {
         Program::Read(_) => 1,
@@ -260,8 +261,8 @@ fn calls(e: &X, name: &str) -> bool {
 /// Hoists every expression over slots alone into an init value. A hoisted value reads no init
 /// value, and a subquery init value may read one, so the hoisted values go first and the plan's
 /// own move past them: every init value then reads only earlier ones. Where a query sets settings,
-/// those it reads are not one value.
-fn hoist(q: &mut Query, first: u32) {
+/// those it reads are not one value. Returns how many go first.
+fn hoist(q: &mut Query, first: u32) -> usize {
     let own = q.init.len();
     let mut extra = Vec::new();
     let mut sets = false;
@@ -273,10 +274,10 @@ fn hoist(q: &mut Query, first: u32) {
         }
     };
     every_expr(q, &mut f);
-    if extra.is_empty() {
-        return;
-    }
     let moved = extra.len();
+    if moved == 0 {
+        return 0;
+    }
     let mut renumber = |e: &mut X| shift_inits(e, own, moved);
     every_expr(q, &mut renumber);
     for v in &mut q.init {
@@ -290,6 +291,7 @@ fn hoist(q: &mut Query, first: u32) {
         }
     }
     q.init.splice(0..0, extra);
+    moved
 }
 
 /// Renumbers init references for `moved` hoisted values placed before the `own` there were.

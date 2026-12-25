@@ -1,0 +1,173 @@
+> create table t (a int primary key, b int)
+done CREATE TABLE
+ready I
+> create table u (a int primary key, b int)
+done CREATE TABLE
+ready I
+> insert into t values (1, 1), (2, 2), (3, 3)
+done INSERT 0 3
+ready I
+> create view v as with w as (insert into t values (9, 9) returning a) select * from w
+error | S ERROR | C 0A000 | M views must not contain data-modifying statements in WITH
+ready I
+> create view v as with w as (delete from t) select 1
+error | S ERROR | C 0A000 | M views must not contain data-modifying statements in WITH
+ready I
+> create view small as select a, b from t where b < 10 with check option
+done CREATE VIEW
+ready I
+> create view tiny as select a as c, b as d from u where b < 5 with check option
+done CREATE VIEW
+ready I
+> create view above as select a, b from small where a > 0 with local check option
+done CREATE VIEW
+ready I
+> with w as (insert into small values (4, 4) returning *) select * from w
+columns a:23:4:-1:0 b:23:4:-1:0
+row 4 | 4
+done SELECT 1
+ready I
+> with w as (insert into small values (5, 50) returning *) select * from w
+error | S ERROR | C 44000 | M new row violates check option for view "small" | D Failing row contains (5, 50).
+ready I
+> with w as (insert into small values (5, 5) returning a, b) insert into tiny select a, 4 from w returning *
+columns c:23:4:-1:0 d:23:4:-1:0
+row 5 | 4
+done INSERT 0 1
+ready I
+> with w as (insert into small values (6, 6) returning a, b) insert into tiny select a, b from w returning *
+error | S ERROR | C 44000 | M new row violates check option for view "tiny" | D Failing row contains (6, 6).
+ready I
+> with w as (insert into small values (6, 60) returning a, b) insert into tiny select a, 1 from w returning *
+error | S ERROR | C 44000 | M new row violates check option for view "small" | D Failing row contains (6, 60).
+ready I
+> with w as (insert into tiny values (7, 7)) insert into small values (7, 7)
+error | S ERROR | C 44000 | M new row violates check option for view "tiny" | D Failing row contains (7, 7).
+ready I
+> with w as (insert into tiny values (7, 1)), x as (insert into above values (-7, 1)) insert into small values (7, 7)
+error | S ERROR | C 44000 | M new row violates check option for view "above" | D Failing row contains (-7, 1).
+ready I
+> with w as (insert into tiny values (7, 1)), x as (insert into above values (7, 11)) insert into small values (8, 7)
+error | S ERROR | C 44000 | M new row violates check option for view "small" | D Failing row contains (7, 11).
+ready I
+> with w as (insert into tiny values (7, 1) returning c), x as (insert into above values (7, 1) returning a) select * from w, x
+columns c:23:4:-1:0 a:23:4:-1:0
+row 7 | 7
+done SELECT 1
+ready I
+> with w as (update small set b = b + 1 where a < 3 returning *) select * from w order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 2
+row 2 | 3
+done SELECT 2
+ready I
+> with w as (update small set b = b + 9 where a < 3 returning *) select * from w order by a
+error | S ERROR | C 44000 | M new row violates check option for view "small" | D Failing row contains (1, 11).
+ready I
+> with w as (delete from above where a = 3 returning *) update tiny set d = d + 1 from w where c = 5 returning w.*, tiny.*
+error | S ERROR | C 44000 | M new row violates check option for view "tiny" | D Failing row contains (5, 5).
+ready I
+> with w as (delete from tiny returning *) select w.*, (select count(*) from tiny) from w order by c
+columns c:23:4:-1:0 d:23:4:-1:0 count:20:8:-1:0
+row 5 | 4 | 2
+row 7 | 1 | 2
+done SELECT 2
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 2
+row 2 | 3
+row 3 | 3
+row 4 | 4
+row 5 | 5
+row 7 | 1
+done SELECT 6
+ready I
+> select * from u order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+done SELECT 0
+ready I
+> select * from above order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 2
+row 2 | 3
+row 3 | 3
+row 4 | 4
+row 5 | 5
+row 7 | 1
+done SELECT 6
+ready I
+> with recursive w as (select * from small), x as (insert into tiny select a, b - b from w returning *) select count(*) from x
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> with w as (insert into nowhere values (30, 3)) select 1
+error | S ERROR | C 42P01 | M relation "nowhere" does not exist | P 24
+ready I
+> create view joined as select t.a from t, u
+done CREATE VIEW
+ready I
+> with w as (delete from joined) select 1
+error | S ERROR | C 55000 | M cannot delete from view "joined" | D Views that do not select from a single table or view are not automatically updatable. | H To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+ready I
+> with w as (insert into joined values (1)) insert into small values (30, 3)
+error | S ERROR | C 55000 | M cannot insert into view "joined" | D Views that do not select from a single table or view are not automatically updatable. | H To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+ready I
+> \parse s with w as (insert into small values ($1, $2) returning *) select * from w
+> \parse f with w as (insert into tiny values ($1, $2) returning *) insert into small select * from w returning a, b
+> \bind - s ['40' '4']
+> \execute - 0
+> \bind - s ['41' '40']
+> \execute - 0
+> \sync
+parsed
+parsed
+bound
+row 40 | 4
+done SELECT 1
+bound
+error | S ERROR | C 44000 | M new row violates check option for view "small" | D Failing row contains (41, 40).
+ready I
+> \bind - f ['42' '4']
+> \execute - 0
+> \bind - f ['43' '40']
+> \execute - 0
+> \sync
+bound
+row 42 | 4
+done INSERT 0 1
+bound
+error | S ERROR | C 44000 | M new row violates check option for view "tiny" | D Failing row contains (43, 40).
+ready I
+> select * from t where a > 30 order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+done SELECT 0
+ready I
+> explain (costs off) with w as (insert into small values (50, 5) returning *) select * from w
+columns QUERY PLAN:25:-1:-1:0
+row CTE Scan on w
+row   CTE w
+row     ->  Insert on t
+row           ->  Result
+done EXPLAIN
+ready I
+> with w as (insert into small values (60, 40 + 10) returning *) select * from w
+error | S ERROR | C 44000 | M new row violates check option for view "small" | D Failing row contains (60, 50).
+ready I
+> with w as (insert into small values (60, 1 + 1) returning a), x as (insert into tiny values (60, 40 + 10) returning c) select * from w, x
+error | S ERROR | C 44000 | M new row violates check option for view "tiny" | D Failing row contains (60, 50).
+ready I
+> with w as (insert into tiny values (60, 1 + 1) returning c), x as (insert into small values (60, 40 + 10) returning a) select * from w, x
+error | S ERROR | C 44000 | M new row violates check option for view "small" | D Failing row contains (60, 50).
+ready I
+> \parse g with w as (insert into small values ($1, $2 + 1) returning a), x as (insert into tiny values ($1, $2 + 2) returning c) select a, c from w, x
+> \bind - g ['61' '4']
+> \execute - 0
+> \bind - g ['61' '40']
+> \execute - 0
+> \sync
+parsed
+bound
+error | S ERROR | C 44000 | M new row violates check option for view "tiny" | D Failing row contains (61, 6).
+ready I

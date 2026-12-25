@@ -2,14 +2,15 @@
 
 use pscale_exec::func::quote_ident;
 use pscale_sql::utility::check_reads;
-use pscale_sql::{SqlError, SqlState};
+use pscale_sql::{Needed, SqlError, SqlState};
 
 use super::{Change, no_constraint};
 use crate::Error;
 use crate::define::{Notice, error};
-use crate::depend::{Dependent, index_called, shown};
+use crate::depend::{Dependent, Target, index_called, shown};
 use crate::snapshot::Table;
 use crate::stored::corrupt;
+use crate::view::part_of;
 
 impl Change<'_> {
     /// `ATExecDropColumn`: its place stays, without a name, and so do its values in the rows there
@@ -66,7 +67,7 @@ impl Change<'_> {
         Ok(())
     }
 
-    /// What names an index over column `at` of `table`, which is `dropped`, goes with it.
+    /// What names, or an index over, column `at` of `table`, which is `dropped`, goes with it.
     async fn let_go_by(
         &mut self,
         table: &Table,
@@ -84,7 +85,19 @@ impl Change<'_> {
         let gone: Vec<_> = gone
             .map(|(id, n)| (id, index_called(path, &def.schema, n)))
             .collect();
-        let mut uses = db.uses_of(self.txn, &gone, &[], path).await?;
+        let mut of: Vec<Target> = { gone.into_iter() }
+            .map(|(id, name)| Target {
+                id,
+                part: None,
+                name,
+            })
+            .collect();
+        of.push(Target {
+            id: self.id,
+            part: Some(part_of(Needed::Column(at))?),
+            name: dropped[0].clone(),
+        });
+        let mut uses = db.uses_of_parts(self.txn, &of, &[], path).await?;
         uses.iter_mut().for_each(|d| d.through(&dropped[0]));
         // They depend on the column more than on this or that index.
         uses.sort_by_key(Dependent::age);

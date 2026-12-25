@@ -90,13 +90,19 @@ impl Path {
         }
         match tree {
             Tree::Default(table, column) => {
-                let found = seen.by_id(table);
-                let found = found.and_then(|t| {
+                let own = seen.by_id(table).and_then(|t| {
                     let mut all = t.attributes();
-                    all.find(|(i, _)| t.attnum(*i) == column)
+                    let found = all.find(|(i, _)| t.attnum(*i) == column);
+                    Some(found?.1.clone())
                 });
-                match found {
-                    Some((_, c)) => shown_default(c, style, pretty).map_err(inner),
+                let of_view = || {
+                    let view = seen.view_with(table)?.as_table();
+                    view.columns
+                        .into_iter()
+                        .nth(usize::try_from(column - 1).ok()?)
+                };
+                match own.or_else(of_view) {
+                    Some(c) => shown_default(&c, style, pretty).map_err(inner),
                     None => Ok(None),
                 }
             }

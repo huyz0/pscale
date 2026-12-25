@@ -8,7 +8,9 @@ use super::{Kind, Printer};
 use crate::error::SqlResult;
 use crate::ir::{CastKind, Expr, Form, Value};
 use crate::plan::{Slot, interval_literal};
-use crate::types::{BOOL, INT4, NUMERIC, SqlType, UNKNOWN, type_name_with_typmod};
+use crate::types::{
+    BOOL, INT4, NUMERIC, REGCLASS, SqlType, UNKNOWN, element_type, type_name_with_typmod,
+};
 
 impl Printer<'_> {
     /// A cast; a literal that its type reads is one constant.
@@ -96,6 +98,14 @@ impl Printer<'_> {
         Ok(text)
     }
 
+    /// A constant that has its type behind it, whatever that is.
+    pub(super) fn labelled(&mut self, value: &Value, ty: SqlType) -> SqlResult<()> {
+        self.constant(value, ty, false, false)?;
+        self.push("::");
+        self.push(&type_name_with_typmod(ty));
+        Ok(())
+    }
+
     /// `get_const_expr`; without `label` never with its type.
     pub(super) fn constant(
         &mut self,
@@ -116,9 +126,7 @@ impl Printer<'_> {
             return Ok(());
         }
         // A number that is read as a float at once is a cast that the text did not ask for.
-        if let Value::Numeric(_) = value
-            && ty.oid != NUMERIC
-        {
+        if is_read_as_float(value, ty) {
             if implicit {
                 self.grouped(|p| p.constant(value, SqlType::new(NUMERIC), true, false))?;
                 suffix(self);
@@ -126,7 +134,15 @@ impl Printer<'_> {
             }
             return self.constant(value, SqlType::new(NUMERIC), label, false);
         }
-        let mut text = self.text_of(value, ty)?;
+        let named = match value {
+            Value::Str(s) if ty.oid == REGCLASS => self.relation_named(s),
+            Value::Str(s) if element_type(ty.oid) == Some(REGCLASS) => self.relations_in(s),
+            _ => None,
+        };
+        let mut text = match named {
+            Some(name) => name,
+            None => self.text_of(value, ty)?,
+        };
         let digit = text.starts_with(|c: char| c.is_ascii_digit());
         let bare = match ty.oid {
             INT4 => digit,
@@ -148,6 +164,11 @@ impl Printer<'_> {
         }
         Ok(())
     }
+}
+
+/// Whether `value` is a number that is read as the float `ty` at once.
+pub(super) fn is_read_as_float(value: &Value, ty: SqlType) -> bool {
+    matches!(value, Value::Numeric(_)) && ty.oid != NUMERIC
 }
 
 /// The value of `e` if Postgres has it as one constant: a literal, or a string that a type reads.

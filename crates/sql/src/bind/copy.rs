@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use pg_query::protobuf::node::Node as N;
 
-use super::{Binder, Bound, Clause, Settings, Statement, dml, inner, location};
+use super::{Binder, Bound, Clause, Settings, Statement, inner, location, slots};
 use crate::catalog::{Catalog, ColumnDef, TableDef};
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{ColId, Expr, Form, Rel};
@@ -157,7 +157,7 @@ impl Binder<'_> {
             exprs.push((*id, e));
         }
         self.scopes.pop();
-        let check = self.checks(table, &row)?;
+        let check = self.checks(table, &row, Vec::new())?;
         let mut source = Rel::Project {
             input: Box::new(Rel::Scan {
                 table: read,
@@ -176,6 +176,7 @@ impl Binder<'_> {
             table: Arc::clone(table),
             source,
             check,
+            options: Vec::new(),
             returning: Vec::new(),
             row,
         })
@@ -203,7 +204,7 @@ impl Binder<'_> {
         let e = self.expr(node)?;
         let mut e = self.coerce_boolean(e, "WHERE", location(node))?;
         self.clause = Clause::Other;
-        dml::strip_all_slots(&mut e);
+        slots::strip_all_slots(&mut e);
         Ok(e)
     }
 }

@@ -164,21 +164,23 @@ impl Binder<'_> {
     /// of separately resolved operators.
     fn in_list(&mut self, a: &AExpr, name: &str) -> SqlResult<Expr> {
         let empty = Node::default();
-        let items: Vec<Node> = match a.rexpr.as_deref().and_then(inner) {
+        let written: Vec<Node> = match a.rexpr.as_deref().and_then(inner) {
             Some(N::List(l)) => l.items.clone(),
             _ => Vec::new(),
         };
         let all = name == "<>";
         let left = self.expr(a.lexpr.as_deref().unwrap_or(&empty))?;
-        let mut list = Vec::with_capacity(items.len());
-        for i in &items {
+        let mut list = Vec::with_capacity(written.len());
+        for i in &written {
             list.push(self.expr(i)?);
         }
-        // What reads a column takes no part in the type of the others.
+        // What reads a column of this query takes no part in the type of the others.
+        let items = self.scopes.last().map_or(&[][..], |s| &s.items);
         let reads = |e: &Expr| {
             let mut ids = Vec::new();
             e.columns(&mut ids);
-            !ids.is_empty()
+            let mut own = items.iter().flat_map(|i| &i.cols);
+            !ids.is_empty() && own.any(|c| ids.contains(&c.id))
         };
         let constant: Vec<bool> = list.iter().map(|e| !reads(e)).collect();
         let mut types: Vec<u32> = vec![left.ty().oid];
@@ -202,7 +204,7 @@ impl Binder<'_> {
             if op.result == BOOL && !types::is_polymorphic(op.right) {
                 let arg = self.coerce_implicit(left.clone(), SqlType::new(op.left), a.location)?;
                 let (mut same, mut rest) = (Vec::with_capacity(list.len()), Vec::new());
-                for ((e, n), constant) in list.into_iter().zip(&items).zip(constant) {
+                for ((e, n), constant) in list.into_iter().zip(&written).zip(constant) {
                     if constant {
                         let e = self.coerce_implicit(e, SqlType::new(common), location(n))?;
                         // `cidr` has the operators of `inet`.

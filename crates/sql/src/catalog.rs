@@ -146,8 +146,105 @@ pub struct ViewDef {
     pub name: String,
     /// The query it stands for, whose result columns are its columns.
     pub query: String,
-    /// The schemas that the names in the query are looked up in.
+    /// The schemas that the names in the query are looked up in, but for those in `stood_for`.
     pub search_path: Vec<String>,
+    /// Its columns, which have names of their own; empty for a view that every database has, whose
+    /// query names them.
+    pub columns: Vec<ViewColumn>,
+    /// What each name in the query stood for when the view was made.
+    pub stood_for: Vec<StoodFor>,
+    /// Its options.
+    pub options: ViewOptions,
+}
+
+impl ViewDef {
+    /// It as if it were a table: what names of its columns stand for, and their defaults.
+    pub fn as_table(&self) -> TableDef {
+        let column = |c: &ViewColumn| ColumnDef {
+            name: Arc::clone(&c.name),
+            ty: c.ty,
+            not_null: false,
+            old_nulls: false,
+            default: c.default.clone(),
+            identity: None,
+            stats: None,
+        };
+        TableDef {
+            id: self.id,
+            schema: self.schema.clone(),
+            name: self.name.clone(),
+            columns: self.columns.iter().map(column).collect(),
+            primary_key: None,
+            indexes: Vec::new(),
+            searches: Vec::new(),
+            checks: Vec::new(),
+            rows: None,
+            short: None,
+            heap: self.id,
+        }
+    }
+}
+
+/// A column of a view.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ViewColumn {
+    /// Its name.
+    pub name: Arc<str>,
+    /// Its type.
+    pub ty: SqlType,
+    /// What a row inserted through the view has there if it is not told, before the default of the
+    /// table's column.
+    pub default: Option<String>,
+}
+
+/// A relation's name in a stored query. It goes on meaning that relation, and its columns, whatever
+/// they are called later.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoodFor {
+    /// The schema as written, or nothing.
+    pub schema: String,
+    /// The name as written.
+    pub name: String,
+    /// The relation's id.
+    pub id: u32,
+    /// The names that its columns had, one for each it had: a hidden one's is empty.
+    pub columns: Vec<Arc<str>>,
+}
+
+/// The options of a view.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ViewOptions {
+    /// `security_barrier`: kept, though no function of a user's can look at rows that the view hides.
+    pub barrier: Option<bool>,
+    /// `security_invoker`: kept, though there is one role.
+    pub invoker: Option<bool>,
+    /// `check_option`.
+    pub check: Option<CheckOption>,
+}
+
+/// `WITH CHECK OPTION`: a row written through the view must be one that the view has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CheckOption {
+    /// By the view's own condition, and those of the views below that have the option too.
+    Local,
+    /// By those of all the views below.
+    Cascaded,
+}
+
+impl CheckOption {
+    /// Its name.
+    pub fn name(self) -> &'static str {
+        match self {
+            CheckOption::Local => "local",
+            CheckOption::Cascaded => "cascaded",
+        }
+    }
+
+    /// The option called `name`, whatever its case.
+    pub fn named(name: &str) -> Option<Self> {
+        { [CheckOption::Local, CheckOption::Cascaded].into_iter() }
+            .find(|o| o.name().eq_ignore_ascii_case(name))
+    }
 }
 
 impl TableDef {
@@ -195,6 +292,32 @@ pub trait Catalog {
     fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>>;
     /// The view `name` in `schema`, where a table and a view never share a name.
     fn view(&self, _schema: &str, _name: &str) -> Option<Arc<ViewDef>> {
+        None
+    }
+    /// The table with this id.
+    fn table_by_id(&self, _id: u32) -> Option<Arc<TableDef>> {
+        None
+    }
+    /// The view with this id.
+    fn view_by_id(&self, _id: u32) -> Option<Arc<ViewDef>> {
+        None
+    }
+    /// The id of whatever relation is called `name` in `schema`, an index too.
+    fn relation_id(&self, schema: &str, name: &str) -> Option<u32> {
+        let table = self.table(schema, name).map(|t| t.id);
+        let view = || self.view(schema, name).map(|v| v.id);
+        let sequence = || self.sequence(schema, name);
+        table.or_else(view).or_else(sequence)
+    }
+    /// The schema and the name of the relation with this id, for one that is written back.
+    fn name_of(&self, id: u32) -> Option<(String, String)> {
+        let table = self.table_by_id(id);
+        let table = table.map(|t| (t.schema.clone(), t.name.clone()));
+        let view = || self.view_by_id(id);
+        table.or_else(|| view().map(|v| (v.schema.clone(), v.name.clone())))
+    }
+    /// The schema of the sequence with this id.
+    fn sequence_schema(&self, _id: u32) -> Option<String> {
         None
     }
     /// The id of the sequence `name` in `schema`.

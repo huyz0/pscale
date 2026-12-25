@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
-use pscale_sql::ViewDef;
+use pscale_sql::{ViewDef, ViewOptions};
 
 use crate::files;
 use crate::objects::{relations, schemas};
@@ -33,6 +33,9 @@ pub fn view(schema: &str, name: &str) -> Option<Arc<ViewDef>> {
                 query: text.unwrap_or_default().into(),
                 // Every other name has its schema.
                 search_path: vec!["pg_catalog".to_string()],
+                columns: Vec::new(),
+                stood_for: Vec::new(),
+                options: ViewOptions::default(),
             };
             all.entry(schema)
                 .or_default()

@@ -2,7 +2,11 @@
 
 use std::sync::Arc;
 
-use super::{Binder, OutputColumn, Settings, dml};
+use pg_query::protobuf::SelectStmt;
+
+use super::locks::Level;
+use super::stored::own_columns;
+use super::{Binder, OutputColumn, Settings, slots};
 use crate::catalog::{Catalog, TableDef, ViewDef};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{Expr, Rel, Value};
@@ -29,17 +33,36 @@ pub fn relation(
     Binder::new(catalog, settings, "").relation(schema, name, -1)
 }
 
-impl Binder<'_> {
-    /// Resolves the name of a table to write to, or of one that only a table can be.
-    pub fn table(&self, schema: &str, name: &str, location: i32) -> SqlResult<Arc<TableDef>> {
-        match self.relation(schema, name, location)? {
-            Relation::Table(t) => Ok(t),
-            Relation::View(_) => Err(SqlError::unsupported("writing to a view")),
-        }
-    }
+/// The error of a view that reads itself.
+pub(super) fn recursion(view: &str) -> SqlError {
+    let e = format!("infinite recursion detected in rules for relation \"{view}\"");
+    SqlError::new(SqlState::INVALID_OBJECT_DEFINITION, e)
+}
 
+/// How much a view within another counts of [`MAX_DEPTH`](super::MAX_DEPTH), by the stack that it
+/// takes.
+const A_VIEW: u32 = 32;
+
+/// How many times views may be read for one statement: two that read one twice each, and so on, are
+/// soon more than there is room for.
+const MOST: usize = 10_000;
+
+/// Whether `s` is a relation's number, or none, and no name (`parseNumericOid`).
+pub(super) fn is_number(s: &str) -> bool {
+    s == "-" || s.parse::<u32>().is_ok()
+}
+
+impl Binder<'_> {
     /// Resolves a name through `search_path`, raising Postgres's `42P01`.
-    pub(super) fn relation(&self, schema: &str, name: &str, location: i32) -> SqlResult<Relation> {
+    pub(super) fn relation(
+        &mut self,
+        schema: &str,
+        name: &str,
+        location: i32,
+    ) -> SqlResult<Relation> {
+        if let Some(found) = self.stood_for(schema, name) {
+            return Ok(found);
+        }
         let system = matches!(schema, "" | "pg_catalog" | "information_schema")
             && crate::pgcat::pg().system_relations.contains(name);
         let find = |s: &str| {
@@ -65,6 +88,9 @@ impl Binder<'_> {
             let e = format!("cannot change sequence \"{name}\"");
             return Err(SqlError::new(SqlState::WRONG_OBJECT_TYPE, e));
         }
+        if let Some(found) = &found {
+            self.note(schema, name, found);
+        }
         found.ok_or_else(|| {
             let shown = if schema.is_empty() {
                 name.to_string()
@@ -85,12 +111,61 @@ impl Binder<'_> {
     }
 
     /// Binds the query of `view` as if it stood in `FROM`, but that it sees nothing of the
-    /// statement around it, and that its names are looked up as when it was made.
-    pub(super) fn view(&mut self, view: &Arc<ViewDef>) -> SqlResult<(Rel, Vec<OutputColumn>)> {
+    /// statement around it, and that its names are looked up as when it was made. Also returns what
+    /// its locks see.
+    pub(super) fn view(
+        &mut self,
+        view: &Arc<ViewDef>,
+    ) -> SqlResult<(Rel, Vec<OutputColumn>, Level)> {
+        let locked = self.scope().level.locked;
+        self.in_view(view, |b, query| {
+            b.scope().level.locked = locked;
+            let (mut rel, mut output) = b.select_stmt(query, false)?;
+            if !view.columns.is_empty() {
+                output = own_columns(view, output)?;
+            }
+            let mut wrong = None;
+            for_each_rel_expr(&mut rel, &mut |e| {
+                wrong = b.settle(e).err().or(wrong.take());
+            });
+            let level = std::mem::take(&mut b.scope().level);
+            wrong.map_or(Ok((rel, output, level)), Err)
+        })
+    }
+
+    /// The literals of `e`, one of a view's query, are the same in every statement that names the view,
+    /// and those that name a table were read when it was made.
+    pub(super) fn settle(&mut self, e: &mut Expr) -> SqlResult<()> {
+        slots::strip_all_slots(e);
+        self.name_tables(e)
+    }
+
+    /// Has `f` bind the query of `view`, as [`view`](Self::view) says.
+    pub(super) fn in_view<T>(
+        &mut self,
+        view: &Arc<ViewDef>,
+        f: impl FnOnce(&mut Binder<'_>, &SelectStmt) -> SqlResult<T>,
+    ) -> SqlResult<T> {
         let settings = Settings {
             search_path: view.search_path.clone(),
             standard_conforming_strings: true,
         };
+        if self.within.contains(&view.id) {
+            return Err(recursion(&view.name));
+        }
+        if self.views.len() >= MOST {
+            let e = "a statement reads too many views";
+            return Err(SqlError::new(SqlState::PROGRAM_LIMIT_EXCEEDED, e));
+        }
+        self.deeper(A_VIEW, |b| b.view_within(view, &settings, f))
+    }
+
+    fn view_within<T>(
+        &mut self,
+        view: &Arc<ViewDef>,
+        settings: &Settings,
+        f: impl FnOnce(&mut Binder<'_>, &SelectStmt) -> SqlResult<T>,
+    ) -> SqlResult<T> {
         // The text of a view has no place in that of the statement.
         let unplaced = |mut e: SqlError| {
             e.position = None;
@@ -101,27 +176,23 @@ impl Binder<'_> {
         let Some(super::N::SelectStmt(query)) = query.and_then(super::inner) else {
             return Err(SqlError::unsupported("a view of no query"));
         };
-        let mut b = Binder::new(self.catalog, &settings, &view.query);
+        let mut b = Binder::new(self.catalog, settings, &view.query);
         b.no_params = true;
         b.next_col = self.next_col;
         b.depth = self.depth;
         b.names = std::mem::take(&mut self.names);
         b.views = std::mem::take(&mut self.views);
-        let bound = b.select_stmt(query, false).and_then(|(mut rel, output)| {
-            // Its literals are the same in every statement that names it, and those that name a
-            // table were read when it was made.
-            let mut wrong = None;
-            for_each_rel_expr(&mut rel, &mut |e| {
-                dml::strip_all_slots(e);
-                wrong = b.name_tables(e).err().or(wrong.take());
-            });
-            wrong.map_or(Ok((rel, output)), Err)
-        });
+        b.within = std::mem::take(&mut self.within);
+        b.within.push(view.id);
+        b.stored = Some(Arc::clone(view));
+        let bound = f(&mut b, query);
         self.next_col = b.next_col;
         self.ranks |= b.ranks;
         self.names = std::mem::take(&mut b.names);
         self.views = std::mem::take(&mut b.views);
         self.views.push(Arc::clone(view));
+        self.within = std::mem::take(&mut b.within);
+        self.within.pop();
         let bound = bound.map_err(unplaced)?;
         if let Some(e) = b.pending {
             self.pending.get_or_insert(unplaced(e));
@@ -130,7 +201,7 @@ impl Binder<'_> {
     }
 
     /// Puts the number of a table for each `regclass` that `e` gives by its name.
-    fn name_tables(&self, e: &mut Expr) -> SqlResult<()> {
+    fn name_tables(&mut self, e: &mut Expr) -> SqlResult<()> {
         if let Expr::Cast { arg, ty, .. } = e
             && ty.oid == REGCLASS
             && let Expr::Const {
@@ -139,14 +210,17 @@ impl Binder<'_> {
             } = &mut **arg
             && let Value::Str(s) = &*value
             // One of a view that this one reads has its number.
-            && !s.bytes().all(|b| b.is_ascii_digit())
+            && !is_number(s)
             && let Some(names) = qualified(s)
             && let [.., name] = &names[..]
         {
             let schema = names.iter().rev().nth(1).map_or("", String::as_str);
-            let id = match self.relation(schema, name, -1)? {
-                Relation::Table(t) => t.id,
-                Relation::View(v) => v.id,
+            let id = match self.stored_id(schema, name) {
+                Some(id) => id,
+                None => match self.relation(schema, name, -1)? {
+                    Relation::Table(t) => t.id,
+                    Relation::View(v) => v.id,
+                },
             };
             *value = Value::Str(id.to_string());
         }

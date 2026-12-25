@@ -35,7 +35,11 @@ impl Binder<'_> {
         Ok(base
             .into_iter()
             .enumerate()
-            .map(|(i, n)| given.get(i).map_or(n, |g| std::sync::Arc::from(*g)))
+            .map(|(i, n)| match given.get(i) {
+                // A column that is gone takes its alias with it.
+                Some(g) if !n.is_empty() => std::sync::Arc::from(*g),
+                _ => n,
+            })
             .collect())
     }
 

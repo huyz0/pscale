@@ -1,0 +1,1244 @@
+> 0 CREATE FUNCTION interpt_pp(path, path)
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 65
+ready I
+> 1 CREATE TABLE real_city (
+done CREATE TABLE
+ready I
+> 2 COPY real_city FROM :'filename'
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 21
+ready I
+> 3 ANALYZE real_city
+done ANALYZE
+ready I
+> 4 SELECT *
+error | S ERROR | C 42P01 | M relation "road" does not exist | P 42
+ready I
+> 5 CREATE VIEW street AS
+error | S ERROR | C 42P01 | M relation "road" does not exist | P 82
+ready I
+> 6 CREATE VIEW iexit AS
+error | S ERROR | C 42P01 | M relation "ihighway" does not exist | P 104
+ready I
+> 7 CREATE VIEW toyemp AS
+error | S ERROR | C 42P01 | M relation "emp" does not exist | P 85
+ready I
+> 8 COMMENT ON VIEW noview IS 'no view'
+error | S ERROR | C 42P01 | M relation "noview" does not exist
+ready I
+> 9 COMMENT ON VIEW toyemp IS 'is a view'
+error | S ERROR | C 42P01 | M relation "toyemp" does not exist
+ready I
+> 10 COMMENT ON VIEW toyemp IS NULL
+error | S ERROR | C 42P01 | M relation "toyemp" does not exist
+ready I
+> 11 CREATE TABLE view_base_table (key int PRIMARY KEY, data varchar(20))
+done CREATE TABLE
+ready I
+> 12 CREATE VIEW key_dependent_view AS
+done CREATE VIEW
+ready I
+> 13 ALTER TABLE view_base_table DROP CONSTRAINT view_base_table_pkey
+error | S ERROR | C 2BP01 | M cannot drop constraint view_base_table_pkey on table view_base_table because other objects depend on it | D view key_dependent_view depends on constraint view_base_table_pkey on table view_base_table | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 14 CREATE VIEW key_dependent_view_no_cols AS
+done CREATE VIEW
+ready I
+> 15 CREATE TABLE viewtest_tbl (a int, b int, c numeric(10,1), d text COLLATE "C")
+done CREATE TABLE
+ready I
+> 16 COPY viewtest_tbl FROM stdin;
+copy in 0 0,0,0,0
+done COPY 4
+ready I
+> 17 CREATE OR REPLACE VIEW viewtest AS
+done CREATE VIEW
+ready I
+> 18 CREATE OR REPLACE VIEW viewtest AS
+done CREATE VIEW
+ready I
+> 19 SELECT * FROM viewtest
+columns a:23:4:-1:0 b:23:4:-1:0 c:1700:-1:655365:0 d:25:-1:-1:0
+row 15 | 20 | 3.3 | xyzz
+row 20 | 25 | 4.4 | xyzzy
+done SELECT 2
+ready I
+> 20 CREATE OR REPLACE VIEW viewtest AS
+done CREATE VIEW
+ready I
+> 21 SELECT * FROM viewtest
+columns a:23:4:-1:0 b:23:4:-1:0 c:1700:-1:655365:0 d:25:-1:-1:0
+row 10 | 15 | 2.2 | xyz
+row 15 | 20 | 3.3 | xyzz
+row 20 | 25 | 4.4 | xyzzy
+done SELECT 3
+ready I
+> 22 CREATE OR REPLACE VIEW viewtest AS
+error | S ERROR | C 42P16 | M cannot drop columns from view
+ready I
+> 23 CREATE OR REPLACE VIEW viewtest AS
+error | S ERROR | C 42P16 | M cannot change name of view column "a" to "?column?" | H Use ALTER VIEW ... RENAME COLUMN ... to change name of view column instead.
+ready I
+> 24 CREATE OR REPLACE VIEW viewtest AS
+error | S ERROR | C 42P16 | M cannot change data type of view column "b" from integer to numeric
+ready I
+> 25 CREATE OR REPLACE VIEW viewtest AS
+error | S ERROR | C 42P16 | M cannot change data type of view column "c" from numeric(10,1) to numeric(10,2)
+ready I
+> 26 CREATE OR REPLACE VIEW viewtest AS
+error | S ERROR | C 42P16 | M cannot change collation of view column "d" from "C" to "POSIX"
+ready I
+> 27 CREATE OR REPLACE VIEW viewtest AS
+done CREATE VIEW
+ready I
+> 28 DROP VIEW viewtest
+done DROP VIEW
+ready I
+> 29 DROP TABLE viewtest_tbl
+done DROP TABLE
+ready I
+> 30 CREATE SCHEMA temp_view_test
+done CREATE SCHEMA
+ready I
+> 31 SET search_path TO temp_view_test, public
+done SET
+ready I
+> 32 CREATE TEMPORARY TABLE temp_table (a int, id int)
+done CREATE TABLE
+ready I
+> 33 CREATE VIEW v1 AS SELECT * FROM base_table
+done CREATE VIEW
+ready I
+> 34 CREATE VIEW v1_temp AS SELECT * FROM temp_table
+notice | S NOTICE | C 00000 | M view "v1_temp" will be a temporary view
+done CREATE VIEW
+ready I
+> 35 CREATE TEMP VIEW v2_temp AS SELECT * FROM base_table
+done CREATE VIEW
+ready I
+> 36 CREATE VIEW temp_view_test.v2 AS SELECT * FROM base_table
+done CREATE VIEW
+ready I
+> 37 CREATE VIEW temp_view_test.v3_temp AS SELECT * FROM temp_table
+notice | S NOTICE | C 00000 | M view "v3_temp" will be a temporary view
+error | S ERROR | C 42P16 | M cannot create temporary relation in non-temporary schema
+ready I
+> 38 CREATE SCHEMA test_view_schema
+error | S ERROR | C 42P16 | M cannot create temporary relation in non-temporary schema
+ready I
+> 39 CREATE VIEW v3 AS
+done CREATE VIEW
+ready I
+> 40 CREATE VIEW v4_temp AS
+notice | S NOTICE | C 00000 | M view "v4_temp" will be a temporary view
+done CREATE VIEW
+ready I
+> 41 CREATE VIEW v5_temp AS
+notice | S NOTICE | C 00000 | M view "v5_temp" will be a temporary view
+done CREATE VIEW
+ready I
+> 42 CREATE VIEW v4 AS SELECT * FROM base_table WHERE id IN (SELECT id FROM base_table2)
+done CREATE VIEW
+ready I
+> 43 CREATE VIEW v5 AS SELECT t1.id, t2.a FROM base_table t1, (SELECT * FROM base_table2) t2
+done CREATE VIEW
+ready I
+> 44 CREATE VIEW v6 AS SELECT * FROM base_table WHERE EXISTS (SELECT 1 FROM base_table2)
+done CREATE VIEW
+ready I
+> 45 CREATE VIEW v7 AS SELECT * FROM base_table WHERE NOT EXISTS (SELECT 1 FROM base_table2)
+done CREATE VIEW
+ready I
+> 46 CREATE VIEW v8 AS SELECT * FROM base_table WHERE EXISTS (SELECT 1)
+done CREATE VIEW
+ready I
+> 47 CREATE VIEW v6_temp AS SELECT * FROM base_table WHERE id IN (SELECT id FROM temp_table)
+notice | S NOTICE | C 00000 | M view "v6_temp" will be a temporary view
+done CREATE VIEW
+ready I
+> 48 CREATE VIEW v7_temp AS SELECT t1.id, t2.a FROM base_table t1, (SELECT * FROM temp_table) t2
+notice | S NOTICE | C 00000 | M view "v7_temp" will be a temporary view
+done CREATE VIEW
+ready I
+> 49 CREATE VIEW v8_temp AS SELECT * FROM base_table WHERE EXISTS (SELECT 1 FROM temp_table)
+notice | S NOTICE | C 00000 | M view "v8_temp" will be a temporary view
+done CREATE VIEW
+ready I
+> 50 CREATE VIEW v9_temp AS SELECT * FROM base_table WHERE NOT EXISTS (SELECT 1 FROM temp_table)
+notice | S NOTICE | C 00000 | M view "v9_temp" will be a temporary view
+done CREATE VIEW
+ready I
+> 51 CREATE VIEW v10_temp AS SELECT * FROM v7_temp
+notice | S NOTICE | C 00000 | M view "v10_temp" will be a temporary view
+done CREATE VIEW
+ready I
+> 52 CREATE VIEW v11_temp AS SELECT t1.id, t2.a FROM base_table t1, v10_temp t2
+notice | S NOTICE | C 00000 | M view "v11_temp" will be a temporary view
+done CREATE VIEW
+ready I
+> 53 CREATE VIEW v12_temp AS SELECT true FROM v11_temp
+notice | S NOTICE | C 00000 | M view "v12_temp" will be a temporary view
+done CREATE VIEW
+ready I
+> 54 CREATE SEQUENCE seq1
+done CREATE SEQUENCE
+ready I
+> 55 CREATE TEMPORARY SEQUENCE seq1_temp
+done CREATE SEQUENCE
+ready I
+> 56 CREATE VIEW v9 AS SELECT seq1.is_called FROM seq1
+done CREATE VIEW
+ready I
+> 57 CREATE VIEW v13_temp AS SELECT seq1_temp.is_called FROM seq1_temp
+notice | S NOTICE | C 00000 | M view "v13_temp" will be a temporary view
+done CREATE VIEW
+ready I
+> 58 SELECT relname FROM pg_class
+columns relname:19:64:-1:0
+row v1
+row v2
+row v3
+row v4
+row v5
+row v6
+row v7
+row v8
+row v9
+done SELECT 9
+ready I
+> 59 SELECT relname FROM pg_class
+columns relname:19:64:-1:0
+row v10_temp
+row v11_temp
+row v12_temp
+row v13_temp
+row v1_temp
+row v2_temp
+row v4_temp
+row v5_temp
+row v6_temp
+row v7_temp
+row v8_temp
+row v9_temp
+done SELECT 12
+ready I
+> 60 CREATE SCHEMA testviewschm2
+done CREATE SCHEMA
+ready I
+> 61 SET search_path TO testviewschm2, public
+done SET
+ready I
+> 62 CREATE TABLE t1 (num int, name text)
+done CREATE TABLE
+ready I
+> 63 CREATE TABLE t2 (num2 int, value text)
+done CREATE TABLE
+ready I
+> 64 CREATE TEMP TABLE tt (num2 int, value text)
+done CREATE TABLE
+ready I
+> 65 CREATE VIEW nontemp1 AS SELECT * FROM t1 CROSS JOIN t2
+done CREATE VIEW
+ready I
+> 66 CREATE VIEW temporal1 AS SELECT * FROM t1 CROSS JOIN tt
+notice | S NOTICE | C 00000 | M view "temporal1" will be a temporary view
+done CREATE VIEW
+ready I
+> 67 CREATE VIEW nontemp2 AS SELECT * FROM t1 INNER JOIN t2 ON t1.num = t2.num2
+done CREATE VIEW
+ready I
+> 68 CREATE VIEW temporal2 AS SELECT * FROM t1 INNER JOIN tt ON t1.num = tt.num2
+notice | S NOTICE | C 00000 | M view "temporal2" will be a temporary view
+done CREATE VIEW
+ready I
+> 69 CREATE VIEW nontemp3 AS SELECT * FROM t1 LEFT JOIN t2 ON t1.num = t2.num2
+done CREATE VIEW
+ready I
+> 70 CREATE VIEW temporal3 AS SELECT * FROM t1 LEFT JOIN tt ON t1.num = tt.num2
+notice | S NOTICE | C 00000 | M view "temporal3" will be a temporary view
+done CREATE VIEW
+ready I
+> 71 CREATE VIEW nontemp4 AS SELECT * FROM t1 LEFT JOIN t2 ON t1.num = t2.num2 AND t2.value = 'xxx'
+done CREATE VIEW
+ready I
+> 72 CREATE VIEW temporal4 AS SELECT * FROM t1 LEFT JOIN tt ON t1.num = tt.num2 AND tt.value = 'xxx'
+notice | S NOTICE | C 00000 | M view "temporal4" will be a temporary view
+done CREATE VIEW
+ready I
+> 73 SELECT relname FROM pg_class
+columns relname:19:64:-1:0
+row nontemp1
+row nontemp2
+row nontemp3
+row nontemp4
+done SELECT 4
+ready I
+> 74 SELECT relname FROM pg_class
+columns relname:19:64:-1:0
+row temporal1
+row temporal2
+row temporal3
+row temporal4
+done SELECT 4
+ready I
+> 75 CREATE TABLE tbl1 ( a int, b int)
+done CREATE TABLE
+ready I
+> 76 CREATE TABLE tbl2 (c int, d int)
+done CREATE TABLE
+ready I
+> 77 CREATE TABLE tbl3 (e int, f int)
+done CREATE TABLE
+ready I
+> 78 CREATE TABLE tbl4 (g int, h int)
+done CREATE TABLE
+ready I
+> 79 CREATE TEMP TABLE tmptbl (i int, j int)
+done CREATE TABLE
+ready I
+> 80 CREATE   VIEW  pubview AS SELECT * FROM tbl1 WHERE tbl1.a
+done CREATE VIEW
+ready I
+> 81 SELECT count(*) FROM pg_class where relname = 'pubview'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 82 CREATE   VIEW  mytempview AS SELECT * FROM tbl1 WHERE tbl1.a
+notice | S NOTICE | C 00000 | M view "mytempview" will be a temporary view
+done CREATE VIEW
+ready I
+> 83 SELECT count(*) FROM pg_class where relname LIKE 'mytempview'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 84 CREATE VIEW mysecview1
+done CREATE VIEW
+ready I
+> 85 CREATE VIEW mysecview2 WITH (security_barrier=true)
+done CREATE VIEW
+ready I
+> 86 CREATE VIEW mysecview3 WITH (security_barrier=false)
+done CREATE VIEW
+ready I
+> 87 CREATE VIEW mysecview4 WITH (security_barrier)
+done CREATE VIEW
+ready I
+> 88 CREATE VIEW mysecview5 WITH (security_barrier=100)	-- Error
+error | S ERROR | C 22023 | M invalid value for boolean option "security_barrier": 100
+ready I
+> 89 CREATE VIEW mysecview6 WITH (invalid_option)		-- Error
+error | S ERROR | C 22023 | M unrecognized parameter "invalid_option"
+ready I
+> 90 CREATE VIEW mysecview7 WITH (security_invoker=true)
+done CREATE VIEW
+ready I
+> 91 CREATE VIEW mysecview8 WITH (security_invoker=false, security_barrier=true)
+done CREATE VIEW
+ready I
+> 92 CREATE VIEW mysecview9 WITH (security_invoker)
+done CREATE VIEW
+ready I
+> 93 CREATE VIEW mysecview10 WITH (security_invoker=100)	-- Error
+error | S ERROR | C 22023 | M invalid value for boolean option "security_invoker": 100
+ready I
+> 94 SELECT relname, relkind, reloptions FROM pg_class
+columns relname:19:64:-1:0 relkind:18:1:-1:0 reloptions:1009:-1:-1:0
+row mysecview1 | v | null
+row mysecview2 | v | {security_barrier=true}
+row mysecview3 | v | {security_barrier=false}
+row mysecview4 | v | {security_barrier=true}
+row mysecview7 | v | {security_invoker=true}
+row mysecview8 | v | {security_invoker=false,security_barrier=true}
+row mysecview9 | v | {security_invoker=true}
+done SELECT 7
+ready I
+> 95 CREATE OR REPLACE VIEW mysecview1
+done CREATE VIEW
+ready I
+> 96 CREATE OR REPLACE VIEW mysecview2
+done CREATE VIEW
+ready I
+> 97 CREATE OR REPLACE VIEW mysecview3 WITH (security_barrier=true)
+done CREATE VIEW
+ready I
+> 98 CREATE OR REPLACE VIEW mysecview4 WITH (security_barrier=false)
+done CREATE VIEW
+ready I
+> 99 CREATE OR REPLACE VIEW mysecview7
+done CREATE VIEW
+ready I
+> 100 CREATE OR REPLACE VIEW mysecview8 WITH (security_invoker=true)
+done CREATE VIEW
+ready I
+> 101 CREATE OR REPLACE VIEW mysecview9 WITH (security_invoker=false, security_barrier=true)
+done CREATE VIEW
+ready I
+> 102 SELECT relname, relkind, reloptions FROM pg_class
+columns relname:19:64:-1:0 relkind:18:1:-1:0 reloptions:1009:-1:-1:0
+row mysecview1 | v | null
+row mysecview2 | v | null
+row mysecview3 | v | {security_barrier=true}
+row mysecview4 | v | {security_barrier=false}
+row mysecview7 | v | null
+row mysecview8 | v | {security_invoker=true}
+row mysecview9 | v | {security_invoker=false,security_barrier=true}
+done SELECT 7
+ready I
+> 103 CREATE VIEW unspecified_types AS
+done CREATE VIEW
+ready I
+> 104 SELECT * FROM unspecified_types
+columns i:23:4:-1:0 num:1700:-1:-1:0 u:25:-1:-1:0 u2:25:-1:-1:0 n:25:-1:-1:0
+row 42 | 42.5 | foo | foo | null
+done SELECT 1
+ready I
+> 105 CREATE VIEW tt1 AS
+done CREATE VIEW
+ready I
+> 106 SELECT * FROM tt1
+columns a:1043:-1:-1:0 b:1043:-1:-1:0 c:1700:-1:-1:0 d:1043:-1:8:0
+row 0123456789 | abc | 42.12 | abc
+row abc | 0123456789 | 42 | abcd
+done SELECT 2
+ready I
+> 107 SELECT a::varchar(3) FROM tt1
+columns a:1043:-1:7:0
+row 012
+row abc
+done SELECT 2
+ready I
+> 108 DROP VIEW tt1
+done DROP VIEW
+ready I
+> 109 CREATE TABLE tt1 (f1 int, f2 int, f3 text)
+done CREATE TABLE
+ready I
+> 110 CREATE TABLE tx1 (x1 int, x2 int, x3 text)
+done CREATE TABLE
+ready I
+> 111 CREATE TABLE temp_view_test.tt1 (y1 int, f2 int, f3 text)
+done CREATE TABLE
+ready I
+> 112 CREATE VIEW aliased_view_1 AS
+done CREATE VIEW
+ready I
+> 113 CREATE VIEW aliased_view_2 AS
+done CREATE VIEW
+ready I
+> 114 CREATE VIEW aliased_view_3 AS
+done CREATE VIEW
+ready I
+> 115 CREATE VIEW aliased_view_4 AS
+done CREATE VIEW
+ready I
+> 116 ALTER TABLE tx1 RENAME TO a1
+done ALTER TABLE
+ready I
+> 117 ALTER TABLE tt1 RENAME TO a2
+done ALTER TABLE
+ready I
+> 118 ALTER TABLE a1 RENAME TO tt1
+done ALTER TABLE
+ready I
+> 119 ALTER TABLE a2 RENAME TO tx1
+done ALTER TABLE
+ready I
+> 120 ALTER TABLE tx1 SET SCHEMA temp_view_test
+done ALTER TABLE
+ready I
+> 121 ALTER TABLE temp_view_test.tt1 RENAME TO tmp1
+done ALTER TABLE
+ready I
+> 122 ALTER TABLE temp_view_test.tmp1 SET SCHEMA testviewschm2
+done ALTER TABLE
+ready I
+> 123 ALTER TABLE tmp1 RENAME TO tx1
+done ALTER TABLE
+ready I
+> 124 create view aliased_order_by as
+done CREATE VIEW
+ready I
+> 125 alter view aliased_order_by rename column x1 to x0
+done ALTER VIEW
+ready I
+> 126 alter view aliased_order_by rename column x3 to x1
+done ALTER VIEW
+ready I
+> 127 create view view_of_joins as
+done CREATE VIEW
+ready I
+> 128 create table tbl1a (a int, c int)
+done CREATE TABLE
+ready I
+> 129 create view view_of_joins_2a as select * from tbl1 join tbl1a using (a)
+done CREATE VIEW
+ready I
+> 130 create view view_of_joins_2b as select * from tbl1 join tbl1a using (a) as x
+done CREATE VIEW
+ready I
+> 131 create view view_of_joins_2c as select * from (tbl1 join tbl1a using (a)) as y
+done CREATE VIEW
+ready I
+> 132 create view view_of_joins_2d as select * from (tbl1 join tbl1a using (a) as x) as y
+done CREATE VIEW
+ready I
+> 133 select pg_get_viewdef('view_of_joins_2a', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542074626c312e612c0a2020202074626c312e622c0a2020202074626c31612e630a20202046524f4d2074626c310a20202020204a4f494e2074626c3161205553494e47202861293b
+done SELECT 1
+ready I
+> 134 select pg_get_viewdef('view_of_joins_2b', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542074626c312e612c0a2020202074626c312e622c0a2020202074626c31612e630a20202046524f4d2074626c310a20202020204a4f494e2074626c3161205553494e472028612920415320783b
+done SELECT 1
+ready I
+> 135 select pg_get_viewdef('view_of_joins_2c', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420792e612c0a20202020792e622c0a20202020792e630a20202046524f4d202874626c310a20202020204a4f494e2074626c3161205553494e47202861292920793b
+done SELECT 1
+ready I
+> 136 select pg_get_viewdef('view_of_joins_2d', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420792e612c0a20202020792e622c0a20202020792e630a20202046524f4d202874626c310a20202020204a4f494e2074626c3161205553494e472028612920415320782920793b
+done SELECT 1
+ready I
+> 137 create table tt2 (a int, b int, c int)
+done CREATE TABLE
+ready I
+> 138 create table tt3 (ax int8, b int2, c numeric)
+done CREATE TABLE
+ready I
+> 139 create table tt4 (ay int, b int, q int)
+done CREATE TABLE
+ready I
+> 140 create view v1 as select * from tt2 natural join tt3
+done CREATE VIEW
+ready I
+> 141 create view v1a as select * from (tt2 natural join tt3) j
+done CREATE VIEW
+ready I
+> 142 create view v2 as select * from tt2 join tt3 using (b,c) join tt4 using (b)
+done CREATE VIEW
+ready I
+> 143 create view v2a as select * from (tt2 join tt3 using (b,c) join tt4 using (b)) j
+done CREATE VIEW
+ready I
+> 144 create view v3 as select * from tt2 join tt3 using (b,c) full join tt4 using (b)
+done CREATE VIEW
+ready I
+> 145 select pg_get_viewdef('v1', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207474322e622c0a202020207474332e632c0a202020207474322e612c0a202020207474332e61780a20202046524f4d207474320a20202020204a4f494e20747433205553494e472028622c2063293b
+done SELECT 1
+ready I
+> 146 select pg_get_viewdef('v1a', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206a2e622c0a202020206a2e632c0a202020206a2e612c0a202020206a2e61780a20202046524f4d20287474320a20202020204a4f494e20747433205553494e472028622c20632929206a3b
+done SELECT 1
+ready I
+> 147 select pg_get_viewdef('v2', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207474322e622c0a202020207474332e632c0a202020207474322e612c0a202020207474332e61782c0a202020207474342e61792c0a202020207474342e710a20202046524f4d207474320a20202020204a4f494e20747433205553494e472028622c2063290a20202020204a4f494e20747434205553494e47202862293b
+done SELECT 1
+ready I
+> 148 select pg_get_viewdef('v2a', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206a2e622c0a202020206a2e632c0a202020206a2e612c0a202020206a2e61782c0a202020206a2e61792c0a202020206a2e710a20202046524f4d20287474320a20202020204a4f494e20747433205553494e472028622c2063290a20202020204a4f494e20747434205553494e472028622929206a3b
+done SELECT 1
+ready I
+> 149 select pg_get_viewdef('v3', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420622c0a202020207474332e632c0a202020207474322e612c0a202020207474332e61782c0a202020207474342e61792c0a202020207474342e710a20202046524f4d207474320a20202020204a4f494e20747433205553494e472028622c2063290a202020202046554c4c204a4f494e20747434205553494e47202862293b
+done SELECT 1
+ready I
+> 150 alter table tt2 add column d int
+done ALTER TABLE
+ready I
+> 151 alter table tt2 add column e int
+done ALTER TABLE
+ready I
+> 152 select pg_get_viewdef('v1', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207474322e622c0a202020207474332e632c0a202020207474322e612c0a202020207474332e61780a20202046524f4d207474320a20202020204a4f494e20747433205553494e472028622c2063293b
+done SELECT 1
+ready I
+> 153 select pg_get_viewdef('v1a', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206a2e622c0a202020206a2e632c0a202020206a2e612c0a202020206a2e61780a20202046524f4d20287474320a20202020204a4f494e20747433205553494e472028622c20632929206a3b
+done SELECT 1
+ready I
+> 154 select pg_get_viewdef('v2', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207474322e622c0a202020207474332e632c0a202020207474322e612c0a202020207474332e61782c0a202020207474342e61792c0a202020207474342e710a20202046524f4d207474320a20202020204a4f494e20747433205553494e472028622c2063290a20202020204a4f494e20747434205553494e47202862293b
+done SELECT 1
+ready I
+> 155 select pg_get_viewdef('v2a', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206a2e622c0a202020206a2e632c0a202020206a2e612c0a202020206a2e61782c0a202020206a2e61792c0a202020206a2e710a20202046524f4d20287474320a20202020204a4f494e20747433205553494e472028622c2063290a20202020204a4f494e20747434205553494e472028622929206a3b
+done SELECT 1
+ready I
+> 156 select pg_get_viewdef('v3', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420622c0a202020207474332e632c0a202020207474322e612c0a202020207474332e61782c0a202020207474342e61792c0a202020207474342e710a20202046524f4d207474320a20202020204a4f494e20747433205553494e472028622c2063290a202020202046554c4c204a4f494e20747434205553494e47202862293b
+done SELECT 1
+ready I
+> 157 alter table tt3 rename c to d
+done ALTER TABLE
+ready I
+> 158 select pg_get_viewdef('v1', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207474322e622c0a202020207474332e632c0a202020207474322e612c0a202020207474332e61780a20202046524f4d207474320a20202020204a4f494e20747433207474332861782c20622c206329205553494e472028622c2063293b
+done SELECT 1
+ready I
+> 159 select pg_get_viewdef('v1a', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206a2e622c0a202020206a2e632c0a202020206a2e612c0a202020206a2e61780a20202046524f4d20287474320a20202020204a4f494e20747433207474332861782c20622c206329205553494e472028622c20632929206a3b
+done SELECT 1
+ready I
+> 160 select pg_get_viewdef('v2', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207474322e622c0a202020207474332e632c0a202020207474322e612c0a202020207474332e61782c0a202020207474342e61792c0a202020207474342e710a20202046524f4d207474320a20202020204a4f494e20747433207474332861782c20622c206329205553494e472028622c2063290a20202020204a4f494e20747434205553494e47202862293b
+done SELECT 1
+ready I
+> 161 select pg_get_viewdef('v2a', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206a2e622c0a202020206a2e632c0a202020206a2e612c0a202020206a2e61782c0a202020206a2e61792c0a202020206a2e710a20202046524f4d20287474320a20202020204a4f494e20747433207474332861782c20622c206329205553494e472028622c2063290a20202020204a4f494e20747434205553494e472028622929206a3b
+done SELECT 1
+ready I
+> 162 select pg_get_viewdef('v3', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420622c0a202020207474332e632c0a202020207474322e612c0a202020207474332e61782c0a202020207474342e61792c0a202020207474342e710a20202046524f4d207474320a20202020204a4f494e20747433207474332861782c20622c206329205553494e472028622c2063290a202020202046554c4c204a4f494e20747434205553494e47202862293b
+done SELECT 1
+ready I
+> 163 alter table tt3 add column c int
+done ALTER TABLE
+ready I
+> 164 alter table tt3 add column e int
+done ALTER TABLE
+ready I
+> 165 select pg_get_viewdef('v1', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207474322e622c0a202020207474332e632c0a202020207474322e612c0a202020207474332e61780a20202046524f4d207474320a20202020204a4f494e20747433207474332861782c20622c20632c20635f312c206529205553494e472028622c2063293b
+done SELECT 1
+ready I
+> 166 select pg_get_viewdef('v1a', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206a2e622c0a202020206a2e632c0a202020206a2e612c0a202020206a2e61780a20202046524f4d20287474320a20202020204a4f494e20747433207474332861782c20622c20632c20635f312c206529205553494e472028622c20632929206a28622c20632c20612c20642c20652c2061782c20635f312c20655f31293b
+done SELECT 1
+ready I
+> 167 select pg_get_viewdef('v2', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207474322e622c0a202020207474332e632c0a202020207474322e612c0a202020207474332e61782c0a202020207474342e61792c0a202020207474342e710a20202046524f4d207474320a20202020204a4f494e20747433207474332861782c20622c20632c20635f312c206529205553494e472028622c2063290a20202020204a4f494e20747434205553494e47202862293b
+done SELECT 1
+ready I
+> 168 select pg_get_viewdef('v2a', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206a2e622c0a202020206a2e632c0a202020206a2e612c0a202020206a2e61782c0a202020206a2e61792c0a202020206a2e710a20202046524f4d20287474320a20202020204a4f494e20747433207474332861782c20622c20632c20635f312c206529205553494e472028622c2063290a20202020204a4f494e20747434205553494e472028622929206a28622c20632c20612c20642c20652c2061782c20635f312c20655f312c2061792c2071293b
+done SELECT 1
+ready I
+> 169 select pg_get_viewdef('v3', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420622c0a202020207474332e632c0a202020207474322e612c0a202020207474332e61782c0a202020207474342e61792c0a202020207474342e710a20202046524f4d207474320a20202020204a4f494e20747433207474332861782c20622c20632c20635f312c206529205553494e472028622c2063290a202020202046554c4c204a4f494e20747434205553494e47202862293b
+done SELECT 1
+ready I
+> 170 alter table tt2 drop column d
+done ALTER TABLE
+ready I
+> 171 select pg_get_viewdef('v1', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207474322e622c0a202020207474332e632c0a202020207474322e612c0a202020207474332e61780a20202046524f4d207474320a20202020204a4f494e20747433207474332861782c20622c20632c20635f312c206529205553494e472028622c2063293b
+done SELECT 1
+ready I
+> 172 select pg_get_viewdef('v1a', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206a2e622c0a202020206a2e632c0a202020206a2e612c0a202020206a2e61780a20202046524f4d20287474320a20202020204a4f494e20747433207474332861782c20622c20632c20635f312c206529205553494e472028622c20632929206a28622c20632c20612c20652c2061782c20635f312c20655f31293b
+done SELECT 1
+ready I
+> 173 select pg_get_viewdef('v2', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207474322e622c0a202020207474332e632c0a202020207474322e612c0a202020207474332e61782c0a202020207474342e61792c0a202020207474342e710a20202046524f4d207474320a20202020204a4f494e20747433207474332861782c20622c20632c20635f312c206529205553494e472028622c2063290a20202020204a4f494e20747434205553494e47202862293b
+done SELECT 1
+ready I
+> 174 select pg_get_viewdef('v2a', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206a2e622c0a202020206a2e632c0a202020206a2e612c0a202020206a2e61782c0a202020206a2e61792c0a202020206a2e710a20202046524f4d20287474320a20202020204a4f494e20747433207474332861782c20622c20632c20635f312c206529205553494e472028622c2063290a20202020204a4f494e20747434205553494e472028622929206a28622c20632c20612c20652c2061782c20635f312c20655f312c2061792c2071293b
+done SELECT 1
+ready I
+> 175 select pg_get_viewdef('v3', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420622c0a202020207474332e632c0a202020207474322e612c0a202020207474332e61782c0a202020207474342e61792c0a202020207474342e710a20202046524f4d207474320a20202020204a4f494e20747433207474332861782c20622c20632c20635f312c206529205553494e472028622c2063290a202020202046554c4c204a4f494e20747434205553494e47202862293b
+done SELECT 1
+ready I
+> 176 create table tt5 (a int, b int)
+done CREATE TABLE
+ready I
+> 177 create table tt6 (c int, d int)
+done CREATE TABLE
+ready I
+> 178 create view vv1 as select * from (tt5 cross join tt6) j(aa,bb,cc,dd)
+done CREATE VIEW
+ready I
+> 179 select pg_get_viewdef('vv1', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206a2e61612c0a202020206a2e62622c0a202020206a2e63632c0a202020206a2e64640a20202046524f4d20287474350a202020202043524f5353204a4f494e2074743629206a2861612c2062622c2063632c206464293b
+done SELECT 1
+ready I
+> 180 alter table tt5 add column c int
+done ALTER TABLE
+ready I
+> 181 select pg_get_viewdef('vv1', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206a2e61612c0a202020206a2e62622c0a202020206a2e63632c0a202020206a2e64640a20202046524f4d20287474350a202020202043524f5353204a4f494e2074743629206a2861612c2062622c20632c2063632c206464293b
+done SELECT 1
+ready I
+> 182 alter table tt5 add column cc int
+done ALTER TABLE
+ready I
+> 183 select pg_get_viewdef('vv1', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206a2e61612c0a202020206a2e62622c0a202020206a2e63632c0a202020206a2e64640a20202046524f4d20287474350a202020202043524f5353204a4f494e2074743629206a2861612c2062622c20632c2063635f312c2063632c206464293b
+done SELECT 1
+ready I
+> 184 alter table tt5 drop column c
+done ALTER TABLE
+ready I
+> 185 select pg_get_viewdef('vv1', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206a2e61612c0a202020206a2e62622c0a202020206a2e63632c0a202020206a2e64640a20202046524f4d20287474350a202020202043524f5353204a4f494e2074743629206a2861612c2062622c2063635f312c2063632c206464293b
+done SELECT 1
+ready I
+> 186 create view v4 as select * from v1
+done CREATE VIEW
+ready I
+> 187 alter view v1 rename column a to x
+done ALTER VIEW
+ready I
+> 188 select pg_get_viewdef('v1', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207474322e622c0a202020207474332e632c0a202020207474322e6120415320782c0a202020207474332e61780a20202046524f4d207474320a20202020204a4f494e20747433207474332861782c20622c20632c20635f312c206529205553494e472028622c2063293b
+done SELECT 1
+ready I
+> 189 select pg_get_viewdef('v4', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420622c0a20202020632c0a202020207820415320612c0a2020202061780a20202046524f4d2076313b
+done SELECT 1
+ready I
+> 190 create table tt7 (x int, xx int, y int)
+done CREATE TABLE
+ready I
+> 191 alter table tt7 drop column xx
+done ALTER TABLE
+ready I
+> 192 create table tt8 (x int, z int)
+done CREATE TABLE
+ready I
+> 193 create view vv2 as
+done CREATE VIEW
+ready I
+> 194 select pg_get_viewdef('vv2', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420762e612c0a20202020762e622c0a20202020762e632c0a20202020762e642c0a20202020762e650a20202046524f4d20282056414c5545532028312c322c332c342c352929207628612c20622c20632c20642c2065290a554e494f4e20414c4c0a2053454c454354207820415320612c0a202020207474372e7920415320622c0a202020207474382e7a20415320632c0a20202020747438782e785f3120415320642c0a20202020747438782e7a20415320650a20202046524f4d207474370a202020202046554c4c204a4f494e20747438205553494e47202878292c0a20202020747438207474387828785f312c207a293b
+done SELECT 1
+ready I
+> 195 create view vv3 as
+done CREATE VIEW
+ready I
+> 196 select pg_get_viewdef('vv3', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420762e612c0a20202020762e622c0a20202020762e632c0a20202020762e782c0a20202020762e652c0a20202020762e660a20202046524f4d20282056414c5545532028312c322c332c342c352c362929207628612c20622c20632c20782c20652c2066290a554e494f4e20414c4c0a2053454c454354207820415320612c0a202020207474372e7920415320622c0a202020207474382e7a20415320632c0a20202020785f3120415320782c0a20202020747437782e7920415320652c0a20202020747438782e7a20415320660a20202046524f4d207474370a202020202046554c4c204a4f494e20747438205553494e47202878292c0a20202020747437207474377828785f312c2079290a202020202046554c4c204a4f494e20747438207474387828785f312c207a29205553494e472028785f31293b
+done SELECT 1
+ready I
+> 197 create view vv4 as
+done CREATE VIEW
+ready I
+> 198 select pg_get_viewdef('vv4', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420762e612c0a20202020762e622c0a20202020762e632c0a20202020762e782c0a20202020762e652c0a20202020762e662c0a20202020762e670a20202046524f4d20282056414c5545532028312c322c332c342c352c362c372929207628612c20622c20632c20782c20652c20662c2067290a554e494f4e20414c4c0a2053454c454354207820415320612c0a202020207474372e7920415320622c0a202020207474382e7a20415320632c0a20202020785f3120415320782c0a20202020747437782e7920415320652c0a20202020747438782e7a20415320662c0a20202020747438792e7a20415320670a20202046524f4d207474370a202020202046554c4c204a4f494e20747438205553494e47202878292c0a20202020747437207474377828785f312c2079290a202020202046554c4c204a4f494e20747438207474387828785f312c207a29205553494e472028785f31290a202020202046554c4c204a4f494e20747438207474387928785f312c207a29205553494e472028785f31293b
+done SELECT 1
+ready I
+> 199 alter table tt7 add column zz int
+done ALTER TABLE
+ready I
+> 200 alter table tt7 add column z int
+done ALTER TABLE
+ready I
+> 201 alter table tt7 drop column zz
+done ALTER TABLE
+ready I
+> 202 alter table tt8 add column z2 int
+done ALTER TABLE
+ready I
+> 203 select pg_get_viewdef('vv2', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420762e612c0a20202020762e622c0a20202020762e632c0a20202020762e642c0a20202020762e650a20202046524f4d20282056414c5545532028312c322c332c342c352929207628612c20622c20632c20642c2065290a554e494f4e20414c4c0a2053454c454354207820415320612c0a202020207474372e7920415320622c0a202020207474382e7a20415320632c0a20202020747438782e785f3120415320642c0a20202020747438782e7a20415320650a20202046524f4d207474370a202020202046554c4c204a4f494e20747438205553494e47202878292c0a20202020747438207474387828785f312c207a2c207a32293b
+done SELECT 1
+ready I
+> 204 select pg_get_viewdef('vv3', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420762e612c0a20202020762e622c0a20202020762e632c0a20202020762e782c0a20202020762e652c0a20202020762e660a20202046524f4d20282056414c5545532028312c322c332c342c352c362929207628612c20622c20632c20782c20652c2066290a554e494f4e20414c4c0a2053454c454354207820415320612c0a202020207474372e7920415320622c0a202020207474382e7a20415320632c0a20202020785f3120415320782c0a20202020747437782e7920415320652c0a20202020747438782e7a20415320660a20202046524f4d207474370a202020202046554c4c204a4f494e20747438205553494e47202878292c0a20202020747437207474377828785f312c20792c207a290a202020202046554c4c204a4f494e20747438207474387828785f312c207a2c207a3229205553494e472028785f31293b
+done SELECT 1
+ready I
+> 205 select pg_get_viewdef('vv4', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420762e612c0a20202020762e622c0a20202020762e632c0a20202020762e782c0a20202020762e652c0a20202020762e662c0a20202020762e670a20202046524f4d20282056414c5545532028312c322c332c342c352c362c372929207628612c20622c20632c20782c20652c20662c2067290a554e494f4e20414c4c0a2053454c454354207820415320612c0a202020207474372e7920415320622c0a202020207474382e7a20415320632c0a20202020785f3120415320782c0a20202020747437782e7920415320652c0a20202020747438782e7a20415320662c0a20202020747438792e7a20415320670a20202046524f4d207474370a202020202046554c4c204a4f494e20747438205553494e47202878292c0a20202020747437207474377828785f312c20792c207a290a202020202046554c4c204a4f494e20747438207474387828785f312c207a2c207a3229205553494e472028785f31290a202020202046554c4c204a4f494e20747438207474387928785f312c207a2c207a3229205553494e472028785f31293b
+done SELECT 1
+ready I
+> 206 create table tt7a (x date, xx int, y int)
+done CREATE TABLE
+ready I
+> 207 alter table tt7a drop column xx
+done ALTER TABLE
+ready I
+> 208 create table tt8a (x timestamptz, z int)
+done CREATE TABLE
+ready I
+> 209 create view vv2a as
+done CREATE VIEW
+ready I
+> 210 select pg_get_viewdef('vv2a', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420762e612c0a20202020762e622c0a20202020762e632c0a20202020762e642c0a20202020762e650a20202046524f4d20282056414c55455320286e6f7728292c322c332c6e6f7728292c352929207628612c20622c20632c20642c2065290a554e494f4e20414c4c0a2053454c454354207820415320612c0a20202020747437612e7920415320622c0a20202020747438612e7a20415320632c0a2020202074743861782e785f3120415320642c0a2020202074743861782e7a20415320650a20202046524f4d20747437610a20202020204c454654204a4f494e2074743861205553494e47202878292c0a202020207474386120747438617828785f312c207a293b
+done SELECT 1
+ready I
+> 211 create table tt9 (x int, xx int, y int)
+done CREATE TABLE
+ready I
+> 212 create table tt10 (x int, z int)
+done CREATE TABLE
+ready I
+> 213 create view vv5 as select x,y,z from tt9 join tt10 using(x)
+done CREATE VIEW
+ready I
+> 214 select pg_get_viewdef('vv5', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207474392e782c0a202020207474392e792c0a20202020747431302e7a0a20202046524f4d207474390a20202020204a4f494e2074743130205553494e47202878293b
+done SELECT 1
+ready I
+> 215 alter table tt9 drop column xx
+done ALTER TABLE
+ready I
+> 216 select pg_get_viewdef('vv5', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207474392e782c0a202020207474392e792c0a20202020747431302e7a0a20202046524f4d207474390a20202020204a4f494e2074743130205553494e47202878293b
+done SELECT 1
+ready I
+> 217 create table tt11 (x int, y int)
+done CREATE TABLE
+ready I
+> 218 create table tt12 (x int, z int)
+done CREATE TABLE
+ready I
+> 219 create table tt13 (z int, q int)
+done CREATE TABLE
+ready I
+> 220 create view vv6 as select x,y,z,q from
+done CREATE VIEW
+ready I
+> 221 select pg_get_viewdef('vv6', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420747431312e782c0a20202020747431312e792c0a20202020747431322e7a2c0a20202020747431332e710a20202046524f4d20747431310a20202020204a4f494e2074743132205553494e47202878290a20202020204a4f494e2074743133205553494e4720287a293b
+done SELECT 1
+ready I
+> 222 alter table tt11 add column z int
+done ALTER TABLE
+ready I
+> 223 select pg_get_viewdef('vv6', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420747431312e782c0a20202020747431312e792c0a20202020747431322e7a2c0a20202020747431332e710a20202046524f4d2074743131207474313128782c20792c207a5f31290a20202020204a4f494e2074743132205553494e47202878290a20202020204a4f494e2074743133205553494e4720287a293b
+done SELECT 1
+ready I
+> 224 create table tt14t (f1 text, f2 text, f3 text, f4 text)
+done CREATE TABLE
+ready I
+> 225 insert into tt14t values('foo', 'bar', 'baz', '42')
+done INSERT 0 1
+ready I
+> 226 alter table tt14t drop column f2
+done ALTER TABLE
+ready I
+> 227 create function tt14f() returns setof tt14t as
+done CREATE FUNCTION
+ready I
+> 228 create view tt14v as select t.* from tt14f() t
+done CREATE VIEW
+ready I
+> 229 select pg_get_viewdef('tt14v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542066312c0a2020202066332c0a2020202066340a20202046524f4d207474313466282920742866312c2066332c206634293b
+done SELECT 1
+ready I
+> 230 select * from tt14v
+columns f1:25:-1:-1:0 f3:25:-1:-1:0 f4:25:-1:-1:0
+row foo | baz | 42
+done SELECT 1
+ready I
+> 231 alter table tt14t drop column f3
+error | S ERROR | C 2BP01 | M cannot drop column f3 of table tt14t because other objects depend on it | D view tt14v depends on column f3 of table tt14t | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 232 begin
+done BEGIN
+ready T
+> 233 delete from pg_depend where
+columns obj:25:-1:-1:0 ref:25:-1:-1:0 deptype:18:1:-1:0
+row rule _RETURN on view tt14v | column f3 of table tt14t | n
+done DELETE 1
+ready T
+> 234 alter table tt14t drop column f3
+done ALTER TABLE
+ready T
+> 235 select pg_get_viewdef('tt14v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542066312c0a20202020223f64726f707065643f636f6c756d6e3f222041532066332c0a2020202066340a20202046524f4d207474313466282920742866312c206634293b
+done SELECT 1
+ready T
+> 236 explain (verbose, costs off) select * from tt14v
+columns QUERY PLAN:25:-1:-1:0
+row   Function Call: tt14f()
+row   Output: t.f1, t.f3, t.f4
+row Function Scan on testviewschm2.tt14f t
+done EXPLAIN
+ready T
+> 237 select f1, f4 from tt14v
+columns f1:25:-1:-1:0 f4:25:-1:-1:0
+row foo | 42
+done SELECT 1
+ready T
+> 238 select * from tt14v
+columns f1:25:-1:-1:0 f3:25:-1:-1:0 f4:25:-1:-1:0
+error | S ERROR | C 42703 | M attribute 3 of type record has been dropped
+ready E
+> 239 rollback
+done ROLLBACK
+ready I
+> 240 alter table tt14t alter column f4 type integer using f4::integer
+error | S ERROR | C 0A000 | M cannot alter type of a column used by a view or rule | D rule _RETURN on view tt14v depends on column "f4"
+ready I
+> 241 begin
+done BEGIN
+ready T
+> 242 delete from pg_depend where
+columns obj:25:-1:-1:0 ref:25:-1:-1:0 deptype:18:1:-1:0
+row rule _RETURN on view tt14v | column f4 of table tt14t | n
+done DELETE 1
+ready T
+> 243 alter table tt14t alter column f4 type integer using f4::integer
+done ALTER TABLE
+ready T
+> 244 select pg_get_viewdef('tt14v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542066312c0a2020202066332c0a2020202066340a20202046524f4d207474313466282920742866312c2066332c206634293b
+done SELECT 1
+ready T
+> 245 select f1, f3 from tt14v
+columns f1:25:-1:-1:0 f3:25:-1:-1:0
+row foo | baz
+done SELECT 1
+ready T
+> 246 select * from tt14v
+columns f1:25:-1:-1:0 f3:25:-1:-1:0 f4:25:-1:-1:0
+error | S ERROR | C 42804 | M attribute 4 of type record has wrong type | D Table has type integer, but query expects text.
+ready E
+> 247 rollback
+done ROLLBACK
+ready I
+> 248 drop view tt14v
+done DROP VIEW
+ready I
+> 249 create view tt14v as select t.f1, t.f4 from tt14f() t
+done CREATE VIEW
+ready I
+> 250 select pg_get_viewdef('tt14v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542066312c0a2020202066340a20202046524f4d207474313466282920742866312c2066332c206634293b
+done SELECT 1
+ready I
+> 251 select * from tt14v
+columns f1:25:-1:-1:0 f4:25:-1:-1:0
+row foo | 42
+done SELECT 1
+ready I
+> 252 alter table tt14t drop column f3
+done ALTER TABLE
+ready I
+> 253 select pg_get_viewdef('tt14v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542066312c0a2020202066340a20202046524f4d207474313466282920742866312c206634293b
+done SELECT 1
+ready I
+> 254 explain (verbose, costs off) select * from tt14v
+columns QUERY PLAN:25:-1:-1:0
+row   Function Call: tt14f()
+row   Output: t.f1, t.f4
+row Function Scan on testviewschm2.tt14f t
+done EXPLAIN
+ready I
+> 255 select * from tt14v
+columns f1:25:-1:-1:0 f4:25:-1:-1:0
+row foo | 42
+done SELECT 1
+ready I
+> 256 create type nestedcomposite as (x int8_tbl)
+done CREATE TYPE
+ready I
+> 257 create view tt15v as select row(i)::nestedcomposite from int8_tbl i
+done CREATE VIEW
+ready I
+> 258 select * from tt15v
+columns row:169679:-1:-1:0
+row ("(123,456)")
+row ("(123,4567890123456789)")
+row ("(4567890123456789,-4567890123456789)")
+row ("(4567890123456789,123)")
+row ("(4567890123456789,4567890123456789)")
+done SELECT 5
+ready I
+> 259 select pg_get_viewdef('tt15v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420524f5728692e2a3a3a696e74385f74626c293a3a6e6573746564636f6d706f736974652041532022726f77220a20202046524f4d20696e74385f74626c20693b
+done SELECT 1
+ready I
+> 260 select row(i.*::int8_tbl)::nestedcomposite from int8_tbl i
+columns row:169679:-1:-1:0
+row ("(123,456)")
+row ("(123,4567890123456789)")
+row ("(4567890123456789,-4567890123456789)")
+row ("(4567890123456789,123)")
+row ("(4567890123456789,4567890123456789)")
+done SELECT 5
+ready I
+> 261 create view tt16v as select * from int8_tbl i, lateral(values(i)) ss
+done CREATE VIEW
+ready I
+> 262 select * from tt16v
+columns q1:20:8:-1:0 q2:20:8:-1:0 column1:169266:-1:-1:0
+row 123 | 456 | (123,456)
+row 123 | 4567890123456789 | (123,4567890123456789)
+row 4567890123456789 | -4567890123456789 | (4567890123456789,-4567890123456789)
+row 4567890123456789 | 123 | (4567890123456789,123)
+row 4567890123456789 | 4567890123456789 | (4567890123456789,4567890123456789)
+done SELECT 5
+ready I
+> 263 select pg_get_viewdef('tt16v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420692e71312c0a20202020692e71322c0a2020202073732e636f6c756d6e310a20202046524f4d20696e74385f74626c20692c0a202020204c41544552414c20282056414c5545532028692e2a3a3a696e74385f74626c29292073733b
+done SELECT 1
+ready I
+> 264 select * from int8_tbl i, lateral(values(i.*::int8_tbl)) ss
+columns q1:20:8:-1:0 q2:20:8:-1:0 column1:169266:-1:-1:0
+row 123 | 456 | (123,456)
+row 123 | 4567890123456789 | (123,4567890123456789)
+row 4567890123456789 | -4567890123456789 | (4567890123456789,-4567890123456789)
+row 4567890123456789 | 123 | (4567890123456789,123)
+row 4567890123456789 | 4567890123456789 | (4567890123456789,4567890123456789)
+done SELECT 5
+ready I
+> 265 create view tt17v as select * from int8_tbl i where i in (values(i))
+done CREATE VIEW
+ready I
+> 266 select * from tt17v
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done SELECT 5
+ready I
+> 267 select pg_get_viewdef('tt17v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542071312c0a2020202071320a20202046524f4d20696e74385f74626c20690a202057484552452028692e2a20494e20282056414c5545532028692e2a3a3a696e74385f74626c2929293b
+done SELECT 1
+ready I
+> 268 select * from int8_tbl i where i.* in (values(i.*::int8_tbl))
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done SELECT 5
+ready I
+> 269 create table tt15v_log(o tt15v, n tt15v, incr bool)
+done CREATE TABLE
+ready I
+> 270 create rule updlog as on update to tt15v do also
+done CREATE RULE
+ready I
+> 271 create view tt18v as
+notice | S NOTICE | C 42622 | M identifier "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxy" will be truncated to "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+notice | S NOTICE | C 42622 | M identifier "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxz" will be truncated to "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+done CREATE VIEW
+ready I
+> 272 select pg_get_viewdef('tt18v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878782e71312c0a202020207878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878782e71320a20202046524f4d20696e74385f74626c207878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878780a554e494f4e20414c4c0a2053454c454354207878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878782e71312c0a202020207878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878782e71320a20202046524f4d20696e74385f74626c207878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878783b
+done SELECT 1
+ready I
+> 273 explain (costs off) select * from tt18v
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Seq Scan on int8_tbl xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx_1
+row   ->  Seq Scan on int8_tbl xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+row Append
+done EXPLAIN
+ready I
+> 274 select 'foo'::text = any(array['abc','def','foo']::text[])
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 275 select 'foo'::text = any((select array['abc','def','foo']::text[]))
+error | S ERROR | C 42883 | M operator does not exist: text = text[] | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 20
+ready I
+> 276 select 'foo'::text = any((select array['abc','def','foo']::text[])::text[])
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 277 create view tt19v as
+done CREATE VIEW
+ready I
+> 278 select pg_get_viewdef('tt19v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542027666f6f273a3a74657874203d20414e59202841525241595b27616263273a3a746578742c2027646566273a3a746578742c2027666f6f273a3a746578745d292041532063312c0a2020202027666f6f273a3a74657874203d20414e59202828282053454c4543542041525241595b27616263273a3a746578742c2027646566273a3a746578742c2027666f6f273a3a746578745d204153202261727261792229293a3a746578745b5d292041532063323b
+done SELECT 1
+ready I
+> 279 create view tt20v as
+done CREATE VIEW
+ready I
+> 280 select pg_get_viewdef('tt20v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420632e632c0a20202020636f6c2e636f6c2c0a20202020642e642c0a20202020742e742c0a2020202069342e69342c0a2020202069382e69382c0a2020202069736e2e69736e0a20202046524f4d20434f414c4553434528312c20322920632863292c0a20202020434f4c4c4154494f4e20464f5220282778273a3a746578742920636f6c28636f6c292c0a2020202043555252454e545f4441544520642864292c0a202020204c4f43414c54494d455354414d5028332920742874292c0a20202020434153542831202b203220415320696e746567657229206934286934292c0a2020202043415354282831202b2032293a3a626967696e7420415320626967696e7429206938286938292c0a2020202043415354282827666f6f273a3a74657874204953204e4f524d414c495a45442920415320626f6f6c65616e292069736e2869736e293b
+done SELECT 1
+ready I
+> 281 create view tt201v as
+done CREATE VIEW
+ready I
+> 282 select pg_get_viewdef('tt201v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420282827323032322d31322d3031273a3a64617465202b20273120646179273a3a696e74657276616c292041542054494d45205a4f4e452027555443273a3a74657874292041532061747a2c0a2020202045585452414354286461792046524f4d206e6f7728292920415320657874722c0a2020202028286e6f7728292c20273120646179273a3a696e74657276616c29204f5645524c415053202843555252454e545f54494d455354414d502832292c20273120646179273a3a696e74657276616c2929204153206f2c0a202020202827666f6f273a3a74657874204953204e4f524d414c495a4544292041532069736e2c0a202020202827666f6f273a3a74657874204953204e464b43204e4f524d414c495a4544292041532069736e6e2c0a202020204e4f524d414c495a452827666f6f273a3a7465787429204153206e2c0a202020204e4f524d414c495a452827666f6f273a3a746578742c204e464b4429204153206e666b642c0a202020204f5645524c41592827666f6f273a3a7465787420504c4143494e472027626172273a3a746578742046524f4d203229204153206f766c2c0a202020204f5645524c41592827666f6f273a3a7465787420504c4143494e472027626172273a3a746578742046524f4d203220464f52203329204153206f766c322c0a20202020504f534954494f4e282827666f6f273a3a746578742920494e202827666f6f626172273a3a74657874292920415320702c0a20202020535542535452494e472827666f6f273a3a746578742046524f4d203220464f5220332920415320732c0a20202020535542535452494e472827666f6f273a3a746578742053494d494c4152202766273a3a7465787420455343415045202723273a3a74657874292041532073732c0a2020202022737562737472696e67222827666f6f273a3a746578742c20276f6f273a3a7465787429204153207373662c0a202020205452494d28424f5448202720273a3a746578742046524f4d202720666f6f20273a3a74657874292041532062742c0a202020205452494d284c454144494e47202720273a3a746578742046524f4d202720666f6f20273a3a7465787429204153206c742c0a202020205452494d28545241494c494e472046524f4d202720666f6f20273a3a74657874292041532072742c0a202020205452494d28424f544820275c783030273a3a62797465612046524f4d20275c7830303534366636643030273a3a627974656129204153206274622c0a202020205452494d284c454144494e4720275c783030273a3a62797465612046524f4d20275c7830303534366636643030273a3a627974656129204153206c74622c0a202020205452494d28545241494c494e4720275c783030273a3a62797465612046524f4d20275c7830303534366636643030273a3a627974656129204153207274622c0a2020202043555252454e545f444154452041532063642c0a20202020282053454c454354202263757272656e745f64617465222e2263757272656e745f64617465220a202020202020202020202046524f4d2043555252454e545f44415445202263757272656e745f6461746522282263757272656e745f64617465222929204153206364322c0a2020202043555252454e545f54494d452041532063742c0a20202020282053454c454354202263757272656e745f74696d65222e2263757272656e745f74696d65220a202020202020202020202046524f4d2043555252454e545f54494d45202263757272656e745f74696d6522282263757272656e745f74696d65222929204153206374322c0a2020202043555252454e545f54494d45283129204153206374332c0a20202020282053454c454354202263757272656e745f74696d65222e2263757272656e745f74696d65220a202020202020202020202046524f4d2043555252454e545f54494d45283129202263757272656e745f74696d6522282263757272656e745f74696d65222929204153206374342c0a2020202043555252454e545f54494d455354414d50204153206374352c0a20202020282053454c454354202263757272656e745f74696d657374616d70222e2263757272656e745f74696d657374616d70220a202020202020202020202046524f4d2043555252454e545f54494d455354414d50202263757272656e745f74696d657374616d7022282263757272656e745f74696d657374616d70222929204153206374362c0a2020202043555252454e545f54494d455354414d50283129204153206374372c0a20202020282053454c454354202263757272656e745f74696d657374616d70222e2263757272656e745f74696d657374616d70220a202020202020202020202046524f4d2043555252454e545f54494d455354414d50283129202263757272656e745f74696d657374616d7022282263757272656e745f74696d657374616d70222929204153206374382c0a202020204c4f43414c54494d45204153206c74312c0a20202020282053454c45435420226c6f63616c74696d65222e226c6f63616c74696d65220a202020202020202020202046524f4d204c4f43414c54494d4520226c6f63616c74696d652228226c6f63616c74696d65222929204153206c74322c0a202020204c4f43414c54494d45283129204153206c74332c0a20202020282053454c45435420226c6f63616c74696d65222e226c6f63616c74696d65220a202020202020202020202046524f4d204c4f43414c54494d4528312920226c6f63616c74696d652228226c6f63616c74696d65222929204153206c74342c0a202020204c4f43414c54494d455354414d50204153206c74352c0a20202020282053454c45435420226c6f63616c74696d657374616d70222e226c6f63616c74696d657374616d70220a202020202020202020202046524f4d204c4f43414c54494d455354414d5020226c6f63616c74696d657374616d702228226c6f63616c74696d657374616d70222929204153206c74362c0a202020204c4f43414c54494d455354414d50283129204153206c74372c0a20202020282053454c45435420226c6f63616c74696d657374616d70222e226c6f63616c74696d657374616d70220a202020202020202020202046524f4d204c4f43414c54494d455354414d5028312920226c6f63616c74696d657374616d702228226c6f63616c74696d657374616d70222929204153206c74382c0a2020202043555252454e545f434154414c4f472041532063612c0a20202020282053454c454354202263757272656e745f636174616c6f67222e2263757272656e745f636174616c6f67220a202020202020202020202046524f4d2043555252454e545f434154414c4f47202263757272656e745f636174616c6f6722282263757272656e745f636174616c6f67222929204153206361322c0a2020202043555252454e545f524f4c452041532063722c0a20202020282053454c454354202263757272656e745f726f6c65222e2263757272656e745f726f6c65220a202020202020202020202046524f4d2043555252454e545f524f4c45202263757272656e745f726f6c6522282263757272656e745f726f6c65222929204153206372322c0a2020202043555252454e545f534348454d412041532063732c0a20202020282053454c454354202263757272656e745f736368656d61222e2263757272656e745f736368656d61220a202020202020202020202046524f4d2043555252454e545f534348454d41202263757272656e745f736368656d6122282263757272656e745f736368656d61222929204153206373322c0a2020202043555252454e545f555345522041532063752c0a20202020282053454c454354202263757272656e745f75736572222e2263757272656e745f75736572220a202020202020202020202046524f4d2043555252454e545f55534552202263757272656e745f7573657222282263757272656e745f75736572222929204153206375322c0a20202020555345522041532075732c0a20202020282053454c454354202275736572222e2275736572220a202020202020202020202046524f4d205553455220227573657222282275736572222929204153207573322c0a2020202053455353494f4e5f55534552204153207365752c0a20202020282053454c454354202273657373696f6e5f75736572222e2273657373696f6e5f75736572220a202020202020202020202046524f4d2053455353494f4e5f55534552202273657373696f6e5f7573657222282273657373696f6e5f7573657222292920415320736575322c0a2020202053595354454d5f555345522041532073752c0a20202020282053454c454354202273797374656d5f75736572222e2273797374656d5f75736572220a202020202020202020202046524f4d2053595354454d5f55534552202273797374656d5f7573657222282273797374656d5f75736572222929204153207375323b
+done SELECT 1
+ready I
+> 283 create view tt21v as
+done CREATE VIEW
+ready I
+> 284 select pg_get_viewdef('tt21v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207474352e612c0a202020207474352e622c0a202020207474352e63632c0a202020207474362e632c0a202020207474362e640a20202046524f4d207474350a202020202043524f5353204a4f494e207474363b
+done SELECT 1
+ready I
+> 285 create view tt22v as
+done CREATE VIEW
+ready I
+> 286 select pg_get_viewdef('tt22v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207474352e612c0a202020207474352e622c0a202020207474352e63632c0a202020207474362e632c0a202020207474362e640a20202046524f4d207474350a20202020204c454654204a4f494e20747436204f4e20545255453b
+done SELECT 1
+ready I
+> 287 create view tt23v (col_a, col_b) as
+done CREATE VIEW
+ready I
+> 288 select pg_get_viewdef('tt23v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420696e74385f74626c2e713120415320636f6c5f612c0a20202020696e74385f74626c2e713220415320636f6c5f620a20202046524f4d20696e74385f74626c0a554e494f4e0a2053454c45435420343220415320636f6c5f612c0a20202020343320415320636f6c5f623b
+done SELECT 1
+ready I
+> 289 select pg_get_ruledef(oid, true) from pg_rewrite
+columns pg_get_ruledef:25:-1:-1:0
+row \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f20747432337620444f20494e5354454144202053454c45435420696e74385f74626c2e713120415320636f6c5f612c0a20202020696e74385f74626c2e713220415320636f6c5f620a20202046524f4d20696e74385f74626c0a554e494f4e0a2053454c45435420343220415320636f6c5f612c0a20202020343320415320636f6c5f623b
+done SELECT 1
+ready I
+> 290 create view tt24v as
+done CREATE VIEW
+ready I
+> 291 select pg_get_viewdef('tt24v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x205749544820637465204153204d4154455249414c495a454420280a20202020202020202053454c45435420722e2a3a3a7265636f726420415320720a202020202020202020202046524f4d20282056414c5545532028312c32292c2028332c34292920720a2020202020202020290a2053454c45435420286374652e72292e636f6c756d6e3220415320636f6c5f612c0a202020202873732e7272292e636f6c756d6e3220415320636f6c5f620a20202046524f4d206374650a20202020204a4f494e20282053454c4543542072722e2a3a3a7265636f72642041532072720a202020202020202020202046524f4d20282056414c5545532028312c37292c2028332c3829292072720a2020202020202020204c494d4954203229207373204f4e20286374652e72292e636f6c756d6e31203d202873732e7272292e636f6c756d6e313b
+done SELECT 1
+ready I
+> 292 create view tt25v as
+done CREATE VIEW
+ready I
+> 293 select pg_get_viewdef('tt25v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x205749544820637465204153204d4154455249414c495a454420280a20202020202020202053454c4543542070675f6765745f6b6579776f7264732829204153206b0a2020202020202020290a2053454c45435420286b292e776f726420415320776f72640a20202046524f4d206374653b
+done SELECT 1
+ready I
+> 294 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     Output: ROW("*VALUES*".column1, "*VALUES*".column2)
+row               ->  Values Scan on "*VALUES*"
+row               Output: (ROW("*VALUES*".column1, "*VALUES*".column2))
+row           Output: ROW("*VALUES*_1".column1, "*VALUES*_1".column2)
+row         ->  Limit
+row         Output: (ROW("*VALUES*".column1, "*VALUES*".column2))
+row         Output: cte.r
+row     ->  Values Scan on "*VALUES*_1"
+row   ->  CTE Scan on cte
+row   ->  Hash
+row   CTE cte
+row   Hash Cond: ((cte.r).column1 = ((ROW("*VALUES*".column1, "*VALUES*".column2))).column1)
+row   Output: (cte.r).column2, ((ROW("*VALUES*".column1, "*VALUES*".column2))).column2
+row Hash Join
+done EXPLAIN
+ready I
+> 295 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               Output: ROW("*VALUES*".column1, "*VALUES*".column2)
+row         ->  Values Scan on "*VALUES*"
+row         Output: (ROW("*VALUES*".column1, "*VALUES*".column2))
+row   ->  Limit
+row   Output: (ss.r).column2
+row Subquery Scan on ss
+done EXPLAIN
+ready I
+> 296 create view tt26v as
+done CREATE VIEW
+ready I
+> 297 select pg_get_viewdef('tt26v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542078202b2079202b207a2041532063312c0a2020202078202a2079202b207a2041532063322c0a2020202078202b2079202a207a2041532063332c0a202020202878202b207929202a207a2041532063342c0a2020202078202a202879202b207a292041532063352c0a2020202078202b202879202b207a292041532063362c0a2020202078202b2028792023207a292041532063372c0a2020202078203e207920414e44202879203e207a204f522078203e207a292041532063382c0a2020202078203e2079204f522079203e207a20414e44204e4f542078203e207a2041532063392c0a202020202828782c207929203c3e20414c4c20282056414c5545532028312c32292c2028332c34292929204153206331302c0a202020202828782c207929203c3d20414e5920282056414c5545532028312c32292c2028332c34292929204153206331312c0a20202020282878203e2030204f522079203e20302920494e20282053454c4543542066616c73652929204153206331322c0a20202020282878203c207929203c3e20414c4c20282053454c4543542066616c73652929204153206331332c0a2020202074727565203d2028287920494e20282053454c4543542031292929204153206331340a20202046524f4d20282056414c5545532028312c322c332929207628782c20792c207a293b
+done SELECT 1
+ready I
+> 298 create operator ||
+done CREATE OPERATOR
+ready I
+> 299 create view tt261v as
+done CREATE VIEW
+ready I
+> 300 select pg_get_viewdef('tt261v', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207820495320444f43554d454e542041532063312c0a202020202878207c7c20782920495320444f43554d454e542041532063322c0a2020202066203d20287820495320444f43554d454e54292041532063330a20202046524f4d20282056414c554553202866616c73652c4e554c4c3a3a786d6c2929207628662c2078293b
+done SELECT 1
+ready I
+> 301 create table tt27v_tbl (a int)
+done CREATE TABLE
+ready I
+> 302 create view tt27v as select a from tt27v_tbl
+done CREATE VIEW
+ready I
+> 303 set restrict_nonsystem_relation_kind to 'view'
+done SET
+ready I
+> 304 select a from tt27v where a > 0
+error | S ERROR | C 55000 | M access to non-system view "tt27v" is restricted
+ready I
+> 305 insert into tt27v values (1)
+error | S ERROR | C 55000 | M access to non-system view "tt27v" is restricted
+ready I
+> 306 select viewname from pg_views where viewname = 'tt27v'
+columns viewname:19:64:-1:0
+row tt27v
+done SELECT 1
+ready I
+> 307 reset restrict_nonsystem_relation_kind
+done RESET
+ready I
+> 308 DROP SCHEMA temp_view_test CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 27 other objects | D drop cascades to table temp_view_test.base_table\ndrop cascades to view v2_temp\ndrop cascades to view v4_temp\ndrop cascades to view v6_temp\ndrop cascades to view v7_temp\ndrop cascades to view v10_temp\ndrop cascades to view v8_temp\ndrop cascades to view v9_temp\ndrop cascades to view v11_temp\ndrop cascades to view v12_temp\ndrop cascades to table temp_view_test.base_table2\ndrop cascades to view v5_temp\ndrop cascades to view temp_view_test.v1\ndrop cascades to view temp_view_test.v2\ndrop cascades to view temp_view_test.v3\ndrop cascades to view temp_view_test.v4\ndrop cascades to view temp_view_test.v5\ndrop cascades to view temp_view_test.v6\ndrop cascades to view temp_view_test.v7\ndrop cascades to view temp_view_test.v8\ndrop cascades to sequence temp_view_test.seq1\ndrop cascades to view temp_view_test.v9\ndrop cascades to table temp_view_test.tx1\ndrop cascades to view aliased_view_1\ndrop cascades to view aliased_view_2\ndrop cascades to view aliased_view_3\ndrop cascades to view aliased_view_4
+done DROP SCHEMA
+ready I
+> 309 DROP SCHEMA testviewschm2 CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 82 other objects | D drop cascades to table t1\ndrop cascades to view temporal1\ndrop cascades to view temporal2\ndrop cascades to view temporal3\ndrop cascades to view temporal4\ndrop cascades to table t2\ndrop cascades to view nontemp1\ndrop cascades to view nontemp2\ndrop cascades to view nontemp3\ndrop cascades to view nontemp4\ndrop cascades to table tbl1\ndrop cascades to table tbl2\ndrop cascades to table tbl3\ndrop cascades to table tbl4\ndrop cascades to view mytempview\ndrop cascades to view pubview\ndrop cascades to view mysecview1\ndrop cascades to view mysecview2\ndrop cascades to view mysecview3\ndrop cascades to view mysecview4\ndrop cascades to view mysecview7\ndrop cascades to view mysecview8\ndrop cascades to view mysecview9\ndrop cascades to view unspecified_types\ndrop cascades to table tt1\ndrop cascades to table tx1\ndrop cascades to view aliased_order_by\ndrop cascades to view view_of_joins\ndrop cascades to table tbl1a\ndrop cascades to view view_of_joins_2a\ndrop cascades to view view_of_joins_2b\ndrop cascades to view view_of_joins_2c\ndrop cascades to view view_of_joins_2d\ndrop cascades to table tt2\ndrop cascades to table tt3\ndrop cascades to table tt4\ndrop cascades to view v1\ndrop cascades to view v1a\ndrop cascades to view v2\ndrop cascades to view v2a\ndrop cascades to view v3\ndrop cascades to table tt5\ndrop cascades to table tt6\ndrop cascades to view vv1\ndrop cascades to view v4\ndrop cascades to table tt7\ndrop cascades to table tt8\ndrop cascades to view vv2\ndrop cascades to view vv3\ndrop cascades to view vv4\ndrop cascades to table tt7a\ndrop cascades to table tt8a\ndrop cascades to view vv2a\ndrop cascades to table tt9\ndrop cascades to table tt10\ndrop cascades to view vv5\ndrop cascades to table tt11\ndrop cascades to table tt12\ndrop cascades to table tt13\ndrop cascades to view vv6\ndrop cascades to table tt14t\ndrop cascades to function tt14f()\ndrop cascades to view tt14v\ndrop cascades to type nestedcomposite\ndrop cascades to view tt15v\ndrop cascades to view tt16v\ndrop cascades to view tt17v\ndrop cascades to table tt15v_log\ndrop cascades to view tt18v\ndrop cascades to view tt19v\ndrop cascades to view tt20v\ndrop cascades to view tt201v\ndrop cascades to view tt21v\ndrop cascades to view tt22v\ndrop cascades to view tt23v\ndrop cascades to view tt24v\ndrop cascades to view tt25v\ndrop cascades to view tt26v\ndrop cascades to operator ||(xml,xml)\ndrop cascades to view tt261v\ndrop cascades to table tt27v_tbl\ndrop cascades to view tt27v
+done DROP SCHEMA
+ready I

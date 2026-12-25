@@ -184,6 +184,7 @@ pub(super) fn drop(d: &DropStmt) -> SqlResult<Utility> {
         Ok(ObjectType::ObjectTable) => Utility::DropTable,
         Ok(ObjectType::ObjectSequence) => Utility::DropSequence,
         Ok(ObjectType::ObjectIndex) => Utility::DropIndex,
+        Ok(ObjectType::ObjectView) => Utility::DropView,
         _ => return Err(SqlError::unsupported("this DROP")),
     };
     let names = d

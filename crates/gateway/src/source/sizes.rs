@@ -84,24 +84,39 @@ impl Sized<'_> {
     }
 }
 
+impl Sized<'_> {
+    fn whole(&self) -> pscale_syscat::Whole<'_> {
+        pscale_syscat::Whole(self.catalog)
+    }
+}
+
 impl Catalog for Sized<'_> {
     fn version(&self) -> u64 {
         self.catalog.version()
     }
 
     fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>> {
-        let system = match schema {
-            "pg_catalog" | "information_schema" => pscale_syscat::table(schema, name),
-            _ => None,
-        };
-        system.or_else(|| self.catalog.table(schema, name))
+        self.whole().table(schema, name)
     }
 
     fn view(&self, schema: &str, name: &str) -> Option<Arc<ViewDef>> {
-        match schema {
-            "pg_catalog" | "information_schema" => pscale_syscat::view(schema, name),
-            _ => None,
-        }
+        self.whole().view(schema, name)
+    }
+
+    fn table_by_id(&self, id: u32) -> Option<Arc<TableDef>> {
+        self.catalog.table_by_id(id)
+    }
+
+    fn view_by_id(&self, id: u32) -> Option<Arc<ViewDef>> {
+        self.catalog.view_by_id(id)
+    }
+
+    fn relation_id(&self, schema: &str, name: &str) -> Option<u32> {
+        self.whole().relation_id(schema, name)
+    }
+
+    fn sequence_schema(&self, id: u32) -> Option<String> {
+        self.catalog.sequence_schema(id)
     }
 
     fn sequence(&self, schema: &str, name: &str) -> Option<u32> {

@@ -117,7 +117,7 @@ pub(crate) fn figure_colname(n: &Node) -> (&str, u8) {
 pub(crate) fn same(a: &Expr, b: &Expr) -> bool {
     fn strip(e: &Expr) -> Expr {
         let mut e = e.clone();
-        super::dml::strip_slots(&mut e);
+        super::slots::strip_slots(&mut e);
         e
     }
     strip(a) == strip(b)
@@ -264,6 +264,7 @@ impl Binder<'_> {
                 }
             },
         };
+        cols.iter().for_each(|c| self.note_column(c.id));
         Ok(Some(
             cols.into_iter()
                 .map(|c| Target {
@@ -300,12 +301,9 @@ impl Binder<'_> {
                 )),
             };
         }
-        if let Some(N::AConst(_)) = inner(n) {
-            return Err(self.err_at(
-                SqlState::SYNTAX_ERROR,
-                format!("non-integer constant in {what}"),
-                location(n),
-            ));
+        if let Some(N::AConst(c)) = inner(n) {
+            let message = format!("non-integer constant in {what}");
+            return Err(self.err_at(SqlState::SYNTAX_ERROR, message, c.location));
         }
         if let Some(N::ColumnRef(c)) = inner(n)
             && c.fields.len() == 1

@@ -350,10 +350,12 @@ impl Database {
         notices: &mut Vec<Notice>,
     ) -> Result<(), Error> {
         let mut drop: Vec<SequenceDef> = Vec::new();
+        // A name given twice counts as two in the message.
+        let mut again = Vec::new();
         for name in &d.names {
             match self.lock_sequence(txn, name, path).await? {
                 Some(Err(other)) => return Err(unfit(&other, name, "a sequence")),
-                Some(Ok(s)) if drop.iter().any(|d| d.id == s.id) => {}
+                Some(Ok(s)) if drop.iter().any(|d| d.id == s.id) => again.push(String::new()),
                 Some(Ok(s)) => drop.push(s),
                 None => notices.push(missing("sequence", name, d.if_exists)?),
             }
@@ -365,7 +367,7 @@ impl Database {
         }
         let of: Vec<_> = drop.iter().map(|s| (s.id, called(s, path))).collect();
         let uses = self.uses_of(txn, &of, &[], path).await?;
-        let dropped: Vec<String> = of.into_iter().map(|(_, name)| name).collect();
+        let dropped: Vec<String> = of.into_iter().map(|(_, name)| name).chain(again).collect();
         self.let_go(txn, d.cascade, &dropped, &uses, notices)
             .await?;
         for s in &drop {

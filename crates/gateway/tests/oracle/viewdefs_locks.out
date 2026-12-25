@@ -1,0 +1,427 @@
+> create table t (a int, b int, c text)
+done CREATE TABLE
+ready I
+> create table u (x int, y text)
+done CREATE TABLE
+ready I
+> create view vv as select a, b from t
+done CREATE VIEW
+ready I
+> create view d0 as select distinct on (a) a, b from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d0'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d0'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d0'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT DISTINCT ON (a) a,/    b/   FROM t; |  SELECT DISTINCT ON (a) a,/    b/   FROM t; |  SELECT DISTINCT ON (a) a, b/   FROM t;
+done SELECT 1
+ready I
+> create view d1 as select distinct on (a) a, b from t order by a
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d1'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d1'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d1'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT DISTINCT ON (a) a,/    b/   FROM t/  ORDER BY a; |  SELECT DISTINCT ON (a) a,/    b/   FROM t/  ORDER BY a; |  SELECT DISTINCT ON (a) a, b/   FROM t/  ORDER BY a;
+done SELECT 1
+ready I
+> create view d2 as select distinct on (a) a, b from t order by a, b desc
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d2'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d2'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d2'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT DISTINCT ON (a) a,/    b/   FROM t/  ORDER BY a, b DESC; |  SELECT DISTINCT ON (a) a,/    b/   FROM t/  ORDER BY a, b DESC; |  SELECT DISTINCT ON (a) a, b/   FROM t/  ORDER BY a, b DESC;
+done SELECT 1
+ready I
+> create view d3 as select distinct on (b, a) a, b, c from t order by a, b
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d3'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d3'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d3'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT DISTINCT ON (a, b) a,/    b,/    c/   FROM t/  ORDER BY a, b; |  SELECT DISTINCT ON (a, b) a,/    b,/    c/   FROM t/  ORDER BY a, b; |  SELECT DISTINCT ON (a, b) a, b, c/   FROM t/  ORDER BY a, b;
+done SELECT 1
+ready I
+> create view d4 as select distinct on (b, a, c) a, b from t order by a
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d4'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d4'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d4'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT DISTINCT ON (a, b, c) a,/    b/   FROM t/  ORDER BY a; |  SELECT DISTINCT ON (a, b, c) a,/    b/   FROM t/  ORDER BY a; |  SELECT DISTINCT ON (a, b, c) a, b/   FROM t/  ORDER BY a;
+done SELECT 1
+ready I
+> create view d5 as select distinct on (a + 1) a, b from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d5'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d5'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d5'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT DISTINCT ON ((a + 1)) a,/    b/   FROM t; |  SELECT DISTINCT ON ((a + 1)) a,/    b/   FROM t; |  SELECT DISTINCT ON ((a + 1)) a, b/   FROM t;
+done SELECT 1
+ready I
+> create view d6 as select distinct on (a + 1, b) a + 1 as n, b from t order by b nulls first
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d6'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d6'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d6'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT DISTINCT ON (b, (a + 1)) (a + 1) AS n,/    b/   FROM t/  ORDER BY b NULLS FIRST; |  SELECT DISTINCT ON (b, (a + 1)) a + 1 AS n,/    b/   FROM t/  ORDER BY b NULLS FIRST; |  SELECT DISTINCT ON (b, (a + 1)) a + 1 AS n, b/   FROM t/  ORDER BY b NULLS FIRST;
+done SELECT 1
+ready I
+> create view d7 as select distinct on (1) b, a from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d7'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d7'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d7'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT DISTINCT ON (b) b,/    a/   FROM t; |  SELECT DISTINCT ON (b) b,/    a/   FROM t; |  SELECT DISTINCT ON (b) b, a/   FROM t;
+done SELECT 1
+ready I
+> create view d8 as select distinct on (upper(c), length(c)) c from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d8'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d8'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d8'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT DISTINCT ON ((upper(c)), (length(c))) c/   FROM t; |  SELECT DISTINCT ON ((upper(c)), (length(c))) c/   FROM t; |  SELECT DISTINCT ON ((upper(c)), (length(c))) c/   FROM t;
+done SELECT 1
+ready I
+> create view d9 as select distinct on (a, a) a from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d9'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d9'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d9'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT DISTINCT ON (a) a/   FROM t; |  SELECT DISTINCT ON (a) a/   FROM t; |  SELECT DISTINCT ON (a) a/   FROM t;
+done SELECT 1
+ready I
+> create view d10 as select distinct on (x) t.a as x, u.x as a from t, u
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d10'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d10'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d10'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT DISTINCT ON (t.a) t.a AS x,/    u.x AS a/   FROM t,/    u; |  SELECT DISTINCT ON (t.a) t.a AS x,/    u.x AS a/   FROM t,/    u; |  SELECT DISTINCT ON (t.a) t.a AS x, u.x AS a/   FROM t, u;
+done SELECT 1
+ready I
+> create view d11 as select distinct on ('a'::text) a from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d11'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d11'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d11'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT DISTINCT ON ('a'::text) a/   FROM t; |  SELECT DISTINCT ON ('a'::text) a/   FROM t; |  SELECT DISTINCT ON ('a'::text) a/   FROM t;
+done SELECT 1
+ready I
+> create view d12 as select distinct on (a) a, row_number() over (order by b) from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d12'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d12'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d12'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT DISTINCT ON (a) a,/    row_number() OVER (ORDER BY b) AS row_number/   FROM t; |  SELECT DISTINCT ON (a) a,/    row_number() OVER (ORDER BY b) AS row_number/   FROM t; |  SELECT DISTINCT ON (a) a,/    row_number() OVER (ORDER BY b) AS row_number/   FROM t;
+done SELECT 1
+ready I
+> create view d13 as select distinct on (a) a, count(*) from t group by a, b order by a, count(*)
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d13'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d13'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d13'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT DISTINCT ON (a) a,/    count(*) AS count/   FROM t/  GROUP BY a, b/  ORDER BY a, (count(*)); |  SELECT DISTINCT ON (a) a,/    count(*) AS count/   FROM t/  GROUP BY a, b/  ORDER BY a, (count(*)); |  SELECT DISTINCT ON (a) a, count(*) AS count/   FROM t/  GROUP BY a, b/  ORDER BY a, (count(*));
+done SELECT 1
+ready I
+> create view d14 as select * from (select distinct on (a) a, b from t order by a, b) s
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d14'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d14'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d14'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a,/    b/   FROM ( SELECT DISTINCT ON (t.a) t.a,/            t.b/           FROM t/          ORDER BY t.a, t.b) s; |  SELECT a,/    b/   FROM ( SELECT DISTINCT ON (t.a) t.a,/            t.b/           FROM t/          ORDER BY t.a, t.b) s; |  SELECT a, b/   FROM ( SELECT DISTINCT ON (t.a) t.a, t.b/           FROM t/          ORDER BY t.a, t.b) s;
+done SELECT 1
+ready I
+> create view d15 as select a from t for update
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d15'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d15'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d15'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM t/ FOR UPDATE OF t; |  SELECT a/   FROM t/ FOR UPDATE OF t; |  SELECT a/   FROM t/ FOR UPDATE OF t;
+done SELECT 1
+ready I
+> create view d16 as select a from t for no key update
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d16'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d16'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d16'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM t/ FOR NO KEY UPDATE OF t; |  SELECT a/   FROM t/ FOR NO KEY UPDATE OF t; |  SELECT a/   FROM t/ FOR NO KEY UPDATE OF t;
+done SELECT 1
+ready I
+> create view d17 as select a from t for share nowait
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d17'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d17'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d17'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM t/ FOR SHARE OF t NOWAIT; |  SELECT a/   FROM t/ FOR SHARE OF t NOWAIT; |  SELECT a/   FROM t/ FOR SHARE OF t NOWAIT;
+done SELECT 1
+ready I
+> create view d18 as select a from t for key share skip locked
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d18'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d18'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d18'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM t/ FOR KEY SHARE OF t SKIP LOCKED; |  SELECT a/   FROM t/ FOR KEY SHARE OF t SKIP LOCKED; |  SELECT a/   FROM t/ FOR KEY SHARE OF t SKIP LOCKED;
+done SELECT 1
+ready I
+> create view d19 as select a from t as "T 1" for update
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d19'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d19'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d19'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM t "T 1"/ FOR UPDATE OF "T 1"; |  SELECT a/   FROM t "T 1"/ FOR UPDATE OF "T 1"; |  SELECT a/   FROM t "T 1"/ FOR UPDATE OF "T 1";
+done SELECT 1
+ready I
+> create view d20 as select t.a, u.x from t, u for update
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d20'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d20'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d20'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a,/    u.x/   FROM t,/    u/ FOR UPDATE OF t/ FOR UPDATE OF u; |  SELECT t.a,/    u.x/   FROM t,/    u/ FOR UPDATE OF t/ FOR UPDATE OF u; |  SELECT t.a, u.x/   FROM t, u/ FOR UPDATE OF t/ FOR UPDATE OF u;
+done SELECT 1
+ready I
+> create view d21 as select t.a, u.x from t, u for update of u
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d21'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d21'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d21'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a,/    u.x/   FROM t,/    u/ FOR UPDATE OF u; |  SELECT t.a,/    u.x/   FROM t,/    u/ FOR UPDATE OF u; |  SELECT t.a, u.x/   FROM t, u/ FOR UPDATE OF u;
+done SELECT 1
+ready I
+> create view d22 as select t.a, u.x from t, u for share of u for update of t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d22'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d22'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d22'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a,/    u.x/   FROM t,/    u/ FOR SHARE OF u/ FOR UPDATE OF t; |  SELECT t.a,/    u.x/   FROM t,/    u/ FOR SHARE OF u/ FOR UPDATE OF t; |  SELECT t.a, u.x/   FROM t, u/ FOR SHARE OF u/ FOR UPDATE OF t;
+done SELECT 1
+ready I
+> create view d23 as select t.a, u.x from t, u for share for update of u nowait
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d23'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d23'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d23'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a,/    u.x/   FROM t,/    u/ FOR SHARE OF t/ FOR UPDATE OF u NOWAIT; |  SELECT t.a,/    u.x/   FROM t,/    u/ FOR SHARE OF t/ FOR UPDATE OF u NOWAIT; |  SELECT t.a, u.x/   FROM t, u/ FOR SHARE OF t/ FOR UPDATE OF u NOWAIT;
+done SELECT 1
+ready I
+> create view d24 as select t.a, u.x from t, u for update skip locked for share of t nowait
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d24'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d24'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d24'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a,/    u.x/   FROM t,/    u/ FOR UPDATE OF t NOWAIT/ FOR UPDATE OF u SKIP LOCKED; |  SELECT t.a,/    u.x/   FROM t,/    u/ FOR UPDATE OF t NOWAIT/ FOR UPDATE OF u SKIP LOCKED; |  SELECT t.a, u.x/   FROM t, u/ FOR UPDATE OF t NOWAIT/ FOR UPDATE OF u SKIP LOCKED;
+done SELECT 1
+ready I
+> create view d25 as select t.a, u.x from t join u on x = a for update of t, u
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d25'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d25'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d25'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a,/    u.x/   FROM (t/     JOIN u ON ((u.x = t.a)))/ FOR UPDATE OF t/ FOR UPDATE OF u; |  SELECT t.a,/    u.x/   FROM t/     JOIN u ON u.x = t.a/ FOR UPDATE OF t/ FOR UPDATE OF u; |  SELECT t.a, u.x/   FROM t/     JOIN u ON u.x = t.a/ FOR UPDATE OF t/ FOR UPDATE OF u;
+done SELECT 1
+ready I
+> create view d26 as select j.a from (t join u on x = a) as j for update
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d26'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d26'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d26'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT j.a/   FROM (t/     JOIN u ON ((u.x = t.a))) j/ FOR UPDATE OF t/ FOR UPDATE OF u; |  SELECT j.a/   FROM (t/     JOIN u ON u.x = t.a) j/ FOR UPDATE OF t/ FOR UPDATE OF u; |  SELECT j.a/   FROM (t/     JOIN u ON u.x = t.a) j/ FOR UPDATE OF t/ FOR UPDATE OF u;
+done SELECT 1
+ready I
+> create view d27 as select t.a, u.x from t left join u on x = a for update of t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d27'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d27'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d27'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a,/    u.x/   FROM (t/     LEFT JOIN u ON ((u.x = t.a)))/ FOR UPDATE OF t; |  SELECT t.a,/    u.x/   FROM t/     LEFT JOIN u ON u.x = t.a/ FOR UPDATE OF t; |  SELECT t.a, u.x/   FROM t/     LEFT JOIN u ON u.x = t.a/ FOR UPDATE OF t;
+done SELECT 1
+ready I
+> create view d28 as select a from t order by b limit 3 for update
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d28'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d28'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d28'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM t/  ORDER BY b/ LIMIT 3/ FOR UPDATE OF t; |  SELECT a/   FROM t/  ORDER BY b/ LIMIT 3/ FOR UPDATE OF t; |  SELECT a/   FROM t/  ORDER BY b/ LIMIT 3/ FOR UPDATE OF t;
+done SELECT 1
+ready I
+> create view d29 as select a from t where b > 1 order by a offset 2 for update of t skip locked
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d29'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d29'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d29'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM t/  WHERE (b > 1)/  ORDER BY a/ OFFSET 2/ FOR UPDATE OF t SKIP LOCKED; |  SELECT a/   FROM t/  WHERE b > 1/  ORDER BY a/ OFFSET 2/ FOR UPDATE OF t SKIP LOCKED; |  SELECT a/   FROM t/  WHERE b > 1/  ORDER BY a/ OFFSET 2/ FOR UPDATE OF t SKIP LOCKED;
+done SELECT 1
+ready I
+> create view d30 as select * from (select a from t) s for update
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d30'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d30'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d30'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM ( SELECT t.a/           FROM t) s/ FOR UPDATE OF s; |  SELECT a/   FROM ( SELECT t.a/           FROM t) s/ FOR UPDATE OF s; |  SELECT a/   FROM ( SELECT t.a/           FROM t) s/ FOR UPDATE OF s;
+done SELECT 1
+ready I
+> create view d31 as select * from (select a from t for share) s
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d31'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d31'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d31'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM ( SELECT t.a/           FROM t/         FOR SHARE OF t) s; |  SELECT a/   FROM ( SELECT t.a/           FROM t/         FOR SHARE OF t) s; |  SELECT a/   FROM ( SELECT t.a/           FROM t/         FOR SHARE OF t) s;
+done SELECT 1
+ready I
+> create view d32 as select * from (select a from t for share) s for update
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d32'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d32'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d32'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM ( SELECT t.a/           FROM t/         FOR UPDATE OF t) s/ FOR UPDATE OF s; |  SELECT a/   FROM ( SELECT t.a/           FROM t/         FOR UPDATE OF t) s/ FOR UPDATE OF s; |  SELECT a/   FROM ( SELECT t.a/           FROM t/         FOR UPDATE OF t) s/ FOR UPDATE OF s;
+done SELECT 1
+ready I
+> create view d33 as select a, b from vv for update
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d33'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d33'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d33'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a,/    b/   FROM vv/ FOR UPDATE OF vv; |  SELECT a,/    b/   FROM vv/ FOR UPDATE OF vv; |  SELECT a, b/   FROM vv/ FOR UPDATE OF vv;
+done SELECT 1
+ready I
+> create view d34 as select vv.a, t.b from vv, t t for update of vv
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d34'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d34'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d34'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT vv.a,/    t.b/   FROM vv,/    t t/ FOR UPDATE OF vv; |  SELECT vv.a,/    t.b/   FROM vv,/    t t/ FOR UPDATE OF vv; |  SELECT vv.a, t.b/   FROM vv, t t/ FOR UPDATE OF vv;
+done SELECT 1
+ready I
+> create view d35 as select a, g from t, generate_series(1, 2) g for update
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d35'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d35'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d35'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a,/    g.g/   FROM t,/    generate_series(1, 2) g(g)/ FOR UPDATE OF t; |  SELECT t.a,/    g.g/   FROM t,/    generate_series(1, 2) g(g)/ FOR UPDATE OF t; |  SELECT t.a, g.g/   FROM t, generate_series(1, 2) g(g)/ FOR UPDATE OF t;
+done SELECT 1
+ready I
+> create view d36 as with w as (select a from t for update) select * from w
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d36'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d36'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d36'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  WITH w AS (/         SELECT t.a/           FROM t/         FOR UPDATE OF t/        )/ SELECT a/   FROM w; |  WITH w AS (/         SELECT t.a/           FROM t/         FOR UPDATE OF t/        )/ SELECT a/   FROM w; |  WITH w AS (/         SELECT t.a/           FROM t/         FOR UPDATE OF t/        )/ SELECT a/   FROM w;
+done SELECT 1
+ready I
+> create view d37 as select a, (select x from u where x = a for update) from t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d37'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d37'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d37'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a,/    ( SELECT u.x/           FROM u/          WHERE (u.x = t.a)/         FOR UPDATE OF u) AS x/   FROM t; |  SELECT a,/    ( SELECT u.x/           FROM u/          WHERE u.x = t.a/         FOR UPDATE OF u) AS x/   FROM t; |  SELECT a,/    ( SELECT u.x/           FROM u/          WHERE u.x = t.a/         FOR UPDATE OF u) AS x/   FROM t;
+done SELECT 1
+ready I
+> create view d38 as select a from t where exists (select 1 from u for key share) for update
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d38'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d38'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d38'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM t/  WHERE (EXISTS ( SELECT 1/           FROM u/         FOR KEY SHARE OF u))/ FOR UPDATE OF t; |  SELECT a/   FROM t/  WHERE (EXISTS ( SELECT 1/           FROM u/         FOR KEY SHARE OF u))/ FOR UPDATE OF t; |  SELECT a/   FROM t/  WHERE (EXISTS ( SELECT 1/           FROM u/         FOR KEY SHARE OF u))/ FOR UPDATE OF t;
+done SELECT 1
+ready I
+> create view d39 as select t.a, t2.a as b from t, t as t2 for update of t2
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d39'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d39'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d39'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT t.a,/    t2.a AS b/   FROM t,/    t t2/ FOR UPDATE OF t2; |  SELECT t.a,/    t2.a AS b/   FROM t,/    t t2/ FOR UPDATE OF t2; |  SELECT t.a, t2.a AS b/   FROM t, t t2/ FOR UPDATE OF t2;
+done SELECT 1
+ready I
+> create view d40 as (select a from t for update) union all select x from u
+error | S ERROR | C 0A000 | M FOR UPDATE is not allowed with UNION/INTERSECT/EXCEPT
+ready I
+> select replace(pg_get_viewdef('d40'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d40'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d40'::regclass, 60), chr(10), '/') as wide
+error | S ERROR | C 42P01 | M relation "d40" does not exist | P 31
+ready I
+> create view d41 as select a from t where a = 1 for update of t for share of t
+done CREATE VIEW
+ready I
+> select replace(pg_get_viewdef('d41'::regclass), chr(10), '/') as plain, replace(pg_get_viewdef('d41'::regclass, true), chr(10), '/') as pretty, replace(pg_get_viewdef('d41'::regclass, 60), chr(10), '/') as wide
+columns plain:25:-1:-1:0 pretty:25:-1:-1:0 wide:25:-1:-1:0
+row  SELECT a/   FROM t/  WHERE (a = 1)/ FOR UPDATE OF t; |  SELECT a/   FROM t/  WHERE a = 1/ FOR UPDATE OF t; |  SELECT a/   FROM t/  WHERE a = 1/ FOR UPDATE OF t;
+done SELECT 1
+ready I
+> alter table t rename column a to a2
+done ALTER TABLE
+ready I
+> alter table u rename to u2
+done ALTER TABLE
+ready I
+> select pg_get_viewdef('d0'::regclass)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542044495354494e4354204f4e202861322920613220415320612c0a20202020620a20202046524f4d20743b
+done SELECT 1
+ready I
+> select pg_get_viewdef('d3'::regclass)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542044495354494e4354204f4e202861322c20622920613220415320612c0a20202020622c0a20202020630a20202046524f4d20740a20204f524445522042592061322c20623b
+done SELECT 1
+ready I
+> select pg_get_viewdef('d5'::regclass)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542044495354494e4354204f4e2028286132202b2031292920613220415320612c0a20202020620a20202046524f4d20743b
+done SELECT 1
+ready I
+> select pg_get_viewdef('d6'::regclass)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542044495354494e4354204f4e2028622c20286132202b2031292920286132202b203129204153206e2c0a20202020620a20202046524f4d20740a20204f524445522042592062204e554c4c532046495253543b
+done SELECT 1
+ready I
+> select pg_get_viewdef('d20'::regclass)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420742e613220415320612c0a2020202075322e780a20202046524f4d20742c0a2020202075320a20464f5220555044415445204f4620740a20464f5220555044415445204f462075323b
+done SELECT 1
+ready I
+> select pg_get_viewdef('d24'::regclass)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420742e613220415320612c0a2020202075322e780a20202046524f4d20742c0a2020202075320a20464f5220555044415445204f462074204e4f574149540a20464f5220555044415445204f4620753220534b4950204c4f434b45443b
+done SELECT 1
+ready I
+> select pg_get_viewdef('d31'::regclass)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420610a20202046524f4d20282053454c45435420742e613220415320610a202020202020202020202046524f4d20740a202020202020202020464f52205348415245204f4620742920733b
+done SELECT 1
+ready I
+> create view e0 as select j.y, t.a2 from (t join u2 on x = a2) as j, t for update of t
+done CREATE VIEW
+ready I
+> select pg_get_viewdef('e0'::regclass)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206a2e792c0a20202020745f312e61320a20202046524f4d2028740a20202020204a4f494e207532204f4e20282875322e78203d20742e6132292929206a2c0a202020207420745f310a20464f5220555044415445204f4620743b
+done SELECT 1
+ready I
+> create table z2 (a int, b int)
+done CREATE TABLE
+ready I
+> create view e1 as select 1 as k from z2 for update
+done CREATE VIEW
+ready I
+> select pg_get_viewdef('e1'::regclass)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542031204153206b0a20202046524f4d207a320a20464f5220555044415445204f46207a323b
+done SELECT 1
+ready I
+> alter table z2 drop column a
+done ALTER TABLE
+ready I
+> select pg_get_viewdef('e1'::regclass)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542031204153206b0a20202046524f4d207a320a20464f5220555044415445204f46207a323b
+done SELECT 1
+ready I
+> create view e2 as select 1 as k from (select from t) s for update
+done CREATE VIEW
+ready I
+> select pg_get_viewdef('e2'::regclass)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542031204153206b0a20202046524f4d20282053454c4543540a202020202020202020202046524f4d20742920730a20464f5220555044415445204f4620733b
+done SELECT 1
+ready I
+> create view e3 as select 1 as k from (t join u2 on true) as j (a) join z2 on true join (select a2 as c from t for share) s on true for update of s, z2
+done CREATE VIEW
+ready I
+> select pg_get_viewdef('e3'::regclass)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542031204153206b0a20202046524f4d20282828740a20202020204a4f494e207532204f4e2028747275652929206a28612c20622c20632c20782c2079290a20202020204a4f494e207a32204f4e20287472756529290a20202020204a4f494e20282053454c45435420745f312e613220415320630a202020202020202020202046524f4d207420745f310a202020202020202020464f5220555044415445204f4620745f31292073204f4e20287472756529290a20464f5220555044415445204f4620730a20464f5220555044415445204f46207a323b
+done SELECT 1
+ready I

@@ -6,8 +6,8 @@ use pg_query::protobuf::node::Node as N;
 use super::{Binder, Clause, OutputColumn, inner, location};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{Expr, Rel, SortKey, Value};
-use crate::types::SqlType;
 
+use super::drawn::Around;
 use super::target::Target;
 
 impl Binder<'_> {
@@ -69,7 +69,7 @@ impl Binder<'_> {
                 row[c] = v.remove(0);
             }
             let id = self.new_col("*VALUES*", &format!("column{}", c + 1));
-            cols.push((id, SqlType::new(ty.oid)));
+            cols.push((id, ty));
         }
         let output: Vec<OutputColumn> = cols
             .iter()
@@ -80,6 +80,7 @@ impl Binder<'_> {
                 id: *id,
             })
             .collect();
+        let drawn = self.drawing.is_some().then(|| rows.clone());
         let mut rel = Rel::Values { rows, cols };
         // ORDER BY and LIMIT over VALUES.
         let mut targets: Vec<Target> = output
@@ -130,6 +131,13 @@ impl Binder<'_> {
         }
         let offset = self.limit_arg(s.limit_offset.as_deref(), "OFFSET")?;
         let limit = self.limit_arg(s.limit_count.as_deref(), "LIMIT")?;
+        let around = Around {
+            order: &order,
+            offset: offset.as_ref(),
+            limit: limit.as_ref(),
+            locks: Vec::new(),
+        };
+        self.draw_values(drawn, &output, &around);
         if limit.is_some() || offset.is_some() {
             rel = Rel::Limit {
                 input: Box::new(rel),

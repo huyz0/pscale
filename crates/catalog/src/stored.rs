@@ -13,8 +13,11 @@ use pscale_exec::{ExecError, SqlState};
 use pscale_store::{Chunk, Txn};
 use pscale_txn::View;
 
+pub(crate) use self::cursor::Cursor;
 use crate::Error;
 use crate::key;
+
+mod cursor;
 
 /// The first id of a user's table or index, as Postgres's `FirstNormalObjectId`.
 pub(crate) const FIRST_ID: u32 = 16_384;
@@ -194,7 +197,8 @@ pub(crate) const USES: System = System {
     columns: &[
         ("id", TypeKind::Int8),
         ("table_id", TypeKind::Int8),
-        // A column's ordinal, whose default it is, or the id of a `CHECK`.
+        // A column's ordinal, whose default it is, or the id of a `CHECK`; for a view, whose id is the
+        // `table_id`, see [`VIEW_USES`].
         ("part", TypeKind::Int8),
     ],
 };
@@ -240,6 +244,43 @@ pub(crate) const FOREIGN: System = System {
         ("deferrable", TypeKind::Bool),
         ("deferred", TypeKind::Bool),
         ("valid", TypeKind::Bool),
+    ],
+};
+
+/// What the `part` of a row of [`USES`] is above if a view has it: 0 for all of the relation, or the
+/// number of one of its columns from 1 on, or `u32::MAX` for its primary key.
+pub(crate) const VIEW_USES: u64 = 1 << 32;
+
+/// Every view; its columns are in [`COLUMNS`].
+pub(crate) const VIEWS: System = System {
+    id: 17,
+    key: 1,
+    columns: &[
+        ("id", TypeKind::Int8),
+        ("schema", TypeKind::Text),
+        ("name", TypeKind::Text),
+        ("query", TypeKind::Text),
+        // Those of the system's schemas that names in the query are looked up in.
+        ("search_path", TypeKind::Text),
+        ("security_barrier", TypeKind::Bool),
+        ("security_invoker", TypeKind::Bool),
+        ("check_option", TypeKind::Text),
+    ],
+};
+
+/// What the names in the queries of views stand for.
+pub(crate) const NAMES: System = System {
+    id: 18,
+    key: 2,
+    columns: &[
+        ("view_id", TypeKind::Int8),
+        ("n", TypeKind::Int4),
+        // As written, or nothing.
+        ("schema", TypeKind::Text),
+        ("name", TypeKind::Text),
+        ("id", TypeKind::Int8),
+        // What its columns were called.
+        ("columns", TypeKind::Text),
     ],
 };
 
@@ -389,83 +430,6 @@ pub(crate) fn text(s: &str) -> Datum {
 pub(crate) fn ordinals(columns: &[usize]) -> Datum {
     let all: Vec<String> = columns.iter().map(usize::to_string).collect();
     text(&all.join(","))
-}
-
-/// Reads a row's columns one after another.
-pub(crate) struct Cursor(std::vec::IntoIter<Datum>);
-
-impl Cursor {
-    pub(crate) fn new(row: Vec<Datum>) -> Self {
-        Cursor(row.into_iter())
-    }
-
-    pub(crate) fn id_or_null(&mut self) -> Result<Option<u32>, Error> {
-        match self.0.next() {
-            Some(Datum::Int8(v)) => u32::try_from(v).map(Some).map_err(|_| corrupt()),
-            Some(Datum::Null) => Ok(None),
-            _ => Err(corrupt()),
-        }
-    }
-
-    pub(crate) fn id(&mut self) -> Result<u32, Error> {
-        self.id_or_null()?.ok_or_else(corrupt)
-    }
-
-    pub(crate) fn long(&mut self) -> Result<u64, Error> {
-        match self.0.next() {
-            Some(Datum::Int8(v)) => u64::try_from(v).map_err(|_| corrupt()),
-            _ => Err(corrupt()),
-        }
-    }
-
-    pub(crate) fn signed(&mut self) -> Result<i64, Error> {
-        match self.0.next() {
-            Some(Datum::Int8(v)) => Ok(v),
-            _ => Err(corrupt()),
-        }
-    }
-
-    pub(crate) fn int(&mut self) -> Result<i32, Error> {
-        match self.0.next() {
-            Some(Datum::Int4(v)) => Ok(v),
-            _ => Err(corrupt()),
-        }
-    }
-
-    pub(crate) fn flag(&mut self) -> Result<bool, Error> {
-        match self.0.next() {
-            Some(Datum::Bool(v)) => Ok(v),
-            _ => Err(corrupt()),
-        }
-    }
-
-    pub(crate) fn text_or_null(&mut self) -> Result<Option<String>, Error> {
-        match self.0.next() {
-            Some(Datum::Text(s)) => Ok(Some(s.into())),
-            Some(Datum::Null) => Ok(None),
-            _ => Err(corrupt()),
-        }
-    }
-
-    pub(crate) fn bytes_or_null(&mut self) -> Result<Option<Box<[u8]>>, Error> {
-        match self.0.next() {
-            Some(Datum::Bytea(v)) => Ok(Some(v)),
-            Some(Datum::Null) => Ok(None),
-            _ => Err(corrupt()),
-        }
-    }
-
-    pub(crate) fn text(&mut self) -> Result<String, Error> {
-        self.text_or_null()?.ok_or_else(corrupt)
-    }
-
-    /// Ordinals, each below `width`.
-    pub(crate) fn ordinals(&mut self, width: usize) -> Result<Vec<usize>, Error> {
-        let all = self.text()?;
-        let some = all.split(',').filter(|_| !all.is_empty());
-        some.map(|n| n.parse().ok().filter(|n| *n < width).ok_or_else(corrupt))
-            .collect()
-    }
 }
 
 #[cfg(test)]

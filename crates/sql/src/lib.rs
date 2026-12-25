@@ -24,17 +24,20 @@ mod uses;
 pub mod utility;
 
 pub use catalog::{
-    Catalog, CheckDef, ColumnDef, ColumnStats, Constraint, Identity, IndexDef, MemCatalog,
-    TableDef, ViewDef,
+    Catalog, CheckDef, CheckOption, ColumnDef, ColumnStats, Constraint, Identity, IndexDef,
+    MemCatalog, StoodFor, TableDef, ViewColumn, ViewDef, ViewOptions,
 };
 pub use error::{SqlError, SqlResult, SqlState};
 pub mod bind;
 pub mod ir;
 
-pub use bind::{Bound, OutputColumn, Settings, Statement, check_columns};
+pub use bind::{
+    Bound, Needed, NewQuery, OutputColumn, Settings, Statement, Updatable, check_columns,
+    not_updatable, updatable, view_query,
+};
 pub use chain::MAX_CHAIN;
 pub use sequence::{SequenceDef, SequenceOwner, SequenceParams, SequenceState};
-pub use show::{shown_check, shown_constraint, shown_default};
+pub use show::{Layout, shown_check, shown_constraint, shown_default, shown_view};
 pub use uses::{Use, uses};
 
 /// The deepest parse tree decoded, in nested protobuf messages. The grammar's stack bounds

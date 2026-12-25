@@ -2,7 +2,6 @@
 
 use std::sync::{Arc, OnceLock};
 
-use pscale_catalog::{Snapshot, Table};
 use pscale_exec::Result;
 use pscale_exec::scalar::Style;
 use pscale_exec::types::{Datum, TypeKind};
@@ -10,6 +9,7 @@ use pscale_sql::types::{SqlType, TEXT};
 use pscale_sql::{ColumnDef, check_columns, shown_default};
 
 use super::foreign::foreign;
+use super::views;
 use super::{
     BTREE, GIN, HEAP, Of, Wanted, char, indexes as indexes_of, list, numbers, schema, sequences,
     shorts, storage, text, xid,
@@ -22,8 +22,8 @@ use Datum::{Bool, Int2, Int4, Null, Oid};
 
 pub(super) type To<'a> = &'a mut dyn FnMut(&[Datum]) -> Result<()>;
 
-/// The number of the `n`th column of an index, from 0 on.
-fn number(n: usize) -> i16 {
+/// The number of the `n`th column of an index or a view, from 0 on.
+pub(super) fn number(n: usize) -> i16 {
     n as i16 + 1
 }
 
@@ -142,7 +142,7 @@ pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
         };
         to(&sequence.row())?;
     }
-    Ok(())
+    views::classes(of, wanted, to)
 }
 
 /// A column that is there without a table's definition.
@@ -173,8 +173,21 @@ pub(crate) const SYSTEM_COLUMNS: [(i16, &str, u32); 6] = [
     (-1, "ctid", 27),
 ];
 
+/// What a column is of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Table,
+    /// By its method.
+    Index(u32),
+    View,
+}
+
 pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
-    let mut attribute = |rel: u32, n: i16, c: &ColumnDef, method: Option<u32>| {
+    let mut attribute = |rel: u32, n: i16, c: &ColumnDef, of: Kind| {
+        let method = match of {
+            Kind::Index(method) => Some(method),
+            _ => None,
+        };
         let of_index = method.is_some();
         // What an index keeps of a `name` (`opckeytype` of `name_ops`).
         let is_name = of_index && c.ty.oid == NAME;
@@ -184,7 +197,9 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
         } else if method == Some(GIN) {
             s.collation = 0;
         }
-        let dims = i16::from(pscale_sql::types::element_type(c.ty.oid).is_some());
+        // Those that are written, which none is of a view's.
+        let is_array = pscale_sql::types::element_type(c.ty.oid).is_some();
+        let dims = i16::from(is_array && of != Kind::View);
         let dropped = c.is_hidden();
         let name = if dropped {
             text(&format!("........pg.dropped.{n}........"))
@@ -231,16 +246,16 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
     for t in wanted.tables(of.catalog) {
         if wanted.has(t.def.id) {
             for (n, name, ty) in SYSTEM_COLUMNS {
-                attribute(t.def.id, n, &fixed(name, ty), None)?;
+                attribute(t.def.id, n, &fixed(name, ty), Kind::Table)?;
             }
             for (i, c) in t.attributes() {
-                attribute(t.def.id, t.attnum(i), c, None)?;
+                attribute(t.def.id, t.attnum(i), c, Kind::Table)?;
             }
         }
         for index in indexes_of(t).filter(|i| wanted.has(i.id)) {
             for (i, &c) in index.columns.iter().enumerate() {
                 let column = &t.def.columns[c];
-                let method = Some(index.method);
+                let of = Kind::Index(index.method);
                 match index.method {
                     // It keeps words (`opckeytype` of `tsvector_ops`).
                     GIN => {
@@ -250,19 +265,24 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
                             ty: SqlType::new(TEXT),
                             ..column.clone()
                         };
-                        attribute(index.id, number(i), &word, method)?;
+                        attribute(index.id, number(i), &word, of)?;
                     }
-                    _ => attribute(index.id, number(i), column, method)?,
+                    _ => attribute(index.id, number(i), column, of)?,
                 }
             }
         }
     }
     for s in sequences::wanted(of.catalog, wanted) {
         for (n, name, ty) in SYSTEM_COLUMNS {
-            attribute(s.id, n, &fixed(name, ty), None)?;
+            attribute(s.id, n, &fixed(name, ty), Kind::Table)?;
         }
         for (i, (name, ty)) in sequences::COLUMNS.into_iter().enumerate() {
-            attribute(s.id, number(i), &fixed(name, ty), None)?;
+            attribute(s.id, number(i), &fixed(name, ty), Kind::Table)?;
+        }
+    }
+    for v in wanted.views(of.catalog) {
+        for (i, c) in v.columns.iter().enumerate() {
+            attribute(v.id, number(i), &views::column(c), Kind::View)?;
         }
     }
     Ok(())
@@ -445,30 +465,4 @@ pub(super) fn constraints(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()
     }
     checks(of, wanted, to)?;
     foreign(of, wanted, to)
-}
-
-/// The number of the first default: those of a catalog are counted from here.
-const DEFAULTS: u32 = 0xC000_0000;
-
-pub(super) fn defaults(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
-    for (oid, t, i, c) in default_numbers(of.catalog) {
-        if wanted.has(oid) && has_default(c)? {
-            let n = t.attnum(i);
-            let tree = Tree::Default(t.def.id, n).to_string();
-            to(&[Oid(oid), Oid(t.def.id), Int2(n), text(&tree)])?;
-        }
-    }
-    Ok(())
-}
-
-/// The columns that have defaults: the default's number, the table, and the column's place in it.
-/// The catalog gives defaults no numbers: they are counted, which holds within a statement.
-pub(super) fn default_numbers(
-    catalog: &Snapshot,
-) -> impl Iterator<Item = (u32, &Table, usize, &ColumnDef)> {
-    let all = catalog.tables().flat_map(|t| {
-        let with = t.attributes().filter(|(_, c)| c.default.is_some());
-        with.map(move |(i, c)| (&**t, i, c))
-    });
-    (DEFAULTS..).zip(all).map(|(oid, (t, i, c))| (oid, t, i, c))
 }

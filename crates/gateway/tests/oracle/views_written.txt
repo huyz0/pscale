@@ -1,0 +1,451 @@
+# What is written through views.
+create table t (a int primary key, b text default 'base', c int default 7, d numeric(6,2))
+create view v as select a, b, c, a + 1 as next from t where a > 0
+insert into v (a, b) values (1, default)
+insert into v (a, b) values (2, default), (3, 'x')
+insert into v values (4, 'four')
+insert into v values (5, 'five', 5) returning *
+insert into v values (0, 'hidden') returning a, next, v.b, c * 2 as twice
+insert into v select 6, 'six', 6 union all select 7, 'seven', 7 returning next
+insert into v (c, a) select c, a + 10 from v where a < 2 returning next
+insert into v (c, a) select c, a + 10 from v where a < 3 returning *
+select * from t order by a
+update v set b = 'new' where next = 3 returning *
+update v set b = b || '!', c = next where a in (3, 0) returning a, b, c, next
+update v set (b, c) = ('pair', a) where a = 4 returning b, c
+update v set b = default where a = 1 returning *
+update v set c = default where a = 2 returning *
+update v x set a = x.a + 100 where x.next = 8 returning x.a, x.next
+update v set a = -1 where a = 6 returning *
+delete from v where a = 0 returning *
+delete from v where b = 'hidden'
+delete from v where next > 100 returning b, next
+select * from t order by a
+insert into v default values
+# Which columns.
+insert into v (a, next) values (20, 1)
+insert into v (a, next) values (20, default)
+insert into v (a, next) values (20, default), (21, default)
+insert into v values (20, 'a', 1, 2)
+insert into v select 20, 'a', 1, 2
+update v set next = 3
+update v set next = 3, a = 2
+update v set next = default where false
+insert into v (a, a) values (1, 2)
+insert into v (nope) values (1)
+insert into v (next) values (1) returning nope
+insert into v (a, b) values (1)
+insert into v (a) values ('x')
+insert into v (a, b[1]) values (1, 'x')
+update v set nope = 1
+update v set v.a = 1
+update v set a = 1, a = 2
+update v set next = 1 where nope
+delete from v returning tableoid
+delete from v where d > 1
+insert into v (a) values (v.c)
+# Constraints are the table's, and told of by its names.
+insert into v (b) values ('null')
+insert into v (a) values (1)
+alter table t add constraint small check (c < 1000)
+insert into v (a, c) values (30, 1000)
+update v set c = 5000 where a = 1
+insert into v (a) values (99999999999)
+insert into v (a) values ($1)
+# A view of a view.
+create view w (x, y, z, more) as select a, b, c, a from v where c < 50
+insert into w values (40, 'w', 4) returning *
+insert into w values (41, 'w', 100) returning *
+insert into w values (42, 'w', 4, 43)
+insert into w (x, more) values (42, default)
+insert into w (x, more) values (42, default), (43, default)
+insert into w (y, more) values ('more', 44) returning *
+update w set x = 1, more = 2
+update w set more = 45, z = z + 1 where x = 44 returning *
+update w set z = 0 where x = 41 returning *
+update w set y = v.b from v where w.x = 40 and v.a = 41 returning w.*, v.*
+update w set y = t.b from t where t.a = w.x and t.c = 5 returning w.y, t.a
+delete from w using v where w.more = v.a and v.c > 4 returning w.x, v.next
+create view odd as select x, more, y || '?' as asked, more as again from w
+insert into odd (x, asked) values (1, 'a')
+insert into odd (more) values (46) returning *
+insert into odd (more, again) values (46, 47)
+update odd set again = again + 1 where asked = 'base?' and x = 46 returning *
+delete from odd where again = 47 returning asked
+# Defaults of a view's columns come before the table's, those of the outer view first.
+alter view v alter b set default 'of v'
+insert into v (a) values (50) returning *
+insert into v (a, b) values (51, default), (52, 'k') returning *
+insert into w (x) values (53) returning *
+alter view w alter column y set default 'of w', alter z set default 1 + 1
+insert into w (x) values (54) returning *
+insert into w (x, z) values (55, 5), (56, default) returning *
+insert into v default values
+update w set y = default, z = default where x = 55 returning *
+update v set c = default, b = default where a = 55 returning *
+alter view w alter column y drop default
+insert into w (x) values (57) returning *
+alter view v alter next set default 3
+insert into v (a) values (58)
+insert into w (x) values (58)
+update v set c = 1 where a = 57 returning *
+alter view v alter next drop default
+alter view w alter more set default 9
+insert into w (x) values (58)
+insert into w (more) values (58) returning *
+alter table w alter more drop default
+alter table w alter x set not null
+alter table w add check (x > 1)
+alter view w alter nope set default 1
+alter view w alter x set default 'x'
+alter view w alter x set default y
+alter view w alter x set default sum(1)
+alter table w alter z drop default, alter y set default 'q'
+insert into w (x) values (59) returning *
+create or replace view w (x, y, z, more, last) as select a, b, c, a, 'last' from v where c < 50
+insert into w (x) values (60) returning *
+alter view w rename y to why
+insert into w (x) values (61) returning why
+select adnum, pg_get_expr(adbin, adrelid) from pg_attrdef where adrelid = 'w'::regclass order by 1
+select column_name, column_default, is_updatable from information_schema.columns where table_name in ('v', 'w', 'odd') order by table_name, ordinal_position
+create sequence s
+create view n as select a, b from t
+alter view n alter a set default nextval('s') + 1000
+insert into n default values returning *
+insert into n (b) values ('b'), (default) returning *
+insert into n (b) select b from t where a < 3 returning a
+drop sequence s
+drop sequence s cascade
+insert into n default values
+drop view n
+drop view odd
+drop view w
+delete from t where a > 30
+# Views that nothing is written through.
+create view v1 as select distinct a from t
+create view v2 as select a from t group by a
+create view v3 as select 1 as a from t having true
+create view v4 as select a from t union all select a from t
+create view v5 as with q as (select 1) select a from t
+create view v6 as select a from t limit 5
+create view v7 as select a from t offset 1
+create view v8 as select max(a) as a from t
+create view v9 as select a, row_number() over () from t
+create view v10 as select a, generate_series(1, 2) from t
+create view v11 as select t.a from t, v x
+create view v12 as select t.a from t join v using (a)
+create view v13 as select a from (select a from t) x
+create view v14 as select 1 as a
+create view v15 (a) as values (1)
+create view v16 as select g as a from generate_series(1, 2) g
+create view v17 as select a + 1 as a from t
+create view v18 as select a, c from v1
+create view v18 as select a from v1
+create view v19 as select a, (select max(b) from t x) as m from t where a = (select min(a) from t)
+create view v20 as select tableoid, a from t
+create view v21 as select a from t order by b
+insert into v1 values (1)
+insert into v2 values (1)
+insert into v3 values (1)
+insert into v4 values (1)
+update v5 set a = 1
+update v6 set a = 1
+update v7 set a = 1
+delete from v8
+delete from v9
+delete from v10
+insert into v11 values (1)
+update v12 set a = 1 where a = 5
+delete from v13 where a is null
+insert into v14 default values
+insert into v15 values (1)
+delete from v16
+insert into v17 values (1)
+update v17 set a = 1
+delete from v17 where a = 5 returning *
+insert into v18 values (1)
+update v18 set a = 1
+insert into v19 (m) values ('x')
+insert into v19 (a) values (1)
+update v19 set a = a where m is not null returning *
+delete from v19 where a = 3 returning m
+insert into v20 values (1, 2)
+insert into v20 (a) values (70) returning a
+update v21 set a = 71 where a = 70 returning *
+delete from v21 where a = 71
+insert into v1 (nope) values (1)
+insert into v1 values (1) returning nope
+update v1 set a = 1 where $1
+select table_name, is_updatable, is_insertable_into, check_option from information_schema.views where table_schema = 'public' order by 1
+select table_name, is_insertable_into from information_schema.tables where table_schema = 'public' order by 1
+select relname, pg_relation_is_updatable(oid, false) from pg_class where relkind = 'v' and relname like 'v%' and relnamespace = 'public'::regnamespace order by 1
+select attrelid::regclass, attname, pg_column_is_updatable(attrelid, attnum, false) from pg_attribute where attrelid in ('v'::regclass, 'v17'::regclass, 'v19'::regclass, 'v20'::regclass) and attnum > 0 order by 1, 2
+select pg_relation_is_updatable(1, true), pg_column_is_updatable(1, 1::smallint, true), pg_column_is_updatable('v'::regclass, 9::smallint, true), pg_column_is_updatable('v'::regclass, 0::smallint, true)
+drop view v1 cascade
+drop view v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v19, v20, v21
+create view sys as select relname from pg_class
+create view r as select 1 as a
+create view r2 as select a from r
+create or replace view r as select a from r2
+insert into r values (1)
+delete from r
+# WITH CHECK OPTION.
+create view c1 as select a, b, c from t where c < 100
+create view c2 as select a, b, c from c1 where a > 10 with local check option
+create view c3 as select a, b, c from c2 where b <> 'no'
+create view c4 as select a, c, b from c3 with cascaded check option
+insert into c1 values (80, 'c1', 200)
+insert into c2 values (81, 'c2', 200)
+insert into c2 values (5, 'c2', 200)
+insert into c2 values (9, 'c2', 1)
+insert into c3 values (82, 'no', 200)
+insert into c3 values (9, 'no', 200)
+insert into c4 values (83, 200, 'no')
+insert into c4 values (9, 200, 'no')
+insert into c4 values (9, 2, 'no')
+insert into c4 values (83, 2, 'no')
+insert into c4 values (83, null, 'x')
+insert into c4 values (83, 2, null)
+insert into c4 values (83, 2, 'yes'), (84, 2, 'yes'), (8, 2, 'yes')
+insert into c4 values (83, 2, 'yes') returning *
+update c4 set b = 'no' where a = 83
+update c4 set c = c + 98 where a = 83
+update c4 set a = 7 where a = 83
+update c4 set a = 84 where a = 83 returning *
+update c4 set b = x.b from (values (84, 'no')) x (a, b) where c4.a = x.a
+update c1 set c = 200 where a = 84
+update c4 set c = 1 where a = 84
+select * from t order by a
+# The row is written first: what the table refuses is told before.
+insert into c4 values (84, 200, 'no')
+insert into c4 values (null, 200, 'no')
+insert into c4 values (85, 1000, 'no')
+insert into c4 (a) values (86) returning *
+select table_name, view_definition, check_option from information_schema.views where table_name in ('c1', 'c2', 'c3', 'c4') order by table_name
+select relname, reloptions from pg_class where relname in ('c1', 'c2', 'c3', 'c4') order by 1
+alter view c4 reset (check_option)
+insert into c4 values (87, 200, 'no')
+insert into c4 values (8, 200, 'no')
+alter view c3 set (check_option = LOCAL)
+insert into c4 values (88, 200, 'no')
+insert into c4 values (8, 200, 'x')
+alter view c3 reset (check_option)
+alter view c3 set (security_barrier, check_option = 'cascaded')
+insert into c4 values (88, 200, 'x')
+update c4 set c = 3 where b = 'x' or 1 / (a - a) = 1
+select reloptions from pg_class where relname = 'c3'
+create or replace view c3 as select a, b, c from c2 where b <> 'never'
+select reloptions from pg_class where relname = 'c3'
+create or replace view c3 with (check_option = cascaded, security_barrier = off) as select a, b, c from c2 where b <> 'never'
+insert into c4 values (88, 200, 'x')
+create view bad as select distinct a from t with check option
+create view bad (a, b, c) as select distinct a from t with check option
+create view bad (a, b, c) as select a from t with check option
+create view bad as select nope from t with check option
+create view bad as select a + 1 as q from t with local check option
+create view bad with (check_option = foo) as select a from t
+create view bad with (check_option) as select a from t
+create view bad with (check_option = local) as select a from t with cascaded check option
+create view bad with (check_option = local, check_option = local) as select a from t
+create view good with (check_option = 'Local') as select a from t where a > (select min(a) from t)
+insert into good values (-5)
+insert into good values (500) returning *
+delete from good where a = 500
+create view agg as select count(*) as n from t
+alter view agg set (check_option = local)
+alter view agg set (check_option = nope)
+alter view agg set (security_barrier, check_option)
+drop view agg, good
+drop view c1 cascade
+delete from t where a > 60
+# A barrier's own condition comes first.
+create view b1 with (security_barrier) as select a, b from t where a <> 1
+create view b2 as select a, b from b1 where a <> 2
+update b2 set b = 'x' where 10 / (a - 1) > 100
+update b2 set b = 'x' where 10 / (a - 1) = 5 returning *
+delete from b1 where 10 / (a - 1) > 100
+drop view b1 cascade
+# Conditions with subqueries.
+create table u (a int, k int)
+insert into u values (1, 1), (2, 2), (3, null)
+create view e as select a, b, c, exists (select 1 from u where u.a = t.a) as has from t where exists (select from u where k = a)
+select * from e order by a
+update e set b = 'has' where a = 1 returning a, b
+update e set c = 1 where a = 2 and exists (select from u where u.a = e.a) returning a, c
+update e set c = 2 where has and a = 1 returning a, c
+delete from e where not has
+create view i as select a, b from t where a in (select a from u) with check option
+insert into i values (1000, 'x')
+update i set b = 'in' where a = 1 returning *
+create view l as select * from t where c > (select count(*) from u) with check option
+insert into l values (200, 'l', 3)
+insert into l values (200, 'l', 4) returning *
+update l set c = c - 1 where a = 200
+insert into u values (4, 4)
+update l set c = 4 where a = 200
+update l set c = 5 where a = 200
+select * from l where a = 200
+# Without a primary key, with identity columns, arrays and foreign keys.
+create table h (x int, y int[], z jsonb)
+create view hv as select y, x, z, y as yy from h where x > 0 with check option
+insert into hv (x, y) values (1, '{1,2}'), (2, null) returning *
+insert into hv (x) values (0)
+insert into hv (x, y[2], y[1]) values (3, 7, 8) returning y
+update hv set y[1] = 5, z['k'] = '1' where x = 1 returning *
+update hv set y[1] = 5, yy[2] = 6 where x = 1 returning *
+update hv set y = '{}', yy[2] = 6 where x = 1
+insert into hv (x, y[1], yy[2]) values (4, 1, 2) returning *
+update hv set x = -x where x = 2
+delete from hv where yy[1] = 5 returning x
+select * from h order by x
+create table g (id int generated always as identity, k int generated by default as identity primary key, v text)
+create view gv as select v, id, k from g
+insert into gv values ('a') returning *
+insert into gv values ('b', 5)
+insert into gv (id, v) values (default, 'c') returning *
+insert into gv overriding system value values ('b', 50, 51) returning *
+insert into gv overriding user value values ('b', 60, 61) returning *
+insert into gv overriding user value select 'q', 70, 71 returning *
+update gv set id = 1
+update gv set id = default
+update gv set k = 100 where k = 51 returning *
+create table f (r int references g)
+create view fv as select r as ref from f where r <> 100 with check option
+insert into fv values (1), (2) returning *
+insert into fv values (7)
+insert into fv values (100)
+update fv set ref = 9 where ref = 1
+delete from gv where k = 1
+# Columns that were renamed, dropped or added since.
+alter table t rename a to key
+alter table t drop column d
+alter table t add column later int default 11
+insert into v (a, b) values (90, 'x') returning *
+insert into v (b) values ('x')
+update v set a = 91 where a = 90 returning *
+select * from t where key = 91
+insert into v (key) values (1)
+delete from v where a = 91
+# Settings, prepared statements and transactions.
+prepare p (int, text) as insert into v (a, b) values ($1, $2) returning next, b
+execute p (92, 'prepared')
+execute p (92, 'again')
+prepare q as update v set c = $1 where a = $2 returning *
+execute q (9, 92)
+prepare o as delete from v where a = $1
+create or replace view v as select key as a, b, c, key + 2 as next from t where key > 100
+execute q (10, 92)
+execute p (93, 'x')
+execute o (92)
+begin
+update v set c = 12 where a = 101
+insert into v (a) values (101), (102) returning *
+update v set c = 12 where a = 101 returning *
+savepoint one
+delete from v
+rollback to one
+select * from v order by a
+rollback
+copy v from stdin
+copy v to stdout
+copy v (a) to stdout
+create index on v (a)
+delete from pg_views
+insert into sys values ('x')
+# A row that changed meanwhile is looked at again.
+create or replace view v as select key as a, b, c, key + 2 as next from t where c > 0 with check option
+insert into t values (201, 'x', 1), (202, 'x', 1), (203, 'x', 5), (204, 'x', 1)
+begin
+update t set c = 0 where key = 201
+update t set c = c + 1 where key > 201
+delete from t where key = 204
+@B & update v set b = 'later', c = c * 10 where a > 200 and c < 5 returning *
+commit
+@B ?
+begin
+update v set c = 5 where a > 200
+@B & update v set c = c - 5 where a = 202
+commit
+@B ?
+begin
+update v set c = 0 where a = 203
+rollback
+begin
+update v set c = 8 where a = 203
+@B & delete from v where next = 205 returning *
+commit
+@B ?
+begin
+insert into v values (210, 'first', 1)
+@B & insert into v values (210, 'second', 0)
+commit
+@B ?
+insert into v values (210, 'third', 0)
+select * from t where key > 200 order by key
+# DEFAULT for a column that a view below has a default for, beside another name of it.
+create table twice (a int, b int default 5)
+create view twice1 as select a, b from twice
+alter view twice1 alter column b set default 6
+create view twice2 as select a, b as x, b as y from twice1
+insert into twice2 (a, x, y) values (1, 2, default)
+insert into twice2 (a, x, y) values (2, default, 3)
+insert into twice2 (a, x, y) values (3, default, default)
+insert into twice2 (a, x) values (4, default)
+insert into twice2 (a, x, y) values (5, 1, 2)
+insert into twice2 (a, x, y) values (6, 1, default), (7, 2, default)
+alter view twice2 alter column y set default 8
+insert into twice2 (a, x, y) values (8, 2, default)
+insert into twice2 (a, x, y) values (9, default, default)
+insert into twice2 (a) values (10)
+select * from twice order by a
+# What a column is of the table's doubles with each view; one that is not read costs nothing.
+create table long (a int primary key, x int, y int)
+insert into long values (1, 0, 1), (2, 0, 2), (3, 1, 3)
+create view long1 as select a, x + x as x, y from long
+create view long2 as select a, x + x as x, y from long1
+create view long3 as select a, x + x as x, y from long2 with check option
+create view long4 as select a, x + x as x, y from long3
+create view long5 as select a, x + x as x, y from long4
+create view long6 as select a, x + x as x, y from long5
+create view long7 as select a, x + x as x, y from long6
+create view long8 as select a, x + x as x, y from long7
+create view long9 as select a, x + x as x, y from long8
+create view long10 as select a, x + x as x, y from long9
+create view long11 as select a, x + x as x, y from long10
+create view long12 as select a, x + x as x, y from long11
+create view long13 as select a, x + x as x, y from long12
+create view long14 as select a, x + x as x, y from long13
+create view long15 as select a, x + x as x, y from long14
+create view long16 as select a, x + x as x, y from long15
+create view long17 as select a, x + x as x, y from long16
+create view long18 as select a, x + x as x, y from long17
+create view long19 as select a, x + x as x, y from long18
+create view long20 as select a, x + x as x, y from long19
+create view long21 as select a, x + x as x, y from long20
+create view long22 as select a, x + x as x, y from long21
+create view long23 as select a, x + x as x, y from long22
+create view long24 as select a, x + x as x, y from long23
+create view long25 as select a, x + x as x, y from long24
+create view long26 as select a, x + x as x, y from long25
+create view long27 as select a, x + x as x, y from long26
+create view long28 as select a, x + x as x, y from long27
+create view long29 as select a, x + x as x, y from long28
+create view long30 as select a, x + x as x, y from long29
+delete from long30 where a = 1 returning a
+update long30 set y = 5 where a = 2 returning a, y
+insert into long30 (a, y) values (4, 4) returning a
+delete from long9 where x > 5 returning a, x
+begin
+delete from long14 where x > 5
+rollback
+begin
+update long14 set y = 1 returning x
+rollback
+select * from long order by a
+\parse - insert into v (a, b, c) values ($1, $2, $3) returning next
+\describe s -
+\bind - - ['211' 'bound' '3']
+\execute - 0
+\bind - - ['212' 'bound' '0']
+\execute - 0
+\sync

@@ -5,6 +5,7 @@ use pg_query::protobuf::{Alias, JoinExpr, JoinType, Node, RangeSubselect, RangeV
 
 use super::locks::Kind;
 use super::relation::Relation;
+use super::scope::visible_cols;
 use super::{Binder, Clause, Item, OutputColumn, ScopeCol, inner, string};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, JoinKind, Rel};
@@ -64,11 +65,19 @@ impl Binder<'_> {
     }
 
     pub(crate) fn range_var(&mut self, r: &RangeVar) -> SqlResult<(Rel, Vec<Item>)> {
-        if let Some(common) = self.with_reference(r)? {
-            return Ok(common);
+        if let Some((rel, items)) = self.with_reference(r)? {
+            if let [item] = &items[..] {
+                self.draw_derived(r.alias.as_ref(), item, Some(&r.relname));
+            }
+            return Ok((rel, items));
         }
         if let Some(found) = self.sequence_named(&r.schemaname, &r.relname) {
-            return self.sequence_item(r, found);
+            let id = found.0;
+            let (rel, items) = self.sequence_item(r, found)?;
+            if let [item] = &items[..] {
+                self.draw_named(r, id, item);
+            }
+            return Ok((rel, items));
         }
         let relation = self.relation(&r.schemaname, &r.relname, r.location)?;
         let alias = r
@@ -77,30 +86,41 @@ impl Binder<'_> {
             .map_or(r.relname.clone(), |a| a.aliasname.clone());
         let table = match relation {
             Relation::Table(table) => table,
+            Relation::View(view) if self.calls.is_some() && self.scopes.len() == 1 => {
+                self.view_as_table(&view)?
+            }
             Relation::View(view) => {
-                let (rel, output) = self.view(&view)?;
+                let (mut rel, mut output, level) = self.view(&view)?;
+                if level.locked && level.apart {
+                    rel = super::lateral::kept_apart(rel);
+                }
+                // Those that a stored query does not know of.
+                output.retain(|c| !c.name.is_empty());
                 let named = Some(alias);
-                let (rel, mut items) =
-                    self.derived(rel, &output, r.alias.as_ref(), named, |_| Kind::System)?;
+                let kind = |ids| Kind::Subquery(ids, Box::new(level.of_view()));
+                let (rel, mut items) = self.derived(rel, &output, r.alias.as_ref(), named, kind)?;
                 for item in &mut items {
                     item.table = Some(view.name.clone());
                     item.schema = r.alias.is_none().then(|| view.schema.clone());
                     item.table_schema = Some(view.schema.clone());
+                    self.draw_named(r, view.id, item);
                 }
                 return Ok((rel, items));
             }
         };
-        let shown = table.columns.iter().filter(|c| !c.is_hidden());
+        let gone = self.gone(&r.schemaname, &r.relname, &table);
+        let shown = |i: usize| !table.columns[i].is_hidden() || gone.contains(&i);
+        let columns = || (0..table.columns.len()).filter(|i| shown(*i));
         let names = self.alias_names(
-            shown.map(|c| c.name.clone()).collect(),
+            columns().map(|i| table.columns[i].name.clone()).collect(),
             r.alias.as_ref(),
             "table",
         )?;
         let mut cols = Vec::with_capacity(names.len());
         let mut ids = Vec::with_capacity(table.columns.len());
         let mut names = names.into_iter();
-        for c in &table.columns {
-            let name = (!c.is_hidden()).then(|| names.next()).flatten();
+        for (i, c) in table.columns.iter().enumerate() {
+            let name = shown(i).then(|| names.next()).flatten();
             let id = self.new_col(&alias, name.as_deref().unwrap_or_default());
             ids.push(id);
             cols.extend(name.map(|name| ScopeCol { name, id, ty: c.ty }));
@@ -110,6 +130,8 @@ impl Binder<'_> {
             _ => Kind::Table(table.clone(), ids.clone()),
         };
         self.entry(Some(&alias), kind);
+        self.note_table(&table, &ids);
+        self.draw_table(r, &table, &ids, shown);
         let item = Item {
             name: Some(alias),
             table: Some(table.name.clone()),
@@ -131,6 +153,7 @@ impl Binder<'_> {
                 b.scope().hidden.retain(|(_, reached)| !reached);
                 let bound = b.subselect(s);
                 b.scope().hidden = all;
+                b.draw_lateral();
                 bound
             });
         }
@@ -155,7 +178,11 @@ impl Binder<'_> {
         }
         let alias = s.alias.as_ref().map(|a| a.aliasname.clone());
         let kind = |ids| Kind::Subquery(ids, Box::new(level));
-        self.derived(rel, &output, s.alias.as_ref(), alias, kind)
+        let (rel, items) = self.derived(rel, &output, s.alias.as_ref(), alias, kind)?;
+        if let [item] = &items[..] {
+            self.draw_derived(s.alias.as_ref(), item, None);
+        }
+        Ok((rel, items))
     }
 
     /// The item that a subquery or a view is, which is reached as `alias`; `kind` tells the locks
@@ -246,13 +273,14 @@ impl Binder<'_> {
         if j.is_natural {
             using = lcols
                 .iter()
-                .filter(|l| rcols.iter().any(|r| r.name == l.name))
+                .filter(|l| !l.name.is_empty() && rcols.iter().any(|r| r.name == l.name))
                 .map(|l| l.name.to_string())
                 .collect();
         }
         let mut on: Option<Expr> = None;
         let mut cols: Vec<ScopeCol> = Vec::new();
         let mut merged: Vec<(ColId, Expr)> = Vec::new();
+        let mut drawn = Vec::new();
         if j.is_natural || !j.using_clause.is_empty() {
             if kind == JoinKind::Full && !using.is_empty() {
                 return Err(SqlError::unsupported("FULL JOIN with USING or NATURAL"));
@@ -288,6 +316,8 @@ impl Binder<'_> {
             }
             // transformJoinUsingClause finds every column, then builds every equality.
             for (l, r) in &pairs {
+                self.note_column(l.id);
+                self.note_column(r.id);
                 let le = Expr::Col { id: l.id, ty: l.ty };
                 let re = Expr::Col { id: r.id, ty: r.ty };
                 conds.push(self.make_op("=", Some(le), re, -1)?);
@@ -300,6 +330,7 @@ impl Binder<'_> {
                 let ty = self.common_type(&[le, re], &[], "JOIN/USING")?;
                 // buildMergedJoinVar: a right join shows its right column; an inner join
                 // prefers whichever side needs no coercion, the left when both do or neither.
+                let (left, right) = (l.id, r.id);
                 let mut shown = match kind {
                     JoinKind::Right => r,
                     JoinKind::Inner if l.ty != ty && r.ty == ty => r,
@@ -312,6 +343,14 @@ impl Binder<'_> {
                         id,
                         ty,
                     };
+                }
+                if self.drawing.is_some() {
+                    drawn.push(super::drawn::Merged {
+                        left,
+                        right,
+                        shown: shown.id,
+                        name: shown.name.to_string(),
+                    });
                 }
                 cols.push(shown);
             }
@@ -414,6 +453,7 @@ impl Binder<'_> {
         let using = j.join_using_alias.as_ref();
         let name = (j.alias.as_ref().or(using)).map(|a| a.aliasname.as_str());
         self.entry(name, Kind::Join);
+        self.draw_join(j, kind, drawn, on.as_ref());
         let mut rel = super::lateral::beside(kind, left, right, on)?;
         if !merged.is_empty() {
             let mut exprs: Vec<(ColId, Expr)> = rel
@@ -429,15 +469,6 @@ impl Binder<'_> {
         }
         Ok((rel, items))
     }
-}
-
-/// The columns an item list shows unqualified, in order.
-fn visible_cols(items: &[Item]) -> Vec<ScopeCol> {
-    items
-        .iter()
-        .filter(|i| i.cols_visible)
-        .flat_map(|i| i.cols.iter().cloned())
-        .collect()
 }
 
 /// A relation reduced to the given output columns, in that order.

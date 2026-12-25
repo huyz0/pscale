@@ -81,6 +81,11 @@ fn into_at(into: &IntoClause) -> i32 {
     into.rel.as_ref().map_or(-1, |r| r.location)
 }
 
+/// Whether `s` is a `SELECT INTO`.
+pub(crate) fn has_into(s: &SelectStmt) -> bool {
+    leftmost(s).into_clause.is_some()
+}
+
 impl Binder<'_> {
     /// Binds a set operation at the current query level; `nested` is whether it is a part of
     /// another query.
@@ -108,7 +113,7 @@ impl Binder<'_> {
         if !keys.is_empty() {
             rel = Rel::Sort {
                 input: Box::new(rel),
-                keys,
+                keys: keys.clone(),
             };
         }
         self.clause = Clause::Offset;
@@ -119,6 +124,7 @@ impl Binder<'_> {
         if s.limit_option == LimitOption::WithTies as i32 {
             self.refuse_later("FETCH ... WITH TIES");
         }
+        self.draw_set(&keys, &output, offset.as_ref(), limit.as_ref());
         if limit.is_some() || offset.is_some() {
             rel = Rel::Limit {
                 input: Box::new(rel),
@@ -248,6 +254,7 @@ impl Binder<'_> {
         self.scopes.pop();
         self.clause = saved;
         let (rel, output) = bound?;
+        self.draw_side();
         // Messages about an unknown column know of it.
         let hidden = &mut self.scope().hidden;
         let name = format!("*SELECT* {}", hidden.len() + 1);
@@ -278,6 +285,7 @@ impl Binder<'_> {
         let empty = SelectStmt::default();
         let left = self.part(s.larg.as_deref().unwrap_or(&empty), s)?;
         let right = self.part(s.rarg.as_deref().unwrap_or(&empty), s)?;
+        self.draw_both(s);
         let (left, right, mut cols) = self.matched(s, left, right)?;
         let rows = match SetOperation::try_from(s.op) {
             Ok(op @ (SetOperation::SetopIntersect | SetOperation::SetopExcept)) => {
@@ -343,6 +351,16 @@ impl Binder<'_> {
                 bare: None,
                 at,
             });
+        }
+        for (right_side, all, to) in [
+            (false, &left.cols, &to_left),
+            (true, &right.cols, &to_right),
+        ] {
+            for (k, (c, to)) in all.iter().zip(to).enumerate() {
+                if let (Some(_), Some(to)) = (&c.bare, to) {
+                    self.draw_bare(right_side, k, to);
+                }
+            }
         }
         self.cast(&mut left, to_left);
         self.cast(&mut right, to_right);

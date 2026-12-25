@@ -277,7 +277,14 @@ impl Session {
                 self.block.define();
                 self.tell(notice, notices);
             }
-            Utility::DropTable(d) | Utility::DropIndex(d) | Utility::DropSequence(d) => {
+            Utility::CreateView(v) => {
+                self.check_writable(tag)?;
+                Box::pin(self.create_view(v)).await?;
+            }
+            Utility::DropTable(d)
+            | Utility::DropIndex(d)
+            | Utility::DropSequence(d)
+            | Utility::DropView(d) => {
                 self.check_writable(tag)?;
                 if d.concurrently {
                     self.alone("DROP INDEX CONCURRENTLY")?;
@@ -295,6 +302,7 @@ impl Session {
                         Utility::DropSequence(_) => {
                             db.drop_sequence(&txn, d, path, own, &mut all).await
                         }
+                        Utility::DropView(_) => db.drop_view(&txn, d, path, &mut all).await,
                         _ => db.drop_table(&txn, d, path, own, &mut all).await,
                     }
                 });

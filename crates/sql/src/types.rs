@@ -135,6 +135,14 @@ pub fn is_comparable(oid: Oid) -> bool {
     !matches!(oid, VOID | JSON | JSONPATH | PG_NODE_TREE)
 }
 
+/// Whether it is the type of a date, a time or an interval.
+pub fn is_time(oid: Oid) -> bool {
+    matches!(
+        oid,
+        DATE | TIME | TIMETZ | TIMESTAMP | TIMESTAMPTZ | INTERVAL
+    )
+}
+
 /// Whether values are numbers of objects that are read and written as their names, or arrays of
 /// such: `regclass` and its like.
 pub fn names_objects(oid: Oid) -> bool {

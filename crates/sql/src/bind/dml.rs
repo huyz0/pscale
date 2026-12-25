@@ -7,39 +7,80 @@ use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{InsertStmt, Node, RangeVar};
 
 use super::assign::{Target, after};
+use super::relation::Relation;
+use super::route::{Does, Route, Sets, permission};
 use super::sequence::default_text;
+use super::sets::unreachable_rows;
+use super::slots::strip_slots;
 use super::{Binder, Clause, Item, OutputColumn, ScopeCol, Statement, inner, location};
 use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, Rel, Value};
-use crate::types::{SqlType, UNKNOWN};
+
+/// What a statement writes to, as it names it.
+pub(super) struct Written {
+    /// The table, or the view as one.
+    pub(super) shown: Arc<TableDef>,
+    /// Its columns.
+    pub(super) ids: Vec<ColId>,
+    pub(super) alias: String,
+    pub(super) unaliased: bool,
+    /// How a view's rows get to a table.
+    pub(super) route: Option<Route>,
+}
+
+impl Written {
+    /// It where names are looked up, its columns being `ids`.
+    pub(super) fn item(&self, ids: &[ColId]) -> Item {
+        Binder::table_item(&self.shown, ids, &self.alias, self.unaliased)
+    }
+
+    /// The table that the rows are in, and its columns.
+    pub(super) fn table(&self) -> (&Arc<TableDef>, &[ColId]) {
+        match &self.route {
+            Some(route) => (&route.table, &route.ids),
+            None => (&self.shown, &self.ids),
+        }
+    }
+}
 
 impl Binder<'_> {
-    /// The target table of a DML statement, as a scope item.
-    pub(crate) fn target(
-        &mut self,
-        r: Option<&RangeVar>,
-    ) -> SqlResult<(Arc<TableDef>, Vec<ColId>, String, bool)> {
+    /// What a statement that `does` something writes to.
+    pub(super) fn target(&mut self, r: Option<&RangeVar>, does: Does) -> SqlResult<Written> {
         let r = r.ok_or_else(|| SqlError::new(SqlState::SYNTAX_ERROR, "missing target table"))?;
         if !r.inh {
             return Err(SqlError::unsupported("ONLY"));
         }
-        let table = self.table(&r.schemaname, &r.relname, r.location)?;
-        if matches!(&*table.schema, "pg_catalog" | "information_schema") {
-            // As for anybody but a superuser, whom Postgres lets write there.
-            let e = format!("permission denied for table {}", table.name);
-            return Err(SqlError::new(SqlState(*b"42501"), e));
-        }
+        let relation = self.relation(&r.schemaname, &r.relname, r.location)?;
+        let (shown, route) = match relation {
+            Relation::Table(t) => {
+                permission(&t)?;
+                (t, None)
+            }
+            Relation::View(v) => {
+                let shown = self.view_as_table(&v)?;
+                let route = self.route(&v, &shown, does)?;
+                (shown, Some(route))
+            }
+        };
         let alias = r
             .alias
             .as_ref()
             .map_or(r.relname.clone(), |a| a.aliasname.clone());
-        let ids: Vec<ColId> = table
-            .columns
-            .iter()
-            .map(|c| self.new_col(&alias, &c.name))
-            .collect();
-        Ok((table, ids, alias, r.alias.is_none()))
+        let ids = self.row_of(&shown, &alias);
+        Ok(Written {
+            shown,
+            ids,
+            alias,
+            unaliased: r.alias.is_none(),
+            route,
+        })
+    }
+
+    /// New columns for a row of `table`, which goes by `alias`.
+    pub(super) fn row_of(&mut self, table: &TableDef, alias: &str) -> Vec<ColId> {
+        let columns = table.columns.iter();
+        columns.map(|c| self.new_col(alias, &c.name)).collect()
     }
 
     pub(crate) fn table_item(
@@ -97,10 +138,14 @@ impl Binder<'_> {
     pub(crate) fn insert(&mut self, s: &InsertStmt) -> SqlResult<Statement> {
         self.scopes.push(super::Scope::default());
         self.with_clause(s.with_clause.as_ref())?;
-        let (table, ids, alias, unaliased) = self.target(s.relation.as_ref())?;
+        let to = self.target(s.relation.as_ref(), Does::Insert)?;
+        if s.on_conflict_clause.is_some() && to.route.is_some() {
+            return Err(SqlError::unsupported("ON CONFLICT through a view"));
+        }
         // What is inserted cannot read the table, which errors may name.
-        let item = Self::table_item(&table, &ids, &alias, unaliased);
+        let item = to.item(&to.ids);
         self.scope().hidden.push((item, false));
+        let table = &to.shown;
         // The column list.
         let mut columns: Vec<Target<'_>> = Vec::new();
         for n in &s.cols {
@@ -202,7 +247,7 @@ impl Binder<'_> {
                     let mut row = Vec::with_capacity(items.len());
                     for ((e, i), to) in bound.into_iter().zip(items).zip(&columns) {
                         row.push(match e {
-                            Some(e) => Some(self.inserted(&table, *to, e, location(i))?),
+                            Some(e) => Some(self.inserted(table, *to, e, location(i))?),
                             None => {
                                 self.default_of_part(*to)?;
                                 None
@@ -240,65 +285,14 @@ impl Binder<'_> {
             }
             Some(_) => return Err(SqlError::unsupported("this INSERT source")),
         }
-        let width = table.columns.len();
-        let out_ids: Vec<ColId> = (0..width)
-            .map(|i| self.new_col("*INSERT*", &table.columns[i].name.clone()))
-            .collect();
-        let mut source = match (rows, query) {
-            (Some(rows), _) => {
-                let mut full_rows = Vec::with_capacity(rows.len());
-                // Read once, whatever rows want them.
-                let mut defaults: Vec<Option<Expr>> = vec![None; width];
-                let given = rows.iter().flat_map(|r| r.iter().zip(&columns));
-                let given = given.filter_map(|(v, to)| v.as_ref().map(|_| to.col));
-                let taken = self.takes_given(&table, given, s.r#override);
-                for row in rows {
-                    let mut full: Vec<Option<Expr>> = vec![None; width];
-                    for (k, v) in row.into_iter().enumerate() {
-                        if let Some(e) = v
-                            && (taken || table.columns[columns[k].col].identity.is_none())
-                        {
-                            put(&mut full, &table, columns[k].col, e)?;
-                        }
-                    }
-                    let mut vals = Vec::with_capacity(width);
-                    for (i, v) in full.into_iter().enumerate() {
-                        vals.push(match (v, &defaults[i]) {
-                            (Some(e), _) => e,
-                            (None, Some(e)) => e.clone(),
-                            (None, None) => {
-                                let e = self.default_value(&table, i)?;
-                                defaults[i].insert(e).clone()
-                            }
-                        });
-                    }
-                    full_rows.push(vals);
-                }
-                // A row of calls that give rows is a query without a FROM.
-                let mut first: Vec<&mut Expr> = full_rows.iter_mut().take(1).flatten().collect();
-                match self.expand_sets(super::sets::one_row(), &mut first) {
-                    Rel::Values { .. } => Rel::Values {
-                        rows: full_rows,
-                        cols: (out_ids.iter().zip(&table.columns))
-                            .map(|(id, c)| (*id, c.ty))
-                            .collect(),
-                    },
-                    sets => Rel::Project {
-                        input: Box::new(sets),
-                        exprs: (out_ids.iter().copied())
-                            .zip(full_rows.into_iter().flatten())
-                            .collect(),
-                    },
-                }
-            }
-            (None, Some((rel, output))) => {
-                let mut exprs = Vec::with_capacity(width);
+        let (rows, query) = match (rows, query) {
+            (Some(rows), _) => (rows, None),
+            (None, query) => {
+                let (rel, output) = query.unwrap_or_else(|| (unreachable_rows(), Vec::new()));
                 let mut bare = std::mem::take(&mut self.bare);
-                let mut given: Vec<Option<Expr>> = vec![None; width];
                 // An assignment error points at the query's output expression.
                 let written = std::mem::take(&mut self.written);
-                let to = columns.iter().take(output.len()).map(|to| to.col);
-                let taken = self.takes_given(&table, to, s.r#override);
+                let mut row = Vec::with_capacity(output.len());
                 for (k, c) in output.iter().enumerate() {
                     // A literal without a type becomes the column's own.
                     let e = match bare.iter().position(|(i, _)| *i == k) {
@@ -306,36 +300,108 @@ impl Binder<'_> {
                         None => Expr::Col { id: c.id, ty: c.ty },
                     };
                     let loc = written.get(k).copied().unwrap_or(-1);
-                    let e = self.inserted(&table, columns[k], e, loc)?;
-                    if !taken && table.columns[columns[k].col].identity.is_some() {
-                        continue;
-                    }
-                    put(&mut given, &table, columns[k].col, e)?;
+                    row.push(Some(self.inserted(table, columns[k], e, loc)?));
                 }
-                for (i, g) in given.into_iter().enumerate() {
-                    let e = match g {
-                        Some(e) => e,
-                        None => self.default_value(&table, i)?,
-                    };
-                    exprs.push((out_ids[i], e));
-                }
-                Rel::Project {
-                    input: Box::new(rel),
-                    exprs,
-                }
+                (vec![row], Some(rel))
             }
-            (None, None) => unreachable_rows(),
         };
         // From here on nothing but the table is in scope.
         self.scope().items = self.scope().hidden.drain(..).map(|(i, _)| i).collect();
         let conflict = s.on_conflict_clause.as_deref();
         let mut conflict = conflict
-            .map(|c| self.on_conflict(c, (&table, &ids, &alias)))
+            .map(|c| self.on_conflict(c, (table, &to.ids, &to.alias)))
             .transpose()?;
         // RETURNING sees the inserted row under the table's name.
-        let item = Self::table_item(&table, &out_ids, &alias, unaliased);
-        self.scope().items = vec![item];
+        let shown_row = self.row_of(table, "*INSERT*");
+        self.scope().items = vec![to.item(&shown_row)];
         let mut returning = self.returning(&s.returning_list)?;
+        // All that is wrong with the statement itself has been told.
+        let mut full: Vec<Vec<Option<Expr>>> = Vec::with_capacity(rows.len());
+        let mut below = Vec::new();
+        if let Some(route) = &to.route {
+            let one = match &rows[..] {
+                [one] if query.is_none() => Some(one),
+                _ => None,
+            };
+            let sets = columns.iter().take(rows.first().map_or(0, Vec::len));
+            let sets = sets.enumerate().map(|(k, to)| Sets {
+                column: to.col,
+                part: !to.part.is_empty(),
+                only_default: one.is_some_and(|row| row[k].is_none()),
+            });
+            if let Some(e) = route.refuses(sets.collect()) {
+                return Ok(self.refused(e));
+            }
+        }
+        for row in rows {
+            let mut given: Vec<Option<Expr>> = vec![None; table.columns.len()];
+            for (to, e) in columns.iter().zip(row) {
+                if let Some(e) = e {
+                    put(&mut given, table, to.col, e)?;
+                }
+            }
+            full.push(match &to.route {
+                Some(route) => route.row(self, given, &mut below)?,
+                None => given,
+            });
+        }
+        let (table, _) = to.table();
+        let row = match &to.route {
+            Some(_) => self.row_of(table, "*INSERT*"),
+            None => shown_row.clone(),
+        };
+        if let Some(route) = &to.route {
+            let all = returning.iter_mut().map(|(_, e)| e);
+            route.put((&shown_row, &row), all)?;
+        }
+        let given = |r: &Vec<Option<Expr>>| (0..r.len()).filter(|i| r[*i].is_some()).collect();
+        let given: Vec<usize> = full
+            .iter()
+            .flat_map(|r| -> Vec<usize> { given(r) })
+            .collect();
+        let taken = self.takes_given(table, given.into_iter(), s.r#override);
+        // Read once, whatever rows want them.
+        let mut defaults: Vec<Option<Expr>> = vec![None; table.columns.len()];
+        let mut full_rows = Vec::with_capacity(full.len());
+        for given in full {
+            let mut vals = Vec::with_capacity(given.len());
+            for (i, v) in given.into_iter().enumerate() {
+                let v = v.filter(|_| taken || table.columns[i].identity.is_none());
+                vals.push(match (v, &defaults[i]) {
+                    (Some(e), _) => e,
+                    (None, Some(e)) => e.clone(),
+                    (None, None) => {
+                        let e = self.default_value(table, i)?;
+                        defaults[i].insert(e).clone()
+                    }
+                });
+            }
+            full_rows.push(vals);
+        }
+        let project = |input, rows: Vec<Vec<Expr>>| Rel::Project {
+            input: Box::new(input),
+            exprs: row
+                .iter()
+                .copied()
+                .zip(rows.into_iter().flatten())
+                .collect(),
+        };
+        let mut source = match query {
+            Some(rel) => project(rel, full_rows),
+            None => {
+                // A row of calls that give rows is a query without a FROM.
+                let mut first: Vec<&mut Expr> = full_rows.iter_mut().take(1).flatten().collect();
+                match self.expand_sets(super::sets::one_row(), &mut first) {
+                    Rel::Values { .. } => Rel::Values {
+                        rows: full_rows,
+                        cols: { row.iter().zip(&table.columns) }
+                            .map(|(id, c)| (*id, c.ty))
+                            .collect(),
+                    },
+                    sets => project(sets, full_rows),
+                }
+            }
+        };
         let mut rels = vec![&mut source];
         let mut exprs: Vec<&mut Expr> = returning.iter_mut().map(|(_, e)| e).collect();
         if let Some(c) = &mut conflict
@@ -351,14 +417,15 @@ impl Binder<'_> {
         }
         self.with_over(rels, exprs);
         self.scopes.pop();
-        let check = self.checks(&table, &out_ids)?;
+        let (check, options) = self.tests(&to, &row)?;
         Ok(Statement::Insert {
-            table,
+            table: Arc::clone(table),
             source,
             returning,
-            row: out_ids,
+            row,
             check,
             conflict,
+            options,
         })
     }
 
@@ -425,53 +492,4 @@ fn put(row: &mut [Option<Expr>], table: &TableDef, col: usize, e: Expr) -> SqlRe
         None => e,
     });
     Ok(())
-}
-
-pub(crate) fn unreachable_rows() -> Rel {
-    Rel::Values {
-        rows: Vec::new(),
-        cols: Vec::new(),
-    }
-}
-
-/// Drops the slot of every literal in `e` at a location in `pinned`.
-pub(crate) fn unslot(e: &mut Expr, pinned: &[u32]) {
-    if let Expr::Const { slot, .. } = e
-        && slot.is_some_and(|l| pinned.contains(&l))
-    {
-        *slot = None;
-    }
-    for c in e.children_mut() {
-        unslot(c, pinned);
-    }
-    if let Expr::Subquery { rel, .. } = e {
-        crate::plan::generic::for_each_rel_expr(rel, &mut |x| unslot(x, pinned));
-    }
-}
-
-pub(crate) fn strip_slots(e: &mut Expr) {
-    if let Expr::Const { slot, .. } = e {
-        *slot = None;
-    }
-    for c in e.children_mut() {
-        strip_slots(c);
-    }
-}
-
-/// [`strip_slots`], those in subqueries too.
-pub(crate) fn strip_all_slots(e: &mut Expr) {
-    if let Expr::Const { slot, .. } = e {
-        *slot = None;
-    }
-    for c in e.children_mut() {
-        strip_all_slots(c);
-    }
-    if let Expr::Subquery { rel, .. } = e {
-        crate::plan::generic::for_each_rel_expr(rel, &mut strip_all_slots);
-    }
-}
-
-#[allow(dead_code)]
-pub(crate) fn unknown() -> SqlType {
-    SqlType::new(UNKNOWN)
 }

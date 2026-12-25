@@ -13,6 +13,7 @@ use pscale_catalog::{
 };
 use pscale_exec::row;
 use pscale_exec::scalar::Style;
+use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::Datum;
 use pscale_sql::parse::parse;
 use pscale_sql::utility::{Utility, utility};
@@ -58,10 +59,15 @@ impl Session {
 
     pub async fn ddl(&mut self, sql: &str) -> Result<Vec<Notice>, Error> {
         let stmts = parse(sql, true)?;
+        let command = utility(&stmts[0], sql)?.expect(sql);
+        let seen = match command {
+            Utility::CreateView(_) => Some(self.try_catalog().await?),
+            _ => None,
+        };
         self.txn.statement()?;
         self.catalog.changed();
         let (db, t, p) = (&self.db, &self.txn, path());
-        Ok(match utility(&stmts[0], sql)?.expect(sql) {
+        Ok(match command {
             Utility::CreateTable(c) => {
                 let n = db
                     .create_table(
@@ -100,6 +106,22 @@ impl Session {
             Utility::DropIndex(d) => {
                 let mut all = Vec::new();
                 db.drop_index(t, &d, &p, &mut all).await?;
+                all
+            }
+            Utility::CreateView(v) => {
+                let settings = pscale_sql::Settings {
+                    search_path: p.clone(),
+                    ..Default::default()
+                };
+                let seen = seen.expect("the catalog that a view is read by");
+                let new = v.read(&*seen, &settings, &Env::default())?;
+                db.hold_needed(t, &new, &seen).await?;
+                db.create_view(t, &v, &new, &p).await?;
+                Vec::new()
+            }
+            Utility::DropView(d) => {
+                let mut all = Vec::new();
+                db.drop_view(t, &d, &p, &mut all).await?;
                 all
             }
             Utility::AlterTable(a) => {

@@ -22,6 +22,42 @@ ready I
 why = '''no notice of little data: an index here is built anew as its table grows'''
 
 [[difference]]
+file = '''views_written'''
+line = '''insert into sys values ('x')'''
+ours = '''
+error | S ERROR | C 42501 | M permission denied for table pg_class
+ready I
+'''
+why = '''as for anybody but a superuser, whom Postgres lets write there'''
+
+[[difference]]
+file = '''views_written'''
+line = '''delete from long14 where x > 5'''
+ours = '''
+error | S ERROR | C 54000 | M the expressions of a statement through views get too long
+ready E
+'''
+why = '''an expression of 16,384 additions, where a statement of a session may take only so much memory'''
+
+[[difference]]
+file = '''views_written'''
+line = '''update long14 set y = 1 returning x'''
+ours = '''
+error | S ERROR | C 54000 | M the expressions of a statement through views get too long
+ready E
+'''
+why = '''an expression of 16,384 additions, where a statement of a session may take only so much memory'''
+
+[[difference]]
+file = '''views_many'''
+line = '''delete from many10 returning x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x'''
+ours = '''
+error | S ERROR | C 54000 | M the expressions of a statement through views get too long
+ready E
+'''
+why = '''140 expressions of 1,024 additions, where a statement of a session may take only so much memory'''
+
+[[difference]]
 file = '''adds_random'''
 line = '''alter table t add unique (c, a)'''
 ours = '''
@@ -86,15 +122,6 @@ file = '''statements'''
 line = '''truncate w'''
 ours = '''
 error | S ERROR | C 0A000 | M TRUNCATE TABLE is not supported
-ready I
-'''
-why = '''not supported yet, and refused as such'''
-
-[[difference]]
-file = '''statements'''
-line = '''create view v as select 1'''
-ours = '''
-error | S ERROR | C 0A000 | M CREATE VIEW is not supported
 ready I
 '''
 why = '''not supported yet, and refused as such'''
@@ -623,20 +650,21 @@ ready I
 why = '''refused under another code'''
 
 [[difference]]
-file = '''catalogs'''
-line = '''insert into pg_tables values (1)'''
-ours = '''
-error | S ERROR | C 0A000 | M writing to a view is not supported
-ready I
-'''
-why = '''no view can be written to, and why this one could not is not worked out'''
-
-[[difference]]
-file = '''describe'''
-line = '''select pg_get_viewdef('pg_user'::regclass, 80)'''
+file = '''viewdefs'''
+line = '''select pg_get_viewdef('pg_locks'::regclass, 80)'''
 ours = '''
 columns pg_get_viewdef:25:-1:-1:0
-error | S ERROR | C 0A000 | M pg_get_viewdef in wide lines is not supported yet
+error | S ERROR | C 0A000 | M pg_get_viewdef in lines of this length for this system view (function pg_lock_status() is not supported) is not supported yet
+ready I
+'''
+why = '''a system view's text is recorded, in the two forms that tools ask for'''
+
+[[difference]]
+file = '''viewdefs'''
+line = '''select pg_get_viewdef('information_schema.tables'::regclass, 80)'''
+ours = '''
+columns pg_get_viewdef:25:-1:-1:0
+error | S ERROR | C 0A000 | M pg_get_viewdef in lines of this length for this system view (it casts to domains) is not supported yet
 ready I
 '''
 why = '''a system view's text is recorded, in the two forms that tools ask for'''
@@ -737,15 +765,6 @@ error | S ERROR | C 0A000 | M this column type is not supported
 ready I
 '''
 why = '''no column has a domain'''
-
-[[difference]]
-file = '''standard'''
-line = '''insert into information_schema.tables values (1)'''
-ours = '''
-error | S ERROR | C 0A000 | M writing to a view is not supported
-ready I
-'''
-why = '''no view is written to'''
 
 [[difference]]
 file = '''rights'''

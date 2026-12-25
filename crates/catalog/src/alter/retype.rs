@@ -5,13 +5,15 @@ use std::sync::Arc;
 use pscale_sql::utility::{
     Retyped, WrittenType, check_reads, key_type, retyped_check, retyped_default,
 };
-use pscale_sql::{CheckDef, IndexDef, SqlError, SqlState, TableDef};
+use pscale_sql::{CheckDef, IndexDef, Needed, SqlError, SqlState, TableDef};
 
 use super::rewrite::Cast;
 use super::{Change, column};
 use crate::Error;
 use crate::define::error;
+use crate::depend::Target;
 use crate::snapshot::Table;
+use crate::view::part_of;
 
 /// The columns that an `ALTER TABLE` gives another type.
 #[derive(Default)]
@@ -68,6 +70,7 @@ impl Change<'_> {
             let e = format!("cannot alter type of column \"{name}\" twice");
             return Err(error(SqlState::FEATURE_NOT_SUPPORTED, e));
         }
+        self.is_unread(table, at).await?;
         // They come in the order in which they were read.
         let to = self.types.wanted.remove(0);
         let default = retyped_default(&def.columns[at], to.ty)?;
@@ -78,6 +81,28 @@ impl Change<'_> {
             .put_column(self.txn, self.id, at, &new.columns[at])?;
         self.types.changed.push(to);
         Ok(())
+    }
+
+    /// `RememberAllDependentForRebuilding`: no view reads column `at` of `table`.
+    async fn is_unread(&self, table: &Table, at: usize) -> Result<(), Error> {
+        let of = [Target {
+            id: self.id,
+            part: Some(part_of(Needed::Column(at))?),
+            name: String::new(),
+        }];
+        let uses = { self.db }
+            .uses_of_parts(self.txn, &of, &[], self.by.path)
+            .await?;
+        let Some(view) = uses.iter().find(|d| d.is_view()) else {
+            return Ok(());
+        };
+        let e = "cannot alter type of a column used by a view or rule";
+        let (view, column) = (view.what(), &table.def.columns[at].name);
+        Err(SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, e)
+            .with_detail(format!(
+                "rule _RETURN on {view} depends on column \"{column}\""
+            ))
+            .into())
     }
 
     /// `ATPostAlterTypeCleanup`: what was defined over the old types is over the new ones now.

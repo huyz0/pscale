@@ -62,10 +62,21 @@ pub(crate) struct Scope {
     pub blocked: Vec<(Item, bool)>,
     /// The queries of its `WITH`.
     pub with: Vec<WithItem>,
+    /// The same as they were drawn, if they are.
+    pub drawn: Vec<super::drawn::With>,
     /// The names of those that come later than the one being bound.
     pub later: Vec<String>,
     /// What the locks of the queries around it, and its own, see of it.
     pub level: super::locks::Level,
     /// Whether its `FROM` has the last step's rows of the recursion that it is the step of.
     pub reads_step: bool,
+}
+
+/// The columns an item list shows unqualified, in order.
+pub(super) fn visible_cols(items: &[Item]) -> Vec<ScopeCol> {
+    items
+        .iter()
+        .filter(|i| i.cols_visible)
+        .flat_map(|i| i.cols.iter().cloned())
+        .collect()
 }

@@ -19,6 +19,7 @@ pub(crate) mod copy;
 pub use common::location;
 pub use conflict::{Arbiters, Conflict, DoUpdate};
 mod dml;
+pub(crate) mod drawn;
 pub(crate) mod execute;
 mod expr;
 mod from;
@@ -31,18 +32,23 @@ mod named_cast;
 pub(crate) mod names;
 mod notation;
 mod ops;
+mod params;
 mod parts;
 pub(crate) mod ranked;
 mod relation;
+mod route;
 mod scope;
 mod select;
 mod sequence;
 mod setops;
 mod sets;
 mod sets_columns;
+mod slots;
+mod stored;
 mod sublink;
 mod system;
 pub(crate) mod target;
+mod through;
 mod update;
 mod values;
 mod window;
@@ -58,15 +64,20 @@ use crate::catalog::{Catalog, ColumnDef, TableDef, ViewDef};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, Rel};
 use crate::plan::Sizes;
-use crate::types::{SqlType, UNKNOWN, type_name};
+use crate::types::{SqlType, type_name};
 pub(crate) use clause::Clause;
 pub use copy::CopyFrom;
 pub(crate) use from::keep_only;
 pub use names::Names;
 pub use relation::{Relation, relation};
 pub(crate) use scope::{Item, Scope, ScopeCol};
+pub(crate) use setops::has_into;
 pub(crate) use sets::one_row;
 use std::sync::Arc;
+use stored::Named;
+pub use stored::{Needed, NewQuery, view_query};
+pub(crate) use through::new_not_updatable;
+pub use through::{Updatable, not_updatable, updatable};
 
 /// Session settings that change how a statement binds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -121,6 +132,9 @@ pub enum Statement {
         check: Option<Expr>,
         /// `ON CONFLICT`.
         conflict: Option<Conflict>,
+        /// The views whose `WITH CHECK OPTION` the row is to pass: `check` is below zero if it fails
+        /// one, -1 for the first.
+        options: Vec<String>,
     },
     /// `UPDATE`.
     Update {
@@ -138,6 +152,8 @@ pub enum Statement {
         row: Vec<ColId>,
         /// As for an `INSERT`.
         check: Option<Expr>,
+        /// Likewise.
+        options: Vec<String>,
     },
     /// `DELETE`.
     Delete {
@@ -230,6 +246,17 @@ pub(crate) struct Binder<'a> {
     pub views: Vec<Arc<ViewDef>>,
     /// The first collation that was written.
     pub collation: Option<String>,
+    /// The views whose queries are being bound, the outermost first.
+    pub(super) within: Vec<u32>,
+    /// The innermost of them.
+    pub(super) stored: Option<Arc<ViewDef>>,
+    /// What a new view's query names, if it is one.
+    pub(super) named: Option<Box<Named>>,
+    /// What the outermost query of a view that may be written through calls, if that is asked for: a view
+    /// that it reads is then as a table.
+    pub(super) calls: Option<through::Calls>,
+    /// How the query is put together, if that is asked for.
+    pub(super) drawing: Option<Box<drawn::Drawing>>,
 }
 
 /// The deepest expression nesting bound before `54001`. Postgres's analyser, on its default
@@ -288,7 +315,7 @@ pub(crate) fn bind_named(
         ranked::rank(&mut stmt, (&mut b.next_col, &mut b.names), &mut pinned)?;
     }
     if !pinned.is_empty() {
-        crate::plan::generic::for_each_expr(&mut stmt, &mut |e| dml::unslot(e, &pinned));
+        crate::plan::generic::for_each_expr(&mut stmt, &mut |e| slots::unslot(e, &pinned));
     }
     let bound = Bound {
         stmt,
@@ -358,6 +385,11 @@ impl<'a> Binder<'a> {
             ranks: false,
             views: Vec::new(),
             collation: None,
+            within: Vec::new(),
+            stored: None,
+            named: None,
+            calls: None,
+            drawing: None,
         }
     }
 }
@@ -389,65 +421,6 @@ impl Binder<'_> {
         }
         let n = self.scopes.len() - 1;
         &mut self.scopes[n]
-    }
-
-    /// Records `$n`'s type when first resolved; a second, different one is Postgres's
-    /// `42P08`.
-    pub fn set_param(&mut self, n: u32, ty: SqlType, location: i32) -> SqlResult<SqlType> {
-        let i = n as usize - 1;
-        if self.params.len() <= i {
-            self.params.resize(i + 1, None);
-        }
-        match self.params[i] {
-            None => {
-                self.params[i] = Some(SqlType::new(ty.oid));
-                Ok(SqlType::new(ty.oid))
-            }
-            Some(t) if t.oid == ty.oid || ty.oid == UNKNOWN => Ok(t),
-            Some(t) => Err(self
-                .err_at(
-                    SqlState(*b"42P08"),
-                    format!("inconsistent types deduced for parameter ${n}"),
-                    location,
-                )
-                .with_detail(format!("{} versus {}", type_name(t.oid), type_name(ty.oid)))),
-        }
-    }
-
-    /// Leaves `e` as it is if it is a parameter without a type, for `finish_params` to
-    /// refuse, and says whether it is one.
-    pub(crate) fn leave_untyped(&mut self, e: &Expr) -> bool {
-        match e {
-            Expr::Param { n, ty } if ty.oid == UNKNOWN => {
-                self.untyped.push(*n);
-                true
-            }
-            _ => false,
-        }
-    }
-
-    /// `check_variable_parameters`: every `$n` up to the highest has a type, and had it
-    /// wherever it is used.
-    fn finish_params(&self) -> SqlResult<Vec<SqlType>> {
-        let message = |n: usize| format!("could not determine data type of parameter ${n}");
-        for n in &self.untyped {
-            let ty = self.params.get(*n as usize - 1).copied().flatten();
-            if ty.is_some_and(|t| t.oid != UNKNOWN) {
-                let at = self.untyped_at.get(n).copied().unwrap_or(-1);
-                return Err(self.err_at(SqlState(*b"42P08"), message(*n as usize), at));
-            }
-        }
-        self.params
-            .iter()
-            .enumerate()
-            .map(|(i, t)| match t {
-                Some(t) if t.oid != UNKNOWN => Ok(*t),
-                _ => Err(SqlError::new(
-                    SqlState::INDETERMINATE_DATATYPE,
-                    message(i + 1),
-                )),
-            })
-            .collect()
     }
 }
 

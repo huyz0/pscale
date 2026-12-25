@@ -14,6 +14,7 @@ crates/wire/tests/oracle.rs  runs the listener on a Tokio runtime in its own thr
 crates/wire/tests/clients.rs  runs the listener on a Tokio runtime in its own thread for psql, pgbench and 1,000 blocking idle sockets
 crates/sql/tests/oracle.rs  the depth oracle runs on a thread with the documented parse stack (STACK_BYTES), which only a spawned thread can be given
 crates/sql/tests/setops.rs  a chain of thousands of set operations runs on a thread with the stack of the server's (STACK_BYTES), which only a spawned thread can be given
+crates/sql/tests/stored_views.rs  views within views are read on a thread with the stack of the server's (STACK_BYTES), which only a spawned thread can be given
 crates/sql/src/plan/tests.rs  the wide-join test plans 70 nested joins on a thread with a debug-sized stack, which only a spawned thread can be given
 crates/txlog/benches/txlog.rs  benchmarks the production seal path, ModuleAead
 crates/txn/benches/leader/mod.rs  benchmarks the commit path with the production seal, ModuleAead
@@ -93,6 +94,7 @@ crates/pager/src/tests/mod.rs  waits by Instant for what other threads do
 crates/pager/src/tests/reading.rs  readers on real threads: a fault blocks the thread that has it
 crates/pager/src/tests/budget.rs  as reading.rs, and readers beside evictions
 crates/catalog/tests/sequences.rs  sessions that take numbers at once, as tasks of a one-thread runtime
+crates/catalog/tests/views.rs  a table is dropped while a view of it is made, as tasks of a one-thread runtime; a long chain of views is dropped on a small stack, which only a spawned thread can be given
 crates/pager/src/tests/failing.rs  as reading.rs, and how long a search takes that cannot read, by Instant
 crates/pager/src/tests/closing.rs  as reading.rs, and closing beside readers
 crates/pager/src/member.rs  Instant, for how long who reads a page has waited

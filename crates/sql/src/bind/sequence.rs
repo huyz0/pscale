@@ -67,12 +67,19 @@ impl Binder<'_> {
     }
 
     /// The sequence that `r` names, and its schema.
-    pub(super) fn sequence_named(&self, schema: &str, name: &str) -> Option<(u32, String)> {
+    pub(super) fn sequence_named(&mut self, schema: &str, name: &str) -> Option<(u32, String)> {
+        if let Some(id) = self.stored_id(schema, name) {
+            return Some((id, self.catalog.sequence_schema(id)?));
+        }
         let find = |s: &str| Some((self.catalog.sequence(s, name)?, s.to_string()));
-        match schema {
+        let found = match schema {
             "" => self.settings.search_path.iter().find_map(|s| find(s)),
             s => find(s),
+        };
+        if let Some((id, _)) = &found {
+            self.note_id(schema, name, *id);
         }
+        found
     }
 
     /// A sequence in `FROM`: one row that says how far it is.
@@ -91,7 +98,7 @@ impl Binder<'_> {
         for (name, (of, ty)) in names.into_iter().zip(COLUMNS) {
             let text = format!("pscale_{of}('{id}'::pg_catalog.regclass)");
             let mut e: Expr = self.expr(&check::stored(&text, of)?)?;
-            super::dml::strip_slots(&mut e);
+            super::slots::strip_slots(&mut e);
             row.push(e);
             let (id, ty) = (self.new_col(&alias, &name), SqlType::new(ty));
             cols.push(ScopeCol { name, id, ty });

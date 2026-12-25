@@ -14,6 +14,7 @@ mod foreign;
 mod index;
 mod sequence;
 mod storage;
+mod view;
 
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{
@@ -38,6 +39,7 @@ pub use explain::{Explain, Explained};
 pub use foreign::NewForeign;
 pub use index::{CreateIndex, Drop, key_type};
 pub use sequence::{AlterSequence, CreateSequence, OwnedBy, SequenceChange, SequenceOptions};
+pub use view::{CreateView, NewView};
 
 use crate::bind::{inner, string};
 use crate::error::{SqlError, SqlResult, SqlState};
@@ -151,6 +153,10 @@ pub enum Utility {
     DropTable(Drop),
     /// `DROP INDEX`.
     DropIndex(Drop),
+    /// `CREATE VIEW`.
+    CreateView(Box<CreateView>),
+    /// `DROP VIEW`.
+    DropView(Drop),
     /// `CREATE SEQUENCE`.
     CreateSequence(Box<CreateSequence>),
     /// `ALTER SEQUENCE` with options.
@@ -206,12 +212,13 @@ impl Utility {
             Utility::DeallocateAll => "DEALLOCATE ALL",
             Utility::Discard(tag) => tag,
             Utility::CreateTable(_) => "CREATE TABLE",
-            Utility::AlterTable(a) if a.sequence => "ALTER SEQUENCE",
-            Utility::AlterTable(_) => "ALTER TABLE",
-            Utility::Rename(r) => r.tag(),
+            Utility::AlterTable(a) => a.of.tag(),
+            Utility::Rename(r) => r.of.tag(),
             Utility::CreateIndex(_) => "CREATE INDEX",
             Utility::DropTable(_) => "DROP TABLE",
             Utility::DropIndex(_) => "DROP INDEX",
+            Utility::CreateView(_) => "CREATE VIEW",
+            Utility::DropView(_) => "DROP VIEW",
             Utility::CreateSequence(_) => "CREATE SEQUENCE",
             Utility::AlterSequence(_) => "ALTER SEQUENCE",
             Utility::DropSequence(_) => "DROP SEQUENCE",
@@ -299,6 +306,7 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
         N::DropStmt(d) => index::drop(d)?,
         N::CreateSeqStmt(c) => Utility::CreateSequence(Box::new(sequence::create(c, sql)?)),
         N::AlterSeqStmt(a) => Utility::AlterSequence(Box::new(sequence::alter(a, sql)?)),
+        N::ViewStmt(v) => Utility::CreateView(Box::new(view::create(sql, text_of(sql, raw), v)?)),
         N::CopyStmt(c) => Utility::Copy(Box::new(copy::copy(sql, text_of(sql, raw), c)?)),
         N::CreatedbStmt(c) => create_database(c)?,
         N::CreateExtensionStmt(c) if matches!(&*c.extname, "vector" | "pg_textsearch") => {

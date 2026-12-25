@@ -11,8 +11,8 @@ use crate::foreign::{Gone, is_alike};
 
 impl Target<'_> {
     /// Inserts `row`, which has its row id.
-    pub(super) fn insert(&self, list: &mut List, row: &[Datum], broken: Datum) -> Result<()> {
-        self.check(row, &broken)?;
+    pub(super) fn insert(&self, list: &mut List, row: &[Datum], broken: &Datum) -> Result<()> {
+        self.check(row, broken)?;
         self.value(row, &mut list.value)?;
         self.key(row, &mut list.to)?;
         if self.write.conflict.is_none() {
