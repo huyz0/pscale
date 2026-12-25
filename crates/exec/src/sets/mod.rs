@@ -15,6 +15,7 @@ mod populate;
 mod records;
 mod search;
 mod series;
+mod told;
 mod zones;
 
 use crate::batch::Column;
@@ -31,6 +32,7 @@ pub use members::{Members, Part};
 pub use records::Records;
 pub use search::Search;
 use series::{Ints, Numbers, Times};
+pub use told::{Row, Told};
 
 /// A function that gives a set of rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +71,8 @@ pub enum SetFunc {
     ZoneNames,
     /// `pg_timezone_abbrevs`.
     ZoneAbbrevs,
+    /// `pg_show_all_settings` and others that tell of the server.
+    Told(Told),
 }
 
 /// What a set's function reads of the row it is called for.
@@ -110,7 +114,8 @@ impl SetFunc {
                 let members = Members::by_oid(oid).map(SetFunc::Members);
                 let records = || Records::by_oid(oid).map(SetFunc::Records);
                 let search = || Search::by_oid(oid).map(SetFunc::Search);
-                return members.or_else(records).or_else(search);
+                let told = || Told::by_oid(oid).map(SetFunc::Told);
+                return members.or_else(records).or_else(search).or_else(told);
             }
         })
     }
@@ -127,6 +132,7 @@ impl SetFunc {
             SetFunc::ZoneAbbrevs => &zones::ABBREVS,
             SetFunc::Members(m) => m.columns(),
             SetFunc::Search(s) => s.columns(),
+            SetFunc::Told(t) => t.columns(),
             _ => &[],
         }
     }
@@ -194,6 +200,7 @@ impl SetFunc {
             | SetFunc::Rights
             | SetFunc::ZoneNames
             | SetFunc::ZoneAbbrevs
+            | SetFunc::Told(_)
             | SetFunc::Search(_) => {
                 let own = self.columns();
                 let given = match self {
@@ -203,6 +210,7 @@ impl SetFunc {
                 };
                 let takes = match self {
                     SetFunc::Search(s) => s.takes(&kinds),
+                    SetFunc::Told(t) => t.takes(&kinds),
                     _ => kinds.iter().copied().eq(given),
                 };
                 takes
@@ -212,16 +220,23 @@ impl SetFunc {
         }
     }
 
-    /// The set for one row of arguments: empty if any is null, as every one of
-    /// these functions but [`SetFunc::Row`] is strict. `paths` is left to the
+    /// The set for one row of arguments: empty if any is null, as nearly every
+    /// one of these functions is strict. `paths` is left to the
     /// function's next rows, and holds what [`Gen::Values`] gives.
     pub(crate) fn start(self, args: Args<'_>, paths: &mut Paths, env: &Env<'_>) -> Result<Gen> {
-        if self != SetFunc::Row && args.columns.iter().any(|c| !c.is_valid(args.row)) {
-            // A record of no document is one of nulls.
-            if let SetFunc::Records(Records { set: false, .. }) = self {
-                return Ok(Gen::NoRecord);
-            }
-            return Ok(Gen::Done);
+        let strict = match self {
+            SetFunc::Row => false,
+            SetFunc::Told(t) => t.is_strict(),
+            _ => true,
+        };
+        if strict && args.columns.iter().any(|c| !c.is_valid(args.row)) {
+            // One record of nothing is one of nulls.
+            let is_one = match self {
+                SetFunc::Records(r) => !r.set,
+                SetFunc::Told(t) => t.is_one(),
+                _ => false,
+            };
+            return Ok(if is_one { Gen::NoRecord } else { Gen::Done });
         }
         Ok(match self {
             SetFunc::Row => Gen::Row,
@@ -251,6 +266,7 @@ impl SetFunc {
             SetFunc::Rights => Gen::Rights(acl::At::default()),
             SetFunc::ZoneNames => Gen::ZoneNames(0),
             SetFunc::ZoneAbbrevs => Gen::ZoneAbbrevs(0),
+            SetFunc::Told(t) => Gen::Told(t.rows(args, env)?),
         })
     }
 }
@@ -290,6 +306,8 @@ pub(crate) enum Gen {
     Rights(acl::At),
     ZoneNames(usize),
     ZoneAbbrevs(usize),
+    /// Rows that are made already.
+    Told(std::vec::IntoIter<Row>),
 }
 
 impl Gen {
@@ -361,6 +379,7 @@ impl Gen {
             Gen::Rights(at) => acl::fill(at, args, out, room, env)?,
             Gen::ZoneNames(at) => zones::names(at, out, room, env)?,
             Gen::ZoneAbbrevs(at) => zones::abbrevs(at, out, room, env)?,
+            Gen::Told(rest) => told::fill(rest, out, room)?,
         };
         if n < room {
             *self = Gen::Done;

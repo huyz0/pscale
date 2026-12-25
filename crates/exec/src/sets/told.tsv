@@ -1,0 +1,16 @@
+# Postgres 17's pg_proc, by scripts/pg-oracle.py catalog. Do not edit.
+1065	pg_prepared_xact	t	t		transaction,gid,prepared,ownerid,dbid	28,25,1184,26,26
+1136	pg_stat_get_wal	f	f		wal_records,wal_fpi,wal_bytes,wal_buffers_full,wal_write,wal_sync,wal_write_time,wal_sync_time,stats_reset	20,20,1700,20,20,20,701,701,1184
+1686	pg_get_keywords	t	t		word,catcode,barelabel,catdesc,baredesc	25,18,16,25,25
+2084	pg_show_all_settings	t	t		name,setting,unit,category,short_desc,extra_desc,context,vartype,source,min_val,max_val,enumvals,boot_val,reset_val,sourcefile,sourceline,pending_restart	25,25,25,25,25,25,25,25,25,25,25,1009,25,25,25,23,16
+3082	pg_available_extensions	t	t		name,default_version,comment	19,25,25
+3083	pg_available_extension_versions	t	t		name,version,superuser,trusted,relocatable,schema,requires,comment	19,25,16,16,16,19,1003,25
+3195	pg_stat_get_archiver	f	f		archived_count,last_archived_wal,last_archived_time,failed_count,last_failed_wal,last_failed_time,stats_reset	20,25,1184,20,25,1184,1184
+3318	pg_stat_get_progress_info	t	t	25	pid,datid,relid,param1,param2,param3,param4,param5,param6,param7,param8,param9,param10,param11,param12,param13,param14,param15,param16,param17,param18,param19,param20	23,26,26,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20
+3329	pg_show_all_file_settings	t	t		sourcefile,sourceline,seqno,name,setting,applied,error	25,23,23,25,25,16,25
+3401	pg_hba_file_rules	t	t		rule_number,file_name,line_number,type,database,user_name,address,netmask,auth_method,options,error	23,25,23,25,1009,1009,25,25,25,1009,25
+3423	pg_partition_tree	t	t	2205	relid,parentrelid,isleaf,level	2205,2205,16,23
+3425	pg_partition_ancestors	t	t	2205	relid	2205
+6119	pg_get_publication_tables	t	t	1009	pubid,relid,attrs,qual	26,26,22,194
+6231	pg_stat_get_subscription_stats	t	f	26	subid,apply_error_count,sync_error_count,stats_reset	26,20,20,1184
+6250	pg_ident_file_mappings	t	t		map_number,file_name,line_number,map_name,sys_name,pg_username,error	23,25,23,25,25,25,25

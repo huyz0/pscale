@@ -4,6 +4,7 @@ cpu_operator_cost	real 0 max	0.0025	Sets the planner's estimate of the cost of p
 cursor_tuple_fraction	real 0 1	0.1	Sets the planner's estimate of the fraction of a cursor's rows that will be retrieved.
 default_table_access_method	enum heap	heap	Sets the default table access method for new tables.
 default_toast_compression	enum pglz	pglz	Sets the default compression method for compressible values.
+default_with_oids	bool	off	Create new tables with OIDs by default.
 effective_cache_size	blocks 1 2147483647	4GB	Sets the planner's assumption about the total size of the data caches.
 effective_io_concurrency	int 0 1000	1	Number of simultaneous requests that can be handled efficiently by the disk subsystem.
 enable_async_append	bool	on	Enables the planner's use of async append plans.
@@ -23,11 +24,20 @@ geqo_seed	real 0 1	0	GEQO: seed for random path selection.
 geqo_selection_bias	real 1.5 2	2	GEQO: selective pressure within the population.
 geqo_threshold	int 2 2147483647	12	Sets the threshold of FROM items beyond which GEQO is used.
 hash_mem_multiplier	real 1 1000	2	Multiple of "work_mem" to use for hash tables.
+hnsw.ef_search	int 1 1000	40	Sets the size of the dynamic candidate list for search
+hnsw.iterative_scan	enum off,relaxed_order,strict_order	off	Sets the mode for iterative scans
+hnsw.max_scan_tuples	int 1 2147483647	20000	Sets the max number of tuples to visit for iterative scans
+hnsw.scan_mem_multiplier	real 1 1000	1	Sets the multiple of work_mem to use for iterative scans
+ivfflat.iterative_scan	enum off,relaxed_order	off	Sets the mode for iterative scans
+ivfflat.max_probes	int 1 32768	32768	Sets the max number of probes for iterative scans
+ivfflat.probes	int 1 32768	1	Sets the number of probes
 jit_above_cost	real -1 max	100000	Perform JIT compilation if query is more expensive.
 jit_inline_above_cost	real -1 max	500000	Perform JIT inlining if query is more expensive.
 jit_optimize_above_cost	real -1 max	500000	Optimize JIT-compiled functions if query is more expensive.
 maintenance_io_concurrency	int 0 1000	10	A variant of "effective_io_concurrency" that is used for maintenance work.
 maintenance_work_mem	kilobytes 64 2147483647	64MB	Sets the maximum memory to be used for maintenance operations.
+max_function_args	internal	100	Shows the maximum number of function arguments.
+max_index_keys	internal	32	Shows the maximum number of index keys.
 max_parallel_maintenance_workers	int 0 1024	2	Sets the maximum number of parallel processes per maintenance operation.
 max_parallel_workers	int 0 1024	8	Sets the maximum number of parallel workers that can be active at one time.
 max_parallel_workers_per_gather	int 0 1024	1024	Sets the maximum number of parallel processes per executor node.
@@ -45,11 +55,3 @@ vacuum_cost_limit	int 1 10000	200	Vacuum cost amount available before napping.
 vacuum_cost_page_dirty	int 0 10000	20	Vacuum cost for a page dirtied by vacuum.
 vacuum_cost_page_hit	int 0 10000	1	Vacuum cost for a page found in the buffer cache.
 vacuum_cost_page_miss	int 0 10000	2	Vacuum cost for a page not found in the buffer cache.
-default_with_oids	bool	off	Create new tables with OIDs by default.
-hnsw.ef_search	int 1 1000	40	Sets the size of the dynamic candidate list for search
-hnsw.iterative_scan	enum off,relaxed_order,strict_order	off	Sets the mode for iterative scans
-hnsw.max_scan_tuples	int 1 2147483647	20000	Sets the max number of tuples to visit for iterative scans
-hnsw.scan_mem_multiplier	real 1 1000	1	Sets the multiple of work_mem to use for iterative scans
-ivfflat.iterative_scan	enum off,relaxed_order	off	Sets the mode for iterative scans
-ivfflat.max_probes	int 1 32768	32768	Sets the max number of probes for iterative scans
-ivfflat.probes	int 1 32768	1	Sets the number of probes

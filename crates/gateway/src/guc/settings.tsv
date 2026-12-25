@@ -1,0 +1,120 @@
+# Postgres 17's pg_settings, by scripts/pg-oracle.py catalog. Do not edit.
+DateStyle		Client Connection Defaults / Locale and Formatting	Also controls interpretation of ambiguous date inputs.	user	string			
+IntervalStyle		Client Connection Defaults / Locale and Formatting		user	enum			postgres,postgres_verbose,sql_standard,iso_8601
+TimeZone		Client Connection Defaults / Locale and Formatting		user	string			
+application_name		Reporting and Logging / What to Log		user	string			
+block_size		Preset Options		internal	integer	8192	8192	
+bytea_output		Client Connection Defaults / Statement Behavior		user	enum			escape,hex
+check_function_bodies		Client Connection Defaults / Statement Behavior		user	bool			
+client_encoding		Client Connection Defaults / Locale and Formatting		user	string			
+client_min_messages		Client Connection Defaults / Statement Behavior	Each level includes all the levels that follow it. The later the level, the fewer messages are sent.	user	enum			debug5,debug4,debug3,debug2,debug1,log,notice,warning,error
+constraint_exclusion		Query Tuning / Other Planner Options	Table scans will be skipped if their constraints guarantee that no rows match the query.	user	enum			partition,on,off
+cpu_index_tuple_cost		Query Tuning / Planner Cost Constants		user	real	0	1.79769e+308	
+cpu_operator_cost		Query Tuning / Planner Cost Constants		user	real	0	1.79769e+308	
+cpu_tuple_cost		Query Tuning / Planner Cost Constants		user	real	0	1.79769e+308	
+cursor_tuple_fraction		Query Tuning / Other Planner Options		user	real	0	1	
+data_checksums		Preset Options		internal	bool			
+data_directory_mode		Preset Options	The parameter value is a numeric mode specification in the form accepted by the chmod and umask system calls. (To use the customary octal format the number must start with a 0 (zero).)	internal	integer	0	511	
+deadlock_timeout	ms	Lock Management		superuser	integer	1	2147483647	
+debug_assertions		Preset Options		internal	bool			
+default_statistics_target		Query Tuning / Other Planner Options	This applies to table columns that have not had a column-specific target set via ALTER TABLE SET STATISTICS.	user	integer	1	10000	
+default_table_access_method		Client Connection Defaults / Statement Behavior		user	string			
+default_text_search_config		Client Connection Defaults / Locale and Formatting		user	string			
+default_toast_compression		Client Connection Defaults / Statement Behavior		user	enum			pglz
+default_transaction_deferrable		Client Connection Defaults / Statement Behavior		user	bool			
+default_transaction_isolation		Client Connection Defaults / Statement Behavior		user	enum			serializable,repeatable read,read committed,read uncommitted
+default_transaction_read_only		Client Connection Defaults / Statement Behavior		user	bool			
+effective_cache_size	8kB	Query Tuning / Planner Cost Constants	That is, the total size of the caches (kernel cache and shared buffers) used for PostgreSQL data files. This is measured in disk pages, which are normally 8 kB each.	user	integer	1	2147483647	
+effective_io_concurrency		Resource Usage / Asynchronous Behavior		user	integer	0	1000	
+enable_async_append		Query Tuning / Planner Method Configuration		user	bool			
+enable_bitmapscan		Query Tuning / Planner Method Configuration		user	bool			
+enable_gathermerge		Query Tuning / Planner Method Configuration		user	bool			
+enable_group_by_reordering		Query Tuning / Planner Method Configuration		user	bool			
+enable_hashagg		Query Tuning / Planner Method Configuration		user	bool			
+enable_hashjoin		Query Tuning / Planner Method Configuration		user	bool			
+enable_incremental_sort		Query Tuning / Planner Method Configuration		user	bool			
+enable_indexonlyscan		Query Tuning / Planner Method Configuration		user	bool			
+enable_indexscan		Query Tuning / Planner Method Configuration		user	bool			
+enable_material		Query Tuning / Planner Method Configuration		user	bool			
+enable_memoize		Query Tuning / Planner Method Configuration		user	bool			
+enable_mergejoin		Query Tuning / Planner Method Configuration		user	bool			
+enable_nestloop		Query Tuning / Planner Method Configuration		user	bool			
+enable_parallel_append		Query Tuning / Planner Method Configuration		user	bool			
+enable_parallel_hash		Query Tuning / Planner Method Configuration		user	bool			
+enable_partition_pruning		Query Tuning / Planner Method Configuration	Allows the query planner and executor to compare partition bounds to conditions in the query to determine which partitions must be scanned.	user	bool			
+enable_partitionwise_aggregate		Query Tuning / Planner Method Configuration		user	bool			
+enable_partitionwise_join		Query Tuning / Planner Method Configuration		user	bool			
+enable_presorted_aggregate		Query Tuning / Planner Method Configuration	Allows the query planner to build plans that provide presorted input for aggregate functions with an ORDER BY / DISTINCT clause.  When disabled, implicit sorts are always performed during execution.	user	bool			
+enable_seqscan		Query Tuning / Planner Method Configuration		user	bool			
+enable_sort		Query Tuning / Planner Method Configuration		user	bool			
+enable_tidscan		Query Tuning / Planner Method Configuration		user	bool			
+escape_string_warning		Version and Platform Compatibility / Previous PostgreSQL Versions		user	bool			
+extra_float_digits		Client Connection Defaults / Locale and Formatting	This affects real, double precision, and geometric data types. A zero or negative parameter value is added to the standard number of digits (FLT_DIG or DBL_DIG as appropriate). Any value greater than zero selects precise output mode.	user	integer	-15	3	
+from_collapse_limit		Query Tuning / Other Planner Options	The planner will merge subqueries into upper queries if the resulting FROM list would have no more than this many items.	user	integer	1	2147483647	
+geqo		Query Tuning / Genetic Query Optimizer	This algorithm attempts to do planning without exhaustive searching.	user	bool			
+geqo_effort		Query Tuning / Genetic Query Optimizer		user	integer	1	10	
+geqo_generations		Query Tuning / Genetic Query Optimizer	Zero selects a suitable default value.	user	integer	0	2147483647	
+geqo_pool_size		Query Tuning / Genetic Query Optimizer	Zero selects a suitable default value.	user	integer	0	2147483647	
+geqo_seed		Query Tuning / Genetic Query Optimizer		user	real	0	1	
+geqo_selection_bias		Query Tuning / Genetic Query Optimizer		user	real	1.5	2	
+geqo_threshold		Query Tuning / Genetic Query Optimizer		user	integer	2	2147483647	
+hash_mem_multiplier		Resource Usage / Memory		user	real	1	1000	
+huge_pages_status		Preset Options		internal	enum			off,on,unknown
+idle_in_transaction_session_timeout	ms	Client Connection Defaults / Statement Behavior	A value of 0 turns off the timeout.	user	integer	0	2147483647	
+in_hot_standby		Preset Options		internal	bool			
+integer_datetimes		Preset Options		internal	bool			
+jit		Query Tuning / Other Planner Options		user	bool			
+jit_above_cost		Query Tuning / Planner Cost Constants	-1 disables JIT compilation.	user	real	-1	1.79769e+308	
+jit_inline_above_cost		Query Tuning / Planner Cost Constants	-1 disables inlining.	user	real	-1	1.79769e+308	
+jit_optimize_above_cost		Query Tuning / Planner Cost Constants	-1 disables optimization.	user	real	-1	1.79769e+308	
+join_collapse_limit		Query Tuning / Other Planner Options	The planner will flatten explicit JOIN constructs into lists of FROM items whenever a list of no more than this many items would result.	user	integer	1	2147483647	
+lc_messages		Client Connection Defaults / Locale and Formatting		superuser	string			
+lc_monetary		Client Connection Defaults / Locale and Formatting		user	string			
+lc_numeric		Client Connection Defaults / Locale and Formatting		user	string			
+lc_time		Client Connection Defaults / Locale and Formatting		user	string			
+lock_timeout	ms	Client Connection Defaults / Statement Behavior	A value of 0 turns off the timeout.	user	integer	0	2147483647	
+maintenance_io_concurrency		Resource Usage / Asynchronous Behavior		user	integer	0	1000	
+maintenance_work_mem	kB	Resource Usage / Memory	This includes operations such as VACUUM and CREATE INDEX.	user	integer	64	2147483647	
+max_connections		Connections and Authentication / Connection Settings		postmaster	integer	1	262143	
+max_function_args		Preset Options		internal	integer	100	100	
+max_identifier_length		Preset Options		internal	integer	63	63	
+max_index_keys		Preset Options		internal	integer	32	32	
+max_parallel_maintenance_workers		Resource Usage / Asynchronous Behavior		user	integer	0	1024	
+max_parallel_workers		Resource Usage / Asynchronous Behavior		user	integer	0	1024	
+max_parallel_workers_per_gather		Resource Usage / Asynchronous Behavior		user	integer	0	1024	
+min_parallel_index_scan_size	8kB	Query Tuning / Planner Cost Constants	If the planner estimates that it will read a number of index pages too small to reach this limit, a parallel scan will not be considered.	user	integer	0	715827882	
+min_parallel_table_scan_size	8kB	Query Tuning / Planner Cost Constants	If the planner estimates that it will read a number of table pages too small to reach this limit, a parallel scan will not be considered.	user	integer	0	715827882	
+parallel_leader_participation		Resource Usage / Asynchronous Behavior	Should gather nodes also run subplans or just gather tuples?	user	bool			
+parallel_setup_cost		Query Tuning / Planner Cost Constants		user	real	0	1.79769e+308	
+parallel_tuple_cost		Query Tuning / Planner Cost Constants		user	real	0	1.79769e+308	
+plan_cache_mode		Query Tuning / Other Planner Options	Prepared statements can have custom and generic plans, and the planner will attempt to choose which is better.  This can be set to override the default behavior.	user	enum			auto,force_generic_plan,force_custom_plan
+quote_all_identifiers		Version and Platform Compatibility / Previous PostgreSQL Versions		user	bool			
+random_page_cost		Query Tuning / Planner Cost Constants		user	real	0	1.79769e+308	
+recursive_worktable_factor		Query Tuning / Other Planner Options		user	real	0.001	1e+06	
+row_security		Client Connection Defaults / Statement Behavior	When enabled, row security will be applied to all users.	user	bool			
+scram_iterations		Connections and Authentication / Authentication		user	integer	1	2147483647	
+search_path		Client Connection Defaults / Statement Behavior		user	string			
+segment_size	8kB	Preset Options		internal	integer	131072	131072	
+seq_page_cost		Query Tuning / Planner Cost Constants		user	real	0	1.79769e+308	
+server_encoding		Preset Options		internal	string			
+server_version		Preset Options		internal	string			
+server_version_num		Preset Options		internal	integer	170012	170012	
+shared_memory_size	MB	Preset Options		internal	integer	0	2147483647	
+shared_memory_size_in_huge_pages		Preset Options	-1 indicates that the value could not be determined.	internal	integer	-1	2147483647	
+ssl_library		Preset Options		internal	string			
+standard_conforming_strings		Version and Platform Compatibility / Previous PostgreSQL Versions		user	bool			
+statement_timeout	ms	Client Connection Defaults / Statement Behavior	A value of 0 turns off the timeout.	user	integer	0	2147483647	
+synchronize_seqscans		Version and Platform Compatibility / Previous PostgreSQL Versions		user	bool			
+synchronous_commit		Write-Ahead Log / Settings		user	enum			local,remote_write,remote_apply,on,off
+temp_buffers	8kB	Resource Usage / Memory		user	integer	100	1073741823	
+transaction_deferrable		Client Connection Defaults / Statement Behavior		user	bool			
+transaction_isolation		Client Connection Defaults / Statement Behavior		user	enum			serializable,repeatable read,read committed,read uncommitted
+transaction_read_only		Client Connection Defaults / Statement Behavior		user	bool			
+vacuum_cost_delay	ms	Resource Usage / Cost-Based Vacuum Delay		user	real	0	100	
+vacuum_cost_limit		Resource Usage / Cost-Based Vacuum Delay		user	integer	1	10000	
+vacuum_cost_page_dirty		Resource Usage / Cost-Based Vacuum Delay		user	integer	0	10000	
+vacuum_cost_page_hit		Resource Usage / Cost-Based Vacuum Delay		user	integer	0	10000	
+vacuum_cost_page_miss		Resource Usage / Cost-Based Vacuum Delay		user	integer	0	10000	
+wal_block_size		Preset Options		internal	integer	8192	8192	
+wal_segment_size	B	Preset Options		internal	integer	1048576	1073741824	
+work_mem	kB	Resource Usage / Memory	This much memory can be used by each internal sort operation and hash table before switching to temporary disk files.	user	integer	64	2147483647	

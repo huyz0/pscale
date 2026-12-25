@@ -38,6 +38,7 @@ mod schema;
 pub(crate) mod search;
 mod sequence;
 mod sizes;
+mod statistics;
 mod string;
 #[cfg(test)]
 mod tests;
@@ -144,6 +145,8 @@ static TABLES: &[&[Entry]] = &[
     host::TABLE,
     objects::TABLE,
     objects::ASKED,
+    statistics::TABLE,
+    statistics::PHASES,
     objects::SCHEMAS,
     objects::FORMAT_TYPE,
     acl::TABLE,

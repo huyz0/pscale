@@ -120,7 +120,7 @@ FUNCTIONS = ["abbrev", "abs", "acldefault", "acos", "acosd", "acosh", "age", "an
              "pg_get_function_identity_arguments", "pg_get_function_result", "pg_get_indexdef",
              "pg_get_partition_constraintdef", "pg_get_partkeydef", "pg_get_serial_sequence",
              "pg_get_statisticsobjdef", "pg_get_statisticsobjdef_columns", "pg_get_triggerdef",
-             "pg_get_userbyid", "pg_get_viewdef", "pg_has_role", "pg_is_in_recovery",
+             "pg_get_userbyid", "pg_get_viewdef", "pg_has_role", "pg_indexam_progress_phasename", "pg_is_in_recovery",
              "pg_is_other_temp_schema", "pg_my_temp_schema", "pg_opclass_is_visible",
              "pg_operator_is_visible", "pg_opfamily_is_visible", "pg_relation_is_publishable",
              "pg_relation_is_updatable", "pg_sequence_last_value", "pg_size_bytes",
@@ -257,6 +257,8 @@ def catalog(pq, out_dir):
                      coalesce(pg_get_expr(p.proargdefaults, 0), '') from pg_proc p
                      where (p.proname in ({",".join(f"'{n}'" for n in FUNCTIONS)})
                             or p.proname in (select proname from pg_proc where prokind = 'w')
+                            or p.proname like 'pg\\_stat\\_get\\_%'
+                            or p.proname in ({",".join(f"'{n}'" for n in TOLD)})
                             or p.proretset)
                      and p.pronamespace = 'pg_catalog'::regnamespace
                      or p.pronamespace = 'information_schema'::regnamespace
@@ -280,6 +282,37 @@ def catalog(pq, out_dir):
         text += "".join("\t".join(r) + "\n" for r in rows)
         (out_dir / f"{name}.tsv").write_text(text)
         print(f"pg-oracle: {name}.tsv: {len(rows)} rows from Postgres {version}")
+
+
+# Functions whose rows tell of the server, its sessions or its settings.
+TOLD = """pg_available_extension_versions pg_available_extensions pg_get_keywords
+pg_get_publication_tables pg_hba_file_rules pg_ident_file_mappings pg_partition_ancestors
+pg_partition_tree pg_prepared_xact pg_show_all_file_settings
+pg_show_all_settings pg_stat_get_archiver
+pg_stat_get_progress_info pg_stat_get_subscription_stats pg_stat_get_wal""".split()
+
+
+def told(pq):
+    """Write crates/exec/src/sets/told.tsv: the functions of TOLD, with the columns of their rows."""
+    rows = pq.must(f"""
+        select oid, proname, proisstrict, proretset, array_to_string(proargtypes::oid[], ','),
+        coalesce(array_to_string(proargnames[pronargs + 1:], ','), proname),
+        coalesce(array_to_string(proallargtypes[pronargs + 1:], ','), prorettype::text)
+        from pg_proc where proname = any ('{{{",".join(TOLD)}}}') order by oid""")
+    path = ROOT / "crates/exec/src/sets/told.tsv"
+    head = "# Postgres 17's pg_proc, by scripts/pg-oracle.py catalog. Do not edit.\n"
+    path.write_text(head + "".join("\t".join(r) + "\n" for r in rows))
+    print(f"pg-oracle: told.tsv: {len(rows)} functions")
+    # What pg_settings says of the settings that the gateway has, beside their values.
+    guc = ROOT / "crates/gateway/src/guc"
+    missing = (guc / "unsupported.txt").read_text().split()
+    rows = pq.must(f"""
+        select name, coalesce(unit, ''), category, coalesce(extra_desc, ''), context, vartype,
+        coalesce(min_val, ''), coalesce(max_val, ''), coalesce(array_to_string(enumvals, ','), '')
+        from pg_settings where name !~ '[.]' and name <> all ('{{{",".join(missing)}}}') order by name collate "C\"""")
+    (guc / "settings.tsv").write_text(
+        head.replace("pg_proc", "pg_settings") + "".join("\t".join(r) + "\n" for r in rows))
+    print(f"pg-oracle: settings.tsv: {len(rows)} settings")
 
 
 def vector(pq, out_dir):
@@ -677,6 +710,8 @@ def main():
     if sys.argv[1] in ("catalog", "vector"):
         write = {"catalog": catalog, "vector": vector}[sys.argv[1]]
         write(pq, ROOT / "crates" / "sql" / "src" / "pgcat")
+        if write is catalog:
+            told(pq)
         return
     paths = [Path(p).resolve() for p in sys.argv[2:]] or sorted(ORACLE.glob("*.sql"))
     for p in paths:

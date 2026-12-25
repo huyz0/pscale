@@ -55,7 +55,6 @@ debug_print_parse
 debug_print_plan
 debug_print_rewritten
 default_tablespace
-default_text_search_config
 dynamic_library_path
 dynamic_shared_memory_type
 event_source

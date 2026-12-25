@@ -64,6 +64,11 @@ pub(super) fn is_record(oid: u32) -> bool {
     matches!(SetFunc::by_oid(oid), Some(SetFunc::Records(_)))
 }
 
+/// Whether it gives one record, of columns that it names.
+pub(super) fn is_one(oid: u32) -> bool {
+    matches!(SetFunc::by_oid(oid), Some(SetFunc::Told(t)) if t.is_one())
+}
+
 const UNNEST: u32 = 2331;
 
 /// The names and types of the columns a call gives.

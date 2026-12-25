@@ -32,6 +32,7 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - AC-405: a view's text is bound with its own search path and names, whatever the session's; errors in the query around it have the right position.
 - AC-406: `information_schema`'s views have Postgres's columns and, for the same definitions, its rows.
 - AC-407: a database whose system tables nobody reads holds no memory for them; what one statement makes counts against its budget.
+- AC-408: `pg_settings`, `pg_available_extensions`, `pg_get_keywords` and the views of statistics have Postgres's columns: a setting with its unit, bounds and category; of what nobody counts, what Postgres says with `track_counts` off; no rows of what cannot be there. A view that would have to make something up is refused with `0A000`.
 - AC-410: `COPY FROM STDIN` in text, CSV and binary loads what Postgres loads, over all its options in FR-Q4, and refuses with its codes, messages and `CONTEXT` lines; all of it or nothing.
 - AC-411: `COPY TO STDOUT` of a table, some columns and a query sends Postgres's bytes in the three formats.
 - AC-412: `COPY` of 1 GiB out, and of as much in as one transaction may write (FR-X7), holds under 64 MiB beyond the rows; so does a line that never ends, which is refused. A client that stops sending, fails or cancels leaves the session usable.
@@ -48,6 +49,7 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - AC-402, AC-406: one schema defined in both servers, then `select *` of every system table and view; ids are replaced by the names of what they stand for.
 - AC-410, AC-411, AC-420: oracle transcripts, and Postgres's `copy.sql`, `copy2.sql`, `copyselect.sql`, `portals.sql` and `prepare.sql` in the regress harness. AC-412: `crates/gateway/tests/stream.rs`, as AC-106's.
 - AC-430: plans parsed by a test that knows the keys Postgres writes, and by the readers' own parsers where those can be had.
+- AC-408: `crates/gateway/tests/oracle/told.txt`.
 - AC-435: `crates/sql/tests/oracle/{describe,results}.sql`, each also run by the reference evaluator; `scripts/subqueries-vs-pg.py`, by hand, random queries with a seed; `crates/exec/src/tests/each.rs` for what is kept from run to run, its memory and errors; `explains.txt` of the gateway.
 - AC-440, AC-441: a script (M3.146) that runs the real tools, each at a pinned version, and the queries recorded from them as an oracle corpus in the gate.
 
@@ -78,4 +80,4 @@ A catalog read asks the object store for nothing beyond the database's own catal
 - M3.140: this spec, OQ-90, the types (AC-401). M3.141: `pscale-syscat`, system tables and the functions for psql (AC-400, AC-402 to AC-405, AC-407).
 - M3.142: `COPY` (AC-410 to AC-412). M3.143: cursors and `PREPARE` (AC-420). M3.144: `EXPLAIN` (AC-430).
 - M3.145: `information_schema` and the other views (AC-406). M3.146: the real tools and `pg_dump` (AC-440, AC-441). M3.147: speed, mutants, VERIFIED.md (AC-445, AC-446).
-- M3.148: subqueries as values and `LATERAL` (AC-435).
+- M3.148: subqueries as values and `LATERAL` (AC-435). M3.149: settings, statistics and extensions as rows (AC-408).

@@ -12,7 +12,7 @@ use pscale_sql::utility::Level;
 use pscale_syscat::{Directory, Path};
 
 use super::table::SETTINGS;
-use super::{Gucs, find, value};
+use super::{Gucs, find, units, value};
 
 /// The settings in the form their readers want.
 #[derive(Clone, Debug)]
@@ -71,7 +71,7 @@ impl Derived {
         let get = |name: &str| find(name).map_or("", |(i, _)| &*text[i]);
         let on = |name: &str| get(name) == "on";
         let time = |name: &str| {
-            let ms = value::millis(get(name));
+            let ms = units::millis(get(name));
             (ms > 0).then(|| Duration::from_millis(ms))
         };
         let path = value::split_list(get("search_path")).unwrap_or_default();
