@@ -41,6 +41,9 @@ two expressions that differ only in it are equal.
 
 ## Stack
 
+A condition moves below a subquery with what the columns are in place of them, and stays above where that would make it deeper than a
+statement can be, or too long (`ir/grow.rs`, `plan/pushdown.rs`): a column that is used twice doubles with each query around it.
+
 Parsing and binding recurse once per nesting level. A thread that parses needs
 `STACK_BYTES` (64 MiB of address space, measured optimised); the executor pool's threads
 provide it.

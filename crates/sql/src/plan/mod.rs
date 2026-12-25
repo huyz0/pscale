@@ -41,6 +41,8 @@ mod tests_joined;
 #[cfg(test)]
 mod tests_keyed;
 #[cfg(test)]
+mod tests_long;
+#[cfg(test)]
 mod tests_nearest;
 #[cfg(test)]
 mod tests_order;
