@@ -283,6 +283,15 @@ impl Hosted {
         self.txn.lock_current(self.view(view)?, key, mode).await
     }
 
+    pub(crate) async fn refer(
+        &self,
+        view: Point,
+        key: &[u8],
+        heap: Option<u32>,
+    ) -> Result<bool, StoreError> {
+        self.txn.refer(self.view(view)?, key, heap).await
+    }
+
     pub(crate) async fn insert_unique(
         &self,
         now: Point,

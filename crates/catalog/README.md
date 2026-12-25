@@ -39,10 +39,15 @@ once, by the session that defines it. The condition of a `CHECK` is stored likew
 its table, and a table has its checks in the order of their names, in which they are tested. Making
 up a name for one reads the whole catalog, to be unlike the other constraints of the schema.
 
+A foreign key lies with the table that refers (`Table::foreign`); `Table::referred` has those that refer to a
+table. Rows of the catalog say which table and which index each needs, for `DROP` (`depend.rs`). Whoever adds
+one is told by `Altered::foreign` to test the rows that are there. Whoever writes a table's rows anew locks the
+tables that refer to it.
+
 Tests: `tests/define.rs` runs definitions in concurrent sessions over a store; `tests/spread.rs` loses a node
 at each step of a definition's commit over two groups;
 `tests/sequences.rs` takes numbers in sessions at once, while definitions change the sequence;
-`tests/alter.rs` looks for what `ALTER TABLE` leaves behind;
+`tests/alter.rs` and `tests/foreign.rs` look for what `ALTER TABLE` leaves behind;
 `tests/ddl_oracle.rs` compares the answer of each statement in `tests/oracle/ddl.sql` with
 Postgres 17's (recorded with `scripts/pg-oracle.py record`); `tests/defaults.rs` stored defaults;
 `tests/key_order.rs` against the order Postgres 17 gives random and edge values of every

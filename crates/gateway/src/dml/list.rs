@@ -10,6 +10,7 @@ use pscale_txn::{RowOp, RowOps};
 
 use super::Target;
 use crate::error::{Failure, Result};
+use crate::foreign::{Gone, Refs};
 
 /// A list this large is run before more rows are added.
 pub(super) const LIST_BYTES: usize = 256 << 10;
@@ -47,6 +48,8 @@ pub(crate) struct List {
     pub(super) to: Vec<u8>,
     pub(super) value: Vec<u8>,
     pub(super) entries: [(Vec<u8>, Vec<u8>); 2],
+    /// What the rows refer to.
+    pub(super) refs: Refs,
 }
 
 /// One row of a [`List`].
@@ -63,23 +66,29 @@ pub(super) struct Row {
     pub(super) kept: Option<Vec<u8>>,
     /// Its place in [`super::seen::Seen`], if the write is joined.
     pub(super) seen: Option<u32>,
+    /// Which of [`List::refs`] are its own.
+    pub(super) refs: Range<usize>,
+    /// What others may have referred to.
+    pub(super) gone: Option<Gone>,
 }
 
 impl List {
     pub(super) fn push(&mut self, row: Row) {
         let kept = [&row.kept, &row.met].map(|v| v.as_ref().map_or(0, Vec::len));
         self.kept += kept[0] + kept[1];
+        self.kept += row.gone.as_ref().map_or(0, Gone::bytes);
         self.rows.push(row);
     }
 
     /// Whether it is to run before more rows are added.
     pub(crate) fn is_full(&self) -> bool {
-        self.ops.bytes() + self.kept >= LIST_BYTES
+        self.ops.bytes() + self.refs.bytes() + self.kept >= LIST_BYTES
     }
 
     pub(super) fn clear(&mut self) {
         self.ops.clear();
         self.rows.clear();
+        self.refs.clear();
         self.kept = 0;
     }
 
@@ -96,7 +105,11 @@ impl List {
         let row = [&self.key, &self.to, &self.value].map(Vec::capacity);
         let entries = self.entries.iter().map(|e| e.0.capacity() + e.1.capacity());
         let rows = self.rows.capacity() * size_of::<Row>();
-        self.ops.capacity() + rows + row.iter().sum::<usize>() + entries.sum::<usize>()
+        self.ops.capacity()
+            + self.refs.capacity()
+            + rows
+            + row.iter().sum::<usize>()
+            + entries.sum::<usize>()
     }
 }
 
@@ -133,6 +146,8 @@ mod tests {
             met: None,
             kept: Some(vec![0; kept]),
             seen: None,
+            refs: 0..0,
+            gone: None,
         }
     }
 

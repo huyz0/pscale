@@ -57,6 +57,7 @@ pub mod vector;
 pub(crate) mod wide;
 
 pub use bytes::ByteaOutput;
+pub use cast::cast;
 pub(crate) use dt_tables::zone_abbrevs;
 pub(crate) use dt_zone::unix_seconds;
 pub use interval_in::interval_in;

@@ -330,14 +330,18 @@ impl Session {
         }
         let mut notices = Vec::new();
         let done = match data {
-            Some(data) => copy.feed(data, &mut notices).await.map(|()| 0),
+            Some(data) => copy.feed(data, &mut notices).await.map(|()| (0, None)),
             None => copy.finish(&mut notices).await,
         };
         if evaluates {
             self.take_back();
         }
         self.notify(&notices, out);
-        done
+        let (count, after) = done?;
+        if let Some(after) = after {
+            Box::pin(self.fire(after)).await?;
+        }
+        Ok(count)
     }
 }
 

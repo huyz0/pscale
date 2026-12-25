@@ -56,6 +56,8 @@ fn table(n: u32, id: u32) -> Table {
         primary_key_id: Some(id + 1),
         indexes: vec![index],
         searches: Vec::new(),
+        foreign: Vec::new(),
+        referred: Vec::new(),
         unique_constraints: Default::default(),
         group: 0,
     }

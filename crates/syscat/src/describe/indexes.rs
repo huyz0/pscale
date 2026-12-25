@@ -192,6 +192,9 @@ impl Path {
         if let Some(key) = self.key(oid) {
             return Ok(Some(key));
         }
+        if let Some(key) = self.foreign(oid) {
+            return Ok(Some(key));
+        }
         let seen = self.directory.seen();
         let found = seen.as_deref().and_then(|s| check_of(s, oid));
         found

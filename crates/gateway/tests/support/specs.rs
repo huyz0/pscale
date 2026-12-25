@@ -48,6 +48,8 @@ fn difference(ours: &[String], theirs: &[String]) -> Option<String> {
 pub struct Excused {
     /// The specs that have some, and how many.
     pub by: &'static [(&'static str, usize)],
+    /// Those that have so many at most, by how soon one part of the server hears of another.
+    pub up_to: &'static [(&'static str, usize)],
     /// What is wrong with such an answer of the server at this address.
     pub check: fn(&str, &Spec, &Ran<'_>) -> Result<(), String>,
 }
@@ -87,8 +89,9 @@ pub fn all_answer_as_recorded<S>(
             };
             let (differ, mut wrong) = compare(&ours, &theirs);
             let excuse = excused.and_then(|e| {
-                let row = e.by.iter().find(|(n, _)| n == name)?;
-                Some((e.check, row.1))
+                let of = |all: &[(&str, usize)]| Some(all.iter().find(|(n, _)| n == name)?.1);
+                let counted = of(e.by).or_else(|| Some(of(e.up_to)?.min(differ.len())))?;
+                Some((e.check, counted))
             });
             let counted = excuse.map_or(0, |(_, n)| n);
             if differ.len() != counted {

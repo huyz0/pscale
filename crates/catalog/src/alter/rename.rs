@@ -1,5 +1,6 @@
 //! `ALTER ... RENAME` of a relation, a column or a constraint.
 
+use pscale_sql::foreign::ForeignKey;
 use pscale_sql::utility::{
     Kind as Called, Rename, Renamed as Part, TableName, is_system_column, renamed,
 };
@@ -105,7 +106,10 @@ impl Database {
         if of.is_table() {
             return self.put_named(txn, &table, to, table.primary_key_name.as_deref());
         }
-        let constraint = |n| table.def.checks.iter().any(|c| c.name == n);
+        let constraint = |n| {
+            let foreign = table.foreign.iter().any(|k| k.name == n);
+            foreign || table.def.checks.iter().any(|c| c.name == n)
+        };
         if table.primary_key_id == Some(of.id) {
             if constraint(to) {
                 return Err(constraint_exists(to, &table.def));
@@ -200,6 +204,16 @@ impl Database {
                 ..c.clone()
             };
             return self.put_check(txn, of.id, &c);
+        }
+        if let Some(k) = table.foreign.iter().find(|k| k.name == from) {
+            if table.has_constraint(to) {
+                return Err(constraint_exists(to, &table.def));
+            }
+            let new = ForeignKey {
+                name: to.into(),
+                ..(**k).clone()
+            };
+            return self.put_foreign(txn, &new, Some(k));
         }
         let index = table.indexes.iter().find(|i| i.name == from);
         let id = index.map(|i| i.id).or(table.primary_key_id);

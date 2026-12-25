@@ -26,6 +26,7 @@ states! {
     CANNOT_COERCE = b"42846", "`cannot_coerce`";
     GROUPING_ERROR = b"42803", "`grouping_error`";
     WINDOWING_ERROR = b"42P20", "`windowing_error`";
+    INVALID_FOREIGN_KEY = b"42830", "`invalid_foreign_key`";
     INVALID_COLUMN_REFERENCE = b"42P10", "`invalid_column_reference`";
     INVALID_CURSOR_NAME = b"34000", "`invalid_cursor_name`";
     INVALID_CURSOR_DEFINITION = b"42P11", "`invalid_cursor_definition`";
@@ -47,6 +48,7 @@ states! {
     OBJECT_NOT_IN_PREREQUISITE_STATE = b"55000", "`object_not_in_prerequisite_state`";
     CHECK_VIOLATION = b"23514", "`check_violation`";
     DUPLICATE_DATABASE = b"42P04", "`duplicate_database`";
+    FOREIGN_KEY_VIOLATION = b"23503", "`foreign_key_violation`";
     UNIQUE_VIOLATION = b"23505", "`unique_violation`";
     INVALID_RECURSION = b"42P19", "`invalid_recursion`";
     GENERATED_ALWAYS = b"428C9", "`generated_always`";

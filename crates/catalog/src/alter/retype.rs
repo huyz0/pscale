@@ -102,6 +102,7 @@ impl Change<'_> {
             }
         }
         self.checks_again(&old, &table.def, &changed).await?;
+        self.foreign_again(&changed).await?;
         if changed.iter().all(|r| r.values.is_none()) {
             return Ok(());
         }

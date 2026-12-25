@@ -168,7 +168,7 @@ impl Binder<'_> {
         if !i.conname.is_empty() {
             return match self.catalog.constraint(table, &i.conname) {
                 Some(Constraint::Key(columns)) => Ok(Arbiters::Of(columns)),
-                Some(Constraint::Check) => Ok(Arbiters::NoIndex),
+                Some(Constraint::Other) => Ok(Arbiters::NoIndex),
                 None => Err(SqlError::new(
                     SqlState::UNDEFINED_OBJECT,
                     format!(

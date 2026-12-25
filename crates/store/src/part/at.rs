@@ -1,6 +1,7 @@
 //! The operations on a transaction's rows in one group, wherever that is led.
 
 mod many;
+mod refer;
 
 use std::ops::Bound;
 
@@ -448,7 +449,9 @@ fn some_of(ops: &RowOps, from: usize, most: usize) -> usize {
             | RowOp::Object(k, _)
             | RowOp::Seen(k)
             | RowOp::Delete(k)
-            | RowOp::Moved(k, _) => (k, None),
+            | RowOp::Moved(k, _)
+            | RowOp::Refer(k, _)
+            | RowOp::There(k) => (k, None),
         };
         if !fits(key, value) {
             break;

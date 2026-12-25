@@ -18,6 +18,7 @@ mod databases;
 mod dml;
 mod error;
 mod explain;
+mod foreign;
 mod guc;
 mod host;
 mod locks;

@@ -1,7 +1,7 @@
 //! Many row operations in one call: what a statement that writes several rows asks of the
 //! engine, up to the first operation that cannot be done at once.
 
-use super::{Base, Current, Engine, Insert, Known, Memory, View};
+use super::{Base, Current, Engine, Insert, Known, Memory, Referred, View};
 use crate::{LockMode, Step, TxnError, TxnId};
 
 #[derive(Clone, Copy, Debug)]
@@ -14,6 +14,8 @@ enum What {
     Fresh,
     Delete,
     Moved,
+    Refer,
+    There,
 }
 
 /// One operation: its key, and its value or the row's new key behind it.
@@ -45,6 +47,11 @@ pub enum RowOp<'a> {
     Delete(&'a [u8]),
     /// [`Engine::note_move`]: the old key and the new one.
     Moved(&'a [u8], &'a [u8]),
+    /// [`Engine::refer`], done if the row is there and nobody has to be waited for.
+    Refer(&'a [u8], Option<u32>),
+    /// Done if there is a row under the key now, whatever the view sees, which nobody else may be about to
+    /// change: the caller sees to that.
+    There(&'a [u8]),
 }
 
 /// Operations on rows, in order, in two allocations however many they are.
@@ -58,7 +65,8 @@ impl RowOp<'_> {
     /// Its key.
     pub fn key(&self) -> &[u8] {
         match self {
-            RowOp::Lock(k, _) | RowOp::Object(k, _) | RowOp::Seen(k) | RowOp::Delete(k) => k,
+            RowOp::Lock(k, _) | RowOp::Object(k, _) | RowOp::Seen(k) => k,
+            RowOp::Delete(k) | RowOp::Refer(k, _) | RowOp::There(k) => k,
             RowOp::Insert(k, _) | RowOp::Put(k, _) | RowOp::Moved(k, _) | RowOp::Fresh(k, _) => k,
         }
     }
@@ -67,6 +75,7 @@ impl RowOp<'_> {
 impl RowOps {
     /// Adds one.
     pub fn push(&mut self, op: RowOp<'_>) {
+        let heap;
         let (what, key, value) = match op {
             RowOp::Lock(k, mode) => (What::Lock(mode), k, &[][..]),
             RowOp::Object(k, mode) => (What::Object(mode), k, &[][..]),
@@ -76,6 +85,12 @@ impl RowOps {
             RowOp::Fresh(k, v) => (What::Fresh, k, v),
             RowOp::Delete(k) => (What::Delete, k, &[][..]),
             RowOp::Moved(old, new) => (What::Moved, old, new),
+            RowOp::Refer(k, None) => (What::Refer, k, &[][..]),
+            RowOp::Refer(k, Some(under)) => {
+                heap = under.to_be_bytes();
+                (What::Refer, k, &heap[..])
+            }
+            RowOp::There(k) => (What::There, k, &[][..]),
         };
         let at = self.bytes.len();
         self.bytes.extend_from_slice(key);
@@ -106,6 +121,8 @@ impl RowOps {
             What::Fresh => RowOp::Fresh(key, value),
             What::Delete => RowOp::Delete(key),
             What::Moved => RowOp::Moved(key, value),
+            What::Refer => RowOp::Refer(key, value.try_into().ok().map(u32::from_be_bytes)),
+            What::There => RowOp::There(key),
         }
     }
 
@@ -153,9 +170,10 @@ pub enum RowsStop {
     /// Everything asked for is done.
     Done,
     /// The next operation must wait, or has another answer than the usual one: nothing of it is
-    /// done, but its place in a queue is kept. The caller asks for it alone.
+    /// done, but its place in a queue is kept, unless it is a [`RowOp::Refer`] or [`RowOp::There`].
+    /// The caller asks for it alone.
     Alone,
-    /// The files know whether the key of the next operation, an insert, is live. The caller reads
+    /// The files know whether the key of the next operation is live. The caller reads
     /// them and calls again with what they said.
     Below(Base),
     /// The next operation failed the transaction, or its innermost savepoint.
@@ -259,6 +277,14 @@ impl Engine {
                 self.note_move(id, old, new)?;
                 true
             }
+            RowOp::Refer(key, heap) => match self.refer(id, view, (key, heap), known, false)? {
+                Step::Done(Memory::Below(base)) => return Ok(RowsStop::Below(base)),
+                now => now == Step::Done(Memory::Has(Referred::Kept)),
+            },
+            RowOp::There(key) => match self.is_there(id, key, known)? {
+                Memory::Below(base) => return Ok(RowsStop::Below(base)),
+                Memory::Has(there) => there,
+            },
         };
         Ok(if done {
             RowsStop::Done

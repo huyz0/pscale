@@ -1,0 +1,356 @@
+permutation s1i s1u s1c s2i s2u s2c
+step s1i: INSERT INTO child VALUES (1, 1);
+answer s1i
+  done INSERT 0 1
+  ready T
+step s1u: UPDATE parent SET aux = 'bar';
+answer s1u
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2i: INSERT INTO child VALUES (2, 1);
+answer s2i
+  done INSERT 0 1
+  ready T
+step s2u: UPDATE parent SET aux = 'baz';
+answer s2u
+  done UPDATE 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s1i s1u s2i s1c s2u s2c
+step s1i: INSERT INTO child VALUES (1, 1);
+answer s1i
+  done INSERT 0 1
+  ready T
+step s1u: UPDATE parent SET aux = 'bar';
+answer s1u
+  done UPDATE 1
+  ready T
+step s2i: INSERT INTO child VALUES (2, 1);
+answer s2i
+  done INSERT 0 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2u: UPDATE parent SET aux = 'baz';
+answer s2u
+  done UPDATE 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s1i s1u s2i s2u s1c s2c
+step s1i: INSERT INTO child VALUES (1, 1);
+answer s1i
+  done INSERT 0 1
+  ready T
+step s1u: UPDATE parent SET aux = 'bar';
+answer s1u
+  done UPDATE 1
+  ready T
+step s2i: INSERT INTO child VALUES (2, 1);
+answer s2i
+  done INSERT 0 1
+  ready T
+step s2u: UPDATE parent SET aux = 'baz';
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2u
+  done UPDATE 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s1i s2i s1u s1c s2u s2c
+step s1i: INSERT INTO child VALUES (1, 1);
+answer s1i
+  done INSERT 0 1
+  ready T
+step s2i: INSERT INTO child VALUES (2, 1);
+answer s2i
+  done INSERT 0 1
+  ready T
+step s1u: UPDATE parent SET aux = 'bar';
+answer s1u
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2u: UPDATE parent SET aux = 'baz';
+answer s2u
+  done UPDATE 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s1i s2i s1u s2u s1c s2c
+step s1i: INSERT INTO child VALUES (1, 1);
+answer s1i
+  done INSERT 0 1
+  ready T
+step s2i: INSERT INTO child VALUES (2, 1);
+answer s2i
+  done INSERT 0 1
+  ready T
+step s1u: UPDATE parent SET aux = 'bar';
+answer s1u
+  done UPDATE 1
+  ready T
+step s2u: UPDATE parent SET aux = 'baz';
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2u
+  done UPDATE 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s1i s2i s2u s1u s2c s1c
+step s1i: INSERT INTO child VALUES (1, 1);
+answer s1i
+  done INSERT 0 1
+  ready T
+step s2i: INSERT INTO child VALUES (2, 1);
+answer s2i
+  done INSERT 0 1
+  ready T
+step s2u: UPDATE parent SET aux = 'baz';
+answer s2u
+  done UPDATE 1
+  ready T
+step s1u: UPDATE parent SET aux = 'bar';
+waits
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+answer s1u
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s1i s2i s2u s2c s1u s1c
+step s1i: INSERT INTO child VALUES (1, 1);
+answer s1i
+  done INSERT 0 1
+  ready T
+step s2i: INSERT INTO child VALUES (2, 1);
+answer s2i
+  done INSERT 0 1
+  ready T
+step s2u: UPDATE parent SET aux = 'baz';
+answer s2u
+  done UPDATE 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1u: UPDATE parent SET aux = 'bar';
+answer s1u
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s2i s1i s1u s1c s2u s2c
+step s2i: INSERT INTO child VALUES (2, 1);
+answer s2i
+  done INSERT 0 1
+  ready T
+step s1i: INSERT INTO child VALUES (1, 1);
+answer s1i
+  done INSERT 0 1
+  ready T
+step s1u: UPDATE parent SET aux = 'bar';
+answer s1u
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2u: UPDATE parent SET aux = 'baz';
+answer s2u
+  done UPDATE 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s2i s1i s1u s2u s1c s2c
+step s2i: INSERT INTO child VALUES (2, 1);
+answer s2i
+  done INSERT 0 1
+  ready T
+step s1i: INSERT INTO child VALUES (1, 1);
+answer s1i
+  done INSERT 0 1
+  ready T
+step s1u: UPDATE parent SET aux = 'bar';
+answer s1u
+  done UPDATE 1
+  ready T
+step s2u: UPDATE parent SET aux = 'baz';
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2u
+  done UPDATE 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s2i s1i s2u s1u s2c s1c
+step s2i: INSERT INTO child VALUES (2, 1);
+answer s2i
+  done INSERT 0 1
+  ready T
+step s1i: INSERT INTO child VALUES (1, 1);
+answer s1i
+  done INSERT 0 1
+  ready T
+step s2u: UPDATE parent SET aux = 'baz';
+answer s2u
+  done UPDATE 1
+  ready T
+step s1u: UPDATE parent SET aux = 'bar';
+waits
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+answer s1u
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s2i s1i s2u s2c s1u s1c
+step s2i: INSERT INTO child VALUES (2, 1);
+answer s2i
+  done INSERT 0 1
+  ready T
+step s1i: INSERT INTO child VALUES (1, 1);
+answer s1i
+  done INSERT 0 1
+  ready T
+step s2u: UPDATE parent SET aux = 'baz';
+answer s2u
+  done UPDATE 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1u: UPDATE parent SET aux = 'bar';
+answer s1u
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s2i s2u s1i s1u s2c s1c
+step s2i: INSERT INTO child VALUES (2, 1);
+answer s2i
+  done INSERT 0 1
+  ready T
+step s2u: UPDATE parent SET aux = 'baz';
+answer s2u
+  done UPDATE 1
+  ready T
+step s1i: INSERT INTO child VALUES (1, 1);
+answer s1i
+  done INSERT 0 1
+  ready T
+step s1u: UPDATE parent SET aux = 'bar';
+waits
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+answer s1u
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s2i s2u s1i s2c s1u s1c
+step s2i: INSERT INTO child VALUES (2, 1);
+answer s2i
+  done INSERT 0 1
+  ready T
+step s2u: UPDATE parent SET aux = 'baz';
+answer s2u
+  done UPDATE 1
+  ready T
+step s1i: INSERT INTO child VALUES (1, 1);
+answer s1i
+  done INSERT 0 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1u: UPDATE parent SET aux = 'bar';
+answer s1u
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s2i s2u s2c s1i s1u s1c
+step s2i: INSERT INTO child VALUES (2, 1);
+answer s2i
+  done INSERT 0 1
+  ready T
+step s2u: UPDATE parent SET aux = 'baz';
+answer s2u
+  done UPDATE 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1i: INSERT INTO child VALUES (1, 1);
+answer s1i
+  done INSERT 0 1
+  ready T
+step s1u: UPDATE parent SET aux = 'bar';
+answer s1u
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I

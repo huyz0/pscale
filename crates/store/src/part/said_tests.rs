@@ -56,6 +56,7 @@ fn an_operation_is_of_its_part_s_database() {
                 }),
             )),
             is_of(&Op::LockCurrent(now, a, mode)),
+            is_of(&Op::Refer(now, a, Some(7))),
             is_of(&Op::Insert(a, b"v")),
             is_of(&Op::Write(a, None)),
             is_of(&Op::Moved(a, b)),
@@ -73,6 +74,8 @@ fn an_operation_is_of_its_part_s_database() {
             RowOp::Fresh(a, b"v"),
             RowOp::Delete(a),
             RowOp::Moved(b, a),
+            RowOp::Refer(a, Some(7)),
+            RowOp::There(a),
         ] {
             let mut ops = RowOps::default();
             ops.push(RowOp::Put(b, b"v"));

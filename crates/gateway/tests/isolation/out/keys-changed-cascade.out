@@ -1,0 +1,496 @@
+permutation s1n s1x s1c s2n s2y s2c s3s
+step s1n: SELECT count(*) FROM p;
+answer s1n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s1x: UPDATE p SET id = 9 WHERE id = 3;
+answer s1x
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2n: SELECT count(*) FROM p;
+answer s2n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s2y: UPDATE c SET p = 3 WHERE id = 1;
+answer s2y
+  error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(3) is not present in table "p". | s public | t c | n c_p_fkey
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+step s3s: SELECT p.id, c.id, c.p FROM c LEFT JOIN p ON c.p = p.id ORDER BY 2;
+answer s3s
+  columns id:23:4:-1:0 id:23:4:-1:0 p:23:4:-1:0
+  row 1 | 1 | 1
+  done SELECT 1
+  ready I
+permutation s1n s1x s2n s1c s2y s2c s3s
+step s1n: SELECT count(*) FROM p;
+answer s1n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s1x: UPDATE p SET id = 9 WHERE id = 3;
+answer s1x
+  done UPDATE 1
+  ready T
+step s2n: SELECT count(*) FROM p;
+answer s2n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2y: UPDATE c SET p = 3 WHERE id = 1;
+answer s2y
+  error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(3) is not present in table "p". | s public | t c | n c_p_fkey
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+step s3s: SELECT p.id, c.id, c.p FROM c LEFT JOIN p ON c.p = p.id ORDER BY 2;
+answer s3s
+  columns id:23:4:-1:0 id:23:4:-1:0 p:23:4:-1:0
+  row 1 | 1 | 1
+  done SELECT 1
+  ready I
+permutation s1n s1x s2n s2y s1c s2c s3s
+step s1n: SELECT count(*) FROM p;
+answer s1n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s1x: UPDATE p SET id = 9 WHERE id = 3;
+answer s1x
+  done UPDATE 1
+  ready T
+step s2n: SELECT count(*) FROM p;
+answer s2n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s2y: UPDATE c SET p = 3 WHERE id = 1;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2y
+  error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(3) is not present in table "p". | s public | t c | n c_p_fkey
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+step s3s: SELECT p.id, c.id, c.p FROM c LEFT JOIN p ON c.p = p.id ORDER BY 2;
+answer s3s
+  columns id:23:4:-1:0 id:23:4:-1:0 p:23:4:-1:0
+  row 1 | 1 | 1
+  done SELECT 1
+  ready I
+permutation s1n s2n s1x s1c s2y s2c s3s
+step s1n: SELECT count(*) FROM p;
+answer s1n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s2n: SELECT count(*) FROM p;
+answer s2n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s1x: UPDATE p SET id = 9 WHERE id = 3;
+answer s1x
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2y: UPDATE c SET p = 3 WHERE id = 1;
+answer s2y
+  error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(3) is not present in table "p". | s public | t c | n c_p_fkey
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+step s3s: SELECT p.id, c.id, c.p FROM c LEFT JOIN p ON c.p = p.id ORDER BY 2;
+answer s3s
+  columns id:23:4:-1:0 id:23:4:-1:0 p:23:4:-1:0
+  row 1 | 1 | 1
+  done SELECT 1
+  ready I
+permutation s1n s2n s1x s2y s1c s2c s3s
+step s1n: SELECT count(*) FROM p;
+answer s1n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s2n: SELECT count(*) FROM p;
+answer s2n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s1x: UPDATE p SET id = 9 WHERE id = 3;
+answer s1x
+  done UPDATE 1
+  ready T
+step s2y: UPDATE c SET p = 3 WHERE id = 1;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2y
+  error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(3) is not present in table "p". | s public | t c | n c_p_fkey
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+step s3s: SELECT p.id, c.id, c.p FROM c LEFT JOIN p ON c.p = p.id ORDER BY 2;
+answer s3s
+  columns id:23:4:-1:0 id:23:4:-1:0 p:23:4:-1:0
+  row 1 | 1 | 1
+  done SELECT 1
+  ready I
+permutation s1n s2n s2y s1x s2c s1c s3s
+step s1n: SELECT count(*) FROM p;
+answer s1n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s2n: SELECT count(*) FROM p;
+answer s2n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s2y: UPDATE c SET p = 3 WHERE id = 1;
+answer s2y
+  done UPDATE 1
+  ready T
+step s1x: UPDATE p SET id = 9 WHERE id = 3;
+waits
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+answer s1x
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s3s: SELECT p.id, c.id, c.p FROM c LEFT JOIN p ON c.p = p.id ORDER BY 2;
+answer s3s
+  columns id:23:4:-1:0 id:23:4:-1:0 p:23:4:-1:0
+  row 9 | 1 | 9
+  done SELECT 1
+  ready I
+permutation s1n s2n s2y s2c s1x s1c s3s
+step s1n: SELECT count(*) FROM p;
+answer s1n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s2n: SELECT count(*) FROM p;
+answer s2n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s2y: UPDATE c SET p = 3 WHERE id = 1;
+answer s2y
+  done UPDATE 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1x: UPDATE p SET id = 9 WHERE id = 3;
+answer s1x
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s3s: SELECT p.id, c.id, c.p FROM c LEFT JOIN p ON c.p = p.id ORDER BY 2;
+answer s3s
+  columns id:23:4:-1:0 id:23:4:-1:0 p:23:4:-1:0
+  row 9 | 1 | 9
+  done SELECT 1
+  ready I
+permutation s2n s1n s1x s1c s2y s2c s3s
+step s2n: SELECT count(*) FROM p;
+answer s2n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s1n: SELECT count(*) FROM p;
+answer s1n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s1x: UPDATE p SET id = 9 WHERE id = 3;
+answer s1x
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2y: UPDATE c SET p = 3 WHERE id = 1;
+answer s2y
+  error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(3) is not present in table "p". | s public | t c | n c_p_fkey
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+step s3s: SELECT p.id, c.id, c.p FROM c LEFT JOIN p ON c.p = p.id ORDER BY 2;
+answer s3s
+  columns id:23:4:-1:0 id:23:4:-1:0 p:23:4:-1:0
+  row 1 | 1 | 1
+  done SELECT 1
+  ready I
+permutation s2n s1n s1x s2y s1c s2c s3s
+step s2n: SELECT count(*) FROM p;
+answer s2n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s1n: SELECT count(*) FROM p;
+answer s1n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s1x: UPDATE p SET id = 9 WHERE id = 3;
+answer s1x
+  done UPDATE 1
+  ready T
+step s2y: UPDATE c SET p = 3 WHERE id = 1;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2y
+  error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(3) is not present in table "p". | s public | t c | n c_p_fkey
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+step s3s: SELECT p.id, c.id, c.p FROM c LEFT JOIN p ON c.p = p.id ORDER BY 2;
+answer s3s
+  columns id:23:4:-1:0 id:23:4:-1:0 p:23:4:-1:0
+  row 1 | 1 | 1
+  done SELECT 1
+  ready I
+permutation s2n s1n s2y s1x s2c s1c s3s
+step s2n: SELECT count(*) FROM p;
+answer s2n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s1n: SELECT count(*) FROM p;
+answer s1n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s2y: UPDATE c SET p = 3 WHERE id = 1;
+answer s2y
+  done UPDATE 1
+  ready T
+step s1x: UPDATE p SET id = 9 WHERE id = 3;
+waits
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+answer s1x
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s3s: SELECT p.id, c.id, c.p FROM c LEFT JOIN p ON c.p = p.id ORDER BY 2;
+answer s3s
+  columns id:23:4:-1:0 id:23:4:-1:0 p:23:4:-1:0
+  row 9 | 1 | 9
+  done SELECT 1
+  ready I
+permutation s2n s1n s2y s2c s1x s1c s3s
+step s2n: SELECT count(*) FROM p;
+answer s2n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s1n: SELECT count(*) FROM p;
+answer s1n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s2y: UPDATE c SET p = 3 WHERE id = 1;
+answer s2y
+  done UPDATE 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1x: UPDATE p SET id = 9 WHERE id = 3;
+answer s1x
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s3s: SELECT p.id, c.id, c.p FROM c LEFT JOIN p ON c.p = p.id ORDER BY 2;
+answer s3s
+  columns id:23:4:-1:0 id:23:4:-1:0 p:23:4:-1:0
+  row 9 | 1 | 9
+  done SELECT 1
+  ready I
+permutation s2n s2y s1n s1x s2c s1c s3s
+step s2n: SELECT count(*) FROM p;
+answer s2n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s2y: UPDATE c SET p = 3 WHERE id = 1;
+answer s2y
+  done UPDATE 1
+  ready T
+step s1n: SELECT count(*) FROM p;
+answer s1n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s1x: UPDATE p SET id = 9 WHERE id = 3;
+waits
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+answer s1x
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s3s: SELECT p.id, c.id, c.p FROM c LEFT JOIN p ON c.p = p.id ORDER BY 2;
+answer s3s
+  columns id:23:4:-1:0 id:23:4:-1:0 p:23:4:-1:0
+  row 9 | 1 | 9
+  done SELECT 1
+  ready I
+permutation s2n s2y s1n s2c s1x s1c s3s
+step s2n: SELECT count(*) FROM p;
+answer s2n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s2y: UPDATE c SET p = 3 WHERE id = 1;
+answer s2y
+  done UPDATE 1
+  ready T
+step s1n: SELECT count(*) FROM p;
+answer s1n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1x: UPDATE p SET id = 9 WHERE id = 3;
+answer s1x
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s3s: SELECT p.id, c.id, c.p FROM c LEFT JOIN p ON c.p = p.id ORDER BY 2;
+answer s3s
+  columns id:23:4:-1:0 id:23:4:-1:0 p:23:4:-1:0
+  row 9 | 1 | 9
+  done SELECT 1
+  ready I
+permutation s2n s2y s2c s1n s1x s1c s3s
+step s2n: SELECT count(*) FROM p;
+answer s2n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s2y: UPDATE c SET p = 3 WHERE id = 1;
+answer s2y
+  done UPDATE 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1n: SELECT count(*) FROM p;
+answer s1n
+  columns count:20:8:-1:0
+  row 3
+  done SELECT 1
+  ready T
+step s1x: UPDATE p SET id = 9 WHERE id = 3;
+answer s1x
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s3s: SELECT p.id, c.id, c.p FROM c LEFT JOIN p ON c.p = p.id ORDER BY 2;
+answer s3s
+  columns id:23:4:-1:0 id:23:4:-1:0 p:23:4:-1:0
+  row 9 | 1 | 9
+  done SELECT 1
+  ready I

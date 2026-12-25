@@ -115,8 +115,8 @@ impl Eq for Base {}
 pub struct Known {
     /// The files read ([`Base::files`]).
     pub files: Arc<Files>,
-    /// Whether the key's newest version in them is live.
-    pub live: bool,
+    /// The key's newest version in them, if that is a value.
+    pub value: Option<Vec<u8>>,
 }
 
 /// What this node knows of a bucket's files.

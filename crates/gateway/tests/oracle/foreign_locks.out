@@ -1,0 +1,428 @@
+> create table p (id int primary key, n int, u int unique)
+done CREATE TABLE
+ready I
+> insert into p select g, g, g + 100 from generate_series(1, 5) g
+done INSERT 0 5
+ready I
+> create table c (id int primary key, p int references p, u int references p (u))
+done CREATE TABLE
+ready I
+> insert into c values (1, 1, 101)
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> select id from p where id = 2 for no key update
+columns id:23:4:-1:0
+row 2
+done SELECT 1
+ready T
+> @B insert into c values (2, 2, 102)
+done INSERT 0 1
+ready I
+> @B & update c set p = 2 where id = 1
+done UPDATE 1
+ready I
+> @B ?
+no answer
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> select id from p where id = 3 for update
+columns id:23:4:-1:0
+row 3
+done SELECT 1
+ready T
+> @B & insert into c values (3, 3, null)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> select id from p where id = 3 for update
+columns id:23:4:-1:0
+row 3
+done SELECT 1
+ready T
+> @B & insert into c values (4, null, 103)
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c values (5, 4, 104)
+done INSERT 0 1
+ready T
+> @B select id from p where id = 4 for key share nowait
+columns id:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> @B select id from p where id = 4 for share nowait
+columns id:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> @B select id from p where id = 4 for no key update nowait
+columns id:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> @B select id from p where id = 4 for update nowait
+columns id:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "p"
+ready I
+> @B select id from p order by id for update skip locked
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 5
+done SELECT 4
+ready I
+> @B update p set n = 40 where id = 4
+done UPDATE 1
+ready I
+> @B & delete from p where id = 4
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "c_p_fkey" on table "c" | D Key (id)=(4) is still referenced from table "c". | s public | t c | n c_p_fkey
+ready I
+> @B & select id from p where id = 4 for update
+columns id:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> @B ?
+no answer
+> begin
+done BEGIN
+ready T
+> select id from p where id = 5 for key share
+columns id:23:4:-1:0
+row 5
+done SELECT 1
+ready T
+> @B & delete from p where id = 5
+waits
+> insert into c values (6, 5, null)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "c_p_fkey" on table "c" | D Key (id)=(5) is still referenced from table "c". | s public | t c | n c_p_fkey
+ready I
+> begin
+done BEGIN
+ready T
+> delete from p where id = 5
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "c_p_fkey" on table "c" | D Key (id)=(5) is still referenced from table "c". | s public | t c | n c_p_fkey
+ready E
+> @B & insert into c values (7, 5, null)
+done INSERT 0 1
+ready I
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+no answer
+> begin
+done BEGIN
+ready T
+> select * from c where id = 1 for update
+columns id:23:4:-1:0 p:23:4:-1:0 u:23:4:-1:0
+row 1 | 2 | 101
+done SELECT 1
+ready T
+> @B & delete from c where id = 1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DELETE 1
+ready I
+> create table d (id int primary key, p int references p on delete cascade on update cascade)
+done CREATE TABLE
+ready I
+> insert into p values (10, 10, 110), (11, 11, 111)
+done INSERT 0 2
+ready I
+> insert into d values (1, 10), (2, 11)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> select id from d where id = 1 for key share
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B & delete from p where id = 10
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DELETE 1
+ready I
+> select * from d
+columns id:23:4:-1:0 p:23:4:-1:0
+row 2 | 11
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> select id from d where id = 2 for share
+columns id:23:4:-1:0
+row 2
+done SELECT 1
+ready T
+> @B & update p set id = 12 where id = 11
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 1
+ready I
+> select * from d order by id for update
+columns id:23:4:-1:0 p:23:4:-1:0
+row 2 | 12
+done SELECT 1
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from p
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready T
+> @B delete from p where id = 12
+done DELETE 1
+ready I
+> insert into c values (8, 12, null)
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update | W SQL statement "SELECT 1 FROM ONLY "public"."p" x WHERE "id" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x"
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select id from p where id = 3 for key share
+columns id:23:4:-1:0
+row 3
+done SELECT 1
+ready T
+> @B & select id from p where id = 3 for update
+waits
+> @C insert into c values (9, null, 103)
+done INSERT 0 1
+ready I
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> select id from p where id = 2 for update
+columns id:23:4:-1:0
+row 2
+done SELECT 1
+ready T
+> @B & insert into c values (10, null, 102), (11, null, 101)
+waits
+> select id from p where id = 1 for update
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> @B ?
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> select id from p where id = 2 for update
+columns id:23:4:-1:0
+row 2
+done SELECT 1
+ready T
+> @B & insert into c values (20, 2, null), (21, 1, null)
+waits
+> select id from p where id = 1 for update
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> @B ?
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> select id from p where id = 2 for update
+columns id:23:4:-1:0
+row 2
+done SELECT 1
+ready T
+> @B & insert into c values (22, 2, 103), (23, 1, 101)
+waits
+> select id from p where id = 1 for update
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> select id from p where id = 3 for update
+columns id:23:4:-1:0
+row 3
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> update p set id = 50 where id = 4
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "c_p_fkey" on table "c" | D Key (id)=(4) is still referenced from table "c". | s public | t c | n c_p_fkey
+ready E
+> @B begin
+done BEGIN
+ready T
+> @B & insert into c values (12, null, 104)
+done INSERT 0 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+no answer
+> @B rollback
+done ROLLBACK
+ready I
+> delete from c
+done DELETE 13
+ready I
+> begin
+done BEGIN
+ready T
+> update p set id = 50 where id = 4
+done UPDATE 1
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B & insert into c values (12, null, 104)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done INSERT 0 1
+ready T
+> select id from p where id = 50 for update nowait
+columns id:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "p"
+ready I
+> select id from p where id = 50 for no key update nowait
+columns id:23:4:-1:0
+row 50
+done SELECT 1
+ready I
+> @B rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c values (13, null, 101)
+done INSERT 0 1
+ready T
+> @B & delete from p where id = 1
+waits
+> update p set n = n + 1 where id = 1
+done UPDATE 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done DELETE 1
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from p
+columns count:20:8:-1:0
+row 4
+done SELECT 1
+ready T
+> @B update p set n = n + 1 where id = 2
+done UPDATE 1
+ready I
+> insert into c values (14, null, 102)
+done INSERT 0 1
+ready T
+> @B select id from p where id = 2 for update nowait
+columns id:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "p"
+ready I
+> commit
+done COMMIT
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from c
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready T
+> insert into c values (15, null, 103)
+done INSERT 0 1
+ready T
+> @B select id from p where id = 3 for update nowait
+columns id:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "p"
+ready I
+> rollback
+done ROLLBACK
+ready I

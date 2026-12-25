@@ -105,7 +105,6 @@ fn a_renaming_says_of_what() {
 #[test]
 fn what_is_not_built_is_refused() {
     for sql in [
-        "alter table t add foreign key (a) references u",
         "alter table t add exclude using gist (a with =)",
         "alter table t add constraint k unique using index i",
         "alter table t alter a set storage plain",
@@ -143,14 +142,12 @@ fn a_new_column_may_be_refused() {
     let mut all = crate::MemCatalog::new();
     all.apply_ddl("create table t (a int)").unwrap();
     let t = crate::Catalog::table(&all, "public", "t").unwrap();
-    for column in ["references u", "generated always as (a + 1) stored"] {
-        let a = alter(&format!("alter table t add column c int {column}"));
-        let Some((_, AddColumn { column, .. })) = a.steps.first() else {
-            panic!("{a:?}")
-        };
-        let e = a.added_column(column, &t).unwrap_err();
-        assert_eq!(e.code, SqlState::FEATURE_NOT_SUPPORTED);
-    }
+    let a = alter("alter table t add column c int generated always as (a + 1) stored");
+    let Some((_, AddColumn { column, .. })) = a.steps.first() else {
+        panic!("{a:?}")
+    };
+    let e = a.added_column(column, &t).unwrap_err();
+    assert_eq!(e.code, SqlState::FEATURE_NOT_SUPPORTED);
 }
 
 /// A null is no default, but what a length is applied to is one (`AddRelationNewConstraints`).

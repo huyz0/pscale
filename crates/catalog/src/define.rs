@@ -467,6 +467,12 @@ impl Database {
         // It reads the catalog, in which the table has to be whole.
         self.hold_used(txn, (None, &expressions), &own_sequences, seen)
             .await?;
+        for k in &mut new.foreign {
+            // There are no rows to test.
+            k.not_valid = false;
+            let table = self.table(txn, id).await?;
+            self.add_foreign(txn, &table, k, path).await?;
+        }
         self.bump(txn)?;
         Ok(None)
     }

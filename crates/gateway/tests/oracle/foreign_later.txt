@@ -1,0 +1,212 @@
+create table p (id int primary key)
+create table c (id int primary key, p int constraint k references p deferrable initially deferred, q int references p deferrable)
+insert into c values (1, 1, null)
+begin
+insert into c values (1, 1, null)
+insert into p values (1)
+commit
+begin
+insert into c values (2, 2, null)
+savepoint a
+insert into p values (2)
+set constraints k immediate
+rollback to a
+set constraints all immediate
+rollback to a
+commit
+select * from c
+begin
+insert into c values (3, null, 3)
+rollback
+begin
+set constraints all deferred
+insert into c values (3, null, 3)
+insert into p values (3)
+commit
+begin
+set constraints c_q_fkey deferred
+delete from p where id = 3
+insert into p values (3)
+delete from p where id = 1
+commit
+begin
+delete from p where id = 1
+insert into c values (9, 9, null)
+set constraints all immediate
+commit
+begin
+insert into c values (9, 9, null)
+update c set id = 10 where id = 9
+commit
+begin
+insert into c values (9, 9, null)
+delete from c where id = 9
+commit
+begin
+insert into c values (9, 9, null)
+update c set p = 1 where id = 9
+commit
+select * from c order by id
+set constraints all deferred
+set constraints nope deferred
+begin
+set constraints nope deferred
+rollback
+begin
+set constraints public.k, c_q_fkey immediate
+rollback
+begin
+set constraints other.k immediate
+rollback
+begin
+set constraints c_pkey deferred
+rollback
+begin
+set constraints c_pkey immediate
+commit
+begin
+insert into c values (20, 20, null)
+alter table c add x int
+rollback
+begin
+insert into c values (20, 20, null)
+drop table c
+rollback
+begin
+insert into c values (20, 20, null)
+create index on c (p)
+rollback
+begin
+insert into c values (20, 20, null)
+insert into p values (20)
+commit
+begin
+delete from p where id = 20
+alter table p add x int
+rollback
+begin
+delete from p where id = 20
+drop table p cascade
+rollback
+begin
+insert into c values (30, 30, null)
+commit and chain
+select 1
+insert into c values (31, 31, null); select 2
+insert into c values (31, 31, null); insert into p values (31)
+begin; insert into c values (32, 32, null); insert into p values (32); commit
+insert into c values (33, 33, null); commit
+\parse a insert into c values ($1, $2, null)
+\bind - a ['40' '40']
+\execute - 0
+\sync
+\bind - a ['41' '41']
+\execute - 0
+\parse b insert into p values (41)
+\bind - b []
+\execute - 0
+\sync
+select * from c order by id
+alter table c alter constraint k not deferrable
+begin
+insert into c values (50, 50, null)
+rollback
+alter table c alter constraint k deferrable initially deferred
+alter table c alter constraint k initially immediate
+alter table c alter constraint c_pkey deferrable
+alter table c alter constraint nix deferrable
+select conname, condeferrable, condeferred, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'c'::regclass order by 1
+drop table c, p
+create table p (id int primary key, a int, b text, unique (b, a))
+create table c (id int primary key, a int, b text, z varchar)
+insert into p values (1, 1, 'a'), (2, 2, 'b')
+insert into c values (1, 1, 'a', 'q'), (2, 2, 'a', null), (3, null, 'z', null)
+alter table c add foreign key (a) references p
+alter table c add foreign key (a, b) references p (a, b)
+alter table c add constraint ab foreign key (a, b) references p (a, b) not valid
+insert into c values (4, 2, 'a', null)
+alter table c validate constraint ab
+update c set b = 'b' where id = 2
+alter table c validate constraint ab
+alter table c validate constraint ab
+alter table c add foreign key (a, b) references p (a, b) match full
+alter table c add foreign key (a, b) references p (a)
+alter table c add foreign key (a, b) references p (a, a)
+alter table c add foreign key (a) references p (a)
+alter table c add foreign key (a, b) references p
+alter table c add foreign key (z) references p
+alter table c add foreign key (nope) references p
+alter table c add foreign key (a) references p (nope)
+alter table c add foreign key (a) references nope
+alter table c add foreign key (ctid) references p
+alter table c add foreign key (a) references p (id) on delete set null (b)
+alter table c add foreign key (a, b) references p (a, b) on delete set null (b, b)
+alter table c add constraint ab foreign key (a) references p
+select conname, contype, convalidated, conindid::regclass, confrelid::regclass, confupdtype, confdeltype, confmatchtype, conkey, confkey, confdelsetcols, conpfeqop, conppeqop, conffeqop, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'c'::regclass order by 1
+alter table p drop column a
+alter table p drop column a cascade
+alter table c add w int references p default 1
+alter table c add v int references p default 9
+alter table c add u int check (u > 0) references p, add foreign key (id) references p (id) not valid
+alter table p alter id type bigint
+alter table c alter w type text
+alter table c alter w type numeric
+alter table p rename id to nr
+alter table c rename w to ww
+alter table c rename constraint c_w_fkey to renamed
+insert into c (id, ww) values (10, 77)
+update p set nr = 5 where nr = 1
+alter table p drop constraint p_pkey
+alter table p drop constraint p_pkey cascade
+select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'c'::regclass order by 1
+drop table p, c
+create table p (id int primary key, a int unique, up int references p, ua int references p (a), n int)
+alter table p drop column a
+alter table p drop column id
+alter table p drop column a cascade
+insert into p values (1, 1, null, 2), (2, 1, null, 3)
+alter table p drop column id cascade
+select * from p order by n
+alter table p drop column up
+drop table p
+create table p (id int primary key, a int, unique (id, a))
+create table c (p int references p, a int, foreign key (p, a) references p (id, a))
+alter table p drop column id
+alter table c drop column a
+alter table p drop column id cascade
+drop table p, c
+create table p (id int primary key)
+create table c (id int primary key, p int constraint k references p deferrable initially deferred)
+insert into p values (1)
+begin
+delete from p
+alter table c drop constraint k
+rollback
+begin
+delete from p
+drop table c
+rollback
+begin
+insert into c values (1, 5)
+drop table p cascade
+rollback
+begin
+insert into c values (1, 5)
+drop table p
+rollback
+drop table c, p
+create table held (a int primary key)
+create table holds (a int references held deferrable initially deferred)
+begin
+declare h cursor with hold for select 1 as one
+insert into holds values (1)
+commit
+fetch all from h
+begin
+declare h cursor with hold for select 2 as two
+insert into holds values (1)
+insert into held values (1)
+commit
+fetch all from h
+close h
+drop table held, holds

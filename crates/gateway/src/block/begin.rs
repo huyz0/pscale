@@ -5,8 +5,9 @@ use std::sync::Arc;
 use pscale_catalog::Database;
 use pscale_store::{Limits, Sight, Txn};
 use pscale_txn::{BeginOptions, LockMode};
+use pscale_wire::PgError;
 
-use super::{Block, isolation};
+use super::{Block, State, isolation, no_transaction};
 use crate::error::Result;
 
 impl Block {
@@ -50,5 +51,21 @@ impl Block {
         let txn = Arc::new(txn);
         self.txn = Some(Arc::clone(&txn));
         Ok((txn, sight))
+    }
+
+    /// Whether the transaction ends with the statement, and not with a command.
+    pub(crate) fn ends_itself(&self) -> bool {
+        matches!(self.state, State::Single | State::Implicit)
+    }
+
+    /// `IsTransactionBlock`: whether later statements belong to it.
+    pub(crate) fn is_shared(&self) -> bool {
+        matches!(self.state, State::Implicit | State::Block | State::Failed)
+    }
+
+    /// The warning about a `COMMIT` that ends no block.
+    pub(crate) fn end_needless(&self) -> Option<PgError> {
+        let in_block = matches!(self.state, State::Block | State::Failed);
+        (!in_block).then(no_transaction)
     }
 }

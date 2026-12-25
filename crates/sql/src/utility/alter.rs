@@ -1,6 +1,7 @@
 //! `ALTER TABLE` (`tablecmds.c`).
 
 pub(super) mod add;
+mod constraint;
 pub(super) mod rename;
 pub(super) mod retype;
 
@@ -8,20 +9,21 @@ use std::collections::BTreeSet;
 
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{
-    AlterTableCmd, AlterTableStmt, AlterTableType as T, ConstrType, Constraint, DefElem,
-    DropBehavior, Node, RoleSpecType,
+    AlterTableCmd, AlterTableStmt, AlterTableType as T, DefElem, DropBehavior, Node, RoleSpecType,
 };
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::eval::Env;
 
 use add::WrittenColumn;
+use constraint::constraint;
 use rename::{Kind, kind};
 use retype::WrittenType;
 
 use super::default;
-use super::define::{MAX_KEYS, NewSequence, TableName, table_name, too_many_keys};
+use super::define::{NewSequence, TableName, table_name};
+use super::foreign::NewForeign;
 use super::sequence::SequenceOptions;
-use crate::bind::{inner, string};
+use crate::bind::inner;
 use crate::catalog::{ColumnDef, TableDef};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::types::Oid;
@@ -57,7 +59,7 @@ pub enum Pass {
     Indexes,
     /// Defaults and identities.
     Others,
-    /// `CHECK`s.
+    /// `CHECK`s and foreign keys.
     Checks,
     /// The rest.
     Rest,
@@ -148,6 +150,17 @@ pub enum Action {
         /// `NO INHERIT`.
         no_inherit: bool,
     },
+    /// `ADD [CONSTRAINT name] FOREIGN KEY ...`.
+    AddForeign(Box<NewForeign>),
+    /// `ALTER CONSTRAINT name [DEFERRABLE] [INITIALLY DEFERRED]`.
+    AlterConstraint {
+        /// Its name.
+        name: String,
+        /// `DEFERRABLE`.
+        deferrable: bool,
+        /// `INITIALLY DEFERRED`.
+        deferred: bool,
+    },
     /// `VALIDATE CONSTRAINT name`.
     Validate(String),
     /// `ALTER COLUMN name SET STATISTICS`, which only has to name a column.
@@ -171,7 +184,7 @@ pub(super) fn alter(a: &AlterTableStmt, sql: &str) -> SqlResult<AlterTable> {
         let Some(N::AlterTableCmd(c)) = inner(c) else {
             return Err(refused());
         };
-        steps.push(step(c)?);
+        steps.push(step(c, sql)?);
     }
     let owner = |a: &Action| matches!(a, Action::Owner(_));
     if !(of == Kind::Table || of == Kind::Sequence && steps.iter().all(|s| owner(&s.2))) {
@@ -195,7 +208,7 @@ fn refused() -> SqlError {
 
 /// When an action is done, what it is called in the error that a relation of another kind has none, and
 /// the action.
-fn step(c: &AlterTableCmd) -> SqlResult<(Pass, &'static str, Action)> {
+fn step(c: &AlterTableCmd, sql: &str) -> SqlResult<(Pass, &'static str, Action)> {
     let (column, if_exists) = (c.name.clone(), c.missing_ok);
     let list = || match c.def.as_deref().and_then(inner) {
         Some(N::List(l)) => l.items.clone(),
@@ -285,12 +298,23 @@ fn step(c: &AlterTableCmd) -> SqlResult<(Pass, &'static str, Action)> {
             let Some(N::Constraint(k)) = c.def.as_deref().and_then(inner) else {
                 return Err(refused());
             };
-            let (pass, action) = constraint(k)?;
+            let (pass, action) = constraint(k, sql)?;
             (pass, "ADD CONSTRAINT", action)
         }
         T::AtValidateConstraint => {
             let action = Action::Validate(column);
             (Pass::Rest, "VALIDATE CONSTRAINT", action)
+        }
+        T::AtAlterConstraint => {
+            let Some(N::Constraint(k)) = c.def.as_deref().and_then(inner) else {
+                return Err(refused());
+            };
+            let action = Action::AlterConstraint {
+                name: k.conname.clone(),
+                deferrable: k.deferrable,
+                deferred: k.initdeferred,
+            };
+            (Pass::Rest, "ALTER CONSTRAINT", action)
         }
         T::AtChangeOwner => {
             let role = c.newowner.as_ref().ok_or_else(refused)?;
@@ -328,48 +352,6 @@ fn always(d: &DefElem) -> Option<bool> {
         N::Integer(i) => Some(i.ival == i32::from(b'a')),
         _ => None,
     }
-}
-
-fn constraint(k: &Constraint) -> SqlResult<(Pass, Action)> {
-    let name = (!k.conname.is_empty()).then(|| k.conname.clone());
-    let feature = match ConstrType::try_from(k.contype) {
-        Ok(ConstrType::ConstrCheck) => {
-            let condition = Expression(k.raw_expr.clone().ok_or_else(refused)?);
-            let action = Action::AddCheck {
-                name,
-                condition,
-                not_valid: k.skip_validation,
-                no_inherit: k.is_no_inherit,
-            };
-            return Ok((Pass::Checks, action));
-        }
-        Ok(t @ (ConstrType::ConstrPrimary | ConstrType::ConstrUnique)) => {
-            let feature = [
-                (!k.indexname.is_empty(), "ADD CONSTRAINT USING INDEX"),
-                (k.deferrable || k.initdeferred, "a deferrable constraint"),
-                (k.nulls_not_distinct, "NULLS NOT DISTINCT"),
-                (!k.including.is_empty(), "INCLUDE"),
-                (!k.indexspace.is_empty(), "TABLESPACE"),
-                (!k.options.is_empty(), "index storage parameters"),
-            ];
-            match feature.into_iter().find(|(given, _)| *given) {
-                Some((_, feature)) => feature,
-                None => {
-                    let action = Action::AddKey {
-                        primary: t == ConstrType::ConstrPrimary,
-                        name,
-                        columns: k.keys.iter().filter_map(string).map(Into::into).collect(),
-                        at: k.location,
-                    };
-                    return Ok((Pass::Indexes, action));
-                }
-            }
-        }
-        Ok(ConstrType::ConstrForeign) => "FOREIGN KEY",
-        Ok(ConstrType::ConstrExclusion) => "EXCLUDE",
-        _ => return Err(refused()),
-    };
-    Err(SqlError::unsupported(feature))
 }
 
 /// Its text is not at hand when Postgres reads an expression of an `ALTER TABLE`.
@@ -440,48 +422,5 @@ impl AlterTable {
     /// The options that the sequence of an identity column is given.
     pub fn sequence_options(&self, w: &Written) -> SequenceOptions {
         SequenceOptions::new(&w.0, &self.sql, None, true)
-    }
-
-    /// `transformIndexConstraint` and `DefineIndex`: the `columns` of `table` that a new key has.
-    pub fn key_columns(
-        &self,
-        (columns, at): (&[String], i32),
-        primary: bool,
-        table: &TableDef,
-    ) -> SqlResult<Vec<usize>> {
-        let kind = if primary { "primary key" } else { "unique" };
-        for (i, n) in columns.iter().enumerate() {
-            if columns[..i].contains(n) {
-                let e = format!("column \"{n}\" appears twice in {kind} constraint");
-                return Err(SqlError::at(SqlState::DUPLICATE_COLUMN, e, &self.sql, at));
-            }
-        }
-        if columns.len() > MAX_KEYS {
-            return Err(too_many_keys());
-        }
-        let mut out = Vec::with_capacity(columns.len());
-        for n in columns {
-            let is = |c: &ColumnDef| !c.is_hidden() && *c.name == **n;
-            out.push(match table.columns.iter().position(is) {
-                Some(i) => i,
-                // The columns of a primary key are first made NOT NULL.
-                None if super::is_system_column(n) && primary => {
-                    let e = format!("cannot alter system column \"{n}\"");
-                    return Err(SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, e));
-                }
-                None if super::is_system_column(n) => return Err(super::on_system_column()),
-                None => {
-                    let e = match primary {
-                        true => format!(
-                            "column \"{n}\" of relation \"{}\" does not exist",
-                            table.name
-                        ),
-                        false => format!("column \"{n}\" named in key does not exist"),
-                    };
-                    return Err(SqlError::new(SqlState::UNDEFINED_COLUMN, e));
-                }
-            });
-        }
-        Ok(out)
     }
 }

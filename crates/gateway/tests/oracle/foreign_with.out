@@ -1,0 +1,329 @@
+> create table p (a int primary key, b int unique)
+done CREATE TABLE
+ready I
+> create table c (x int primary key, a int references p on delete cascade on update cascade, b int references p (b) on delete set null)
+done CREATE TABLE
+ready I
+> create table n (x int primary key, a int references p)
+done CREATE TABLE
+ready I
+> insert into p select i, i * 10 from generate_series(1, 9) i
+done INSERT 0 9
+ready I
+> with w as (insert into p values (20, 200) returning a, b) insert into c select 1, a, b from w returning *
+columns x:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row 1 | 20 | 200
+done INSERT 0 1
+ready I
+> with w as (insert into c values (2, 21, 210) returning a, b) insert into p select a, b from w returning *
+columns a:23:4:-1:0 b:23:4:-1:0
+row 21 | 210
+done INSERT 0 1
+ready I
+> insert into c values (3, 22, 220)
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_a_fkey" | D Key (a)=(22) is not present in table "p". | s public | t c | n c_a_fkey
+ready I
+> with w as (insert into c values (3, 22, 220)) insert into p values (22, 220)
+done INSERT 0 1
+ready I
+> with w as (insert into c values (4, 23, 230)) select 1
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_a_fkey" | D Key (a)=(23) is not present in table "p". | s public | t c | n c_a_fkey
+ready I
+> with w as (insert into c values (4, 23, 230)) insert into p values (24, 240)
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_a_fkey" | D Key (a)=(23) is not present in table "p". | s public | t c | n c_a_fkey
+ready I
+> select * from c order by x
+columns x:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row 1 | 20 | 200
+row 2 | 21 | 210
+row 3 | 22 | 220
+done SELECT 3
+ready I
+> with w as (delete from p where a = 20 returning *) select w.*, (select count(*) from c) from w
+columns a:23:4:-1:0 b:23:4:-1:0 count:20:8:-1:0
+row 20 | 200 | 3
+done SELECT 1
+ready I
+> select * from c order by x
+columns x:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row 2 | 21 | 210
+row 3 | 22 | 220
+done SELECT 2
+ready I
+> with w as (update p set a = 31 where a = 21 returning a) select w.a, c.* from w, c order by x
+columns a:23:4:-1:0 x:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row 31 | 2 | 21 | 210
+row 31 | 3 | 22 | 220
+done SELECT 2
+ready I
+> select * from c order by x
+columns x:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row 2 | 31 | 210
+row 3 | 22 | 220
+done SELECT 2
+ready I
+> with w as (delete from p where a = 22), v as (insert into c values (5, 1, 10) returning *) select * from v
+columns x:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row 5 | 1 | 10
+done SELECT 1
+ready I
+> select * from c order by x
+columns x:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row 2 | 31 | 210
+row 5 | 1 | 10
+done SELECT 2
+ready I
+> insert into n values (1, 2), (2, 3)
+done INSERT 0 2
+ready I
+> with w as (delete from p where a = 2) delete from n where x = 1
+done DELETE 1
+ready I
+> with w as (delete from n where x = 2) delete from p where a = 3 returning *
+columns a:23:4:-1:0 b:23:4:-1:0
+row 3 | 30
+done DELETE 1
+ready I
+> with w as (delete from p where a = 4) insert into n values (3, 4)
+error | S ERROR | C 23503 | M insert or update on table "n" violates foreign key constraint "n_a_fkey" | D Key (a)=(4) is not present in table "p". | s public | t n | n n_a_fkey
+ready I
+> with w as (insert into n values (3, 4)) delete from p where a = 4
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "n_a_fkey" on table "n" | D Key (a)=(4) is still referenced from table "n". | s public | t n | n n_a_fkey
+ready I
+> select * from p order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 10
+row 4 | 40
+row 5 | 50
+row 6 | 60
+row 7 | 70
+row 8 | 80
+row 9 | 90
+row 31 | 210
+done SELECT 8
+ready I
+> select * from n order by x
+columns x:23:4:-1:0 a:23:4:-1:0
+done SELECT 0
+ready I
+> with w as (delete from p where a = 1 returning a), v as (update c set x = 50 where x = 5 returning x) select * from w, v
+columns a:23:4:-1:0 x:23:4:-1:0
+row 1 | 50
+done SELECT 1
+ready I
+> select * from c order by x
+columns x:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row 2 | 31 | 210
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> with w as (delete from p where a = 5 returning *), v as (insert into p values (5, 55) returning *) select * from w union all select * from v
+columns a:23:4:-1:0 b:23:4:-1:0
+row 5 | 50
+row 5 | 55
+done SELECT 2
+ready T
+> rollback
+done ROLLBACK
+ready I
+> create table s (a int primary key, up int references s on delete cascade)
+done CREATE TABLE
+ready I
+> insert into s values (1, null), (2, 1), (3, 2), (4, 3)
+done INSERT 0 4
+ready I
+> with w as (delete from s where a = 2 returning a) select w.a, s.* from w, s order by s.a
+columns a:23:4:-1:0 a:23:4:-1:0 up:23:4:-1:0
+row 2 | 1 | null
+row 2 | 2 | 1
+row 2 | 3 | 2
+row 2 | 4 | 3
+done SELECT 4
+ready I
+> select * from s order by a
+columns a:23:4:-1:0 up:23:4:-1:0
+row 1 | null
+done SELECT 1
+ready I
+> with w as (insert into s values (6, 7) returning a), v as (insert into s values (7, 6) returning a) select * from w, v
+columns a:23:4:-1:0 a:23:4:-1:0
+row 6 | 7
+done SELECT 1
+ready I
+> select * from s order by a
+columns a:23:4:-1:0 up:23:4:-1:0
+row 1 | null
+row 6 | 7
+row 7 | 6
+done SELECT 3
+ready I
+> create table d (x int primary key, a int references p deferrable initially deferred)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> with w as (insert into d values (1, 90) returning *) select * from w
+columns x:23:4:-1:0 a:23:4:-1:0
+row 1 | 90
+done SELECT 1
+ready T
+> with w as (insert into p values (90, 900)) select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> with w as (insert into d values (2, 91) returning *) select * from w
+columns x:23:4:-1:0 a:23:4:-1:0
+row 2 | 91
+done SELECT 1
+ready T
+> commit
+error | S ERROR | C 23503 | M insert or update on table "d" violates foreign key constraint "d_a_fkey" | D Key (a)=(91) is not present in table "p". | s public | t d | n d_a_fkey
+ready I
+> select * from d
+columns x:23:4:-1:0 a:23:4:-1:0
+row 1 | 90
+done SELECT 1
+ready I
+> with w as (delete from p where a = 6) insert into c values (60, 6, null)
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_a_fkey" | D Key (a)=(6) is not present in table "p". | s public | t c | n c_a_fkey
+ready I
+> with w as (update p set a = 66 where a = 6) insert into c values (60, 6, null)
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_a_fkey" | D Key (a)=(6) is not present in table "p". | s public | t c | n c_a_fkey
+ready I
+> with w as (update p set b = 66 where a = 6) insert into c values (60, 6, 60)
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_b_fkey" | D Key (b)=(60) is not present in table "p". | s public | t c | n c_b_fkey
+ready I
+> with w as (update p set b = 66 where a = 6) insert into c values (60, 6, 66)
+done INSERT 0 1
+ready I
+> with w as (insert into c values (61, 6, 66)) update p set b = 67 where a = 6
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "c_b_fkey" on table "c" | D Key (b)=(66) is still referenced from table "c". | s public | t c | n c_b_fkey
+ready I
+> select * from p order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 4 | 40
+row 5 | 50
+row 6 | 66
+row 7 | 70
+row 8 | 80
+row 9 | 90
+row 31 | 210
+row 90 | 900
+done SELECT 8
+ready I
+> select * from c order by x
+columns x:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row 2 | 31 | 210
+row 60 | 6 | 66
+done SELECT 2
+ready I
+> with w as (delete from s where a = 1) insert into s values (9, 1)
+error | S ERROR | C 23503 | M insert or update on table "s" violates foreign key constraint "s_up_fkey" | D Key (up)=(1) is not present in table "s". | s public | t s | n s_up_fkey
+ready I
+> select * from s order by a
+columns a:23:4:-1:0 up:23:4:-1:0
+row 1 | null
+row 6 | 7
+row 7 | 6
+done SELECT 3
+ready I
+> create table q (a int primary key)
+done CREATE TABLE
+ready I
+> create table r (x int primary key, a int references q on delete cascade on update cascade, b int references q on delete set null)
+done CREATE TABLE
+ready I
+> insert into q select generate_series(1, 9)
+done INSERT 0 9
+ready I
+> insert into r select i, i, i % 3 + 1 from generate_series(1, 9) i
+done INSERT 0 9
+ready I
+> with w as (delete from q where a = 9) select * from r where a = 9 for update
+columns x:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row 9 | 9 | 1
+done SELECT 1
+ready I
+> with w as (delete from q where a = 3) select * from r order by x for update
+columns x:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row 1 | 1 | 2
+row 2 | 2 | 3
+row 3 | 3 | 1
+row 4 | 4 | 2
+row 5 | 5 | 3
+row 6 | 6 | 1
+row 7 | 7 | 2
+row 8 | 8 | 3
+done SELECT 8
+ready I
+> with w as (update q set a = 80 where a = 8) select * from r where a = 8 for key share
+columns x:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row 8 | 8 | null
+done SELECT 1
+ready I
+> with w as (insert into r values (90, 99, 1)) select 1 / (x - x) from r
+error | S ERROR | C 22012 | M division by zero
+ready I
+> with w as (delete from q where a = 7 returning a) select w.a, r.* from w, r where r.a = 7 for update of r
+columns a:23:4:-1:0 x:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row 7 | 7 | 7 | 2
+done SELECT 1
+ready I
+> select * from r order by x
+columns x:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row 1 | 1 | 2
+row 2 | 2 | null
+row 4 | 4 | 2
+row 5 | 5 | null
+row 6 | 6 | 1
+row 8 | 80 | null
+done SELECT 6
+ready I
+> create table o (id int primary key)
+done CREATE TABLE
+ready I
+> create table q2 (a int primary key, o int references o on delete cascade)
+done CREATE TABLE
+ready I
+> create table r2 (x int primary key, a int references q2 on delete cascade)
+done CREATE TABLE
+ready I
+> insert into o values (1), (2)
+done INSERT 0 2
+ready I
+> insert into q2 values (5, 1), (6, 2)
+done INSERT 0 2
+ready I
+> with w as (insert into r2 values (1, 5)), d as (delete from o where id = 1) select 1
+error | S ERROR | C 23503 | M insert or update on table "r2" violates foreign key constraint "r2_a_fkey" | D Key (a)=(5) is not present in table "q2". | s public | t r2 | n r2_a_fkey
+ready I
+> with d as (delete from o where id = 1), w as (insert into r2 values (1, 5)) select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> with d as (delete from o where id = 1), w as (insert into r2 values (1, 6)) select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select * from q2
+columns a:23:4:-1:0 o:23:4:-1:0
+row 6 | 2
+done SELECT 1
+ready I
+> select * from r2
+columns x:23:4:-1:0 a:23:4:-1:0
+row 1 | 6
+done SELECT 1
+ready I

@@ -1,0 +1,254 @@
+> create table p (id int primary key, u int unique, t text)
+done CREATE TABLE
+ready I
+> create table c (id int primary key, p int references p, u int references p (u) on update cascade, n int default 0)
+done CREATE TABLE
+ready I
+> insert into p values (1, 10, 'one'), (2, 20, 'two'), (3, 30, 'three')
+done INSERT 0 3
+ready I
+> insert into c values (1, 1, 10), (2, 2, 20)
+done INSERT 0 2
+ready I
+> insert into c values (1, 9, 10) on conflict do nothing
+done INSERT 0 0
+ready I
+> insert into c values (1, 9, 10) on conflict (id) do update set n = c.n + 1 returning *
+columns id:23:4:-1:0 p:23:4:-1:0 u:23:4:-1:0 n:23:4:-1:0
+row 1 | 1 | 10 | 1
+done INSERT 0 1
+ready I
+> insert into c values (5, 9, 10) on conflict (id) do update set n = c.n + 1
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(9) is not present in table "p". | s public | t c | n c_p_fkey
+ready I
+> insert into c values (1, 1, 10) on conflict (id) do update set p = 9
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(9) is not present in table "p". | s public | t c | n c_p_fkey
+ready I
+> insert into c values (1, 3, 10), (2, 9, 20) on conflict (id) do update set p = excluded.p
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(9) is not present in table "p". | s public | t c | n c_p_fkey
+ready I
+> insert into c values (1, 3, 10), (2, null, 20), (6, 3, 30) on conflict (id) do update set p = excluded.p returning *
+columns id:23:4:-1:0 p:23:4:-1:0 u:23:4:-1:0 n:23:4:-1:0
+row 1 | 3 | 10 | 1
+row 2 | null | 20 | 0
+row 6 | 3 | 30 | 0
+done INSERT 0 3
+ready I
+> insert into c values (1, 3, 99) on conflict (id) do update set u = excluded.u where c.n > 100
+done INSERT 0 0
+ready I
+> insert into c values (1, 3, 99) on conflict (id) do update set u = excluded.u where c.n > 0
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_u_fkey" | D Key (u)=(99) is not present in table "p". | s public | t c | n c_u_fkey
+ready I
+> insert into c values (7, 9, 10), (1, 9, 9) on conflict do nothing
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(9) is not present in table "p". | s public | t c | n c_p_fkey
+ready I
+> select * from c order by id
+columns id:23:4:-1:0 p:23:4:-1:0 u:23:4:-1:0 n:23:4:-1:0
+row 1 | 3 | 10 | 1
+row 2 | null | 20 | 0
+row 6 | 3 | 30 | 0
+done SELECT 3
+ready I
+> insert into p values (1, 11, 'x') on conflict (id) do update set u = excluded.u returning *
+columns id:23:4:-1:0 u:23:4:-1:0 t:25:-1:-1:0
+row 1 | 11 | one
+done INSERT 0 1
+ready I
+> select * from c order by id
+columns id:23:4:-1:0 p:23:4:-1:0 u:23:4:-1:0 n:23:4:-1:0
+row 1 | 3 | 11 | 1
+row 2 | null | 20 | 0
+row 6 | 3 | 30 | 0
+done SELECT 3
+ready I
+> insert into p values (3, 31, 'x'), (4, 40, 'four') on conflict (id) do update set u = excluded.u, t = excluded.t returning *
+columns id:23:4:-1:0 u:23:4:-1:0 t:25:-1:-1:0
+row 3 | 31 | x
+row 4 | 40 | four
+done INSERT 0 2
+ready I
+> select * from c order by id
+columns id:23:4:-1:0 p:23:4:-1:0 u:23:4:-1:0 n:23:4:-1:0
+row 1 | 3 | 11 | 1
+row 2 | null | 20 | 0
+row 6 | 3 | 31 | 0
+done SELECT 3
+ready I
+> insert into p values (3, 0, 'x') on conflict (id) do update set id = 5
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "c_p_fkey" on table "c" | D Key (id)=(3) is still referenced from table "c". | s public | t c | n c_p_fkey
+ready I
+> insert into p values (4, 0, 'x') on conflict (id) do update set id = 5 returning *
+columns id:23:4:-1:0 u:23:4:-1:0 t:25:-1:-1:0
+row 5 | 40 | four
+done INSERT 0 1
+ready I
+> insert into p values (6, 40, 'x') on conflict (u) do update set id = excluded.id, u = 41 returning *
+columns id:23:4:-1:0 u:23:4:-1:0 t:25:-1:-1:0
+row 6 | 41 | four
+done INSERT 0 1
+ready I
+> insert into p values (1, 40, 'x') on conflict (id) do update set u = null
+done INSERT 0 1
+ready I
+> select * from c order by id
+columns id:23:4:-1:0 p:23:4:-1:0 u:23:4:-1:0 n:23:4:-1:0
+row 1 | 3 | null | 1
+row 2 | null | 20 | 0
+row 6 | 3 | 31 | 0
+done SELECT 3
+ready I
+> select * from p order by id
+columns id:23:4:-1:0 u:23:4:-1:0 t:25:-1:-1:0
+row 1 | null | one
+row 2 | 20 | two
+row 3 | 31 | x
+row 6 | 41 | four
+done SELECT 4
+ready I
+> create table s (id int primary key, up int references s on delete cascade on update cascade, n int)
+done CREATE TABLE
+ready I
+> insert into s values (1, 1, 0), (2, 1, 0), (3, 2, 0) on conflict do nothing
+done INSERT 0 3
+ready I
+> insert into s values (4, 9, 0) on conflict (id) do nothing
+error | S ERROR | C 23503 | M insert or update on table "s" violates foreign key constraint "s_up_fkey" | D Key (up)=(9) is not present in table "s". | s public | t s | n s_up_fkey
+ready I
+> insert into s values (4, 5, 0), (5, 4, 0) on conflict (id) do nothing returning *
+columns id:23:4:-1:0 up:23:4:-1:0 n:23:4:-1:0
+row 4 | 5 | 0
+row 5 | 4 | 0
+done INSERT 0 2
+ready I
+> insert into s values (1, 7, 0) on conflict (id) do update set id = 7 returning *
+columns id:23:4:-1:0 up:23:4:-1:0 n:23:4:-1:0
+row 7 | 1 | 0
+done INSERT 0 1
+ready I
+> select * from s order by id
+columns id:23:4:-1:0 up:23:4:-1:0 n:23:4:-1:0
+row 2 | 7 | 0
+row 3 | 2 | 0
+row 4 | 5 | 0
+row 5 | 4 | 0
+row 7 | 7 | 0
+done SELECT 5
+ready I
+> insert into s values (7, 8, 0), (8, 7, 0) on conflict (id) do update set up = excluded.up returning *
+columns id:23:4:-1:0 up:23:4:-1:0 n:23:4:-1:0
+row 7 | 8 | 0
+row 8 | 7 | 0
+done INSERT 0 2
+ready I
+> insert into s values (2, 99, 0), (9, 9, 0) on conflict (id) do update set up = excluded.up
+error | S ERROR | C 23503 | M insert or update on table "s" violates foreign key constraint "s_up_fkey" | D Key (up)=(99) is not present in table "s". | s public | t s | n s_up_fkey
+ready I
+> select * from s order by id
+columns id:23:4:-1:0 up:23:4:-1:0 n:23:4:-1:0
+row 2 | 7 | 0
+row 3 | 2 | 0
+row 4 | 5 | 0
+row 5 | 4 | 0
+row 7 | 8 | 0
+row 8 | 7 | 0
+done SELECT 6
+ready I
+> create table d (id int primary key, p int, foreign key (p) references p deferrable initially deferred)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> insert into d values (1, 50), (2, 1) on conflict do nothing
+done INSERT 0 2
+ready T
+> insert into d values (1, 51), (2, 52) on conflict (id) do update set p = excluded.p
+done INSERT 0 2
+ready T
+> insert into p values (51, 510, 'later')
+done INSERT 0 1
+ready T
+> insert into p values (51, 510, 'later') on conflict (id) do update set id = 52
+done INSERT 0 1
+ready T
+> insert into d values (1, 52), (2, 52) on conflict (id) do update set p = excluded.p returning *
+columns id:23:4:-1:0 p:23:4:-1:0
+row 1 | 52
+row 2 | 52
+done INSERT 0 2
+ready T
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> insert into d values (1, 53) on conflict (id) do update set p = excluded.p
+done INSERT 0 1
+ready T
+> commit
+error | S ERROR | C 23503 | M insert or update on table "d" violates foreign key constraint "d_p_fkey" | D Key (p)=(53) is not present in table "p". | s public | t d | n d_p_fkey
+ready I
+> select * from d order by id
+columns id:23:4:-1:0 p:23:4:-1:0
+row 1 | 52
+row 2 | 52
+done SELECT 2
+ready I
+> create table f (a int, b int, k int unique, foreign key (a, b) references g match full)
+error | S ERROR | C 42P01 | M relation "g" does not exist
+ready I
+> create table g (a int, b int, primary key (a, b))
+done CREATE TABLE
+ready I
+> create table f (a int, b int, k int unique, foreign key (a, b) references g match full)
+done CREATE TABLE
+ready I
+> insert into g values (1, 1), (1, 2)
+done INSERT 0 2
+ready I
+> insert into f values (1, 1, 1), (null, null, 2) on conflict (k) do nothing
+done INSERT 0 2
+ready I
+> insert into f values (1, null, 1) on conflict (k) do update set b = excluded.b
+error | S ERROR | C 23503 | M insert or update on table "f" violates foreign key constraint "f_a_b_fkey" | D MATCH FULL does not allow mixing of null and nonnull key values. | s public | t f | n f_a_b_fkey
+ready I
+> insert into f values (null, null, 1), (1, 2, 2) on conflict (k) do update set a = excluded.a, b = excluded.b returning *
+columns a:23:4:-1:0 b:23:4:-1:0 k:23:4:-1:0
+row null | null | 1
+row 1 | 2 | 2
+done INSERT 0 2
+ready I
+> insert into f values (1, 3, 2), (1, 1, 3) on conflict (k) do update set b = excluded.b
+error | S ERROR | C 23503 | M insert or update on table "f" violates foreign key constraint "f_a_b_fkey" | D Key (a, b)=(1, 3) is not present in table "g". | s public | t f | n f_a_b_fkey
+ready I
+> insert into g values (1, 2) on conflict (a, b) do update set b = 3
+error | S ERROR | C 23503 | M update or delete on table "g" violates foreign key constraint "f_a_b_fkey" on table "f" | D Key (a, b)=(1, 2) is still referenced from table "f". | s public | t f | n f_a_b_fkey
+ready I
+> insert into g values (1, 1) on conflict (a, b) do update set b = 3 returning *
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 3
+done INSERT 0 1
+ready I
+> select * from f order by k
+columns a:23:4:-1:0 b:23:4:-1:0 k:23:4:-1:0
+row null | null | 1
+row 1 | 2 | 2
+done SELECT 2
+ready I
+> alter table g add column z int default 5
+done ALTER TABLE
+ready I
+> insert into g values (1, 3) on conflict (a, b) do update set z = g.z + 1 returning *
+columns a:23:4:-1:0 b:23:4:-1:0 z:23:4:-1:0
+row 1 | 3 | 6
+done INSERT 0 1
+ready I
+> insert into d values (1, 1) on conflict on constraint d_p_fkey do nothing
+error | S ERROR | C 42809 | M constraint in ON CONFLICT clause has no associated index
+ready I
+> insert into d values (1, 1) on conflict on constraint d_pkey do nothing returning *
+columns id:23:4:-1:0 p:23:4:-1:0
+done INSERT 0 0
+ready I

@@ -1,0 +1,143 @@
+create table p (id varchar primary key)
+create table c (id int primary key, p varchar constraint k references p)
+insert into p values ('1'), ('2')
+insert into c values (1, '1')
+begin
+alter table c alter column p type text
+@B & delete from p where id = '1'
+commit
+@B ?
+select * from c left join p on p.id = c.p
+drop table c
+create table c (id int primary key, p varchar constraint k references p on delete cascade)
+insert into c values (1, '1')
+begin
+alter table c alter column p type text
+@B & delete from p where id = '1'
+commit
+@B ?
+select * from c
+drop table c, p
+create table p (id cidr primary key)
+create table c (id inet constraint k references p)
+insert into p values ('10.0.0.0/8'), ('10.1.2.3/32'), ('11.0.0.0/8')
+insert into c values ('10.1.2.3/8')
+insert into c values ('10.1.2.3')
+insert into c values ('10.0.0.0/8')
+alter table c drop constraint k
+insert into c values ('11.1.2.3/8'), ('11.0.0.0/8')
+alter table c add constraint k foreign key (id) references p
+delete from c where id = '11.1.2.3/8'
+alter table c add constraint k foreign key (id) references p on delete set null on update cascade
+insert into c values ('11.9.0.0/8')
+delete from p where id = '11.0.0.0/8'
+update p set id = '12.0.0.0/8' where id = '10.0.0.0/8'
+select * from c order by id
+delete from p
+select * from c order by id
+drop table c, p
+create table p (id inet primary key)
+create table c (id cidr constraint k references p on delete cascade)
+insert into p values ('10.0.0.0/8'), ('10.1.2.3/8')
+insert into c values ('10.0.0.0/8')
+delete from p where id = '10.1.2.3/8'
+select * from c
+delete from p
+select * from c
+drop table c, p
+create table p (id int primary key, arr int[] unique)
+create table c (id int primary key, arr int[] constraint k references p (arr) on delete cascade)
+insert into p values (1, '{1}'), (2, '{2,3}'), (3, '{}'), (4, '{4}')
+insert into c values (1, '{1}'), (2, '{2,3}'), (3, '{}'), (4, '{4}')
+delete from p where id in (1, 2, 3)
+select * from c
+alter table c drop constraint k
+alter table c alter arr set default '{4}'
+insert into p values (1, '{1}'), (2, '{2,3}')
+insert into c values (1, '{1}'), (2, '{2,3}')
+alter table c add constraint k foreign key (arr) references p (arr) on update set null on delete set default
+update p set arr = arr || 9 where id < 3
+select * from c order by id
+update c set arr = array[id, 9] where id = 1
+update c set arr = array[2, 3, 9] where id = 2
+delete from p where id < 3
+select * from c order by id
+drop table c, p
+create table p (a int, b int, primary key (a, b))
+create table c (id int primary key, a int, b int, n int)
+insert into p values (1, 1)
+insert into c values (1, 1, null, 0), (2, null, null, 0), (3, 5, 5, 0)
+alter table c add constraint k foreign key (a, b) references p match full not valid
+update c set n = 1 where id = 1
+update c set a = 1 where id = 1
+update c set n = 1 where id = 2
+update c set n = 1 where id = 3
+update c set b = 1 where id = 1
+drop table c, p
+create table p (id int primary key)
+create table c (id int primary key, p int generated always as identity references p on update cascade)
+insert into p values (1)
+insert into c values (1)
+update p set id = 2
+drop table c, p
+create table p (id oid primary key)
+create table c (id bigint references p)
+insert into p values (4294967295)
+insert into c values (4294967295)
+insert into c values (4294967296)
+drop table c, p
+create table p (id int primary key, b int, unique (id, b))
+create table c (a int references p match partial)
+create table c (a int references p on update set null (a))
+create table c (a int, foreign key (a, a) references p (id, b))
+select conname from pg_constraint where conrelid = 'c'::regclass
+drop table c
+create table c (id int primary key, p int references p deferrable initially deferred, q int references p deferrable initially deferred)
+insert into p select g, g from generate_series(1, 50) g
+begin
+insert into c select g, g, g from generate_series(1, 200) g
+insert into p select g, g from generate_series(51, 200) g
+delete from c where id between 60 and 70
+update c set p = 1 where id between 71 and 90
+commit
+begin
+insert into c select g, g, g from generate_series(201, 400) g
+insert into p select g, g from generate_series(201, 400) g where g <> 310 and g <> 333
+commit
+begin
+insert into c select g, g, g from generate_series(201, 400) g
+insert into p select g, g from generate_series(201, 400) g where g <> 310
+update c set q = null where id = 310
+commit
+select count(*), sum(p), sum(q) from c
+alter table c drop constraint c_p_fkey
+alter table c drop constraint c_q_fkey
+delete from p where id = 311
+alter table c add constraint k foreign key (p) references p
+delete from c where p = 311
+alter table c add constraint k foreign key (p) references p
+drop table c, p
+create table p (id float8 primary key, c char(3) unique)
+create table c (id numeric references p on update cascade on delete restrict, c varchar references p (c) on update cascade on delete restrict)
+insert into p values (1, 'a'), (2, 'b')
+insert into c values (1, 'a'), (2, 'b')
+begin isolation level repeatable read
+select * from c
+@B insert into c values (1, 'a')
+delete from p where id = 1
+rollback
+begin isolation level repeatable read
+select * from c
+@B update c set id = null where id = 2
+update p set id = 3 where id = 2
+rollback
+drop table c, p
+create table p (id name primary key, a text[] unique)
+create table c (id varchar references p on delete cascade, a varchar[])
+insert into p values (repeat('n', 63), '{a}')
+insert into c values (repeat('n', 70))
+insert into c values (repeat('n', 62))
+alter table c add foreign key (a) references p (a)
+delete from p
+select * from c
+drop table c, p

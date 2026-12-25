@@ -1,0 +1,266 @@
+permutation s1brr s2brc s2ip2 s1sp s2c s1sp s1ifp2 s1c s1sfp
+step s1brr: BEGIN ISOLATION LEVEL REPEATABLE READ;
+answer s1brr
+  done BEGIN
+  ready T
+step s2brc: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2brc
+  done BEGIN
+  ready T
+step s2ip2: INSERT INTO pk_noparted VALUES (2);
+answer s2ip2
+  done INSERT 0 1
+  ready T
+step s1sp: SELECT * FROM pk_noparted;
+answer s1sp
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1sp: SELECT * FROM pk_noparted;
+answer s1sp
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s1ifp2: INSERT INTO fk_parted_pk VALUES (2);
+answer s1ifp2
+  error | S ERROR | C 23503 | M insert or update on table "fk_parted_pk" violates foreign key constraint "fk_parted_pk_a_fkey" | D Key (a)=(2) is not present in table "pk_noparted". | s public | t fk_parted_pk | n fk_parted_pk_a_fkey
+  ready E
+step s1c: COMMIT;
+answer s1c
+  done ROLLBACK
+  ready I
+step s1sfp: SELECT * FROM fk_parted_pk;
+answer s1sfp
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s2ip2 s2brr s1brc s1ifp2 s2sfp s1c s2sfp s2ifn2 s2c s2sfn
+step s2ip2: INSERT INTO pk_noparted VALUES (2);
+answer s2ip2
+  done INSERT 0 1
+  ready I
+step s2brr: BEGIN ISOLATION LEVEL REPEATABLE READ;
+answer s2brr
+  done BEGIN
+  ready T
+step s1brc: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1brc
+  done BEGIN
+  ready T
+step s1ifp2: INSERT INTO fk_parted_pk VALUES (2);
+answer s1ifp2
+  done INSERT 0 1
+  ready T
+step s2sfp: SELECT * FROM fk_parted_pk;
+answer s2sfp
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2sfp: SELECT * FROM fk_parted_pk;
+answer s2sfp
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2ifn2: INSERT INTO fk_noparted VALUES (2);
+answer s2ifn2
+  done INSERT 0 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  error | S ERROR | C 23503 | M insert or update on table "fk_noparted" violates foreign key constraint "fk_noparted_a_fkey" | D Key (a)=(2) is not present in table "fk_parted_pk". | s public | t fk_noparted | n fk_noparted_a_fkey
+  ready I
+step s2sfn: SELECT * FROM fk_noparted;
+answer s2sfn
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1brc s2brc s2ip2 s1sp s2c s1sp s1ifp2 s2brc s2sfp s1c s1sfp s2ifn2 s2c s2sfn
+step s1brc: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1brc
+  done BEGIN
+  ready T
+step s2brc: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2brc
+  done BEGIN
+  ready T
+step s2ip2: INSERT INTO pk_noparted VALUES (2);
+answer s2ip2
+  done INSERT 0 1
+  ready T
+step s1sp: SELECT * FROM pk_noparted;
+answer s1sp
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1sp: SELECT * FROM pk_noparted;
+answer s1sp
+  columns a:23:4:-1:0
+  row 1
+  row 2
+  done SELECT 2
+  ready T
+step s1ifp2: INSERT INTO fk_parted_pk VALUES (2);
+answer s1ifp2
+  done INSERT 0 1
+  ready T
+step s2brc: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2brc
+  done BEGIN
+  ready T
+step s2sfp: SELECT * FROM fk_parted_pk;
+answer s2sfp
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s1sfp: SELECT * FROM fk_parted_pk;
+answer s1sfp
+  columns a:23:4:-1:0
+  row 1
+  row 2
+  done SELECT 2
+  ready I
+step s2ifn2: INSERT INTO fk_noparted VALUES (2);
+answer s2ifn2
+  done INSERT 0 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s2sfn: SELECT * FROM fk_noparted;
+answer s2sfn
+  columns a:23:4:-1:0
+  row 1
+  row 2
+  done SELECT 2
+  ready I
+permutation s1brr s1dfp s1ifp1 s1c s1sfn
+step s1brr: BEGIN ISOLATION LEVEL REPEATABLE READ;
+answer s1brr
+  done BEGIN
+  ready T
+step s1dfp: DELETE FROM fk_parted_pk WHERE a = 1;
+answer s1dfp
+  done DELETE 1
+  ready T
+step s1ifp1: INSERT INTO fk_parted_pk VALUES (1);
+answer s1ifp1
+  done INSERT 0 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s1sfn: SELECT * FROM fk_noparted;
+answer s1sfn
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1brc s1dfp s1ifp1 s1c s1sfn
+step s1brc: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1brc
+  done BEGIN
+  ready T
+step s1dfp: DELETE FROM fk_parted_pk WHERE a = 1;
+answer s1dfp
+  done DELETE 1
+  ready T
+step s1ifp1: INSERT INTO fk_parted_pk VALUES (1);
+answer s1ifp1
+  done INSERT 0 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s1sfn: SELECT * FROM fk_noparted;
+answer s1sfn
+  columns a:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s2ip2 s1brr s1ifp2 s2brr s2dp2 s1c s2c
+step s2ip2: INSERT INTO pk_noparted VALUES (2);
+answer s2ip2
+  done INSERT 0 1
+  ready I
+step s1brr: BEGIN ISOLATION LEVEL REPEATABLE READ;
+answer s1brr
+  done BEGIN
+  ready T
+step s1ifp2: INSERT INTO fk_parted_pk VALUES (2);
+answer s1ifp2
+  done INSERT 0 1
+  ready T
+step s2brr: BEGIN ISOLATION LEVEL REPEATABLE READ;
+answer s2brr
+  done BEGIN
+  ready T
+step s2dp2: DELETE FROM pk_noparted WHERE a = 2;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2dp2
+  error | S ERROR | C 40001 | M could not serialize access due to concurrent update | W SQL statement "DELETE FROM ONLY "public"."fk_parted_pk" WHERE $1 OPERATOR(pg_catalog.=) "a""
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+permutation s2ip2 s1brr s1ifn2 s2brr s2dp2 s1c s2c
+step s2ip2: INSERT INTO pk_noparted VALUES (2);
+answer s2ip2
+  done INSERT 0 1
+  ready I
+step s1brr: BEGIN ISOLATION LEVEL REPEATABLE READ;
+answer s1brr
+  done BEGIN
+  ready T
+step s1ifn2: INSERT INTO fk_noparted_sn VALUES (2);
+answer s1ifn2
+  done INSERT 0 1
+  ready T
+step s2brr: BEGIN ISOLATION LEVEL REPEATABLE READ;
+answer s2brr
+  done BEGIN
+  ready T
+step s2dp2: DELETE FROM pk_noparted WHERE a = 2;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2dp2
+  error | S ERROR | C 40001 | M could not serialize access due to concurrent update | W SQL statement "UPDATE ONLY "public"."fk_noparted_sn" SET "a" = NULL WHERE $1 OPERATOR(pg_catalog.=) "a""
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I

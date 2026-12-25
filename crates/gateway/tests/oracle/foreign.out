@@ -1,0 +1,268 @@
+> create table p (id int primary key, code text unique, n int)
+done CREATE TABLE
+ready I
+> create table c (id int primary key, p int references p, code text references p(code) on delete set null on update cascade)
+done CREATE TABLE
+ready I
+> insert into p values (1, 'one', 10), (2, 'two', 20), (3, 'three', 30)
+done INSERT 0 3
+ready I
+> insert into c values (1, 1, 'one'), (2, null, 'two'), (3, 3, null)
+done INSERT 0 3
+ready I
+> insert into c values (4, 4, null)
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(4) is not present in table "p". | s public | t c | n c_p_fkey
+ready I
+> insert into c values (4, 1, 'four')
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_code_fkey" | D Key (code)=(four) is not present in table "p". | s public | t c | n c_code_fkey
+ready I
+> insert into c values (4, 1, null), (5, 9, null), (6, 8, null)
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(9) is not present in table "p". | s public | t c | n c_p_fkey
+ready I
+> select * from c order by id
+columns id:23:4:-1:0 p:23:4:-1:0 code:25:-1:-1:0
+row 1 | 1 | one
+row 2 | null | two
+row 3 | 3 | null
+done SELECT 3
+ready I
+> update c set p = 7 where id = 1
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(7) is not present in table "p". | s public | t c | n c_p_fkey
+ready I
+> update c set p = 2 where id = 1
+done UPDATE 1
+ready I
+> update c set code = 'nine'
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_code_fkey" | D Key (code)=(nine) is not present in table "p". | s public | t c | n c_code_fkey
+ready I
+> delete from p where id = 2
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "c_p_fkey" on table "c" | D Key (id)=(2) is still referenced from table "c". | s public | t c | n c_p_fkey
+ready I
+> delete from p where id = 3
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "c_p_fkey" on table "c" | D Key (id)=(3) is still referenced from table "c". | s public | t c | n c_p_fkey
+ready I
+> delete from p
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "c_p_fkey" on table "c" | D Key (id)=(2) is still referenced from table "c". | s public | t c | n c_p_fkey
+ready I
+> update p set id = 5 where id = 1
+done UPDATE 1
+ready I
+> update p set id = 5 where id = 3
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "p_pkey" | D Key (id)=(5) already exists. | s public | t p | n p_pkey
+ready I
+> update p set code = 'uno' where id = 1
+done UPDATE 0
+ready I
+> select * from c order by id
+columns id:23:4:-1:0 p:23:4:-1:0 code:25:-1:-1:0
+row 1 | 2 | one
+row 2 | null | two
+row 3 | 3 | null
+done SELECT 3
+ready I
+> delete from c where p = 2
+done DELETE 1
+ready I
+> delete from p where code = 'two'
+done DELETE 1
+ready I
+> select * from c order by id
+columns id:23:4:-1:0 p:23:4:-1:0 code:25:-1:-1:0
+row 2 | null | null
+row 3 | 3 | null
+done SELECT 2
+ready I
+> select * from p order by id
+columns id:23:4:-1:0 code:25:-1:-1:0 n:23:4:-1:0
+row 3 | three | 30
+row 5 | one | 10
+done SELECT 2
+ready I
+> delete from p where id = 1
+done DELETE 0
+ready I
+> update p set n = n + 1
+done UPDATE 2
+ready I
+> select * from p order by id
+columns id:23:4:-1:0 code:25:-1:-1:0 n:23:4:-1:0
+row 3 | three | 31
+row 5 | one | 11
+done SELECT 2
+ready I
+> drop table p
+error | S ERROR | C 2BP01 | M cannot drop table p because other objects depend on it | D constraint c_p_fkey on table c depends on table p\nconstraint c_code_fkey on table c depends on table p | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop table p cascade
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to constraint c_p_fkey on table c\ndrop cascades to constraint c_code_fkey on table c
+done DROP TABLE
+ready I
+> insert into c values (100, 100, 'x')
+done INSERT 0 1
+ready I
+> drop table c
+done DROP TABLE
+ready I
+> create table tree (id int primary key, up int references tree on delete cascade, name text)
+done CREATE TABLE
+ready I
+> insert into tree values (3, 2, 'c'), (2, 1, 'b'), (1, null, 'a'), (4, 2, 'd'), (5, 1, 'e')
+done INSERT 0 5
+ready I
+> insert into tree values (6, 7, 'x')
+error | S ERROR | C 23503 | M insert or update on table "tree" violates foreign key constraint "tree_up_fkey" | D Key (up)=(7) is not present in table "tree". | s public | t tree | n tree_up_fkey
+ready I
+> insert into tree values (6, 6, 'self')
+done INSERT 0 1
+ready I
+> delete from tree where id = 2
+done DELETE 1
+ready I
+> select * from tree order by id
+columns id:23:4:-1:0 up:23:4:-1:0 name:25:-1:-1:0
+row 1 | null | a
+row 5 | 1 | e
+row 6 | 6 | self
+done SELECT 3
+ready I
+> delete from tree where id = 1
+done DELETE 1
+ready I
+> select * from tree order by id
+columns id:23:4:-1:0 up:23:4:-1:0 name:25:-1:-1:0
+row 6 | 6 | self
+done SELECT 1
+ready I
+> delete from tree
+done DELETE 1
+ready I
+> insert into tree select i, nullif(i - 1, 0), 'n' || i from generate_series(1, 500) i
+done INSERT 0 500
+ready I
+> delete from tree where id = 1
+done DELETE 1
+ready I
+> select count(*) from tree
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> drop table tree
+done DROP TABLE
+ready I
+> create table p (a int, b text, c numeric(6,2), primary key (a, b))
+done CREATE TABLE
+ready I
+> create table f (id int primary key, a bigint, b varchar(10), foreign key (a, b) references p match full on delete set default on update cascade)
+done CREATE TABLE
+ready I
+> insert into p values (1, 'x', 1.5), (2, 'y', 2.5)
+done INSERT 0 2
+ready I
+> insert into f values (1, 1, 'x'), (2, null, null)
+done INSERT 0 2
+ready I
+> insert into f values (3, 1, null)
+error | S ERROR | C 23503 | M insert or update on table "f" violates foreign key constraint "f_a_b_fkey" | D MATCH FULL does not allow mixing of null and nonnull key values. | s public | t f | n f_a_b_fkey
+ready I
+> insert into f values (3, 5000000000, 'x')
+error | S ERROR | C 23503 | M insert or update on table "f" violates foreign key constraint "f_a_b_fkey" | D Key (a, b)=(5000000000, x) is not present in table "p". | s public | t f | n f_a_b_fkey
+ready I
+> insert into f values (3, 2, 'yy')
+error | S ERROR | C 23503 | M insert or update on table "f" violates foreign key constraint "f_a_b_fkey" | D Key (a, b)=(2, yy) is not present in table "p". | s public | t f | n f_a_b_fkey
+ready I
+> update p set b = 'xx' where a = 1
+done UPDATE 1
+ready I
+> update p set b = 'a much longer value' where a = 1
+error | S ERROR | C 22001 | M value too long for type character varying(10) | W SQL statement "UPDATE ONLY "public"."f" SET "a" = $1, "b" = $2 WHERE $3 OPERATOR(pg_catalog.=) "a" AND $4 OPERATOR(pg_catalog.=) "b"::pg_catalog.text"
+ready I
+> select * from f order by id
+columns id:23:4:-1:0 a:20:8:-1:0 b:1043:-1:14:0
+row 1 | 1 | xx
+row 2 | null | null
+done SELECT 2
+ready I
+> delete from p where a = 1
+done DELETE 1
+ready I
+> select * from f order by id
+columns id:23:4:-1:0 a:20:8:-1:0 b:1043:-1:14:0
+row 1 | null | null
+row 2 | null | null
+done SELECT 2
+ready I
+> alter table f alter a set default 2, alter b set default 'y'
+done ALTER TABLE
+ready I
+> insert into f values (4, 2, 'y')
+done INSERT 0 1
+ready I
+> delete from p where a = 2
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "f_a_b_fkey" on table "f" | D Key (a, b)=(2, y) is still referenced from table "f". | s public | t f | n f_a_b_fkey
+ready I
+> select * from f order by id
+columns id:23:4:-1:0 a:20:8:-1:0 b:1043:-1:14:0
+row 1 | null | null
+row 2 | null | null
+row 4 | 2 | y
+done SELECT 3
+ready I
+> drop table f, p
+done DROP TABLE
+ready I
+> create table p (id int primary key)
+done CREATE TABLE
+ready I
+> create table c1 (id int references p on delete restrict)
+done CREATE TABLE
+ready I
+> create table c2 (id int references p on update set null on delete cascade)
+done CREATE TABLE
+ready I
+> insert into p select generate_series(1, 20)
+done INSERT 0 20
+ready I
+> insert into c1 values (1), (2)
+done INSERT 0 2
+ready I
+> insert into c2 values (1), (2), (3), (3), (4)
+done INSERT 0 5
+ready I
+> delete from p where id = 1
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "c1_id_fkey" on table "c1" | D Key (id)=(1) is still referenced from table "c1". | s public | t c1 | n c1_id_fkey
+ready I
+> delete from p where id = 3
+done DELETE 1
+ready I
+> delete from p where id in (5, 2)
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "c1_id_fkey" on table "c1" | D Key (id)=(2) is still referenced from table "c1". | s public | t c1 | n c1_id_fkey
+ready I
+> update p set id = id + 100 where id = 4
+done UPDATE 1
+ready I
+> select * from c1 order by 1
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select * from c2 order by 1
+columns id:23:4:-1:0
+row 1
+row 2
+row null
+done SELECT 3
+ready I
+> delete from p where id > 2
+done DELETE 17
+ready I
+> select * from p order by 1
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> drop table c1, c2, p
+done DROP TABLE
+ready I

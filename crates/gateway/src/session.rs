@@ -421,6 +421,7 @@ impl Session {
     async fn end_batch(&mut self) -> Result<()> {
         self.deadline = None;
         if self.block.ends_itself() {
+            self.settle().await?;
             return self.finish().await;
         }
         self.rest()

@@ -37,6 +37,16 @@ fn object_name(name1: &str, name2: Option<&str>, label: &str) -> String {
 /// `ChooseRelationName`'s candidate number `pass` for `table`'s index with `label` (`pkey`,
 /// `key` or `idx`) over `columns` (none for a primary key).
 pub(crate) fn candidate(table: &str, columns: &[&str], label: &str, pass: u32) -> String {
+    named(table, &numbered(columns), label, pass)
+}
+
+/// The same for a foreign key, whose columns are not numbered (`ChooseForeignKeyConstraintNameAddition`).
+pub(crate) fn candidate_foreign(table: &str, columns: &[&str], pass: u32) -> String {
+    let names: Vec<String> = columns.iter().map(|c| c.to_string()).collect();
+    named(table, &names, "fkey", pass)
+}
+
+fn numbered(columns: &[&str]) -> Vec<String> {
     // ChooseIndexColumnNames numbers a column that comes again.
     let mut names: Vec<String> = Vec::with_capacity(columns.len());
     for c in columns {
@@ -50,9 +60,13 @@ pub(crate) fn candidate(table: &str, columns: &[&str], label: &str, pass: u32) -
         }
         names.push(name);
     }
+    names
+}
+
+fn named(table: &str, names: &[String], label: &str, pass: u32) -> String {
     // ChooseIndexNameAddition stops once the names fill one.
     let mut joined = String::new();
-    for c in &names {
+    for c in names {
         if !joined.is_empty() {
             joined.push('_');
         }
@@ -65,7 +79,7 @@ pub(crate) fn candidate(table: &str, columns: &[&str], label: &str, pass: u32) -
         0 => label.to_string(),
         n => format!("{label}{n}"),
     };
-    object_name(table, (!columns.is_empty()).then_some(&*joined), &label)
+    object_name(table, (!names.is_empty()).then_some(&*joined), &label)
 }
 
 #[cfg(test)]

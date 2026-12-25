@@ -353,6 +353,8 @@ impl Target<'_> {
                 self.check(&new, &broken)?;
                 self.key(&old, &mut list.key)?;
                 self.update(&mut list, (&old, &new), self.mode(&old, &new))?;
+                self.refer(&mut list, &new, Some(&old))?;
+                self.after.lose(self.gone(&old, Some(&new)))?;
                 if let (Datum::Int4(at), true) = (place, self.written.is_some()) {
                     kept[at as usize] = Some(list.value.clone());
                 }
@@ -360,6 +362,7 @@ impl Target<'_> {
                 // One whose keys change comes alone, and only that can break a unique one.
                 if list.is_full() || i + 1 == batch.rows() {
                     self.run_one(&list, 0, &new).await?;
+                    self.look_referred(&mut list).await?;
                     list.clear();
                 }
             }

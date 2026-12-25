@@ -17,7 +17,7 @@ async fn stored(db: &Arc<Database>) -> Vec<(u32, Vec<Vec<u8>>)> {
     let mut s = Session::new(db, ReadCommitted);
     s.catalog().await;
     let mut all = Vec::new();
-    for table in (1..=15).filter(|t| ![2, 5].contains(t)) {
+    for table in (1..=16).filter(|t| ![2, 5].contains(t)) {
         all.push((table, through(&s, table, 0, db.home()).await));
     }
     all

@@ -434,11 +434,11 @@ fn a_unique_insert_asks_again_once_the_files_changed() {
     let mut e = engine(settings());
     e.show(1, Some(new.clone()));
     let key = 1u64.to_be_bytes();
-    let mut insert = |files: &Arc<Files>, live| {
+    let mut insert = |files: &Arc<Files>, live: bool| {
         let id = begin(&mut e);
         let known = crate::Known {
             files: files.clone(),
-            live,
+            value: live.then(Vec::new),
         };
         let r = e.insert_unique(id, &key, b"v", Some(&known));
         e.rollback(id).unwrap();

@@ -36,6 +36,7 @@ use look::{Ahead, InTheWay};
 use seen::{Seen, Stretch};
 
 use crate::error::{Failure, Result, concurrent_update};
+use crate::foreign::{After, Columns, Refs, Watch};
 use crate::pace::Pace;
 use crate::run::Statement;
 use crate::written::Written;
@@ -63,6 +64,9 @@ pub(crate) struct Target<'a> {
     pub(crate) now: usize,
     /// Whether that row broke a constraint that it alone can break.
     pub(crate) refused: bool,
+    /// The foreign keys that it has to do with, and what they leave to be done.
+    watch: Watch<'a>,
+    after: After,
 }
 
 /// What a write did.
@@ -73,6 +77,8 @@ pub(crate) struct Wrote {
     pub(crate) rows: Option<Written>,
     /// The run of its source, whose init values its `RETURNING` goes on with.
     pub(crate) source: Run,
+    /// What is to be done for foreign keys, if anything is.
+    pub(crate) after: Option<After>,
 }
 
 /// Runs `w` with the room of `list`, and with the init values of `values`, which it takes.
@@ -115,19 +121,42 @@ pub(crate) async fn write(
             }
         }
     }
+    let after = Some(t.after).filter(|a| !a.is_empty());
     Ok(Wrote {
         count: t.count,
         rows: t.written,
         source: run,
+        after,
     })
 }
 
 impl<'a> Target<'a> {
+    /// What is to be done for foreign keys, once all is written.
+    pub(crate) fn after(self) -> Option<After> {
+        Some(self.after).filter(|a| !a.is_empty())
+    }
+
+    /// Goes on with what another target of the same write left to be done.
+    pub(crate) fn go_on(&mut self, after: Option<After>) {
+        if let Some(after) = after {
+            self.after = after;
+        }
+    }
+
     /// The target of `w`, which writes `table`.
     pub(crate) async fn new(st: &'a Statement, w: &'a Write, table: &'a Table) -> Result<Self> {
         let mut keyed = Vec::new();
-        let updates = w.conflict.as_ref().is_some_and(|c| c.update.is_some());
-        if updates || matches!(w.kind, WriteKind::Update(_)) {
+        let updates = w.conflict.as_ref().and_then(|c| c.update.as_ref());
+        let (gives, takes) = match &w.kind {
+            WriteKind::Insert => {
+                let sets = updates.map(|u| Columns::These(&u.columns));
+                (Columns::All, sets.unwrap_or(Columns::None))
+            }
+            WriteKind::Update(columns) => (Columns::These(columns), Columns::These(columns)),
+            WriteKind::Delete => (Columns::None, Columns::All),
+        };
+        let watch = Watch::new(st, table, gives, takes).await?;
+        if updates.is_some() || matches!(w.kind, WriteKind::Update(_)) {
             keyed.extend(&table.rows.primary_key);
             for i in table.indexes.iter().filter(|i| i.unique) {
                 keyed.extend(&i.columns);
@@ -149,6 +178,8 @@ impl<'a> Target<'a> {
             count: 0,
             now: 0,
             refused: false,
+            after: After::new(st, table.def.id, w.kind == WriteKind::Delete, &watch),
+            watch,
         })
     }
 }
@@ -162,7 +193,13 @@ impl Target<'_> {
             let width = self.table.rows.columns.len() + self.write.beside.len();
             let mut needs = vec![false; width];
             let indexed = self.table.indexes.iter().flat_map(|i| &i.columns);
-            for c in self.table.rows.primary_key.iter().chain(indexed) {
+            let keys = self
+                .table
+                .rows
+                .primary_key
+                .iter()
+                .chain(&self.watch.referred);
+            for c in keys.chain(indexed) {
                 needs[*c] = true;
             }
             needs
@@ -178,9 +215,9 @@ impl Target<'_> {
         row: &mut Vec<Datum>,
         way: Option<InTheWay>,
     ) -> bool {
-        let from = list.ops.len();
+        let (from, refs) = (list.ops.len(), list.refs.len());
         let beside = self.beside(row);
-        let (mut seen, mut met) = (None, None);
+        let (mut seen, mut met, mut gone) = (None, None, None);
         let added = match &self.write.kind {
             WriteKind::Insert => {
                 let broken = self.broken(row);
@@ -188,7 +225,8 @@ impl Target<'_> {
                     self.put_row_id(row);
                 }
                 match way {
-                    None => self.insert(list, row, broken),
+                    None => { self.insert(list, row, broken) }
+                        .and_then(|()| self.refer(list, row, None)),
                     Some(way) => {
                         { self.check(row, &broken) }.map(|()| met = Some(self.leave(list, way)))
                     }
@@ -210,6 +248,8 @@ impl Target<'_> {
                         let mode = self.mode(&old, &new);
                         list.ops.push(RowOp::Lock(&list.key, mode));
                         self.update(list, (&old, &new), mode)?;
+                        self.refer(list, &new, Some(&old))?;
+                        gone = self.gone(&old, Some(&new));
                         *row = new;
                         Ok(false)
                     })
@@ -221,6 +261,7 @@ impl Target<'_> {
                         return Ok(true);
                     }
                     list.ops.push(RowOp::Lock(&list.key, LockMode::Update));
+                    gone = self.gone(row, None);
                     self.delete(list, row)?;
                     Ok(false)
                 }),
@@ -243,6 +284,8 @@ impl Target<'_> {
             met,
             kept,
             seen,
+            refs: refs..list.refs.len(),
+            gone,
         });
         failed
     }
@@ -259,12 +302,20 @@ impl Target<'_> {
 
     /// The row found at `place` was not written, nor were those behind it in the list, `rest`,
     /// asked for.
-    fn not_written(&mut self, place: Option<u32>, rest: impl Iterator<Item = Row>) -> bool {
+    fn not_written(
+        &mut self,
+        place: Option<u32>,
+        rest: impl Iterator<Item = Row>,
+        refs: &mut Refs,
+    ) -> bool {
         let (Some(seen), Some(place)) = (&mut self.seen, place) else {
             return false;
         };
         seen.give_back(place);
-        rest.filter_map(|r| r.seen).for_each(|p| seen.give_back(p));
+        for row in rest {
+            refs.forget(row.refs);
+            row.seen.into_iter().for_each(|p| seen.give_back(p));
+        }
         true
     }
 
@@ -287,7 +338,9 @@ impl Target<'_> {
     /// returns the row to go on with.
     async fn run_some(&mut self, list: &mut List, mut source: Source<'_>) -> Result<Option<usize>> {
         let (mut from, mut next) = (0, None);
-        let List { ops, rows, .. } = &mut *list;
+        let List {
+            ops, rows, refs, ..
+        } = &mut *list;
         let mut rows = rows.drain(..).peekable();
         loop {
             let (done, r) = self.ask(ops, from).await?;
@@ -309,6 +362,7 @@ impl Target<'_> {
                     return Err(e);
                 }
                 self.keep(row.kept)?;
+                self.after.lose(row.gone)?;
             }
             let Some(row) = rows.peek() else {
                 break;
@@ -336,6 +390,7 @@ impl Target<'_> {
                         self.take_back((row.ops.start..done).map(|i| ops.get(i)))
                             .await?;
                         let end = row.ops.end;
+                        refs.forget(row.refs.clone());
                         rows.next();
                         end
                     }
@@ -355,8 +410,9 @@ impl Target<'_> {
                 Alone::Row(written) => {
                     self.count += u64::from(written);
                     let (end, at, seen) = (row.ops.end, row.at, row.seen);
+                    refs.forget(row.refs.clone());
                     rows.next();
-                    if !written && self.not_written(seen, &mut rows) {
+                    if !written && self.not_written(seen, &mut rows, refs) {
                         next = Some(at + 1);
                         break;
                     }
@@ -365,8 +421,15 @@ impl Target<'_> {
             };
         }
         drop(rows);
+        self.look_referred(list).await?;
         list.clear();
         Ok(next)
+    }
+
+    /// Finds what the rows of `list`, which are written, refer to.
+    async fn look_referred(&mut self, list: &mut List) -> Result<()> {
+        let (refers, left) = (&self.watch.refers, &mut self.after.pending);
+        list.refs.look(self.st, refers, left).await
     }
 
     /// Runs `ops` from `from` on as far as they go at once ([`pscale_store::Txn::run_rows`]), which

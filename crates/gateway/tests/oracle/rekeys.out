@@ -825,3 +825,48 @@ ready I
 > drop table ck
 done DROP TABLE
 ready I
+> create table lacks (a int primary key, b text)
+done CREATE TABLE
+ready I
+> insert into lacks values (1, 'x'), (2, 'y')
+done INSERT 0 2
+ready I
+> alter table lacks add column c int default 9
+done ALTER TABLE
+ready I
+> alter table lacks add column d text default 'new'
+done ALTER TABLE
+ready I
+> insert into lacks values (3, 'z', 1, 'own')
+done INSERT 0 1
+ready I
+> alter table lacks drop constraint lacks_pkey
+done ALTER TABLE
+ready I
+> insert into lacks (a) values (1)
+done INSERT 0 1
+ready I
+> select * from lacks order by a, b
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:25:-1:-1:0
+row 1 | x | 9 | new
+row 1 | null | 9 | new
+row 2 | y | 9 | new
+row 3 | z | 1 | own
+done SELECT 4
+ready I
+> alter table lacks add column e int default 5, add primary key (a)
+error | S ERROR | C 23505 | M could not create unique index "lacks_pkey" | D Key (a)=(1) is duplicated. | s public | t lacks | n lacks_pkey
+ready I
+> delete from lacks where b is null
+done DELETE 1
+ready I
+> alter table lacks add column e int default 5, add primary key (a)
+done ALTER TABLE
+ready I
+> select * from lacks order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0 d:25:-1:-1:0 e:23:4:-1:0
+row 1 | x | 9 | new | 5
+row 2 | y | 9 | new | 5
+row 3 | z | 1 | own | 5
+done SELECT 3
+ready I

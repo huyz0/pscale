@@ -63,6 +63,8 @@ enum Do {
     Insert(GroupId, String, u8),
     Put(GroupId, String, Option<u8>),
     Many(GroupId, u8),
+    Refer(GroupId, String),
+    ReferAll(GroupId),
 }
 
 impl Do {
@@ -76,7 +78,7 @@ impl Do {
             format!("o{}", r.below(4))
         };
         let v = r.below(200) as u8;
-        match r.below(12) {
+        match r.below(14) {
             0 | 1 => Do::Read(table, any),
             2 => Do::Latest(table, any),
             3 => Do::Wrote(table, mine),
@@ -86,7 +88,9 @@ impl Do {
             7 => Do::Insert(table, mine, v),
             8 | 9 => Do::Put(table, mine, Some(v)),
             10 => Do::Put(table, mine, None),
-            _ => Do::Many(table, v),
+            11 => Do::Many(table, v),
+            12 => Do::Refer(table, any),
+            _ => Do::ReferAll(table),
         }
     }
 
@@ -128,6 +132,30 @@ impl Do {
                 let (k, v) = (s.key(*t, k), v.map(|v| [v]));
                 s.at(*t).await.write(&k, v.as_ref().map(|v| &v[..])).await?;
                 String::new()
+            }
+            Do::Refer(t, k) => {
+                format!(
+                    "{:?}",
+                    s.at(*t).await.refer(view, &s.key(*t, k), None).await?
+                )
+            }
+            Do::ReferAll(t) => {
+                let mut ops = RowOps::default();
+                for k in ["m0", "o0", "m1", "o1", "m2", "o2", "m3", "o3"] {
+                    ops.push(RowOp::Refer(&s.key(*t, k), None));
+                }
+                // Its own, which nobody else writes.
+                for k in ["m0", "m1", "m2", "m3"] {
+                    ops.push(RowOp::There(&s.key(*t, k)));
+                }
+                let (mut from, mut missing) = (0, Vec::new());
+                while from < ops.len() {
+                    let (done, r) = s.at(*t).await.run_rows(view, &ops, from).await;
+                    r?;
+                    missing.extend((done < ops.len()).then_some(done));
+                    from = done + 1;
+                }
+                format!("{missing:?}")
             }
             Do::Many(t, v) => {
                 let (mut ops, byte) = (RowOps::default(), [*v]);

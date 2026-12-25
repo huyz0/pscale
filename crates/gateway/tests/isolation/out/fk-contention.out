@@ -1,0 +1,39 @@
+permutation ins com upd
+step ins: INSERT INTO bar VALUES (42);
+answer ins
+  done INSERT 0 1
+  ready T
+step com: COMMIT;
+answer com
+  done COMMIT
+  ready I
+step upd: UPDATE foo SET b = 'Hello World';
+answer upd
+  done UPDATE 1
+  ready I
+permutation ins upd com
+step ins: INSERT INTO bar VALUES (42);
+answer ins
+  done INSERT 0 1
+  ready T
+step upd: UPDATE foo SET b = 'Hello World';
+answer upd
+  done UPDATE 1
+  ready I
+step com: COMMIT;
+answer com
+  done COMMIT
+  ready I
+permutation upd ins com
+step upd: UPDATE foo SET b = 'Hello World';
+answer upd
+  done UPDATE 1
+  ready I
+step ins: INSERT INTO bar VALUES (42);
+answer ins
+  done INSERT 0 1
+  ready T
+step com: COMMIT;
+answer com
+  done COMMIT
+  ready I

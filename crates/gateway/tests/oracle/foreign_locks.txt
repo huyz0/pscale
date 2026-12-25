@@ -1,0 +1,136 @@
+# Foreign keys beside rows that are locked.
+create table p (id int primary key, n int, u int unique)
+insert into p select g, g, g + 100 from generate_series(1, 5) g
+create table c (id int primary key, p int references p, u int references p (u))
+insert into c values (1, 1, 101)
+# What is referred to is locked as `FOR KEY SHARE` locks it.
+begin
+select id from p where id = 2 for no key update
+@B insert into c values (2, 2, 102)
+@B & update c set p = 2 where id = 1
+@B ?
+commit
+begin
+select id from p where id = 3 for update
+@B & insert into c values (3, 3, null)
+commit
+@B ?
+begin
+select id from p where id = 3 for update
+@B & insert into c values (4, null, 103)
+rollback
+@B ?
+begin
+insert into c values (5, 4, 104)
+@B select id from p where id = 4 for key share nowait
+@B select id from p where id = 4 for share nowait
+@B select id from p where id = 4 for no key update nowait
+@B select id from p where id = 4 for update nowait
+@B select id from p order by id for update skip locked
+@B update p set n = 40 where id = 4
+@B & delete from p where id = 4
+commit
+@B ?
+@B & select id from p where id = 4 for update
+@B ?
+# A row that one session locks and another takes away.
+begin
+select id from p where id = 5 for key share
+@B & delete from p where id = 5
+insert into c values (6, 5, null)
+commit
+@B ?
+begin
+delete from p where id = 5
+@B & insert into c values (7, 5, null)
+rollback
+@B ?
+begin
+select * from c where id = 1 for update
+@B & delete from c where id = 1
+commit
+@B ?
+# What a deleted key takes along waits for those who lock it.
+create table d (id int primary key, p int references p on delete cascade on update cascade)
+insert into p values (10, 10, 110), (11, 11, 111)
+insert into d values (1, 10), (2, 11)
+begin
+select id from d where id = 1 for key share
+@B & delete from p where id = 10
+commit
+@B ?
+select * from d
+begin
+select id from d where id = 2 for share
+@B & update p set id = 12 where id = 11
+commit
+@B ?
+select * from d order by id for update
+begin isolation level repeatable read
+select count(*) from p
+@B delete from p where id = 12
+insert into c values (8, 12, null)
+rollback
+# By a unique column a row does not wait behind those who wait.
+begin
+select id from p where id = 3 for key share
+@B & select id from p where id = 3 for update
+@C insert into c values (9, null, 103)
+commit
+@B ?
+# Rows are waited for in the order they come, with nothing held of those behind.
+begin
+select id from p where id = 2 for update
+@B & insert into c values (10, null, 102), (11, null, 101)
+select id from p where id = 1 for update
+commit
+@B ?
+begin
+select id from p where id = 2 for update
+@B & insert into c values (20, 2, null), (21, 1, null)
+select id from p where id = 1 for update
+commit
+@B ?
+begin
+select id from p where id = 2 for update
+@B & insert into c values (22, 2, 103), (23, 1, 101)
+select id from p where id = 1 for update
+select id from p where id = 3 for update
+rollback
+@B ?
+# A row whose key moves while it is waited for.
+begin
+update p set id = 50 where id = 4
+@B begin
+@B & insert into c values (12, null, 104)
+rollback
+@B ?
+@B rollback
+delete from c
+begin
+update p set id = 50 where id = 4
+@B begin
+@B & insert into c values (12, null, 104)
+commit
+@B ?
+select id from p where id = 50 for update nowait
+select id from p where id = 50 for no key update nowait
+@B rollback
+# Who removes a row holds nothing while it waits for one that refers to it.
+begin
+insert into c values (13, null, 101)
+@B & delete from p where id = 1
+update p set n = n + 1 where id = 1
+rollback
+@B ?
+begin isolation level repeatable read
+select count(*) from p
+@B update p set n = n + 1 where id = 2
+insert into c values (14, null, 102)
+@B select id from p where id = 2 for update nowait
+commit
+begin isolation level serializable
+select count(*) from c
+insert into c values (15, null, 103)
+@B select id from p where id = 3 for update nowait
+rollback

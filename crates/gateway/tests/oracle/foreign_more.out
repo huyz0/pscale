@@ -1,0 +1,1042 @@
+> CREATE TABLE pktable ( id1 INT4 PRIMARY KEY, id2 VARCHAR(4) UNIQUE, id3 REAL UNIQUE, UNIQUE(id1, id2, id3) )
+done CREATE TABLE
+ready I
+> CREATE TABLE fktable ( x1 INT4 REFERENCES pktable(id1), x2 VARCHAR(4) REFERENCES pktable(id2), x3 REAL REFERENCES pktable(id3), x4 TEXT, x5 INT2 )
+done CREATE TABLE
+ready I
+> ALTER TABLE fktable ADD CONSTRAINT fk_2_3 FOREIGN KEY (x2) REFERENCES pktable(id3)
+error | S ERROR | C 42804 | M foreign key constraint "fk_2_3" cannot be implemented | D Key columns "x2" and "id3" are of incompatible types: character varying and real.
+ready I
+> ALTER TABLE fktable ADD CONSTRAINT fk_2_1 FOREIGN KEY (x2) REFERENCES pktable(id1)
+error | S ERROR | C 42804 | M foreign key constraint "fk_2_1" cannot be implemented | D Key columns "x2" and "id1" are of incompatible types: character varying and integer.
+ready I
+> ALTER TABLE fktable ADD CONSTRAINT fk_3_1 FOREIGN KEY (x3) REFERENCES pktable(id1)
+error | S ERROR | C 42804 | M foreign key constraint "fk_3_1" cannot be implemented | D Key columns "x3" and "id1" are of incompatible types: real and integer.
+ready I
+> ALTER TABLE fktable ADD CONSTRAINT fk_1_2 FOREIGN KEY (x1) REFERENCES pktable(id2)
+error | S ERROR | C 42804 | M foreign key constraint "fk_1_2" cannot be implemented | D Key columns "x1" and "id2" are of incompatible types: integer and character varying.
+ready I
+> ALTER TABLE fktable ADD CONSTRAINT fk_1_3 FOREIGN KEY (x1) REFERENCES pktable(id3)
+done ALTER TABLE
+ready I
+> ALTER TABLE fktable ADD CONSTRAINT fk_4_2 FOREIGN KEY (x4) REFERENCES pktable(id2)
+done ALTER TABLE
+ready I
+> ALTER TABLE fktable ADD CONSTRAINT fk_5_1 FOREIGN KEY (x5) REFERENCES pktable(id1)
+done ALTER TABLE
+ready I
+> ALTER TABLE fktable ADD CONSTRAINT fk_123_123 FOREIGN KEY (x1,x2,x3) REFERENCES pktable(id1,id2,id3)
+done ALTER TABLE
+ready I
+> ALTER TABLE fktable ADD CONSTRAINT fk_213_213 FOREIGN KEY (x2,x1,x3) REFERENCES pktable(id2,id1,id3)
+done ALTER TABLE
+ready I
+> ALTER TABLE fktable ADD CONSTRAINT fk_253_213 FOREIGN KEY (x2,x5,x3) REFERENCES pktable(id2,id1,id3)
+done ALTER TABLE
+ready I
+> ALTER TABLE fktable ADD CONSTRAINT fk_123_231 FOREIGN KEY (x1,x2,x3) REFERENCES pktable(id2,id3,id1)
+error | S ERROR | C 42804 | M foreign key constraint "fk_123_231" cannot be implemented | D Key columns "x1" and "id2" are of incompatible types: integer and character varying.
+ready I
+> ALTER TABLE fktable ADD CONSTRAINT fk_241_132 FOREIGN KEY (x2,x4,x1) REFERENCES pktable(id1,id3,id2)
+error | S ERROR | C 42804 | M foreign key constraint "fk_241_132" cannot be implemented | D Key columns "x2" and "id1" are of incompatible types: character varying and integer.
+ready I
+> DROP TABLE pktable, fktable
+done DROP TABLE
+ready I
+> CREATE TABLE pktable ( id int primary key, other int )
+done CREATE TABLE
+ready I
+> CREATE TABLE fktable ( id int primary key, fk int references pktable deferrable initially deferred )
+done CREATE TABLE
+ready I
+> INSERT INTO pktable VALUES (5, 10)
+done INSERT 0 1
+ready I
+> BEGIN
+done BEGIN
+ready T
+> INSERT INTO fktable VALUES (0, 20)
+done INSERT 0 1
+ready T
+> UPDATE fktable SET id = id + 1
+done UPDATE 1
+ready T
+> COMMIT
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_fk_fkey" | D Key (fk)=(20) is not present in table "pktable". | s public | t fktable | n fktable_fk_fkey
+ready I
+> BEGIN
+done BEGIN
+ready T
+> INSERT INTO fktable VALUES (0, 20)
+done INSERT 0 1
+ready T
+> SAVEPOINT savept1
+done SAVEPOINT
+ready T
+> UPDATE fktable SET id = id + 1
+done UPDATE 1
+ready T
+> COMMIT
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_fk_fkey" | D Key (fk)=(20) is not present in table "pktable". | s public | t fktable | n fktable_fk_fkey
+ready I
+> BEGIN
+done BEGIN
+ready T
+> SAVEPOINT savept1
+done SAVEPOINT
+ready T
+> INSERT INTO fktable VALUES (0, 20)
+done INSERT 0 1
+ready T
+> RELEASE SAVEPOINT savept1
+done RELEASE
+ready T
+> UPDATE fktable SET id = id + 1
+done UPDATE 1
+ready T
+> COMMIT
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_fk_fkey" | D Key (fk)=(20) is not present in table "pktable". | s public | t fktable | n fktable_fk_fkey
+ready I
+> BEGIN
+done BEGIN
+ready T
+> INSERT INTO fktable VALUES (0, 20)
+done INSERT 0 1
+ready T
+> SAVEPOINT savept1
+done SAVEPOINT
+ready T
+> UPDATE fktable SET id = id + 1
+done UPDATE 1
+ready T
+> ROLLBACK TO savept1
+done ROLLBACK
+ready T
+> COMMIT
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_fk_fkey" | D Key (fk)=(20) is not present in table "pktable". | s public | t fktable | n fktable_fk_fkey
+ready I
+> INSERT INTO fktable VALUES (1, 5)
+done INSERT 0 1
+ready I
+> ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey DEFERRABLE INITIALLY IMMEDIATE
+done ALTER TABLE
+ready I
+> BEGIN
+done BEGIN
+ready T
+> UPDATE pktable SET id = 10 WHERE id = 5
+error | S ERROR | C 23503 | M update or delete on table "pktable" violates foreign key constraint "fktable_fk_fkey" on table "fktable" | D Key (id)=(5) is still referenced from table "fktable". | s public | t fktable | n fktable_fk_fkey
+ready E
+> COMMIT
+done ROLLBACK
+ready I
+> BEGIN
+done BEGIN
+ready T
+> INSERT INTO fktable VALUES (0, 20)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_fk_fkey" | D Key (fk)=(20) is not present in table "pktable". | s public | t fktable | n fktable_fk_fkey
+ready E
+> COMMIT
+done ROLLBACK
+ready I
+> ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey NOT DEFERRABLE
+done ALTER TABLE
+ready I
+> ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey NOT DEFERRABLE INITIALLY DEFERRED
+error | S ERROR | C 42601 | M constraint declared INITIALLY DEFERRED must be DEFERRABLE | P 69
+ready I
+> ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey NO INHERIT
+error | S ERROR | C 0A000 | M FOREIGN KEY constraints cannot be marked NO INHERIT
+ready I
+> ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey NOT VALID
+error | S ERROR | C 0A000 | M FOREIGN KEY constraints cannot be marked NOT VALID
+ready I
+> CREATE TABLE users ( id INT PRIMARY KEY, name VARCHAR NOT NULL )
+done CREATE TABLE
+ready I
+> INSERT INTO users VALUES (1, 'Jozko')
+done INSERT 0 1
+ready I
+> INSERT INTO users VALUES (2, 'Ferko')
+done INSERT 0 1
+ready I
+> INSERT INTO users VALUES (3, 'Samko')
+done INSERT 0 1
+ready I
+> CREATE TABLE tasks ( id INT PRIMARY KEY, owner INT REFERENCES users ON UPDATE CASCADE ON DELETE SET NULL, worker INT REFERENCES users ON UPDATE CASCADE ON DELETE SET NULL, checked_by INT REFERENCES users ON UPDATE CASCADE ON DELETE SET NULL )
+done CREATE TABLE
+ready I
+> INSERT INTO tasks VALUES (1,1,NULL,NULL)
+done INSERT 0 1
+ready I
+> INSERT INTO tasks VALUES (2,2,2,NULL)
+done INSERT 0 1
+ready I
+> INSERT INTO tasks VALUES (3,3,3,3)
+done INSERT 0 1
+ready I
+> SELECT * FROM tasks ORDER BY id
+columns id:23:4:-1:0 owner:23:4:-1:0 worker:23:4:-1:0 checked_by:23:4:-1:0
+row 1 | 1 | null | null
+row 2 | 2 | 2 | null
+row 3 | 3 | 3 | 3
+done SELECT 3
+ready I
+> UPDATE users SET id = 4 WHERE id = 3
+done UPDATE 1
+ready I
+> SELECT * FROM tasks ORDER BY id
+columns id:23:4:-1:0 owner:23:4:-1:0 worker:23:4:-1:0 checked_by:23:4:-1:0
+row 1 | 1 | null | null
+row 2 | 2 | 2 | null
+row 3 | 4 | 4 | 4
+done SELECT 3
+ready I
+> DELETE FROM users WHERE id = 4
+done DELETE 1
+ready I
+> SELECT * FROM tasks ORDER BY id
+columns id:23:4:-1:0 owner:23:4:-1:0 worker:23:4:-1:0 checked_by:23:4:-1:0
+row 1 | 1 | null | null
+row 2 | 2 | 2 | null
+row 3 | null | null | null
+done SELECT 3
+ready I
+> BEGIN
+done BEGIN
+ready T
+> UPDATE tasks set id=id WHERE id=2
+done UPDATE 1
+ready T
+> SELECT * FROM tasks ORDER BY id
+columns id:23:4:-1:0 owner:23:4:-1:0 worker:23:4:-1:0 checked_by:23:4:-1:0
+row 1 | 1 | null | null
+row 2 | 2 | 2 | null
+row 3 | null | null | null
+done SELECT 3
+ready T
+> DELETE FROM users WHERE id = 2
+done DELETE 1
+ready T
+> SELECT * FROM tasks ORDER BY id
+columns id:23:4:-1:0 owner:23:4:-1:0 worker:23:4:-1:0 checked_by:23:4:-1:0
+row 1 | 1 | null | null
+row 2 | null | null | null
+row 3 | null | null | null
+done SELECT 3
+ready T
+> COMMIT
+done COMMIT
+ready I
+> create table selfref ( a int primary key, b int, foreign key (b) references selfref (a) on update cascade on delete cascade )
+done CREATE TABLE
+ready I
+> insert into selfref (a, b) values (0, 0), (1, 1)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> update selfref set a = 123 where a = 0
+done UPDATE 1
+ready T
+> select a, b from selfref
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 123 | 123
+done SELECT 2
+ready T
+> update selfref set a = 456 where a = 123
+done UPDATE 1
+ready T
+> select a, b from selfref
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 456 | 456
+done SELECT 2
+ready T
+> commit
+done COMMIT
+ready I
+> create table defp (f1 int primary key)
+done CREATE TABLE
+ready I
+> create table defc (f1 int default 0 references defp on delete set default)
+done CREATE TABLE
+ready I
+> insert into defp values (0), (1), (2)
+done INSERT 0 3
+ready I
+> insert into defc values (2)
+done INSERT 0 1
+ready I
+> select * from defc
+columns f1:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> delete from defp where f1 = 2
+done DELETE 1
+ready I
+> select * from defc
+columns f1:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> delete from defp where f1 = 0
+error | S ERROR | C 23503 | M update or delete on table "defp" violates foreign key constraint "defc_f1_fkey" on table "defc" | D Key (f1)=(0) is still referenced from table "defc". | s public | t defc | n defc_f1_fkey
+ready I
+> alter table defc alter column f1 set default 1
+done ALTER TABLE
+ready I
+> delete from defp where f1 = 0
+done DELETE 1
+ready I
+> select * from defc
+columns f1:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> delete from defp where f1 = 1
+error | S ERROR | C 23503 | M update or delete on table "defp" violates foreign key constraint "defc_f1_fkey" on table "defc" | D Key (f1)=(1) is still referenced from table "defc". | s public | t defc | n defc_f1_fkey
+ready I
+> create table pp (f1 int primary key)
+done CREATE TABLE
+ready I
+> create table cc (f1 int references pp on update no action on delete no action)
+done CREATE TABLE
+ready I
+> insert into pp values(12)
+done INSERT 0 1
+ready I
+> insert into pp values(11)
+done INSERT 0 1
+ready I
+> update pp set f1 = 24 - f1
+done UPDATE 2
+ready I
+> insert into cc values(13)
+done INSERT 0 1
+ready I
+> update pp set f1 = 24 - f1
+error | S ERROR | C 23503 | M update or delete on table "pp" violates foreign key constraint "cc_f1_fkey" on table "cc" | D Key (f1)=(13) is still referenced from table "cc". | s public | t cc | n cc_f1_fkey
+ready I
+> update pp set f1 = 24 - f1
+error | S ERROR | C 23503 | M update or delete on table "pp" violates foreign key constraint "cc_f1_fkey" on table "cc" | D Key (f1)=(13) is still referenced from table "cc". | s public | t cc | n cc_f1_fkey
+ready I
+> delete from pp where f1 = 13
+error | S ERROR | C 23503 | M update or delete on table "pp" violates foreign key constraint "cc_f1_fkey" on table "cc" | D Key (f1)=(13) is still referenced from table "cc". | s public | t cc | n cc_f1_fkey
+ready I
+> drop table pp, cc
+done DROP TABLE
+ready I
+> create table pp (f1 int primary key)
+done CREATE TABLE
+ready I
+> create table cc (f1 int references pp on update restrict on delete restrict)
+done CREATE TABLE
+ready I
+> insert into pp values(12)
+done INSERT 0 1
+ready I
+> insert into pp values(11)
+done INSERT 0 1
+ready I
+> update pp set f1 = 24 - f1
+done UPDATE 2
+ready I
+> insert into cc values(13)
+done INSERT 0 1
+ready I
+> update pp set f1 = 24 - f1
+error | S ERROR | C 23503 | M update or delete on table "pp" violates foreign key constraint "cc_f1_fkey" on table "cc" | D Key (f1)=(13) is still referenced from table "cc". | s public | t cc | n cc_f1_fkey
+ready I
+> delete from pp where f1 = 13
+error | S ERROR | C 23503 | M update or delete on table "pp" violates foreign key constraint "cc_f1_fkey" on table "cc" | D Key (f1)=(13) is still referenced from table "cc". | s public | t cc | n cc_f1_fkey
+ready I
+> drop table pp, cc
+done DROP TABLE
+ready I
+> create table t1 (a integer primary key, b text)
+done CREATE TABLE
+ready I
+> create table t2 (a integer primary key, b integer references t1)
+done CREATE TABLE
+ready I
+> delete from t1 where a = 1
+done DELETE 0
+ready I
+> create table pktable2 (a int, b int, c int, d int, e int, primary key (d, e))
+done CREATE TABLE
+ready I
+> create table fktable2 (d int, e int, foreign key (d, e) references pktable2)
+done CREATE TABLE
+ready I
+> insert into pktable2 values (1, 2, 3, 4, 5)
+done INSERT 0 1
+ready I
+> insert into fktable2 values (4, 5)
+done INSERT 0 1
+ready I
+> delete from pktable2
+error | S ERROR | C 23503 | M update or delete on table "pktable2" violates foreign key constraint "fktable2_d_e_fkey" on table "fktable2" | D Key (d, e)=(4, 5) is still referenced from table "fktable2". | s public | t fktable2 | n fktable2_d_e_fkey
+ready I
+> update pktable2 set d = 5
+error | S ERROR | C 23503 | M update or delete on table "pktable2" violates foreign key constraint "fktable2_d_e_fkey" on table "fktable2" | D Key (d, e)=(4, 5) is still referenced from table "fktable2". | s public | t fktable2 | n fktable2_d_e_fkey
+ready I
+> drop table pktable2, fktable2
+done DROP TABLE
+ready I
+> create table pktable1 (a int primary key)
+done CREATE TABLE
+ready I
+> create table pktable2 (a int, b int, primary key (a, b))
+done CREATE TABLE
+ready I
+> create table fktable2 ( a int, b int, very_very_long_column_name_to_exceed_63_characters int, foreign key (very_very_long_column_name_to_exceed_63_characters) references pktable1, foreign key (a, very_very_long_column_name_to_exceed_63_characters) references pktable2, foreign key (a, very_very_long_column_name_to_exceed_63_characters) references pktable2 )
+done CREATE TABLE
+ready I
+> select conname from pg_constraint where conrelid = 'fktable2'::regclass order by conname
+columns conname:19:64:-1:0
+row fktable2_a_very_very_long_column_name_to_exceed_63_charac_fkey1
+row fktable2_a_very_very_long_column_name_to_exceed_63_charact_fkey
+row fktable2_very_very_long_column_name_to_exceed_63_character_fkey
+done SELECT 3
+ready I
+> drop table pktable1, pktable2, fktable2
+done DROP TABLE
+ready I
+> create table pktable2(f1 int primary key)
+done CREATE TABLE
+ready I
+> create table fktable2(f1 int references pktable2 deferrable initially deferred)
+done CREATE TABLE
+ready I
+> insert into pktable2 values(1)
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> insert into fktable2 values(1)
+done INSERT 0 1
+ready T
+> savepoint x
+done SAVEPOINT
+ready T
+> delete from fktable2
+done DELETE 1
+ready T
+> rollback to x
+done ROLLBACK
+ready T
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> insert into fktable2 values(2)
+done INSERT 0 1
+ready T
+> savepoint x
+done SAVEPOINT
+ready T
+> delete from fktable2
+done DELETE 2
+ready T
+> rollback to x
+done ROLLBACK
+ready T
+> commit
+error | S ERROR | C 23503 | M insert or update on table "fktable2" violates foreign key constraint "fktable2_f1_fkey" | D Key (f1)=(2) is not present in table "pktable2". | s public | t fktable2 | n fktable2_f1_fkey
+ready I
+> begin
+done BEGIN
+ready T
+> insert into fktable2 values(2)
+done INSERT 0 1
+ready T
+> alter table fktable2 drop constraint fktable2_f1_fkey
+error | S ERROR | C 55006 | M cannot ALTER TABLE "fktable2" because it has pending trigger events
+ready E
+> commit
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> delete from pktable2 where f1 = 1
+done DELETE 1
+ready T
+> alter table fktable2 drop constraint fktable2_f1_fkey
+error | S ERROR | C 55006 | M cannot ALTER TABLE "pktable2" because it has pending trigger events
+ready E
+> commit
+done ROLLBACK
+ready I
+> drop table pktable2, fktable2
+done DROP TABLE
+ready I
+> create table pktable2 (a float8, b float8, primary key (a, b))
+done CREATE TABLE
+ready I
+> create table fktable2 (x float8, y float8, foreign key (x, y) references pktable2 (a, b) on update cascade)
+done CREATE TABLE
+ready I
+> insert into pktable2 values ('-0', '-0')
+done INSERT 0 1
+ready I
+> insert into fktable2 values ('-0', '-0')
+done INSERT 0 1
+ready I
+> select * from pktable2
+columns a:701:8:-1:0 b:701:8:-1:0
+row -0 | -0
+done SELECT 1
+ready I
+> select * from fktable2
+columns x:701:8:-1:0 y:701:8:-1:0
+row -0 | -0
+done SELECT 1
+ready I
+> update pktable2 set a = '0' where a = '-0'
+done UPDATE 1
+ready I
+> select * from pktable2
+columns a:701:8:-1:0 b:701:8:-1:0
+row 0 | -0
+done SELECT 1
+ready I
+> select * from fktable2
+columns x:701:8:-1:0 y:701:8:-1:0
+row 0 | -0
+done SELECT 1
+ready I
+> drop table pktable2, fktable2
+done DROP TABLE
+ready I
+> CREATE TABLE fk_notpartitioned_pk (fdrop1 int, a int, fdrop2 int, b int, PRIMARY KEY (a, b))
+done CREATE TABLE
+ready I
+> ALTER TABLE fk_notpartitioned_pk DROP COLUMN fdrop1, DROP COLUMN fdrop2
+done ALTER TABLE
+ready I
+> create table n (v numeric primary key, f real unique)
+done CREATE TABLE
+ready I
+> create table m (id int primary key, v numeric references n on update cascade, f real references n (f) on update cascade)
+done CREATE TABLE
+ready I
+> insert into n values (1.0, 'NaN'), (2, '-0')
+done INSERT 0 2
+ready I
+> insert into m values (1, 1.00, 'NaN'), (2, 2.000, 0)
+done INSERT 0 2
+ready I
+> insert into m values (3, 1.01, null)
+error | S ERROR | C 23503 | M insert or update on table "m" violates foreign key constraint "m_v_fkey" | D Key (v)=(1.01) is not present in table "n". | s public | t m | n m_v_fkey
+ready I
+> select * from m order by id
+columns id:23:4:-1:0 v:1700:-1:-1:0 f:700:4:-1:0
+row 1 | 1.00 | NaN
+row 2 | 2.000 | 0
+done SELECT 2
+ready I
+> update n set v = 1.000 where v = 1
+done UPDATE 1
+ready I
+> select * from m order by id
+columns id:23:4:-1:0 v:1700:-1:-1:0 f:700:4:-1:0
+row 1 | 1.000 | NaN
+row 2 | 2.000 | 0
+done SELECT 2
+ready I
+> update n set v = v * 1.50, f = f + 1
+done UPDATE 2
+ready I
+> select * from m order by id
+columns id:23:4:-1:0 v:1700:-1:-1:0 f:700:4:-1:0
+row 1 | 1.50000 | NaN
+row 2 | 3.00 | 1
+done SELECT 2
+ready I
+> delete from m
+done DELETE 2
+ready I
+> update m set f = 5
+done UPDATE 0
+ready I
+> drop table m, n
+done DROP TABLE
+ready I
+> create table big (id int primary key, t text unique, d date unique, u uuid unique, j jsonb unique, b bytea unique, c char(5) unique, i inet unique, bo bool unique, arr int[] unique)
+done CREATE TABLE
+ready I
+> create table small (id bigint references big on update cascade, t varchar(20) references big (t) on update cascade on delete cascade, d timestamp references big (d) on update cascade on delete cascade, u uuid references big (u) on delete set null, j jsonb references big (j) on update cascade on delete set null, b bytea references big (b) on delete cascade, c text references big (c) on update cascade on delete cascade, i cidr references big (i) on update cascade on delete cascade, bo bool references big (bo) on update set null, arr int[] references big (arr) on update cascade on delete set null, n int)
+done CREATE TABLE
+ready I
+> insert into big select i, 't' || i, date '2020-01-01' + i, ('00000000-0000-0000-0000-00000000000' || i)::uuid, jsonb_build_object('a', i), ('\x0' || i)::bytea, 'c' || i, ('10.0.0.' || i)::inet, null, array[i, null] from generate_series(1, 9) i
+done INSERT 0 9
+ready I
+> insert into small select id, t, d, u, j, b, null, i, bo, arr, id from big where id < 8
+done INSERT 0 7
+ready I
+> insert into small (c, n) values ('c8', 8)
+done INSERT 0 1
+ready I
+> insert into small (c, n) values ('c1   ', 9)
+done INSERT 0 1
+ready I
+> insert into small (d, n) values ('2020-01-02 00:00:01', 10)
+error | S ERROR | C 23503 | M insert or update on table "small" violates foreign key constraint "small_d_fkey" | D Key (d)=(2020-01-02 00:00:01) is not present in table "big". | s public | t small | n small_d_fkey
+ready I
+> insert into small (d, n) values ('2020-01-02 00:00:00', 10)
+done INSERT 0 1
+ready I
+> insert into small (n, i) values (11, '10.0.0.0/24')
+error | S ERROR | C 23503 | M insert or update on table "small" violates foreign key constraint "small_i_fkey" | D Key (i)=(10.0.0.0/24) is not present in table "big". | s public | t small | n small_i_fkey
+ready I
+> select * from small order by n
+columns id:20:8:-1:0 t:1043:-1:24:0 d:1114:8:-1:0 u:2950:16:-1:0 j:3802:-1:-1:0 b:17:-1:-1:0 c:25:-1:-1:0 i:650:-1:-1:0 bo:16:1:-1:0 arr:1007:-1:-1:0 n:23:4:-1:0
+row 1 | t1 | 2020-01-02 00:00:00 | 00000000-0000-0000-0000-000000000001 | {"a": 1} | \x01 | null | 10.0.0.1/32 | null | {1,NULL} | 1
+row 2 | t2 | 2020-01-03 00:00:00 | 00000000-0000-0000-0000-000000000002 | {"a": 2} | \x02 | null | 10.0.0.2/32 | null | {2,NULL} | 2
+row 3 | t3 | 2020-01-04 00:00:00 | 00000000-0000-0000-0000-000000000003 | {"a": 3} | \x03 | null | 10.0.0.3/32 | null | {3,NULL} | 3
+row 4 | t4 | 2020-01-05 00:00:00 | 00000000-0000-0000-0000-000000000004 | {"a": 4} | \x04 | null | 10.0.0.4/32 | null | {4,NULL} | 4
+row 5 | t5 | 2020-01-06 00:00:00 | 00000000-0000-0000-0000-000000000005 | {"a": 5} | \x05 | null | 10.0.0.5/32 | null | {5,NULL} | 5
+row 6 | t6 | 2020-01-07 00:00:00 | 00000000-0000-0000-0000-000000000006 | {"a": 6} | \x06 | null | 10.0.0.6/32 | null | {6,NULL} | 6
+row 7 | t7 | 2020-01-08 00:00:00 | 00000000-0000-0000-0000-000000000007 | {"a": 7} | \x07 | null | 10.0.0.7/32 | null | {7,NULL} | 7
+row null | null | null | null | null | null | c8 | null | null | null | 8
+row null | null | null | null | null | null | c1    | null | null | null | 9
+row null | null | 2020-01-02 00:00:00 | null | null | null | null | null | null | null | 10
+done SELECT 10
+ready I
+> update big set id = id + 100 where id in (1, 2)
+done UPDATE 2
+ready I
+> update big set t = 'x' || t, d = d + 50 where id < 5
+done UPDATE 2
+ready I
+> update big set j = '{"a": 1.0}' where id = 101
+done UPDATE 1
+ready I
+> update big set j = jsonb_set(j, '{b}', '1'), arr = arr || 7, i = '11.0.0.0/8' where id = 101
+done UPDATE 1
+ready I
+> update big set i = '11.0.0.1/8' where id = 101
+done UPDATE 1
+ready I
+> update big set c = 'd' || id
+done UPDATE 9
+ready I
+> select * from small order by n
+columns id:20:8:-1:0 t:1043:-1:24:0 d:1114:8:-1:0 u:2950:16:-1:0 j:3802:-1:-1:0 b:17:-1:-1:0 c:25:-1:-1:0 i:650:-1:-1:0 bo:16:1:-1:0 arr:1007:-1:-1:0 n:23:4:-1:0
+row 101 | t1 | 2020-01-02 00:00:00 | 00000000-0000-0000-0000-000000000001 | {"a": 1.0, "b": 1} | \x01 | null | 11.0.0.0/8 | null | {1,NULL,7} | 1
+row 102 | t2 | 2020-01-03 00:00:00 | 00000000-0000-0000-0000-000000000002 | {"a": 2} | \x02 | null | 10.0.0.2/32 | null | {2,NULL} | 2
+row 3 | xt3 | 2020-02-23 00:00:00 | 00000000-0000-0000-0000-000000000003 | {"a": 3} | \x03 | null | 10.0.0.3/32 | null | {3,NULL} | 3
+row 4 | xt4 | 2020-02-24 00:00:00 | 00000000-0000-0000-0000-000000000004 | {"a": 4} | \x04 | null | 10.0.0.4/32 | null | {4,NULL} | 4
+row 5 | t5 | 2020-01-06 00:00:00 | 00000000-0000-0000-0000-000000000005 | {"a": 5} | \x05 | null | 10.0.0.5/32 | null | {5,NULL} | 5
+row 6 | t6 | 2020-01-07 00:00:00 | 00000000-0000-0000-0000-000000000006 | {"a": 6} | \x06 | null | 10.0.0.6/32 | null | {6,NULL} | 6
+row 7 | t7 | 2020-01-08 00:00:00 | 00000000-0000-0000-0000-000000000007 | {"a": 7} | \x07 | null | 10.0.0.7/32 | null | {7,NULL} | 7
+row null | null | null | null | null | null | d8 | null | null | null | 8
+row null | null | null | null | null | null | d101 | null | null | null | 9
+row null | null | 2020-01-02 00:00:00 | null | null | null | null | null | null | null | 10
+done SELECT 10
+ready I
+> delete from big where id = 3
+error | S ERROR | C 23503 | M update or delete on table "big" violates foreign key constraint "small_id_fkey" on table "small" | D Key (id)=(3) is still referenced from table "small". | s public | t small | n small_id_fkey
+ready I
+> delete from big where id > 5
+error | S ERROR | C 23503 | M update or delete on table "big" violates foreign key constraint "small_id_fkey" on table "small" | D Key (id)=(6) is still referenced from table "small". | s public | t small | n small_id_fkey
+ready I
+> update small set id = null
+done UPDATE 10
+ready I
+> delete from big where id > 5
+done DELETE 6
+ready I
+> select * from small order by n
+columns id:20:8:-1:0 t:1043:-1:24:0 d:1114:8:-1:0 u:2950:16:-1:0 j:3802:-1:-1:0 b:17:-1:-1:0 c:25:-1:-1:0 i:650:-1:-1:0 bo:16:1:-1:0 arr:1007:-1:-1:0 n:23:4:-1:0
+row null | xt3 | 2020-02-23 00:00:00 | 00000000-0000-0000-0000-000000000003 | {"a": 3} | \x03 | null | 10.0.0.3/32 | null | {3,NULL} | 3
+row null | xt4 | 2020-02-24 00:00:00 | 00000000-0000-0000-0000-000000000004 | {"a": 4} | \x04 | null | 10.0.0.4/32 | null | {4,NULL} | 4
+row null | t5 | 2020-01-06 00:00:00 | 00000000-0000-0000-0000-000000000005 | {"a": 5} | \x05 | null | 10.0.0.5/32 | null | {5,NULL} | 5
+done SELECT 3
+ready I
+> delete from big
+done DELETE 3
+ready I
+> select * from small order by n
+columns id:20:8:-1:0 t:1043:-1:24:0 d:1114:8:-1:0 u:2950:16:-1:0 j:3802:-1:-1:0 b:17:-1:-1:0 c:25:-1:-1:0 i:650:-1:-1:0 bo:16:1:-1:0 arr:1007:-1:-1:0 n:23:4:-1:0
+done SELECT 0
+ready I
+> drop table small, big
+done DROP TABLE
+ready I
+> create table a (i smallint primary key, n numeric unique)
+done CREATE TABLE
+ready I
+> create table z (b bigint references a on update cascade on delete cascade, f float8 references a (n))
+error | S ERROR | C 42804 | M foreign key constraint "z_f_fkey" cannot be implemented | D Key columns "f" and "n" are of incompatible types: double precision and numeric.
+ready I
+> create table z (b bigint references a on update cascade on delete cascade, f int references a (n) on update cascade on delete set null)
+done CREATE TABLE
+ready I
+> insert into a values (1, 1.0), (2, 2.5), (3, 3.00), (4, -4)
+done INSERT 0 4
+ready I
+> insert into z values (1, 1), (70000, 3)
+error | S ERROR | C 23503 | M insert or update on table "z" violates foreign key constraint "z_b_fkey" | D Key (b)=(70000) is not present in table "a". | s public | t z | n z_b_fkey
+ready I
+> insert into z values (3, 3), (4, -4), (null, 2)
+error | S ERROR | C 23503 | M insert or update on table "z" violates foreign key constraint "z_f_fkey" | D Key (f)=(2) is not present in table "a". | s public | t z | n z_f_fkey
+ready I
+> insert into z values (3, 3), (4, -4), (-32768, null)
+error | S ERROR | C 23503 | M insert or update on table "z" violates foreign key constraint "z_b_fkey" | D Key (b)=(-32768) is not present in table "a". | s public | t z | n z_b_fkey
+ready I
+> insert into z values (3, 3), (4, -4), (null, null)
+done INSERT 0 3
+ready I
+> update a set n = 7.5 where i = 1
+done UPDATE 1
+ready I
+> update a set n = 7 where i = 1
+done UPDATE 1
+ready I
+> update a set n = 7.0 where i = 1
+done UPDATE 1
+ready I
+> update a set i = 9 where i = 4
+done UPDATE 1
+ready I
+> select * from z order by b
+columns b:20:8:-1:0 f:23:4:-1:0
+row 3 | 3
+row 9 | -4
+row null | null
+done SELECT 3
+ready I
+> delete from a where i = 9
+done DELETE 1
+ready I
+> delete from a where n = 7
+done DELETE 1
+ready I
+> select * from z order by b
+columns b:20:8:-1:0 f:23:4:-1:0
+row 3 | 3
+row null | null
+done SELECT 2
+ready I
+> drop table z, a
+done DROP TABLE
+ready I
+> create table a (i int primary key, s text unique)
+done CREATE TABLE
+ready I
+> create table b (id int primary key, a int not null default 5 references a on delete set default on update cascade check (a < 100), s name references a (s) on delete set null on update cascade)
+done CREATE TABLE
+ready I
+> insert into a values (1, 'x'), (5, 'five'), (7, 'seven')
+done INSERT 0 3
+ready I
+> insert into b values (1, 1, 'x'), (2, 7, 'seven'), (3, 7, 'x')
+done INSERT 0 3
+ready I
+> update a set i = 200 where i = 7
+error | S ERROR | C 23514 | M new row for relation "b" violates check constraint "b_a_check" | D Failing row contains (2, 200, seven). | W SQL statement "UPDATE ONLY "public"."b" SET "a" = $1 WHERE $2 OPERATOR(pg_catalog.=) "a"" | s public | t b | n b_a_check
+ready I
+> delete from a where i = 1
+done DELETE 1
+ready I
+> select * from b order by id
+columns id:23:4:-1:0 a:23:4:-1:0 s:19:64:-1:0
+row 1 | 5 | null
+row 2 | 7 | seven
+row 3 | 7 | null
+done SELECT 3
+ready I
+> delete from a where i = 5
+error | S ERROR | C 23503 | M update or delete on table "a" violates foreign key constraint "b_a_fkey" on table "b" | D Key (i)=(5) is still referenced from table "b". | s public | t b | n b_a_fkey
+ready I
+> select * from b order by id
+columns id:23:4:-1:0 a:23:4:-1:0 s:19:64:-1:0
+row 1 | 5 | null
+row 2 | 7 | seven
+row 3 | 7 | null
+done SELECT 3
+ready I
+> update a set s = repeat('y', 100) where i = 7
+error | S ERROR | C 23503 | M insert or update on table "b" violates foreign key constraint "b_s_fkey" | D Key (s)=(yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy) is not present in table "a". | s public | t b | n b_s_fkey
+ready I
+> update a set s = repeat('y', 63) where i = 7
+done UPDATE 1
+ready I
+> select * from b order by id
+columns id:23:4:-1:0 a:23:4:-1:0 s:19:64:-1:0
+row 1 | 5 | null
+row 2 | 7 | yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
+row 3 | 7 | null
+done SELECT 3
+ready I
+> alter table b alter a drop default
+done ALTER TABLE
+ready I
+> delete from b where id = 2
+done DELETE 1
+ready I
+> delete from a where i = 7
+error | S ERROR | C 23502 | M null value in column "a" of relation "b" violates not-null constraint | D Failing row contains (3, null, null). | W SQL statement "UPDATE ONLY "public"."b" SET "a" = DEFAULT WHERE $1 OPERATOR(pg_catalog.=) "a"" | s public | t b | c a
+ready I
+> drop table b
+done DROP TABLE
+ready I
+> create table b (id int primary key, a int references a on delete set null, unique (a))
+done CREATE TABLE
+ready I
+> insert into b values (1, 5), (2, 7)
+done INSERT 0 2
+ready I
+> delete from a returning i, (select count(*) from b)
+columns i:23:4:-1:0 count:20:8:-1:0
+row 5 | 2
+row 7 | 2
+done DELETE 2
+ready I
+> select * from b order by id
+columns id:23:4:-1:0 a:23:4:-1:0
+row 1 | null
+row 2 | null
+done SELECT 2
+ready I
+> drop table b, a
+done DROP TABLE
+ready I
+> create table a (i int primary key)
+done CREATE TABLE
+ready I
+> create table b (i int primary key references a on delete cascade on update cascade)
+done CREATE TABLE
+ready I
+> create table c (i int references b on delete cascade on update cascade, k int references c2)
+error | S ERROR | C 42P01 | M relation "c2" does not exist
+ready I
+> create table c (i int references b on delete cascade on update cascade, k int, check (i < 5000))
+done CREATE TABLE
+ready I
+> insert into a select generate_series(1, 1500)
+done INSERT 0 1500
+ready I
+> insert into b select generate_series(1, 1500)
+done INSERT 0 1500
+ready I
+> insert into c select i, i from generate_series(1, 1500) i
+done INSERT 0 1500
+ready I
+> insert into c select i, i from generate_series(1, 1500) i
+done INSERT 0 1500
+ready I
+> delete from a where i % 2 = 0
+done DELETE 750
+ready I
+> select count(*), sum(i) from b
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 750 | 562500
+done SELECT 1
+ready I
+> select count(*), sum(i), sum(k) from c
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 1500 | 1125000 | 1125000
+done SELECT 1
+ready I
+> update a set i = i + 1 where i % 4 = 1
+done UPDATE 375
+ready I
+> select count(*), sum(i) from b
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 750 | 562875
+done SELECT 1
+ready I
+> select count(*), sum(i), sum(k) from c
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 1500 | 1125750 | 1125000
+done SELECT 1
+ready I
+> update a set i = i + 9000 where i = (select max(i) from c)
+error | S ERROR | C 23514 | M new row for relation "c" violates check constraint "c_i_check" | D Failing row contains (10499, 1499). | W SQL statement "UPDATE ONLY "public"."c" SET "i" = $1 WHERE $2 OPERATOR(pg_catalog.=) "i"" | s public | t c | n c_i_check
+ready I
+> delete from b where i < 1000
+done DELETE 500
+ready I
+> select count(*), sum(i), sum(k) from c
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 500 | 625250 | 625000
+done SELECT 1
+ready I
+> \parse q delete from a where i = $1 returning i
+> \bind - q ['2']
+> \execute - 0
+> \bind - q ['1002']
+> \execute - 0
+> \sync
+parsed
+bound
+row 2
+done DELETE 1
+bound
+row 1002
+done DELETE 1
+ready I
+> select count(*) from b
+columns count:20:8:-1:0
+row 249
+done SELECT 1
+ready I
+> insert into b values (1), (2), (3)
+error | S ERROR | C 23503 | M insert or update on table "b" violates foreign key constraint "b_i_fkey" | D Key (i)=(1) is not present in table "a". | s public | t b | n b_i_fkey
+ready I
+> insert into c (i) select 3 from generate_series(1, 3)
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_i_fkey" | D Key (i)=(3) is not present in table "b". | s public | t c | n c_i_fkey
+ready I
+> insert into c (i) select null from generate_series(1, 3)
+done INSERT 0 3
+ready I
+> drop table c, b, a
+done DROP TABLE
+ready I
+> create table n (v numeric primary key)
+done CREATE TABLE
+ready I
+> create table m (id int primary key, v int references n on update cascade on delete set null)
+done CREATE TABLE
+ready I
+> insert into n values (4.00), (5.0), (6)
+done INSERT 0 3
+ready I
+> insert into m values (1, 4), (2, 5), (3, 6)
+done INSERT 0 3
+ready I
+> update n set v = v + 10
+done UPDATE 3
+ready I
+> select * from m order by id
+columns id:23:4:-1:0 v:23:4:-1:0
+row 1 | 14
+row 2 | 15
+row 3 | 16
+done SELECT 3
+ready I
+> delete from n where v = 15
+done DELETE 1
+ready I
+> select * from m order by id
+columns id:23:4:-1:0 v:23:4:-1:0
+row 1 | 14
+row 2 | null
+row 3 | 16
+done SELECT 3
+ready I
+> drop table m, n
+done DROP TABLE
+ready I
+> create table jp (k int primary key, u int unique, note text)
+done CREATE TABLE
+ready I
+> create table jc (id int primary key, f int, p int references jp on delete set null on update cascade, q int references jp (u))
+done CREATE TABLE
+ready I
+> insert into jp select i, i * 10, 'p' || i from generate_series(1, 6) i
+done INSERT 0 6
+ready I
+> insert into jc select i, 0, i, i * 10 from generate_series(1, 4) i
+done INSERT 0 4
+ready I
+> select c.conname, d.refclassid::regclass, d.refobjid::regclass, d.refobjsubid, d.deptype from pg_depend d join pg_constraint c on c.oid = d.objid and d.classid = 'pg_constraint'::regclass where c.conrelid = 'jc'::regclass and c.contype = 'f' order by 1, 3, 4, 5
+columns conname:19:64:-1:0 refclassid:2205:4:-1:0 refobjid:2205:4:-1:0 refobjsubid:23:4:-1:0 deptype:18:1:-1:0
+row jc_p_fkey | pg_class | jp | 1 | n
+row jc_p_fkey | pg_class | jp_pkey | 0 | n
+row jc_p_fkey | pg_class | jc | 3 | a
+row jc_q_fkey | pg_class | jp | 2 | n
+row jc_q_fkey | pg_class | jp_u_key | 0 | n
+row jc_q_fkey | pg_class | jc | 4 | a
+done SELECT 6
+ready I
+> update jc set p = s.v from (values (1, 5), (2, 99)) s (id, v) where jc.id = s.id
+error | S ERROR | C 23503 | M insert or update on table "jc" violates foreign key constraint "jc_p_fkey" | D Key (p)=(99) is not present in table "jp". | s public | t jc | n jc_p_fkey
+ready I
+> update jc set p = s.v from (values (1, 5), (2, 6), (2, 6)) s (id, v) where jc.id = s.id returning jc.*, s.*
+columns id:23:4:-1:0 f:23:4:-1:0 p:23:4:-1:0 q:23:4:-1:0 id:23:4:-1:0 v:23:4:-1:0
+row 1 | 0 | 5 | 10 | 1 | 5
+row 2 | 0 | 6 | 20 | 2 | 6
+done UPDATE 2
+ready I
+> update jp set k = jp.k + 100 from jc where jc.p = jp.k and jc.id < 3 returning jp.*, jc.id
+columns k:23:4:-1:0 u:23:4:-1:0 note:25:-1:-1:0 id:23:4:-1:0
+row 105 | 50 | p5 | 1
+row 106 | 60 | p6 | 2
+done UPDATE 2
+ready I
+> select * from jc order by id
+columns id:23:4:-1:0 f:23:4:-1:0 p:23:4:-1:0 q:23:4:-1:0
+row 1 | 0 | 105 | 10
+row 2 | 0 | 106 | 20
+row 3 | 0 | 3 | 30
+row 4 | 0 | 4 | 40
+done SELECT 4
+ready I
+> delete from jp using jc where jc.p = jp.k and jc.id = 1 returning *
+columns k:23:4:-1:0 u:23:4:-1:0 note:25:-1:-1:0 id:23:4:-1:0 f:23:4:-1:0 p:23:4:-1:0 q:23:4:-1:0
+row 105 | 50 | p5 | 1 | 0 | 105 | 10
+done DELETE 1
+ready I
+> delete from jp using jc where jc.q = jp.u and jc.id = 3
+error | S ERROR | C 23503 | M update or delete on table "jp" violates foreign key constraint "jc_q_fkey" on table "jc" | D Key (u)=(30) is still referenced from table "jc". | s public | t jc | n jc_q_fkey
+ready I
+> delete from jp using jc where jc.p = jp.k and jc.id = 2 returning jp.k
+columns k:23:4:-1:0
+row 106
+done DELETE 1
+ready I
+> select * from jc order by id
+columns id:23:4:-1:0 f:23:4:-1:0 p:23:4:-1:0 q:23:4:-1:0
+row 1 | 0 | null | 10
+row 2 | 0 | null | 20
+row 3 | 0 | 3 | 30
+row 4 | 0 | 4 | 40
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> update jc set f = 1 where id = 3
+done UPDATE 1
+ready T
+> @B & update jc set p = s.v from (values (3, 0, 99), (4, 0, 6)) s (id, f, v) where jc.id = s.id and jc.f = s.f returning jc.*
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23503 | M insert or update on table "jc" violates foreign key constraint "jc_p_fkey" | D Key (p)=(6) is not present in table "jp". | s public | t jc | n jc_p_fkey
+ready I
+> begin
+done BEGIN
+ready T
+> update jc set f = 2 where id = 3
+done UPDATE 1
+ready T
+> @B & update jc set p = s.v from (values (3, 1, 6), (3, 2, 99)) s (id, f, v) where jc.id = s.id and jc.f + s.f > 2 returning jc.*
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23503 | M insert or update on table "jc" violates foreign key constraint "jc_p_fkey" | D Key (p)=(99) is not present in table "jp". | s public | t jc | n jc_p_fkey
+ready I
+> select * from jc order by id
+columns id:23:4:-1:0 f:23:4:-1:0 p:23:4:-1:0 q:23:4:-1:0
+row 1 | 0 | null | 10
+row 2 | 0 | null | 20
+row 3 | 2 | 3 | 30
+row 4 | 0 | 4 | 40
+done SELECT 4
+ready I

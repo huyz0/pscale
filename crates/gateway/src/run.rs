@@ -21,8 +21,9 @@ use pscale_txn::View;
 
 use crate::ahead::{self, Ahead};
 use crate::answer::{Rows, Tag};
-use crate::error::{Failure, Result, fail};
+use crate::error::{Failure, Result};
 use crate::explain::Explaining;
+use crate::foreign::reached;
 use crate::guc::{Look, follow};
 use crate::locks::Locked;
 use crate::pace::Pace;
@@ -70,7 +71,7 @@ pub(crate) struct Statement {
     pub(crate) serializable: bool,
     ahead: Option<Arc<Ahead>>,
     pub(crate) db: u64,
-    catalog: Arc<Snapshot>,
+    pub(crate) catalog: Arc<Snapshot>,
     /// Its tables may lie in several groups.
     spread: bool,
     directory: Arc<Directory>,
@@ -90,6 +91,8 @@ pub(crate) struct Statement {
     pub(crate) budget: MemoryBudget,
     /// Who counts what its nodes do.
     watch: Option<Arc<Watch>>,
+    /// Of one with several writes, the tables whose rows they change or delete.
+    pub(crate) changes: Vec<u64>,
 }
 
 impl Statement {
@@ -132,6 +135,12 @@ impl Statement {
 #[derive(Default)]
 pub(crate) struct Kept(Mutex<Option<Pin>>);
 
+impl Kept {
+    fn keep(&self, pin: Pin) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(pin);
+    }
+}
+
 /// The newest statement whose rows may be read on.
 pub(crate) struct Last {
     txn: Arc<Txn>,
@@ -160,7 +169,7 @@ impl Session {
             && Arc::strong_count(&l.kept) > 1
         {
             let pin = l.txn.pin(l.view)?;
-            *l.kept.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(pin);
+            l.kept.keep(pin);
         }
         Ok(())
     }
@@ -269,6 +278,7 @@ impl Session {
             covered: self.gucs.get().covered,
             budget: self.queries.clone(),
             watch: None,
+            changes: Vec::new(),
         }
     }
 
@@ -301,11 +311,15 @@ impl Session {
         if let Text::Explained(e, _) = text {
             st.watch = Some(Arc::clone(&e.watch));
         }
+        if let Program::With(w) = &planned.program {
+            st.changes = reached(&seen.catalog, w.changes());
+        }
         self.lend();
         let main = match &planned.program {
             Program::With(w) => &w.main,
             main => main,
         };
+        let kept = Arc::<Kept>::default();
         let mut ran = Ran::default();
         if !matches!(planned.program, Program::Read(_)) {
             // In its own room: a write's is eight times a read's, and every statement would carry it.
@@ -313,6 +327,15 @@ impl Session {
             let wrote = Box::pin(wrote).await;
             self.list.finish();
             ran = wrote?;
+        }
+        let mut after = std::mem::take(&mut ran.after);
+        if let (Program::Write(w), false) = (main, after.is_empty()) {
+            if w.returning.is_some() {
+                kept.keep(seen.txn.pin(seen.view)?);
+            }
+            self.take_back();
+            Box::pin(self.fire_all(std::mem::take(&mut after))).await?;
+            self.lend();
         }
         let (query, tag) = match main {
             Program::Write(w) => {
@@ -333,14 +356,12 @@ impl Session {
         if let Some(run) = &mut run {
             run.start()?;
         }
-        self.take_back();
-        let kept = Arc::<Kept>::default();
-        self.last = Some(Last {
+        let last = Last {
             txn: seen.txn,
             view: seen.view,
             kept: Arc::clone(&kept),
-        });
-        Ok(Rows {
+        };
+        let mut rows = Rows {
             fetches: run.is_some(),
             run: run.zip(query.map(|q| Pace::new(&q, &self.node))),
             batch: Batch::empty(),
@@ -356,7 +377,17 @@ impl Session {
             fetching: None,
             _held: planned.held,
             kept: Some(kept),
-        })
+        };
+        if !after.is_empty() {
+            // The rows that the query reads and locks are those from before a foreign key changes any.
+            rows.run_out()?;
+        }
+        self.take_back();
+        self.last = Some(last);
+        if !after.is_empty() {
+            Box::pin(self.fire_all(after)).await?;
+        }
+        Ok(rows)
     }
 
     /// The one row that `planned` begins with, if it lies in another group than the transaction.
@@ -377,16 +408,5 @@ impl Session {
         });
         let row = self.stop.unless(pin!(read)).await?;
         Ok(Some(Ahead { key, row }))
-    }
-
-    /// `PreventCommandIfReadOnly`.
-    pub(crate) fn check_writable(&self, what: &str) -> Result<()> {
-        if !self.block.modes().read_only {
-            return Ok(());
-        }
-        fail(
-            b"25006",
-            format!("cannot execute {what} in a read-only transaction"),
-        )
     }
 }

@@ -15,7 +15,7 @@ use crate::key;
 /// The row's key columns end the entry's key; two bytes hold their length.
 const TAIL: u8 = 0;
 /// The row's key columns follow.
-const HERE: u8 = 1;
+const HERE: u8 = pscale_txn::ROW_FOLLOWS;
 
 /// Writes the key of `row` of `table` over `out`.
 pub fn row_key(out: &mut Vec<u8>, db: u64, table: &TableRef, row: &[Datum]) -> Result<()> {

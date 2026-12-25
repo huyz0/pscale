@@ -48,6 +48,7 @@ impl Change<'_> {
         let Some(from) = self.found.clone() else {
             return Err(SqlError::internal("rows of no table").into());
         };
+        db.lock_referring(txn, self.id).await?;
         let heap = db.take_id()?;
         HEAPS.put(txn, db.id(), &[id_datum(self.id), id_datum(heap)])?;
         if old != 0 {
@@ -78,6 +79,7 @@ impl Change<'_> {
     pub(super) async fn rebuild(&mut self, table: &Table, index: &IndexDef) -> Result<(), Error> {
         let (db, txn) = (self.db, self.txn);
         let id = db.take_id()?;
+        self.refer_by(index.id, id).await?;
         self.is_unnamed(table, (index.id, &index.name)).await?;
         db.forget_index(txn, table, (index.id, &index.name)).await?;
         self.claim_again(table, (id, &index.name)).await?;

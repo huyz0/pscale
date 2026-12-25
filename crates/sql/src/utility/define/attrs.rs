@@ -5,15 +5,16 @@ use pg_query::protobuf::{ConstrType, Constraint};
 use super::syntax;
 use crate::error::SqlResult;
 
-/// Whether one of a column's `constraints`, which `sql` holds, may be deferred.
-pub(super) fn any_deferrable<'a>(
+/// Whether each of a column's `constraints`, which `sql` holds, may be deferred, and whether it is at first.
+pub(super) fn deferrals<'a>(
     sql: &str,
     constraints: impl Iterator<Item = &'a Constraint>,
-) -> SqlResult<bool> {
+) -> SqlResult<Vec<(bool, bool)>> {
     // Whether the constraint before can have any, and what it was given of each kind.
     let (mut can, mut deferrable, mut deferred) = (false, None, None);
-    let mut any = false;
+    let (mut all, mut of) = (Vec::new(), 0);
     for k in constraints {
+        all.push((false, false));
         let fail = |message: String| Err(syntax(message, sql, k.location));
         let (clause, last, given, kind) = match ConstrType::try_from(k.contype) {
             Ok(ConstrType::ConstrAttrDeferrable) => (
@@ -49,6 +50,7 @@ pub(super) fn any_deferrable<'a>(
                         | ConstrType::ConstrForeign)
                 );
                 (deferrable, deferred) = (None, None);
+                of = all.len() - 1;
                 continue;
             }
         };
@@ -62,7 +64,8 @@ pub(super) fn any_deferrable<'a>(
             let m = "constraint declared INITIALLY DEFERRED must be DEFERRABLE";
             return fail(m.into());
         }
-        any |= given;
+        let is_deferred = deferred == Some(true);
+        all[of] = (deferrable.unwrap_or(is_deferred), is_deferred);
     }
-    Ok(any)
+    Ok(all)
 }

@@ -1,0 +1,4100 @@
+> 0 CREATE TABLE PKTABLE ( ptest1 int PRIMARY KEY, ptest2 text )
+done CREATE TABLE
+ready I
+> 1 CREATE TABLE FKTABLE ( ftest1 int REFERENCES PKTABLE MATCH FULL ON DELETE CASCADE ON UPDATE CASCADE, ftest2 int )
+done CREATE TABLE
+ready I
+> 2 INSERT INTO PKTABLE VALUES (1, 'Test1')
+done INSERT 0 1
+ready I
+> 3 INSERT INTO PKTABLE VALUES (2, 'Test2')
+done INSERT 0 1
+ready I
+> 4 INSERT INTO PKTABLE VALUES (3, 'Test3')
+done INSERT 0 1
+ready I
+> 5 INSERT INTO PKTABLE VALUES (4, 'Test4')
+done INSERT 0 1
+ready I
+> 6 INSERT INTO PKTABLE VALUES (5, 'Test5')
+done INSERT 0 1
+ready I
+> 7 INSERT INTO FKTABLE VALUES (1, 2)
+done INSERT 0 1
+ready I
+> 8 INSERT INTO FKTABLE VALUES (2, 3)
+done INSERT 0 1
+ready I
+> 9 INSERT INTO FKTABLE VALUES (3, 4)
+done INSERT 0 1
+ready I
+> 10 INSERT INTO FKTABLE VALUES (NULL, 1)
+done INSERT 0 1
+ready I
+> 11 INSERT INTO FKTABLE VALUES (100, 2)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_ftest1_fkey" | D Key (ftest1)=(100) is not present in table "pktable". | s public | t fktable | n fktable_ftest1_fkey
+ready I
+> 12 SELECT * FROM FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0
+row 1 | 2
+row 2 | 3
+row 3 | 4
+row null | 1
+done SELECT 4
+ready I
+> 13 DELETE FROM PKTABLE WHERE ptest1=1
+done DELETE 1
+ready I
+> 14 SELECT * FROM FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0
+row 2 | 3
+row 3 | 4
+row null | 1
+done SELECT 3
+ready I
+> 15 UPDATE PKTABLE SET ptest1=1 WHERE ptest1=2
+done UPDATE 1
+ready I
+> 16 SELECT * FROM FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0
+row 1 | 3
+row 3 | 4
+row null | 1
+done SELECT 3
+ready I
+> 17 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 18 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 19 CREATE TABLE PKTABLE ( ptest1 int, ptest2 int, ptest3 text, PRIMARY KEY(ptest1, ptest2) )
+done CREATE TABLE
+ready I
+> 20 CREATE TABLE FKTABLE ( ftest1 int, ftest2 int, ftest3 int, CONSTRAINT constrname FOREIGN KEY(ftest1, ftest2)
+done CREATE TABLE
+ready I
+> 21 COMMENT ON CONSTRAINT constrname_wrong ON FKTABLE IS 'fk constraint comment'
+error | S ERROR | C 42704 | M constraint "constrname_wrong" for table "fktable" does not exist
+ready I
+> 22 COMMENT ON CONSTRAINT constrname ON FKTABLE IS 'fk constraint comment'
+done COMMENT
+ready I
+> 23 COMMENT ON CONSTRAINT constrname ON FKTABLE IS NULL
+done COMMENT
+ready I
+> 24 INSERT INTO PKTABLE VALUES (1, 2, 'Test1')
+done INSERT 0 1
+ready I
+> 25 INSERT INTO PKTABLE VALUES (1, 3, 'Test1-2')
+done INSERT 0 1
+ready I
+> 26 INSERT INTO PKTABLE VALUES (2, 4, 'Test2')
+done INSERT 0 1
+ready I
+> 27 INSERT INTO PKTABLE VALUES (3, 6, 'Test3')
+done INSERT 0 1
+ready I
+> 28 INSERT INTO PKTABLE VALUES (4, 8, 'Test4')
+done INSERT 0 1
+ready I
+> 29 INSERT INTO PKTABLE VALUES (5, 10, 'Test5')
+done INSERT 0 1
+ready I
+> 30 INSERT INTO FKTABLE VALUES (1, 2, 4)
+done INSERT 0 1
+ready I
+> 31 INSERT INTO FKTABLE VALUES (1, 3, 5)
+done INSERT 0 1
+ready I
+> 32 INSERT INTO FKTABLE VALUES (2, 4, 8)
+done INSERT 0 1
+ready I
+> 33 INSERT INTO FKTABLE VALUES (3, 6, 12)
+done INSERT 0 1
+ready I
+> 34 INSERT INTO FKTABLE VALUES (NULL, NULL, 0)
+done INSERT 0 1
+ready I
+> 35 INSERT INTO FKTABLE VALUES (100, 2, 4)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "constrname" | D Key (ftest1, ftest2)=(100, 2) is not present in table "pktable". | s public | t fktable | n constrname
+ready I
+> 36 INSERT INTO FKTABLE VALUES (2, 2, 4)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "constrname" | D Key (ftest1, ftest2)=(2, 2) is not present in table "pktable". | s public | t fktable | n constrname
+ready I
+> 37 INSERT INTO FKTABLE VALUES (NULL, 2, 4)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "constrname" | D MATCH FULL does not allow mixing of null and nonnull key values. | s public | t fktable | n constrname
+ready I
+> 38 INSERT INTO FKTABLE VALUES (1, NULL, 4)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "constrname" | D MATCH FULL does not allow mixing of null and nonnull key values. | s public | t fktable | n constrname
+ready I
+> 39 SELECT * FROM FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0
+row 1 | 2 | 4
+row 1 | 3 | 5
+row 2 | 4 | 8
+row 3 | 6 | 12
+row null | null | 0
+done SELECT 5
+ready I
+> 40 DELETE FROM PKTABLE WHERE ptest1=1 and ptest2=2
+done DELETE 1
+ready I
+> 41 SELECT * FROM FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0
+row 1 | 3 | 5
+row 2 | 4 | 8
+row 3 | 6 | 12
+row null | null | 0
+row null | null | 4
+done SELECT 5
+ready I
+> 42 DELETE FROM PKTABLE WHERE ptest1=5 and ptest2=10
+done DELETE 1
+ready I
+> 43 SELECT * FROM FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0
+row 1 | 3 | 5
+row 2 | 4 | 8
+row 3 | 6 | 12
+row null | null | 0
+row null | null | 4
+done SELECT 5
+ready I
+> 44 UPDATE PKTABLE SET ptest1=1 WHERE ptest1=2
+done UPDATE 1
+ready I
+> 45 SELECT * FROM FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0
+row 1 | 3 | 5
+row 3 | 6 | 12
+row null | null | 0
+row null | null | 4
+row null | null | 8
+done SELECT 5
+ready I
+> 46 UPDATE FKTABLE SET ftest1 = NULL WHERE ftest1 = 1
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "constrname" | D MATCH FULL does not allow mixing of null and nonnull key values. | s public | t fktable | n constrname
+ready I
+> 47 UPDATE FKTABLE SET ftest1 = 1 WHERE ftest1 = 1
+done UPDATE 1
+ready I
+> 48 ALTER TABLE PKTABLE ALTER COLUMN ptest1 TYPE bigint
+done ALTER TABLE
+ready I
+> 49 ALTER TABLE FKTABLE ALTER COLUMN ftest1 TYPE bigint
+done ALTER TABLE
+ready I
+> 50 SELECT * FROM PKTABLE
+columns ptest1:20:8:-1:0 ptest2:23:4:-1:0 ptest3:25:-1:-1:0
+row 1 | 3 | Test1-2
+row 1 | 4 | Test2
+row 3 | 6 | Test3
+row 4 | 8 | Test4
+done SELECT 4
+ready I
+> 51 SELECT * FROM FKTABLE
+columns ftest1:20:8:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0
+row 1 | 3 | 5
+row 3 | 6 | 12
+row null | null | 0
+row null | null | 4
+row null | null | 8
+done SELECT 5
+ready I
+> 52 DROP TABLE PKTABLE CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to constraint constrname on table fktable
+done DROP TABLE
+ready I
+> 53 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 54 CREATE TABLE PKTABLE ( ptest1 int, ptest2 int, ptest3 text, PRIMARY KEY(ptest1, ptest2) )
+done CREATE TABLE
+ready I
+> 55 CREATE TABLE FKTABLE ( ftest1 int DEFAULT -1, ftest2 int DEFAULT -2, ftest3 int, CONSTRAINT constrname2 FOREIGN KEY(ftest1, ftest2)
+done CREATE TABLE
+ready I
+> 56 INSERT INTO PKTABLE VALUES (-1, -2, 'The Default!')
+done INSERT 0 1
+ready I
+> 57 INSERT INTO PKTABLE VALUES (1, 2, 'Test1')
+done INSERT 0 1
+ready I
+> 58 INSERT INTO PKTABLE VALUES (1, 3, 'Test1-2')
+done INSERT 0 1
+ready I
+> 59 INSERT INTO PKTABLE VALUES (2, 4, 'Test2')
+done INSERT 0 1
+ready I
+> 60 INSERT INTO PKTABLE VALUES (3, 6, 'Test3')
+done INSERT 0 1
+ready I
+> 61 INSERT INTO PKTABLE VALUES (4, 8, 'Test4')
+done INSERT 0 1
+ready I
+> 62 INSERT INTO PKTABLE VALUES (5, 10, 'Test5')
+done INSERT 0 1
+ready I
+> 63 INSERT INTO FKTABLE VALUES (1, 2, 4)
+done INSERT 0 1
+ready I
+> 64 INSERT INTO FKTABLE VALUES (1, 3, 5)
+done INSERT 0 1
+ready I
+> 65 INSERT INTO FKTABLE VALUES (2, 4, 8)
+done INSERT 0 1
+ready I
+> 66 INSERT INTO FKTABLE VALUES (3, 6, 12)
+done INSERT 0 1
+ready I
+> 67 INSERT INTO FKTABLE VALUES (NULL, NULL, 0)
+done INSERT 0 1
+ready I
+> 68 INSERT INTO FKTABLE VALUES (100, 2, 4)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "constrname2" | D Key (ftest1, ftest2)=(100, 2) is not present in table "pktable". | s public | t fktable | n constrname2
+ready I
+> 69 INSERT INTO FKTABLE VALUES (2, 2, 4)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "constrname2" | D Key (ftest1, ftest2)=(2, 2) is not present in table "pktable". | s public | t fktable | n constrname2
+ready I
+> 70 INSERT INTO FKTABLE VALUES (NULL, 2, 4)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "constrname2" | D MATCH FULL does not allow mixing of null and nonnull key values. | s public | t fktable | n constrname2
+ready I
+> 71 INSERT INTO FKTABLE VALUES (1, NULL, 4)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "constrname2" | D MATCH FULL does not allow mixing of null and nonnull key values. | s public | t fktable | n constrname2
+ready I
+> 72 SELECT * FROM FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0
+row 1 | 2 | 4
+row 1 | 3 | 5
+row 2 | 4 | 8
+row 3 | 6 | 12
+row null | null | 0
+done SELECT 5
+ready I
+> 73 DELETE FROM PKTABLE WHERE ptest1=1 and ptest2=2
+done DELETE 1
+ready I
+> 74 SELECT * FROM FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0
+row -1 | -2 | 4
+row 1 | 3 | 5
+row 2 | 4 | 8
+row 3 | 6 | 12
+row null | null | 0
+done SELECT 5
+ready I
+> 75 DELETE FROM PKTABLE WHERE ptest1=5 and ptest2=10
+done DELETE 1
+ready I
+> 76 SELECT * FROM FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0
+row -1 | -2 | 4
+row 1 | 3 | 5
+row 2 | 4 | 8
+row 3 | 6 | 12
+row null | null | 0
+done SELECT 5
+ready I
+> 77 UPDATE PKTABLE SET ptest1=1 WHERE ptest1=2
+done UPDATE 1
+ready I
+> 78 SELECT * FROM FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0
+row -1 | -2 | 4
+row -1 | -2 | 8
+row 1 | 3 | 5
+row 3 | 6 | 12
+row null | null | 0
+done SELECT 5
+ready I
+> 79 DROP TABLE PKTABLE
+error | S ERROR | C 2BP01 | M cannot drop table pktable because other objects depend on it | D constraint constrname2 on table fktable depends on table pktable | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 80 DROP TABLE PKTABLE CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to constraint constrname2 on table fktable
+done DROP TABLE
+ready I
+> 81 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 82 CREATE TABLE PKTABLE ( ptest1 int PRIMARY KEY, ptest2 text )
+done CREATE TABLE
+ready I
+> 83 CREATE TABLE FKTABLE ( ftest1 int REFERENCES PKTABLE MATCH FULL, ftest2 int )
+done CREATE TABLE
+ready I
+> 84 INSERT INTO PKTABLE VALUES (1, 'Test1')
+done INSERT 0 1
+ready I
+> 85 INSERT INTO PKTABLE VALUES (2, 'Test2')
+done INSERT 0 1
+ready I
+> 86 INSERT INTO PKTABLE VALUES (3, 'Test3')
+done INSERT 0 1
+ready I
+> 87 INSERT INTO PKTABLE VALUES (4, 'Test4')
+done INSERT 0 1
+ready I
+> 88 INSERT INTO PKTABLE VALUES (5, 'Test5')
+done INSERT 0 1
+ready I
+> 89 INSERT INTO FKTABLE VALUES (1, 2)
+done INSERT 0 1
+ready I
+> 90 INSERT INTO FKTABLE VALUES (2, 3)
+done INSERT 0 1
+ready I
+> 91 INSERT INTO FKTABLE VALUES (3, 4)
+done INSERT 0 1
+ready I
+> 92 INSERT INTO FKTABLE VALUES (NULL, 1)
+done INSERT 0 1
+ready I
+> 93 INSERT INTO FKTABLE VALUES (100, 2)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_ftest1_fkey" | D Key (ftest1)=(100) is not present in table "pktable". | s public | t fktable | n fktable_ftest1_fkey
+ready I
+> 94 SELECT * FROM FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0
+row 1 | 2
+row 2 | 3
+row 3 | 4
+row null | 1
+done SELECT 4
+ready I
+> 95 SELECT * FROM PKTABLE
+columns ptest1:23:4:-1:0 ptest2:25:-1:-1:0
+row 1 | Test1
+row 2 | Test2
+row 3 | Test3
+row 4 | Test4
+row 5 | Test5
+done SELECT 5
+ready I
+> 96 DELETE FROM PKTABLE WHERE ptest1=1
+error | S ERROR | C 23503 | M update or delete on table "pktable" violates foreign key constraint "fktable_ftest1_fkey" on table "fktable" | D Key (ptest1)=(1) is still referenced from table "fktable". | s public | t fktable | n fktable_ftest1_fkey
+ready I
+> 97 DELETE FROM PKTABLE WHERE ptest1=5
+done DELETE 1
+ready I
+> 98 SELECT * FROM PKTABLE
+columns ptest1:23:4:-1:0 ptest2:25:-1:-1:0
+row 1 | Test1
+row 2 | Test2
+row 3 | Test3
+row 4 | Test4
+done SELECT 4
+ready I
+> 99 UPDATE PKTABLE SET ptest1=0 WHERE ptest1=2
+error | S ERROR | C 23503 | M update or delete on table "pktable" violates foreign key constraint "fktable_ftest1_fkey" on table "fktable" | D Key (ptest1)=(2) is still referenced from table "fktable". | s public | t fktable | n fktable_ftest1_fkey
+ready I
+> 100 UPDATE PKTABLE SET ptest1=0 WHERE ptest1=4
+done UPDATE 1
+ready I
+> 101 SELECT * FROM PKTABLE
+columns ptest1:23:4:-1:0 ptest2:25:-1:-1:0
+row 0 | Test4
+row 1 | Test1
+row 2 | Test2
+row 3 | Test3
+done SELECT 4
+ready I
+> 102 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 103 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 104 CREATE TYPE fk_acl_enum AS ENUM ('one')
+done CREATE TYPE
+ready I
+> 105 CREATE FUNCTION fk_acl_enum_to_int4(fk_acl_enum) RETURNS int4
+done CREATE FUNCTION
+ready I
+> 106 CREATE CAST (fk_acl_enum AS int4) WITH FUNCTION fk_acl_enum_to_int4(fk_acl_enum) AS IMPLICIT
+done CREATE CAST
+ready I
+> 107 REVOKE EXECUTE ON FUNCTION fk_acl_enum_to_int4(fk_acl_enum) FROM PUBLIC
+done REVOKE
+ready I
+> 108 CREATE TABLE PKTABLE ( ptest1 int PRIMARY KEY )
+done CREATE TABLE
+ready I
+> 109 CREATE TABLE FKTABLE ( ftest1 fk_acl_enum REFERENCES PKTABLE, ftest2 int )
+done CREATE TABLE
+ready I
+> 110 INSERT INTO PKTABLE VALUES (1)
+done INSERT 0 1
+ready I
+> 111 INSERT INTO FKTABLE VALUES ('one', 1)
+done INSERT 0 1
+ready I
+> 112 CREATE USER regress_foreign_key_user NOLOGIN
+done CREATE ROLE
+ready I
+> 113 GRANT UPDATE ON FKTABLE TO regress_foreign_key_user
+done GRANT
+ready I
+> 114 SET ROLE regress_foreign_key_user
+done SET
+parameter is_superuser=off
+ready I
+> 115 UPDATE FKTABLE SET ftest2 = 2
+error | S ERROR | C 42501 | M permission denied for function fk_acl_enum_to_int4
+ready I
+> 116 RESET ROLE
+done RESET
+parameter is_superuser=on
+ready I
+> 117 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 118 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 119 DROP USER regress_foreign_key_user
+done DROP ROLE
+ready I
+> 120 DROP CAST (fk_acl_enum AS int4)
+done DROP CAST
+ready I
+> 121 DROP FUNCTION fk_acl_enum_to_int4(fk_acl_enum)
+done DROP FUNCTION
+ready I
+> 122 DROP TYPE fk_acl_enum
+done DROP TYPE
+ready I
+> 123 CREATE TABLE PKTABLE ( ptest1 int, ptest2 int, PRIMARY KEY(ptest1, ptest2) )
+done CREATE TABLE
+ready I
+> 124 CREATE TABLE FKTABLE ( ftest1 int, ftest2 int )
+done CREATE TABLE
+ready I
+> 125 INSERT INTO PKTABLE VALUES (1, 2)
+done INSERT 0 1
+ready I
+> 126 INSERT INTO FKTABLE VALUES (1, NULL)
+done INSERT 0 1
+ready I
+> 127 ALTER TABLE FKTABLE ADD FOREIGN KEY(ftest1, ftest2) REFERENCES PKTABLE MATCH FULL
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_ftest1_ftest2_fkey" | D MATCH FULL does not allow mixing of null and nonnull key values. | s public | t fktable | n fktable_ftest1_ftest2_fkey
+ready I
+> 128 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 129 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 130 CREATE TABLE PKTABLE ( ptest1 int, ptest2 int, ptest3 int, ptest4 text, PRIMARY KEY(ptest1, ptest2, ptest3) )
+done CREATE TABLE
+ready I
+> 131 CREATE TABLE FKTABLE ( ftest1 int, ftest2 int, ftest3 int, ftest4 int,  CONSTRAINT constrname3
+done CREATE TABLE
+ready I
+> 132 INSERT INTO PKTABLE VALUES (1, 2, 3, 'test1')
+done INSERT 0 1
+ready I
+> 133 INSERT INTO PKTABLE VALUES (1, 3, 3, 'test2')
+done INSERT 0 1
+ready I
+> 134 INSERT INTO PKTABLE VALUES (2, 3, 4, 'test3')
+done INSERT 0 1
+ready I
+> 135 INSERT INTO PKTABLE VALUES (2, 4, 5, 'test4')
+done INSERT 0 1
+ready I
+> 136 INSERT INTO FKTABLE VALUES (1, 2, 3, 1)
+done INSERT 0 1
+ready I
+> 137 INSERT INTO FKTABLE VALUES (NULL, 2, 3, 2)
+done INSERT 0 1
+ready I
+> 138 INSERT INTO FKTABLE VALUES (2, NULL, 3, 3)
+done INSERT 0 1
+ready I
+> 139 INSERT INTO FKTABLE VALUES (NULL, 2, 7, 4)
+done INSERT 0 1
+ready I
+> 140 INSERT INTO FKTABLE VALUES (NULL, 3, 4, 5)
+done INSERT 0 1
+ready I
+> 141 INSERT INTO FKTABLE VALUES (1, 2, 7, 6)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "constrname3" | D Key (ftest1, ftest2, ftest3)=(1, 2, 7) is not present in table "pktable". | s public | t fktable | n constrname3
+ready I
+> 142 SELECT * from FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0 ftest4:23:4:-1:0
+row 1 | 2 | 3 | 1
+row 2 | null | 3 | 3
+row null | 2 | 3 | 2
+row null | 2 | 7 | 4
+row null | 3 | 4 | 5
+done SELECT 5
+ready I
+> 143 UPDATE PKTABLE set ptest2=5 where ptest2=2
+error | S ERROR | C 23503 | M update or delete on table "pktable" violates foreign key constraint "constrname3" on table "fktable" | D Key (ptest1, ptest2, ptest3)=(1, 2, 3) is still referenced from table "fktable". | s public | t fktable | n constrname3
+ready I
+> 144 UPDATE PKTABLE set ptest1=1 WHERE ptest2=3
+done UPDATE 2
+ready I
+> 145 DELETE FROM PKTABLE where ptest1=1 and ptest2=2 and ptest3=3
+error | S ERROR | C 23503 | M update or delete on table "pktable" violates foreign key constraint "constrname3" on table "fktable" | D Key (ptest1, ptest2, ptest3)=(1, 2, 3) is still referenced from table "fktable". | s public | t fktable | n constrname3
+ready I
+> 146 DELETE FROM PKTABLE where ptest1=2
+done DELETE 1
+ready I
+> 147 SELECT * from PKTABLE
+columns ptest1:23:4:-1:0 ptest2:23:4:-1:0 ptest3:23:4:-1:0 ptest4:25:-1:-1:0
+row 1 | 2 | 3 | test1
+row 1 | 3 | 3 | test2
+row 1 | 3 | 4 | test3
+done SELECT 3
+ready I
+> 148 SELECT * from FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0 ftest4:23:4:-1:0
+row 1 | 2 | 3 | 1
+row 2 | null | 3 | 3
+row null | 2 | 3 | 2
+row null | 2 | 7 | 4
+row null | 3 | 4 | 5
+done SELECT 5
+ready I
+> 149 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 150 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 151 CREATE TABLE PKTABLE ( ptest1 int, ptest2 int, ptest3 int, ptest4 text, UNIQUE(ptest1, ptest2, ptest3) )
+done CREATE TABLE
+ready I
+> 152 CREATE TABLE FKTABLE ( ftest1 int, ftest2 int, ftest3 int, ftest4 int,  CONSTRAINT constrname3
+done CREATE TABLE
+ready I
+> 153 INSERT INTO PKTABLE VALUES (1, 2, 3, 'test1')
+done INSERT 0 1
+ready I
+> 154 INSERT INTO PKTABLE VALUES (1, 3, NULL, 'test2')
+done INSERT 0 1
+ready I
+> 155 INSERT INTO PKTABLE VALUES (2, NULL, 4, 'test3')
+done INSERT 0 1
+ready I
+> 156 INSERT INTO FKTABLE VALUES (1, 2, 3, 1)
+done INSERT 0 1
+ready I
+> 157 DELETE FROM PKTABLE WHERE ptest1 = 2
+done DELETE 1
+ready I
+> 158 SELECT * FROM PKTABLE
+columns ptest1:23:4:-1:0 ptest2:23:4:-1:0 ptest3:23:4:-1:0 ptest4:25:-1:-1:0
+row 1 | 2 | 3 | test1
+row 1 | 3 | null | test2
+done SELECT 2
+ready I
+> 159 SELECT * FROM FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0 ftest4:23:4:-1:0
+row 1 | 2 | 3 | 1
+done SELECT 1
+ready I
+> 160 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 161 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 162 CREATE TABLE PKTABLE ( ptest1 int, ptest2 int, ptest3 int, ptest4 text, PRIMARY KEY(ptest1, ptest2, ptest3) )
+done CREATE TABLE
+ready I
+> 163 CREATE TABLE FKTABLE ( ftest1 int, ftest2 int, ftest3 int, ftest4 int,  CONSTRAINT constrname3
+done CREATE TABLE
+ready I
+> 164 INSERT INTO PKTABLE VALUES (1, 2, 3, 'test1')
+done INSERT 0 1
+ready I
+> 165 INSERT INTO PKTABLE VALUES (1, 3, 3, 'test2')
+done INSERT 0 1
+ready I
+> 166 INSERT INTO PKTABLE VALUES (2, 3, 4, 'test3')
+done INSERT 0 1
+ready I
+> 167 INSERT INTO PKTABLE VALUES (2, 4, 5, 'test4')
+done INSERT 0 1
+ready I
+> 168 INSERT INTO FKTABLE VALUES (1, 2, 3, 1)
+done INSERT 0 1
+ready I
+> 169 INSERT INTO FKTABLE VALUES (NULL, 2, 3, 2)
+done INSERT 0 1
+ready I
+> 170 INSERT INTO FKTABLE VALUES (2, NULL, 3, 3)
+done INSERT 0 1
+ready I
+> 171 INSERT INTO FKTABLE VALUES (NULL, 2, 7, 4)
+done INSERT 0 1
+ready I
+> 172 INSERT INTO FKTABLE VALUES (NULL, 3, 4, 5)
+done INSERT 0 1
+ready I
+> 173 INSERT INTO FKTABLE VALUES (1, 2, 7, 6)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "constrname3" | D Key (ftest1, ftest2, ftest3)=(1, 2, 7) is not present in table "pktable". | s public | t fktable | n constrname3
+ready I
+> 174 SELECT * from FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0 ftest4:23:4:-1:0
+row 1 | 2 | 3 | 1
+row 2 | null | 3 | 3
+row null | 2 | 3 | 2
+row null | 2 | 7 | 4
+row null | 3 | 4 | 5
+done SELECT 5
+ready I
+> 175 UPDATE PKTABLE set ptest2=5 where ptest2=2
+done UPDATE 1
+ready I
+> 176 UPDATE PKTABLE set ptest1=1 WHERE ptest2=3
+done UPDATE 2
+ready I
+> 177 SELECT * from PKTABLE
+columns ptest1:23:4:-1:0 ptest2:23:4:-1:0 ptest3:23:4:-1:0 ptest4:25:-1:-1:0
+row 1 | 3 | 3 | test2
+row 1 | 3 | 4 | test3
+row 1 | 5 | 3 | test1
+row 2 | 4 | 5 | test4
+done SELECT 4
+ready I
+> 178 SELECT * from FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0 ftest4:23:4:-1:0
+row 1 | 5 | 3 | 1
+row 2 | null | 3 | 3
+row null | 2 | 3 | 2
+row null | 2 | 7 | 4
+row null | 3 | 4 | 5
+done SELECT 5
+ready I
+> 179 DELETE FROM PKTABLE where ptest1=1 and ptest2=5 and ptest3=3
+done DELETE 1
+ready I
+> 180 SELECT * from PKTABLE
+columns ptest1:23:4:-1:0 ptest2:23:4:-1:0 ptest3:23:4:-1:0 ptest4:25:-1:-1:0
+row 1 | 3 | 3 | test2
+row 1 | 3 | 4 | test3
+row 2 | 4 | 5 | test4
+done SELECT 3
+ready I
+> 181 SELECT * from FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0 ftest4:23:4:-1:0
+row 2 | null | 3 | 3
+row null | 2 | 3 | 2
+row null | 2 | 7 | 4
+row null | 3 | 4 | 5
+done SELECT 4
+ready I
+> 182 DELETE FROM PKTABLE where ptest1=2
+done DELETE 1
+ready I
+> 183 SELECT * from PKTABLE
+columns ptest1:23:4:-1:0 ptest2:23:4:-1:0 ptest3:23:4:-1:0 ptest4:25:-1:-1:0
+row 1 | 3 | 3 | test2
+row 1 | 3 | 4 | test3
+done SELECT 2
+ready I
+> 184 SELECT * from FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0 ftest4:23:4:-1:0
+row 2 | null | 3 | 3
+row null | 2 | 3 | 2
+row null | 2 | 7 | 4
+row null | 3 | 4 | 5
+done SELECT 4
+ready I
+> 185 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 186 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 187 CREATE TABLE PKTABLE ( ptest1 int, ptest2 int, ptest3 int, ptest4 text, PRIMARY KEY(ptest1, ptest2, ptest3) )
+done CREATE TABLE
+ready I
+> 188 CREATE TABLE FKTABLE ( ftest1 int DEFAULT 0, ftest2 int, ftest3 int, ftest4 int,  CONSTRAINT constrname3
+done CREATE TABLE
+ready I
+> 189 INSERT INTO PKTABLE VALUES (1, 2, 3, 'test1')
+done INSERT 0 1
+ready I
+> 190 INSERT INTO PKTABLE VALUES (1, 3, 3, 'test2')
+done INSERT 0 1
+ready I
+> 191 INSERT INTO PKTABLE VALUES (2, 3, 4, 'test3')
+done INSERT 0 1
+ready I
+> 192 INSERT INTO PKTABLE VALUES (2, 4, 5, 'test4')
+done INSERT 0 1
+ready I
+> 193 INSERT INTO FKTABLE VALUES (1, 2, 3, 1)
+done INSERT 0 1
+ready I
+> 194 INSERT INTO FKTABLE VALUES (2, 3, 4, 1)
+done INSERT 0 1
+ready I
+> 195 INSERT INTO FKTABLE VALUES (NULL, 2, 3, 2)
+done INSERT 0 1
+ready I
+> 196 INSERT INTO FKTABLE VALUES (2, NULL, 3, 3)
+done INSERT 0 1
+ready I
+> 197 INSERT INTO FKTABLE VALUES (NULL, 2, 7, 4)
+done INSERT 0 1
+ready I
+> 198 INSERT INTO FKTABLE VALUES (NULL, 3, 4, 5)
+done INSERT 0 1
+ready I
+> 199 INSERT INTO FKTABLE VALUES (1, 2, 7, 6)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "constrname3" | D Key (ftest1, ftest2, ftest3)=(1, 2, 7) is not present in table "pktable". | s public | t fktable | n constrname3
+ready I
+> 200 SELECT * from FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0 ftest4:23:4:-1:0
+row 1 | 2 | 3 | 1
+row 2 | 3 | 4 | 1
+row 2 | null | 3 | 3
+row null | 2 | 3 | 2
+row null | 2 | 7 | 4
+row null | 3 | 4 | 5
+done SELECT 6
+ready I
+> 201 UPDATE PKTABLE set ptest2=5 where ptest2=2
+done UPDATE 1
+ready I
+> 202 UPDATE PKTABLE set ptest2=2 WHERE ptest2=3 and ptest1=1
+done UPDATE 1
+ready I
+> 203 SELECT * from PKTABLE
+columns ptest1:23:4:-1:0 ptest2:23:4:-1:0 ptest3:23:4:-1:0 ptest4:25:-1:-1:0
+row 1 | 2 | 3 | test2
+row 1 | 5 | 3 | test1
+row 2 | 3 | 4 | test3
+row 2 | 4 | 5 | test4
+done SELECT 4
+ready I
+> 204 SELECT * from FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0 ftest4:23:4:-1:0
+row 2 | 3 | 4 | 1
+row 2 | null | 3 | 3
+row null | 2 | 3 | 2
+row null | 2 | 7 | 4
+row null | 3 | 4 | 5
+row null | null | null | 1
+done SELECT 6
+ready I
+> 205 DELETE FROM PKTABLE where ptest1=2 and ptest2=3 and ptest3=4
+done DELETE 1
+ready I
+> 206 SELECT * from PKTABLE
+columns ptest1:23:4:-1:0 ptest2:23:4:-1:0 ptest3:23:4:-1:0 ptest4:25:-1:-1:0
+row 1 | 2 | 3 | test2
+row 1 | 5 | 3 | test1
+row 2 | 4 | 5 | test4
+done SELECT 3
+ready I
+> 207 SELECT * from FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0 ftest4:23:4:-1:0
+row 0 | null | null | 1
+row 2 | null | 3 | 3
+row null | 2 | 3 | 2
+row null | 2 | 7 | 4
+row null | 3 | 4 | 5
+row null | null | null | 1
+done SELECT 6
+ready I
+> 208 DELETE FROM PKTABLE where ptest2=5
+done DELETE 1
+ready I
+> 209 SELECT * from PKTABLE
+columns ptest1:23:4:-1:0 ptest2:23:4:-1:0 ptest3:23:4:-1:0 ptest4:25:-1:-1:0
+row 1 | 2 | 3 | test2
+row 2 | 4 | 5 | test4
+done SELECT 2
+ready I
+> 210 SELECT * from FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0 ftest4:23:4:-1:0
+row 0 | null | null | 1
+row 2 | null | 3 | 3
+row null | 2 | 3 | 2
+row null | 2 | 7 | 4
+row null | 3 | 4 | 5
+row null | null | null | 1
+done SELECT 6
+ready I
+> 211 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 212 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 213 CREATE TABLE PKTABLE ( ptest1 int, ptest2 int, ptest3 int, ptest4 text, PRIMARY KEY(ptest1, ptest2, ptest3) )
+done CREATE TABLE
+ready I
+> 214 CREATE TABLE FKTABLE ( ftest1 int DEFAULT 0, ftest2 int DEFAULT -1, ftest3 int DEFAULT -2, ftest4 int, CONSTRAINT constrname3
+done CREATE TABLE
+ready I
+> 215 INSERT INTO PKTABLE VALUES (1, 2, 3, 'test1')
+done INSERT 0 1
+ready I
+> 216 INSERT INTO PKTABLE VALUES (1, 3, 3, 'test2')
+done INSERT 0 1
+ready I
+> 217 INSERT INTO PKTABLE VALUES (2, 3, 4, 'test3')
+done INSERT 0 1
+ready I
+> 218 INSERT INTO PKTABLE VALUES (2, 4, 5, 'test4')
+done INSERT 0 1
+ready I
+> 219 INSERT INTO PKTABLE VALUES (2, -1, 5, 'test5')
+done INSERT 0 1
+ready I
+> 220 INSERT INTO FKTABLE VALUES (1, 2, 3, 1)
+done INSERT 0 1
+ready I
+> 221 INSERT INTO FKTABLE VALUES (2, 3, 4, 1)
+done INSERT 0 1
+ready I
+> 222 INSERT INTO FKTABLE VALUES (2, 4, 5, 1)
+done INSERT 0 1
+ready I
+> 223 INSERT INTO FKTABLE VALUES (NULL, 2, 3, 2)
+done INSERT 0 1
+ready I
+> 224 INSERT INTO FKTABLE VALUES (2, NULL, 3, 3)
+done INSERT 0 1
+ready I
+> 225 INSERT INTO FKTABLE VALUES (NULL, 2, 7, 4)
+done INSERT 0 1
+ready I
+> 226 INSERT INTO FKTABLE VALUES (NULL, 3, 4, 5)
+done INSERT 0 1
+ready I
+> 227 INSERT INTO FKTABLE VALUES (1, 2, 7, 6)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "constrname3" | D Key (ftest1, ftest2, ftest3)=(1, 2, 7) is not present in table "pktable". | s public | t fktable | n constrname3
+ready I
+> 228 SELECT * from FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0 ftest4:23:4:-1:0
+row 1 | 2 | 3 | 1
+row 2 | 3 | 4 | 1
+row 2 | 4 | 5 | 1
+row 2 | null | 3 | 3
+row null | 2 | 3 | 2
+row null | 2 | 7 | 4
+row null | 3 | 4 | 5
+done SELECT 7
+ready I
+> 229 UPDATE PKTABLE set ptest2=5 where ptest2=2
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "constrname3" | D Key (ftest1, ftest2, ftest3)=(0, -1, -2) is not present in table "pktable". | s public | t fktable | n constrname3
+ready I
+> 230 UPDATE PKTABLE set ptest1=0, ptest2=-1, ptest3=-2 where ptest2=2
+done UPDATE 1
+ready I
+> 231 UPDATE PKTABLE set ptest2=10 where ptest2=4
+done UPDATE 1
+ready I
+> 232 UPDATE PKTABLE set ptest2=2 WHERE ptest2=3 and ptest1=1
+done UPDATE 1
+ready I
+> 233 SELECT * from PKTABLE
+columns ptest1:23:4:-1:0 ptest2:23:4:-1:0 ptest3:23:4:-1:0 ptest4:25:-1:-1:0
+row 0 | -1 | -2 | test1
+row 1 | 2 | 3 | test2
+row 2 | -1 | 5 | test5
+row 2 | 10 | 5 | test4
+row 2 | 3 | 4 | test3
+done SELECT 5
+ready I
+> 234 SELECT * from FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0 ftest4:23:4:-1:0
+row 0 | -1 | -2 | 1
+row 0 | -1 | -2 | 1
+row 2 | 3 | 4 | 1
+row 2 | null | 3 | 3
+row null | 2 | 3 | 2
+row null | 2 | 7 | 4
+row null | 3 | 4 | 5
+done SELECT 7
+ready I
+> 235 DELETE FROM PKTABLE where ptest1=2 and ptest2=3 and ptest3=4
+done DELETE 1
+ready I
+> 236 SELECT * from PKTABLE
+columns ptest1:23:4:-1:0 ptest2:23:4:-1:0 ptest3:23:4:-1:0 ptest4:25:-1:-1:0
+row 0 | -1 | -2 | test1
+row 1 | 2 | 3 | test2
+row 2 | -1 | 5 | test5
+row 2 | 10 | 5 | test4
+done SELECT 4
+ready I
+> 237 SELECT * from FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0 ftest4:23:4:-1:0
+row 0 | -1 | -2 | 1
+row 0 | -1 | -2 | 1
+row 2 | null | 3 | 3
+row null | 2 | 3 | 2
+row null | 2 | 7 | 4
+row null | 3 | 4 | 5
+row null | null | null | 1
+done SELECT 7
+ready I
+> 238 DELETE FROM PKTABLE where ptest2=-1 and ptest3=5
+done DELETE 1
+ready I
+> 239 SELECT * from PKTABLE
+columns ptest1:23:4:-1:0 ptest2:23:4:-1:0 ptest3:23:4:-1:0 ptest4:25:-1:-1:0
+row 0 | -1 | -2 | test1
+row 1 | 2 | 3 | test2
+row 2 | 10 | 5 | test4
+done SELECT 3
+ready I
+> 240 SELECT * from FKTABLE
+columns ftest1:23:4:-1:0 ftest2:23:4:-1:0 ftest3:23:4:-1:0 ftest4:23:4:-1:0
+row 0 | -1 | -2 | 1
+row 0 | -1 | -2 | 1
+row 2 | null | 3 | 3
+row null | 2 | 3 | 2
+row null | 2 | 7 | 4
+row null | 3 | 4 | 5
+row null | null | null | 1
+done SELECT 7
+ready I
+> 241 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 242 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 243 CREATE TABLE PKTABLE (tid int, id int, PRIMARY KEY (tid, id))
+done CREATE TABLE
+ready I
+> 244 CREATE TABLE FKTABLE (tid int, id int, foo int, FOREIGN KEY (tid, id) REFERENCES PKTABLE ON DELETE SET NULL (bar))
+error | S ERROR | C 42703 | M column "bar" referenced in foreign key constraint does not exist
+ready I
+> 245 CREATE TABLE FKTABLE (tid int, id int, foo int, FOREIGN KEY (tid, id) REFERENCES PKTABLE ON DELETE SET NULL (foo))
+error | S ERROR | C 42P10 | M column "foo" referenced in ON DELETE SET action must be part of foreign key
+ready I
+> 246 CREATE TABLE FKTABLE (tid int, id int, foo int, FOREIGN KEY (tid, foo) REFERENCES PKTABLE ON UPDATE SET NULL (foo))
+error | S ERROR | C 0A000 | M a column list with SET NULL is only supported for ON DELETE actions | P 91
+ready I
+> 247 CREATE TABLE FKTABLE (
+done CREATE TABLE
+ready I
+> 248 SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'fktable'::regclass::oid ORDER BY oid
+columns pg_get_constraintdef:25:-1:-1:0
+row FOREIGN KEY (tid, fk_id_del_set_null) REFERENCES pktable(tid, id) ON DELETE SET NULL (fk_id_del_set_null)
+row FOREIGN KEY (tid, fk_id_del_set_default) REFERENCES pktable(tid, id) ON DELETE SET DEFAULT (fk_id_del_set_default)
+done SELECT 2
+ready I
+> 249 INSERT INTO PKTABLE VALUES (1, 0), (1, 1), (1, 2)
+done INSERT 0 3
+ready I
+> 250 INSERT INTO FKTABLE VALUES
+done INSERT 0 2
+ready I
+> 251 DELETE FROM PKTABLE WHERE id = 1 OR id = 2
+done DELETE 2
+ready I
+> 252 SELECT * FROM FKTABLE ORDER BY id
+columns tid:23:4:-1:0 id:23:4:-1:0 fk_id_del_set_null:23:4:-1:0 fk_id_del_set_default:23:4:-1:0
+row 1 | 1 | null | null
+row 1 | 2 | null | 0
+done SELECT 2
+ready I
+> 253 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 254 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 255 CREATE TABLE PKTABLE (ptest1 int PRIMARY KEY, someoid oid)
+done CREATE TABLE
+ready I
+> 256 CREATE TABLE FKTABLE_FAIL1 ( ftest1 int, CONSTRAINT fkfail1 FOREIGN KEY (ftest2) REFERENCES PKTABLE)
+error | S ERROR | C 42703 | M column "ftest2" referenced in foreign key constraint does not exist
+ready I
+> 257 CREATE TABLE FKTABLE_FAIL2 ( ftest1 int, CONSTRAINT fkfail1 FOREIGN KEY (ftest1) REFERENCES PKTABLE(ptest2))
+error | S ERROR | C 42703 | M column "ptest2" referenced in foreign key constraint does not exist
+ready I
+> 258 CREATE TABLE FKTABLE_FAIL3 ( ftest1 int, CONSTRAINT fkfail1 FOREIGN KEY (tableoid) REFERENCES PKTABLE(someoid))
+error | S ERROR | C 0A000 | M system columns cannot be used in foreign keys
+ready I
+> 259 CREATE TABLE FKTABLE_FAIL4 ( ftest1 oid, CONSTRAINT fkfail1 FOREIGN KEY (ftest1) REFERENCES PKTABLE(tableoid))
+error | S ERROR | C 0A000 | M system columns cannot be used in foreign keys
+ready I
+> 260 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 261 CREATE TABLE PKTABLE (ptest1 int, ptest2 int, UNIQUE(ptest1, ptest2))
+done CREATE TABLE
+ready I
+> 262 CREATE TABLE FKTABLE_FAIL1 (ftest1 int REFERENCES pktable(ptest1))
+error | S ERROR | C 42830 | M there is no unique constraint matching given keys for referenced table "pktable"
+ready I
+> 263 DROP TABLE FKTABLE_FAIL1
+error | S ERROR | C 42P01 | M table "fktable_fail1" does not exist
+ready I
+> 264 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 265 CREATE TABLE PKTABLE (ptest1 int PRIMARY KEY)
+done CREATE TABLE
+ready I
+> 266 INSERT INTO PKTABLE VALUES(42)
+done INSERT 0 1
+ready I
+> 267 CREATE TABLE FKTABLE (ftest1 inet REFERENCES pktable)
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest1_fkey" cannot be implemented | D Key columns "ftest1" and "ptest1" are of incompatible types: inet and integer.
+ready I
+> 268 CREATE TABLE FKTABLE (ftest1 inet REFERENCES pktable(ptest1))
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest1_fkey" cannot be implemented | D Key columns "ftest1" and "ptest1" are of incompatible types: inet and integer.
+ready I
+> 269 CREATE TABLE FKTABLE (ftest1 int8 REFERENCES pktable)
+done CREATE TABLE
+ready I
+> 270 INSERT INTO FKTABLE VALUES(42)
+done INSERT 0 1
+ready I
+> 271 INSERT INTO FKTABLE VALUES(43)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_ftest1_fkey" | D Key (ftest1)=(43) is not present in table "pktable". | s public | t fktable | n fktable_ftest1_fkey
+ready I
+> 272 UPDATE FKTABLE SET ftest1 = ftest1
+done UPDATE 1
+ready I
+> 273 UPDATE FKTABLE SET ftest1 = ftest1 + 1
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_ftest1_fkey" | D Key (ftest1)=(43) is not present in table "pktable". | s public | t fktable | n fktable_ftest1_fkey
+ready I
+> 274 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 275 CREATE TABLE FKTABLE (ftest1 numeric REFERENCES pktable)
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest1_fkey" cannot be implemented | D Key columns "ftest1" and "ptest1" are of incompatible types: numeric and integer.
+ready I
+> 276 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 277 CREATE TABLE PKTABLE (ptest1 numeric PRIMARY KEY)
+done CREATE TABLE
+ready I
+> 278 INSERT INTO PKTABLE VALUES(42)
+done INSERT 0 1
+ready I
+> 279 CREATE TABLE FKTABLE (ftest1 int REFERENCES pktable)
+done CREATE TABLE
+ready I
+> 280 INSERT INTO FKTABLE VALUES(42)
+done INSERT 0 1
+ready I
+> 281 INSERT INTO FKTABLE VALUES(43)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_ftest1_fkey" | D Key (ftest1)=(43) is not present in table "pktable". | s public | t fktable | n fktable_ftest1_fkey
+ready I
+> 282 UPDATE FKTABLE SET ftest1 = ftest1
+done UPDATE 1
+ready I
+> 283 UPDATE FKTABLE SET ftest1 = ftest1 + 1
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_ftest1_fkey" | D Key (ftest1)=(43) is not present in table "pktable". | s public | t fktable | n fktable_ftest1_fkey
+ready I
+> 284 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 285 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 286 CREATE TABLE PKTABLE (ptest1 int, ptest2 inet, PRIMARY KEY(ptest1, ptest2))
+done CREATE TABLE
+ready I
+> 287 CREATE TABLE FKTABLE (ftest1 cidr, ftest2 timestamp, FOREIGN KEY(ftest1, ftest2) REFERENCES pktable)
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest1_ftest2_fkey" cannot be implemented | D Key columns "ftest1" and "ptest1" are of incompatible types: cidr and integer.
+ready I
+> 288 CREATE TABLE FKTABLE (ftest1 cidr, ftest2 timestamp, FOREIGN KEY(ftest1, ftest2) REFERENCES pktable(ptest1, ptest2))
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest1_ftest2_fkey" cannot be implemented | D Key columns "ftest1" and "ptest1" are of incompatible types: cidr and integer.
+ready I
+> 289 CREATE TABLE FKTABLE (ftest1 int, ftest2 inet, FOREIGN KEY(ftest2, ftest1) REFERENCES pktable)
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest2_ftest1_fkey" cannot be implemented | D Key columns "ftest2" and "ptest1" are of incompatible types: inet and integer.
+ready I
+> 290 CREATE TABLE FKTABLE (ftest1 int, ftest2 inet, FOREIGN KEY(ftest2, ftest1) REFERENCES pktable(ptest1, ptest2))
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest2_ftest1_fkey" cannot be implemented | D Key columns "ftest2" and "ptest1" are of incompatible types: inet and integer.
+ready I
+> 291 CREATE TABLE FKTABLE (ftest1 int, ftest2 inet, FOREIGN KEY(ftest1, ftest2) REFERENCES pktable(ptest2, ptest1))
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest1_ftest2_fkey" cannot be implemented | D Key columns "ftest1" and "ptest2" are of incompatible types: integer and inet.
+ready I
+> 292 CREATE TABLE FKTABLE (ftest1 int, ftest2 inet, FOREIGN KEY(ftest2, ftest1) REFERENCES pktable(ptest2, ptest1))
+done CREATE TABLE
+ready I
+> 293 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 294 CREATE TABLE FKTABLE (ftest1 int, ftest2 inet, FOREIGN KEY(ftest1, ftest2) REFERENCES pktable(ptest1, ptest2))
+done CREATE TABLE
+ready I
+> 295 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 296 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 297 CREATE TABLE PKTABLE (ptest1 int, ptest2 inet, ptest3 int, ptest4 inet, PRIMARY KEY(ptest1, ptest2), FOREIGN KEY(ptest3,
+done CREATE TABLE
+ready I
+> 298 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 299 CREATE TABLE PKTABLE (ptest1 int, ptest2 inet, ptest3 int, ptest4 inet, PRIMARY KEY(ptest1, ptest2), FOREIGN KEY(ptest3,
+done CREATE TABLE
+ready I
+> 300 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 301 CREATE TABLE PKTABLE (ptest1 int, ptest2 inet, ptest3 int, ptest4 inet, PRIMARY KEY(ptest1, ptest2), FOREIGN KEY(ptest3,
+error | S ERROR | C 42804 | M foreign key constraint "pktable_ptest3_ptest4_fkey" cannot be implemented | D Key columns "ptest3" and "ptest2" are of incompatible types: integer and inet.
+ready I
+> 302 CREATE TABLE PKTABLE (ptest1 int, ptest2 inet, ptest3 int, ptest4 inet, PRIMARY KEY(ptest1, ptest2), FOREIGN KEY(ptest4,
+error | S ERROR | C 42804 | M foreign key constraint "pktable_ptest4_ptest3_fkey" cannot be implemented | D Key columns "ptest4" and "ptest1" are of incompatible types: inet and integer.
+ready I
+> 303 CREATE TABLE PKTABLE (ptest1 int, ptest2 inet, ptest3 int, ptest4 inet, PRIMARY KEY(ptest1, ptest2), FOREIGN KEY(ptest4,
+error | S ERROR | C 42804 | M foreign key constraint "pktable_ptest4_ptest3_fkey" cannot be implemented | D Key columns "ptest4" and "ptest1" are of incompatible types: inet and integer.
+ready I
+> 304 create table pktable_base (base1 int not null)
+done CREATE TABLE
+ready I
+> 305 create table pktable (ptest1 int, primary key(base1), unique(base1, ptest1)) inherits (pktable_base)
+done CREATE TABLE
+ready I
+> 306 create table fktable (ftest1 int references pktable(base1))
+done CREATE TABLE
+ready I
+> 307 insert into pktable(base1) values (1)
+done INSERT 0 1
+ready I
+> 308 insert into pktable(base1) values (2)
+done INSERT 0 1
+ready I
+> 309 insert into fktable(ftest1) values (3)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_ftest1_fkey" | D Key (ftest1)=(3) is not present in table "pktable". | s public | t fktable | n fktable_ftest1_fkey
+ready I
+> 310 insert into pktable(base1) values (3)
+done INSERT 0 1
+ready I
+> 311 insert into fktable(ftest1) values (3)
+done INSERT 0 1
+ready I
+> 312 delete from pktable where base1>2
+error | S ERROR | C 23503 | M update or delete on table "pktable" violates foreign key constraint "fktable_ftest1_fkey" on table "fktable" | D Key (base1)=(3) is still referenced from table "fktable". | s public | t fktable | n fktable_ftest1_fkey
+ready I
+> 313 update pktable set base1=base1*4
+error | S ERROR | C 23503 | M update or delete on table "pktable" violates foreign key constraint "fktable_ftest1_fkey" on table "fktable" | D Key (base1)=(3) is still referenced from table "fktable". | s public | t fktable | n fktable_ftest1_fkey
+ready I
+> 314 update pktable set base1=base1*4 where base1<3
+done UPDATE 2
+ready I
+> 315 delete from pktable where base1>3
+done DELETE 2
+ready I
+> 316 drop table fktable
+done DROP TABLE
+ready I
+> 317 delete from pktable
+done DELETE 1
+ready I
+> 318 create table fktable (ftest1 int, ftest2 int, foreign key(ftest1, ftest2) references pktable(base1, ptest1))
+done CREATE TABLE
+ready I
+> 319 insert into pktable(base1, ptest1) values (1, 1)
+done INSERT 0 1
+ready I
+> 320 insert into pktable(base1, ptest1) values (2, 2)
+done INSERT 0 1
+ready I
+> 321 insert into fktable(ftest1, ftest2) values (3, 1)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_ftest1_ftest2_fkey" | D Key (ftest1, ftest2)=(3, 1) is not present in table "pktable". | s public | t fktable | n fktable_ftest1_ftest2_fkey
+ready I
+> 322 insert into pktable(base1,ptest1) values (3, 1)
+done INSERT 0 1
+ready I
+> 323 insert into fktable(ftest1, ftest2) values (3, 1)
+done INSERT 0 1
+ready I
+> 324 delete from pktable where base1>2
+error | S ERROR | C 23503 | M update or delete on table "pktable" violates foreign key constraint "fktable_ftest1_ftest2_fkey" on table "fktable" | D Key (base1, ptest1)=(3, 1) is still referenced from table "fktable". | s public | t fktable | n fktable_ftest1_ftest2_fkey
+ready I
+> 325 update pktable set base1=base1*4
+error | S ERROR | C 23503 | M update or delete on table "pktable" violates foreign key constraint "fktable_ftest1_ftest2_fkey" on table "fktable" | D Key (base1, ptest1)=(3, 1) is still referenced from table "fktable". | s public | t fktable | n fktable_ftest1_ftest2_fkey
+ready I
+> 326 update pktable set base1=base1*4 where base1<3
+done UPDATE 2
+ready I
+> 327 delete from pktable where base1>3
+done DELETE 2
+ready I
+> 328 drop table fktable
+done DROP TABLE
+ready I
+> 329 drop table pktable
+done DROP TABLE
+ready I
+> 330 drop table pktable_base
+done DROP TABLE
+ready I
+> 331 create table pktable_base(base1 int not null, base2 int)
+done CREATE TABLE
+ready I
+> 332 create table pktable(ptest1 int, ptest2 int, primary key(base1, ptest1), foreign key(base2, ptest2) references
+done CREATE TABLE
+ready I
+> 333 insert into pktable (base1, ptest1, base2, ptest2) values (1, 1, 1, 1)
+done INSERT 0 1
+ready I
+> 334 insert into pktable (base1, ptest1, base2, ptest2) values (2, 1, 1, 1)
+done INSERT 0 1
+ready I
+> 335 insert into pktable (base1, ptest1, base2, ptest2) values (2, 2, 2, 1)
+done INSERT 0 1
+ready I
+> 336 insert into pktable (base1, ptest1, base2, ptest2) values (1, 3, 2, 2)
+done INSERT 0 1
+ready I
+> 337 insert into pktable (base1, ptest1, base2, ptest2) values (2, 3, 3, 2)
+error | S ERROR | C 23503 | M insert or update on table "pktable" violates foreign key constraint "pktable_base2_ptest2_fkey" | D Key (base2, ptest2)=(3, 2) is not present in table "pktable". | s public | t pktable | n pktable_base2_ptest2_fkey
+ready I
+> 338 delete from pktable where base1=2
+error | S ERROR | C 23503 | M update or delete on table "pktable" violates foreign key constraint "pktable_base2_ptest2_fkey" on table "pktable" | D Key (base1, ptest1)=(2, 2) is still referenced from table "pktable". | s public | t pktable | n pktable_base2_ptest2_fkey
+ready I
+> 339 update pktable set base1=3 where base1=1
+error | S ERROR | C 23503 | M update or delete on table "pktable" violates foreign key constraint "pktable_base2_ptest2_fkey" on table "pktable" | D Key (base1, ptest1)=(1, 1) is still referenced from table "pktable". | s public | t pktable | n pktable_base2_ptest2_fkey
+ready I
+> 340 delete from pktable where base2=2
+done DELETE 2
+ready I
+> 341 delete from pktable where base1=2
+done DELETE 1
+ready I
+> 342 drop table pktable
+done DROP TABLE
+ready I
+> 343 drop table pktable_base
+done DROP TABLE
+ready I
+> 344 create table pktable_base(base1 int not null)
+done CREATE TABLE
+ready I
+> 345 create table pktable(ptest1 inet, primary key(base1, ptest1)) inherits (pktable_base)
+done CREATE TABLE
+ready I
+> 346 create table fktable(ftest1 cidr, ftest2 int[], foreign key (ftest1, ftest2) references pktable)
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest1_ftest2_fkey" cannot be implemented | D Key columns "ftest1" and "base1" are of incompatible types: cidr and integer.
+ready I
+> 347 create table fktable(ftest1 cidr, ftest2 int[], foreign key (ftest1, ftest2) references pktable(base1, ptest1))
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest1_ftest2_fkey" cannot be implemented | D Key columns "ftest1" and "base1" are of incompatible types: cidr and integer.
+ready I
+> 348 create table fktable(ftest1 int, ftest2 inet, foreign key(ftest2, ftest1) references pktable)
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest2_ftest1_fkey" cannot be implemented | D Key columns "ftest2" and "base1" are of incompatible types: inet and integer.
+ready I
+> 349 create table fktable(ftest1 int, ftest2 inet, foreign key(ftest2, ftest1) references pktable(base1, ptest1))
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest2_ftest1_fkey" cannot be implemented | D Key columns "ftest2" and "base1" are of incompatible types: inet and integer.
+ready I
+> 350 create table fktable(ftest1 int, ftest2 inet, foreign key(ftest1, ftest2) references pktable(ptest1, base1))
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest1_ftest2_fkey" cannot be implemented | D Key columns "ftest1" and "ptest1" are of incompatible types: integer and inet.
+ready I
+> 351 drop table pktable
+done DROP TABLE
+ready I
+> 352 drop table pktable_base
+done DROP TABLE
+ready I
+> 353 create table pktable_base(base1 int not null, base2 int)
+done CREATE TABLE
+ready I
+> 354 create table pktable(ptest1 inet, ptest2 inet[], primary key(base1, ptest1), foreign key(base2, ptest2) references
+error | S ERROR | C 42804 | M foreign key constraint "pktable_base2_ptest2_fkey" cannot be implemented | D Key columns "ptest2" and "ptest1" are of incompatible types: inet[] and inet.
+ready I
+> 355 create table pktable(ptest1 inet, ptest2 inet, primary key(base1, ptest1), foreign key(base2, ptest2) references
+error | S ERROR | C 42804 | M foreign key constraint "pktable_base2_ptest2_fkey" cannot be implemented | D Key columns "base2" and "ptest1" are of incompatible types: integer and inet.
+ready I
+> 356 create table pktable(ptest1 inet, ptest2 inet, primary key(base1, ptest1), foreign key(ptest2, base2) references
+error | S ERROR | C 42804 | M foreign key constraint "pktable_ptest2_base2_fkey" cannot be implemented | D Key columns "ptest2" and "base1" are of incompatible types: inet and integer.
+ready I
+> 357 create table pktable(ptest1 inet, ptest2 inet, primary key(base1, ptest1), foreign key(ptest2, base2) references
+error | S ERROR | C 42804 | M foreign key constraint "pktable_ptest2_base2_fkey" cannot be implemented | D Key columns "ptest2" and "base1" are of incompatible types: inet and integer.
+ready I
+> 358 drop table pktable
+error | S ERROR | C 42P01 | M table "pktable" does not exist
+ready I
+> 359 drop table pktable_base
+done DROP TABLE
+ready I
+> 360 CREATE TABLE pktable (
+done CREATE TABLE
+ready I
+> 361 CREATE TABLE fktable (
+done CREATE TABLE
+ready I
+> 362 INSERT INTO fktable VALUES (5, 10)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_fk_fkey" | D Key (fk)=(10) is not present in table "pktable". | s public | t fktable | n fktable_fk_fkey
+ready I
+> 363 BEGIN
+done BEGIN
+ready T
+> 364 SET CONSTRAINTS ALL DEFERRED
+done SET CONSTRAINTS
+ready T
+> 365 INSERT INTO fktable VALUES (10, 15)
+done INSERT 0 1
+ready T
+> 366 INSERT INTO pktable VALUES (15, 0)
+done INSERT 0 1
+ready T
+> 367 COMMIT
+done COMMIT
+ready I
+> 368 DROP TABLE fktable, pktable
+done DROP TABLE
+ready I
+> 369 CREATE TABLE pktable (
+done CREATE TABLE
+ready I
+> 370 CREATE TABLE fktable (
+done CREATE TABLE
+ready I
+> 371 BEGIN
+done BEGIN
+ready T
+> 372 INSERT INTO fktable VALUES (100, 200)
+done INSERT 0 1
+ready T
+> 373 INSERT INTO pktable VALUES (200, 500)
+done INSERT 0 1
+ready T
+> 374 COMMIT
+done COMMIT
+ready I
+> 375 BEGIN
+done BEGIN
+ready T
+> 376 SET CONSTRAINTS ALL IMMEDIATE
+done SET CONSTRAINTS
+ready T
+> 377 INSERT INTO fktable VALUES (500, 1000)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_fk_fkey" | D Key (fk)=(1000) is not present in table "pktable". | s public | t fktable | n fktable_fk_fkey
+ready E
+> 378 COMMIT
+done ROLLBACK
+ready I
+> 379 DROP TABLE fktable, pktable
+done DROP TABLE
+ready I
+> 380 CREATE TABLE pktable (
+done CREATE TABLE
+ready I
+> 381 CREATE TABLE fktable (
+done CREATE TABLE
+ready I
+> 382 BEGIN
+done BEGIN
+ready T
+> 383 SET CONSTRAINTS ALL DEFERRED
+done SET CONSTRAINTS
+ready T
+> 384 INSERT INTO fktable VALUES (1000, 2000)
+done INSERT 0 1
+ready T
+> 385 SET CONSTRAINTS ALL IMMEDIATE
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_fk_fkey" | D Key (fk)=(2000) is not present in table "pktable". | s public | t fktable | n fktable_fk_fkey
+ready E
+> 386 INSERT INTO pktable VALUES (2000, 3)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 387 COMMIT
+done ROLLBACK
+ready I
+> 388 DROP TABLE fktable, pktable
+done DROP TABLE
+ready I
+> 389 CREATE TABLE pktable (
+done CREATE TABLE
+ready I
+> 390 CREATE TABLE fktable (
+done CREATE TABLE
+ready I
+> 391 BEGIN
+done BEGIN
+ready T
+> 392 INSERT INTO fktable VALUES (100, 200)
+done INSERT 0 1
+ready T
+> 393 COMMIT
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_fk_fkey" | D Key (fk)=(200) is not present in table "pktable". | s public | t fktable | n fktable_fk_fkey
+ready I
+> 394 DROP TABLE pktable, fktable
+done DROP TABLE
+ready I
+> 395 CREATE TEMP TABLE pktable (
+done CREATE TABLE
+ready I
+> 396 CREATE TEMP TABLE fktable (
+done CREATE TABLE
+ready I
+> 397 ALTER TABLE fktable ADD CONSTRAINT fk_2_3
+error | S ERROR | C 42804 | M foreign key constraint "fk_2_3" cannot be implemented | D Key columns "x2" and "id3" are of incompatible types: character varying and real.
+ready I
+> 398 ALTER TABLE fktable ADD CONSTRAINT fk_2_1
+error | S ERROR | C 42804 | M foreign key constraint "fk_2_1" cannot be implemented | D Key columns "x2" and "id1" are of incompatible types: character varying and integer.
+ready I
+> 399 ALTER TABLE fktable ADD CONSTRAINT fk_3_1
+error | S ERROR | C 42804 | M foreign key constraint "fk_3_1" cannot be implemented | D Key columns "x3" and "id1" are of incompatible types: real and integer.
+ready I
+> 400 ALTER TABLE fktable ADD CONSTRAINT fk_1_2
+error | S ERROR | C 42804 | M foreign key constraint "fk_1_2" cannot be implemented | D Key columns "x1" and "id2" are of incompatible types: integer and character varying.
+ready I
+> 401 ALTER TABLE fktable ADD CONSTRAINT fk_1_3
+done ALTER TABLE
+ready I
+> 402 ALTER TABLE fktable ADD CONSTRAINT fk_4_2
+done ALTER TABLE
+ready I
+> 403 ALTER TABLE fktable ADD CONSTRAINT fk_5_1
+done ALTER TABLE
+ready I
+> 404 ALTER TABLE fktable ADD CONSTRAINT fk_123_123
+done ALTER TABLE
+ready I
+> 405 ALTER TABLE fktable ADD CONSTRAINT fk_213_213
+done ALTER TABLE
+ready I
+> 406 ALTER TABLE fktable ADD CONSTRAINT fk_253_213
+done ALTER TABLE
+ready I
+> 407 ALTER TABLE fktable ADD CONSTRAINT fk_123_231
+error | S ERROR | C 42804 | M foreign key constraint "fk_123_231" cannot be implemented | D Key columns "x1" and "id2" are of incompatible types: integer and character varying.
+ready I
+> 408 ALTER TABLE fktable ADD CONSTRAINT fk_241_132
+error | S ERROR | C 42804 | M foreign key constraint "fk_241_132" cannot be implemented | D Key columns "x2" and "id1" are of incompatible types: character varying and integer.
+ready I
+> 409 DROP TABLE pktable, fktable
+done DROP TABLE
+ready I
+> 410 CREATE TEMP TABLE pktable (
+done CREATE TABLE
+ready I
+> 411 CREATE TEMP TABLE fktable (
+done CREATE TABLE
+ready I
+> 412 INSERT INTO pktable VALUES (5, 10)
+done INSERT 0 1
+ready I
+> 413 BEGIN
+done BEGIN
+ready T
+> 414 INSERT INTO fktable VALUES (0, 20)
+done INSERT 0 1
+ready T
+> 415 UPDATE fktable SET id = id + 1
+done UPDATE 1
+ready T
+> 416 COMMIT
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_fk_fkey" | D Key (fk)=(20) is not present in table "pktable". | s pg_temp_34 | t fktable | n fktable_fk_fkey
+ready I
+> 417 BEGIN
+done BEGIN
+ready T
+> 418 INSERT INTO fktable VALUES (0, 20)
+done INSERT 0 1
+ready T
+> 419 SAVEPOINT savept1
+done SAVEPOINT
+ready T
+> 420 UPDATE fktable SET id = id + 1
+done UPDATE 1
+ready T
+> 421 COMMIT
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_fk_fkey" | D Key (fk)=(20) is not present in table "pktable". | s pg_temp_34 | t fktable | n fktable_fk_fkey
+ready I
+> 422 BEGIN
+done BEGIN
+ready T
+> 423 SAVEPOINT savept1
+done SAVEPOINT
+ready T
+> 424 INSERT INTO fktable VALUES (0, 20)
+done INSERT 0 1
+ready T
+> 425 RELEASE SAVEPOINT savept1
+done RELEASE
+ready T
+> 426 UPDATE fktable SET id = id + 1
+done UPDATE 1
+ready T
+> 427 COMMIT
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_fk_fkey" | D Key (fk)=(20) is not present in table "pktable". | s pg_temp_34 | t fktable | n fktable_fk_fkey
+ready I
+> 428 BEGIN
+done BEGIN
+ready T
+> 429 INSERT INTO fktable VALUES (0, 20)
+done INSERT 0 1
+ready T
+> 430 SAVEPOINT savept1
+done SAVEPOINT
+ready T
+> 431 UPDATE fktable SET id = id + 1
+done UPDATE 1
+ready T
+> 432 ROLLBACK TO savept1
+done ROLLBACK
+ready T
+> 433 COMMIT
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_fk_fkey" | D Key (fk)=(20) is not present in table "pktable". | s pg_temp_34 | t fktable | n fktable_fk_fkey
+ready I
+> 434 INSERT INTO fktable VALUES (1, 5)
+done INSERT 0 1
+ready I
+> 435 ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey DEFERRABLE INITIALLY IMMEDIATE
+done ALTER TABLE
+ready I
+> 436 BEGIN
+done BEGIN
+ready T
+> 437 UPDATE pktable SET id = 10 WHERE id = 5
+error | S ERROR | C 23503 | M update or delete on table "pktable" violates foreign key constraint "fktable_fk_fkey" on table "fktable" | D Key (id)=(5) is still referenced from table "fktable". | s pg_temp_34 | t fktable | n fktable_fk_fkey
+ready E
+> 438 COMMIT
+done ROLLBACK
+ready I
+> 439 BEGIN
+done BEGIN
+ready T
+> 440 INSERT INTO fktable VALUES (0, 20)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_fk_fkey" | D Key (fk)=(20) is not present in table "pktable". | s pg_temp_34 | t fktable | n fktable_fk_fkey
+ready E
+> 441 COMMIT
+done ROLLBACK
+ready I
+> 442 ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey NOT DEFERRABLE
+done ALTER TABLE
+ready I
+> 443 ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey NOT DEFERRABLE INITIALLY DEFERRED
+error | S ERROR | C 42601 | M constraint declared INITIALLY DEFERRED must be DEFERRABLE | P 69
+ready I
+> 444 ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey NO INHERIT
+error | S ERROR | C 0A000 | M FOREIGN KEY constraints cannot be marked NO INHERIT
+ready I
+> 445 ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey NOT VALID
+error | S ERROR | C 0A000 | M FOREIGN KEY constraints cannot be marked NOT VALID
+ready I
+> 446 CREATE TEMP TABLE users (
+done CREATE TABLE
+ready I
+> 447 INSERT INTO users VALUES (1, 'Jozko')
+done INSERT 0 1
+ready I
+> 448 INSERT INTO users VALUES (2, 'Ferko')
+done INSERT 0 1
+ready I
+> 449 INSERT INTO users VALUES (3, 'Samko')
+done INSERT 0 1
+ready I
+> 450 CREATE TEMP TABLE tasks (
+done CREATE TABLE
+ready I
+> 451 INSERT INTO tasks VALUES (1,1,NULL,NULL)
+done INSERT 0 1
+ready I
+> 452 INSERT INTO tasks VALUES (2,2,2,NULL)
+done INSERT 0 1
+ready I
+> 453 INSERT INTO tasks VALUES (3,3,3,3)
+done INSERT 0 1
+ready I
+> 454 SELECT * FROM tasks
+columns id:23:4:-1:0 owner:23:4:-1:0 worker:23:4:-1:0 checked_by:23:4:-1:0
+row 1 | 1 | null | null
+row 2 | 2 | 2 | null
+row 3 | 3 | 3 | 3
+done SELECT 3
+ready I
+> 455 UPDATE users SET id = 4 WHERE id = 3
+done UPDATE 1
+ready I
+> 456 SELECT * FROM tasks
+columns id:23:4:-1:0 owner:23:4:-1:0 worker:23:4:-1:0 checked_by:23:4:-1:0
+row 1 | 1 | null | null
+row 2 | 2 | 2 | null
+row 3 | 4 | 4 | 4
+done SELECT 3
+ready I
+> 457 DELETE FROM users WHERE id = 4
+done DELETE 1
+ready I
+> 458 SELECT * FROM tasks
+columns id:23:4:-1:0 owner:23:4:-1:0 worker:23:4:-1:0 checked_by:23:4:-1:0
+row 1 | 1 | null | null
+row 2 | 2 | 2 | null
+row 3 | null | null | null
+done SELECT 3
+ready I
+> 459 BEGIN
+done BEGIN
+ready T
+> 460 UPDATE tasks set id=id WHERE id=2
+done UPDATE 1
+ready T
+> 461 SELECT * FROM tasks
+columns id:23:4:-1:0 owner:23:4:-1:0 worker:23:4:-1:0 checked_by:23:4:-1:0
+row 1 | 1 | null | null
+row 2 | 2 | 2 | null
+row 3 | null | null | null
+done SELECT 3
+ready T
+> 462 DELETE FROM users WHERE id = 2
+done DELETE 1
+ready T
+> 463 SELECT * FROM tasks
+columns id:23:4:-1:0 owner:23:4:-1:0 worker:23:4:-1:0 checked_by:23:4:-1:0
+row 1 | 1 | null | null
+row 2 | null | null | null
+row 3 | null | null | null
+done SELECT 3
+ready T
+> 464 COMMIT
+done COMMIT
+ready I
+> 465 create temp table selfref (
+done CREATE TABLE
+ready I
+> 466 insert into selfref (a, b)
+done INSERT 0 2
+ready I
+> 467 begin
+done BEGIN
+ready T
+> 468 update selfref set a = 123 where a = 0
+done UPDATE 1
+ready T
+> 469 select a, b from selfref
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 123 | 123
+done SELECT 2
+ready T
+> 470 update selfref set a = 456 where a = 123
+done UPDATE 1
+ready T
+> 471 select a, b from selfref
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 456 | 456
+done SELECT 2
+ready T
+> 472 commit
+done COMMIT
+ready I
+> 473 create temp table defp (f1 int primary key)
+done CREATE TABLE
+ready I
+> 474 create temp table defc (f1 int default 0
+done CREATE TABLE
+ready I
+> 475 insert into defp values (0), (1), (2)
+done INSERT 0 3
+ready I
+> 476 insert into defc values (2)
+done INSERT 0 1
+ready I
+> 477 select * from defc
+columns f1:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 478 delete from defp where f1 = 2
+done DELETE 1
+ready I
+> 479 select * from defc
+columns f1:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 480 delete from defp where f1 = 0
+error | S ERROR | C 23503 | M update or delete on table "defp" violates foreign key constraint "defc_f1_fkey" on table "defc" | D Key (f1)=(0) is still referenced from table "defc". | s pg_temp_34 | t defc | n defc_f1_fkey
+ready I
+> 481 alter table defc alter column f1 set default 1
+done ALTER TABLE
+ready I
+> 482 delete from defp where f1 = 0
+done DELETE 1
+ready I
+> 483 select * from defc
+columns f1:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 484 delete from defp where f1 = 1
+error | S ERROR | C 23503 | M update or delete on table "defp" violates foreign key constraint "defc_f1_fkey" on table "defc" | D Key (f1)=(1) is still referenced from table "defc". | s pg_temp_34 | t defc | n defc_f1_fkey
+ready I
+> 485 create temp table pp (f1 int primary key)
+done CREATE TABLE
+ready I
+> 486 create temp table cc (f1 int references pp on update no action on delete no action)
+done CREATE TABLE
+ready I
+> 487 insert into pp values(12)
+done INSERT 0 1
+ready I
+> 488 insert into pp values(11)
+done INSERT 0 1
+ready I
+> 489 update pp set f1=f1+1
+done UPDATE 2
+ready I
+> 490 insert into cc values(13)
+done INSERT 0 1
+ready I
+> 491 update pp set f1=f1+1
+done UPDATE 2
+ready I
+> 492 update pp set f1=f1+1
+error | S ERROR | C 23503 | M update or delete on table "pp" violates foreign key constraint "cc_f1_fkey" on table "cc" | D Key (f1)=(13) is still referenced from table "cc". | s pg_temp_34 | t cc | n cc_f1_fkey
+ready I
+> 493 delete from pp where f1 = 13
+error | S ERROR | C 23503 | M update or delete on table "pp" violates foreign key constraint "cc_f1_fkey" on table "cc" | D Key (f1)=(13) is still referenced from table "cc". | s pg_temp_34 | t cc | n cc_f1_fkey
+ready I
+> 494 drop table pp, cc
+done DROP TABLE
+ready I
+> 495 create temp table pp (f1 int primary key)
+done CREATE TABLE
+ready I
+> 496 create temp table cc (f1 int references pp on update restrict on delete restrict)
+done CREATE TABLE
+ready I
+> 497 insert into pp values(12)
+done INSERT 0 1
+ready I
+> 498 insert into pp values(11)
+done INSERT 0 1
+ready I
+> 499 update pp set f1=f1+1
+done UPDATE 2
+ready I
+> 500 insert into cc values(13)
+done INSERT 0 1
+ready I
+> 501 update pp set f1=f1+1
+error | S ERROR | C 23503 | M update or delete on table "pp" violates foreign key constraint "cc_f1_fkey" on table "cc" | D Key (f1)=(13) is still referenced from table "cc". | s pg_temp_34 | t cc | n cc_f1_fkey
+ready I
+> 502 delete from pp where f1 = 13
+error | S ERROR | C 23503 | M update or delete on table "pp" violates foreign key constraint "cc_f1_fkey" on table "cc" | D Key (f1)=(13) is still referenced from table "cc". | s pg_temp_34 | t cc | n cc_f1_fkey
+ready I
+> 503 drop table pp, cc
+done DROP TABLE
+ready I
+> 504 create temp table t1 (a integer primary key, b text)
+done CREATE TABLE
+ready I
+> 505 create temp table t2 (a integer primary key, b integer references t1)
+done CREATE TABLE
+ready I
+> 506 create rule r1 as on delete to t1 do delete from t2 where t2.b = old.a
+done CREATE RULE
+ready I
+> 507 explain (costs off) delete from t1 where a = 1
+columns QUERY PLAN:25:-1:-1:0
+row 
+row               Filter: (b = 1)
+row               Index Cond: (a = 1)
+row         ->  Index Scan using t1_pkey on t1
+row         ->  Seq Scan on t2
+row         Index Cond: (a = 1)
+row   ->  Index Scan using t1_pkey on t1
+row   ->  Nested Loop
+row Delete on t1
+row Delete on t2
+done EXPLAIN
+ready I
+> 508 delete from t1 where a = 1
+done DELETE 0
+ready I
+> 509 create table pktable2 (a int, b int, c int, d int, e int, primary key (d, e))
+done CREATE TABLE
+ready I
+> 510 create table fktable2 (d int, e int, foreign key (d, e) references pktable2)
+done CREATE TABLE
+ready I
+> 511 insert into pktable2 values (1, 2, 3, 4, 5)
+done INSERT 0 1
+ready I
+> 512 insert into fktable2 values (4, 5)
+done INSERT 0 1
+ready I
+> 513 delete from pktable2
+error | S ERROR | C 23503 | M update or delete on table "pktable2" violates foreign key constraint "fktable2_d_e_fkey" on table "fktable2" | D Key (d, e)=(4, 5) is still referenced from table "fktable2". | s public | t fktable2 | n fktable2_d_e_fkey
+ready I
+> 514 update pktable2 set d = 5
+error | S ERROR | C 23503 | M update or delete on table "pktable2" violates foreign key constraint "fktable2_d_e_fkey" on table "fktable2" | D Key (d, e)=(4, 5) is still referenced from table "fktable2". | s public | t fktable2 | n fktable2_d_e_fkey
+ready I
+> 515 drop table pktable2, fktable2
+done DROP TABLE
+ready I
+> 516 create table pktable1 (a int primary key)
+done CREATE TABLE
+ready I
+> 517 create table pktable2 (a int, b int, primary key (a, b))
+done CREATE TABLE
+ready I
+> 518 create table fktable2 (
+done CREATE TABLE
+ready I
+> 519 select conname from pg_constraint where conrelid = 'fktable2'::regclass order by conname
+columns conname:19:64:-1:0
+row fktable2_a_very_very_long_column_name_to_exceed_63_charac_fkey1
+row fktable2_a_very_very_long_column_name_to_exceed_63_charact_fkey
+row fktable2_very_very_long_column_name_to_exceed_63_character_fkey
+done SELECT 3
+ready I
+> 520 drop table pktable1, pktable2, fktable2
+done DROP TABLE
+ready I
+> 521 create table pktable2(f1 int primary key)
+done CREATE TABLE
+ready I
+> 522 create table fktable2(f1 int references pktable2 deferrable initially deferred)
+done CREATE TABLE
+ready I
+> 523 insert into pktable2 values(1)
+done INSERT 0 1
+ready I
+> 524 begin
+done BEGIN
+ready T
+> 525 insert into fktable2 values(1)
+done INSERT 0 1
+ready T
+> 526 savepoint x
+done SAVEPOINT
+ready T
+> 527 delete from fktable2
+done DELETE 1
+ready T
+> 528 rollback to x
+done ROLLBACK
+ready T
+> 529 commit
+done COMMIT
+ready I
+> 530 begin
+done BEGIN
+ready T
+> 531 insert into fktable2 values(2)
+done INSERT 0 1
+ready T
+> 532 savepoint x
+done SAVEPOINT
+ready T
+> 533 delete from fktable2
+done DELETE 2
+ready T
+> 534 rollback to x
+done ROLLBACK
+ready T
+> 535 commit
+error | S ERROR | C 23503 | M insert or update on table "fktable2" violates foreign key constraint "fktable2_f1_fkey" | D Key (f1)=(2) is not present in table "pktable2". | s public | t fktable2 | n fktable2_f1_fkey
+ready I
+> 536 begin
+done BEGIN
+ready T
+> 537 insert into fktable2 values(2)
+done INSERT 0 1
+ready T
+> 538 alter table fktable2 drop constraint fktable2_f1_fkey
+error | S ERROR | C 55006 | M cannot ALTER TABLE "fktable2" because it has pending trigger events
+ready E
+> 539 commit
+done ROLLBACK
+ready I
+> 540 begin
+done BEGIN
+ready T
+> 541 delete from pktable2 where f1 = 1
+done DELETE 1
+ready T
+> 542 alter table fktable2 drop constraint fktable2_f1_fkey
+error | S ERROR | C 55006 | M cannot ALTER TABLE "pktable2" because it has pending trigger events
+ready E
+> 543 commit
+done ROLLBACK
+ready I
+> 544 drop table pktable2, fktable2
+done DROP TABLE
+ready I
+> 545 create table pktable2 (a float8, b float8, primary key (a, b))
+done CREATE TABLE
+ready I
+> 546 create table fktable2 (x float8, y float8, foreign key (x, y) references pktable2 (a, b) on update cascade)
+done CREATE TABLE
+ready I
+> 547 insert into pktable2 values ('-0', '-0')
+done INSERT 0 1
+ready I
+> 548 insert into fktable2 values ('-0', '-0')
+done INSERT 0 1
+ready I
+> 549 select * from pktable2
+columns a:701:8:-1:0 b:701:8:-1:0
+row -0 | -0
+done SELECT 1
+ready I
+> 550 select * from fktable2
+columns x:701:8:-1:0 y:701:8:-1:0
+row -0 | -0
+done SELECT 1
+ready I
+> 551 update pktable2 set a = '0' where a = '-0'
+done UPDATE 1
+ready I
+> 552 select * from pktable2
+columns a:701:8:-1:0 b:701:8:-1:0
+row 0 | -0
+done SELECT 1
+ready I
+> 553 select * from fktable2
+columns x:701:8:-1:0 y:701:8:-1:0
+row 0 | -0
+done SELECT 1
+ready I
+> 554 drop table pktable2, fktable2
+done DROP TABLE
+ready I
+> 555 CREATE TABLE fk_notpartitioned_pk (fdrop1 int, a int, fdrop2 int, b int,
+done CREATE TABLE
+ready I
+> 556 ALTER TABLE fk_notpartitioned_pk DROP COLUMN fdrop1, DROP COLUMN fdrop2
+done ALTER TABLE
+ready I
+> 557 CREATE TABLE fk_partitioned_fk (b int, fdrop1 int, a int) PARTITION BY RANGE (a, b)
+done CREATE TABLE
+ready I
+> 558 ALTER TABLE fk_partitioned_fk DROP COLUMN fdrop1
+done ALTER TABLE
+ready I
+> 559 CREATE TABLE fk_partitioned_fk_1 (fdrop1 int, fdrop2 int, a int, fdrop3 int, b int)
+done CREATE TABLE
+ready I
+> 560 ALTER TABLE fk_partitioned_fk_1 DROP COLUMN fdrop1, DROP COLUMN fdrop2, DROP COLUMN fdrop3
+done ALTER TABLE
+ready I
+> 561 ALTER TABLE fk_partitioned_fk ATTACH PARTITION fk_partitioned_fk_1 FOR VALUES FROM (0,0) TO (1000,1000)
+done ALTER TABLE
+ready I
+> 562 ALTER TABLE fk_partitioned_fk ADD FOREIGN KEY (a, b) REFERENCES fk_notpartitioned_pk
+done ALTER TABLE
+ready I
+> 563 CREATE TABLE fk_partitioned_fk_2 (b int, fdrop1 int, fdrop2 int, a int)
+done CREATE TABLE
+ready I
+> 564 ALTER TABLE fk_partitioned_fk_2 DROP COLUMN fdrop1, DROP COLUMN fdrop2
+done ALTER TABLE
+ready I
+> 565 ALTER TABLE fk_partitioned_fk ATTACH PARTITION fk_partitioned_fk_2 FOR VALUES FROM (1000,1000) TO (2000,2000)
+done ALTER TABLE
+ready I
+> 566 CREATE TABLE fk_partitioned_fk_3 (fdrop1 int, fdrop2 int, fdrop3 int, fdrop4 int, b int, a int)
+done CREATE TABLE
+ready I
+> 567 ALTER TABLE fk_partitioned_fk_3 DROP COLUMN fdrop1, DROP COLUMN fdrop2,
+done ALTER TABLE
+ready I
+> 568 CREATE TABLE fk_partitioned_fk_3_0 PARTITION OF fk_partitioned_fk_3 FOR VALUES WITH (MODULUS 5, REMAINDER 0)
+done CREATE TABLE
+ready I
+> 569 CREATE TABLE fk_partitioned_fk_3_1 PARTITION OF fk_partitioned_fk_3 FOR VALUES WITH (MODULUS 5, REMAINDER 1)
+done CREATE TABLE
+ready I
+> 570 ALTER TABLE fk_partitioned_fk ATTACH PARTITION fk_partitioned_fk_3
+done ALTER TABLE
+ready I
+> 571 ALTER TABLE ONLY fk_partitioned_fk ADD FOREIGN KEY (a, b)
+error | S ERROR | C 42809 | M cannot use ONLY for foreign key on partitioned table "fk_partitioned_fk" referencing relation "fk_notpartitioned_pk"
+ready I
+> 572 ALTER TABLE fk_partitioned_fk ADD FOREIGN KEY (a, b)
+error | S ERROR | C 42809 | M cannot add NOT VALID foreign key on partitioned table "fk_partitioned_fk" referencing relation "fk_notpartitioned_pk" | D This feature is not yet supported on partitioned tables.
+ready I
+> 573 INSERT INTO fk_partitioned_fk (a,b) VALUES (500, 501)
+error | S ERROR | C 23503 | M insert or update on table "fk_partitioned_fk_1" violates foreign key constraint "fk_partitioned_fk_a_b_fkey" | D Key (a, b)=(500, 501) is not present in table "fk_notpartitioned_pk". | s public | t fk_partitioned_fk_1 | n fk_partitioned_fk_a_b_fkey
+ready I
+> 574 INSERT INTO fk_partitioned_fk_1 (a,b) VALUES (500, 501)
+error | S ERROR | C 23503 | M insert or update on table "fk_partitioned_fk_1" violates foreign key constraint "fk_partitioned_fk_a_b_fkey" | D Key (a, b)=(500, 501) is not present in table "fk_notpartitioned_pk". | s public | t fk_partitioned_fk_1 | n fk_partitioned_fk_a_b_fkey
+ready I
+> 575 INSERT INTO fk_partitioned_fk (a,b) VALUES (1500, 1501)
+error | S ERROR | C 23503 | M insert or update on table "fk_partitioned_fk_2" violates foreign key constraint "fk_partitioned_fk_a_b_fkey" | D Key (a, b)=(1500, 1501) is not present in table "fk_notpartitioned_pk". | s public | t fk_partitioned_fk_2 | n fk_partitioned_fk_a_b_fkey
+ready I
+> 576 INSERT INTO fk_partitioned_fk_2 (a,b) VALUES (1500, 1501)
+error | S ERROR | C 23503 | M insert or update on table "fk_partitioned_fk_2" violates foreign key constraint "fk_partitioned_fk_a_b_fkey" | D Key (a, b)=(1500, 1501) is not present in table "fk_notpartitioned_pk". | s public | t fk_partitioned_fk_2 | n fk_partitioned_fk_a_b_fkey
+ready I
+> 577 INSERT INTO fk_partitioned_fk (a,b) VALUES (2500, 2502)
+error | S ERROR | C 23503 | M insert or update on table "fk_partitioned_fk_3_1" violates foreign key constraint "fk_partitioned_fk_a_b_fkey" | D Key (a, b)=(2500, 2502) is not present in table "fk_notpartitioned_pk". | s public | t fk_partitioned_fk_3_1 | n fk_partitioned_fk_a_b_fkey
+ready I
+> 578 INSERT INTO fk_partitioned_fk_3 (a,b) VALUES (2500, 2502)
+error | S ERROR | C 23503 | M insert or update on table "fk_partitioned_fk_3_1" violates foreign key constraint "fk_partitioned_fk_a_b_fkey" | D Key (a, b)=(2500, 2502) is not present in table "fk_notpartitioned_pk". | s public | t fk_partitioned_fk_3_1 | n fk_partitioned_fk_a_b_fkey
+ready I
+> 579 INSERT INTO fk_partitioned_fk (a,b) VALUES (2501, 2503)
+error | S ERROR | C 23503 | M insert or update on table "fk_partitioned_fk_3_0" violates foreign key constraint "fk_partitioned_fk_a_b_fkey" | D Key (a, b)=(2501, 2503) is not present in table "fk_notpartitioned_pk". | s public | t fk_partitioned_fk_3_0 | n fk_partitioned_fk_a_b_fkey
+ready I
+> 580 INSERT INTO fk_partitioned_fk_3 (a,b) VALUES (2501, 2503)
+error | S ERROR | C 23503 | M insert or update on table "fk_partitioned_fk_3_0" violates foreign key constraint "fk_partitioned_fk_a_b_fkey" | D Key (a, b)=(2501, 2503) is not present in table "fk_notpartitioned_pk". | s public | t fk_partitioned_fk_3_0 | n fk_partitioned_fk_a_b_fkey
+ready I
+> 581 INSERT INTO fk_notpartitioned_pk VALUES (500, 501), (1500, 1501),
+done INSERT 0 4
+ready I
+> 582 INSERT INTO fk_partitioned_fk (a,b) VALUES (500, 501)
+done INSERT 0 1
+ready I
+> 583 INSERT INTO fk_partitioned_fk (a,b) VALUES (1500, 1501)
+done INSERT 0 1
+ready I
+> 584 INSERT INTO fk_partitioned_fk (a,b) VALUES (2500, 2502)
+done INSERT 0 1
+ready I
+> 585 INSERT INTO fk_partitioned_fk (a,b) VALUES (2501, 2503)
+done INSERT 0 1
+ready I
+> 586 UPDATE fk_partitioned_fk SET a = a + 1 WHERE a = 2501
+error | S ERROR | C 23503 | M insert or update on table "fk_partitioned_fk_3_1" violates foreign key constraint "fk_partitioned_fk_a_b_fkey" | D Key (a, b)=(2502, 2503) is not present in table "fk_notpartitioned_pk". | s public | t fk_partitioned_fk_3_1 | n fk_partitioned_fk_a_b_fkey
+ready I
+> 587 INSERT INTO fk_notpartitioned_pk (a,b) VALUES (2502, 2503)
+done INSERT 0 1
+ready I
+> 588 UPDATE fk_partitioned_fk SET a = a + 1 WHERE a = 2501
+done UPDATE 1
+ready I
+> 589 UPDATE fk_notpartitioned_pk SET b = 502 WHERE a = 500
+error | S ERROR | C 23503 | M update or delete on table "fk_notpartitioned_pk" violates foreign key constraint "fk_partitioned_fk_a_b_fkey" on table "fk_partitioned_fk" | D Key (a, b)=(500, 501) is still referenced from table "fk_partitioned_fk". | s public | t fk_partitioned_fk | n fk_partitioned_fk_a_b_fkey
+ready I
+> 590 UPDATE fk_notpartitioned_pk SET b = 1502 WHERE a = 1500
+error | S ERROR | C 23503 | M update or delete on table "fk_notpartitioned_pk" violates foreign key constraint "fk_partitioned_fk_a_b_fkey" on table "fk_partitioned_fk" | D Key (a, b)=(1500, 1501) is still referenced from table "fk_partitioned_fk". | s public | t fk_partitioned_fk | n fk_partitioned_fk_a_b_fkey
+ready I
+> 591 UPDATE fk_notpartitioned_pk SET b = 2504 WHERE a = 2500
+error | S ERROR | C 23503 | M update or delete on table "fk_notpartitioned_pk" violates foreign key constraint "fk_partitioned_fk_a_b_fkey" on table "fk_partitioned_fk" | D Key (a, b)=(2500, 2502) is still referenced from table "fk_partitioned_fk". | s public | t fk_partitioned_fk | n fk_partitioned_fk_a_b_fkey
+ready I
+> 592 ALTER TABLE fk_partitioned_fk DROP CONSTRAINT fk_partitioned_fk_a_b_fkey
+done ALTER TABLE
+ready I
+> 593 DROP TABLE fk_notpartitioned_pk, fk_partitioned_fk
+done DROP TABLE
+ready I
+> 594 CREATE TABLE fk_notpartitioned_pk (a INT, PRIMARY KEY(a), CHECK (a > 0))
+done CREATE TABLE
+ready I
+> 595 CREATE TABLE fk_partitioned_fk (a INT REFERENCES fk_notpartitioned_pk(a) PRIMARY KEY) PARTITION BY RANGE(a)
+done CREATE TABLE
+ready I
+> 596 CREATE TABLE fk_partitioned_fk_1 PARTITION OF fk_partitioned_fk FOR VALUES FROM (MINVALUE) TO (MAXVALUE)
+done CREATE TABLE
+ready I
+> 597 INSERT INTO fk_notpartitioned_pk VALUES (1)
+done INSERT 0 1
+ready I
+> 598 INSERT INTO fk_partitioned_fk VALUES (1)
+done INSERT 0 1
+ready I
+> 599 ALTER TABLE fk_notpartitioned_pk ALTER COLUMN a TYPE bigint
+done ALTER TABLE
+ready I
+> 600 DELETE FROM fk_notpartitioned_pk WHERE a = 1
+error | S ERROR | C 23503 | M update or delete on table "fk_notpartitioned_pk" violates foreign key constraint "fk_partitioned_fk_a_fkey" on table "fk_partitioned_fk" | D Key (a)=(1) is still referenced from table "fk_partitioned_fk". | s public | t fk_partitioned_fk | n fk_partitioned_fk_a_fkey
+ready I
+> 601 DROP TABLE fk_notpartitioned_pk, fk_partitioned_fk
+done DROP TABLE
+ready I
+> 602 CREATE TABLE fk_notpartitioned_pk (a int, b int, primary key (a, b))
+done CREATE TABLE
+ready I
+> 603 CREATE TABLE fk_partitioned_fk (a int default 2501, b int default 142857) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 604 CREATE TABLE fk_partitioned_fk_1 PARTITION OF fk_partitioned_fk FOR VALUES IN (NULL,500,501,502)
+done CREATE TABLE
+ready I
+> 605 ALTER TABLE fk_partitioned_fk ADD FOREIGN KEY (a, b)
+done ALTER TABLE
+ready I
+> 606 CREATE TABLE fk_partitioned_fk_2 PARTITION OF fk_partitioned_fk FOR VALUES IN (1500,1502)
+done CREATE TABLE
+ready I
+> 607 CREATE TABLE fk_partitioned_fk_3 (a int, b int)
+done CREATE TABLE
+ready I
+> 608 ALTER TABLE fk_partitioned_fk ATTACH PARTITION fk_partitioned_fk_3 FOR VALUES IN (2500,2501,2502,2503)
+done ALTER TABLE
+ready I
+> 609 INSERT INTO fk_partitioned_fk (a, b) VALUES (2502, 2503)
+error | S ERROR | C 23503 | M insert or update on table "fk_partitioned_fk_3" violates foreign key constraint "fk_partitioned_fk_a_b_fkey" | D Key (a, b)=(2502, 2503) is not present in table "fk_notpartitioned_pk". | s public | t fk_partitioned_fk_3 | n fk_partitioned_fk_a_b_fkey
+ready I
+> 610 INSERT INTO fk_partitioned_fk_3 (a, b) VALUES (2502, 2503)
+error | S ERROR | C 23503 | M insert or update on table "fk_partitioned_fk_3" violates foreign key constraint "fk_partitioned_fk_a_b_fkey" | D Key (a, b)=(2502, 2503) is not present in table "fk_notpartitioned_pk". | s public | t fk_partitioned_fk_3 | n fk_partitioned_fk_a_b_fkey
+ready I
+> 611 INSERT INTO fk_partitioned_fk_3 (a, b) VALUES (2502, NULL)
+done INSERT 0 1
+ready I
+> 612 INSERT INTO fk_notpartitioned_pk VALUES (2502, 2503)
+done INSERT 0 1
+ready I
+> 613 INSERT INTO fk_partitioned_fk_3 (a, b) VALUES (2502, 2503)
+done INSERT 0 1
+ready I
+> 614 INSERT INTO fk_partitioned_fk (a,b) VALUES (NULL, NULL)
+done INSERT 0 1
+ready I
+> 615 INSERT INTO fk_notpartitioned_pk VALUES (1, 2)
+done INSERT 0 1
+ready I
+> 616 CREATE TABLE fk_partitioned_fk_full (x int, y int) PARTITION BY RANGE (x)
+done CREATE TABLE
+ready I
+> 617 CREATE TABLE fk_partitioned_fk_full_1 PARTITION OF fk_partitioned_fk_full DEFAULT
+done CREATE TABLE
+ready I
+> 618 INSERT INTO fk_partitioned_fk_full VALUES (1, NULL)
+done INSERT 0 1
+ready I
+> 619 ALTER TABLE fk_partitioned_fk_full ADD FOREIGN KEY (x, y) REFERENCES fk_notpartitioned_pk MATCH FULL
+error | S ERROR | C 23503 | M insert or update on table "fk_partitioned_fk_full_1" violates foreign key constraint "fk_partitioned_fk_full_x_y_fkey" | D MATCH FULL does not allow mixing of null and nonnull key values. | s public | t fk_partitioned_fk_full_1 | n fk_partitioned_fk_full_x_y_fkey
+ready I
+> 620 TRUNCATE fk_partitioned_fk_full
+done TRUNCATE TABLE
+ready I
+> 621 ALTER TABLE fk_partitioned_fk_full ADD FOREIGN KEY (x, y) REFERENCES fk_notpartitioned_pk MATCH FULL
+done ALTER TABLE
+ready I
+> 622 INSERT INTO fk_partitioned_fk_full VALUES (1, NULL)
+error | S ERROR | C 23503 | M insert or update on table "fk_partitioned_fk_full_1" violates foreign key constraint "fk_partitioned_fk_full_x_y_fkey" | D MATCH FULL does not allow mixing of null and nonnull key values. | s public | t fk_partitioned_fk_full_1 | n fk_partitioned_fk_full_x_y_fkey
+ready I
+> 623 DROP TABLE fk_partitioned_fk_full
+done DROP TABLE
+ready I
+> 624 SELECT tableoid::regclass, a, b FROM fk_partitioned_fk WHERE b IS NULL ORDER BY a
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row fk_partitioned_fk_3 | 2502 | null
+row fk_partitioned_fk_1 | null | null
+done SELECT 2
+ready I
+> 625 UPDATE fk_notpartitioned_pk SET a = a + 1 WHERE a = 2502
+done UPDATE 1
+ready I
+> 626 SELECT tableoid::regclass, a, b FROM fk_partitioned_fk WHERE b IS NULL ORDER BY a
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row fk_partitioned_fk_3 | 2502 | null
+row fk_partitioned_fk_1 | null | null
+row fk_partitioned_fk_1 | null | null
+done SELECT 3
+ready I
+> 627 INSERT INTO fk_partitioned_fk VALUES (2503, 2503)
+done INSERT 0 1
+ready I
+> 628 SELECT count(*) FROM fk_partitioned_fk WHERE a IS NULL
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 629 DELETE FROM fk_notpartitioned_pk
+done DELETE 2
+ready I
+> 630 SELECT count(*) FROM fk_partitioned_fk WHERE a IS NULL
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 631 ALTER TABLE fk_partitioned_fk DROP CONSTRAINT fk_partitioned_fk_a_b_fkey
+done ALTER TABLE
+ready I
+> 632 ALTER TABLE fk_partitioned_fk ADD FOREIGN KEY (a, b)
+done ALTER TABLE
+ready I
+> 633 INSERT INTO fk_notpartitioned_pk VALUES (2502, 2503)
+done INSERT 0 1
+ready I
+> 634 INSERT INTO fk_partitioned_fk_3 (a, b) VALUES (2502, 2503)
+done INSERT 0 1
+ready I
+> 635 UPDATE fk_notpartitioned_pk SET a = 1500 WHERE a = 2502
+error | S ERROR | C 23503 | M insert or update on table "fk_partitioned_fk_3" violates foreign key constraint "fk_partitioned_fk_a_b_fkey" | D Key (a, b)=(2501, 142857) is not present in table "fk_notpartitioned_pk". | s public | t fk_partitioned_fk_3 | n fk_partitioned_fk_a_b_fkey
+ready I
+> 636 INSERT INTO fk_notpartitioned_pk VALUES (2501, 142857)
+done INSERT 0 1
+ready I
+> 637 UPDATE fk_notpartitioned_pk SET a = 1500 WHERE a = 2502
+done UPDATE 1
+ready I
+> 638 SELECT * FROM fk_partitioned_fk WHERE b = 142857
+columns a:23:4:-1:0 b:23:4:-1:0
+row 2501 | 142857
+done SELECT 1
+ready I
+> 639 ALTER TABLE fk_partitioned_fk DROP CONSTRAINT fk_partitioned_fk_a_b_fkey
+done ALTER TABLE
+ready I
+> 640 ALTER TABLE fk_partitioned_fk ADD FOREIGN KEY (a, b)
+done ALTER TABLE
+ready I
+> 641 BEGIN
+done BEGIN
+ready T
+> 642 DELETE FROM fk_notpartitioned_pk WHERE b = 142857
+done DELETE 1
+ready T
+> 643 SELECT * FROM fk_partitioned_fk WHERE a IS NOT NULL OR b IS NOT NULL ORDER BY a NULLS LAST
+columns a:23:4:-1:0 b:23:4:-1:0
+row 2502 | null
+row null | 142857
+done SELECT 2
+ready T
+> 644 ROLLBACK
+done ROLLBACK
+ready I
+> 645 ALTER TABLE fk_partitioned_fk DROP CONSTRAINT fk_partitioned_fk_a_b_fkey
+done ALTER TABLE
+ready I
+> 646 ALTER TABLE fk_partitioned_fk ADD FOREIGN KEY (a, b)
+done ALTER TABLE
+ready I
+> 647 BEGIN
+done BEGIN
+ready T
+> 648 DELETE FROM fk_partitioned_fk
+done DELETE 5
+ready T
+> 649 DELETE FROM fk_notpartitioned_pk
+done DELETE 2
+ready T
+> 650 INSERT INTO fk_notpartitioned_pk VALUES (500, 100000), (2501, 100000)
+done INSERT 0 2
+ready T
+> 651 INSERT INTO fk_partitioned_fk VALUES (500, 100000)
+done INSERT 0 1
+ready T
+> 652 DELETE FROM fk_notpartitioned_pk WHERE a = 500
+done DELETE 1
+ready T
+> 653 SELECT * FROM fk_partitioned_fk ORDER BY a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 2501 | 100000
+done SELECT 1
+ready T
+> 654 ROLLBACK
+done ROLLBACK
+ready I
+> 655 ALTER TABLE fk_partitioned_fk DROP CONSTRAINT fk_partitioned_fk_a_b_fkey
+done ALTER TABLE
+ready I
+> 656 ALTER TABLE fk_partitioned_fk ADD FOREIGN KEY (a, b)
+done ALTER TABLE
+ready I
+> 657 UPDATE fk_notpartitioned_pk SET a = 2502 WHERE a = 2501
+done UPDATE 1
+ready I
+> 658 SELECT * FROM fk_partitioned_fk WHERE b = 142857
+columns a:23:4:-1:0 b:23:4:-1:0
+row 2502 | 142857
+done SELECT 1
+ready I
+> 659 SELECT * FROM fk_partitioned_fk WHERE b = 142857
+columns a:23:4:-1:0 b:23:4:-1:0
+row 2502 | 142857
+done SELECT 1
+ready I
+> 660 DELETE FROM fk_notpartitioned_pk WHERE b = 142857
+done DELETE 1
+ready I
+> 661 SELECT * FROM fk_partitioned_fk WHERE a = 142857
+columns a:23:4:-1:0 b:23:4:-1:0
+done SELECT 0
+ready I
+> 662 DROP TABLE fk_partitioned_fk_2
+done DROP TABLE
+ready I
+> 663 CREATE TABLE fk_partitioned_fk_2 PARTITION OF fk_partitioned_fk FOR VALUES IN (1500,1502)
+done CREATE TABLE
+ready I
+> 664 ALTER TABLE fk_partitioned_fk DETACH PARTITION fk_partitioned_fk_2
+done ALTER TABLE
+ready I
+> 665 BEGIN
+done BEGIN
+ready T
+> 666 DROP TABLE fk_partitioned_fk
+done DROP TABLE
+ready T
+> 667 ROLLBACK
+done ROLLBACK
+ready I
+> 668 ALTER TABLE fk_partitioned_fk ATTACH PARTITION fk_partitioned_fk_2 FOR VALUES IN (1500,1502)
+done ALTER TABLE
+ready I
+> 669 DROP TABLE fk_partitioned_fk_2
+done DROP TABLE
+ready I
+> 670 CREATE TABLE fk_partitioned_fk_2 (b int, c text, a int,
+done CREATE TABLE
+ready I
+> 671 ALTER TABLE fk_partitioned_fk_2 DROP COLUMN c
+done ALTER TABLE
+ready I
+> 672 ALTER TABLE fk_partitioned_fk ATTACH PARTITION fk_partitioned_fk_2 FOR VALUES IN (1500,1502)
+done ALTER TABLE
+ready I
+> 673 DROP TABLE fk_partitioned_fk_2
+done DROP TABLE
+ready I
+> 674 CREATE TABLE fk_partitioned_fk_4 (a int, b int, FOREIGN KEY (a, b) REFERENCES fk_notpartitioned_pk(a, b) ON UPDATE CASCADE ON DELETE CASCADE) PARTITION BY RANGE (b, a)
+done CREATE TABLE
+ready I
+> 675 CREATE TABLE fk_partitioned_fk_4_1 PARTITION OF fk_partitioned_fk_4 FOR VALUES FROM (1,1) TO (100,100)
+done CREATE TABLE
+ready I
+> 676 CREATE TABLE fk_partitioned_fk_4_2 (a int, b int, FOREIGN KEY (a, b) REFERENCES fk_notpartitioned_pk(a, b) ON UPDATE SET NULL)
+done CREATE TABLE
+ready I
+> 677 ALTER TABLE fk_partitioned_fk_4 ATTACH PARTITION fk_partitioned_fk_4_2 FOR VALUES FROM (100,100) TO (1000,1000)
+done ALTER TABLE
+ready I
+> 678 ALTER TABLE fk_partitioned_fk ATTACH PARTITION fk_partitioned_fk_4 FOR VALUES IN (3500,3502)
+done ALTER TABLE
+ready I
+> 679 ALTER TABLE fk_partitioned_fk DETACH PARTITION fk_partitioned_fk_4
+done ALTER TABLE
+ready I
+> 680 ALTER TABLE fk_partitioned_fk ATTACH PARTITION fk_partitioned_fk_4 FOR VALUES IN (3500,3502)
+done ALTER TABLE
+ready I
+> 681 CREATE TABLE fk_partitioned_fk_5 (a int, b int,
+done CREATE TABLE
+ready I
+> 682 CREATE TABLE fk_partitioned_fk_5_1 (a int, b int, FOREIGN KEY (a, b) REFERENCES fk_notpartitioned_pk)
+done CREATE TABLE
+ready I
+> 683 ALTER TABLE fk_partitioned_fk ATTACH PARTITION fk_partitioned_fk_5 FOR VALUES IN (4500)
+done ALTER TABLE
+ready I
+> 684 ALTER TABLE fk_partitioned_fk_5 ATTACH PARTITION fk_partitioned_fk_5_1 FOR VALUES FROM (0) TO (10)
+done ALTER TABLE
+ready I
+> 685 ALTER TABLE fk_partitioned_fk DETACH PARTITION fk_partitioned_fk_5
+done ALTER TABLE
+ready I
+> 686 ALTER TABLE fk_partitioned_fk ATTACH PARTITION fk_partitioned_fk_5 FOR VALUES IN (4500)
+done ALTER TABLE
+ready I
+> 687 ALTER TABLE fk_partitioned_fk_5 DETACH PARTITION fk_partitioned_fk_5_1
+done ALTER TABLE
+ready I
+> 688 ALTER TABLE fk_partitioned_fk_5 ATTACH PARTITION fk_partitioned_fk_5_1 FOR VALUES FROM (0) TO (10)
+done ALTER TABLE
+ready I
+> 689 CREATE TABLE fk_partitioned_fk_2 (a int, b int) PARTITION BY RANGE (b)
+done CREATE TABLE
+ready I
+> 690 CREATE TABLE fk_partitioned_fk_2_1 PARTITION OF fk_partitioned_fk_2 FOR VALUES FROM (0) TO (1000)
+done CREATE TABLE
+ready I
+> 691 CREATE TABLE fk_partitioned_fk_2_2 PARTITION OF fk_partitioned_fk_2 FOR VALUES FROM (1000) TO (2000)
+done CREATE TABLE
+ready I
+> 692 INSERT INTO fk_partitioned_fk_2 VALUES (1600, 601), (1600, 1601)
+done INSERT 0 2
+ready I
+> 693 ALTER TABLE fk_partitioned_fk ATTACH PARTITION fk_partitioned_fk_2
+error | S ERROR | C 23503 | M insert or update on table "fk_partitioned_fk_2_1" violates foreign key constraint "fk_partitioned_fk_a_b_fkey" | D Key (a, b)=(1600, 601) is not present in table "fk_notpartitioned_pk". | s public | t fk_partitioned_fk_2_1 | n fk_partitioned_fk_a_b_fkey
+ready I
+> 694 INSERT INTO fk_notpartitioned_pk VALUES (1600, 601), (1600, 1601)
+done INSERT 0 2
+ready I
+> 695 ALTER TABLE fk_partitioned_fk ATTACH PARTITION fk_partitioned_fk_2
+done ALTER TABLE
+ready I
+> 696 CREATE TABLE fk_partitioned_pk_6 (a int PRIMARY KEY)
+done CREATE TABLE
+ready I
+> 697 CREATE TABLE fk_partitioned_fk_6 (a int REFERENCES fk_partitioned_pk_6) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 698 ALTER TABLE fk_partitioned_fk_6 ATTACH PARTITION fk_partitioned_pk_6 FOR VALUES IN (1)
+error | S ERROR | C 0A000 | M cannot attach table "fk_partitioned_pk_6" as a partition because it is referenced by foreign key "fk_partitioned_fk_6_a_fkey"
+ready I
+> 699 DROP TABLE fk_partitioned_pk_6, fk_partitioned_fk_6
+done DROP TABLE
+ready I
+> 700 CREATE TABLE fk_partitioned_pk_6 (a int PRIMARY KEY) PARTITION BY list (a)
+done CREATE TABLE
+ready I
+> 701 CREATE TABLE fk_partitioned_pk_61 PARTITION OF fk_partitioned_pk_6 FOR VALUES IN (1)
+done CREATE TABLE
+ready I
+> 702 CREATE TABLE fk_partitioned_fk_6 (a int REFERENCES fk_partitioned_pk_61) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 703 ALTER TABLE fk_partitioned_fk_6 ATTACH PARTITION fk_partitioned_pk_6 FOR VALUES IN (1)
+error | S ERROR | C 55006 | M cannot ALTER TABLE "fk_partitioned_pk_61" because it is being used by active queries in this session
+ready I
+> 704 DROP TABLE fk_partitioned_pk_6, fk_partitioned_fk_6
+done DROP TABLE
+ready I
+> 705 create role regress_other_partitioned_fk_owner
+done CREATE ROLE
+ready I
+> 706 grant references on fk_notpartitioned_pk to regress_other_partitioned_fk_owner
+done GRANT
+ready I
+> 707 set role regress_other_partitioned_fk_owner
+done SET
+parameter is_superuser=off
+ready I
+> 708 create table other_partitioned_fk(a int, b int) partition by list (a)
+error | S ERROR | C 42501 | M permission denied for schema public | P 14
+ready I
+> 709 create table other_partitioned_fk_1 partition of other_partitioned_fk
+error | S ERROR | C 42501 | M permission denied for schema public | P 14
+ready I
+> 710 insert into other_partitioned_fk
+error | S ERROR | C 42P01 | M relation "other_partitioned_fk" does not exist | P 13
+ready I
+> 711 alter table other_partitioned_fk add foreign key (a, b)
+error | S ERROR | C 42P01 | M relation "other_partitioned_fk" does not exist
+ready I
+> 712 reset role
+done RESET
+parameter is_superuser=on
+ready I
+> 713 insert into fk_notpartitioned_pk (a, b)
+done INSERT 0 10
+ready I
+> 714 set role regress_other_partitioned_fk_owner
+done SET
+parameter is_superuser=off
+ready I
+> 715 alter table other_partitioned_fk add foreign key (a, b)
+error | S ERROR | C 42P01 | M relation "other_partitioned_fk" does not exist
+ready I
+> 716 drop table other_partitioned_fk
+error | S ERROR | C 42P01 | M table "other_partitioned_fk" does not exist
+ready I
+> 717 reset role
+done RESET
+parameter is_superuser=on
+ready I
+> 718 revoke all on fk_notpartitioned_pk from regress_other_partitioned_fk_owner
+done REVOKE
+ready I
+> 719 drop role regress_other_partitioned_fk_owner
+done DROP ROLE
+ready I
+> 720 CREATE TABLE parted_self_fk (
+done CREATE TABLE
+ready I
+> 721 CREATE TABLE part1_self_fk (
+done CREATE TABLE
+ready I
+> 722 ALTER TABLE parted_self_fk ATTACH PARTITION part1_self_fk FOR VALUES FROM (0) TO (10)
+done ALTER TABLE
+ready I
+> 723 CREATE TABLE part2_self_fk PARTITION OF parted_self_fk FOR VALUES FROM (10) TO (20)
+done CREATE TABLE
+ready I
+> 724 CREATE TABLE part3_self_fk (	-- a partitioned partition
+done CREATE TABLE
+ready I
+> 725 CREATE TABLE part32_self_fk PARTITION OF part3_self_fk FOR VALUES FROM (20) TO (30)
+done CREATE TABLE
+ready I
+> 726 ALTER TABLE parted_self_fk ATTACH PARTITION part3_self_fk FOR VALUES FROM (20) TO (40)
+done ALTER TABLE
+ready I
+> 727 CREATE TABLE part33_self_fk (
+done CREATE TABLE
+ready I
+> 728 ALTER TABLE part3_self_fk ATTACH PARTITION part33_self_fk FOR VALUES FROM (30) TO (40)
+done ALTER TABLE
+ready I
+> 729 INSERT INTO parted_self_fk VALUES (1, NULL), (2, NULL), (3, NULL)
+done INSERT 0 3
+ready I
+> 730 INSERT INTO parted_self_fk VALUES (10, 1), (11, 2), (12, 3) RETURNING tableoid::regclass
+columns tableoid:2205:4:-1:0
+row part2_self_fk
+row part2_self_fk
+row part2_self_fk
+done INSERT 0 3
+ready I
+> 731 INSERT INTO parted_self_fk VALUES (4, 5)
+error | S ERROR | C 23503 | M insert or update on table "part1_self_fk" violates foreign key constraint "parted_self_fk_id_abc_fkey" | D Key (id_abc)=(5) is not present in table "parted_self_fk". | s public | t part1_self_fk | n parted_self_fk_id_abc_fkey
+ready I
+> 732 DELETE FROM parted_self_fk WHERE id = 1 RETURNING *
+error | S ERROR | C 23503 | M update or delete on table "part1_self_fk" violates foreign key constraint "parted_self_fk_id_abc_fkey1" on table "parted_self_fk" | D Key (id)=(1) is still referenced from table "parted_self_fk". | s public | t parted_self_fk | n parted_self_fk_id_abc_fkey1
+ready I
+> 733 SELECT cr.relname, co.conname, co.convalidated,
+columns relname:19:64:-1:0 conname:19:64:-1:0 convalidated:16:1:-1:0 conparent:19:64:-1:0 convalidated:16:1:-1:0 foreignrel:19:64:-1:0
+row part1_self_fk | parted_self_fk_id_abc_fkey | t | parted_self_fk_id_abc_fkey | t | parted_self_fk
+row part2_self_fk | parted_self_fk_id_abc_fkey | t | parted_self_fk_id_abc_fkey | t | parted_self_fk
+row part32_self_fk | parted_self_fk_id_abc_fkey | t | parted_self_fk_id_abc_fkey | t | parted_self_fk
+row part33_self_fk | parted_self_fk_id_abc_fkey | t | parted_self_fk_id_abc_fkey | t | parted_self_fk
+row part3_self_fk | parted_self_fk_id_abc_fkey | t | parted_self_fk_id_abc_fkey | t | parted_self_fk
+row parted_self_fk | parted_self_fk_id_abc_fkey | t | null | null | parted_self_fk
+row parted_self_fk | parted_self_fk_id_abc_fkey1 | t | parted_self_fk_id_abc_fkey | t | part1_self_fk
+row parted_self_fk | parted_self_fk_id_abc_fkey2 | t | parted_self_fk_id_abc_fkey | t | part2_self_fk
+row parted_self_fk | parted_self_fk_id_abc_fkey3 | t | parted_self_fk_id_abc_fkey | t | part3_self_fk
+row parted_self_fk | parted_self_fk_id_abc_fkey4 | t | parted_self_fk_id_abc_fkey3 | t | part32_self_fk
+row parted_self_fk | parted_self_fk_id_abc_fkey5 | t | parted_self_fk_id_abc_fkey3 | t | part33_self_fk
+done SELECT 11
+ready I
+> 734 ALTER TABLE parted_self_fk DETACH PARTITION part2_self_fk
+done ALTER TABLE
+ready I
+> 735 INSERT INTO part2_self_fk VALUES (16, 9)
+error | S ERROR | C 23503 | M insert or update on table "part2_self_fk" violates foreign key constraint "parted_self_fk_id_abc_fkey" | D Key (id_abc)=(9) is not present in table "parted_self_fk". | s public | t part2_self_fk | n parted_self_fk_id_abc_fkey
+ready I
+> 736 DELETE FROM parted_self_fk WHERE id = 2 RETURNING *
+error | S ERROR | C 23503 | M update or delete on table "part1_self_fk" violates foreign key constraint "part2_self_fk_id_abc_fkey" on table "part2_self_fk" | D Key (id)=(2) is still referenced from table "part2_self_fk". | s public | t part2_self_fk | n part2_self_fk_id_abc_fkey
+ready I
+> 737 ALTER TABLE parted_self_fk ATTACH PARTITION part2_self_fk FOR VALUES FROM (10) TO (20)
+done ALTER TABLE
+ready I
+> 738 INSERT INTO parted_self_fk VALUES (16, 9)
+error | S ERROR | C 23503 | M insert or update on table "part2_self_fk" violates foreign key constraint "parted_self_fk_id_abc_fkey" | D Key (id_abc)=(9) is not present in table "parted_self_fk". | s public | t part2_self_fk | n parted_self_fk_id_abc_fkey
+ready I
+> 739 DELETE FROM parted_self_fk WHERE id = 3 RETURNING *
+error | S ERROR | C 23503 | M update or delete on table "part1_self_fk" violates foreign key constraint "parted_self_fk_id_abc_fkey1" on table "parted_self_fk" | D Key (id)=(3) is still referenced from table "parted_self_fk". | s public | t parted_self_fk | n parted_self_fk_id_abc_fkey1
+ready I
+> 740 ALTER TABLE parted_self_fk DETACH PARTITION part2_self_fk
+done ALTER TABLE
+ready I
+> 741 ALTER TABLE parted_self_fk ATTACH PARTITION part2_self_fk FOR VALUES FROM (10) TO (20)
+done ALTER TABLE
+ready I
+> 742 ALTER TABLE parted_self_fk DETACH PARTITION part3_self_fk
+done ALTER TABLE
+ready I
+> 743 ALTER TABLE parted_self_fk ATTACH PARTITION part3_self_fk FOR VALUES FROM (30) TO (40)
+done ALTER TABLE
+ready I
+> 744 ALTER TABLE part3_self_fk DETACH PARTITION part33_self_fk
+done ALTER TABLE
+ready I
+> 745 ALTER TABLE part3_self_fk ATTACH PARTITION part33_self_fk FOR VALUES FROM (30) TO (40)
+done ALTER TABLE
+ready I
+> 746 SELECT cr.relname, co.conname, co.convalidated,
+columns relname:19:64:-1:0 conname:19:64:-1:0 convalidated:16:1:-1:0 conparent:19:64:-1:0 convalidated:16:1:-1:0 foreignrel:19:64:-1:0
+row part1_self_fk | parted_self_fk_id_abc_fkey | t | parted_self_fk_id_abc_fkey | t | parted_self_fk
+row part2_self_fk | parted_self_fk_id_abc_fkey | t | parted_self_fk_id_abc_fkey | t | parted_self_fk
+row part32_self_fk | parted_self_fk_id_abc_fkey | t | parted_self_fk_id_abc_fkey | t | parted_self_fk
+row part33_self_fk | parted_self_fk_id_abc_fkey | t | parted_self_fk_id_abc_fkey | t | parted_self_fk
+row part3_self_fk | parted_self_fk_id_abc_fkey | t | parted_self_fk_id_abc_fkey | t | parted_self_fk
+row parted_self_fk | parted_self_fk_id_abc_fkey | t | null | null | parted_self_fk
+row parted_self_fk | parted_self_fk_id_abc_fkey1 | t | parted_self_fk_id_abc_fkey | t | part1_self_fk
+row parted_self_fk | parted_self_fk_id_abc_fkey2 | t | parted_self_fk_id_abc_fkey | t | part2_self_fk
+row parted_self_fk | parted_self_fk_id_abc_fkey3 | t | parted_self_fk_id_abc_fkey | t | part3_self_fk
+row parted_self_fk | parted_self_fk_id_abc_fkey4 | t | parted_self_fk_id_abc_fkey3 | t | part32_self_fk
+row parted_self_fk | parted_self_fk_id_abc_fkey5 | t | parted_self_fk_id_abc_fkey3 | t | part33_self_fk
+done SELECT 11
+ready I
+> 747 create schema fkpart0
+done CREATE SCHEMA
+ready I
+> 748 alter table fkpart0.fk_part add foreign key (a) references fkpart0.pkey
+done ALTER TABLE
+ready I
+> 749 alter table fkpart0.fk_part_1 drop constraint fk_part_1_a_fkey
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "fk_part_1_a_fkey" of relation "fk_part_1"
+ready I
+> 750 alter table fkpart0.fk_part_23 drop constraint fk_part_23_a_fkey
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "fk_part_23_a_fkey" of relation "fk_part_23"
+ready I
+> 751 alter table fkpart0.fk_part_23_2 drop constraint fk_part_23_a_fkey
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "fk_part_23_a_fkey" of relation "fk_part_23_2"
+ready I
+> 752 create table fkpart0.fk_part_4 partition of fkpart0.fk_part for values in (4)
+done CREATE TABLE
+ready I
+> 753 alter table fkpart0.fk_part_4 drop constraint fk_part_a_fkey
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "fk_part_a_fkey" of relation "fk_part_4"
+ready I
+> 754 create table fkpart0.fk_part_56 partition of fkpart0.fk_part
+done CREATE TABLE
+ready I
+> 755 create table fkpart0.fk_part_56_5 partition of fkpart0.fk_part_56
+done CREATE TABLE
+ready I
+> 756 alter table fkpart0.fk_part_56 drop constraint fk_part_a_fkey
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "fk_part_a_fkey" of relation "fk_part_56"
+ready I
+> 757 alter table fkpart0.fk_part_56_5 drop constraint fk_part_a_fkey
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "fk_part_a_fkey" of relation "fk_part_56_5"
+ready I
+> 758 create schema fkpart1
+done CREATE SCHEMA
+ready I
+> 759 alter table fkpart1.fk_part add foreign key (a) references fkpart1.pkey
+done ALTER TABLE
+ready I
+> 760 insert into fkpart1.fk_part values (1)
+error | S ERROR | C 23503 | M insert or update on table "fk_part_1_1" violates foreign key constraint "fk_part_a_fkey" | D Key (a)=(1) is not present in table "pkey". | s fkpart1 | t fk_part_1_1 | n fk_part_a_fkey
+ready I
+> 761 insert into fkpart1.pkey values (1)
+done INSERT 0 1
+ready I
+> 762 insert into fkpart1.fk_part values (1)
+done INSERT 0 1
+ready I
+> 763 delete from fkpart1.pkey where a = 1
+error | S ERROR | C 23503 | M update or delete on table "pkey" violates foreign key constraint "fk_part_a_fkey" on table "fk_part" | D Key (a)=(1) is still referenced from table "fk_part". | s fkpart1 | t fk_part | n fk_part_a_fkey
+ready I
+> 764 alter table fkpart1.fk_part detach partition fkpart1.fk_part_1
+done ALTER TABLE
+ready I
+> 765 create table fkpart1.fk_part_1_2 partition of fkpart1.fk_part_1 for values in (2)
+done CREATE TABLE
+ready I
+> 766 insert into fkpart1.fk_part_1 values (2)
+error | S ERROR | C 23503 | M insert or update on table "fk_part_1_2" violates foreign key constraint "fk_part_a_fkey" | D Key (a)=(2) is not present in table "pkey". | s fkpart1 | t fk_part_1_2 | n fk_part_a_fkey
+ready I
+> 767 delete from fkpart1.pkey where a = 1
+error | S ERROR | C 23503 | M update or delete on table "pkey" violates foreign key constraint "fk_part_a_fkey" on table "fk_part_1" | D Key (a)=(1) is still referenced from table "fk_part_1". | s fkpart1 | t fk_part_1 | n fk_part_a_fkey
+ready I
+> 768 create schema fkpart2
+done CREATE SCHEMA
+ready I
+> 769 alter table fkpart2.fk_part_1 attach partition fkpart2.fk_part_1_1 for values in (1)
+done ALTER TABLE
+ready I
+> 770 alter table fkpart2.fk_part_1 drop constraint fkey
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "fkey" of relation "fk_part_1"
+ready I
+> 771 alter table fkpart2.fk_part_1_1 drop constraint my_fkey
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "my_fkey" of relation "fk_part_1_1"
+ready I
+> 772 alter table fkpart2.fk_part detach partition fkpart2.fk_part_1
+done ALTER TABLE
+ready I
+> 773 alter table fkpart2.fk_part_1 drop constraint fkey
+done ALTER TABLE
+ready I
+> 774 alter table fkpart2.fk_part_1_1 drop constraint my_fkey
+error | S ERROR | C 42704 | M constraint "my_fkey" of relation "fk_part_1_1" does not exist
+ready I
+> 775 create schema fkpart3
+done CREATE SCHEMA
+ready I
+> 776 begin
+done BEGIN
+ready T
+> 777 set constraints fkpart3.fkey deferred
+done SET CONSTRAINTS
+ready T
+> 778 insert into fkpart3.fk_part values (1)
+done INSERT 0 1
+ready T
+> 779 insert into fkpart3.pkey values (1)
+done INSERT 0 1
+ready T
+> 780 commit
+done COMMIT
+ready I
+> 781 begin
+done BEGIN
+ready T
+> 782 set constraints fkpart3.fkey deferred
+done SET CONSTRAINTS
+ready T
+> 783 delete from fkpart3.pkey
+done DELETE 1
+ready T
+> 784 delete from fkpart3.fk_part
+done DELETE 1
+ready T
+> 785 commit
+done COMMIT
+ready I
+> 786 drop schema fkpart0, fkpart1, fkpart2, fkpart3 cascade
+notice | S NOTICE | C 00000 | M drop cascades to 10 other objects | D drop cascades to table fkpart3.pkey\ndrop cascades to table fkpart3.fk_part\ndrop cascades to table fkpart2.pkey\ndrop cascades to table fkpart2.fk_part\ndrop cascades to table fkpart2.fk_part_1\ndrop cascades to table fkpart1.pkey\ndrop cascades to table fkpart1.fk_part\ndrop cascades to table fkpart1.fk_part_1\ndrop cascades to table fkpart0.pkey\ndrop cascades to table fkpart0.fk_part
+done DROP SCHEMA
+ready I
+> 787 CREATE SCHEMA fkpart3
+done CREATE SCHEMA
+ready I
+> 788 SET search_path TO fkpart3
+done SET
+ready I
+> 789 CREATE TABLE pk (a int PRIMARY KEY) PARTITION BY RANGE (a)
+done CREATE TABLE
+ready I
+> 790 CREATE TABLE pk1 PARTITION OF pk FOR VALUES FROM (0) TO (1000)
+done CREATE TABLE
+ready I
+> 791 CREATE TABLE pk2 (b int, a int)
+done CREATE TABLE
+ready I
+> 792 ALTER TABLE pk2 DROP COLUMN b
+done ALTER TABLE
+ready I
+> 793 ALTER TABLE pk2 ALTER a SET NOT NULL
+done ALTER TABLE
+ready I
+> 794 ALTER TABLE pk ATTACH PARTITION pk2 FOR VALUES FROM (1000) TO (2000)
+done ALTER TABLE
+ready I
+> 795 CREATE TABLE fk (a int) PARTITION BY RANGE (a)
+done CREATE TABLE
+ready I
+> 796 CREATE TABLE fk1 PARTITION OF fk FOR VALUES FROM (0) TO (750)
+done CREATE TABLE
+ready I
+> 797 ALTER TABLE fk ADD FOREIGN KEY (a) REFERENCES pk
+done ALTER TABLE
+ready I
+> 798 CREATE TABLE fk2 (b int, a int)
+done CREATE TABLE
+ready I
+> 799 ALTER TABLE fk2 DROP COLUMN b
+done ALTER TABLE
+ready I
+> 800 ALTER TABLE fk ATTACH PARTITION fk2 FOR VALUES FROM (750) TO (3500)
+done ALTER TABLE
+ready I
+> 801 CREATE TABLE pk3 PARTITION OF pk FOR VALUES FROM (2000) TO (3000)
+done CREATE TABLE
+ready I
+> 802 CREATE TABLE pk4 (LIKE pk)
+done CREATE TABLE
+ready I
+> 803 ALTER TABLE pk ATTACH PARTITION pk4 FOR VALUES FROM (3000) TO (4000)
+done ALTER TABLE
+ready I
+> 804 CREATE TABLE pk5 (c int, b int, a int NOT NULL) PARTITION BY RANGE (a)
+done CREATE TABLE
+ready I
+> 805 ALTER TABLE pk5 DROP COLUMN b, DROP COLUMN c
+done ALTER TABLE
+ready I
+> 806 CREATE TABLE pk51 PARTITION OF pk5 FOR VALUES FROM (4000) TO (4500)
+done CREATE TABLE
+ready I
+> 807 CREATE TABLE pk52 PARTITION OF pk5 FOR VALUES FROM (4500) TO (5000)
+done CREATE TABLE
+ready I
+> 808 ALTER TABLE pk ATTACH PARTITION pk5 FOR VALUES FROM (4000) TO (5000)
+done ALTER TABLE
+ready I
+> 809 CREATE TABLE fk3 PARTITION OF fk FOR VALUES FROM (3500) TO (5000)
+done CREATE TABLE
+ready I
+> 810 INSERT into fk VALUES (1)
+error | S ERROR | C 23503 | M insert or update on table "fk1" violates foreign key constraint "fk_a_fkey" | D Key (a)=(1) is not present in table "pk". | s fkpart3 | t fk1 | n fk_a_fkey
+ready I
+> 811 INSERT into fk VALUES (1000)
+error | S ERROR | C 23503 | M insert or update on table "fk2" violates foreign key constraint "fk_a_fkey" | D Key (a)=(1000) is not present in table "pk". | s fkpart3 | t fk2 | n fk_a_fkey
+ready I
+> 812 INSERT into fk VALUES (2000)
+error | S ERROR | C 23503 | M insert or update on table "fk2" violates foreign key constraint "fk_a_fkey" | D Key (a)=(2000) is not present in table "pk". | s fkpart3 | t fk2 | n fk_a_fkey
+ready I
+> 813 INSERT into fk VALUES (3000)
+error | S ERROR | C 23503 | M insert or update on table "fk2" violates foreign key constraint "fk_a_fkey" | D Key (a)=(3000) is not present in table "pk". | s fkpart3 | t fk2 | n fk_a_fkey
+ready I
+> 814 INSERT into fk VALUES (4000)
+error | S ERROR | C 23503 | M insert or update on table "fk3" violates foreign key constraint "fk_a_fkey" | D Key (a)=(4000) is not present in table "pk". | s fkpart3 | t fk3 | n fk_a_fkey
+ready I
+> 815 INSERT into fk VALUES (4500)
+error | S ERROR | C 23503 | M insert or update on table "fk3" violates foreign key constraint "fk_a_fkey" | D Key (a)=(4500) is not present in table "pk". | s fkpart3 | t fk3 | n fk_a_fkey
+ready I
+> 816 INSERT into pk VALUES (1), (1000), (2000), (3000), (4000), (4500)
+done INSERT 0 6
+ready I
+> 817 INSERT into fk VALUES (1), (1000), (2000), (3000), (4000), (4500)
+done INSERT 0 6
+ready I
+> 818 DELETE FROM pk WHERE a = 1
+error | S ERROR | C 23503 | M update or delete on table "pk1" violates foreign key constraint "fk_a_fkey1" on table "fk" | D Key (a)=(1) is still referenced from table "fk". | s fkpart3 | t fk | n fk_a_fkey1
+ready I
+> 819 DELETE FROM pk WHERE a = 1000
+error | S ERROR | C 23503 | M update or delete on table "pk2" violates foreign key constraint "fk_a_fkey2" on table "fk" | D Key (a)=(1000) is still referenced from table "fk". | s fkpart3 | t fk | n fk_a_fkey2
+ready I
+> 820 DELETE FROM pk WHERE a = 2000
+error | S ERROR | C 23503 | M update or delete on table "pk3" violates foreign key constraint "fk_a_fkey3" on table "fk" | D Key (a)=(2000) is still referenced from table "fk". | s fkpart3 | t fk | n fk_a_fkey3
+ready I
+> 821 DELETE FROM pk WHERE a = 3000
+error | S ERROR | C 23503 | M update or delete on table "pk4" violates foreign key constraint "fk_a_fkey4" on table "fk" | D Key (a)=(3000) is still referenced from table "fk". | s fkpart3 | t fk | n fk_a_fkey4
+ready I
+> 822 DELETE FROM pk WHERE a = 4000
+error | S ERROR | C 23503 | M update or delete on table "pk51" violates foreign key constraint "fk_a_fkey6" on table "fk" | D Key (a)=(4000) is still referenced from table "fk". | s fkpart3 | t fk | n fk_a_fkey6
+ready I
+> 823 DELETE FROM pk WHERE a = 4500
+error | S ERROR | C 23503 | M update or delete on table "pk52" violates foreign key constraint "fk_a_fkey7" on table "fk" | D Key (a)=(4500) is still referenced from table "fk". | s fkpart3 | t fk | n fk_a_fkey7
+ready I
+> 824 UPDATE pk SET a = 2 WHERE a = 1
+error | S ERROR | C 23503 | M update or delete on table "pk1" violates foreign key constraint "fk_a_fkey1" on table "fk" | D Key (a)=(1) is still referenced from table "fk". | s fkpart3 | t fk | n fk_a_fkey1
+ready I
+> 825 UPDATE pk SET a = 1002 WHERE a = 1000
+error | S ERROR | C 23503 | M update or delete on table "pk2" violates foreign key constraint "fk_a_fkey2" on table "fk" | D Key (a)=(1000) is still referenced from table "fk". | s fkpart3 | t fk | n fk_a_fkey2
+ready I
+> 826 UPDATE pk SET a = 2002 WHERE a = 2000
+error | S ERROR | C 23503 | M update or delete on table "pk3" violates foreign key constraint "fk_a_fkey3" on table "fk" | D Key (a)=(2000) is still referenced from table "fk". | s fkpart3 | t fk | n fk_a_fkey3
+ready I
+> 827 UPDATE pk SET a = 3002 WHERE a = 3000
+error | S ERROR | C 23503 | M update or delete on table "pk4" violates foreign key constraint "fk_a_fkey4" on table "fk" | D Key (a)=(3000) is still referenced from table "fk". | s fkpart3 | t fk | n fk_a_fkey4
+ready I
+> 828 UPDATE pk SET a = 4002 WHERE a = 4000
+error | S ERROR | C 23503 | M update or delete on table "pk51" violates foreign key constraint "fk_a_fkey6" on table "fk" | D Key (a)=(4000) is still referenced from table "fk". | s fkpart3 | t fk | n fk_a_fkey6
+ready I
+> 829 UPDATE pk SET a = 4502 WHERE a = 4500
+error | S ERROR | C 23503 | M update or delete on table "pk52" violates foreign key constraint "fk_a_fkey7" on table "fk" | D Key (a)=(4500) is still referenced from table "fk". | s fkpart3 | t fk | n fk_a_fkey7
+ready I
+> 830 DELETE FROM fk
+done DELETE 6
+ready I
+> 831 UPDATE pk SET a = 2 WHERE a = 1
+done UPDATE 1
+ready I
+> 832 DELETE FROM pk WHERE a = 2
+done DELETE 1
+ready I
+> 833 UPDATE pk SET a = 1002 WHERE a = 1000
+done UPDATE 1
+ready I
+> 834 DELETE FROM pk WHERE a = 1002
+done DELETE 1
+ready I
+> 835 UPDATE pk SET a = 2002 WHERE a = 2000
+done UPDATE 1
+ready I
+> 836 DELETE FROM pk WHERE a = 2002
+done DELETE 1
+ready I
+> 837 UPDATE pk SET a = 3002 WHERE a = 3000
+done UPDATE 1
+ready I
+> 838 DELETE FROM pk WHERE a = 3002
+done DELETE 1
+ready I
+> 839 UPDATE pk SET a = 4002 WHERE a = 4000
+done UPDATE 1
+ready I
+> 840 DELETE FROM pk WHERE a = 4002
+done DELETE 1
+ready I
+> 841 UPDATE pk SET a = 4502 WHERE a = 4500
+done UPDATE 1
+ready I
+> 842 DELETE FROM pk WHERE a = 4502
+done DELETE 1
+ready I
+> 843 CREATE TABLE ffk (a int, b int REFERENCES pk) PARTITION BY list (a)
+done CREATE TABLE
+ready I
+> 844 CREATE TABLE ffk1 PARTITION OF ffk FOR VALUES IN (1)
+done CREATE TABLE
+ready I
+> 845 ALTER TABLE ffk1 ADD FOREIGN KEY (a) REFERENCES pk
+done ALTER TABLE
+ready I
+> 846 ALTER TABLE ffk DETACH PARTITION ffk1
+done ALTER TABLE
+ready I
+> 847 DROP TABLE ffk, ffk1
+done DROP TABLE
+ready I
+> 848 CREATE SCHEMA fkpart4
+done CREATE SCHEMA
+ready I
+> 849 SET search_path TO fkpart4
+done SET
+ready I
+> 850 CREATE TABLE droppk (a int PRIMARY KEY) PARTITION BY RANGE (a)
+done CREATE TABLE
+ready I
+> 851 CREATE TABLE droppk1 PARTITION OF droppk FOR VALUES FROM (0) TO (1000)
+done CREATE TABLE
+ready I
+> 852 CREATE TABLE droppk_d PARTITION OF droppk DEFAULT
+done CREATE TABLE
+ready I
+> 853 CREATE TABLE droppk2 PARTITION OF droppk FOR VALUES FROM (1000) TO (2000)
+done CREATE TABLE
+ready I
+> 854 CREATE TABLE droppk21 PARTITION OF droppk2 FOR VALUES FROM (1000) TO (1400)
+done CREATE TABLE
+ready I
+> 855 CREATE TABLE droppk2_d PARTITION OF droppk2 DEFAULT
+done CREATE TABLE
+ready I
+> 856 INSERT into droppk VALUES (1), (1000), (1500), (2000)
+done INSERT 0 4
+ready I
+> 857 CREATE TABLE dropfk (a int REFERENCES droppk)
+done CREATE TABLE
+ready I
+> 858 INSERT into dropfk VALUES (1), (1000), (1500), (2000)
+done INSERT 0 4
+ready I
+> 859 ALTER TABLE droppk DETACH PARTITION droppk_d
+error | S ERROR | C 23503 | M removing partition "droppk_d" violates foreign key constraint "dropfk_a_fkey5" | D Key (a)=(2000) is still referenced from table "dropfk". | s fkpart4 | t dropfk | n dropfk_a_fkey5
+ready I
+> 860 ALTER TABLE droppk2 DETACH PARTITION droppk2_d
+error | S ERROR | C 23503 | M removing partition "droppk2_d" violates foreign key constraint "dropfk_a_fkey4" | D Key (a)=(1500) is still referenced from table "dropfk". | s fkpart4 | t dropfk | n dropfk_a_fkey4
+ready I
+> 861 ALTER TABLE droppk DETACH PARTITION droppk1
+error | S ERROR | C 23503 | M removing partition "droppk1" violates foreign key constraint "dropfk_a_fkey1" | D Key (a)=(1) is still referenced from table "dropfk". | s fkpart4 | t dropfk | n dropfk_a_fkey1
+ready I
+> 862 ALTER TABLE droppk DETACH PARTITION droppk2
+error | S ERROR | C 23503 | M removing partition "droppk2" violates foreign key constraint "dropfk_a_fkey2" | D Key (a)=(1000) is still referenced from table "dropfk". | s fkpart4 | t dropfk | n dropfk_a_fkey2
+ready I
+> 863 ALTER TABLE droppk2 DETACH PARTITION droppk21
+error | S ERROR | C 23503 | M removing partition "droppk21" violates foreign key constraint "dropfk_a_fkey3" | D Key (a)=(1000) is still referenced from table "dropfk". | s fkpart4 | t dropfk | n dropfk_a_fkey3
+ready I
+> 864 DROP TABLE droppk_d
+error | S ERROR | C 2BP01 | M cannot drop table droppk_d because other objects depend on it | D constraint dropfk_a_fkey on table dropfk depends on table droppk_d | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 865 DROP TABLE droppk2_d
+error | S ERROR | C 2BP01 | M cannot drop table droppk2_d because other objects depend on it | D constraint dropfk_a_fkey on table dropfk depends on table droppk2_d | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 866 DROP TABLE droppk1
+error | S ERROR | C 2BP01 | M cannot drop table droppk1 because other objects depend on it | D constraint dropfk_a_fkey on table dropfk depends on table droppk1 | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 867 DROP TABLE droppk2
+error | S ERROR | C 2BP01 | M cannot drop table droppk2 because other objects depend on it | D constraint dropfk_a_fkey on table dropfk depends on table droppk2 | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 868 DROP TABLE droppk21
+error | S ERROR | C 2BP01 | M cannot drop table droppk21 because other objects depend on it | D constraint dropfk_a_fkey on table dropfk depends on table droppk21 | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 869 DELETE FROM dropfk
+done DELETE 4
+ready I
+> 870 DROP TABLE droppk_d
+error | S ERROR | C 2BP01 | M cannot drop table droppk_d because other objects depend on it | D constraint dropfk_a_fkey on table dropfk depends on table droppk_d | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 871 DROP TABLE droppk2_d
+error | S ERROR | C 2BP01 | M cannot drop table droppk2_d because other objects depend on it | D constraint dropfk_a_fkey on table dropfk depends on table droppk2_d | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 872 DROP TABLE droppk1
+error | S ERROR | C 2BP01 | M cannot drop table droppk1 because other objects depend on it | D constraint dropfk_a_fkey on table dropfk depends on table droppk1 | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 873 ALTER TABLE droppk2 DETACH PARTITION droppk21
+done ALTER TABLE
+ready I
+> 874 DROP TABLE droppk2
+error | S ERROR | C 2BP01 | M cannot drop table droppk2 because other objects depend on it | D constraint dropfk_a_fkey on table dropfk depends on table droppk2 | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 875 CREATE SCHEMA fkpart5
+done CREATE SCHEMA
+ready I
+> 876 SET search_path TO fkpart5
+done SET
+ready I
+> 877 CREATE TABLE pk (a int PRIMARY KEY) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 878 CREATE TABLE pk1 PARTITION OF pk FOR VALUES IN (1) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 879 CREATE TABLE pk11 PARTITION OF pk1 FOR VALUES IN (1)
+done CREATE TABLE
+ready I
+> 880 CREATE TABLE fk (a int) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 881 CREATE TABLE fk1 PARTITION OF fk FOR VALUES IN (1) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 882 CREATE TABLE fk11 PARTITION OF fk1 FOR VALUES IN (1)
+done CREATE TABLE
+ready I
+> 883 ALTER TABLE fk ADD FOREIGN KEY (a) REFERENCES pk
+done ALTER TABLE
+ready I
+> 884 CREATE TABLE pk2 PARTITION OF pk FOR VALUES IN (2)
+done CREATE TABLE
+ready I
+> 885 CREATE TABLE pk3 (a int NOT NULL) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 886 CREATE TABLE pk31 PARTITION OF pk3 FOR VALUES IN (31)
+done CREATE TABLE
+ready I
+> 887 CREATE TABLE pk32 (b int, a int NOT NULL)
+done CREATE TABLE
+ready I
+> 888 ALTER TABLE pk32 DROP COLUMN b
+done ALTER TABLE
+ready I
+> 889 ALTER TABLE pk3 ATTACH PARTITION pk32 FOR VALUES IN (32)
+done ALTER TABLE
+ready I
+> 890 ALTER TABLE pk ATTACH PARTITION pk3 FOR VALUES IN (31, 32)
+done ALTER TABLE
+ready I
+> 891 CREATE TABLE fk2 PARTITION OF fk FOR VALUES IN (2)
+done CREATE TABLE
+ready I
+> 892 CREATE TABLE fk3 (b int, a int)
+done CREATE TABLE
+ready I
+> 893 ALTER TABLE fk3 DROP COLUMN b
+done ALTER TABLE
+ready I
+> 894 ALTER TABLE fk ATTACH PARTITION fk3 FOR VALUES IN (3)
+done ALTER TABLE
+ready I
+> 895 SELECT pg_describe_object('pg_constraint'::regclass, oid, 0), confrelid::regclass,
+columns pg_describe_object:25:-1:-1:0 confrelid:2205:4:-1:0 case:25:-1:-1:0
+row constraint fk_a_fkey on table fk | pk | TOP
+row constraint fk_a_fkey1 on table fk | pk1 | constraint fk_a_fkey on table fk
+row constraint fk_a_fkey2 on table fk | pk11 | constraint fk_a_fkey1 on table fk
+row constraint fk_a_fkey3 on table fk | pk2 | constraint fk_a_fkey on table fk
+row constraint fk_a_fkey4 on table fk | pk3 | constraint fk_a_fkey on table fk
+row constraint fk_a_fkey5 on table fk | pk31 | constraint fk_a_fkey4 on table fk
+row constraint fk_a_fkey6 on table fk | pk32 | constraint fk_a_fkey4 on table fk
+row constraint fk_a_fkey on table fk1 | pk | constraint fk_a_fkey on table fk
+row constraint fk_a_fkey on table fk11 | pk | constraint fk_a_fkey on table fk1
+row constraint fk_a_fkey on table fk2 | pk | constraint fk_a_fkey on table fk
+row constraint fk_a_fkey on table fk3 | pk | constraint fk_a_fkey on table fk
+done SELECT 11
+ready I
+> 896 CREATE TABLE fk4 (LIKE fk)
+done CREATE TABLE
+ready I
+> 897 INSERT INTO fk4 VALUES (50)
+done INSERT 0 1
+ready I
+> 898 ALTER TABLE fk ATTACH PARTITION fk4 FOR VALUES IN (50)
+error | S ERROR | C 23503 | M insert or update on table "fk4" violates foreign key constraint "fk_a_fkey" | D Key (a)=(50) is not present in table "pk". | s fkpart5 | t fk4 | n fk_a_fkey
+ready I
+> 899 CREATE SCHEMA fkpart9
+done CREATE SCHEMA
+ready I
+> 900 SET search_path TO fkpart9
+done SET
+ready I
+> 901 CREATE TABLE pk (a int PRIMARY KEY) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 902 CREATE TABLE pk1 PARTITION OF pk FOR VALUES IN (1, 2) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 903 CREATE TABLE pk11 PARTITION OF pk1 FOR VALUES IN (1)
+done CREATE TABLE
+ready I
+> 904 CREATE TABLE pk3 PARTITION OF pk FOR VALUES IN (3)
+done CREATE TABLE
+ready I
+> 905 CREATE TABLE fk (a int REFERENCES pk DEFERRABLE INITIALLY IMMEDIATE)
+done CREATE TABLE
+ready I
+> 906 INSERT INTO fk VALUES (1)
+error | S ERROR | C 23503 | M insert or update on table "fk" violates foreign key constraint "fk_a_fkey" | D Key (a)=(1) is not present in table "pk". | s fkpart9 | t fk | n fk_a_fkey
+ready I
+> 907 BEGIN
+done BEGIN
+ready T
+> 908 SET CONSTRAINTS fk_a_fkey DEFERRED
+done SET CONSTRAINTS
+ready T
+> 909 INSERT INTO fk VALUES (1)
+done INSERT 0 1
+ready T
+> 910 COMMIT
+error | S ERROR | C 23503 | M insert or update on table "fk" violates foreign key constraint "fk_a_fkey" | D Key (a)=(1) is not present in table "pk". | s fkpart9 | t fk | n fk_a_fkey
+ready I
+> 911 BEGIN
+done BEGIN
+ready T
+> 912 SET CONSTRAINTS fk_a_fkey DEFERRED
+done SET CONSTRAINTS
+ready T
+> 913 INSERT INTO fk VALUES (1)
+done INSERT 0 1
+ready T
+> 914 INSERT INTO pk VALUES (1)
+done INSERT 0 1
+ready T
+> 915 COMMIT
+done COMMIT
+ready I
+> 916 BEGIN
+done BEGIN
+ready T
+> 917 SET CONSTRAINTS fk_a_fkey DEFERRED
+done SET CONSTRAINTS
+ready T
+> 918 DELETE FROM pk WHERE a = 1
+done DELETE 1
+ready T
+> 919 DELETE FROM fk WHERE a = 1
+done DELETE 1
+ready T
+> 920 COMMIT
+done COMMIT
+ready I
+> 921 CREATE TABLE pt(f1 int, f2 int, f3 int, PRIMARY KEY(f1,f2))
+done CREATE TABLE
+ready I
+> 922 CREATE TABLE ref(f1 int, f2 int, f3 int)
+done CREATE TABLE
+ready I
+> 923 CREATE TABLE ref1 PARTITION OF ref FOR VALUES IN (1)
+done CREATE TABLE
+ready I
+> 924 CREATE TABLE ref2 PARTITION OF ref FOR VALUES in (2)
+done CREATE TABLE
+ready I
+> 925 ALTER TABLE ref ADD FOREIGN KEY(f1,f2) REFERENCES pt
+done ALTER TABLE
+ready I
+> 926 ALTER TABLE ref ALTER CONSTRAINT ref_f1_f2_fkey
+done ALTER TABLE
+ready I
+> 927 INSERT INTO pt VALUES(1,2,3)
+done INSERT 0 1
+ready I
+> 928 INSERT INTO ref VALUES(1,2,3)
+done INSERT 0 1
+ready I
+> 929 BEGIN
+done BEGIN
+ready T
+> 930 DELETE FROM pt
+done DELETE 1
+ready T
+> 931 DELETE FROM ref
+done DELETE 1
+ready T
+> 932 ABORT
+done ROLLBACK
+ready I
+> 933 DROP TABLE pt, ref
+done DROP TABLE
+ready I
+> 934 CREATE TABLE pt(f1 int, f2 int, f3 int, PRIMARY KEY(f1,f2))
+done CREATE TABLE
+ready I
+> 935 CREATE TABLE ref(f1 int, f2 int, f3 int)
+done CREATE TABLE
+ready I
+> 936 CREATE TABLE ref1_2 PARTITION OF ref FOR VALUES IN (1, 2) PARTITION BY list (f2)
+done CREATE TABLE
+ready I
+> 937 CREATE TABLE ref1 PARTITION OF ref1_2 FOR VALUES IN (1)
+done CREATE TABLE
+ready I
+> 938 CREATE TABLE ref2 PARTITION OF ref1_2 FOR VALUES IN (2) PARTITION BY list (f2)
+done CREATE TABLE
+ready I
+> 939 CREATE TABLE ref22 PARTITION OF ref2 FOR VALUES IN (2)
+done CREATE TABLE
+ready I
+> 940 ALTER TABLE ref ADD FOREIGN KEY(f1,f2) REFERENCES pt
+done ALTER TABLE
+ready I
+> 941 INSERT INTO pt VALUES(1,2,3)
+done INSERT 0 1
+ready I
+> 942 INSERT INTO ref VALUES(1,2,3)
+done INSERT 0 1
+ready I
+> 943 ALTER TABLE ref22 ALTER CONSTRAINT ref_f1_f2_fkey
+error | S ERROR | C XX000 | M cannot alter constraint "ref_f1_f2_fkey" on relation "ref22" | D Constraint "ref_f1_f2_fkey" is derived from constraint "ref_f1_f2_fkey" of relation "ref". | H You may alter the constraint it derives from instead.
+ready I
+> 944 ALTER TABLE ref ALTER CONSTRAINT ref_f1_f2_fkey
+done ALTER TABLE
+ready I
+> 945 BEGIN
+done BEGIN
+ready T
+> 946 DELETE FROM pt
+done DELETE 1
+ready T
+> 947 DELETE FROM ref
+done DELETE 1
+ready T
+> 948 ABORT
+done ROLLBACK
+ready I
+> 949 DROP TABLE pt, ref
+done DROP TABLE
+ready I
+> 950 CREATE TABLE pt(f1 int, f2 int, f3 int, PRIMARY KEY(f1,f2))
+done CREATE TABLE
+ready I
+> 951 CREATE TABLE pt1 PARTITION OF pt FOR VALUES IN (1)
+done CREATE TABLE
+ready I
+> 952 CREATE TABLE pt2 PARTITION OF pt FOR VALUES IN (2)
+done CREATE TABLE
+ready I
+> 953 CREATE TABLE ref(f1 int, f2 int, f3 int)
+done CREATE TABLE
+ready I
+> 954 ALTER TABLE ref ADD FOREIGN KEY(f1,f2) REFERENCES pt
+done ALTER TABLE
+ready I
+> 955 ALTER TABLE ref ALTER CONSTRAINT ref_f1_f2_fkey
+done ALTER TABLE
+ready I
+> 956 INSERT INTO pt VALUES(1,2,3)
+done INSERT 0 1
+ready I
+> 957 INSERT INTO ref VALUES(1,2,3)
+done INSERT 0 1
+ready I
+> 958 BEGIN
+done BEGIN
+ready T
+> 959 DELETE FROM pt
+done DELETE 1
+ready T
+> 960 DELETE FROM ref
+done DELETE 1
+ready T
+> 961 ABORT
+done ROLLBACK
+ready I
+> 962 DROP TABLE pt, ref
+done DROP TABLE
+ready I
+> 963 CREATE TABLE pt(f1 int, f2 int, f3 int, PRIMARY KEY(f1,f2))
+done CREATE TABLE
+ready I
+> 964 CREATE TABLE pt1_2 PARTITION OF pt FOR VALUES IN (1, 2) PARTITION BY LIST (f1)
+done CREATE TABLE
+ready I
+> 965 CREATE TABLE pt1 PARTITION OF pt1_2 FOR VALUES IN (1)
+done CREATE TABLE
+ready I
+> 966 CREATE TABLE pt2 PARTITION OF pt1_2 FOR VALUES IN (2)
+done CREATE TABLE
+ready I
+> 967 CREATE TABLE ref(f1 int, f2 int, f3 int)
+done CREATE TABLE
+ready I
+> 968 ALTER TABLE ref ADD FOREIGN KEY(f1,f2) REFERENCES pt
+done ALTER TABLE
+ready I
+> 969 ALTER TABLE ref ALTER CONSTRAINT ref_f1_f2_fkey1
+error | S ERROR | C XX000 | M cannot alter constraint "ref_f1_f2_fkey1" on relation "ref" | D Constraint "ref_f1_f2_fkey1" is derived from constraint "ref_f1_f2_fkey" of relation "ref". | H You may alter the constraint it derives from instead.
+ready I
+> 970 ALTER TABLE ref ALTER CONSTRAINT ref_f1_f2_fkey
+done ALTER TABLE
+ready I
+> 971 INSERT INTO pt VALUES(1,2,3)
+done INSERT 0 1
+ready I
+> 972 INSERT INTO ref VALUES(1,2,3)
+done INSERT 0 1
+ready I
+> 973 BEGIN
+done BEGIN
+ready T
+> 974 DELETE FROM pt
+done DELETE 1
+ready T
+> 975 DELETE FROM ref
+done DELETE 1
+ready T
+> 976 ABORT
+done ROLLBACK
+ready I
+> 977 DROP TABLE pt, ref
+done DROP TABLE
+ready I
+> 978 DROP SCHEMA fkpart9 CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to table pk\ndrop cascades to table fk
+done DROP SCHEMA
+ready I
+> 979 CREATE SCHEMA fkpart6
+done CREATE SCHEMA
+ready I
+> 980 SET search_path TO fkpart6
+done SET
+ready I
+> 981 CREATE TABLE pk (a int PRIMARY KEY) PARTITION BY RANGE (a)
+done CREATE TABLE
+ready I
+> 982 CREATE TABLE pk1 PARTITION OF pk FOR VALUES FROM (1) TO (100) PARTITION BY RANGE (a)
+done CREATE TABLE
+ready I
+> 983 CREATE TABLE pk11 PARTITION OF pk1 FOR VALUES FROM (1) TO (50)
+done CREATE TABLE
+ready I
+> 984 CREATE TABLE pk12 PARTITION OF pk1 FOR VALUES FROM (50) TO (100)
+done CREATE TABLE
+ready I
+> 985 CREATE TABLE fk (a int) PARTITION BY RANGE (a)
+done CREATE TABLE
+ready I
+> 986 CREATE TABLE fk1 PARTITION OF fk FOR VALUES FROM (1) TO (100) PARTITION BY RANGE (a)
+done CREATE TABLE
+ready I
+> 987 CREATE TABLE fk11 PARTITION OF fk1 FOR VALUES FROM (1) TO (10)
+done CREATE TABLE
+ready I
+> 988 CREATE TABLE fk12 PARTITION OF fk1 FOR VALUES FROM (10) TO (100)
+done CREATE TABLE
+ready I
+> 989 ALTER TABLE fk ADD FOREIGN KEY (a) REFERENCES pk ON UPDATE CASCADE ON DELETE CASCADE
+done ALTER TABLE
+ready I
+> 990 CREATE TABLE fk_d PARTITION OF fk DEFAULT
+done CREATE TABLE
+ready I
+> 991 INSERT INTO pk VALUES (1)
+done INSERT 0 1
+ready I
+> 992 INSERT INTO fk VALUES (1)
+done INSERT 0 1
+ready I
+> 993 UPDATE pk SET a = 20
+done UPDATE 1
+ready I
+> 994 SELECT tableoid::regclass, * FROM fk
+columns tableoid:2205:4:-1:0 a:23:4:-1:0
+row fk12 | 20
+done SELECT 1
+ready I
+> 995 DELETE FROM pk WHERE a = 20
+done DELETE 1
+ready I
+> 996 SELECT tableoid::regclass, * FROM fk
+columns tableoid:2205:4:-1:0 a:23:4:-1:0
+done SELECT 0
+ready I
+> 997 DROP TABLE fk
+done DROP TABLE
+ready I
+> 998 TRUNCATE TABLE pk
+done TRUNCATE TABLE
+ready I
+> 999 INSERT INTO pk VALUES (20), (50)
+done INSERT 0 2
+ready I
+> 1000 CREATE TABLE fk (a int) PARTITION BY RANGE (a)
+done CREATE TABLE
+ready I
+> 1001 CREATE TABLE fk1 PARTITION OF fk FOR VALUES FROM (1) TO (100) PARTITION BY RANGE (a)
+done CREATE TABLE
+ready I
+> 1002 CREATE TABLE fk11 PARTITION OF fk1 FOR VALUES FROM (1) TO (10)
+done CREATE TABLE
+ready I
+> 1003 CREATE TABLE fk12 PARTITION OF fk1 FOR VALUES FROM (10) TO (100)
+done CREATE TABLE
+ready I
+> 1004 ALTER TABLE fk ADD FOREIGN KEY (a) REFERENCES pk ON UPDATE SET NULL ON DELETE SET NULL
+done ALTER TABLE
+ready I
+> 1005 CREATE TABLE fk_d PARTITION OF fk DEFAULT
+done CREATE TABLE
+ready I
+> 1006 INSERT INTO fk VALUES (20), (50)
+done INSERT 0 2
+ready I
+> 1007 UPDATE pk SET a = 21 WHERE a = 20
+done UPDATE 1
+ready I
+> 1008 DELETE FROM pk WHERE a = 50
+done DELETE 1
+ready I
+> 1009 SELECT tableoid::regclass, * FROM fk
+columns tableoid:2205:4:-1:0 a:23:4:-1:0
+row fk_d | null
+row fk_d | null
+done SELECT 2
+ready I
+> 1010 DROP TABLE fk
+done DROP TABLE
+ready I
+> 1011 TRUNCATE TABLE pk
+done TRUNCATE TABLE
+ready I
+> 1012 INSERT INTO pk VALUES (20), (30), (50)
+done INSERT 0 3
+ready I
+> 1013 CREATE TABLE fk (id int, a int DEFAULT 50) PARTITION BY RANGE (a)
+done CREATE TABLE
+ready I
+> 1014 CREATE TABLE fk1 PARTITION OF fk FOR VALUES FROM (1) TO (100) PARTITION BY RANGE (a)
+done CREATE TABLE
+ready I
+> 1015 CREATE TABLE fk11 PARTITION OF fk1 FOR VALUES FROM (1) TO (10)
+done CREATE TABLE
+ready I
+> 1016 CREATE TABLE fk12 PARTITION OF fk1 FOR VALUES FROM (10) TO (100)
+done CREATE TABLE
+ready I
+> 1017 ALTER TABLE fk ADD FOREIGN KEY (a) REFERENCES pk ON UPDATE SET DEFAULT ON DELETE SET DEFAULT
+done ALTER TABLE
+ready I
+> 1018 CREATE TABLE fk_d PARTITION OF fk DEFAULT
+done CREATE TABLE
+ready I
+> 1019 INSERT INTO fk VALUES (1, 20), (2, 30)
+done INSERT 0 2
+ready I
+> 1020 DELETE FROM pk WHERE a = 20 RETURNING *
+columns a:23:4:-1:0
+row 20
+done DELETE 1
+ready I
+> 1021 UPDATE pk SET a = 90 WHERE a = 30 RETURNING *
+columns a:23:4:-1:0
+row 90
+done UPDATE 1
+ready I
+> 1022 SELECT tableoid::regclass, * FROM fk
+columns tableoid:2205:4:-1:0 id:23:4:-1:0 a:23:4:-1:0
+row fk12 | 1 | 50
+row fk12 | 2 | 50
+done SELECT 2
+ready I
+> 1023 DROP TABLE fk
+done DROP TABLE
+ready I
+> 1024 TRUNCATE TABLE pk
+done TRUNCATE TABLE
+ready I
+> 1025 INSERT INTO pk VALUES (20), (30)
+done INSERT 0 2
+ready I
+> 1026 CREATE TABLE fk (a int DEFAULT 50) PARTITION BY RANGE (a)
+done CREATE TABLE
+ready I
+> 1027 CREATE TABLE fk1 PARTITION OF fk FOR VALUES FROM (1) TO (100) PARTITION BY RANGE (a)
+done CREATE TABLE
+ready I
+> 1028 CREATE TABLE fk11 PARTITION OF fk1 FOR VALUES FROM (1) TO (10)
+done CREATE TABLE
+ready I
+> 1029 CREATE TABLE fk12 PARTITION OF fk1 FOR VALUES FROM (10) TO (100)
+done CREATE TABLE
+ready I
+> 1030 ALTER TABLE fk ADD FOREIGN KEY (a) REFERENCES pk ON UPDATE RESTRICT ON DELETE RESTRICT
+done ALTER TABLE
+ready I
+> 1031 CREATE TABLE fk_d PARTITION OF fk DEFAULT
+done CREATE TABLE
+ready I
+> 1032 INSERT INTO fk VALUES (20), (30)
+done INSERT 0 2
+ready I
+> 1033 DELETE FROM pk WHERE a = 20
+error | S ERROR | C 23503 | M update or delete on table "pk11" violates foreign key constraint "fk_a_fkey2" on table "fk" | D Key (a)=(20) is still referenced from table "fk". | s fkpart6 | t fk | n fk_a_fkey2
+ready I
+> 1034 UPDATE pk SET a = 90 WHERE a = 30
+error | S ERROR | C 23503 | M update or delete on table "pk" violates foreign key constraint "fk_a_fkey" on table "fk" | D Key (a)=(30) is still referenced from table "fk". | s fkpart6 | t fk | n fk_a_fkey
+ready I
+> 1035 SELECT tableoid::regclass, * FROM fk
+columns tableoid:2205:4:-1:0 a:23:4:-1:0
+row fk12 | 20
+row fk12 | 30
+done SELECT 2
+ready I
+> 1036 DROP TABLE fk
+done DROP TABLE
+ready I
+> 1037 CREATE SCHEMA fkpart7
+done CREATE SCHEMA
+ready I
+> 1038 ALTER TABLE fkpart7.pkpart1 ADD PRIMARY KEY (a)
+done ALTER TABLE
+ready I
+> 1039 ALTER TABLE fkpart7.pkpart ADD PRIMARY KEY (a)
+done ALTER TABLE
+ready I
+> 1040 CREATE TABLE fkpart7.fk (a int REFERENCES fkpart7.pkpart)
+done CREATE TABLE
+ready I
+> 1041 DROP SCHEMA fkpart7 CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to table fkpart7.pkpart\ndrop cascades to table fkpart7.fk
+done DROP SCHEMA
+ready I
+> 1042 CREATE SCHEMA fkpart8
+done CREATE SCHEMA
+ready I
+> 1043 INSERT INTO fkpart8.tbl1 VALUES(1)
+done INSERT 0 1
+ready I
+> 1044 BEGIN
+done BEGIN
+ready T
+> 1045 INSERT INTO fkpart8.tbl2 VALUES(1)
+done INSERT 0 1
+ready T
+> 1046 ALTER TABLE fkpart8.tbl2 DROP CONSTRAINT tbl2_f1_fkey
+error | S ERROR | C 55006 | M cannot ALTER TABLE "tbl2_p1" because it has pending trigger events
+ready E
+> 1047 COMMIT
+done ROLLBACK
+ready I
+> 1048 DROP SCHEMA fkpart8 CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to table fkpart8.tbl1\ndrop cascades to table fkpart8.tbl2
+done DROP SCHEMA
+ready I
+> 1049 CREATE SCHEMA fkpart9
+done CREATE SCHEMA
+ready I
+> 1050 INSERT INTO fkpart9.pk VALUES (35)
+done INSERT 0 1
+ready I
+> 1051 INSERT INTO fkpart9.fk VALUES (35)
+done INSERT 0 1
+ready I
+> 1052 DELETE FROM fkpart9.pk WHERE a=35
+done DELETE 1
+ready I
+> 1053 SELECT * FROM fkpart9.pk
+columns a:23:4:-1:0
+done SELECT 0
+ready I
+> 1054 SELECT * FROM fkpart9.fk
+columns fk_a:23:4:-1:0
+done SELECT 0
+ready I
+> 1055 DROP SCHEMA fkpart9 CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to table fkpart9.pk\ndrop cascades to table fkpart9.fk
+done DROP SCHEMA
+ready I
+> 1056 CREATE SCHEMA fkpart10
+done CREATE SCHEMA
+ready I
+> 1057 INSERT INTO fkpart10.tbl1 VALUES (0), (1)
+done INSERT 0 2
+ready I
+> 1058 INSERT INTO fkpart10.tbl2 VALUES (0), (1)
+done INSERT 0 2
+ready I
+> 1059 INSERT INTO fkpart10.tbl3 VALUES (-2), (-1), (0)
+done INSERT 0 3
+ready I
+> 1060 INSERT INTO fkpart10.tbl4 VALUES (-2), (-1)
+done INSERT 0 2
+ready I
+> 1061 BEGIN
+done BEGIN
+ready T
+> 1062 DELETE FROM fkpart10.tbl1 WHERE f1 = 0
+done DELETE 1
+ready T
+> 1063 UPDATE fkpart10.tbl1 SET f1 = 2 WHERE f1 = 1
+done UPDATE 1
+ready T
+> 1064 INSERT INTO fkpart10.tbl1 VALUES (0), (1)
+done INSERT 0 2
+ready T
+> 1065 COMMIT
+done COMMIT
+ready I
+> 1066 BEGIN
+done BEGIN
+ready T
+> 1067 UPDATE fkpart10.tbl1 SET f1 = 3 WHERE f1 = 0
+done UPDATE 1
+ready T
+> 1068 UPDATE fkpart10.tbl3 SET f1 = f1 * -1
+done UPDATE 3
+ready T
+> 1069 INSERT INTO fkpart10.tbl1 VALUES (4)
+done INSERT 0 1
+ready T
+> 1070 COMMIT
+error | S ERROR | C 23503 | M update or delete on table "tbl1" violates foreign key constraint "tbl2_f1_fkey" on table "tbl2" | D Key (f1)=(0) is still referenced from table "tbl2". | s fkpart10 | t tbl2 | n tbl2_f1_fkey
+ready I
+> 1071 BEGIN
+done BEGIN
+ready T
+> 1072 UPDATE fkpart10.tbl3 SET f1 = f1 * -1
+done UPDATE 3
+ready T
+> 1073 UPDATE fkpart10.tbl3 SET f1 = f1 + 3
+done UPDATE 3
+ready T
+> 1074 UPDATE fkpart10.tbl1 SET f1 = 3 WHERE f1 = 0
+done UPDATE 1
+ready T
+> 1075 INSERT INTO fkpart10.tbl1 VALUES (0)
+done INSERT 0 1
+ready T
+> 1076 COMMIT
+error | S ERROR | C 23503 | M update or delete on table "tbl3" violates foreign key constraint "tbl4_f1_fkey" on table "tbl4" | D Key (f1)=(-2) is still referenced from table "tbl4". | s fkpart10 | t tbl4 | n tbl4_f1_fkey
+ready I
+> 1077 BEGIN
+done BEGIN
+ready T
+> 1078 UPDATE fkpart10.tbl3 SET f1 = f1 * -1
+done UPDATE 3
+ready T
+> 1079 UPDATE fkpart10.tbl1 SET f1 = 3 WHERE f1 = 0
+done UPDATE 1
+ready T
+> 1080 INSERT INTO fkpart10.tbl1 VALUES (0)
+done INSERT 0 1
+ready T
+> 1081 INSERT INTO fkpart10.tbl3 VALUES (-2), (-1)
+done INSERT 0 2
+ready T
+> 1082 COMMIT
+done COMMIT
+ready I
+> 1083 CREATE TABLE fkpart10.tbl5(f1 int REFERENCES fkpart10.tbl3)
+done CREATE TABLE
+ready I
+> 1084 INSERT INTO fkpart10.tbl5 VALUES (-2), (-1)
+done INSERT 0 2
+ready I
+> 1085 BEGIN
+done BEGIN
+ready T
+> 1086 UPDATE fkpart10.tbl3 SET f1 = f1 * -3
+error | S ERROR | C 23503 | M update or delete on table "tbl3" violates foreign key constraint "tbl5_f1_fkey" on table "tbl5" | D Key (f1)=(-2) is still referenced from table "tbl5". | s fkpart10 | t tbl5 | n tbl5_f1_fkey
+ready E
+> 1087 COMMIT
+done ROLLBACK
+ready I
+> 1088 DELETE FROM fkpart10.tbl5
+done DELETE 2
+ready I
+> 1089 INSERT INTO fkpart10.tbl5 VALUES (0)
+done INSERT 0 1
+ready I
+> 1090 BEGIN
+done BEGIN
+ready T
+> 1091 UPDATE fkpart10.tbl3 SET f1 = f1 * -3
+done UPDATE 5
+ready T
+> 1092 COMMIT
+error | S ERROR | C 23503 | M update or delete on table "tbl3" violates foreign key constraint "tbl4_f1_fkey" on table "tbl4" | D Key (f1)=(-2) is still referenced from table "tbl4". | s fkpart10 | t tbl4 | n tbl4_f1_fkey
+ready I
+> 1093 DROP SCHEMA fkpart10 CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 5 other objects | D drop cascades to table fkpart10.tbl1\ndrop cascades to table fkpart10.tbl2\ndrop cascades to table fkpart10.tbl3\ndrop cascades to table fkpart10.tbl4\ndrop cascades to table fkpart10.tbl5
+done DROP SCHEMA
+ready I
+> 1094 CREATE SCHEMA fkpart11
+done CREATE SCHEMA
+ready I
+> 1095 CREATE TABLE fkpart11.pk11 (b text, a int NOT NULL)
+done CREATE TABLE
+ready I
+> 1096 ALTER TABLE fkpart11.pk1 ATTACH PARTITION fkpart11.pk11 FOR VALUES IN (1)
+done ALTER TABLE
+ready I
+> 1097 CREATE TABLE fkpart11.pk12 (b text, c int, a int NOT NULL)
+done CREATE TABLE
+ready I
+> 1098 ALTER TABLE fkpart11.pk12 DROP c
+done ALTER TABLE
+ready I
+> 1099 ALTER TABLE fkpart11.pk1 ATTACH PARTITION fkpart11.pk12 FOR VALUES IN (2)
+done ALTER TABLE
+ready I
+> 1100 INSERT INTO fkpart11.pk VALUES (1, 'xxx'), (3, 'yyy')
+done INSERT 0 2
+ready I
+> 1101 INSERT INTO fkpart11.fk VALUES (1), (3)
+done INSERT 0 2
+ready I
+> 1102 INSERT INTO fkpart11.fk_parted VALUES (1), (3)
+done INSERT 0 2
+ready I
+> 1103 INSERT INTO fkpart11.fk_another VALUES (1), (3)
+done INSERT 0 2
+ready I
+> 1104 UPDATE fkpart11.pk SET a = a + 1 RETURNING tableoid::pg_catalog.regclass, *
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+row fkpart11.pk12 | 2 | xxx
+row fkpart11.pk3 | 4 | yyy
+done UPDATE 2
+ready I
+> 1105 SELECT tableoid::pg_catalog.regclass, * FROM fkpart11.fk
+columns tableoid:2205:4:-1:0 a:23:4:-1:0
+row fkpart11.fk | 2
+row fkpart11.fk | 4
+done SELECT 2
+ready I
+> 1106 SELECT tableoid::pg_catalog.regclass, * FROM fkpart11.fk_parted
+columns tableoid:2205:4:-1:0 a:23:4:-1:0
+row fkpart11.fk1 | 2
+row fkpart11.fk3 | 4
+done SELECT 2
+ready I
+> 1107 SELECT tableoid::pg_catalog.regclass, * FROM fkpart11.fk_another
+columns tableoid:2205:4:-1:0 a:23:4:-1:0
+row fkpart11.fk_another | 2
+row fkpart11.fk_another | 4
+done SELECT 2
+ready I
+> 1108 ALTER TABLE fkpart11.fk DROP CONSTRAINT fkey
+done ALTER TABLE
+ready I
+> 1109 DELETE FROM fkpart11.fk WHERE a = 4
+done DELETE 1
+ready I
+> 1110 ALTER TABLE fkpart11.fk ADD CONSTRAINT fkey FOREIGN KEY (a) REFERENCES fkpart11.pk1 (a) ON UPDATE CASCADE ON DELETE CASCADE
+done ALTER TABLE
+ready I
+> 1111 UPDATE fkpart11.pk SET a = a - 1
+error | S ERROR | C 0A000 | M cannot move tuple across partitions when a non-root ancestor of the source partition is directly referenced in a foreign key | D A foreign key points to ancestor "pk1" but not the root ancestor "pk". | H Consider defining the foreign key on table "pk".
+ready I
+> 1112 UPDATE fkpart11.pk1 SET a = a - 1
+done UPDATE 1
+ready I
+> 1113 SELECT tableoid::pg_catalog.regclass, * FROM fkpart11.pk
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+row fkpart11.pk11 | 1 | xxx
+row fkpart11.pk3 | 4 | yyy
+done SELECT 2
+ready I
+> 1114 SELECT tableoid::pg_catalog.regclass, * FROM fkpart11.fk
+columns tableoid:2205:4:-1:0 a:23:4:-1:0
+row fkpart11.fk | 1
+done SELECT 1
+ready I
+> 1115 SELECT tableoid::pg_catalog.regclass, * FROM fkpart11.fk_parted
+columns tableoid:2205:4:-1:0 a:23:4:-1:0
+row fkpart11.fk1 | 1
+row fkpart11.fk3 | 4
+done SELECT 2
+ready I
+> 1116 SELECT tableoid::pg_catalog.regclass, * FROM fkpart11.fk_another
+columns tableoid:2205:4:-1:0 a:23:4:-1:0
+row fkpart11.fk_another | 1
+row fkpart11.fk_another | 4
+done SELECT 2
+ready I
+> 1117 ALTER TABLE fkpart11.fk DROP CONSTRAINT fkey
+done ALTER TABLE
+ready I
+> 1118 ALTER TABLE fkpart11.fk ADD CONSTRAINT fkey FOREIGN KEY (a) REFERENCES fkpart11.pk11 (a) ON UPDATE CASCADE ON DELETE CASCADE
+done ALTER TABLE
+ready I
+> 1119 UPDATE fkpart11.pk SET a = a + 1 WHERE a = 1
+done UPDATE 1
+ready I
+> 1120 SELECT tableoid::pg_catalog.regclass, * FROM fkpart11.fk
+columns tableoid:2205:4:-1:0 a:23:4:-1:0
+done SELECT 0
+ready I
+> 1121 DROP TABLE fkpart11.fk
+done DROP TABLE
+ready I
+> 1122 CREATE FUNCTION fkpart11.print_row () RETURNS TRIGGER LANGUAGE plpgsql AS $$
+done CREATE FUNCTION
+ready I
+> 1123 CREATE TRIGGER trig_upd_pk AFTER UPDATE ON fkpart11.pk FOR EACH ROW EXECUTE FUNCTION fkpart11.print_row()
+done CREATE TRIGGER
+ready I
+> 1124 CREATE TRIGGER trig_del_pk AFTER DELETE ON fkpart11.pk FOR EACH ROW EXECUTE FUNCTION fkpart11.print_row()
+done CREATE TRIGGER
+ready I
+> 1125 CREATE TRIGGER trig_ins_pk AFTER INSERT ON fkpart11.pk FOR EACH ROW EXECUTE FUNCTION fkpart11.print_row()
+done CREATE TRIGGER
+ready I
+> 1126 CREATE CONSTRAINT TRIGGER trig_upd_fk_parted AFTER UPDATE ON fkpart11.fk_parted INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fkpart11.print_row()
+done CREATE TRIGGER
+ready I
+> 1127 CREATE CONSTRAINT TRIGGER trig_del_fk_parted AFTER DELETE ON fkpart11.fk_parted INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fkpart11.print_row()
+done CREATE TRIGGER
+ready I
+> 1128 CREATE CONSTRAINT TRIGGER trig_ins_fk_parted AFTER INSERT ON fkpart11.fk_parted INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fkpart11.print_row()
+done CREATE TRIGGER
+ready I
+> 1129 UPDATE fkpart11.pk SET a = 3 WHERE a = 4
+notice | S NOTICE | C 00000 | M TABLE: pk3, OP: DELETE, OLD: (4,yyy), NEW: <NULL> | W PL/pgSQL function fkpart11.print_row() line 3 at RAISE
+notice | S NOTICE | C 00000 | M TABLE: pk2, OP: INSERT, OLD: <NULL>, NEW: (3,yyy) | W PL/pgSQL function fkpart11.print_row() line 3 at RAISE
+notice | S NOTICE | C 00000 | M TABLE: fk3, OP: DELETE, OLD: (4), NEW: <NULL> | W PL/pgSQL function fkpart11.print_row() line 3 at RAISE
+notice | S NOTICE | C 00000 | M TABLE: fk2, OP: INSERT, OLD: <NULL>, NEW: (3) | W PL/pgSQL function fkpart11.print_row() line 3 at RAISE
+done UPDATE 1
+ready I
+> 1130 UPDATE fkpart11.pk SET a = 1 WHERE a = 2
+notice | S NOTICE | C 00000 | M TABLE: pk12, OP: DELETE, OLD: (xxx,2), NEW: <NULL> | W PL/pgSQL function fkpart11.print_row() line 3 at RAISE
+notice | S NOTICE | C 00000 | M TABLE: pk11, OP: INSERT, OLD: <NULL>, NEW: (xxx,1) | W PL/pgSQL function fkpart11.print_row() line 3 at RAISE
+notice | S NOTICE | C 00000 | M TABLE: fk1, OP: UPDATE, OLD: (2), NEW: (1) | W PL/pgSQL function fkpart11.print_row() line 3 at RAISE
+done UPDATE 1
+ready I
+> 1131 DROP SCHEMA fkpart11 CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 4 other objects | D drop cascades to table fkpart11.pk\ndrop cascades to table fkpart11.fk_parted\ndrop cascades to table fkpart11.fk_another\ndrop cascades to function fkpart11.print_row()
+done DROP SCHEMA
+ready I
+> 1132 CREATE SCHEMA fkpart12
+done CREATE SCHEMA
+ready I
+> 1133 SET search_path TO fkpart12
+done SET
+ready I
+> 1134 ALTER TABLE fk_p_1_2 DROP COLUMN x, DROP COLUMN y
+done ALTER TABLE
+ready I
+> 1135 ALTER TABLE fk_p_1 ATTACH PARTITION fk_p_1_2 FOR VALUES IN (2)
+done ALTER TABLE
+ready I
+> 1136 ALTER TABLE fk_r_1 DROP COLUMN x
+done ALTER TABLE
+ready I
+> 1137 INSERT INTO fk_p VALUES (1, 1)
+done INSERT 0 1
+ready I
+> 1138 ALTER TABLE fk_r ATTACH PARTITION fk_r_1 FOR VALUES IN (1)
+done ALTER TABLE
+ready I
+> 1139 ALTER TABLE fk_r ATTACH PARTITION fk_r_2 FOR VALUES IN (2)
+done ALTER TABLE
+ready I
+> 1140 INSERT INTO fk_r VALUES (1, 1, 1)
+done INSERT 0 1
+ready I
+> 1141 INSERT INTO fk_r VALUES (2, 2, 1)
+error | S ERROR | C 23503 | M insert or update on table "fk_r_2_1" violates foreign key constraint "fk_r_p_id_p_jd_fkey" | D Key (p_id, p_jd)=(2, 1) is not present in table "fk_p". | s fkpart12 | t fk_r_2_1 | n fk_r_p_id_p_jd_fkey
+ready I
+> 1142 ALTER TABLE fk_r DETACH PARTITION fk_r_1
+done ALTER TABLE
+ready I
+> 1143 ALTER TABLE fk_r DETACH PARTITION fk_r_2
+done ALTER TABLE
+ready I
+> 1144 INSERT INTO fk_r_1 (id, p_id, p_jd) VALUES (2, 1, 2)
+error | S ERROR | C 23503 | M insert or update on table "fk_r_1" violates foreign key constraint "fk_r_p_id_p_jd_fkey" | D Key (p_id, p_jd)=(1, 2) is not present in table "fk_p". | s fkpart12 | t fk_r_1 | n fk_r_p_id_p_jd_fkey
+ready I
+> 1145 DELETE FROM fk_p
+error | S ERROR | C 23503 | M update or delete on table "fk_p_1_1" violates foreign key constraint "fk_r_1_p_id_p_jd_fkey1" on table "fk_r_1" | D Key (id, jd)=(1, 1) is still referenced from table "fk_r_1". | s fkpart12 | t fk_r_1 | n fk_r_1_p_id_p_jd_fkey1
+ready I
+> 1146 ALTER TABLE fk_r ATTACH PARTITION fk_r_1 FOR VALUES IN (1)
+done ALTER TABLE
+ready I
+> 1147 ALTER TABLE fk_r ATTACH PARTITION fk_r_2 FOR VALUES IN (2)
+done ALTER TABLE
+ready I
+> 1148 DELETE FROM fk_p
+error | S ERROR | C 23503 | M update or delete on table "fk_p_1_1" violates foreign key constraint "fk_r_p_id_p_jd_fkey2" on table "fk_r" | D Key (id, jd)=(1, 1) is still referenced from table "fk_r". | s fkpart12 | t fk_r | n fk_r_p_id_p_jd_fkey2
+ready I
+> 1149 ALTER TABLE fk_r_1 DROP CONSTRAINT fk_r_p_id_p_jd_fkey
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "fk_r_p_id_p_jd_fkey" of relation "fk_r_1"
+ready I
+> 1150 ALTER TABLE fk_r DROP CONSTRAINT fk_r_p_id_p_jd_fkey1
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "fk_r_p_id_p_jd_fkey1" of relation "fk_r"
+ready I
+> 1151 ALTER TABLE fk_r_2 DROP CONSTRAINT fk_r_p_id_p_jd_fkey
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "fk_r_p_id_p_jd_fkey" of relation "fk_r_2"
+ready I
+> 1152 SET client_min_messages TO warning
+done SET
+ready I
+> 1153 DROP SCHEMA fkpart12 CASCADE
+done DROP SCHEMA
+ready I
+> 1154 RESET client_min_messages
+done RESET
+ready I
+> 1155 RESET search_path
+done RESET
+ready I
+> 1156 CREATE SCHEMA fkpart13
+done CREATE SCHEMA
+ready I
+> 1157 SET search_path TO fkpart13
+done SET
+ready I
+> 1158 CREATE TABLE fkpart13_t1 (a int PRIMARY KEY)
+done CREATE TABLE
+ready I
+> 1159 CREATE TABLE fkpart13_t2 (
+done CREATE TABLE
+ready I
+> 1160 CREATE TABLE fkpart13_t2_p1 PARTITION OF fkpart13_t2 FOR VALUES IN (1)
+done CREATE TABLE
+ready I
+> 1161 ALTER TABLE fkpart13_t2 DROP COLUMN column_to_drop
+done ALTER TABLE
+ready I
+> 1162 CREATE TABLE fkpart13_t2_p2 PARTITION OF fkpart13_t2 FOR VALUES IN (2)
+done CREATE TABLE
+ready I
+> 1163 CREATE TABLE fkpart13_t3 (
+done CREATE TABLE
+ready I
+> 1164 INSERT INTO fkpart13_t1 (a) VALUES (1)
+done INSERT 0 1
+ready I
+> 1165 INSERT INTO fkpart13_t2 (part_id) VALUES (1)
+done INSERT 0 1
+ready I
+> 1166 INSERT INTO fkpart13_t3 (a) VALUES (1)
+done INSERT 0 1
+ready I
+> 1167 UPDATE fkpart13_t1 SET a = 2 WHERE a = 1
+done UPDATE 1
+ready I
+> 1168 SELECT tableoid::regclass,* FROM fkpart13_t2
+columns tableoid:2205:4:-1:0 part_id:23:4:-1:0
+row fkpart13_t2_p2 | 2
+done SELECT 1
+ready I
+> 1169 SELECT tableoid::regclass,* FROM fkpart13_t3
+columns tableoid:2205:4:-1:0 a:23:4:-1:0
+row fkpart13_t3 | 2
+done SELECT 1
+ready I
+> 1170 WITH cte AS (
+done UPDATE 0
+ready I
+> 1171 DROP SCHEMA fkpart13 CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 3 other objects | D drop cascades to table fkpart13_t1\ndrop cascades to table fkpart13_t2\ndrop cascades to table fkpart13_t3
+done DROP SCHEMA
+ready I
+> 1172 RESET search_path
+done RESET
+ready I
+> 1173 CREATE TABLE fk_self_ref (
+done CREATE TABLE
+ready I
+> 1174 CREATE FUNCTION fk_self_ref_before_del() RETURNS trigger LANGUAGE plpgsql AS $$
+done CREATE FUNCTION
+ready I
+> 1175 CREATE TRIGGER fk_self_ref_before_del BEFORE DELETE ON fk_self_ref
+done CREATE TRIGGER
+ready I
+> 1176 INSERT INTO fk_self_ref VALUES
+done INSERT 0 7
+ready I
+> 1177 DELETE FROM fk_self_ref WHERE id = 1
+done DELETE 1
+ready I
+> 1178 SELECT * FROM fk_self_ref ORDER BY id
+columns id:23:4:-1:0 parent_id:23:4:-1:0
+row 10 | null
+row 11 | 10
+done SELECT 2
+ready I
+> 1179 INSERT INTO fk_self_ref VALUES (1, NULL), (2, 1), (3, 2), (4, 3), (5, 4)
+done INSERT 0 5
+ready I
+> 1180 SET fk_self_ref.fail = on
+done SET
+ready I
+> 1181 DO $$
+notice | S NOTICE | C 00000 | M failures: 10 | W PL/pgSQL function inline_code_block line 12 at RAISE
+done DO
+ready I
+> 1182 SELECT * FROM fk_self_ref ORDER BY id
+columns id:23:4:-1:0 parent_id:23:4:-1:0
+row 1 | null
+row 2 | 1
+row 3 | 2
+row 4 | 3
+row 5 | 4
+row 10 | null
+row 11 | 10
+done SELECT 7
+ready I
+> 1183 RESET fk_self_ref.fail
+done RESET
+ready I
+> 1184 GRANT SELECT ON fk_self_ref TO PUBLIC
+done GRANT
+ready I
+> 1185 REVOKE SELECT ON fk_self_ref FROM PUBLIC
+done REVOKE
+ready I
+> 1186 DELETE FROM fk_self_ref WHERE id = 1
+done DELETE 1
+ready I
+> 1187 SELECT * FROM fk_self_ref ORDER BY id
+columns id:23:4:-1:0 parent_id:23:4:-1:0
+row 10 | null
+row 11 | 10
+done SELECT 2
+ready I
+> 1188 DROP TABLE fk_self_ref
+done DROP TABLE
+ready I
+> 1189 DROP FUNCTION fk_self_ref_before_del()
+done DROP FUNCTION
+ready I
+> 1190 CREATE ROLE regress_fk_err_role
+done CREATE ROLE
+ready I
+> 1191 CREATE TABLE fk_err_pk (id int PRIMARY KEY)
+done CREATE TABLE
+ready I
+> 1192 INSERT INTO fk_err_pk VALUES (1), (2)
+done INSERT 0 2
+ready I
+> 1193 CREATE TYPE fk_err_vch AS (v int)
+done CREATE TYPE
+ready I
+> 1194 CREATE FUNCTION fk_err_vcast(fk_err_vch) RETURNS int LANGUAGE plpgsql AS $$
+done CREATE FUNCTION
+ready I
+> 1195 CREATE CAST (fk_err_vch AS int) WITH FUNCTION fk_err_vcast(fk_err_vch) AS IMPLICIT
+done CREATE CAST
+ready I
+> 1196 CREATE TABLE fk_err_fk (a fk_err_vch REFERENCES fk_err_pk (id))
+done CREATE TABLE
+ready I
+> 1197 INSERT INTO fk_err_fk SELECT row(1)::fk_err_vch FROM generate_series(1, 3)
+done INSERT 0 3
+ready I
+> 1198 BEGIN
+done BEGIN
+ready T
+> 1199 DO $$
+done DO
+ready T
+> 1200 INSERT INTO fk_err_fk SELECT row(2)::fk_err_vch FROM generate_series(1, 3)
+done INSERT 0 3
+ready T
+> 1201 COMMIT
+done COMMIT
+ready I
+> 1202 BEGIN
+done BEGIN
+ready T
+> 1203 SAVEPOINT s1
+done SAVEPOINT
+ready T
+> 1204 INSERT INTO fk_err_fk VALUES (row(97)::fk_err_vch)
+error | S ERROR | C P0001 | M fk_err_vcast: 97 | W PL/pgSQL function fk_err_vcast(fk_err_vch) line 4 at RAISE\nSQL statement "SELECT 1 FROM ONLY "public"."fk_err_pk" x WHERE "id" OPERATOR(pg_catalog.=) $1::pg_catalog.int4 FOR KEY SHARE OF x"
+ready E
+> 1205 ROLLBACK TO SAVEPOINT s1
+done ROLLBACK
+ready T
+> 1206 INSERT INTO fk_err_fk SELECT row(2)::fk_err_vch FROM generate_series(1, 3)
+done INSERT 0 3
+ready T
+> 1207 SAVEPOINT s2
+done SAVEPOINT
+ready T
+> 1208 INSERT INTO fk_err_fk SELECT row(1)::fk_err_vch FROM generate_series(1, 3)
+done INSERT 0 3
+ready T
+> 1209 ROLLBACK TO SAVEPOINT s2
+done ROLLBACK
+ready T
+> 1210 INSERT INTO fk_err_fk SELECT row(1)::fk_err_vch FROM generate_series(1, 3)
+done INSERT 0 3
+ready T
+> 1211 COMMIT
+done COMMIT
+ready I
+> 1212 SELECT a, count(*) FROM fk_err_fk GROUP BY a ORDER BY a
+columns a:116475:-1:-1:0 count:20:8:-1:0
+row (1) | 6
+row (2) | 6
+done SELECT 2
+ready I
+> 1213 DROP TABLE fk_err_fk, fk_err_pk
+done DROP TABLE
+ready I
+> 1214 DROP CAST (fk_err_vch AS int)
+done DROP CAST
+ready I
+> 1215 DROP FUNCTION fk_err_vcast(fk_err_vch)
+done DROP FUNCTION
+ready I
+> 1216 DROP TYPE fk_err_vch
+done DROP TYPE
+ready I
+> 1217 DROP ROLE regress_fk_err_role
+done DROP ROLE
+ready I

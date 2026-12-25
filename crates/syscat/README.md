@@ -19,10 +19,11 @@ What the rows of a user's objects have otherwise than Postgres 17's, beside thei
 - `pg_class.reltype`, `reltoastrelid`, `relfrozenxid` and `relminmxid` are 0, and `pg_type` has no row type
   and no array of one: the server has no composite types and keeps long values where the row is.
 - `pg_class.relfilenode` stays the relation's own number, also after `ALTER SEQUENCE ... RESTART`.
-- `pg_constraint.oid` is the number of the constraint's index, but for a `CHECK`, which has its own; and `pg_attrdef.oid` holds for one statement:
+- `pg_constraint.oid` is the number of the constraint's index, but for a `CHECK` or a foreign key, which have their own; and `pg_attrdef.oid` holds for one statement:
   the catalog keeps no number of it.
 - `pg_attrdef.adbin` and `pg_constraint.conbin` name the expression (`{DEFAULT table column}`, `{CHECK table number}`) where Postgres has its
   tree. `pg_get_expr` prints it from the catalog.
+- `pg_class.relhastriggers` is false again once the last foreign key has gone.
 - `pg_depend` has their rows, with what a query or a default depends on left out where the server has no such object.
 - A column of privileges (`relacl` and the like) is null in every row, also in the recorded ones: nobody is granted
   anything here. `aclexplode` and the `has_..._privilege` functions tell the rights that Postgres's defaults give.

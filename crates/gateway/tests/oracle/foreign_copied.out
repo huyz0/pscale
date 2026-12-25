@@ -1,0 +1,270 @@
+> create table p (a int primary key, b text, c int unique)
+done CREATE TABLE
+ready I
+> insert into p select i, 'p' || i, 10 * i from generate_series(1, 50) i
+done INSERT 0 50
+ready I
+> create table f (a int references p, b text, id int primary key)
+done CREATE TABLE
+ready I
+> \copying '1\tx\t1\n2\ty\t2\n\\N\tz\t3\n' done
+> copy f from stdin
+copy in 0 0,0,0
+done COPY 3
+ready I
+> \copying '3\tx\t4\n99\ty\t5\n98\tz\t6\n' done
+> copy f from stdin
+copy in 0 0,0,0
+error | S ERROR | C 23503 | M insert or update on table "f" violates foreign key constraint "f_a_fkey" | D Key (a)=(99) is not present in table "p". | s public | t f | n f_a_fkey
+ready I
+> select * from f order by id
+columns a:23:4:-1:0 b:25:-1:-1:0 id:23:4:-1:0
+row 1 | x | 1
+row 2 | y | 2
+row null | z | 3
+done SELECT 3
+ready I
+> \copying '3\tx\t4\n4\ty\t4\n' done
+> copy f from stdin
+copy in 0 0,0,0
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "f_pkey" | D Key (id)=(4) already exists. | W COPY f, line 2 | s public | t f | n f_pkey
+ready I
+> \copying '99\tx\t4\n4\ty\t1\n' done
+> copy f from stdin
+copy in 0 0,0,0
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "f_pkey" | D Key (id)=(1) already exists. | W COPY f, line 2 | s public | t f | n f_pkey
+ready I
+> \copying '99\tx\t4\n4\ty\tz\n' done
+> copy f from stdin
+copy in 0 0,0,0
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "z" | W COPY f, line 2, column id: "z"
+ready I
+> \copying '1,q,7\n51,q,8\n' done
+> copy f from stdin with (format csv)
+copy in 0 0,0,0
+error | S ERROR | C 23503 | M insert or update on table "f" violates foreign key constraint "f_a_fkey" | D Key (a)=(51) is not present in table "p". | s public | t f | n f_a_fkey
+ready I
+> \copying '7\t9\n51\t8\n' done
+> copy f (a, id) from stdin where a < 51
+copy in 0 0,0
+done COPY 1
+ready I
+> \copying '51\t10\n8\t11\n' done
+> copy f (a, id) from stdin where id > 9
+copy in 0 0,0
+error | S ERROR | C 23503 | M insert or update on table "f" violates foreign key constraint "f_a_fkey" | D Key (a)=(51) is not present in table "p". | s public | t f | n f_a_fkey
+ready I
+> delete from p where a = 7
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "f_a_fkey" on table "f" | D Key (a)=(7) is still referenced from table "f". | s public | t f | n f_a_fkey
+ready I
+> delete from p where a = 9
+done DELETE 1
+ready I
+> select a, id from f order by id
+columns a:23:4:-1:0 id:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row null | 3
+row 7 | 9
+done SELECT 4
+ready I
+> drop table f
+done DROP TABLE
+ready I
+> create table g (n int default 20 references p (c), t text check (t <> 'no'))
+done CREATE TABLE
+ready I
+> \copying 'a\nb\n' done
+> copy g (t) from stdin
+copy in 0 0
+done COPY 2
+ready I
+> \copying '30\tc\n31\td\n' done
+> copy g from stdin
+copy in 0 0,0
+error | S ERROR | C 23503 | M insert or update on table "g" violates foreign key constraint "g_n_fkey" | D Key (n)=(31) is not present in table "p". | s public | t g | n g_n_fkey
+ready I
+> \copying '30\tc\n31\tno\n' done
+> copy g from stdin
+copy in 0 0,0
+error | S ERROR | C 23514 | M new row for relation "g" violates check constraint "g_t_check" | D Failing row contains (31, no). | W COPY g, line 2: "31	no" | s public | t g | n g_t_check
+ready I
+> alter table g add column m int references p on delete set null, drop constraint g_t_check, alter n drop default
+done ALTER TABLE
+ready I
+> \copying '10\tx\t5\n40\ty\t\\N\n' done
+> copy g from stdin
+copy in 0 0,0,0
+done COPY 2
+ready I
+> \copying '10\tx\t5\n40\ty\t66\n' done
+> copy g from stdin
+copy in 0 0,0,0
+error | S ERROR | C 23503 | M insert or update on table "g" violates foreign key constraint "g_m_fkey" | D Key (m)=(66) is not present in table "p". | s public | t g | n g_m_fkey
+ready I
+> \copying '11\tx\t5\n40\ty\t66\n' done
+> copy g from stdin
+copy in 0 0,0,0
+error | S ERROR | C 23503 | M insert or update on table "g" violates foreign key constraint "g_n_fkey" | D Key (n)=(11) is not present in table "p". | s public | t g | n g_n_fkey
+ready I
+> delete from p where a = 5
+done DELETE 1
+ready I
+> select * from g order by n, t
+columns n:23:4:-1:0 t:25:-1:-1:0 m:23:4:-1:0
+row 10 | x | null
+row 20 | a | null
+row 20 | b | null
+row 40 | y | null
+done SELECT 4
+ready I
+> drop table g
+done DROP TABLE
+ready I
+> create table s (id int primary key, up int references s)
+done CREATE TABLE
+ready I
+> \copying '3\t1\n1\t\\N\n2\t3\n4\t4\n' done
+> copy s from stdin
+copy in 0 0,0
+done COPY 4
+ready I
+> \copying '5\t7\n6\t5\n' done
+> copy s from stdin
+copy in 0 0,0
+error | S ERROR | C 23503 | M insert or update on table "s" violates foreign key constraint "s_up_fkey" | D Key (up)=(7) is not present in table "s". | s public | t s | n s_up_fkey
+ready I
+> \copying '5\t7\n6\t5\n7\t6\n' done
+> copy s from stdin
+copy in 0 0,0
+done COPY 3
+ready I
+> select * from s order by id
+columns id:23:4:-1:0 up:23:4:-1:0
+row 1 | null
+row 2 | 3
+row 3 | 1
+row 4 | 4
+row 5 | 7
+row 6 | 5
+row 7 | 6
+done SELECT 7
+ready I
+> drop table s
+done DROP TABLE
+ready I
+> create table d (a int, b int, foreign key (a) references p deferrable initially deferred)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> \copying '60\t1\n1\t1\n' done
+> copy d from stdin
+copy in 0 0,0
+done COPY 2
+ready T
+> insert into p values (60)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> \copying '61\t1\n1\t1\n' done
+> copy d from stdin
+copy in 0 0,0
+error | S ERROR | C 23503 | M insert or update on table "d" violates foreign key constraint "d_a_fkey" | D Key (a)=(61) is not present in table "p". | s public | t d | n d_a_fkey
+ready I
+> begin
+done BEGIN
+ready T
+> \copying '61\t1\n' done
+> copy d from stdin
+copy in 0 0,0
+done COPY 1
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> \copying '62\t1\n' done
+> copy d from stdin
+copy in 0 0,0
+done COPY 1
+ready T
+> rollback to a
+done ROLLBACK
+ready T
+> insert into p values (61)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> select * from d order by a, b
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 60 | 1
+row 61 | 1
+done SELECT 3
+ready I
+> drop table d
+done DROP TABLE
+ready I
+> create table p2 (a int, b text, primary key (a, b))
+done CREATE TABLE
+ready I
+> insert into p2 values (1, 'a')
+done INSERT 0 1
+ready I
+> create table e (x text, a int, b text, foreign key (a, b) references p2 match full)
+done CREATE TABLE
+ready I
+> \copying 'q\t1\ta\nr\t\\N\t\\N\n' done
+> copy e from stdin
+copy in 0 0,0,0
+done COPY 2
+ready I
+> \copying 'q\t1\ta\nr\t\\N\ta\n' done
+> copy e from stdin
+copy in 0 0,0,0
+error | S ERROR | C 23503 | M insert or update on table "e" violates foreign key constraint "e_a_b_fkey" | D MATCH FULL does not allow mixing of null and nonnull key values. | s public | t e | n e_a_b_fkey
+ready I
+> \copying 'q\t1\tb\nr\t\\N\ta\n' done
+> copy e from stdin
+copy in 0 0,0,0
+error | S ERROR | C 23503 | M insert or update on table "e" violates foreign key constraint "e_a_b_fkey" | D Key (a, b)=(1, b) is not present in table "p2". | s public | t e | n e_a_b_fkey
+ready I
+> select * from e order by x
+columns x:25:-1:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+row q | 1 | a
+row r | null | null
+done SELECT 2
+ready I
+> drop table e, p2
+done DROP TABLE
+ready I
+> create table h (a int references p)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> delete from p where a = 1
+done DELETE 1
+ready T
+> @B \copying '2\n' done
+> @B copy h from stdin
+copy in 0 0
+done COPY 1
+ready I
+> rollback
+done ROLLBACK
+ready I
+> select * from h order by a
+columns a:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> drop table h, p
+done DROP TABLE
+ready I

@@ -18,6 +18,7 @@ use crate::tables::{self, FIRST_OWN};
 use crate::tsv::unescape;
 
 mod exprs;
+mod foreign;
 mod functions;
 mod indexes;
 

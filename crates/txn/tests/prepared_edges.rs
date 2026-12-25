@@ -8,7 +8,7 @@ use std::time::Duration;
 use bench::*;
 use pscale_clock::{Bounds, Timestamp};
 use pscale_sim::SimTime;
-use pscale_txn::{Commit, Settings, Step, TxnError};
+use pscale_txn::{Commit, Memory, Referred, RowOp, RowOps, RowsStop, Settings, Step, TxnError};
 
 const DB: u64 = pscale_txn::SPREAD | 5;
 
@@ -184,4 +184,65 @@ fn a_scan_at_a_prepare_s_timestamp_waits() {
         assert_eq!(b.read(r, b"a") == Step::Wait(t), waits);
         b.e.rollback(r).unwrap();
     }
+}
+
+/// Who commits over several groups hears of it from one of them: a row that another group still doubts may be
+/// there for its next statement, which refers to it.
+#[test]
+fn a_row_in_doubt_is_waited_for_by_who_refers_to_it() {
+    for commits in [true, false] {
+        let mut b = Bench::new();
+        tick(&mut b, 100);
+        let (t, by) = (b.begin(RC), b.begin(RC));
+        b.write(t, &key(1), Some(b"1"));
+        let view = b.e.view(by).unwrap();
+        let there = |r| Ok(Step::Done(Memory::Has(r)));
+        let asked = b.e.refer(by, view, (&key(1), None), None, true);
+        assert_eq!(asked, there(Referred::Missing), "it is not committed");
+        let p = b.prepare(t, 9);
+        for waits in [false, true] {
+            let asked = b.e.refer(by, view, (&key(1), None), None, waits);
+            assert_eq!(asked, Ok(Step::Wait(t)));
+        }
+        b.e.resolve(outcome(t, 9, commits.then_some(p.ts)), 10)
+            .unwrap();
+        tick(&mut b, 120);
+        assert_eq!(b.e.take_woken(), [by]);
+        let asked = b.e.refer(by, view, (&key(1), None), None, true);
+        let is = [Referred::Missing, Referred::Kept][usize::from(commits)];
+        assert_eq!(asked, there(is));
+    }
+}
+
+/// Who asks for many rows by [`RowOp::There`] is told to ask for one in doubt alone.
+#[test]
+fn a_row_in_doubt_is_not_said_to_be_there_or_not() {
+    let mut b = Bench::new();
+    tick(&mut b, 100);
+    let t = b.begin(RC);
+    b.write(t, &key(1), Some(b"1"));
+    b.commit(t);
+    tick(&mut b, 110);
+    let by = b.begin(RC);
+    let view = b.e.view(by).unwrap();
+    let mut ops = RowOps::default();
+    ops.push(RowOp::There(&key(1)));
+    ops.push(RowOp::There(&key(2)));
+    let run = |b: &mut Bench, from| b.e.run_rows(by, view, &ops, (from, 2), None);
+    assert_eq!(
+        run(&mut b, 0),
+        (1, RowsStop::Alone),
+        "the second is not there"
+    );
+    let t = b.begin(RC);
+    b.write(t, &key(1), None);
+    b.write(t, &key(2), Some(b"2"));
+    assert_eq!(run(&mut b, 0), (1, RowsStop::Alone), "nothing is committed");
+    let p = b.prepare(t, 9);
+    assert_eq!(run(&mut b, 0), (0, RowsStop::Alone));
+    assert_eq!(run(&mut b, 1), (1, RowsStop::Alone));
+    b.e.resolve(outcome(t, 9, Some(p.ts)), 10).unwrap();
+    tick(&mut b, 130);
+    assert_eq!(run(&mut b, 0), (0, RowsStop::Alone), "it is gone");
+    assert_eq!(run(&mut b, 1), (2, RowsStop::Done));
 }

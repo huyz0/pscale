@@ -10,6 +10,7 @@ mod cursor;
 mod default;
 mod define;
 mod explain;
+mod foreign;
 mod index;
 mod sequence;
 mod storage;
@@ -34,6 +35,7 @@ pub use define::{
     on_system_column,
 };
 pub use explain::{Explain, Explained};
+pub use foreign::NewForeign;
 pub use index::{CreateIndex, Drop, key_type};
 pub use sequence::{AlterSequence, CreateSequence, OwnedBy, SequenceChange, SequenceOptions};
 
@@ -127,6 +129,8 @@ pub enum Utility {
     Reset(String),
     /// `RESET ALL`.
     ResetAll,
+    /// `SET CONSTRAINTS`: those named, or all, and whether they are deferred.
+    SetConstraints(Vec<TableName>, bool),
     /// `SHOW name`; `SHOW ALL` has the name `all`.
     Show(String),
     /// `DISCARD ALL`.
@@ -195,6 +199,7 @@ impl Utility {
             Utility::SetTransaction(_) | Utility::SetCharacteristics(_) | Utility::Set { .. } => {
                 "SET"
             }
+            Utility::SetConstraints(..) => "SET CONSTRAINTS",
             Utility::Reset(_) | Utility::ResetAll => "RESET",
             Utility::Show(_) => "SHOW",
             Utility::DiscardAll => "DISCARD ALL",
@@ -255,6 +260,13 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
     Ok(Some(match node {
         N::TransactionStmt(t) => transaction(t)?,
         N::VariableSetStmt(s) => set(s)?,
+        N::ConstraintsSetStmt(s) => {
+            let named = s.constraints.iter().filter_map(|c| match inner(c) {
+                Some(N::RangeVar(r)) => Some(define::table_name(sql, Some(r))),
+                _ => None,
+            });
+            Utility::SetConstraints(named.collect::<SqlResult<_>>()?, s.deferred)
+        }
         N::VariableShowStmt(s) => Utility::Show(s.name.clone()),
         N::DiscardStmt(d) => match DiscardMode::try_from(d.target) {
             Ok(DiscardMode::DiscardPlans) => Utility::Discard("DISCARD PLANS"),

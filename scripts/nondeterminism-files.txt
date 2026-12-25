@@ -20,6 +20,8 @@ crates/txn/benches/leader/mod.rs  benchmarks the commit path with the production
 crates/store/tests/members_threads.rs  runs three nodes on threads and real time: lost wake-ups between flushing, hearing and ticking exist only there
 crates/store/tests/threads.rs  runs sessions as tasks on a multi-threaded Tokio runtime: shared flushes and wakes across threads exist only there
 crates/store/benches/store.rs  benchmarks the commit path with the production seal, ModuleAead
+crates/gateway/src/foreign/left.rs  the key of the table that finds a referring row's value: a fixed one lets a client choose values that all meet in one place; only speed depends on it
+crates/gateway/src/foreign/valid.rs  the same, for values that were found before
 crates/gateway/benches/session.rs  benchmarks a session's statements with the production seal, ModuleAead
 crates/node/benches/load.rs  times a running server's throughput under several clients: Instant and threads
 crates/node/benches/matching.rs  times searches for words through a running server: Instant and a server of its own
@@ -44,6 +46,7 @@ crates/gateway/tests/support/oracle.rs  each script of sessions runs on a thread
 crates/gateway/tests/support/ddl.rs  concurrent clients on real threads define tables among writers, as in workload.rs
 crates/gateway/tests/dropped_index.rs  two sessions read while a third drops an index: the time a commit takes to reach the log exists only on real threads
 crates/gateway/tests/support/altered.rs  sessions write while another alters their table, on one node and on three: the time a commit takes to reach the log exists only on real threads
+crates/gateway/tests/support/referring.rs  sessions write rows that refer to others while those go, on one node and on three: the time a commit takes to reach the log exists only on real threads
 crates/gateway/tests/support/rewritten.rs  the same for changes that store the rows of a table anew
 crates/gateway/tests/workload.rs  concurrent clients on real threads: the interleavings of sessions over the shared store exist only there
 crates/gateway/tests/server.rs  gives up on writes that a full memory refuses once they were tried for some seconds
@@ -100,6 +103,7 @@ crates/bucket/tests/tap_threads.rs  commits on one thread while another empties 
 crates/node/tests/matching.rs  waits by Instant for an index that a running node opens
 crates/node/tests/matching_edges.rs  waits by Instant for an index that a running node opens
 crates/node/tests/ranking_stops.rs  waits by Instant for an index that a running node opens
+crates/node/tests/cluster_referring.rs  nine sessions write and refer over three running nodes: a commit on its way to another node exists only on real threads
 crates/node/tests/nearest_edges.rs  waits by Instant for an index that a running node opens
 crates/node/tests/nearest_opens.rs  waits by Instant for indexes that a running node opens
 crates/node/tests/nearest_stops.rs  waits by Instant for indexes that a running node builds

@@ -1,0 +1,122 @@
+create table p (id int primary key, n int)
+create table c (id int primary key, p int references p on delete cascade on update cascade)
+create table r (id int primary key, p int references p)
+insert into p select i, i from generate_series(1, 9) i
+insert into c select i, i from generate_series(1, 4) i
+begin
+@B begin
+insert into c values (10, 5)
+@B & delete from p where id = 5
+commit
+@B ?
+@B commit
+select * from c order by id
+begin
+@B begin
+delete from p where id = 6
+@B & insert into c values (11, 6)
+commit
+@B ?
+@B rollback
+begin
+@B begin
+delete from p where id = 7
+@B & insert into c values (12, 7)
+rollback
+@B ?
+@B commit
+begin
+@B begin
+insert into r values (1, 7)
+@B & delete from p where id = 7
+commit
+@B ?
+@B rollback
+begin
+@B begin
+insert into r values (2, 7)
+@B insert into r values (3, 7)
+@B update p set n = 0 where id = 7
+update p set n = n + 1 where id = 8
+commit
+@B commit
+begin
+@B begin
+insert into r values (4, 8)
+@B & update p set id = 80 where id = 8
+rollback
+@B ?
+@B commit
+begin isolation level repeatable read
+select count(*) from p
+@B insert into p values (20, 20)
+insert into r values (20, 20)
+commit
+begin isolation level repeatable read
+select count(*) from p
+@B insert into p values (21, 20)
+@B insert into r values (21, 21)
+delete from p where id = 9
+insert into r values (22, 21)
+@B select * from r order by id
+commit
+begin isolation level repeatable read
+select count(*) from p
+@B insert into r values (30, 3)
+delete from p where id = 3
+rollback
+begin isolation level repeatable read
+select count(*) from p
+@B insert into c values (31, 3)
+delete from p where id = 3
+rollback
+begin isolation level serializable
+select count(*) from p
+@B insert into r values (32, 4)
+delete from p where id = 4
+rollback
+begin isolation level serializable
+select count(*) from p
+@B insert into p values (22, 1)
+insert into r values (40, 22)
+commit
+begin isolation level serializable
+insert into p values (23, 1)
+insert into r values (41, 23)
+delete from r where id = 41
+delete from p where id = 23
+insert into r values (42, 23)
+rollback
+begin
+insert into p values (24, 1)
+savepoint a
+delete from p where id = 24
+rollback to a
+insert into r values (43, 24)
+savepoint b
+insert into r values (44, 99)
+rollback to b
+commit
+select * from p order by id
+select * from c order by id
+select * from r order by id
+begin
+@B begin
+@B insert into r values (50, 24)
+& alter table p alter id type bigint
+@B commit
+?
+commit
+begin
+alter table r drop constraint r_p_fkey
+@B & delete from p where id = 24
+commit
+@B ?
+insert into r values (60, 1000)
+begin
+delete from r where p not in (select id from p)
+alter table r add foreign key (p) references p
+@B & delete from p where id = 24
+commit
+@B ?
+drop table p, c, r

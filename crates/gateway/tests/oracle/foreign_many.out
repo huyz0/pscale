@@ -1,0 +1,407 @@
+> create table p (id int primary key, n int)
+done CREATE TABLE
+ready I
+> create table c (id int primary key, p int references p on delete cascade on update cascade)
+done CREATE TABLE
+ready I
+> create table r (id int primary key, p int references p)
+done CREATE TABLE
+ready I
+> insert into p select i, i from generate_series(1, 9) i
+done INSERT 0 9
+ready I
+> insert into c select i, i from generate_series(1, 4) i
+done INSERT 0 4
+ready I
+> begin
+done BEGIN
+ready T
+> @B begin
+done BEGIN
+ready T
+> insert into c values (10, 5)
+done INSERT 0 1
+ready T
+> @B & delete from p where id = 5
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DELETE 1
+ready T
+> @B commit
+done COMMIT
+ready I
+> select * from c order by id
+columns id:23:4:-1:0 p:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> @B begin
+done BEGIN
+ready T
+> delete from p where id = 6
+done DELETE 1
+ready T
+> @B & insert into c values (11, 6)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(6) is not present in table "p". | s public | t c | n c_p_fkey
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> @B begin
+done BEGIN
+ready T
+> delete from p where id = 7
+done DELETE 1
+ready T
+> @B & insert into c values (12, 7)
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done INSERT 0 1
+ready T
+> @B commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> @B begin
+done BEGIN
+ready T
+> insert into r values (1, 7)
+done INSERT 0 1
+ready T
+> @B & delete from p where id = 7
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "r_p_fkey" on table "r" | D Key (id)=(7) is still referenced from table "r". | s public | t r | n r_p_fkey
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> @B begin
+done BEGIN
+ready T
+> insert into r values (2, 7)
+done INSERT 0 1
+ready T
+> @B insert into r values (3, 7)
+done INSERT 0 1
+ready T
+> @B update p set n = 0 where id = 7
+done UPDATE 1
+ready T
+> update p set n = n + 1 where id = 8
+done UPDATE 1
+ready T
+> commit
+done COMMIT
+ready I
+> @B commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> @B begin
+done BEGIN
+ready T
+> insert into r values (4, 8)
+done INSERT 0 1
+ready T
+> @B & update p set id = 80 where id = 8
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done UPDATE 1
+ready T
+> @B commit
+done COMMIT
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from p
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready T
+> @B insert into p values (20, 20)
+done INSERT 0 1
+ready I
+> insert into r values (20, 20)
+error | S ERROR | C 23503 | M insert or update on table "r" violates foreign key constraint "r_p_fkey" | D Key (p)=(20) is not present in table "p". | s public | t r | n r_p_fkey
+ready E
+> commit
+done ROLLBACK
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from p
+columns count:20:8:-1:0
+row 8
+done SELECT 1
+ready T
+> @B insert into p values (21, 20)
+done INSERT 0 1
+ready I
+> @B insert into r values (21, 21)
+done INSERT 0 1
+ready I
+> delete from p where id = 9
+done DELETE 1
+ready T
+> insert into r values (22, 21)
+error | S ERROR | C 23503 | M insert or update on table "r" violates foreign key constraint "r_p_fkey" | D Key (p)=(21) is not present in table "p". | s public | t r | n r_p_fkey
+ready E
+> @B select * from r order by id
+columns id:23:4:-1:0 p:23:4:-1:0
+row 1 | 7
+row 2 | 7
+row 3 | 7
+row 21 | 21
+done SELECT 4
+ready I
+> commit
+done ROLLBACK
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from p
+columns count:20:8:-1:0
+row 9
+done SELECT 1
+ready T
+> @B insert into r values (30, 3)
+done INSERT 0 1
+ready I
+> delete from p where id = 3
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "r_p_fkey" on table "r" | D Key (id)=(3) is still referenced from table "r". | s public | t r | n r_p_fkey
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from p
+columns count:20:8:-1:0
+row 9
+done SELECT 1
+ready T
+> @B insert into c values (31, 3)
+done INSERT 0 1
+ready I
+> delete from p where id = 3
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update | W SQL statement "DELETE FROM ONLY "public"."c" WHERE $1 OPERATOR(pg_catalog.=) "p""
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from p
+columns count:20:8:-1:0
+row 9
+done SELECT 1
+ready T
+> @B insert into r values (32, 4)
+done INSERT 0 1
+ready I
+> delete from p where id = 4
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "r_p_fkey" on table "r" | D Key (id)=(4) is still referenced from table "r". | s public | t r | n r_p_fkey
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from p
+columns count:20:8:-1:0
+row 9
+done SELECT 1
+ready T
+> @B insert into p values (22, 1)
+done INSERT 0 1
+ready I
+> insert into r values (40, 22)
+error | S ERROR | C 23503 | M insert or update on table "r" violates foreign key constraint "r_p_fkey" | D Key (p)=(22) is not present in table "p". | s public | t r | n r_p_fkey
+ready E
+> commit
+done ROLLBACK
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> insert into p values (23, 1)
+done INSERT 0 1
+ready T
+> insert into r values (41, 23)
+done INSERT 0 1
+ready T
+> delete from r where id = 41
+done DELETE 1
+ready T
+> delete from p where id = 23
+done DELETE 1
+ready T
+> insert into r values (42, 23)
+error | S ERROR | C 23503 | M insert or update on table "r" violates foreign key constraint "r_p_fkey" | D Key (p)=(23) is not present in table "p". | s public | t r | n r_p_fkey
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> insert into p values (24, 1)
+done INSERT 0 1
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> delete from p where id = 24
+done DELETE 1
+ready T
+> rollback to a
+done ROLLBACK
+ready T
+> insert into r values (43, 24)
+done INSERT 0 1
+ready T
+> savepoint b
+done SAVEPOINT
+ready T
+> insert into r values (44, 99)
+error | S ERROR | C 23503 | M insert or update on table "r" violates foreign key constraint "r_p_fkey" | D Key (p)=(99) is not present in table "p". | s public | t r | n r_p_fkey
+ready E
+> rollback to b
+done ROLLBACK
+ready T
+> commit
+done COMMIT
+ready I
+> select * from p order by id
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 7 | 0
+row 9 | 9
+row 20 | 20
+row 21 | 20
+row 22 | 1
+row 24 | 1
+row 80 | 9
+done SELECT 11
+ready I
+> select * from c order by id
+columns id:23:4:-1:0 p:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 12 | 7
+row 31 | 3
+done SELECT 6
+ready I
+> select * from r order by id
+columns id:23:4:-1:0 p:23:4:-1:0
+row 1 | 7
+row 2 | 7
+row 3 | 7
+row 21 | 21
+row 30 | 3
+row 32 | 4
+row 43 | 24
+done SELECT 7
+ready I
+> begin
+done BEGIN
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B insert into r values (50, 24)
+done INSERT 0 1
+ready T
+> & alter table p alter id type bigint
+waits
+> @B commit
+done COMMIT
+ready I
+> ?
+done ALTER TABLE
+ready T
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r drop constraint r_p_fkey
+done ALTER TABLE
+ready T
+> @B & delete from p where id = 24
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DELETE 1
+ready I
+> insert into r values (60, 1000)
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> delete from r where p not in (select id from p)
+done DELETE 3
+ready T
+> alter table r add foreign key (p) references p
+done ALTER TABLE
+ready T
+> @B & delete from p where id = 24
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DELETE 0
+ready I
+> drop table p, c, r
+done DROP TABLE
+ready I

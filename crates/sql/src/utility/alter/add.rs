@@ -3,7 +3,8 @@
 use pg_query::protobuf::ColumnDef as PgColumn;
 use pg_query::protobuf::node::Node as N;
 
-use super::{Action, AlterTable, Expression, Pass, constraint};
+use super::constraint::constraint;
+use super::{Action, AlterTable, Expression, Pass};
 use crate::bind::inner;
 use crate::catalog::{ColumnDef, TableDef};
 use crate::error::{SqlError, SqlResult, SqlState};
@@ -47,7 +48,7 @@ impl AlterTable {
         r.column(&w.0)?;
         let mut constraints: Vec<(Pass, Action)> = Vec::new();
         for (_, k, _) in &r.keys {
-            let (pass, action) = constraint(k)?;
+            let (pass, action) = constraint(k, &self.sql)?;
             let Action::AddKey {
                 primary, name, at, ..
             } = action
@@ -73,7 +74,10 @@ impl AlterTable {
             constraints.push((pass, action));
         }
         for k in &r.checks {
-            constraints.push(constraint(k)?);
+            constraints.push(constraint(k, &self.sql)?);
+        }
+        for new in std::mem::take(&mut r.foreign) {
+            constraints.push((Pass::Checks, Action::AddForeign(Box::new(new))));
         }
         if table.columns.len() >= MAX_COLUMNS + hidden_key(table) {
             let e = format!("tables can have at most {MAX_COLUMNS} columns");

@@ -7,7 +7,7 @@ use pscale_sql::{SqlError, SqlState};
 use super::{Change, no_constraint};
 use crate::Error;
 use crate::define::{Notice, error};
-use crate::depend::{index_called, shown};
+use crate::depend::{Dependent, index_called, shown};
 use crate::snapshot::Table;
 use crate::stored::corrupt;
 
@@ -21,16 +21,18 @@ impl Change<'_> {
         cascade: bool,
     ) -> Result<(), Error> {
         let (db, txn, id) = (self.db, self.txn, self.id);
-        let without_key;
-        let table = match table.rows.primary_key.contains(&at) {
-            true => {
-                self.drop_primary_key(table, cascade).await?;
-                without_key = db.table(txn, id).await?;
-                &without_key
-            }
-            false => table,
-        };
-        let (def, name) = (&*table.def, &table.def.columns[at].name);
+        let (own, name) = (&*table.def, &table.def.columns[at].name);
+        let on = shown(self.by.path, &own.schema, &own.name);
+        let dropped = [format!("column {name} of table {on}")];
+        self.let_go_by(table, at, cascade, &dropped).await?;
+        // It may have been one of its own foreign keys.
+        let mut known = db.table(txn, id).await?;
+        if known.rows.primary_key.contains(&at) {
+            self.drop_primary_key(&known, cascade).await?;
+            known = db.table(txn, id).await?;
+        }
+        let table = &known;
+        let def = &*table.def;
         if def.columns.iter().filter(|c| !c.is_hidden()).count() == 1 {
             return Err(SqlError::unsupported("a table without columns").into());
         }
@@ -43,19 +45,16 @@ impl Change<'_> {
             }
         }
         new.checks = kept;
+        for k in table.foreign.iter().filter(|k| k.columns.contains(&at)) {
+            db.forget_foreign(txn, k)?;
+            self.out.foreign.retain(|(_, id)| *id != k.id);
+        }
         let c = &mut new.columns[at];
         (c.name, c.not_null, c.default) = ("".into(), false, None);
         self.uses(def, &new).await?;
         db.put_column(txn, id, at, &new.columns[at])?;
         db.forget_added(txn, table, at)?;
-        let on = shown(self.by.path, &def.schema, &def.name);
-        let dropped = vec![format!("column {name} of table {on}")];
-        let ordered = table.indexes.iter().map(|i| (i.id, &i.name, &i.columns));
-        let search = table.searches.iter().map(|i| (i.id, &i.name, &i.columns));
-        let gone = ordered.chain(search).filter(|(.., c)| c.contains(&at));
-        let gone = gone.map(|(id, n, _)| (id, index_called(self.by.path, &def.schema, n)));
-        let gone: Vec<_> = gone.collect();
-        self.drop_sequences(at, cascade, Some(dropped), gone)
+        self.drop_sequences(at, cascade, Some(dropped.into()))
             .await?;
         for i in table.indexes.iter().filter(|i| i.columns.contains(&at)) {
             self.forget_index(table, (i.id, &i.name)).await?;
@@ -65,6 +64,32 @@ impl Change<'_> {
                 .await?;
         }
         Ok(())
+    }
+
+    /// What names an index over column `at` of `table`, which is `dropped`, goes with it.
+    async fn let_go_by(
+        &mut self,
+        table: &Table,
+        at: usize,
+        cascade: bool,
+        dropped: &[String; 1],
+    ) -> Result<(), Error> {
+        let (db, def, path) = (self.db, &*table.def, self.by.path);
+        let key = (table.primary_key_id).zip(table.primary_key_name.as_ref());
+        let key = key.filter(|_| table.rows.primary_key.contains(&at));
+        let ordered = table.indexes.iter().map(|i| (i.id, &i.name, &i.columns));
+        let search = table.searches.iter().map(|i| (i.id, &i.name, &i.columns));
+        let over = ordered.chain(search).filter(|(.., c)| c.contains(&at));
+        let gone = key.into_iter().chain(over.map(|(id, n, _)| (id, n)));
+        let gone: Vec<_> = gone
+            .map(|(id, n)| (id, index_called(path, &def.schema, n)))
+            .collect();
+        let mut uses = db.uses_of(self.txn, &gone, &[], path).await?;
+        uses.iter_mut().for_each(|d| d.through(&dropped[0]));
+        // They depend on the column more than on this or that index.
+        uses.sort_by_key(Dependent::age);
+        db.let_go(self.txn, cascade, dropped, &uses, self.notices)
+            .await
     }
 
     /// An index goes, also one that was to be made anew.
@@ -87,6 +112,10 @@ impl Change<'_> {
             let gone = new.checks.remove(at);
             self.uses(def, &new).await?;
             return Ok(self.txn.write(&self.check_key(&gone)?, None)?);
+        }
+        if let Some(k) = table.foreign.iter().find(|k| k.name == name) {
+            self.out.foreign.retain(|(_, id)| *id != k.id);
+            return self.db.forget_foreign(self.txn, k);
         }
         if table.primary_key_name.as_deref() == Some(name) {
             return self.drop_primary_key(table, cascade).await;

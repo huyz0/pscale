@@ -1,6 +1,9 @@
 //! Many operations on rows in few turns at the store.
 
-use pscale_txn::{Base, Current, Engine, IfHeld, Known, RowOp, RowOps, RowsStop, Step, View};
+use pscale_txn::{
+    Base, Current, Engine, IfHeld, Known, LockMode, Memory, Referred, RowOp, RowOps, RowsStop,
+    Step, View, row_behind,
+};
 
 use crate::StoreError;
 use crate::txn::{Txn, check_key};
@@ -71,12 +74,46 @@ impl Txn {
         }
     }
 
-    /// What the files of `base` say of an insert's `key`; `None` while they are not known.
+    /// Whether there is a row under `key` for another to refer to, which then keeps its key
+    /// ([`pscale_txn::Engine::refer`]). If it is an entry of an index, `heap` is what the rows are under.
+    pub async fn refer(
+        &self,
+        view: View,
+        key: &[u8],
+        heap: Option<u32>,
+    ) -> Result<bool, StoreError> {
+        check_key(key);
+        let mut known: Option<Known> = None;
+        loop {
+            let asked = self.ask(Waits::Lock, |e, id| {
+                e.refer(id, view, (key, heap), known.as_ref(), true)
+            });
+            let base = match asked.await? {
+                Memory::Has(Referred::Kept) => return Ok(true),
+                Memory::Has(Referred::Missing) => return Ok(false),
+                Memory::Has(Referred::InSnapshot) => {
+                    let row = |v: &[u8]| heap.and_then(|heap| row_behind(key, heap, v));
+                    let Some(row) = self.read(view, key, |v| v.map(row)).await? else {
+                        return Ok(false);
+                    };
+                    if let Some(row) = row {
+                        self.wait(Waits::Lock, |e, id| e.keep_key(id, &row)).await?;
+                    }
+                    self.lock_current(view, key, LockMode::KeyShare).await?;
+                    return Ok(true);
+                }
+                Memory::Below(base) => base,
+            };
+            known = self.known(base, key).await?;
+        }
+    }
+
+    /// What the files of `base` say of an operation's `key`; `None` while they are not known.
     pub(crate) async fn known(&self, base: Base, key: &[u8]) -> Result<Option<Known>, StoreError> {
         let found = self.below(&base, key).await?;
         Ok(base.files.map(|files| Known {
             files,
-            live: found.is_some_and(|f| f.value.is_some()),
+            value: found.and_then(|f| f.value).map(|v| v.to_vec()),
         }))
     }
 }

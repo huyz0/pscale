@@ -17,7 +17,7 @@ use common::{DB, begin, key, run};
 use pscale_clock::Timestamp;
 use pscale_sim::Entropy;
 use pscale_store::{Chunk, Limits, Settings, Store, StoreError, Txn};
-use pscale_txn::{BeginOptions, Insert, Isolation, LockMode, TxnError, View};
+use pscale_txn::{BeginOptions, Insert, Isolation, LockMode, RowOp, RowOps, TxnError, View};
 
 use Isolation::{ReadCommitted, RepeatableRead, Serializable};
 
@@ -157,7 +157,15 @@ fn history(seed: u64) {
                     for _ in 0..1 + rng.below(8) {
                         let k = key(&format!("{:03}", rng.below(80)));
                         let v = vec![rng.below(256) as u8; rng.below(120) as usize];
-                        match rng.below(4) {
+                        match rng.below(5) {
+                            4 => {
+                                let there = t.refer(view, &k, None).await.unwrap();
+                                assert_eq!(there, m.contains_key(&k));
+                                let mut ops = RowOps::default();
+                                ops.push(RowOp::There(&k));
+                                let (done, r) = t.run_rows(view, &ops, 0).await;
+                                assert_eq!((done == 1, r), (there, Ok(())));
+                            }
                             0 => {
                                 t.write(&k, None).unwrap();
                                 m.remove(&k);
@@ -225,6 +233,9 @@ fn versions_and_unique_inserts_look_below_memory() {
         assert!(t.newest_version(&key("b")).await.unwrap() > old, "a delete");
         assert_eq!(t.newest_version(&key("c")).await, Ok(Timestamp::ZERO));
         assert_eq!(t.insert_unique(&key("a"), b"2").await, Ok(Insert::Exists));
+        for (k, there) in [("a", true), ("b", false), ("c", false)] {
+            assert_eq!(t.refer(v, &key(k), None).await, Ok(there), "{k}");
+        }
         for k in ["b", "c"] {
             let did = t.insert_unique(&key(k), b"2").await;
             assert_eq!(did, Ok(Insert::Inserted), "{k}");

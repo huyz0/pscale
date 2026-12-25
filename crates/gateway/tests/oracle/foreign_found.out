@@ -1,0 +1,463 @@
+> create table p (id varchar primary key)
+done CREATE TABLE
+ready I
+> create table c (id int primary key, p varchar constraint k references p)
+done CREATE TABLE
+ready I
+> insert into p values ('1'), ('2')
+done INSERT 0 2
+ready I
+> insert into c values (1, '1')
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> alter table c alter column p type text
+done ALTER TABLE
+ready T
+> @B & delete from p where id = '1'
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "k" on table "c" | D Key (id)=(1) is still referenced from table "c". | s public | t c | n k
+ready I
+> select * from c left join p on p.id = c.p
+columns id:23:4:-1:0 p:25:-1:-1:0 id:1043:-1:-1:0
+row 1 | 1 | 1
+done SELECT 1
+ready I
+> drop table c
+done DROP TABLE
+ready I
+> create table c (id int primary key, p varchar constraint k references p on delete cascade)
+done CREATE TABLE
+ready I
+> insert into c values (1, '1')
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> alter table c alter column p type text
+done ALTER TABLE
+ready T
+> @B & delete from p where id = '1'
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DELETE 1
+ready I
+> select * from c
+columns id:23:4:-1:0 p:25:-1:-1:0
+done SELECT 0
+ready I
+> drop table c, p
+done DROP TABLE
+ready I
+> create table p (id cidr primary key)
+done CREATE TABLE
+ready I
+> create table c (id inet constraint k references p)
+done CREATE TABLE
+ready I
+> insert into p values ('10.0.0.0/8'), ('10.1.2.3/32'), ('11.0.0.0/8')
+done INSERT 0 3
+ready I
+> insert into c values ('10.1.2.3/8')
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "k" | D Key (id)=(10.1.2.3/8) is not present in table "p". | s public | t c | n k
+ready I
+> insert into c values ('10.1.2.3')
+done INSERT 0 1
+ready I
+> insert into c values ('10.0.0.0/8')
+done INSERT 0 1
+ready I
+> alter table c drop constraint k
+done ALTER TABLE
+ready I
+> insert into c values ('11.1.2.3/8'), ('11.0.0.0/8')
+done INSERT 0 2
+ready I
+> alter table c add constraint k foreign key (id) references p
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "k" | D Key (id)=(11.1.2.3/8) is not present in table "p". | s public | t c | n k
+ready I
+> delete from c where id = '11.1.2.3/8'
+done DELETE 1
+ready I
+> alter table c add constraint k foreign key (id) references p on delete set null on update cascade
+done ALTER TABLE
+ready I
+> insert into c values ('11.9.0.0/8')
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "k" | D Key (id)=(11.9.0.0/8) is not present in table "p". | s public | t c | n k
+ready I
+> delete from p where id = '11.0.0.0/8'
+done DELETE 1
+ready I
+> update p set id = '12.0.0.0/8' where id = '10.0.0.0/8'
+done UPDATE 1
+ready I
+> select * from c order by id
+columns id:869:-1:-1:0
+row 10.1.2.3
+row 12.0.0.0/8
+row null
+done SELECT 3
+ready I
+> delete from p
+done DELETE 2
+ready I
+> select * from c order by id
+columns id:869:-1:-1:0
+row null
+row null
+row null
+done SELECT 3
+ready I
+> drop table c, p
+done DROP TABLE
+ready I
+> create table p (id inet primary key)
+done CREATE TABLE
+ready I
+> create table c (id cidr constraint k references p on delete cascade)
+done CREATE TABLE
+ready I
+> insert into p values ('10.0.0.0/8'), ('10.1.2.3/8')
+done INSERT 0 2
+ready I
+> insert into c values ('10.0.0.0/8')
+done INSERT 0 1
+ready I
+> delete from p where id = '10.1.2.3/8'
+done DELETE 1
+ready I
+> select * from c
+columns id:650:-1:-1:0
+row 10.0.0.0/8
+done SELECT 1
+ready I
+> delete from p
+done DELETE 1
+ready I
+> select * from c
+columns id:650:-1:-1:0
+done SELECT 0
+ready I
+> drop table c, p
+done DROP TABLE
+ready I
+> create table p (id int primary key, arr int[] unique)
+done CREATE TABLE
+ready I
+> create table c (id int primary key, arr int[] constraint k references p (arr) on delete cascade)
+done CREATE TABLE
+ready I
+> insert into p values (1, '{1}'), (2, '{2,3}'), (3, '{}'), (4, '{4}')
+done INSERT 0 4
+ready I
+> insert into c values (1, '{1}'), (2, '{2,3}'), (3, '{}'), (4, '{4}')
+done INSERT 0 4
+ready I
+> delete from p where id in (1, 2, 3)
+done DELETE 3
+ready I
+> select * from c
+columns id:23:4:-1:0 arr:1007:-1:-1:0
+row 4 | {4}
+done SELECT 1
+ready I
+> alter table c drop constraint k
+done ALTER TABLE
+ready I
+> alter table c alter arr set default '{4}'
+done ALTER TABLE
+ready I
+> insert into p values (1, '{1}'), (2, '{2,3}')
+done INSERT 0 2
+ready I
+> insert into c values (1, '{1}'), (2, '{2,3}')
+done INSERT 0 2
+ready I
+> alter table c add constraint k foreign key (arr) references p (arr) on update set null on delete set default
+done ALTER TABLE
+ready I
+> update p set arr = arr || 9 where id < 3
+done UPDATE 2
+ready I
+> select * from c order by id
+columns id:23:4:-1:0 arr:1007:-1:-1:0
+row 1 | null
+row 2 | null
+row 4 | {4}
+done SELECT 3
+ready I
+> update c set arr = array[id, 9] where id = 1
+done UPDATE 1
+ready I
+> update c set arr = array[2, 3, 9] where id = 2
+done UPDATE 1
+ready I
+> delete from p where id < 3
+done DELETE 2
+ready I
+> select * from c order by id
+columns id:23:4:-1:0 arr:1007:-1:-1:0
+row 1 | {4}
+row 2 | {4}
+row 4 | {4}
+done SELECT 3
+ready I
+> drop table c, p
+done DROP TABLE
+ready I
+> create table p (a int, b int, primary key (a, b))
+done CREATE TABLE
+ready I
+> create table c (id int primary key, a int, b int, n int)
+done CREATE TABLE
+ready I
+> insert into p values (1, 1)
+done INSERT 0 1
+ready I
+> insert into c values (1, 1, null, 0), (2, null, null, 0), (3, 5, 5, 0)
+done INSERT 0 3
+ready I
+> alter table c add constraint k foreign key (a, b) references p match full not valid
+done ALTER TABLE
+ready I
+> update c set n = 1 where id = 1
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "k" | D MATCH FULL does not allow mixing of null and nonnull key values. | s public | t c | n k
+ready I
+> update c set a = 1 where id = 1
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "k" | D MATCH FULL does not allow mixing of null and nonnull key values. | s public | t c | n k
+ready I
+> update c set n = 1 where id = 2
+done UPDATE 1
+ready I
+> update c set n = 1 where id = 3
+done UPDATE 1
+ready I
+> update c set b = 1 where id = 1
+done UPDATE 1
+ready I
+> drop table c, p
+done DROP TABLE
+ready I
+> create table p (id int primary key)
+done CREATE TABLE
+ready I
+> create table c (id int primary key, p int generated always as identity references p on update cascade)
+done CREATE TABLE
+ready I
+> insert into p values (1)
+done INSERT 0 1
+ready I
+> insert into c values (1)
+done INSERT 0 1
+ready I
+> update p set id = 2
+error | S ERROR | C 428C9 | M column "p" can only be updated to DEFAULT | D Column "p" is an identity column defined as GENERATED ALWAYS. | W SQL statement "UPDATE ONLY "public"."c" SET "p" = $1 WHERE $2 OPERATOR(pg_catalog.=) "p""
+ready I
+> drop table c, p
+done DROP TABLE
+ready I
+> create table p (id oid primary key)
+done CREATE TABLE
+ready I
+> create table c (id bigint references p)
+done CREATE TABLE
+ready I
+> insert into p values (4294967295)
+done INSERT 0 1
+ready I
+> insert into c values (4294967295)
+done INSERT 0 1
+ready I
+> insert into c values (4294967296)
+error | S ERROR | C 22003 | M OID out of range | W SQL statement "SELECT 1 FROM ONLY "public"."p" x WHERE "id" OPERATOR(pg_catalog.=) $1::pg_catalog.oid FOR KEY SHARE OF x"
+ready I
+> drop table c, p
+done DROP TABLE
+ready I
+> create table p (id int primary key, b int, unique (id, b))
+done CREATE TABLE
+ready I
+> create table c (a int references p match partial)
+error | S ERROR | C 0A000 | M MATCH PARTIAL not yet implemented | P 36
+ready I
+> create table c (a int references p on update set null (a))
+error | S ERROR | C 0A000 | M a column list with SET NULL is only supported for ON DELETE actions | P 36
+ready I
+> create table c (a int, foreign key (a, a) references p (id, b))
+done CREATE TABLE
+ready I
+> select conname from pg_constraint where conrelid = 'c'::regclass
+columns conname:19:64:-1:0
+row c_a_a_fkey
+done SELECT 1
+ready I
+> drop table c
+done DROP TABLE
+ready I
+> create table c (id int primary key, p int references p deferrable initially deferred, q int references p deferrable initially deferred)
+done CREATE TABLE
+ready I
+> insert into p select g, g from generate_series(1, 50) g
+done INSERT 0 50
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c select g, g, g from generate_series(1, 200) g
+done INSERT 0 200
+ready T
+> insert into p select g, g from generate_series(51, 200) g
+done INSERT 0 150
+ready T
+> delete from c where id between 60 and 70
+done DELETE 11
+ready T
+> update c set p = 1 where id between 71 and 90
+done UPDATE 20
+ready T
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c select g, g, g from generate_series(201, 400) g
+done INSERT 0 200
+ready T
+> insert into p select g, g from generate_series(201, 400) g where g <> 310 and g <> 333
+done INSERT 0 198
+ready T
+> commit
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(310) is not present in table "p". | s public | t c | n c_p_fkey
+ready I
+> begin
+done BEGIN
+ready T
+> insert into c select g, g, g from generate_series(201, 400) g
+done INSERT 0 200
+ready T
+> insert into p select g, g from generate_series(201, 400) g where g <> 310
+done INSERT 0 199
+ready T
+> update c set q = null where id = 310
+done UPDATE 1
+ready T
+> commit
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(310) is not present in table "p". | s public | t c | n c_p_fkey
+ready I
+> select count(*), sum(p), sum(q) from c
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 189 | 17795 | 19385
+done SELECT 1
+ready I
+> alter table c drop constraint c_p_fkey
+done ALTER TABLE
+ready I
+> alter table c drop constraint c_q_fkey
+done ALTER TABLE
+ready I
+> delete from p where id = 311
+done DELETE 0
+ready I
+> alter table c add constraint k foreign key (p) references p
+done ALTER TABLE
+ready I
+> delete from c where p = 311
+done DELETE 0
+ready I
+> alter table c add constraint k foreign key (p) references p
+error | S ERROR | C 42710 | M constraint "k" for relation "c" already exists
+ready I
+> drop table c, p
+done DROP TABLE
+ready I
+> create table p (id float8 primary key, c char(3) unique)
+done CREATE TABLE
+ready I
+> create table c (id numeric references p on update cascade on delete restrict, c varchar references p (c) on update cascade on delete restrict)
+done CREATE TABLE
+ready I
+> insert into p values (1, 'a'), (2, 'b')
+done INSERT 0 2
+ready I
+> insert into c values (1, 'a'), (2, 'b')
+done INSERT 0 2
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select * from c
+columns id:1700:-1:-1:0 c:1043:-1:-1:0
+row 1 | a
+row 2 | b
+done SELECT 2
+ready T
+> @B insert into c values (1, 'a')
+done INSERT 0 1
+ready I
+> delete from p where id = 1
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "c_id_fkey" on table "c" | D Key (id)=(1) is still referenced from table "c". | s public | t c | n c_id_fkey
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select * from c
+columns id:1700:-1:-1:0 c:1043:-1:-1:0
+row 1 | a
+row 2 | b
+row 1 | a
+done SELECT 3
+ready T
+> @B update c set id = null where id = 2
+done UPDATE 1
+ready I
+> update p set id = 3 where id = 2
+done UPDATE 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> drop table c, p
+done DROP TABLE
+ready I
+> create table p (id name primary key, a text[] unique)
+done CREATE TABLE
+ready I
+> create table c (id varchar references p on delete cascade, a varchar[])
+done CREATE TABLE
+ready I
+> insert into p values (repeat('n', 63), '{a}')
+done INSERT 0 1
+ready I
+> insert into c values (repeat('n', 70))
+done INSERT 0 1
+ready I
+> insert into c values (repeat('n', 62))
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_id_fkey" | D Key (id)=(nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn) is not present in table "p". | s public | t c | n c_id_fkey
+ready I
+> alter table c add foreign key (a) references p (a)
+error | S ERROR | C 42804 | M foreign key constraint "c_a_fkey" cannot be implemented | D Key columns "a" and "a" are of incompatible types: character varying[] and text[].
+ready I
+> delete from p
+done DELETE 1
+ready I
+> select * from c
+columns id:1043:-1:-1:0 a:1015:-1:-1:0
+done SELECT 0
+ready I
+> drop table c, p
+done DROP TABLE
+ready I

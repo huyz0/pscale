@@ -3,6 +3,7 @@
 
 mod add;
 mod drop;
+mod foreign;
 mod identity;
 mod key;
 mod rename;
@@ -63,6 +64,8 @@ pub struct Altered {
     pub not_null: Vec<usize>,
     /// The new checks by id, in the order in which they were added.
     pub checks: Vec<u32>,
+    /// The foreign keys, each by its table and id, whose rows are to be tested.
+    pub foreign: Vec<(u32, u32)>,
     /// The new indexes by id whose entries are made only once the rows are written.
     pub indexes: Vec<u32>,
 }
@@ -115,21 +118,12 @@ fn no_constraint(name: &str, table: &TableDef) -> String {
 }
 
 /// Another constraint of the table is called `name`.
-fn constraint_exists(name: &str, table: &TableDef) -> Error {
+pub(crate) fn constraint_exists(name: &str, table: &TableDef) -> Error {
     let e = format!(
         "constraint \"{name}\" for relation \"{}\" already exists",
         table.name
     );
     error(SqlState::DUPLICATE_OBJECT, e)
-}
-
-impl Table {
-    /// Whether a constraint of it is called `name`.
-    fn has_constraint(&self, name: &str) -> bool {
-        self.primary_key_name.as_deref() == Some(name)
-            || self.unique_constraints.contains(name)
-            || self.def.checks.iter().any(|c| c.name == name)
-    }
 }
 
 impl Database {
@@ -336,6 +330,20 @@ impl Change<'_> {
                     .await
             }
             Action::AddCheck { .. } => self.add_check(&table, step).await,
+            Action::AddForeign(new) => {
+                let k = { self.db }
+                    .add_foreign(self.txn, &table, new, self.by.path)
+                    .await?;
+                if k.valid {
+                    self.out.foreign.push((k.table, k.id));
+                }
+                Ok(())
+            }
+            Action::AlterConstraint {
+                name,
+                deferrable,
+                deferred,
+            } => self.alter_foreign(&table, name, (*deferrable, *deferred)),
             Action::Validate(name) => self.validate(&table, name),
             Action::SetStatistics(name) => column(def, name).map(|_| ()),
             Action::Owner(_) => Ok(()),
@@ -447,6 +455,9 @@ impl Change<'_> {
                 ..c.clone()
             };
             return self.db.put_check(self.txn, self.id, &valid);
+        }
+        if let Some(k) = table.foreign.iter().find(|k| k.name == name) {
+            return self.validate_foreign(k);
         }
         if table.has_constraint(name) {
             let e = format!(

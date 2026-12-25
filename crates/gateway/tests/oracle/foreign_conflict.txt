@@ -1,0 +1,61 @@
+# `ON CONFLICT` on tables that refer to others and are referred to.
+create table p (id int primary key, u int unique, t text)
+create table c (id int primary key, p int references p, u int references p (u) on update cascade, n int default 0)
+insert into p values (1, 10, 'one'), (2, 20, 'two'), (3, 30, 'three')
+insert into c values (1, 1, 10), (2, 2, 20)
+insert into c values (1, 9, 10) on conflict do nothing
+insert into c values (1, 9, 10) on conflict (id) do update set n = c.n + 1 returning *
+insert into c values (5, 9, 10) on conflict (id) do update set n = c.n + 1
+insert into c values (1, 1, 10) on conflict (id) do update set p = 9
+insert into c values (1, 3, 10), (2, 9, 20) on conflict (id) do update set p = excluded.p
+insert into c values (1, 3, 10), (2, null, 20), (6, 3, 30) on conflict (id) do update set p = excluded.p returning *
+insert into c values (1, 3, 99) on conflict (id) do update set u = excluded.u where c.n > 100
+insert into c values (1, 3, 99) on conflict (id) do update set u = excluded.u where c.n > 0
+insert into c values (7, 9, 10), (1, 9, 9) on conflict do nothing
+select * from c order by id
+insert into p values (1, 11, 'x') on conflict (id) do update set u = excluded.u returning *
+select * from c order by id
+insert into p values (3, 31, 'x'), (4, 40, 'four') on conflict (id) do update set u = excluded.u, t = excluded.t returning *
+select * from c order by id
+insert into p values (3, 0, 'x') on conflict (id) do update set id = 5
+insert into p values (4, 0, 'x') on conflict (id) do update set id = 5 returning *
+insert into p values (6, 40, 'x') on conflict (u) do update set id = excluded.id, u = 41 returning *
+insert into p values (1, 40, 'x') on conflict (id) do update set u = null
+select * from c order by id
+select * from p order by id
+create table s (id int primary key, up int references s on delete cascade on update cascade, n int)
+insert into s values (1, 1, 0), (2, 1, 0), (3, 2, 0) on conflict do nothing
+insert into s values (4, 9, 0) on conflict (id) do nothing
+insert into s values (4, 5, 0), (5, 4, 0) on conflict (id) do nothing returning *
+insert into s values (1, 7, 0) on conflict (id) do update set id = 7 returning *
+select * from s order by id
+insert into s values (7, 8, 0), (8, 7, 0) on conflict (id) do update set up = excluded.up returning *
+insert into s values (2, 99, 0), (9, 9, 0) on conflict (id) do update set up = excluded.up
+select * from s order by id
+create table d (id int primary key, p int, foreign key (p) references p deferrable initially deferred)
+begin
+insert into d values (1, 50), (2, 1) on conflict do nothing
+insert into d values (1, 51), (2, 52) on conflict (id) do update set p = excluded.p
+insert into p values (51, 510, 'later')
+insert into p values (51, 510, 'later') on conflict (id) do update set id = 52
+insert into d values (1, 52), (2, 52) on conflict (id) do update set p = excluded.p returning *
+commit
+begin
+insert into d values (1, 53) on conflict (id) do update set p = excluded.p
+commit
+select * from d order by id
+create table f (a int, b int, k int unique, foreign key (a, b) references g match full)
+create table g (a int, b int, primary key (a, b))
+create table f (a int, b int, k int unique, foreign key (a, b) references g match full)
+insert into g values (1, 1), (1, 2)
+insert into f values (1, 1, 1), (null, null, 2) on conflict (k) do nothing
+insert into f values (1, null, 1) on conflict (k) do update set b = excluded.b
+insert into f values (null, null, 1), (1, 2, 2) on conflict (k) do update set a = excluded.a, b = excluded.b returning *
+insert into f values (1, 3, 2), (1, 1, 3) on conflict (k) do update set b = excluded.b
+insert into g values (1, 2) on conflict (a, b) do update set b = 3
+insert into g values (1, 1) on conflict (a, b) do update set b = 3 returning *
+select * from f order by k
+alter table g add column z int default 5
+insert into g values (1, 3) on conflict (a, b) do update set z = g.z + 1 returning *
+insert into d values (1, 1) on conflict on constraint d_p_fkey do nothing
+insert into d values (1, 1) on conflict on constraint d_pkey do nothing returning *

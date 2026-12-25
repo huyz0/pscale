@@ -159,7 +159,7 @@ impl Engine {
             None => match self.data.latest(key) {
                 Memory::Has(v) => v.is_some_and(|v| v.value.is_some()),
                 Memory::Below(base) => match (known, &base.files) {
-                    (Some(k), Some(f)) if Arc::ptr_eq(&k.files, f) => k.live,
+                    (Some(k), Some(f)) if Arc::ptr_eq(&k.files, f) => k.value.is_some(),
                     _ => return Ok(Step::Done(Memory::Below(base))),
                 },
             },

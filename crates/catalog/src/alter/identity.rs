@@ -134,22 +134,19 @@ impl Change<'_> {
             }
             return Err(e.into());
         }
-        self.drop_sequences(at, false, None, Vec::new()).await
+        self.drop_sequences(at, false, None).await
     }
 
-    /// Drops the sequences of column `at`; what uses them, or one of the `others` that go with it,
-    /// is told that `dropped` goes, or they do.
+    /// Drops the sequences of column `at`; what uses them is told that `dropped` goes, or they do.
     pub(super) async fn drop_sequences(
         &mut self,
         at: usize,
         cascade: bool,
         dropped: Option<Vec<String>>,
-        others: Vec<(u32, String)>,
     ) -> Result<(), Error> {
         let (db, txn, path) = (self.db, self.txn, self.by.path);
         let all = db.sequences_of(txn, self.id, at).await?;
-        let of = all.iter().map(|s| (s.id, called(s, path)));
-        let of: Vec<_> = others.into_iter().chain(of).collect();
+        let of: Vec<_> = all.iter().map(|s| (s.id, called(s, path))).collect();
         let uses = db.uses_of(txn, &of, &[], path).await?;
         let dropped = match dropped {
             Some(d) => d,
