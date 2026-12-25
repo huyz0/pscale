@@ -84,7 +84,8 @@ These are cell settings with the list prices as defaults. A volume cell (OQ-59) 
   versions with a newer one beside them. The writer knows both. They become two counts for each database in
   the directory, in the next SST format version; for older files the counts are unknown, and only the other two reasons apply.
 - **What it costs** *(est.)*: to rewrite 1 GiB takes about 4 core-seconds and 64 PUTs of 16 MiB, some 36 core-seconds.
-  1 GiB of dead bytes costs that in half a day. If only a tenth of what is rewritten is dead, it takes four to five days. The due time is never more than 7 days away.
+  1 GiB of dead bytes costs that in half a day. If only a tenth of what is rewritten is dead, it takes four to five days. From a tenth of the bucket's bytes on, the due time is at most 7 days away (NFR-O11), also
+  where small files make the PUTs dearer. Below a tenth only the waste decides.
 - **Time without a timer per database.** A leader keeps due times only for open buckets that hold dead bytes, in one heap for
   the node, as it does for `fold_age`. History that must be kept (NFR-D2) counts as dead only from the day it may go.
   This is the GC sweep that NFR-E1 allows: the node's, not the database's, with requests by bytes. An idle bucket makes no request before its time, those of **one** merge
@@ -102,7 +103,8 @@ These are cell settings with the list prices as defaults. A volume cell (OQ-59) 
   start: up to a quarter of the cores, then half.
 - **Then writers slow down,** only when merging is late: a bucket has 20 files, its merge has been due since then, and more folds arrive. Its commits wait, longer
   with each file, at most a second each. At 30 files they fail with `53400` (NFR-O7: a refusal, not a timeout). As long as merges keep up nobody waits, whatever the number of files (§3.4).
-- **An object-store outage isn't lateness.** Files not uploaded yet don't count, and memory's and the disk's limits apply as NFR-O6 has it.
+- **An object-store outage isn't lateness.** Files not uploaded yet don't count, and memory's and the disk's limits apply as NFR-O6 has it. When the store is back,
+  a bucket's backlog is uploaded no faster than merges take it in, so that it doesn't count as late then either.
 - **No rate limit in bytes.** RocksDB tunes one, because its merges compete for one disk. Here they compete for cores,
   which the scheduler shares out, and for object-store requests, which OQ-46 budgets.
 - **Records decide, not settings.** Zone replicas rebuild files from the log (OQ-21). So whatever a tuned choice changes in a file is in
@@ -162,7 +164,7 @@ Every minute, if the node has done enough work for the numbers to mean something
 | Bound | Value |
 |---|---|
 | Step | 5% of what the three have together, and at most a tenth of what the giver has |
-| Least | blocks 40%, what finds blocks 10%, search 0 without an index open |
+| Least | blocks 40%, what finds blocks 10%, search 10% with an index open. Without one its share goes to the other two at once |
 | After a move | a minute whose numbers don't count, as the caches fill |
 
 - The steps and the stop rule are those that Luo and Carey found stable for an LSM tree. Their Newton step is left out. A move takes three minutes, and
@@ -301,7 +303,7 @@ Suggesting indexes with a language model, as PlanetScale does, sends query text 
 
 | Part | Shown by |
 |---|---|
-| Defects (§2) | a test for each that fails today: a deleted table's bytes are gone, folds go on during a long merge, commits slow down before they are refused, a bucket whose merges keep up is never slowed, 30 minutes without the object store slow nobody, the sum of query memory holds |
+| Defects (§2) | a test for each that fails today: a deleted table's bytes are gone, folds go on during a long merge, commits slow down before they are refused, a bucket whose merges keep up is never slowed, 30 minutes without the object store, and the time after its return, slow nobody, the sum of query memory holds |
 | Merging | without retention, a queue table's first-row read stays within 1.5× of a fresh table's over a million deletes, where Postgres is measured with autovacuum; bytes written per byte committed ≤ 10 for folds from 256 KiB to 64 MiB |
 | Memory | for five workloads, work per operation within 5% of the best fixed split, found by trying all; after a change of workload, there again within 45 minutes; never more than 5% worse than the default split |
 | Indexes | on TPC-H and on the shapes benchmark without secondary indexes: at least 80% of the gain of the indexes a person would make; with planted bad candidates (a table mostly written, a column with two values), none kept; no statement over 10% dearer |
