@@ -24,7 +24,7 @@ use pscale_txn::{Current, LockMode, RowOp, RowOps, TxnError};
 use super::list::{LIST_BYTES, List, Source};
 use super::look::InTheWay;
 use super::seen::Seen;
-use super::{Target, failed, is_row, split};
+use super::{Target, failed, split};
 use crate::error::{Result, changed_since, concurrent_update};
 use crate::pace::Pace;
 use crate::written::Written;
@@ -133,6 +133,8 @@ impl Target<'_> {
         if self.written.is_some() {
             self.met.kept.push(Kept::Updated(self.met.rows.len()));
         }
+        // What it lacks may be long: it counts like the rest.
+        let now = self.table.rows.whole(now)?;
         let long = |d: &Datum| d.bytes().map_or(0, <[u8]>::len);
         let long: usize = instead.iter().map(long).sum();
         self.met.bytes += now.len() + long;
@@ -214,14 +216,15 @@ impl Target<'_> {
 
     /// Writes the key of the row that has `key`, an arbiter's, over `out`; false if none has now.
     async fn find_in_the_way(&self, key: &[u8], out: &mut Vec<u8>) -> Result<bool> {
-        if is_row(key) {
+        if self.is_row(key) {
             out.clear();
             out.extend_from_slice(key);
             return Ok(true);
         }
+        let heap = self.table.rows.stored_under()?;
         let found = self.at.read_latest(key, |value| {
             let value = value?;
-            Some(row_of_entry(out, key, value))
+            Some(row_of_entry(out, heap, key, value))
         });
         let found = self.st.stop.unless(pin!(found)).await?;
         Ok(found.transpose()?.is_some())
@@ -274,7 +277,7 @@ impl Target<'_> {
             stop.unless(pin!(at.lock_object(there, mode))).await?;
             false
         };
-        if !same && !is_row(key) {
+        if !same && !self.is_row(key) {
             let mut now = Vec::new();
             if !self.find_in_the_way(key, &mut now).await? || now != there {
                 return Ok(None);

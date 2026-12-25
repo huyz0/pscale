@@ -355,7 +355,16 @@ pub fn all_into(prefix: &[u8], start: &mut Vec<u8>, end: &mut Vec<u8>) {
         to.reserve(prefix.len() + 1);
         to.extend_from_slice(prefix);
     }
+    pass_mark(start);
     end.push(AFTER);
+}
+
+/// The key of a prefix alone is a mark that its rows or entries are over, in a database that is
+/// spread over groups, and none of them.
+fn pass_mark(start: &mut Vec<u8>) {
+    if start.len() == PREFIX {
+        start.push(0);
+    }
 }
 
 /// The keys under `prefix` between `lo` and `hi`: ends that share all their values but, at most,
@@ -383,7 +392,11 @@ pub fn range(prefix: &[u8], lo: Option<KeyEnd<'_>>, hi: Option<KeyEnd<'_>>) -> R
         return Err(ExecError::unsupported("a range over several columns"));
     }
     let start = match lo {
-        None => Bound::Included(prefix.to_vec()),
+        None => {
+            let mut k = prefix.to_vec();
+            pass_mark(&mut k);
+            Bound::Included(k)
+        }
         Some(e) => {
             let mut k = encode(e.values)?;
             if !e.inclusive {

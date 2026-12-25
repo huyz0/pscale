@@ -188,7 +188,7 @@ fn a_corrupt_index_entry_is_refused() {
     let mut out = Vec::new();
     let mut of = |tail: u16| {
         let [a, b] = tail.to_le_bytes();
-        entry::row_of_entry(&mut out, &entry, &[0, a, b]).is_ok()
+        entry::row_of_entry(&mut out, 0, &entry, &[0, a, b]).is_ok()
     };
     assert!(of(2) && of(0));
     assert!(!of(3) && !of(18) && !of(19));

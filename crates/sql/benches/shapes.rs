@@ -48,6 +48,7 @@ fn define(id: u32, t: &tables::Table) -> (TableDef, TableRef) {
                 name: name.into(),
                 ty: SqlType::new(ty.oid()),
                 not_null: i == 0,
+                old_nulls: false,
                 default: None,
                 identity: None,
                 stats: None,
@@ -57,6 +58,8 @@ fn define(id: u32, t: &tables::Table) -> (TableDef, TableRef) {
         indexes: Vec::new(),
         searches: Vec::new(),
         rows: Some(t.rows.len() as f64),
+        short: None,
+        heap: 0,
     };
     let fields = t.columns.iter().enumerate();
     let read = TableRef {
@@ -67,6 +70,8 @@ fn define(id: u32, t: &tables::Table) -> (TableDef, TableRef) {
             .map(|(i, &(n, ty))| Field::new(n, ty, i > 0))
             .collect(),
         primary_key: vec![0],
+        short: None,
+        heap: 0,
     };
     (def, read)
 }

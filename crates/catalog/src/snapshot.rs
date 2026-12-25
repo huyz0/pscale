@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use pscale_exec::plan::TableRef;
+use pscale_exec::row::{Lacked, Short};
 use pscale_sql::plan::table_ref;
 use pscale_sql::search::{Holds, Method, Options, SearchIndex};
 use pscale_sql::types::SqlType;
@@ -16,7 +17,8 @@ use crate::database::is_private;
 use crate::relations::Indexes;
 use crate::sequence::read_sequence;
 use crate::stored::{
-    At, CHECKS, COLUMNS, Cursor, INDEXES, PLACES, SEARCHES, SEQUENCES, TABLES, corrupt,
+    ADDED, At, CHECKS, COLUMNS, Cursor, HEAPS, INDEXES, PLACES, SEARCHES, SEQUENCES, TABLES,
+    corrupt,
 };
 use crate::{Database, Error};
 
@@ -42,10 +44,42 @@ pub struct Table {
 }
 
 impl Table {
-    /// Whether its key is the hidden row id, its last column.
+    /// Whether its key is the hidden row id.
     pub fn has_row_id(&self) -> bool {
         self.primary_key_name.is_none()
     }
+
+    /// The place of the hidden row id among its columns, if it has one: the last when the table was
+    /// made.
+    pub fn row_id(&self) -> Option<usize> {
+        let key = self.rows.primary_key.first();
+        key.copied().filter(|_| self.has_row_id())
+    }
+
+    /// The number of the column at `ordinal` (`attnum`), from 1 on: a row id has none.
+    pub fn attnum(&self, ordinal: usize) -> i16 {
+        let row_ids = { self.def.columns[..ordinal].iter() }.filter(|c| c.was_row_id());
+        let own = self.row_id().is_some_and(|id| id < ordinal);
+        (ordinal + 1 - usize::from(own) - row_ids.count()) as i16
+    }
+
+    /// The columns that a statement can name or once could, with their ordinals: all but the row
+    /// id. A dropped one keeps its place, and has no name.
+    pub fn attributes(&self) -> impl Iterator<Item = (usize, &ColumnDef)> {
+        let (id, all) = (self.row_id(), self.def.columns.iter().enumerate());
+        all.filter(move |(i, c)| Some(*i) != id && !c.was_row_id())
+    }
+}
+
+/// What was made after the snapshot that rows are read in, so that it does not hold for them.
+#[derive(Debug, Default)]
+pub(crate) struct Later {
+    /// Indexes and search indexes, by table and id: they may lack rows.
+    pub indexes: BTreeSet<(u32, u32)>,
+    /// `NOT NULL`s, by table and ordinal.
+    pub not_null: BTreeSet<(u32, usize)>,
+    /// Tables whose rows were all written anew: none of those now there was.
+    pub heaps: BTreeSet<u32>,
 }
 
 /// Every table of a database as of one version.
@@ -150,9 +184,8 @@ impl Snapshot {
         self.ids.insert(t.def.id, t);
     }
 
-    /// The same catalog under `version`, its planner not told of the indexes that `hidden`
-    /// picks by table and id.
-    pub(crate) fn hiding(&self, version: u64, hidden: impl Fn(u32, u32) -> bool) -> Snapshot {
+    /// The same catalog under `version`, its planner not told of what is `later` than the rows.
+    pub(crate) fn hiding(&self, version: u64, later: &Later) -> Snapshot {
         let mut out = Snapshot {
             version,
             sequences: Arc::clone(&self.sequences),
@@ -161,32 +194,44 @@ impl Snapshot {
         for t in self.tables() {
             let mut shown = Vec::with_capacity(t.indexes.len());
             for i in &t.indexes {
-                if !hidden(t.def.id, i.id) {
+                if !later.indexes.contains(&(t.def.id, i.id)) {
                     shown.push(i.clone());
                 }
             }
             let mut searches = t.searches.clone();
-            searches.retain(|i| !hidden(t.def.id, i.id));
-            out.insert(
-                if (shown.len(), searches.len()) == (t.indexes.len(), t.searches.len()) {
-                    Arc::clone(t)
-                } else {
-                    Arc::new(Table {
-                        def: Arc::new(TableDef {
-                            indexes: shown,
-                            searches,
-                            ..(*t.def).clone()
-                        }),
-                        rows: t.rows.clone(),
-                        primary_key_name: t.primary_key_name.clone(),
-                        primary_key_id: t.primary_key_id,
-                        indexes: t.indexes.clone(),
-                        searches: t.searches.clone(),
-                        unique_constraints: t.unique_constraints.clone(),
-                        group: t.group,
-                    })
-                },
-            );
+            searches.retain(|i| !later.indexes.contains(&(t.def.id, i.id)));
+            let nulls = later.not_null.range((t.def.id, 0)..=(t.def.id, usize::MAX));
+            let nulls: Vec<usize> = nulls.map(|n| n.1).collect();
+            let all = (shown.len(), searches.len()) == (t.indexes.len(), t.searches.len());
+            let gone = later.heaps.contains(&t.def.id);
+            out.insert(if all && nulls.is_empty() && !gone {
+                Arc::clone(t)
+            } else {
+                let (mut columns, mut rows) = (t.def.columns.clone(), t.rows.clone());
+                for at in nulls {
+                    columns[at].old_nulls = true;
+                    rows.columns[at].nullable = true;
+                }
+                if gone {
+                    rows.heap = TableRef::LATER;
+                }
+                Arc::new(Table {
+                    def: Arc::new(TableDef {
+                        columns,
+                        indexes: shown,
+                        searches,
+                        heap: rows.heap,
+                        ..(*t.def).clone()
+                    }),
+                    rows,
+                    primary_key_name: t.primary_key_name.clone(),
+                    primary_key_id: t.primary_key_id,
+                    indexes: t.indexes.clone(),
+                    searches: t.searches.clone(),
+                    unique_constraints: t.unique_constraints.clone(),
+                    group: t.group,
+                })
+            });
         }
         out
     }
@@ -233,10 +278,28 @@ impl Snapshot {
                 name: c.text()?.into(),
                 ty: SqlType::with_typmod(c.id()?, c.int()?),
                 not_null: c.flag()?,
+                old_nulls: false,
                 default: c.text_or_null()?,
                 identity: identities.remove(&(table, all.len())),
                 stats: None,
             });
+        }
+        let mut added: BTreeMap<u32, (usize, Vec<Lacked>)> = BTreeMap::new();
+        for row in ADDED.all(txn, db, at, only).await?.iter() {
+            let mut c = Cursor::new(row);
+            let table = c.id()?;
+            let at = usize::try_from(c.int()?).map_err(|_| corrupt())?;
+            let (kept, lacked) = added.entry(table).or_insert((at, Vec::new()));
+            if at != *kept + lacked.len() {
+                return Err(corrupt());
+            }
+            let value = c.bytes_or_null()?;
+            lacked.push(value.map_or(Ok(Lacked::None), |v| Lacked::of(&v))?);
+        }
+        let mut heaps = BTreeMap::new();
+        for row in HEAPS.all(txn, db, at, only).await?.iter() {
+            let mut c = Cursor::new(row);
+            heaps.insert(c.id()?, c.id()?);
         }
         let mut indexes: BTreeMap<u32, Vec<IndexDef>> = BTreeMap::new();
         let mut constraints: BTreeMap<u32, BTreeSet<String>> = BTreeMap::new();
@@ -292,6 +355,11 @@ impl Snapshot {
             if columns.len() != width || primary_key_id.is_some() != primary_key_name.is_some() {
                 return Err(corrupt());
             }
+            let short = added.remove(&id).map(|(kept, lacked)| {
+                let all = kept + lacked.len() == width;
+                all.then(|| Short::new(kept, lacked)).ok_or_else(corrupt)
+            });
+            let short = short.transpose()?.transpose()?.map(Arc::new);
             let primary_key = Some(c.ordinals(columns.len())?);
             let indexes = indexes.remove(&id).unwrap_or_default();
             let searches = searches.remove(&id).unwrap_or_default();
@@ -307,6 +375,8 @@ impl Snapshot {
                 searches: searches.clone(),
                 checks,
                 rows: None,
+                short,
+                heap: heaps.remove(&id).unwrap_or_default(),
             };
             out.insert(Arc::new(Table {
                 rows: table_ref(&def)?,
@@ -325,6 +395,8 @@ impl Snapshot {
             indexes.is_empty(),
             searches.is_empty(),
             checks.is_empty(),
+            added.is_empty(),
+            heaps.is_empty(),
             identities.is_empty(),
         ];
         if left.contains(&false) {

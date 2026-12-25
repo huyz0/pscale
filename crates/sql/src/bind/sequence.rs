@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use pg_query::protobuf::RangeVar;
 
 use super::{Binder, Item, ScopeCol, check};
-use crate::catalog::ColumnDef;
+use crate::catalog::{ColumnDef, TableDef};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{Expr, Rel};
 use crate::types::{BOOL, INT8, SqlType};
@@ -30,14 +30,25 @@ fn generated(column: &str, may: &str) -> SqlError {
     ))
 }
 
+/// The first of columns `given` that is `GENERATED ALWAYS`.
+fn first_always(table: &TableDef, given: impl Iterator<Item = usize>) -> Option<&ColumnDef> {
+    let always = |i: &usize| table.columns[*i].identity.is_some_and(|i| i.always);
+    given.filter(always).min().map(|i| &table.columns[i])
+}
+
 impl Binder<'_> {
-    /// Whether an `INSERT` with the clause `overriding` puts what it is given into `c`: if not, the
-    /// column gets its default.
-    pub(super) fn takes_given(&mut self, c: &ColumnDef, overriding: i32) -> bool {
-        let Some(i) = c.identity else {
-            return true;
-        };
-        if i.always && !matches!(overriding, USER | SYSTEM) {
+    /// Whether an `INSERT` with the clause `overriding` puts what columns `given` of `table` are given
+    /// into them: if not, those that are identity columns get their default. One that always is its
+    /// sequence's takes nothing else without a clause; of several the table's first is told of.
+    pub(super) fn takes_given(
+        &mut self,
+        table: &TableDef,
+        given: impl Iterator<Item = usize>,
+        overriding: i32,
+    ) -> bool {
+        if !matches!(overriding, USER | SYSTEM)
+            && let Some(c) = first_always(table, given)
+        {
             let e = generated(&c.name, "cannot insert a non-DEFAULT value into");
             self.pending
                 .get_or_insert(e.with_hint("Use OVERRIDING SYSTEM VALUE to override."));
@@ -45,9 +56,9 @@ impl Binder<'_> {
         overriding != USER
     }
 
-    /// An `UPDATE` sets `c` to something other than its default.
-    pub(super) fn set_given(&mut self, c: &ColumnDef) {
-        if c.identity.is_some_and(|i| i.always) {
+    /// An `UPDATE` sets columns `given` of `table` to something other than their defaults.
+    pub(super) fn set_given(&mut self, table: &TableDef, given: impl Iterator<Item = usize>) {
+        if let Some(c) = first_always(table, given) {
             let e = format!("column \"{}\" can only be updated to DEFAULT", c.name);
             let detail = generated(&c.name, "").detail.unwrap_or_default();
             let e = SqlError::new(SqlState::GENERATED_ALWAYS, e).with_detail(detail);

@@ -18,17 +18,16 @@ pub enum Stake {
 }
 
 /// How many bytes the keys of one index begin with alike, and those of one table's rows: the database's
-/// number, the table's in four bytes, the index's in four, which are 0 for the rows.
+/// number, the table's in four bytes, and four of the index's or of what the rows are stored under.
 ///
 /// In a spread database the write of a key of just these bytes, which nothing else has, says that the
-/// index is dropped: later writes of its table no longer meet what was read of it, so who read any of
-/// it has read that key too.
+/// index is dropped, or the rows are stored anew elsewhere: later writes of the table no longer meet what
+/// was read of it, so who read any of it has read that key too.
 pub const INDEX_PREFIX: usize = 16;
 
-/// Adds to `reads` that `key` was read of its index, unless that is the table's rows.
+/// Adds to `reads` that `key` was read of its index or of its table's rows.
 pub(super) fn read_index(reads: &mut Reads, key: &[u8]) {
     if let Some((index, _)) = key.split_at_checked(INDEX_PREFIX)
-        && index[INDEX_PREFIX - 4..] != [0; 4]
         && !reads.covers(index)
     {
         reads.point(index);

@@ -20,6 +20,7 @@ impl Binder<'_> {
                 Some("cannot use subquery in index expression")
             }
             Clause::IndexPredicate => Some("cannot use subquery in index predicate"),
+            Clause::Transform => Some("cannot use subquery in transform expression"),
             _ => None,
         };
         if let Some(e) = refused {

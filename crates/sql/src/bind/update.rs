@@ -58,6 +58,7 @@ impl Binder<'_> {
         list: &[Node],
     ) -> SqlResult<Vec<(usize, Expr)>> {
         let mut assignments: Vec<(usize, Expr)> = Vec::new();
+        let mut given = Vec::new();
         self.clause = Clause::UpdateSet;
         for n in list {
             let Some(N::ResTarget(r)) = inner(n) else {
@@ -124,7 +125,7 @@ impl Binder<'_> {
                 self.default_of_part(to)?;
                 self.default_value(table, col)?
             } else {
-                self.set_given(&table.columns[col]);
+                given.push(col);
                 let e = self.expr(val)?;
                 let ty = table.columns[col].ty;
                 let base = Expr::Col { id: ids[col], ty };
@@ -138,6 +139,7 @@ impl Binder<'_> {
                 None => assignments.push((col, e)),
             }
         }
+        self.set_given(table, given.into_iter());
         Ok(assignments)
     }
 

@@ -1,0 +1,710 @@
+# `ALTER TABLE` that leaves the rows as they are, and `RENAME`.
+create table t (a int primary key, b int, c text default 'x', d int check (d > 0), unique (b, c))
+insert into t values (1, 1, 'one', 1), (2, 2, 'two', null), (3, null, null, 3)
+alter table nope add check (a > 0)
+alter table if exists nope add check (a > 0)
+alter table nowhere.t drop column b
+alter table if exists nowhere.t drop column b
+# Defaults.
+alter table t alter b set default 7
+alter table t alter column c drop default
+insert into t (a) values (4)
+select * from t where a = 4
+alter table t alter b set default b + 1
+alter table t alter b set default 'z'
+alter table t alter b set default '12'
+alter table t alter b set default nope(1)
+alter table t alter b set default (select 1)
+alter table t alter b set default 1 + null
+alter table t alter e set default 1
+alter table t alter e drop default
+alter table t alter ctid set default null
+alter table t alter ctid drop default
+alter table t alter b drop default, alter c set default 'q', alter b set default 3
+insert into t (a) values (5)
+select * from t where a = 5
+alter table t alter b set default null
+insert into t (a) values (6)
+select * from t where a = 6
+create sequence sq
+alter table t alter b set default nextval('sq')
+insert into t (a) values (7) returning b
+drop sequence sq
+alter table t alter b drop default
+drop sequence sq
+# NOT NULL.
+alter table t alter d set not null
+alter table t alter d set not null, alter c set not null
+update t set d = a where d is null
+alter table t alter d set not null
+alter table t alter d set not null
+insert into t (a) values (8)
+insert into t values (8, 8, 'x', -1)
+alter table t alter a drop not null
+alter table t alter d drop not null
+alter table t alter d drop not null
+insert into t (a) values (8)
+alter table t alter e set not null
+alter table t alter e drop not null
+alter table t alter xmin set not null
+alter table t alter xmin drop not null
+# Checks.
+alter table t add check (d < 0)
+alter table t add constraint small check (a < 100)
+insert into t values (100, 100, 'x', 5)
+alter table t add constraint small check (a < 200)
+alter table t add constraint t_pkey check (a < 200)
+alter table t add check (a <> 50), add check (a <> 51), add check (a < b or b <= a), add check (a = 60 and false) not valid
+insert into t values (50, 50)
+insert into t values (51, 51)
+insert into t values (52, 52)
+insert into t values (60, 60)
+alter table t validate constraint t_check1
+alter table t validate constraint t_check
+alter table t validate constraint small
+alter table t validate constraint t_pkey
+alter table t validate constraint t_b_c_key
+alter table t validate constraint nope
+alter table t drop constraint t_check1
+alter table t add constraint late check (d <> 3) not valid, validate constraint late
+alter table t add constraint late check (d <> 3) not valid
+insert into t values (53, 53, 'x', 3)
+update t set b = 33 where a = 3
+update t set d = 33 where a = 3
+alter table t validate constraint late
+insert into t values (53, 53, 'x', 3)
+alter table t add check (nope > 1)
+alter table t add check (a)
+alter table t add check (a + 1)
+alter table t add check (count(*) > 1)
+alter table t add check ((select true))
+alter table t add check (a > 'z')
+alter table t add check (ctid is not null)
+alter table t add check (100 / (a - 1) > 0)
+alter table t add check (a > 0) no inherit
+alter table t add constraint one check (a < 1), add constraint two check (a < 2)
+alter table t add constraint two check (a < 2), add constraint one check (a < 1)
+alter table t alter b set not null, add constraint two check (a < 3)
+# Dropping constraints.
+alter table t drop constraint nope
+alter table t drop constraint if exists nope
+alter table t drop constraint small, drop constraint if exists small
+alter table t drop constraint small
+insert into t values (200, 200)
+alter table t add constraint big check (a > 1000), drop constraint t_b_c_key
+insert into t values (201, 1, 'one')
+alter table t drop constraint t_b_c_key
+insert into t values (201, 1, 'one')
+select a, b, c from t where b = 1 order by a
+# Keys.
+alter table t add unique (b, c)
+alter table t add constraint t_bc unique (c, b)
+delete from t where a = 201
+alter table t add unique (b, c)
+alter table t add unique (b, c)
+insert into t values (201, 1, 'one')
+alter table t add constraint t_a_check1 unique (d)
+alter table t add constraint t_pkey unique (d)
+alter table t add unique (nope)
+alter table t add unique (b, b)
+alter table t add unique (ctid)
+alter table t add primary key (b)
+alter table t add constraint k unique (b), add constraint k check (a > 0)
+alter table t add constraint k check (a > 0), add constraint k unique (b)
+alter table t add constraint k unique (a), drop constraint t_b_c_key1, alter b set default 9
+insert into t (a) values (202) returning b
+insert into t values (201, 1, 'one')
+drop index k
+alter table t drop constraint k
+drop table t
+# Dropping columns.
+create table t (a int primary key, b int, c text, d int default 4, e int, check (b < e), check (d > 0), constraint be check (e <> 9), unique (d, c))
+create index ti on t (b, d)
+create index te on t (e)
+insert into t select g, g * 10, 'r' || g, g, g * 100 from generate_series(1, 5) g
+alter table t drop column nope
+alter table t drop column if exists nope
+alter table t drop column ctid
+alter table t drop column if exists ctid
+alter table t drop column b
+select * from t order by a
+select b from t
+select t.b from t
+insert into t values (6, 'r6', 6, 600)
+insert into t values (7, 'r7', 7, 700, 7)
+insert into t (a, b) values (8, 8)
+insert into t values (8, 'r8', -8)
+insert into t values (8, 'r8', 8, 9)
+update t set b = 1
+update t set c = 'new', a = 60 where a = 6 returning *
+select * from t where e = 300
+select a, d from t where d = 5
+delete from t where a = 5 returning *
+drop index ti
+alter table t rename column b to z
+alter table t rename column e to z
+alter table t rename column e to b
+select * from t where b > 100 order by b
+insert into t values (9, 'r9', 9, 9)
+alter table t drop b, drop column d
+insert into t values (10, 'r10') returning *
+select * from t order by a
+insert into t values (11, 'r10')
+alter table t add constraint c1 check (length(c) < 10), alter c set not null
+alter table t add unique (c)
+insert into t select 1, 'r12'
+insert into t select 12, 'r10'
+select count(*), max(c) from t group by a > 5 order by 1
+alter table t drop c, drop c
+alter table t drop c, drop if exists c, drop if exists c cascade
+drop table t
+# Without a key.
+create table t (a int, b int, c int)
+insert into t values (1, 2, 3), (4, 5, 6)
+alter table t drop a
+select * from t order by b
+insert into t values (7, 8) returning *
+insert into t select b + 100, c from t returning *
+update t set c = c + 1 returning *
+delete from t where b < 3 returning b
+select * from t order by b
+alter table t alter b set not null, add check (c > 100)
+alter table t alter b set not null, add check (c > 5)
+insert into t values (null, 7)
+insert into t values (7, 5)
+drop table t
+# Columns with sequences.
+create table t (a serial, b int generated always as identity, c int)
+create table u (x int default nextval('t_a_seq'), y int default nextval('t_a_seq'), z int)
+insert into t (c) values (1), (2) returning *
+alter table t alter a drop default
+alter table t alter b drop default
+alter table t alter b set default 1
+alter table t alter b drop not null
+alter table t drop column a
+alter table t drop column a cascade
+insert into u values (default) returning *
+select nextval('t_a_seq')
+alter table t alter b add generated always as identity
+alter table t alter c add generated always as identity
+alter table t alter c set not null
+alter table t alter c set default 5
+alter table t alter c add generated always as identity
+alter table t alter c drop default, alter c add generated by default as identity (start 100)
+insert into t default values returning *
+insert into t (c) values (7) returning *
+insert into t (b) values (7) returning *
+alter table t alter b set generated by default
+insert into t (b) values (7) returning *
+alter table t alter b set generated always, alter c restart with 50
+insert into t (b) values (7) returning *
+insert into t default values returning *
+alter table t alter b set increment 10 set start 5 restart
+insert into t default values returning *
+insert into t default values returning *
+alter table t alter b set generated always set generated by default
+alter table t alter b set increment 0
+alter table t alter c set minvalue 1000
+alter table t alter nope set generated always
+alter table t alter nope add generated always as identity
+alter table t alter nope drop identity
+alter table t alter c drop identity
+insert into t default values returning *
+alter table t alter c drop not null
+insert into t default values returning *
+alter table t alter c drop identity
+alter table t alter c drop identity if exists
+alter table t alter c set generated always
+alter table t alter c restart
+select nextval('t_c_seq')
+create table v (a text not null)
+alter table v alter a add generated always as identity
+alter table u alter z set default nextval('t_b_seq')
+alter table t alter b drop identity
+drop table t
+drop table u, v
+drop table t
+# Of no table.
+create sequence s
+create table t (a int primary key, b int, constraint u unique (b))
+create index i on t (b, a)
+alter table s add check (true)
+alter table i drop column a
+alter table s alter a set default 1, drop column b
+alter table t_pkey alter a set not null
+alter table s owner to current_user
+alter sequence s owner to current_user
+alter sequence t owner to current_user
+alter sequence if exists nope owner to current_user
+alter table t owner to nobody_there
+alter table t owner to session_user, alter b set statistics 10
+alter table t alter b set statistics -2
+alter table t alter c set statistics 5
+alter table t alter b set statistics 5, owner to nobody_there
+# Renames.
+insert into t values (1, 1)
+alter table t rename to t
+alter table t rename to s
+alter table t rename to i
+alter table t rename to t2
+select * from t
+insert into t2 values (1, 2)
+insert into t2 values (2, 1)
+alter table t rename to t3
+alter table if exists t rename to t3
+alter table if exists t rename column a to b
+alter table t2 rename a to b
+alter table t2 rename a to a
+alter table t2 rename a to ctid
+alter table t2 rename ctid to a
+alter table t2 rename nope to a
+alter table t2 rename a to k
+alter table t2 add check (k > b or k <= b), add constraint bb check (b < 10 and k is not null)
+alter table t2 rename column b to "B b"
+insert into t2 values (3, 10)
+insert into t2 values (3, 9) returning *
+alter table t2 rename constraint bb to u
+alter table t2 rename constraint bb to b2
+insert into t2 values (4, 10)
+alter table t2 rename constraint bb to b3
+alter table t2 rename constraint u to b2
+alter table t2 rename constraint u to i
+alter table t2 rename constraint u to u2
+insert into t2 values (4, 9)
+alter table t2 rename constraint t_pkey to pk
+insert into t2 values (3, 4)
+drop index u2
+drop index u
+alter index u2 rename to b2
+alter index u2 rename to u3
+alter index i rename to b2
+alter index b2 rename to i
+alter index i rename to t2
+alter index nope rename to i2
+alter index if exists nope rename to i2
+alter index t2 rename to t
+alter table i rename to i2
+alter table t drop constraint u3
+insert into t values (4, 9)
+drop index i2
+alter table t rename constraint pk to t_pkey
+alter sequence s rename to r
+select nextval('s')
+select nextval('r')
+alter sequence t rename to x
+alter sequence r rename to t
+alter table r rename to r2
+alter view t rename to x
+alter index r2 rename to r
+alter table r rename column last_value to x
+alter table r rename constraint x to y
+alter sequence if exists nope rename to s
+create table s (a int default nextval('r'), b int references_nothing)
+create table s (a int default nextval('r'), b int)
+alter sequence r rename to r3
+insert into s default values returning a
+drop sequence r3
+drop table s, t
+# In a transaction, and undone.
+create table t (a int primary key, b int)
+insert into t values (1, 1), (2, 2)
+begin
+alter table t rename to v
+alter table v rename b to c
+alter table v drop c
+select * from v
+savepoint s
+alter table v add check (a > 1)
+rollback to s
+alter table v add check (a > 0)
+insert into v values (0)
+rollback
+select * from t
+begin
+insert into t values (3, null)
+alter table t alter b set not null
+rollback
+begin
+update t set b = 5 where a = 1
+alter table t add check (b < 5)
+rollback
+begin
+update t set b = 5 where a = 1
+alter table t add check (b > 1), alter b set not null
+insert into t values (4, 1)
+rollback
+begin
+alter table t add unique (b)
+alter table t drop constraint t_b_key
+alter table t add unique (b)
+insert into t values (3, 2)
+rollback
+begin read only
+alter table t drop b
+rollback
+begin read only
+alter table t rename to v
+rollback
+# With others.
+begin
+insert into t values (3, 3)
+@B & alter table t drop column b
+select * from t order by a
+commit
+@B ?
+select * from t order by a
+create table z (a int)
+begin isolation level repeatable read
+select * from z
+@B alter table t add check (a < 10)
+@B insert into t values (9)
+insert into t values (10)
+rollback
+begin isolation level repeatable read
+insert into t values (8)
+@B & alter table t add constraint lt9 check (a < 8)
+commit
+@B ?
+@B begin
+@B alter table t rename to tt
+@B commit
+select count(*) from t
+select count(*) from tt
+# A null is no default, unless there is a length to cut it to.
+create table n (a int default 1, b int default null, c varchar(3) default null, d numeric(4, 1) default null)
+alter table n alter a set default null, alter a set not null, alter b set not null
+alter table n alter a add generated always as identity, alter b add generated always as identity
+insert into n default values returning *
+drop table n
+# A name is looked up once the table is there to be changed, and what it names stays.
+create sequence sq
+create table n (a int primary key, b int, c int default 3)
+begin
+alter table n alter c set default 1
+@B & alter table n alter c set default nextval('sq')
+drop sequence sq
+commit
+@B ?
+insert into n (a) values (1) returning c
+create sequence sq
+begin
+alter table n alter c set default 1
+@B & alter table n alter c set default nextval('sq')
+drop sequence sq
+create sequence sq start 100
+commit
+@B ?
+insert into n (a) values (2) returning c
+drop sequence sq
+begin
+alter table n alter c set default 1
+@B & alter table n alter c set default nextval('sq')
+alter sequence sq rename to s2
+create sequence sq start 200
+commit
+@B ?
+insert into n (a) values (3) returning c
+drop sequence s2
+begin
+alter table n alter c set default 1
+@B & alter table n add check (nextval('sq') > 0)
+drop sequence sq
+commit
+@B ?
+insert into n (a) values (4) returning c
+# Without a wait for the table.
+create sequence sq
+begin
+alter table n alter c set default nextval('sq')
+@B & drop sequence sq
+commit
+@B ?
+insert into n (a) values (5) returning c
+alter table n alter c drop default
+begin
+create table n2 (a int, b int default nextval('sq'))
+@B & drop sequence sq
+commit
+@B ?
+insert into n2 values (1) returning b
+drop table n2
+begin
+alter table n alter c set default nextval('sq')
+@B & drop sequence sq
+rollback
+@B ?
+insert into n (a) values (6) returning c
+create table n2 (a int)
+begin
+alter table n alter c set default 'n2'::regclass::oid::int
+@B & drop table n2
+commit
+@B ?
+insert into n (a) values (7) returning c > 0
+drop table n cascade
+drop table if exists n2
+# The last of many rows.
+create table n (a int primary key, b int, c text)
+insert into n select i, nullif(i, 20000), repeat('x', i % 100) from generate_series(1, 20000) i
+alter table n alter b set not null
+alter table n add check (a < 20000)
+alter table n add check (a < 20001), alter c set not null
+drop table n
+# The first of a row's nulls in the order of the columns.
+create table n (id int primary key, c int, d int)
+insert into n values (1, null, null)
+alter table n alter d set not null, alter c set not null
+# What was prepared before is planned again.
+update n set c = 1, d = 2
+\parse r select * from n order by id
+\sync
+\parse w insert into n values ($1, $2, $3)
+\sync
+\parse u update n set d = $1 where id = 1
+\sync
+\parse k select d from n where id = 1
+\sync
+\parse z select id from n where c is null order by id
+\sync
+\bind - r []
+\execute - 0
+\sync
+\bind - w ['3' '3' '3']
+\execute - 0
+\sync
+\bind - k []
+\execute - 0
+\sync
+\bind - z []
+\execute - 0
+\sync
+alter table n alter c set not null
+\bind - w ['4' null '4']
+\execute - 0
+\sync
+\bind - z []
+\execute - 0
+\sync
+alter table n alter c drop not null
+\bind - w ['4' null '4']
+\execute - 0
+\sync
+\bind - z []
+\execute - 0
+\sync
+alter table n add constraint small check (d < 10)
+\bind - w ['5' '5' '50']
+\execute - 0
+\sync
+\bind - u ['50']
+\execute - 0
+\sync
+alter table n rename d to e
+\bind - k []
+\execute - 0
+\sync
+\bind - u ['5']
+\execute - 0
+\sync
+\bind - r []
+\execute - 0
+\sync
+alter table n rename e to d
+\bind - u ['5']
+\execute - 0
+\sync
+\bind - k []
+\execute - 0
+\sync
+\bind - r []
+\execute - 0
+\sync
+alter table n drop constraint small
+\bind - u ['50']
+\execute - 0
+\sync
+\bind - k []
+\execute - 0
+\sync
+alter table n drop column c
+\bind - r []
+\execute - 0
+\sync
+\bind - z []
+\execute - 0
+\sync
+\bind - w ['6' '6' '6']
+\execute - 0
+\sync
+\bind - k []
+\execute - 0
+\sync
+\parse w2 insert into n values ($1, $2)
+\sync
+\parse k2 select id from n where d = $1
+\sync
+\bind - w2 ['7' '7']
+\execute - 0
+\sync
+\bind - k2 ['7']
+\execute - 0
+\sync
+alter table n add unique (d)
+\bind - w2 ['8' '7']
+\execute - 0
+\sync
+\bind - k2 ['7']
+\execute - 0
+\sync
+alter table n drop constraint n_d_key
+\bind - w2 ['8' '7']
+\execute - 0
+\sync
+alter table n rename to m
+\bind - k []
+\execute - 0
+\sync
+\bind - w2 ['9' '9']
+\execute - 0
+\sync
+alter table m rename to n
+\bind - w2 ['9' '9']
+\execute - 0
+\sync
+\bind - k2 ['9']
+\execute - 0
+\sync
+alter table n alter d set default 4
+\parse i insert into n (id) values ($1) returning d
+\sync
+\bind - i ['10']
+\execute - 0
+\sync
+alter table n alter d set default 5
+\bind - i ['11']
+\execute - 0
+\sync
+alter table n alter d drop default
+\bind - i ['12']
+\execute - 0
+\sync
+drop table n
+alter sequence if exists nowhere.s restart
+alter table if exists nowhere.t rename to u
+alter index if exists nowhere.t rename to u
+drop table tt, z
+
+# What the system tables show of a table that was changed
+create table shown (a int primary key, b text not null default 'x', c int generated always as identity, d numeric(6,2), e int unique, check (d > 1))
+alter table shown drop column b, drop column d, alter c drop identity, alter e set default 3, alter e set not null
+select attname, atttypid, attlen, attnum, atttypmod, attbyval, attalign, attstorage, attnotnull, atthasdef, attidentity, attisdropped, attcollation from pg_attribute where attrelid = 'shown'::regclass and attnum > 0 order by attnum
+select relname, relnatts, relchecks from pg_class where relname like 'shown%' order by 1
+select a.attname, d.adnum, pg_get_expr(d.adbin, d.adrelid) from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum where d.adrelid = 'shown'::regclass
+select conname, contype, conkey from pg_constraint where conrelid = 'shown'::regclass order by 1
+select indexrelid::regclass, indkey, pg_get_indexdef(indexrelid) from pg_index where indrelid = 'shown'::regclass order by 1::text
+alter table shown drop column e
+select attname, attnum from pg_attribute where attrelid = 'shown'::regclass and attnum > 0 and not attisdropped order by attnum
+create table bare (a int, b int, c int)
+alter table bare drop column a, drop column b
+select attname, attnum, atttypid from pg_attribute where attrelid = 'bare'::regclass and attnum > 0 order by attnum
+select relnatts from pg_class where relname = 'bare'
+drop table shown, bare
+
+# What goes just before its name is locked, and what has a number that nothing has.
+create table n (a int primary key, b int, c int default 3)
+create sequence sq
+begin
+drop sequence sq
+@B & alter table n alter c set default nextval('sq')
+commit
+@B ?
+insert into n (a) values (1) returning c
+create sequence sq
+begin
+drop sequence sq
+@B & create table n2 (a int, b int default nextval('sq'))
+commit
+@B ?
+select * from n2
+create sequence sq
+begin
+drop sequence sq
+@B & alter table n add check (nextval('sq') > 0)
+rollback
+@B ?
+insert into n (a) values (2) returning c
+alter table n drop constraint n_check
+drop sequence sq
+create sequence sq
+begin
+drop sequence sq
+create sequence sq
+@B & alter table n alter c set default nextval('sq')
+commit
+@B ?
+insert into n (a) values (3) returning c
+alter table n alter c set default '99999'::regclass::oid::int
+insert into n (a) values (4) returning c
+create table n2 (a int default '99999'::regclass::oid::int)
+drop table n2
+drop sequence sq
+
+# An index that a default or a CHECK names.
+create index i on n (b)
+create index "J j" on n (c)
+alter table n add constraint u unique (b)
+alter table n alter b set default 'i'::regclass::oid::int
+drop index i
+drop index "J j", i
+drop index i cascade
+create table n2 (a int default 'u'::regclass::oid::int, b int check (b <> 'n_pkey'::regclass::oid::int), c int default 'n'::regclass::oid::int)
+alter table n drop constraint u
+alter table n drop constraint if exists u cascade
+alter table n add constraint u unique (b)
+alter table n2 alter a set default 'u'::regclass::oid::int
+alter table n drop column b
+alter table n drop column b cascade
+drop table n
+drop index "J j"
+drop table n cascade
+insert into n2 values (default, 1, default)
+drop table n2
+# COPY of a table whose columns went, and that has new conditions.
+create table cp (a int, b text, c int, d text)
+insert into cp values (1, 'x', 3, 'y')
+alter table cp drop column b
+\copying '2\t4\tz\n' done
+copy cp from stdin
+copy cp to stdout
+copy cp (b) to stdout
+\copying '5\t6\n' done
+copy cp (c, a) from stdin
+alter table cp add constraint k check (c > 3) not valid
+\copying '7\t1\tq\n' done
+copy cp from stdin
+\copying '7\t8\tq\n' done
+copy cp from stdin
+alter table cp alter column d set default 'dd', alter column a set not null
+\copying '\\N\t9\n' done
+copy cp (a, c) from stdin
+\copying '9\t9\n' done
+copy cp (a, c) from stdin
+begin
+copy cp to stdout
+\copying '10\t10\n' done
+copy cp (a, c) from stdin
+alter table cp drop column c
+\copying '11\te\n' done
+copy cp from stdin
+commit
+select * from cp order by a
+drop table cp
+create table hc (a int, b int, c int, d int)
+alter table hc drop column b
+select has_column_privilege('hc', 1::int2, 'select'), has_column_privilege('hc', 2::int2, 'select'), has_column_privilege('hc', 3::int2, 'select'), has_column_privilege('hc', 4::int2, 'select'), has_column_privilege('hc', 5::int2, 'select')
+alter table hc add primary key (c)
+alter table hc add e int
+select has_column_privilege('hc', 'e', 'update'), has_column_privilege('hc', 'd', 'update'), has_column_privilege('hc', 5::int2, 'select'), has_column_privilege('hc', 6::int2, 'select'), has_column_privilege('hc', (-1)::int2, 'select')
+select has_column_privilege('hc', 'b', 'update')
+select attnum, attname, attisdropped, has_column_privilege(attrelid, attnum, 'select') from pg_attribute where attrelid = 'hc'::regclass and attnum > 0 order by 1
+drop table hc

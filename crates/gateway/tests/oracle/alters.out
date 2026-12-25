@@ -1,0 +1,2126 @@
+> create table t (a int primary key, b int, c text default 'x', d int check (d > 0), unique (b, c))
+done CREATE TABLE
+ready I
+> insert into t values (1, 1, 'one', 1), (2, 2, 'two', null), (3, null, null, 3)
+done INSERT 0 3
+ready I
+> alter table nope add check (a > 0)
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready I
+> alter table if exists nope add check (a > 0)
+notice | S NOTICE | C 00000 | M relation "nope" does not exist, skipping
+done ALTER TABLE
+ready I
+> alter table nowhere.t drop column b
+error | S ERROR | C 3F000 | M schema "nowhere" does not exist
+ready I
+> alter table if exists nowhere.t drop column b
+notice | S NOTICE | C 00000 | M relation "t" does not exist, skipping
+done ALTER TABLE
+ready I
+> alter table t alter b set default 7
+done ALTER TABLE
+ready I
+> alter table t alter column c drop default
+done ALTER TABLE
+ready I
+> insert into t (a) values (4)
+done INSERT 0 1
+ready I
+> select * from t where a = 4
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+row 4 | 7 | null | null
+done SELECT 1
+ready I
+> alter table t alter b set default b + 1
+error | S ERROR | C 0A000 | M cannot use column reference in DEFAULT expression
+ready I
+> alter table t alter b set default 'z'
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "z"
+ready I
+> alter table t alter b set default '12'
+done ALTER TABLE
+ready I
+> alter table t alter b set default nope(1)
+error | S ERROR | C 42883 | M function nope(integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts.
+ready I
+> alter table t alter b set default (select 1)
+error | S ERROR | C 0A000 | M cannot use subquery in DEFAULT expression
+ready I
+> alter table t alter b set default 1 + null
+done ALTER TABLE
+ready I
+> alter table t alter e set default 1
+error | S ERROR | C 42703 | M column "e" of relation "t" does not exist
+ready I
+> alter table t alter e drop default
+error | S ERROR | C 42703 | M column "e" of relation "t" does not exist
+ready I
+> alter table t alter ctid set default null
+error | S ERROR | C 0A000 | M cannot alter system column "ctid"
+ready I
+> alter table t alter ctid drop default
+error | S ERROR | C 0A000 | M cannot alter system column "ctid"
+ready I
+> alter table t alter b drop default, alter c set default 'q', alter b set default 3
+done ALTER TABLE
+ready I
+> insert into t (a) values (5)
+done INSERT 0 1
+ready I
+> select * from t where a = 5
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+row 5 | 3 | q | null
+done SELECT 1
+ready I
+> alter table t alter b set default null
+done ALTER TABLE
+ready I
+> insert into t (a) values (6)
+done INSERT 0 1
+ready I
+> select * from t where a = 6
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+row 6 | null | q | null
+done SELECT 1
+ready I
+> create sequence sq
+done CREATE SEQUENCE
+ready I
+> alter table t alter b set default nextval('sq')
+done ALTER TABLE
+ready I
+> insert into t (a) values (7) returning b
+columns b:23:4:-1:0
+row 1
+done INSERT 0 1
+ready I
+> drop sequence sq
+error | S ERROR | C 2BP01 | M cannot drop sequence sq because other objects depend on it | D default value for column b of table t depends on sequence sq | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table t alter b drop default
+done ALTER TABLE
+ready I
+> drop sequence sq
+done DROP SEQUENCE
+ready I
+> alter table t alter d set not null
+error | S ERROR | C 23502 | M column "d" of relation "t" contains null values | s public | t t | c d
+ready I
+> alter table t alter d set not null, alter c set not null
+error | S ERROR | C 23502 | M column "d" of relation "t" contains null values | s public | t t | c d
+ready I
+> update t set d = a where d is null
+done UPDATE 5
+ready I
+> alter table t alter d set not null
+done ALTER TABLE
+ready I
+> alter table t alter d set not null
+done ALTER TABLE
+ready I
+> insert into t (a) values (8)
+error | S ERROR | C 23502 | M null value in column "d" of relation "t" violates not-null constraint | D Failing row contains (8, null, q, null). | s public | t t | c d
+ready I
+> insert into t values (8, 8, 'x', -1)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_d_check" | D Failing row contains (8, 8, x, -1). | s public | t t | n t_d_check
+ready I
+> alter table t alter a drop not null
+error | S ERROR | C 42P16 | M column "a" is in a primary key
+ready I
+> alter table t alter d drop not null
+done ALTER TABLE
+ready I
+> alter table t alter d drop not null
+done ALTER TABLE
+ready I
+> insert into t (a) values (8)
+done INSERT 0 1
+ready I
+> alter table t alter e set not null
+error | S ERROR | C 42703 | M column "e" of relation "t" does not exist
+ready I
+> alter table t alter e drop not null
+error | S ERROR | C 42703 | M column "e" of relation "t" does not exist
+ready I
+> alter table t alter xmin set not null
+error | S ERROR | C 0A000 | M cannot alter system column "xmin"
+ready I
+> alter table t alter xmin drop not null
+error | S ERROR | C 0A000 | M cannot alter system column "xmin"
+ready I
+> alter table t add check (d < 0)
+error | S ERROR | C 23514 | M check constraint "t_d_check1" of relation "t" is violated by some row | s public | t t | n t_d_check1
+ready I
+> alter table t add constraint small check (a < 100)
+done ALTER TABLE
+ready I
+> insert into t values (100, 100, 'x', 5)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "small" | D Failing row contains (100, 100, x, 5). | s public | t t | n small
+ready I
+> alter table t add constraint small check (a < 200)
+error | S ERROR | C 42710 | M constraint "small" for relation "t" already exists
+ready I
+> alter table t add constraint t_pkey check (a < 200)
+error | S ERROR | C 42710 | M constraint "t_pkey" for relation "t" already exists
+ready I
+> alter table t add check (a <> 50), add check (a <> 51), add check (a < b or b <= a), add check (a = 60 and false) not valid
+done ALTER TABLE
+ready I
+> insert into t values (50, 50)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check" | D Failing row contains (50, 50, q, null). | s public | t t | n t_a_check
+ready I
+> insert into t values (51, 51)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check1" | D Failing row contains (51, 51, q, null). | s public | t t | n t_a_check1
+ready I
+> insert into t values (52, 52)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check2" | D Failing row contains (52, 52, q, null). | s public | t t | n t_a_check2
+ready I
+> insert into t values (60, 60)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check2" | D Failing row contains (60, 60, q, null). | s public | t t | n t_a_check2
+ready I
+> alter table t validate constraint t_check1
+error | S ERROR | C 42704 | M constraint "t_check1" of relation "t" does not exist
+ready I
+> alter table t validate constraint t_check
+done ALTER TABLE
+ready I
+> alter table t validate constraint small
+done ALTER TABLE
+ready I
+> alter table t validate constraint t_pkey
+error | S ERROR | C 42809 | M constraint "t_pkey" of relation "t" is not a foreign key or check constraint
+ready I
+> alter table t validate constraint t_b_c_key
+error | S ERROR | C 42809 | M constraint "t_b_c_key" of relation "t" is not a foreign key or check constraint
+ready I
+> alter table t validate constraint nope
+error | S ERROR | C 42704 | M constraint "nope" of relation "t" does not exist
+ready I
+> alter table t drop constraint t_check1
+error | S ERROR | C 42704 | M constraint "t_check1" of relation "t" does not exist
+ready I
+> alter table t add constraint late check (d <> 3) not valid, validate constraint late
+error | S ERROR | C 23514 | M check constraint "late" of relation "t" is violated by some row | s public | t t | n late
+ready I
+> alter table t add constraint late check (d <> 3) not valid
+done ALTER TABLE
+ready I
+> insert into t values (53, 53, 'x', 3)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "late" | D Failing row contains (53, 53, x, 3). | s public | t t | n late
+ready I
+> update t set b = 33 where a = 3
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "late" | D Failing row contains (3, 33, null, 3). | s public | t t | n late
+ready I
+> update t set d = 33 where a = 3
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check2" | D Failing row contains (3, null, null, 33). | s public | t t | n t_a_check2
+ready I
+> alter table t validate constraint late
+error | S ERROR | C 23514 | M check constraint "late" of relation "t" is violated by some row | s public | t t | n late
+ready I
+> insert into t values (53, 53, 'x', 3)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "late" | D Failing row contains (53, 53, x, 3). | s public | t t | n late
+ready I
+> alter table t add check (nope > 1)
+error | S ERROR | C 42703 | M column "nope" does not exist
+ready I
+> alter table t add check (a)
+error | S ERROR | C 42804 | M argument of CHECK must be type boolean, not type integer
+ready I
+> alter table t add check (a + 1)
+error | S ERROR | C 42804 | M argument of CHECK must be type boolean, not type integer
+ready I
+> alter table t add check (count(*) > 1)
+error | S ERROR | C 42803 | M aggregate functions are not allowed in check constraints
+ready I
+> alter table t add check ((select true))
+error | S ERROR | C 0A000 | M cannot use subquery in check constraint
+ready I
+> alter table t add check (a > 'z')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "z"
+ready I
+> alter table t add check (ctid is not null)
+error | S ERROR | C 42P10 | M system column "ctid" reference in check constraint is invalid
+ready I
+> alter table t add check (100 / (a - 1) > 0)
+error | S ERROR | C 22012 | M division by zero
+ready I
+> alter table t add check (a > 0) no inherit
+done ALTER TABLE
+ready I
+> alter table t add constraint one check (a < 1), add constraint two check (a < 2)
+error | S ERROR | C 23514 | M check constraint "one" of relation "t" is violated by some row | s public | t t | n one
+ready I
+> alter table t add constraint two check (a < 2), add constraint one check (a < 1)
+error | S ERROR | C 23514 | M check constraint "one" of relation "t" is violated by some row | s public | t t | n one
+ready I
+> alter table t alter b set not null, add constraint two check (a < 3)
+error | S ERROR | C 23502 | M column "b" of relation "t" contains null values | s public | t t | c b
+ready I
+> alter table t drop constraint nope
+error | S ERROR | C 42704 | M constraint "nope" of relation "t" does not exist
+ready I
+> alter table t drop constraint if exists nope
+notice | S NOTICE | C 00000 | M constraint "nope" of relation "t" does not exist, skipping
+done ALTER TABLE
+ready I
+> alter table t drop constraint small, drop constraint if exists small
+notice | S NOTICE | C 00000 | M constraint "small" of relation "t" does not exist, skipping
+done ALTER TABLE
+ready I
+> alter table t drop constraint small
+error | S ERROR | C 42704 | M constraint "small" of relation "t" does not exist
+ready I
+> insert into t values (200, 200)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check2" | D Failing row contains (200, 200, q, null). | s public | t t | n t_a_check2
+ready I
+> alter table t add constraint big check (a > 1000), drop constraint t_b_c_key
+error | S ERROR | C 23514 | M check constraint "big" of relation "t" is violated by some row | s public | t t | n big
+ready I
+> insert into t values (201, 1, 'one')
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check2" | D Failing row contains (201, 1, one, null). | s public | t t | n t_a_check2
+ready I
+> alter table t drop constraint t_b_c_key
+done ALTER TABLE
+ready I
+> insert into t values (201, 1, 'one')
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check2" | D Failing row contains (201, 1, one, null). | s public | t t | n t_a_check2
+ready I
+> select a, b, c from t where b = 1 order by a
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 1 | 1 | one
+row 7 | 1 | q
+done SELECT 2
+ready I
+> alter table t add unique (b, c)
+done ALTER TABLE
+ready I
+> alter table t add constraint t_bc unique (c, b)
+done ALTER TABLE
+ready I
+> delete from t where a = 201
+done DELETE 0
+ready I
+> alter table t add unique (b, c)
+done ALTER TABLE
+ready I
+> alter table t add unique (b, c)
+done ALTER TABLE
+ready I
+> insert into t values (201, 1, 'one')
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check2" | D Failing row contains (201, 1, one, null). | s public | t t | n t_a_check2
+ready I
+> alter table t add constraint t_a_check1 unique (d)
+error | S ERROR | C 42710 | M constraint "t_a_check1" for relation "t" already exists
+ready I
+> alter table t add constraint t_pkey unique (d)
+error | S ERROR | C 42P07 | M relation "t_pkey" already exists
+ready I
+> alter table t add unique (nope)
+error | S ERROR | C 42703 | M column "nope" named in key does not exist
+ready I
+> alter table t add unique (b, b)
+error | S ERROR | C 42701 | M column "b" appears twice in unique constraint | P 19
+ready I
+> alter table t add unique (ctid)
+error | S ERROR | C 0A000 | M index creation on system columns is not supported
+ready I
+> alter table t add primary key (b)
+error | S ERROR | C 42P16 | M multiple primary keys for table "t" are not allowed
+ready I
+> alter table t add constraint k unique (b), add constraint k check (a > 0)
+error | S ERROR | C 23505 | M could not create unique index "k" | D Key (b)=(1) is duplicated. | s public | t t | n k
+ready I
+> alter table t add constraint k check (a > 0), add constraint k unique (b)
+error | S ERROR | C 23505 | M could not create unique index "k" | D Key (b)=(1) is duplicated. | s public | t t | n k
+ready I
+> alter table t add constraint k unique (a), drop constraint t_b_c_key1, alter b set default 9
+done ALTER TABLE
+ready I
+> insert into t (a) values (202) returning b
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check2" | D Failing row contains (202, 9, q, null). | s public | t t | n t_a_check2
+ready I
+> insert into t values (201, 1, 'one')
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check2" | D Failing row contains (201, 1, one, null). | s public | t t | n t_a_check2
+ready I
+> drop index k
+error | S ERROR | C 2BP01 | M cannot drop index k because constraint k on table t requires it | H You can drop constraint k on table t instead.
+ready I
+> alter table t drop constraint k
+done ALTER TABLE
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table t (a int primary key, b int, c text, d int default 4, e int, check (b < e), check (d > 0), constraint be check (e <> 9), unique (d, c))
+done CREATE TABLE
+ready I
+> create index ti on t (b, d)
+done CREATE INDEX
+ready I
+> create index te on t (e)
+done CREATE INDEX
+ready I
+> insert into t select g, g * 10, 'r' || g, g, g * 100 from generate_series(1, 5) g
+done INSERT 0 5
+ready I
+> alter table t drop column nope
+error | S ERROR | C 42703 | M column "nope" of relation "t" does not exist
+ready I
+> alter table t drop column if exists nope
+notice | S NOTICE | C 00000 | M column "nope" of relation "t" does not exist, skipping
+done ALTER TABLE
+ready I
+> alter table t drop column ctid
+error | S ERROR | C 0A000 | M cannot drop system column "ctid"
+ready I
+> alter table t drop column if exists ctid
+error | S ERROR | C 0A000 | M cannot drop system column "ctid"
+ready I
+> alter table t drop column b
+done ALTER TABLE
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0 e:23:4:-1:0
+row 1 | r1 | 1 | 100
+row 2 | r2 | 2 | 200
+row 3 | r3 | 3 | 300
+row 4 | r4 | 4 | 400
+row 5 | r5 | 5 | 500
+done SELECT 5
+ready I
+> select b from t
+error | S ERROR | C 42703 | M column "b" does not exist | P 8
+ready I
+> select t.b from t
+error | S ERROR | C 42703 | M column t.b does not exist | P 8
+ready I
+> insert into t values (6, 'r6', 6, 600)
+done INSERT 0 1
+ready I
+> insert into t values (7, 'r7', 7, 700, 7)
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 40
+ready I
+> insert into t (a, b) values (8, 8)
+error | S ERROR | C 42703 | M column "b" of relation "t" does not exist | P 19
+ready I
+> insert into t values (8, 'r8', -8)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_d_check" | D Failing row contains (8, r8, -8, null). | s public | t t | n t_d_check
+ready I
+> insert into t values (8, 'r8', 8, 9)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "be" | D Failing row contains (8, r8, 8, 9). | s public | t t | n be
+ready I
+> update t set b = 1
+error | S ERROR | C 42703 | M column "b" of relation "t" does not exist | P 14
+ready I
+> update t set c = 'new', a = 60 where a = 6 returning *
+columns a:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0 e:23:4:-1:0
+row 60 | new | 6 | 600
+done UPDATE 1
+ready I
+> select * from t where e = 300
+columns a:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0 e:23:4:-1:0
+row 3 | r3 | 3 | 300
+done SELECT 1
+ready I
+> select a, d from t where d = 5
+columns a:23:4:-1:0 d:23:4:-1:0
+row 5 | 5
+done SELECT 1
+ready I
+> delete from t where a = 5 returning *
+columns a:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0 e:23:4:-1:0
+row 5 | r5 | 5 | 500
+done DELETE 1
+ready I
+> drop index ti
+error | S ERROR | C 42704 | M index "ti" does not exist
+ready I
+> alter table t rename column b to z
+error | S ERROR | C 42703 | M column "b" does not exist
+ready I
+> alter table t rename column e to z
+done ALTER TABLE
+ready I
+> alter table t rename column e to b
+error | S ERROR | C 42703 | M column "e" does not exist
+ready I
+> select * from t where b > 100 order by b
+error | S ERROR | C 42703 | M column "b" does not exist | P 23
+ready I
+> insert into t values (9, 'r9', 9, 9)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "be" | D Failing row contains (9, r9, 9, 9). | s public | t t | n be
+ready I
+> alter table t drop b, drop column d
+error | S ERROR | C 42703 | M column "b" of relation "t" does not exist
+ready I
+> insert into t values (10, 'r10') returning *
+columns a:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0 z:23:4:-1:0
+row 10 | r10 | 4 | null
+done INSERT 0 1
+ready I
+> select * from t order by a
+columns a:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0 z:23:4:-1:0
+row 1 | r1 | 1 | 100
+row 2 | r2 | 2 | 200
+row 3 | r3 | 3 | 300
+row 4 | r4 | 4 | 400
+row 10 | r10 | 4 | null
+row 60 | new | 6 | 600
+done SELECT 6
+ready I
+> insert into t values (11, 'r10')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_d_c_key" | D Key (d, c)=(4, r10) already exists. | s public | t t | n t_d_c_key
+ready I
+> alter table t add constraint c1 check (length(c) < 10), alter c set not null
+done ALTER TABLE
+ready I
+> alter table t add unique (c)
+done ALTER TABLE
+ready I
+> insert into t select 1, 'r12'
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> insert into t select 12, 'r10'
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_d_c_key" | D Key (d, c)=(4, r10) already exists. | s public | t t | n t_d_c_key
+ready I
+> select count(*), max(c) from t group by a > 5 order by 1
+columns count:20:8:-1:0 max:25:-1:-1:0
+row 2 | r10
+row 4 | r4
+done SELECT 2
+ready I
+> alter table t drop c, drop c
+error | S ERROR | C 42703 | M column "c" of relation "t" does not exist
+ready I
+> alter table t drop c, drop if exists c, drop if exists c cascade
+notice | S NOTICE | C 00000 | M column "c" of relation "t" does not exist, skipping
+notice | S NOTICE | C 00000 | M column "c" of relation "t" does not exist, skipping
+done ALTER TABLE
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table t (a int, b int, c int)
+done CREATE TABLE
+ready I
+> insert into t values (1, 2, 3), (4, 5, 6)
+done INSERT 0 2
+ready I
+> alter table t drop a
+done ALTER TABLE
+ready I
+> select * from t order by b
+columns b:23:4:-1:0 c:23:4:-1:0
+row 2 | 3
+row 5 | 6
+done SELECT 2
+ready I
+> insert into t values (7, 8) returning *
+columns b:23:4:-1:0 c:23:4:-1:0
+row 7 | 8
+done INSERT 0 1
+ready I
+> insert into t select b + 100, c from t returning *
+columns b:23:4:-1:0 c:23:4:-1:0
+row 102 | 3
+row 105 | 6
+row 107 | 8
+done INSERT 0 3
+ready I
+> update t set c = c + 1 returning *
+columns b:23:4:-1:0 c:23:4:-1:0
+row 2 | 4
+row 5 | 7
+row 7 | 9
+row 102 | 4
+row 105 | 7
+row 107 | 9
+done UPDATE 6
+ready I
+> delete from t where b < 3 returning b
+columns b:23:4:-1:0
+row 2
+done DELETE 1
+ready I
+> select * from t order by b
+columns b:23:4:-1:0 c:23:4:-1:0
+row 5 | 7
+row 7 | 9
+row 102 | 4
+row 105 | 7
+row 107 | 9
+done SELECT 5
+ready I
+> alter table t alter b set not null, add check (c > 100)
+error | S ERROR | C 23514 | M check constraint "t_c_check" of relation "t" is violated by some row | s public | t t | n t_c_check
+ready I
+> alter table t alter b set not null, add check (c > 5)
+error | S ERROR | C 23514 | M check constraint "t_c_check" of relation "t" is violated by some row | s public | t t | n t_c_check
+ready I
+> insert into t values (null, 7)
+done INSERT 0 1
+ready I
+> insert into t values (7, 5)
+done INSERT 0 1
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table t (a serial, b int generated always as identity, c int)
+done CREATE TABLE
+ready I
+> create table u (x int default nextval('t_a_seq'), y int default nextval('t_a_seq'), z int)
+done CREATE TABLE
+ready I
+> insert into t (c) values (1), (2) returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0
+row 1 | 1 | 1
+row 2 | 2 | 2
+done INSERT 0 2
+ready I
+> alter table t alter a drop default
+done ALTER TABLE
+ready I
+> alter table t alter b drop default
+error | S ERROR | C 42601 | M column "b" of relation "t" is an identity column | H Use ALTER TABLE ... ALTER COLUMN ... DROP IDENTITY instead.
+ready I
+> alter table t alter b set default 1
+error | S ERROR | C 42601 | M column "b" of relation "t" is an identity column
+ready I
+> alter table t alter b drop not null
+error | S ERROR | C 42601 | M column "b" of relation "t" is an identity column
+ready I
+> alter table t drop column a
+error | S ERROR | C 2BP01 | M cannot drop column a of table t because other objects depend on it | D default value for column x of table u depends on sequence t_a_seq\ndefault value for column y of table u depends on sequence t_a_seq | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table t drop column a cascade
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to default value for column x of table u\ndrop cascades to default value for column y of table u
+done ALTER TABLE
+ready I
+> insert into u values (default) returning *
+columns x:23:4:-1:0 y:23:4:-1:0 z:23:4:-1:0
+row null | null | null
+done INSERT 0 1
+ready I
+> select nextval('t_a_seq')
+error | S ERROR | C 42P01 | M relation "t_a_seq" does not exist | P 16
+ready I
+> alter table t alter b add generated always as identity
+error | S ERROR | C 55000 | M column "b" of relation "t" is already an identity column
+ready I
+> alter table t alter c add generated always as identity
+error | S ERROR | C 55000 | M column "c" of relation "t" must be declared NOT NULL before identity can be added
+ready I
+> alter table t alter c set not null
+done ALTER TABLE
+ready I
+> alter table t alter c set default 5
+done ALTER TABLE
+ready I
+> alter table t alter c add generated always as identity
+error | S ERROR | C 55000 | M column "c" of relation "t" already has a default value
+ready I
+> alter table t alter c drop default, alter c add generated by default as identity (start 100)
+done ALTER TABLE
+ready I
+> insert into t default values returning *
+columns b:23:4:-1:0 c:23:4:-1:0
+row 3 | 100
+done INSERT 0 1
+ready I
+> insert into t (c) values (7) returning *
+columns b:23:4:-1:0 c:23:4:-1:0
+row 4 | 7
+done INSERT 0 1
+ready I
+> insert into t (b) values (7) returning *
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "b" | D Column "b" is an identity column defined as GENERATED ALWAYS. | H Use OVERRIDING SYSTEM VALUE to override.
+ready I
+> alter table t alter b set generated by default
+done ALTER TABLE
+ready I
+> insert into t (b) values (7) returning *
+columns b:23:4:-1:0 c:23:4:-1:0
+row 7 | 101
+done INSERT 0 1
+ready I
+> alter table t alter b set generated always, alter c restart with 50
+done ALTER TABLE
+ready I
+> insert into t (b) values (7) returning *
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "b" | D Column "b" is an identity column defined as GENERATED ALWAYS. | H Use OVERRIDING SYSTEM VALUE to override.
+ready I
+> insert into t default values returning *
+columns b:23:4:-1:0 c:23:4:-1:0
+row 5 | 50
+done INSERT 0 1
+ready I
+> alter table t alter b set increment 10 set start 5 restart
+done ALTER TABLE
+ready I
+> insert into t default values returning *
+columns b:23:4:-1:0 c:23:4:-1:0
+row 5 | 51
+done INSERT 0 1
+ready I
+> insert into t default values returning *
+columns b:23:4:-1:0 c:23:4:-1:0
+row 15 | 52
+done INSERT 0 1
+ready I
+> alter table t alter b set generated always set generated by default
+error | S ERROR | C 42601 | M conflicting or redundant options
+ready I
+> alter table t alter b set increment 0
+error | S ERROR | C 22023 | M INCREMENT must not be zero
+ready I
+> alter table t alter c set minvalue 1000
+error | S ERROR | C 22023 | M START value (100) cannot be less than MINVALUE (1000)
+ready I
+> alter table t alter nope set generated always
+error | S ERROR | C 42703 | M column "nope" of relation "t" does not exist
+ready I
+> alter table t alter nope add generated always as identity
+error | S ERROR | C 42703 | M column "nope" of relation "t" does not exist
+ready I
+> alter table t alter nope drop identity
+error | S ERROR | C 42703 | M column "nope" of relation "t" does not exist
+ready I
+> alter table t alter c drop identity
+done ALTER TABLE
+ready I
+> insert into t default values returning *
+error | S ERROR | C 23502 | M null value in column "c" of relation "t" violates not-null constraint | D Failing row contains (25, null). | s public | t t | c c
+ready I
+> alter table t alter c drop not null
+done ALTER TABLE
+ready I
+> insert into t default values returning *
+columns b:23:4:-1:0 c:23:4:-1:0
+row 35 | null
+done INSERT 0 1
+ready I
+> alter table t alter c drop identity
+error | S ERROR | C 55000 | M column "c" of relation "t" is not an identity column
+ready I
+> alter table t alter c drop identity if exists
+notice | S NOTICE | C 00000 | M column "c" of relation "t" is not an identity column, skipping
+done ALTER TABLE
+ready I
+> alter table t alter c set generated always
+error | S ERROR | C 55000 | M column "c" of relation "t" is not an identity column
+ready I
+> alter table t alter c restart
+error | S ERROR | C 55000 | M column "c" of relation "t" is not an identity column
+ready I
+> select nextval('t_c_seq')
+error | S ERROR | C 42P01 | M relation "t_c_seq" does not exist | P 16
+ready I
+> create table v (a text not null)
+done CREATE TABLE
+ready I
+> alter table v alter a add generated always as identity
+error | S ERROR | C 22023 | M identity column type must be smallint, integer, or bigint
+ready I
+> alter table u alter z set default nextval('t_b_seq')
+done ALTER TABLE
+ready I
+> alter table t alter b drop identity
+error | S ERROR | C 2BP01 | M cannot drop sequence t_b_seq because other objects depend on it | D default value for column z of table u depends on sequence t_b_seq | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop table t
+error | S ERROR | C 2BP01 | M cannot drop table t because other objects depend on it | D default value for column z of table u depends on sequence t_b_seq | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop table u, v
+done DROP TABLE
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create sequence s
+done CREATE SEQUENCE
+ready I
+> create table t (a int primary key, b int, constraint u unique (b))
+done CREATE TABLE
+ready I
+> create index i on t (b, a)
+done CREATE INDEX
+ready I
+> alter table s add check (true)
+error | S ERROR | C 42809 | M ALTER action ADD CONSTRAINT cannot be performed on relation "s" | D This operation is not supported for sequences.
+ready I
+> alter table i drop column a
+error | S ERROR | C 42809 | M ALTER action DROP COLUMN cannot be performed on relation "i" | D This operation is not supported for indexes.
+ready I
+> alter table s alter a set default 1, drop column b
+error | S ERROR | C 42809 | M ALTER action ALTER COLUMN ... SET DEFAULT cannot be performed on relation "s" | D This operation is not supported for sequences.
+ready I
+> alter table t_pkey alter a set not null
+error | S ERROR | C 42809 | M ALTER action ALTER COLUMN ... SET NOT NULL cannot be performed on relation "t_pkey" | D This operation is not supported for indexes.
+ready I
+> alter table s owner to current_user
+done ALTER TABLE
+ready I
+> alter sequence s owner to current_user
+done ALTER SEQUENCE
+ready I
+> alter sequence t owner to current_user
+error | S ERROR | C 42809 | M "t" is not a sequence
+ready I
+> alter sequence if exists nope owner to current_user
+notice | S NOTICE | C 00000 | M relation "nope" does not exist, skipping
+done ALTER SEQUENCE
+ready I
+> alter table t owner to nobody_there
+error | S ERROR | C 42704 | M role "nobody_there" does not exist
+ready I
+> alter table t owner to session_user, alter b set statistics 10
+done ALTER TABLE
+ready I
+> alter table t alter b set statistics -2
+error | S ERROR | C 22023 | M statistics target -2 is too low
+ready I
+> alter table t alter c set statistics 5
+error | S ERROR | C 42703 | M column "c" of relation "t" does not exist
+ready I
+> alter table t alter b set statistics 5, owner to nobody_there
+error | S ERROR | C 42704 | M role "nobody_there" does not exist
+ready I
+> insert into t values (1, 1)
+done INSERT 0 1
+ready I
+> alter table t rename to t
+error | S ERROR | C 42P07 | M relation "t" already exists
+ready I
+> alter table t rename to s
+error | S ERROR | C 42P07 | M relation "s" already exists
+ready I
+> alter table t rename to i
+error | S ERROR | C 42P07 | M relation "i" already exists
+ready I
+> alter table t rename to t2
+done ALTER TABLE
+ready I
+> select * from t
+error | S ERROR | C 42P01 | M relation "t" does not exist | P 15
+ready I
+> insert into t2 values (1, 2)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (a)=(1) already exists. | s public | t t2 | n t_pkey
+ready I
+> insert into t2 values (2, 1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "u" | D Key (b)=(1) already exists. | s public | t t2 | n u
+ready I
+> alter table t rename to t3
+error | S ERROR | C 42P01 | M relation "t" does not exist
+ready I
+> alter table if exists t rename to t3
+notice | S NOTICE | C 00000 | M relation "t" does not exist, skipping
+done ALTER TABLE
+ready I
+> alter table if exists t rename column a to b
+notice | S NOTICE | C 00000 | M relation "t" does not exist, skipping
+done ALTER TABLE
+ready I
+> alter table t2 rename a to b
+error | S ERROR | C 42701 | M column "b" of relation "t2" already exists
+ready I
+> alter table t2 rename a to a
+error | S ERROR | C 42701 | M column "a" of relation "t2" already exists
+ready I
+> alter table t2 rename a to ctid
+error | S ERROR | C 42701 | M column name "ctid" conflicts with a system column name
+ready I
+> alter table t2 rename ctid to a
+error | S ERROR | C 0A000 | M cannot rename system column "ctid"
+ready I
+> alter table t2 rename nope to a
+error | S ERROR | C 42703 | M column "nope" does not exist
+ready I
+> alter table t2 rename a to k
+done ALTER TABLE
+ready I
+> alter table t2 add check (k > b or k <= b), add constraint bb check (b < 10 and k is not null)
+done ALTER TABLE
+ready I
+> alter table t2 rename column b to "B b"
+done ALTER TABLE
+ready I
+> insert into t2 values (3, 10)
+error | S ERROR | C 23514 | M new row for relation "t2" violates check constraint "bb" | D Failing row contains (3, 10). | s public | t t2 | n bb
+ready I
+> insert into t2 values (3, 9) returning *
+columns k:23:4:-1:0 B b:23:4:-1:0
+row 3 | 9
+done INSERT 0 1
+ready I
+> alter table t2 rename constraint bb to u
+error | S ERROR | C 42710 | M constraint "u" for relation "t2" already exists
+ready I
+> alter table t2 rename constraint bb to b2
+done ALTER TABLE
+ready I
+> insert into t2 values (4, 10)
+error | S ERROR | C 23514 | M new row for relation "t2" violates check constraint "b2" | D Failing row contains (4, 10). | s public | t t2 | n b2
+ready I
+> alter table t2 rename constraint bb to b3
+error | S ERROR | C 42704 | M constraint "bb" for table "t2" does not exist
+ready I
+> alter table t2 rename constraint u to b2
+error | S ERROR | C 42710 | M constraint "b2" for relation "t2" already exists
+ready I
+> alter table t2 rename constraint u to i
+error | S ERROR | C 42P07 | M relation "i" already exists
+ready I
+> alter table t2 rename constraint u to u2
+done ALTER TABLE
+ready I
+> insert into t2 values (4, 9)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "u2" | D Key ("B b")=(9) already exists. | s public | t t2 | n u2
+ready I
+> alter table t2 rename constraint t_pkey to pk
+done ALTER TABLE
+ready I
+> insert into t2 values (3, 4)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "pk" | D Key (k)=(3) already exists. | s public | t t2 | n pk
+ready I
+> drop index u2
+error | S ERROR | C 2BP01 | M cannot drop index u2 because constraint u2 on table t2 requires it | H You can drop constraint u2 on table t2 instead.
+ready I
+> drop index u
+error | S ERROR | C 42704 | M index "u" does not exist
+ready I
+> alter index u2 rename to b2
+error | S ERROR | C 42710 | M constraint "b2" for relation "t2" already exists
+ready I
+> alter index u2 rename to u3
+done ALTER INDEX
+ready I
+> alter index i rename to b2
+done ALTER INDEX
+ready I
+> alter index b2 rename to i
+done ALTER INDEX
+ready I
+> alter index i rename to t2
+error | S ERROR | C 42P07 | M relation "t2" already exists
+ready I
+> alter index nope rename to i2
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready I
+> alter index if exists nope rename to i2
+notice | S NOTICE | C 00000 | M relation "nope" does not exist, skipping
+done ALTER INDEX
+ready I
+> alter index t2 rename to t
+done ALTER INDEX
+ready I
+> alter table i rename to i2
+done ALTER TABLE
+ready I
+> alter table t drop constraint u3
+done ALTER TABLE
+ready I
+> insert into t values (4, 9)
+done INSERT 0 1
+ready I
+> drop index i2
+done DROP INDEX
+ready I
+> alter table t rename constraint pk to t_pkey
+done ALTER TABLE
+ready I
+> alter sequence s rename to r
+done ALTER SEQUENCE
+ready I
+> select nextval('s')
+error | S ERROR | C 42P01 | M relation "s" does not exist | P 16
+ready I
+> select nextval('r')
+columns nextval:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> alter sequence t rename to x
+error | S ERROR | C 42809 | M "t" is not a sequence
+ready I
+> alter sequence r rename to t
+error | S ERROR | C 42P07 | M relation "t" already exists
+ready I
+> alter table r rename to r2
+done ALTER TABLE
+ready I
+> alter view t rename to x
+error | S ERROR | C 42809 | M "t" is not a view
+ready I
+> alter index r2 rename to r
+done ALTER INDEX
+ready I
+> alter table r rename column last_value to x
+error | S ERROR | C 42809 | M cannot rename columns of relation "r" | D This operation is not supported for sequences.
+ready I
+> alter table r rename constraint x to y
+error | S ERROR | C 42809 | M cannot rename columns of relation "r" | D This operation is not supported for sequences.
+ready I
+> alter sequence if exists nope rename to s
+notice | S NOTICE | C 00000 | M relation "nope" does not exist, skipping
+done ALTER SEQUENCE
+ready I
+> create table s (a int default nextval('r'), b int references_nothing)
+error | S ERROR | C 42601 | M syntax error at or near "references_nothing" | P 51
+ready I
+> create table s (a int default nextval('r'), b int)
+done CREATE TABLE
+ready I
+> alter sequence r rename to r3
+done ALTER SEQUENCE
+ready I
+> insert into s default values returning a
+columns a:23:4:-1:0
+row 2
+done INSERT 0 1
+ready I
+> drop sequence r3
+error | S ERROR | C 2BP01 | M cannot drop sequence r3 because other objects depend on it | D default value for column a of table s depends on sequence r3 | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop table s, t
+done DROP TABLE
+ready I
+> create table t (a int primary key, b int)
+done CREATE TABLE
+ready I
+> insert into t values (1, 1), (2, 2)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> alter table t rename to v
+done ALTER TABLE
+ready T
+> alter table v rename b to c
+done ALTER TABLE
+ready T
+> alter table v drop c
+done ALTER TABLE
+ready T
+> select * from v
+columns a:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> alter table v add check (a > 1)
+error | S ERROR | C 23514 | M check constraint "v_a_check" of relation "v" is violated by some row | s public | t v | n v_a_check
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> alter table v add check (a > 0)
+done ALTER TABLE
+ready T
+> insert into v values (0)
+error | S ERROR | C 23514 | M new row for relation "v" violates check constraint "v_a_check" | D Failing row contains (0). | s public | t v | n v_a_check
+ready E
+> rollback
+done ROLLBACK
+ready I
+> select * from t
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (3, null)
+done INSERT 0 1
+ready T
+> alter table t alter b set not null
+error | S ERROR | C 23502 | M column "b" of relation "t" contains null values | s public | t t | c b
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> update t set b = 5 where a = 1
+done UPDATE 1
+ready T
+> alter table t add check (b < 5)
+error | S ERROR | C 23514 | M check constraint "t_b_check" of relation "t" is violated by some row | s public | t t | n t_b_check
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> update t set b = 5 where a = 1
+done UPDATE 1
+ready T
+> alter table t add check (b > 1), alter b set not null
+done ALTER TABLE
+ready T
+> insert into t values (4, 1)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_b_check" | D Failing row contains (4, 1). | s public | t t | n t_b_check
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> alter table t add unique (b)
+done ALTER TABLE
+ready T
+> alter table t drop constraint t_b_key
+done ALTER TABLE
+ready T
+> alter table t add unique (b)
+done ALTER TABLE
+ready T
+> insert into t values (3, 2)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_b_key" | D Key (b)=(2) already exists. | s public | t t | n t_b_key
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> alter table t drop b
+error | S ERROR | C 25006 | M cannot execute ALTER TABLE in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> alter table t rename to v
+error | S ERROR | C 25006 | M cannot execute ALTER TABLE in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (3, 3)
+done INSERT 0 1
+ready T
+> @B & alter table t drop column b
+waits
+> select * from t order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+done SELECT 3
+ready T
+> commit
+done COMMIT
+ready I
+> @B ?
+done ALTER TABLE
+ready I
+> select * from t order by a
+columns a:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> create table z (a int)
+done CREATE TABLE
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select * from z
+columns a:23:4:-1:0
+done SELECT 0
+ready T
+> @B alter table t add check (a < 10)
+done ALTER TABLE
+ready I
+> @B insert into t values (9)
+done INSERT 0 1
+ready I
+> insert into t values (10)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check" | D Failing row contains (10). | s public | t t | n t_a_check
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> insert into t values (8)
+done INSERT 0 1
+ready T
+> @B & alter table t add constraint lt9 check (a < 8)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23514 | M check constraint "lt9" of relation "t" is violated by some row | s public | t t | n lt9
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B alter table t rename to tt
+done ALTER TABLE
+ready T
+> @B commit
+done COMMIT
+ready I
+> select count(*) from t
+error | S ERROR | C 42P01 | M relation "t" does not exist | P 22
+ready I
+> select count(*) from tt
+columns count:20:8:-1:0
+row 5
+done SELECT 1
+ready I
+> create table n (a int default 1, b int default null, c varchar(3) default null, d numeric(4, 1) default null)
+done CREATE TABLE
+ready I
+> alter table n alter a set default null, alter a set not null, alter b set not null
+done ALTER TABLE
+ready I
+> alter table n alter a add generated always as identity, alter b add generated always as identity
+done ALTER TABLE
+ready I
+> insert into n default values returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:1043:-1:7:0 d:1700:-1:262149:0
+row 1 | 1 | null | null
+done INSERT 0 1
+ready I
+> drop table n
+done DROP TABLE
+ready I
+> create sequence sq
+done CREATE SEQUENCE
+ready I
+> create table n (a int primary key, b int, c int default 3)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> alter table n alter c set default 1
+done ALTER TABLE
+ready T
+> @B & alter table n alter c set default nextval('sq')
+waits
+> drop sequence sq
+done DROP SEQUENCE
+ready T
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 42P01 | M relation "sq" does not exist
+ready I
+> insert into n (a) values (1) returning c
+columns c:23:4:-1:0
+row 1
+done INSERT 0 1
+ready I
+> create sequence sq
+done CREATE SEQUENCE
+ready I
+> begin
+done BEGIN
+ready T
+> alter table n alter c set default 1
+done ALTER TABLE
+ready T
+> @B & alter table n alter c set default nextval('sq')
+waits
+> drop sequence sq
+done DROP SEQUENCE
+ready T
+> create sequence sq start 100
+done CREATE SEQUENCE
+ready T
+> commit
+done COMMIT
+ready I
+> @B ?
+done ALTER TABLE
+ready I
+> insert into n (a) values (2) returning c
+columns c:23:4:-1:0
+row 100
+done INSERT 0 1
+ready I
+> drop sequence sq
+error | S ERROR | C 2BP01 | M cannot drop sequence sq because other objects depend on it | D default value for column c of table n depends on sequence sq | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> begin
+done BEGIN
+ready T
+> alter table n alter c set default 1
+done ALTER TABLE
+ready T
+> @B & alter table n alter c set default nextval('sq')
+waits
+> alter sequence sq rename to s2
+done ALTER SEQUENCE
+ready T
+> create sequence sq start 200
+done CREATE SEQUENCE
+ready T
+> commit
+done COMMIT
+ready I
+> @B ?
+done ALTER TABLE
+ready I
+> insert into n (a) values (3) returning c
+columns c:23:4:-1:0
+row 200
+done INSERT 0 1
+ready I
+> drop sequence s2
+done DROP SEQUENCE
+ready I
+> begin
+done BEGIN
+ready T
+> alter table n alter c set default 1
+done ALTER TABLE
+ready T
+> @B & alter table n add check (nextval('sq') > 0)
+waits
+> drop sequence sq
+done DROP SEQUENCE
+ready T
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 42P01 | M relation "sq" does not exist
+ready I
+> insert into n (a) values (4) returning c
+columns c:23:4:-1:0
+row 1
+done INSERT 0 1
+ready I
+> create sequence sq
+done CREATE SEQUENCE
+ready I
+> begin
+done BEGIN
+ready T
+> alter table n alter c set default nextval('sq')
+done ALTER TABLE
+ready T
+> @B & drop sequence sq
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 2BP01 | M cannot drop sequence sq because other objects depend on it | D default value for column c of table n depends on sequence sq | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> insert into n (a) values (5) returning c
+columns c:23:4:-1:0
+row 1
+done INSERT 0 1
+ready I
+> alter table n alter c drop default
+done ALTER TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> create table n2 (a int, b int default nextval('sq'))
+done CREATE TABLE
+ready T
+> @B & drop sequence sq
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 2BP01 | M cannot drop sequence sq because other objects depend on it | D default value for column b of table n2 depends on sequence sq | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> insert into n2 values (1) returning b
+columns b:23:4:-1:0
+row 2
+done INSERT 0 1
+ready I
+> drop table n2
+done DROP TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> alter table n alter c set default nextval('sq')
+done ALTER TABLE
+ready T
+> @B & drop sequence sq
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done DROP SEQUENCE
+ready I
+> insert into n (a) values (6) returning c
+columns c:23:4:-1:0
+row null
+done INSERT 0 1
+ready I
+> create table n2 (a int)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> alter table n alter c set default 'n2'::regclass::oid::int
+done ALTER TABLE
+ready T
+> @B & drop table n2
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 2BP01 | M cannot drop table n2 because other objects depend on it | D default value for column c of table n depends on table n2 | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> insert into n (a) values (7) returning c > 0
+columns ?column?:16:1:-1:0
+row t
+done INSERT 0 1
+ready I
+> drop table n cascade
+done DROP TABLE
+ready I
+> drop table if exists n2
+done DROP TABLE
+ready I
+> create table n (a int primary key, b int, c text)
+done CREATE TABLE
+ready I
+> insert into n select i, nullif(i, 20000), repeat('x', i % 100) from generate_series(1, 20000) i
+done INSERT 0 20000
+ready I
+> alter table n alter b set not null
+error | S ERROR | C 23502 | M column "b" of relation "n" contains null values | s public | t n | c b
+ready I
+> alter table n add check (a < 20000)
+error | S ERROR | C 23514 | M check constraint "n_a_check" of relation "n" is violated by some row | s public | t n | n n_a_check
+ready I
+> alter table n add check (a < 20001), alter c set not null
+done ALTER TABLE
+ready I
+> drop table n
+done DROP TABLE
+ready I
+> create table n (id int primary key, c int, d int)
+done CREATE TABLE
+ready I
+> insert into n values (1, null, null)
+done INSERT 0 1
+ready I
+> alter table n alter d set not null, alter c set not null
+error | S ERROR | C 23502 | M column "c" of relation "n" contains null values | s public | t n | c c
+ready I
+> update n set c = 1, d = 2
+done UPDATE 1
+ready I
+> \parse r select * from n order by id
+> \sync
+parsed
+ready I
+> \parse w insert into n values ($1, $2, $3)
+> \sync
+parsed
+ready I
+> \parse u update n set d = $1 where id = 1
+> \sync
+parsed
+ready I
+> \parse k select d from n where id = 1
+> \sync
+parsed
+ready I
+> \parse z select id from n where c is null order by id
+> \sync
+parsed
+ready I
+> \bind - r []
+> \execute - 0
+> \sync
+bound
+row 1 | 1 | 2
+done SELECT 1
+ready I
+> \bind - w ['3' '3' '3']
+> \execute - 0
+> \sync
+bound
+done INSERT 0 1
+ready I
+> \bind - k []
+> \execute - 0
+> \sync
+bound
+row 2
+done SELECT 1
+ready I
+> \bind - z []
+> \execute - 0
+> \sync
+bound
+done SELECT 0
+ready I
+> alter table n alter c set not null
+done ALTER TABLE
+ready I
+> \bind - w ['4' null '4']
+> \execute - 0
+> \sync
+bound
+error | S ERROR | C 23502 | M null value in column "c" of relation "n" violates not-null constraint | D Failing row contains (4, null, 4). | s public | t n | c c
+ready I
+> \bind - z []
+> \execute - 0
+> \sync
+bound
+done SELECT 0
+ready I
+> alter table n alter c drop not null
+done ALTER TABLE
+ready I
+> \bind - w ['4' null '4']
+> \execute - 0
+> \sync
+bound
+done INSERT 0 1
+ready I
+> \bind - z []
+> \execute - 0
+> \sync
+bound
+row 4
+done SELECT 1
+ready I
+> alter table n add constraint small check (d < 10)
+done ALTER TABLE
+ready I
+> \bind - w ['5' '5' '50']
+> \execute - 0
+> \sync
+bound
+error | S ERROR | C 23514 | M new row for relation "n" violates check constraint "small" | D Failing row contains (5, 5, 50). | s public | t n | n small
+ready I
+> \bind - u ['50']
+> \execute - 0
+> \sync
+bound
+error | S ERROR | C 23514 | M new row for relation "n" violates check constraint "small" | D Failing row contains (1, 1, 50). | s public | t n | n small
+ready I
+> alter table n rename d to e
+done ALTER TABLE
+ready I
+> \bind - k []
+> \execute - 0
+> \sync
+error | S ERROR | C 42703 | M column "d" does not exist | P 8
+ready I
+> \bind - u ['5']
+> \execute - 0
+> \sync
+error | S ERROR | C 42703 | M column "d" of relation "n" does not exist | P 14
+ready I
+> \bind - r []
+> \execute - 0
+> \sync
+error | S ERROR | C 0A000 | M cached plan must not change result type
+ready I
+> alter table n rename e to d
+done ALTER TABLE
+ready I
+> \bind - u ['5']
+> \execute - 0
+> \sync
+bound
+done UPDATE 1
+ready I
+> \bind - k []
+> \execute - 0
+> \sync
+bound
+row 5
+done SELECT 1
+ready I
+> \bind - r []
+> \execute - 0
+> \sync
+bound
+row 1 | 1 | 5
+row 3 | 3 | 3
+row 4 | null | 4
+done SELECT 3
+ready I
+> alter table n drop constraint small
+done ALTER TABLE
+ready I
+> \bind - u ['50']
+> \execute - 0
+> \sync
+bound
+done UPDATE 1
+ready I
+> \bind - k []
+> \execute - 0
+> \sync
+bound
+row 50
+done SELECT 1
+ready I
+> alter table n drop column c
+done ALTER TABLE
+ready I
+> \bind - r []
+> \execute - 0
+> \sync
+error | S ERROR | C 0A000 | M cached plan must not change result type
+ready I
+> \bind - z []
+> \execute - 0
+> \sync
+error | S ERROR | C 42703 | M column "c" does not exist | P 24
+ready I
+> \bind - w ['6' '6' '6']
+> \execute - 0
+> \sync
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 31
+ready I
+> \bind - k []
+> \execute - 0
+> \sync
+bound
+row 50
+done SELECT 1
+ready I
+> \parse w2 insert into n values ($1, $2)
+> \sync
+parsed
+ready I
+> \parse k2 select id from n where d = $1
+> \sync
+parsed
+ready I
+> \bind - w2 ['7' '7']
+> \execute - 0
+> \sync
+bound
+done INSERT 0 1
+ready I
+> \bind - k2 ['7']
+> \execute - 0
+> \sync
+bound
+row 7
+done SELECT 1
+ready I
+> alter table n add unique (d)
+done ALTER TABLE
+ready I
+> \bind - w2 ['8' '7']
+> \execute - 0
+> \sync
+bound
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "n_d_key" | D Key (d)=(7) already exists. | s public | t n | n n_d_key
+ready I
+> \bind - k2 ['7']
+> \execute - 0
+> \sync
+bound
+row 7
+done SELECT 1
+ready I
+> alter table n drop constraint n_d_key
+done ALTER TABLE
+ready I
+> \bind - w2 ['8' '7']
+> \execute - 0
+> \sync
+bound
+done INSERT 0 1
+ready I
+> alter table n rename to m
+done ALTER TABLE
+ready I
+> \bind - k []
+> \execute - 0
+> \sync
+error | S ERROR | C 42P01 | M relation "n" does not exist | P 15
+ready I
+> \bind - w2 ['9' '9']
+> \execute - 0
+> \sync
+error | S ERROR | C 42P01 | M relation "n" does not exist | P 13
+ready I
+> alter table m rename to n
+done ALTER TABLE
+ready I
+> \bind - w2 ['9' '9']
+> \execute - 0
+> \sync
+bound
+done INSERT 0 1
+ready I
+> \bind - k2 ['9']
+> \execute - 0
+> \sync
+bound
+row 9
+done SELECT 1
+ready I
+> alter table n alter d set default 4
+done ALTER TABLE
+ready I
+> \parse i insert into n (id) values ($1) returning d
+> \sync
+parsed
+ready I
+> \bind - i ['10']
+> \execute - 0
+> \sync
+bound
+row 4
+done INSERT 0 1
+ready I
+> alter table n alter d set default 5
+done ALTER TABLE
+ready I
+> \bind - i ['11']
+> \execute - 0
+> \sync
+bound
+row 5
+done INSERT 0 1
+ready I
+> alter table n alter d drop default
+done ALTER TABLE
+ready I
+> \bind - i ['12']
+> \execute - 0
+> \sync
+bound
+row null
+done INSERT 0 1
+ready I
+> drop table n
+done DROP TABLE
+ready I
+> alter sequence if exists nowhere.s restart
+notice | S NOTICE | C 00000 | M relation "s" does not exist, skipping
+done ALTER SEQUENCE
+ready I
+> alter table if exists nowhere.t rename to u
+notice | S NOTICE | C 00000 | M relation "t" does not exist, skipping
+done ALTER TABLE
+ready I
+> alter index if exists nowhere.t rename to u
+notice | S NOTICE | C 00000 | M relation "t" does not exist, skipping
+done ALTER INDEX
+ready I
+> drop table tt, z
+done DROP TABLE
+ready I
+> create table shown (a int primary key, b text not null default 'x', c int generated always as identity, d numeric(6,2), e int unique, check (d > 1))
+done CREATE TABLE
+ready I
+> alter table shown drop column b, drop column d, alter c drop identity, alter e set default 3, alter e set not null
+done ALTER TABLE
+ready I
+> select attname, atttypid, attlen, attnum, atttypmod, attbyval, attalign, attstorage, attnotnull, atthasdef, attidentity, attisdropped, attcollation from pg_attribute where attrelid = 'shown'::regclass and attnum > 0 order by attnum
+columns attname:19:64:-1:0 atttypid:26:4:-1:0 attlen:21:2:-1:0 attnum:21:2:-1:0 atttypmod:23:4:-1:0 attbyval:16:1:-1:0 attalign:18:1:-1:0 attstorage:18:1:-1:0 attnotnull:16:1:-1:0 atthasdef:16:1:-1:0 attidentity:18:1:-1:0 attisdropped:16:1:-1:0 attcollation:26:4:-1:0
+row a | 23 | 4 | 1 | -1 | t | i | p | t | f |  | f | 0
+row ........pg.dropped.2........ | 0 | -1 | 2 | -1 | f | i | x | f | f |  | t | 100
+row c | 23 | 4 | 3 | -1 | t | i | p | t | f |  | f | 0
+row ........pg.dropped.4........ | 0 | -1 | 4 | 393222 | f | i | m | f | f |  | t | 0
+row e | 23 | 4 | 5 | -1 | t | i | p | t | t |  | f | 0
+done SELECT 5
+ready I
+> select relname, relnatts, relchecks from pg_class where relname like 'shown%' order by 1
+columns relname:19:64:-1:0 relnatts:21:2:-1:0 relchecks:21:2:-1:0
+row shown | 5 | 0
+row shown_e_key | 1 | 0
+row shown_pkey | 1 | 0
+done SELECT 3
+ready I
+> select a.attname, d.adnum, pg_get_expr(d.adbin, d.adrelid) from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum where d.adrelid = 'shown'::regclass
+columns attname:19:64:-1:0 adnum:21:2:-1:0 pg_get_expr:25:-1:-1:0
+row e | 5 | 3
+done SELECT 1
+ready I
+> select conname, contype, conkey from pg_constraint where conrelid = 'shown'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conkey:1005:-1:-1:0
+row shown_e_key | u | {5}
+row shown_pkey | p | {1}
+done SELECT 2
+ready I
+> select indexrelid::regclass, indkey, pg_get_indexdef(indexrelid) from pg_index where indrelid = 'shown'::regclass order by 1::text
+columns indexrelid:2205:4:-1:0 indkey:22:-1:-1:0 pg_get_indexdef:25:-1:-1:0
+row shown_pkey | 1 | CREATE UNIQUE INDEX shown_pkey ON public.shown USING btree (a)
+row shown_e_key | 5 | CREATE UNIQUE INDEX shown_e_key ON public.shown USING btree (e)
+done SELECT 2
+ready I
+> alter table shown drop column e
+done ALTER TABLE
+ready I
+> select attname, attnum from pg_attribute where attrelid = 'shown'::regclass and attnum > 0 and not attisdropped order by attnum
+columns attname:19:64:-1:0 attnum:21:2:-1:0
+row a | 1
+row c | 3
+done SELECT 2
+ready I
+> create table bare (a int, b int, c int)
+done CREATE TABLE
+ready I
+> alter table bare drop column a, drop column b
+done ALTER TABLE
+ready I
+> select attname, attnum, atttypid from pg_attribute where attrelid = 'bare'::regclass and attnum > 0 order by attnum
+columns attname:19:64:-1:0 attnum:21:2:-1:0 atttypid:26:4:-1:0
+row ........pg.dropped.1........ | 1 | 0
+row ........pg.dropped.2........ | 2 | 0
+row c | 3 | 23
+done SELECT 3
+ready I
+> select relnatts from pg_class where relname = 'bare'
+columns relnatts:21:2:-1:0
+row 3
+done SELECT 1
+ready I
+> drop table shown, bare
+done DROP TABLE
+ready I
+> create table n (a int primary key, b int, c int default 3)
+done CREATE TABLE
+ready I
+> create sequence sq
+done CREATE SEQUENCE
+ready I
+> begin
+done BEGIN
+ready T
+> drop sequence sq
+done DROP SEQUENCE
+ready T
+> @B & alter table n alter c set default nextval('sq')
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 42704 | M referenced relation was concurrently dropped
+ready I
+> insert into n (a) values (1) returning c
+columns c:23:4:-1:0
+row 3
+done INSERT 0 1
+ready I
+> create sequence sq
+done CREATE SEQUENCE
+ready I
+> begin
+done BEGIN
+ready T
+> drop sequence sq
+done DROP SEQUENCE
+ready T
+> @B & create table n2 (a int, b int default nextval('sq'))
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 42704 | M referenced relation was concurrently dropped
+ready I
+> select * from n2
+error | S ERROR | C 42P01 | M relation "n2" does not exist | P 15
+ready I
+> create sequence sq
+done CREATE SEQUENCE
+ready I
+> begin
+done BEGIN
+ready T
+> drop sequence sq
+done DROP SEQUENCE
+ready T
+> @B & alter table n add check (nextval('sq') > 0)
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done ALTER TABLE
+ready I
+> insert into n (a) values (2) returning c
+columns c:23:4:-1:0
+row 3
+done INSERT 0 1
+ready I
+> alter table n drop constraint n_check
+done ALTER TABLE
+ready I
+> drop sequence sq
+done DROP SEQUENCE
+ready I
+> create sequence sq
+done CREATE SEQUENCE
+ready I
+> begin
+done BEGIN
+ready T
+> drop sequence sq
+done DROP SEQUENCE
+ready T
+> create sequence sq
+done CREATE SEQUENCE
+ready T
+> @B & alter table n alter c set default nextval('sq')
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 42704 | M referenced relation was concurrently dropped
+ready I
+> insert into n (a) values (3) returning c
+columns c:23:4:-1:0
+row 3
+done INSERT 0 1
+ready I
+> alter table n alter c set default '99999'::regclass::oid::int
+done ALTER TABLE
+ready I
+> insert into n (a) values (4) returning c
+columns c:23:4:-1:0
+row 99999
+done INSERT 0 1
+ready I
+> create table n2 (a int default '99999'::regclass::oid::int)
+done CREATE TABLE
+ready I
+> drop table n2
+done DROP TABLE
+ready I
+> drop sequence sq
+done DROP SEQUENCE
+ready I
+> create index i on n (b)
+done CREATE INDEX
+ready I
+> create index "J j" on n (c)
+done CREATE INDEX
+ready I
+> alter table n add constraint u unique (b)
+done ALTER TABLE
+ready I
+> alter table n alter b set default 'i'::regclass::oid::int
+done ALTER TABLE
+ready I
+> drop index i
+error | S ERROR | C 2BP01 | M cannot drop index i because other objects depend on it | D default value for column b of table n depends on index i | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop index "J j", i
+error | S ERROR | C 2BP01 | M cannot drop desired object(s) because other objects depend on them | D default value for column b of table n depends on index i | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop index i cascade
+notice | S NOTICE | C 00000 | M drop cascades to default value for column b of table n
+done DROP INDEX
+ready I
+> create table n2 (a int default 'u'::regclass::oid::int, b int check (b <> 'n_pkey'::regclass::oid::int), c int default 'n'::regclass::oid::int)
+done CREATE TABLE
+ready I
+> alter table n drop constraint u
+error | S ERROR | C 2BP01 | M cannot drop constraint u on table n because other objects depend on it | D default value for column a of table n2 depends on index u | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table n drop constraint if exists u cascade
+notice | S NOTICE | C 00000 | M drop cascades to default value for column a of table n2
+done ALTER TABLE
+ready I
+> alter table n add constraint u unique (b)
+done ALTER TABLE
+ready I
+> alter table n2 alter a set default 'u'::regclass::oid::int
+done ALTER TABLE
+ready I
+> alter table n drop column b
+error | S ERROR | C 2BP01 | M cannot drop column b of table n because other objects depend on it | D default value for column a of table n2 depends on index u | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table n drop column b cascade
+notice | S NOTICE | C 00000 | M drop cascades to default value for column a of table n2
+done ALTER TABLE
+ready I
+> drop table n
+error | S ERROR | C 2BP01 | M cannot drop table n because other objects depend on it | D constraint n2_b_check on table n2 depends on index n_pkey\ndefault value for column c of table n2 depends on table n | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop index "J j"
+done DROP INDEX
+ready I
+> drop table n cascade
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to constraint n2_b_check on table n2\ndrop cascades to default value for column c of table n2
+done DROP TABLE
+ready I
+> insert into n2 values (default, 1, default)
+done INSERT 0 1
+ready I
+> drop table n2
+done DROP TABLE
+ready I
+> create table cp (a int, b text, c int, d text)
+done CREATE TABLE
+ready I
+> insert into cp values (1, 'x', 3, 'y')
+done INSERT 0 1
+ready I
+> alter table cp drop column b
+done ALTER TABLE
+ready I
+> \copying '2\t4\tz\n' done
+> copy cp from stdin
+copy in 0 0,0,0
+done COPY 1
+ready I
+> copy cp to stdout
+copy out 0 0,0,0
+data 1\t3\ty\n
+data 2\t4\tz\n
+copied
+done COPY 2
+ready I
+> copy cp (b) to stdout
+error | S ERROR | C 42703 | M column "b" of relation "cp" does not exist
+ready I
+> \copying '5\t6\n' done
+> copy cp (c, a) from stdin
+copy in 0 0,0
+done COPY 1
+ready I
+> alter table cp add constraint k check (c > 3) not valid
+done ALTER TABLE
+ready I
+> \copying '7\t1\tq\n' done
+> copy cp from stdin
+copy in 0 0,0,0
+error | S ERROR | C 23514 | M new row for relation "cp" violates check constraint "k" | D Failing row contains (7, 1, q). | W COPY cp, line 1: "7	1	q" | s public | t cp | n k
+ready I
+> \copying '7\t8\tq\n' done
+> copy cp from stdin
+copy in 0 0,0,0
+done COPY 1
+ready I
+> alter table cp alter column d set default 'dd', alter column a set not null
+done ALTER TABLE
+ready I
+> \copying '\\N\t9\n' done
+> copy cp (a, c) from stdin
+copy in 0 0,0
+error | S ERROR | C 23502 | M null value in column "a" of relation "cp" violates not-null constraint | D Failing row contains (null, 9, dd). | W COPY cp, line 1: "\N	9" | s public | t cp | c a
+ready I
+> \copying '9\t9\n' done
+> copy cp (a, c) from stdin
+copy in 0 0,0
+done COPY 1
+ready I
+> begin
+done BEGIN
+ready T
+> copy cp to stdout
+copy out 0 0,0,0
+data 1\t3\ty\n
+data 2\t4\tz\n
+data 6\t5\t\\N\n
+data 7\t8\tq\n
+data 9\t9\tdd\n
+copied
+done COPY 5
+ready T
+> \copying '10\t10\n' done
+> copy cp (a, c) from stdin
+copy in 0 0,0
+done COPY 1
+ready T
+> alter table cp drop column c
+done ALTER TABLE
+ready T
+> \copying '11\te\n' done
+> copy cp from stdin
+copy in 0 0,0
+done COPY 1
+ready T
+> commit
+done COMMIT
+ready I
+> select * from cp order by a
+columns a:23:4:-1:0 d:25:-1:-1:0
+row 1 | y
+row 2 | z
+row 6 | null
+row 7 | q
+row 9 | dd
+row 10 | dd
+row 11 | e
+done SELECT 7
+ready I
+> drop table cp
+done DROP TABLE
+ready I
+> create table hc (a int, b int, c int, d int)
+done CREATE TABLE
+ready I
+> alter table hc drop column b
+done ALTER TABLE
+ready I
+> select has_column_privilege('hc', 1::int2, 'select'), has_column_privilege('hc', 2::int2, 'select'), has_column_privilege('hc', 3::int2, 'select'), has_column_privilege('hc', 4::int2, 'select'), has_column_privilege('hc', 5::int2, 'select')
+columns has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0
+row t | null | t | t | null
+done SELECT 1
+ready I
+> alter table hc add primary key (c)
+done ALTER TABLE
+ready I
+> alter table hc add e int
+done ALTER TABLE
+ready I
+> select has_column_privilege('hc', 'e', 'update'), has_column_privilege('hc', 'd', 'update'), has_column_privilege('hc', 5::int2, 'select'), has_column_privilege('hc', 6::int2, 'select'), has_column_privilege('hc', (-1)::int2, 'select')
+columns has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0
+row t | t | t | null | t
+done SELECT 1
+ready I
+> select has_column_privilege('hc', 'b', 'update')
+columns has_column_privilege:16:1:-1:0
+error | S ERROR | C 42703 | M column "b" of relation "hc" does not exist
+ready I
+> select attnum, attname, attisdropped, has_column_privilege(attrelid, attnum, 'select') from pg_attribute where attrelid = 'hc'::regclass and attnum > 0 order by 1
+columns attnum:21:2:-1:0 attname:19:64:-1:0 attisdropped:16:1:-1:0 has_column_privilege:16:1:-1:0
+row 1 | a | f | t
+row 2 | ........pg.dropped.2........ | t | null
+row 3 | c | f | t
+row 4 | d | f | t
+row 5 | e | f | t
+done SELECT 5
+ready I
+> drop table hc
+done DROP TABLE
+ready I

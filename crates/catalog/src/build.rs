@@ -24,6 +24,8 @@ struct Builder<'a> {
     wanted: Vec<bool>,
     columns: Vec<Column>,
     row: Vec<Datum>,
+    /// A row that was stored without its last columns.
+    whole: Vec<u8>,
 }
 
 impl<'a> Builder<'a> {
@@ -44,6 +46,7 @@ impl<'a> Builder<'a> {
                 .collect::<Result<_, _>>()?,
             row: vec![Datum::Null; fields.len()],
             wanted,
+            whole: Vec::new(),
         })
     }
 
@@ -52,6 +55,14 @@ impl<'a> Builder<'a> {
         for c in &mut self.columns {
             c.values.clear();
             c.validity = None;
+        }
+        let mut stored = stored;
+        if let Some(short) = &self.table.rows.short
+            && short.is_short(stored)
+        {
+            self.whole.clear();
+            short.complete(stored, &mut self.whole)?;
+            stored = &self.whole;
         }
         self.decoder.row(stored, &mut self.columns)?;
         self.decoder.finish(&mut self.columns);
@@ -96,6 +107,19 @@ impl<'a> Builder<'a> {
 }
 
 impl Database {
+    /// Makes the entries of an index that an `ALTER TABLE` left out, for the rows that are written now.
+    pub async fn build_index(
+        &self,
+        txn: &Txn,
+        (table, index): (u32, u32),
+        style: &Style,
+    ) -> Result<(), Error> {
+        let table = self.table(txn, table).await?;
+        let index = table.indexes.iter().find(|i| i.id == index);
+        let index = index.ok_or_else(crate::stored::corrupt)?;
+        self.build(txn, &table, index, style).await
+    }
+
     /// Writes an entry for every row of `table`, as the newest commits and the transaction's own
     /// writes leave them; its lock keeps writers out. `style` prints a value in an error.
     pub(crate) async fn build(
@@ -108,7 +132,12 @@ impl Database {
         let at = txn.at(table.group).await?;
         let view = txn.view()?;
         let mut prefix = Vec::with_capacity(key::PREFIX);
-        key::begin(&mut prefix, self.id(), table.def.id, 0);
+        key::begin(
+            &mut prefix,
+            self.id(),
+            table.def.id,
+            table.rows.stored_under()?,
+        );
         let (start, end) = key::all(&prefix);
         let mut builder = Builder::new(self.id(), table, index)?;
         let (mut chunk, mut ops) = (Chunk::new(), RowOps::default());

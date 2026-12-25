@@ -25,6 +25,8 @@ fn table(id: u64) -> TableRef {
     TableRef {
         id,
         name: if id == 1 { "t" } else { "u" }.into(),
+        short: None,
+        heap: 0,
         alias: None,
         columns: vec![
             Field::new(names[0], SqlType::INT8, false),

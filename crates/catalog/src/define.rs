@@ -6,16 +6,17 @@
 
 use std::sync::Arc;
 
+use pscale_exec::func::quote_ident;
 use pscale_exec::plan::TableRef;
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::ops::output;
 use pscale_exec::types::{Datum, TypeKind};
-use pscale_sql::types::{INT8, SqlType};
-use pscale_sql::utility::{CreateTable, KeyDef, NewCheck, TableName, key_type};
-use pscale_sql::{CheckDef, ColumnDef, IndexDef, SqlError, SqlState, TableDef};
+use pscale_sql::utility::{CreateTable, KeyDef, TableName, key_type};
+use pscale_sql::{CheckDef, IndexDef, SqlError, SqlState, TableDef};
 use pscale_store::Txn;
 use pscale_txn::{Insert, LockMode};
 
+use crate::alter::row_id;
 use crate::names::candidate;
 use crate::numbers::OwnNumbers;
 use crate::relations::{Kind, Relation};
@@ -105,7 +106,7 @@ pub fn key_text(table: &TableRef, columns: &[usize], row: &[Datum], style: &Styl
         if i > 0 {
             out.push_str(", ");
         }
-        out.push_str(&table.columns[*c].name);
+        out.push_str(&quote_ident(&table.columns[*c].name));
     }
     out.push_str(")=(");
     for (i, c) in columns.iter().enumerate() {
@@ -221,7 +222,7 @@ impl Database {
     }
 
     /// Locks the table of `found`, or it if it is a sequence: whether `name` still means the same once that is done.
-    async fn still(
+    pub(crate) async fn still(
         &self,
         txn: &Txn,
         name: &TableName,
@@ -238,8 +239,8 @@ impl Database {
         Ok(now.is_some_and(|r| r.id == found.id))
     }
 
-    /// Takes the name given, or the first free one Postgres would make up, unlike those of the
-    /// constraints `others`.
+    /// Takes the name given, or the first free one Postgres would make up, unlike those of
+    /// constraints, which `others` tells.
     pub(crate) async fn claim_index(
         &self,
         txn: &Txn,
@@ -247,11 +248,11 @@ impl Database {
         given: Option<&str>,
         made_up: (&str, &[&str], &str),
         ids: (u32, u32),
-        others: &[NewCheck],
+        others: &(dyn Fn(&str) -> bool + Sync),
     ) -> Result<Option<String>, Error> {
         if let Some(name) = given {
             let ours = self.claim(txn, schema, name, ids.0, ids.1).await?;
-            if ours && others.iter().any(|c| c.name == name) {
+            if ours && others(name) {
                 let table = made_up.0;
                 return Err(error(
                     SqlState::DUPLICATE_OBJECT,
@@ -263,8 +264,7 @@ impl Database {
         let (table, columns, label) = made_up;
         for pass in 0.. {
             let name = candidate(table, columns, label, pass);
-            let clash = others.iter().any(|c| c.name == name);
-            if !clash && self.claim(txn, schema, &name, ids.0, ids.1).await? {
+            if !others(&name) && self.claim(txn, schema, &name, ids.0, ids.1).await? {
                 return Ok(Some(name));
             }
         }
@@ -304,8 +304,31 @@ impl Database {
         CHECKS.put(txn, self.id(), &row)
     }
 
+    /// Writes the row of table `id`, which has `width` columns and the primary key given by its id,
+    /// name and columns.
+    pub(crate) fn put_table(
+        &self,
+        txn: &Txn,
+        (id, schema, name): (u32, &str, &str),
+        width: usize,
+        key: (Option<u32>, Option<&str>, &[usize]),
+    ) -> Result<(), Error> {
+        let row = [
+            id_datum(id),
+            Datum::Bool(false),
+            text(schema),
+            text(name),
+            Datum::Int4(i32::try_from(width).unwrap_or(-1)),
+            key.0.map_or(Datum::Null, id_datum),
+            key.1.map_or(Datum::Null, text),
+            ordinals(key.2),
+        ];
+        TABLES.put(txn, self.id(), &row)
+    }
+
     /// `CREATE TABLE`. `path` is the search path; `style` and `now`, the transaction's start, are
-    /// what defaults are read under. The checks come in Postgres's order.
+    /// what defaults are read under, and `seen` the catalog that names in them are looked up in. The
+    /// checks come in Postgres's order.
     pub async fn create_table(
         &self,
         txn: &Txn,
@@ -313,6 +336,7 @@ impl Database {
         path: &[String],
         (style, now): (&Style, Option<i64>),
         own: &OwnNumbers,
+        seen: Option<&Snapshot>,
     ) -> Result<Option<Notice>, Error> {
         let (db, schema) = (self.id(), creation_schema(&t.table, path)?);
         let (schema, name) = (&*schema, &*t.table.name);
@@ -351,6 +375,7 @@ impl Database {
         }
         let given: Vec<Arc<str>> = new.columns.iter().map(|c| Arc::clone(&c.name)).collect();
         let mut columns = new.columns;
+        let own_sequences: Vec<u32> = sequences.iter().map(|(s, _)| s.id).collect();
         for (mut s, state) in sequences {
             self.begin_state(txn, &mut s, state, own)?;
             let o = s.owner.get_or_insert_default();
@@ -369,6 +394,7 @@ impl Database {
         {
             key_type(columns[*c].ty.oid)?;
         }
+        let others = |n: &str| new.checks.iter().any(|c| c.name == n);
         let taken = |k: &KeyDef| exists(k.name.as_deref().unwrap_or_default());
         let (key_id, key_name, key) = match &new.primary_key {
             Some(k) => {
@@ -376,21 +402,14 @@ impl Database {
                 let key = self.take_id()?;
                 let given = k.name.as_deref();
                 let n = self
-                    .claim_index(txn, schema, given, made_up, (key, id), &new.checks)
+                    .claim_index(txn, schema, given, made_up, (key, id), &others)
                     .await?;
-                let n = text(&n.ok_or_else(|| taken(k))?);
-                (id_datum(key), n, k.columns.clone())
+                let n = n.ok_or_else(|| taken(k))?;
+                (Some(key), Some(n), k.columns.clone())
             }
             None => {
-                columns.push(ColumnDef {
-                    name: "".into(),
-                    ty: SqlType::new(INT8),
-                    not_null: true,
-                    default: None,
-                    identity: None,
-                    stats: None,
-                });
-                (Datum::Null, Datum::Null, vec![columns.len() - 1])
+                columns.push(row_id());
+                (None, None, vec![columns.len() - 1])
             }
         };
         for k in &new.uniques {
@@ -399,7 +418,7 @@ impl Database {
             let made_up = (name, &names[..], "key");
             let given = k.name.as_deref();
             let n = self
-                .claim_index(txn, schema, given, made_up, (index, id), &new.checks)
+                .claim_index(txn, schema, given, made_up, (index, id), &others)
                 .await?;
             let def = IndexDef {
                 id: index,
@@ -410,11 +429,11 @@ impl Database {
             self.put_index(txn, id, &def, true)?;
         }
         let mut checks = Vec::with_capacity(new.checks.len());
-        for c in new.checks {
+        for c in &new.checks {
             let check = CheckDef {
                 id: self.take_id()?,
-                name: c.name,
-                expr: c.expr,
+                name: c.name.clone(),
+                expr: c.expr.clone(),
                 valid: true,
                 no_inherit: c.no_inherit,
             };
@@ -435,19 +454,19 @@ impl Database {
             searches: Vec::new(),
             checks,
             rows: None,
+            short: None,
+            heap: 0,
         };
         self.note_uses(txn, &expressions, false)?;
-        let row = [
-            id_datum(id),
-            Datum::Bool(false),
-            text(schema),
-            text(name),
-            Datum::Int4(i32::try_from(width).unwrap_or(-1)),
-            key_id,
-            key_name,
-            ordinals(&key),
-        ];
-        TABLES.put(txn, db, &row)?;
+        self.put_table(
+            txn,
+            (id, schema, name),
+            width,
+            (key_id, key_name.as_deref(), &key),
+        )?;
+        // It reads the catalog, in which the table has to be whole.
+        self.hold_used(txn, (None, &expressions), &own_sequences, seen)
+            .await?;
         self.bump(txn)?;
         Ok(None)
     }

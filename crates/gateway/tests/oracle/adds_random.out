@@ -1,0 +1,1748 @@
+> create table t (id int primary key, a int, b int check (b < 50), c int, d int, e int unique)
+done CREATE TABLE
+ready I
+> alter table t add unique (e, a)
+done ALTER TABLE
+ready I
+> select id, * from t where d = 1 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0
+done SELECT 0
+ready I
+> select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 0 | null | 0 | null | 0 | null | 0 | null | 0 | null | 0
+done SELECT 1
+ready I
+> alter table t add column h int default 6, drop constraint if exists t_e_key, alter b set default 1
+done ALTER TABLE
+ready I
+> alter table t drop column h, add f int constraint k3 check (f > 1)
+done ALTER TABLE
+ready I
+> insert into t (id, f, e, a, d) values (101, 2, 6, 5, 7), (102, 7, null, 5, 5), (103, 6, 3, 10, 10), (104, 5, 6, 1, 7), (105, 5, 6, 0, 3)
+done INSERT 0 5
+ready I
+> insert into t (id, c, f, b, d, e) values (106, 3, 2, 7, 3, 6), (107, 7, 3, 10, 6, null), (108, 0, 3, 3, default, null)
+done INSERT 0 3
+ready I
+> alter table t validate constraint k3
+done ALTER TABLE
+ready I
+> update t set f = c where f = 1
+done UPDATE 0
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> update t set e = 1 where b = 5
+done UPDATE 0
+ready T
+> alter table t drop constraint if exists k3
+done ALTER TABLE
+ready T
+> delete from t where b = 10
+done DELETE 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> delete from t where f = 1
+done DELETE 0
+ready I
+> alter table t rename constraint t_b_check to k0
+done ALTER TABLE
+ready I
+> alter table t rename to v
+done ALTER TABLE
+ready I
+> alter table v rename to t
+done ALTER TABLE
+ready I
+> alter table t add constraint k4 check (a is not null)
+error | S ERROR | C 23514 | M check constraint "k4" of relation "t" is violated by some row | s public | t t | n k4
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> drop index i2
+error | S ERROR | C 42704 | M index "i2" does not exist
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> insert into t (id, f, d, c, e, a) values (109, 0, 7, 1, 0, default) returning *
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "k3" | D Failing row contains (109, null, 1, 1, 7, 0, 0). | s public | t t | n k3
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> insert into t (id, a, c, e, d) values (109, default, 10, 1, 2), (110, 5, 10, 1, 5), (111, default, 7, 2, 7)
+done INSERT 0 3
+ready T
+> insert into t values (112, 2, 6, 7)
+done INSERT 0 1
+ready T
+> alter table t rename d to g
+done ALTER TABLE
+ready T
+> alter table t add h int default 5 unique
+error | S ERROR | C 23505 | M could not create unique index "t_h_key" | D Key (h)=(5) is duplicated. | s public | t t | n t_h_key
+ready E
+> insert into t (id, b, e, a, g) values (113, 3, 10, 0, 1), (114, 6, default, 0, 3), (115, 1, default, 5, 3)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> alter table t add if not exists g int unique
+done ALTER TABLE
+ready I
+> insert into t (id, b, d, e, f, a) values (116, default, default, 2, 3, 2), (117, 7, default, 10, 6, default), (118, 7, 7, null, 10, 5), (119, null, 3, 7, 10, 6), (120, null, 7, 5, null, 0)
+done INSERT 0 5
+ready I
+> select id, * from t where c = 1 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0
+done SELECT 0
+ready I
+> select id, * from t where f = 3 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0
+row 107 | 107 | null | 10 | 7 | 6 | null | 3 | null
+row 108 | 108 | null | 3 | 0 | null | null | 3 | null
+row 116 | 116 | 2 | 1 | null | null | 2 | 3 | null
+done SELECT 3
+ready I
+> update t set f = b where e = 5
+done UPDATE 1
+ready I
+> insert into t (id, g, c, b, a, e, f) values (121, 3, 0, default, 3, 0, 5)
+done INSERT 0 1
+ready I
+> alter table t validate constraint k0, drop constraint t_e_a_key, add check (f is not null) not valid
+done ALTER TABLE
+ready I
+> delete from t where b = 2
+done DELETE 0
+ready I
+> delete from t where a = 10
+done DELETE 1
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> insert into t values (122, 3, 7, 1, 3, 7, 0, 6)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "k3" | D Failing row contains (122, 3, 7, 1, 3, 7, 0, 6). | s public | t t | n k3
+ready E
+> rollback
+done ROLLBACK
+ready I
+> insert into t (id, f, e, a, g, d, c, b) values (123, 7, 5, 0, default, 3, 1, 2)
+done INSERT 0 1
+ready I
+> alter table t add check (a <= g or g < 8)
+done ALTER TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> alter table t rename constraint k3 to k4
+done ALTER TABLE
+ready T
+> alter table t add if not exists h int default 7 check (h < 8)
+done ALTER TABLE
+ready T
+> alter table t alter h drop not null
+done ALTER TABLE
+ready T
+> alter table t alter d set not null
+error | S ERROR | C 23502 | M column "d" of relation "t" contains null values | s public | t t | c d
+ready E
+> commit
+done ROLLBACK
+ready I
+> select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(f), sum(f), count(g), sum(g), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 10 | 27 | 12 | 42 | 5 | 11 | 10 | 51 | 10 | 53 | 13 | 68 | 1 | 3 | 14
+done SELECT 1
+ready I
+> alter table t add if not exists h int default 2 check (h < 8), alter c add generated by default as identity (start 3 minvalue 3 maxvalue 3 cycle)
+error | S ERROR | C 22023 | M MINVALUE (3) must be less than MAXVALUE (3)
+ready I
+> alter table t alter a drop not null
+done ALTER TABLE
+ready I
+> insert into t (id, f, e, d, g, c) values (124, 1, 2, 5, 1, 0), (125, 3, 7, 10, 2, 7), (126, 6, 3, 3, 0, 10)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "k3" | D Failing row contains (124, null, 1, 0, 5, 2, 1, 1). | s public | t t | n k3
+ready I
+> alter table t add h int default 2 check (h is null or g > 0)
+done ALTER TABLE
+ready I
+> insert into t (id, f, a, c, h, b, e, d, g) values (127, 1, 10, 7, null, 6, 1, 7, null), (128, 3, default, 6, default, 7, 1, default, 10), (129, 0, 10, 3, default, default, 10, 5, 5), (129, 5, 7, 10, 6, 5, 1, 3, default), (130, 2, default, 10, 6, 6, 2, 0, 6)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "k3" | D Failing row contains (127, 10, 6, 7, 7, 1, 1, null, null). | s public | t t | n k3
+ready I
+> alter table t add unique (a)
+error | S ERROR | C 23505 | M could not create unique index "t_a_key" | D Key (a)=(5) is duplicated. | s public | t t | n t_a_key
+ready I
+> update t set a = a + 1 where d = 10
+done UPDATE 0
+ready I
+> alter table t alter f set not null, alter c drop not null
+error | S ERROR | C 23502 | M column "f" of relation "t" contains null values | s public | t t | c f
+ready I
+> select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(f), sum(f), count(g), sum(g), count(h), sum(h), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 10 | 27 | 12 | 42 | 5 | 11 | 10 | 51 | 10 | 53 | 13 | 68 | 1 | 3 | 14 | 28 | 14
+done SELECT 1
+ready I
+> insert into t values (131, 5, 0, 1, 10)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (131, 5, 0, 1, 10, null, null, null, 2). | s public | t t | n t_f_check
+ready I
+> alter table t drop constraint k3, drop constraint t_g_key, add h int unique
+error | S ERROR | C 42701 | M column "h" of relation "t" already exists
+ready I
+> insert into t (id, a, c, b, d, h, e, g, f) values (132, 0, 7, default, 7, 10, null, 7, 6), (133, 7, 6, default, null, 1, 2, default, null), (134, 1, 3, 2, 6, 0, 7, null, 0) returning *
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (133, 7, 1, 6, null, 2, null, null, 1). | s public | t t | n t_f_check
+ready I
+> alter table t alter c set default 1, alter f set not null
+error | S ERROR | C 23502 | M column "f" of relation "t" contains null values | s public | t t | c f
+ready I
+> alter table t add d int unique
+error | S ERROR | C 42701 | M column "d" of relation "t" already exists
+ready I
+> alter table t rename constraint k3 to k0
+error | S ERROR | C 42710 | M constraint "k0" for relation "t" already exists
+ready I
+> alter table t rename d to g
+error | S ERROR | C 42701 | M column "g" of relation "t" already exists
+ready I
+> alter table t alter d set not null, alter b drop not null
+error | S ERROR | C 23502 | M column "d" of relation "t" contains null values | s public | t t | c d
+ready I
+> alter table t alter f drop identity if exists
+notice | S NOTICE | C 00000 | M column "f" of relation "t" is not an identity column, skipping
+done ALTER TABLE
+ready I
+> update t set f = 10 where f = 1
+done UPDATE 0
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> commit
+done COMMIT
+ready I
+> alter table t add c int generated always as identity (start 4 minvalue 4 maxvalue 4 cycle), add if not exists d int default (random() * 0)::int + 5 check (d <> 2), alter d drop default
+error | S ERROR | C 42701 | M column "c" of relation "t" already exists
+ready I
+> create index i1 on t (c, g)
+done CREATE INDEX
+ready I
+> insert into t (id, e, b, c, a, h, d, g, f) values (135, null, 0, 1, 10, 0, 5, null, null), (136, default, 0, 10, 6, 3, 3, 5, 0), (137, 1, 3, 10, 3, default, null, 0, 10), (138, 1, null, 3, 0, null, 10, 6, 5), (139, 6, 7, 7, 7, 10, 10, 3, 5)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (135, 10, 0, 1, 5, null, null, null, 0). | s public | t t | n t_f_check
+ready I
+> insert into t (id, h, g, c, b, d, a, f, e) values (140, null, 6, 2, 6, 6, 7, default, 6) returning *
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (140, 7, 6, 2, 6, 6, null, 6, null). | s public | t t | n t_f_check
+ready I
+> alter table t rename f to d
+error | S ERROR | C 42701 | M column "d" of relation "t" already exists
+ready I
+> alter table t rename constraint k3 to k1
+done ALTER TABLE
+ready I
+> insert into t (id, c, g, f, e, a, d, h) values (141, 6, 7, 2, 6, 3, default, 1), (142, 7, 3, 1, 5, 1, 6, default), (143, 1, 6, 7, 5, 6, 3, 1), (144, 3, 6, null, 0, default, default, 3), (145, 6, 10, 5, 6, 10, 6, 1) returning *
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "k1" | D Failing row contains (142, 1, 1, 7, 6, 5, 1, 3, 2). | s public | t t | n k1
+ready I
+> alter table t rename a to c
+error | S ERROR | C 42701 | M column "c" of relation "t" already exists
+ready I
+> alter table t rename h to a
+error | S ERROR | C 42701 | M column "a" of relation "t" already exists
+ready I
+> alter table t rename constraint t_g_key to k2
+done ALTER TABLE
+ready I
+> insert into t (id, c, b, f, a, e, d, h) values (146, 7, null, 3, 7, 1, 2, default)
+done INSERT 0 1
+ready I
+> update t set c = 2 where c = 0
+done UPDATE 2
+ready I
+> create index i2 on t (a, g)
+done CREATE INDEX
+ready I
+> update t set e = b where h = 2
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (120, 0, null, null, 7, null, null, null, 2). | s public | t t | n t_f_check
+ready I
+> drop index i1
+done DROP INDEX
+ready I
+> insert into t (id, h, g, b, e, a, f) values (147, 6, 5, null, 1, 6, 7)
+done INSERT 0 1
+ready I
+> delete from t where h = 0
+done DELETE 0
+ready I
+> update t set h = h where d = 10
+done UPDATE 0
+ready I
+> insert into t (id, f, b, g, d, c, e) values (148, 2, 6, 1, 5, 2, default), (149, 3, 5, 6, 7, 10, null), (150, 5, 1, 10, null, 5, 0)
+done INSERT 0 3
+ready I
+> update t set c = 10 where a = 2
+done UPDATE 1
+ready I
+> insert into t (id, a, b, f, c, d, e) values (151, 1, null, 0, 3, 3, 3), (152, 7, 2, null, default, 2, 3), (153, 5, 0, 2, 0, 10, 5) returning *
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "k1" | D Failing row contains (151, 1, null, 3, 3, 3, 0, null, 2). | s public | t t | n k1
+ready I
+> update t set b = 10 where d = 10
+done UPDATE 0
+ready I
+> insert into t (id, h, a, e, g, b, d, c, f) values (154, 1, 7, 3, 5, 3, 7, default, 7), (155, 7, 2, 6, 5, 1, 1, 1, 2), (156, 5, 1, 2, 0, 0, 6, null, null), (157, 0, 6, default, 10, 10, 5, 7, default), (158, 6, 0, default, 1, default, default, 0, 5)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k2" | D Key (g)=(5) already exists. | s public | t t | n k2
+ready I
+> insert into t (id, d, a, g, h, f, e) values (159, 7, 1, 6, 2, 7, null)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k2" | D Key (g)=(6) already exists. | s public | t t | n k2
+ready I
+> insert into t (id, b, a, c, h, e, g) values (160, default, 10, 1, 7, 2, 1) returning *
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (160, 10, 1, 1, null, 2, null, 1, 7). | s public | t t | n t_f_check
+ready I
+> alter table t drop constraint t_check
+done ALTER TABLE
+ready I
+> alter table t add d int not null, drop constraint t_f_check
+error | S ERROR | C 42701 | M column "d" of relation "t" already exists
+ready I
+> insert into t (id, b, c, f, h, e, g, a) values (161, 6, default, default, default, null, 3, 7) returning *
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (161, 7, 6, null, null, null, null, 3, 2). | s public | t t | n t_f_check
+ready I
+> alter table t add d int default (random() * 0)::int + 1, add column a int default 10 check (a is null or a > 0)
+error | S ERROR | C 42701 | M column "d" of relation "t" already exists
+ready I
+> insert into t (id, e, b, a, d, f, g, c) values (162, 1, 0, 3, 3, 7, 2, default)
+done INSERT 0 1
+ready I
+> insert into t (id, d, f, g, b, h, a) values (163, 7, 2, 5, 5, 3, 7), (164, 1, 3, 5, 5, 3, 1), (165, 7, 5, 5, 7, 2, 7)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k2" | D Key (g)=(5) already exists. | s public | t t | n k2
+ready I
+> insert into t (id, e, h, c, f, a, b, g) values (166, 2, 3, 0, 3, null, 10, 2)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k2" | D Key (g)=(2) already exists. | s public | t t | n k2
+ready I
+> insert into t values (167, 2, 6, 3, 7, null, 6, 7, 7)
+done INSERT 0 1
+ready I
+> alter table t alter d set default 0
+done ALTER TABLE
+ready I
+> create unique index i1 on t (h, d)
+error | S ERROR | C 23505 | M could not create unique index "i1" | D Key (h, d)=(2, 7) is duplicated. | s public | t t | n i1
+ready I
+> insert into t (id, d, g, f, b, h, e) values (168, 1, null, 2, 1, 7, 6) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 168 | null | 1 | null | 1 | 6 | 2 | null | 7
+done INSERT 0 1
+ready I
+> alter table t add e int default 10, alter d drop identity if exists, add constraint k2 unique (h, f)
+notice | S NOTICE | C 00000 | M column "d" of relation "t" is not an identity column, skipping
+error | S ERROR | C 42701 | M column "e" of relation "t" already exists
+ready I
+> select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(f), sum(f), count(g), sum(g), count(h), sum(h), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 14 | 45 | 18 | 61 | 11 | 52 | 16 | 76 | 15 | 62 | 21 | 103 | 7 | 34 | 22 | 58 | 22
+done SELECT 1
+ready I
+> select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(f), sum(f), count(g), sum(g), count(h), sum(h), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 14 | 45 | 18 | 61 | 11 | 52 | 16 | 76 | 15 | 62 | 21 | 103 | 7 | 34 | 22 | 58 | 22
+done SELECT 1
+ready I
+> select id, * from t where e = 1 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 146 | 146 | 7 | null | 7 | 2 | 1 | 3 | null | 2
+row 147 | 147 | 6 | null | null | null | 1 | 7 | 5 | 6
+row 162 | 162 | 3 | 0 | null | 3 | 1 | 7 | 2 | 2
+done SELECT 3
+ready I
+> alter table t rename constraint k1 to k1
+error | S ERROR | C 42710 | M constraint "k1" for relation "t" already exists
+ready I
+> insert into t (id, b, f, c, d, e, a, h) values (169, 1, 6, null, 6, 3, 6, 5)
+done INSERT 0 1
+ready I
+> update t set c = f where b = 1
+done UPDATE 9
+ready I
+> select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(f), sum(f), count(g), sum(g), count(h), sum(h), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 15 | 51 | 19 | 62 | 17 | 75 | 17 | 82 | 16 | 65 | 22 | 109 | 7 | 34 | 23 | 63 | 23
+done SELECT 1
+ready I
+> insert into t (id, g, e, c, h, d, a, b) values (170, 0, 1, 6, 6, 2, 10, 1), (171, 3, null, 10, 2, 7, 5, default), (172, 0, 10, 7, default, default, null, 10)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_check1" | D Failing row contains (170, 10, 1, 6, 2, 1, null, 0, 6). | s public | t t | n t_check1
+ready I
+> select id, * from t where e = 0 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 121 | 121 | 3 | 1 | 5 | null | 0 | 5 | 3 | 2
+row 150 | 150 | null | 1 | 5 | null | 0 | 5 | 10 | 2
+done SELECT 2
+ready I
+> select id, * from t where c = 1 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 123 | 123 | 0 | 2 | 1 | 3 | 5 | 7 | null | 2
+done SELECT 1
+ready I
+> alter table t drop constraint if exists k0
+done ALTER TABLE
+ready I
+> alter table t validate constraint t_check1, add unique (g)
+done ALTER TABLE
+ready I
+> select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(f), sum(f), count(g), sum(g), count(h), sum(h), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 15 | 51 | 19 | 62 | 17 | 75 | 17 | 82 | 16 | 65 | 22 | 109 | 7 | 34 | 23 | 63 | 23
+done SELECT 1
+ready I
+> insert into t (id, a, f, b, d, c, h) values (173, 0, default, 1, 10, 0, 2)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (173, 0, 1, 0, 10, null, null, null, 2). | s public | t t | n t_f_check
+ready I
+> insert into t (id, g, d, b, c, a, h) values (174, 1, 0, null, null, 1, 10), (175, 10, null, 10, 5, 10, 2), (176, default, null, 2, 10, 5, 10), (177, 7, 7, 0, 2, 7, null), (178, 6, 5, 10, 3, 6, 2) returning *
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (174, 1, null, null, 0, null, null, 1, 10). | s public | t t | n t_f_check
+ready I
+> select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(f), sum(f), count(g), sum(g), count(h), sum(h), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 15 | 51 | 19 | 62 | 17 | 75 | 17 | 82 | 16 | 65 | 22 | 109 | 7 | 34 | 23 | 63 | 23
+done SELECT 1
+ready I
+> alter table t rename a to d
+error | S ERROR | C 42701 | M column "d" of relation "t" already exists
+ready I
+> select id, * from t where h = 7 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 167 | 167 | 2 | 6 | 3 | 7 | null | 6 | 7 | 7
+row 168 | 168 | null | 1 | 2 | 1 | 6 | 2 | null | 7
+done SELECT 2
+ready I
+> insert into t (id, h, a, c, b, d, f, g) values (179, 3, 7, 10, 1, 10, 3, default)
+done INSERT 0 1
+ready I
+> alter table t rename to v
+done ALTER TABLE
+ready I
+> alter table v rename to t
+done ALTER TABLE
+ready I
+> insert into t (id, a, c, d, h, e, g, b) values (180, 0, 5, 0, 10, 7, 10, null), (181, 0, 10, 6, 3, 6, 3, 0), (182, 6, 3, 6, 7, default, null, 7), (183, default, 3, 7, 1, 10, 1, 10), (184, 3, 7, 2, 6, 7, 3, null)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (180, 0, null, 5, 0, 7, null, 10, 10). | s public | t t | n t_f_check
+ready I
+> select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(f), sum(f), count(g), sum(g), count(h), sum(h), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 16 | 58 | 20 | 63 | 18 | 85 | 18 | 92 | 16 | 65 | 23 | 112 | 7 | 34 | 24 | 66 | 24
+done SELECT 1
+ready I
+> alter table t alter c set default 0, drop constraint k1, add if not exists f int default 7 check (f < 8)
+notice | S NOTICE | C 42701 | M column "f" of relation "t" already exists, skipping
+done ALTER TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> create index i2 on t (h, e)
+error | S ERROR | C 42P07 | M relation "i2" already exists
+ready E
+> rollback
+done ROLLBACK
+ready I
+> update t set a = e where d = 1
+done UPDATE 1
+ready I
+> insert into t values (185, 3, 1, null, 7)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (185, 3, 1, null, 7, null, null, null, 2). | s public | t t | n t_f_check
+ready I
+> alter table t add if not exists a int generated always as identity (start 4 minvalue 4 maxvalue 4 cycle), add column b int, add constraint k4 unique (h, c)
+notice | S NOTICE | C 42701 | M column "a" of relation "t" already exists, skipping
+error | S ERROR | C 42701 | M column "b" of relation "t" already exists
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> insert into t (id, e, f, a, b, c, g, h, d) values (186, 0, 7, 10, 1, 10, null, 2, 2), (187, 1, 0, 2, 7, null, 0, 2, 0), (188, 5, 6, 2, null, 2, 1, 3, 2)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_check1" | D Failing row contains (187, 2, 7, null, 0, 1, 0, 0, 2). | s public | t t | n t_check1
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> insert into t (id, h, g, c, f, a, b, e) values (189, 5, 7, 6, 0, null, 7, 6) returning *
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k2" | D Key (g)=(7) already exists. | s public | t t | n k2
+ready E
+> insert into t (id, d, c, a, b, h, g, f, e) values (190, 3, null, 7, 1, 7, 6, 5, 7), (191, 6, 6, 7, 1, 10, 1, null, 0), (192, 10, 5, default, 2, 10, 0, 2, 6), (193, default, 5, 10, 2, null, 5, 6, default), (194, 0, 7, default, 6, 10, 6, 2, default)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> alter table t alter c set default 0
+done ALTER TABLE
+ready I
+> alter table t add constraint k1 check (h <= a or a < 8)
+done ALTER TABLE
+ready I
+> insert into t (id, d, g, e, a, c, b, h, f) values (195, default, 7, 1, default, null, 1, null, 1), (196, 1, 3, null, 6, 3, 10, 7, default), (197, 7, default, 5, 1, 0, 3, 5, 2)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k2" | D Key (g)=(7) already exists. | s public | t t | n k2
+ready I
+> insert into t (id, c, h, b, e, f, g, a, d) values (198, 2, 5, 3, 2, 5, 7, 5, 0)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k2" | D Key (g)=(7) already exists. | s public | t t | n k2
+ready I
+> select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(f), sum(f), count(g), sum(g), count(h), sum(h), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 17 | 64 | 20 | 63 | 18 | 85 | 18 | 92 | 16 | 65 | 23 | 112 | 7 | 34 | 24 | 66 | 24
+done SELECT 1
+ready I
+> alter table t add column g int default null check (g is null or c > 0), add if not exists f int default 0, alter h drop not null
+error | S ERROR | C 42701 | M column "g" of relation "t" already exists
+ready I
+> alter table t drop constraint if exists t_g_key, alter h set not null
+done ALTER TABLE
+ready I
+> alter table t rename c to f
+error | S ERROR | C 42701 | M column "f" of relation "t" already exists
+ready I
+> insert into t (id, b, d, g, e, f, a) values (199, 5, 2, 6, 5, 7, 6), (200, 5, 1, 5, 6, 7, null), (200, 0, null, 10, 3, null, null)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k2" | D Key (g)=(6) already exists. | s public | t t | n k2
+ready I
+> insert into t (id, d, b, g, f, a, e, c) values (201, default, null, null, default, 3, 10, 10) returning *
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (201, 3, null, 10, 0, 10, null, null, 2). | s public | t t | n t_f_check
+ready I
+> alter table t validate constraint k1
+done ALTER TABLE
+ready I
+> insert into t (id, c, a, b, f, h, g, d, e) values (202, 5, null, 3, null, 6, default, default, 2), (203, default, 10, 0, 2, 2, null, 2, 6), (204, null, 3, null, default, 5, 7, 1, 0)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (202, null, 3, 5, 0, 2, null, null, 6). | s public | t t | n t_f_check
+ready I
+> alter table t rename constraint k9 to k3
+error | S ERROR | C 42704 | M constraint "k9" for table "t" does not exist
+ready I
+> insert into t (id, g, f, e, d, h, a) values (205, 7, 3, 3, 0, null, 6), (206, 0, 10, 0, 3, 3, 5), (207, null, 2, 5, 0, 1, 1)
+error | S ERROR | C 23502 | M null value in column "h" of relation "t" violates not-null constraint | D Failing row contains (205, 6, 1, 0, 0, 3, 3, 7, null). | s public | t t | c h
+ready I
+> alter table t drop constraint if exists t_check1, alter f set not null, add constraint k0 unique (h)
+error | S ERROR | C 23505 | M could not create unique index "k0" | D Key (h)=(2) is duplicated. | s public | t t | n k0
+ready I
+> update t set h = c where d = 10
+done UPDATE 1
+ready I
+> alter table t rename g to h
+error | S ERROR | C 42701 | M column "h" of relation "t" already exists
+ready I
+> alter table t alter h drop not null, add b int default null unique, drop constraint if exists k1
+error | S ERROR | C 42701 | M column "b" of relation "t" already exists
+ready I
+> insert into t (id, e, b, h, c, f, g, a) values (208, 2, 1, 5, 2, 7, 5, 3)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k2" | D Key (g)=(5) already exists. | s public | t t | n k2
+ready I
+> alter table t alter h drop not null, add column h int default null check (h < 8), alter h drop not null
+error | S ERROR | C 42701 | M column "h" of relation "t" already exists
+ready I
+> insert into t values (209, null, null, null, 2, 10)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (209, null, null, null, 2, 10, null, null, 2). | s public | t t | n t_f_check
+ready I
+> alter table t alter h add generated by default as identity (start 3 minvalue 3 maxvalue 3 cycle), alter h add generated by default as identity (start 3 minvalue 3 maxvalue 3 cycle)
+error | S ERROR | C 22023 | M MINVALUE (3) must be less than MAXVALUE (3)
+ready I
+> alter table t add if not exists a int generated by default as identity (start 5 minvalue 5 maxvalue 5 cycle)
+notice | S NOTICE | C 42701 | M column "a" of relation "t" already exists, skipping
+done ALTER TABLE
+ready I
+> alter table t rename to v
+done ALTER TABLE
+ready I
+> alter table v rename to t
+done ALTER TABLE
+ready I
+> insert into t (id, e, a, c, d, g, b, f, h) values (210, 0, 3, 3, 1, 6, 1, 5, 10), (211, 6, 6, 6, 3, default, 5, null, 4), (212, 5, 5, 6, null, 5, 10, 0, default)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k2" | D Key (g)=(6) already exists. | s public | t t | n k2
+ready I
+> insert into t (id, e, c, b, g, f, h, a, d) values (213, 0, 10, null, 10, 10, 6, default, 1) returning *
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k2" | D Key (g)=(10) already exists. | s public | t t | n k2
+ready I
+> update t set a = a + 1 where g = 6
+done UPDATE 1
+ready I
+> insert into t values (214, 2, 2, 3, 0, 1, 10)
+done INSERT 0 1
+ready I
+> alter table t alter d drop identity if exists, alter h set not null
+notice | S NOTICE | C 00000 | M column "d" of relation "t" is not an identity column, skipping
+done ALTER TABLE
+ready I
+> select id, * from t where g = null order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+done SELECT 0
+ready I
+> insert into t (id, g, h, e, f, a, b, d) values (215, 3, 3, 7, 10, 5, 0, 3)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k2" | D Key (g)=(3) already exists. | s public | t t | n k2
+ready I
+> insert into t (id, d, h, b, e, g, a, c, f) values (216, 3, 1, 1, 0, 10, 7, 6, null)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (216, 7, 1, 6, 3, 0, null, 10, 1). | s public | t t | n t_f_check
+ready I
+> insert into t (id, c, d, e, g, h, f, a) values (217, 7, 5, 7, 0, 3, 7, 1)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_check1" | D Failing row contains (217, 1, 1, 7, 5, 7, 7, 0, 3). | s public | t t | n t_check1
+ready I
+> create index i2 on t (h, c)
+error | S ERROR | C 42P07 | M relation "i2" already exists
+ready I
+> alter table t drop constraint k1
+done ALTER TABLE
+ready I
+> alter table t add a int default (random() * 0)::int + 0, alter c set default null, add if not exists f bigint default 2
+error | S ERROR | C 42701 | M column "a" of relation "t" already exists
+ready I
+> alter table t rename d to d
+error | S ERROR | C 42701 | M column "d" of relation "t" already exists
+ready I
+> delete from t where h = 6
+done DELETE 1
+ready I
+> insert into t (id, h, e, b, f, g, c, a) values (218, 6, 10, 10, 5, default, 1, 1)
+done INSERT 0 1
+ready I
+> alter table t add d int
+error | S ERROR | C 42701 | M column "d" of relation "t" already exists
+ready I
+> select id, * from t where h = 10 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 179 | 179 | 7 | 1 | 10 | 10 | null | 3 | null | 10
+done SELECT 1
+ready I
+> alter table t rename constraint t_check1 to k0
+done ALTER TABLE
+ready I
+> alter table t drop constraint if exists k2
+done ALTER TABLE
+ready I
+> select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(f), sum(f), count(g), sum(g), count(h), sum(h), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 18 | 61 | 22 | 75 | 20 | 89 | 20 | 92 | 17 | 75 | 24 | 120 | 6 | 29 | 25 | 75 | 25
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> alter table t add d int default (random() * 0)::int + 5 check (d <> 5)
+error | S ERROR | C 42701 | M column "d" of relation "t" already exists
+ready E
+> rollback
+done ROLLBACK
+ready I
+> insert into t (id, f, c, d, e, h, a, b, g) values (219, 3, 2, 0, 6, 6, 1, null, default), (220, 7, 1, default, 1, 5, 6, 7, 6), (221, 0, 1, 3, 10, 7, 10, 5, 0) returning *
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "k0" | D Failing row contains (221, 10, 5, 1, 3, 10, 0, 0, 7). | s public | t t | n k0
+ready I
+> create index i2 on t (e, d)
+error | S ERROR | C 42P07 | M relation "i2" already exists
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> insert into t (id, h, c, a, b, f, g, e, d) values (222, 3, 10, default, 1, 1, 2, 2, 2), (223, default, default, 3, default, 6, default, 0, 0), (224, 7, default, 7, 7, 5, 0, 0, 2), (225, default, null, 1, 3, null, 1, 7, 10), (226, 5, 2, 10, 1, 0, null, 6, 5)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "k0" | D Failing row contains (224, 7, 7, 0, 2, 0, 5, 0, 7). | s public | t t | n k0
+ready E
+> select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(f), sum(f), count(g), sum(g), count(h), sum(h), count(*) from t
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> commit
+done ROLLBACK
+ready I
+> insert into t values (227, null, 3, 1, 3, 6, 1, 2, null)
+error | S ERROR | C 23502 | M null value in column "h" of relation "t" violates not-null constraint | D Failing row contains (227, null, 3, 1, 3, 6, 1, 2, null). | s public | t t | c h
+ready I
+> insert into t (id, f, c, e, a, b, h, g) values (228, 10, null, default, 6, default, 10, 10), (228, 7, 7, null, 1, null, 6, 6), (229, 3, 3, default, 5, 10, 3, null)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (id)=(228) already exists. | s public | t t | n t_pkey
+ready I
+> insert into t (id, c, f, h, d, g, b, e, a) values (230, 6, 0, 7, 2, 10, 10, 10, 3), (231, 5, 5, 7, 3, 2, 5, 5, 0), (232, 5, 7, 10, 7, 1, 7, 6, default)
+done INSERT 0 3
+ready I
+> alter table t rename to v
+done ALTER TABLE
+ready I
+> alter table v rename to t
+done ALTER TABLE
+ready I
+> update t set c = 7 where f = 3
+done UPDATE 6
+ready I
+> insert into t (id, b, e, d, h, g, c, f) values (233, 2, 5, null, default, default, 1, 7), (234, null, 10, 5, 2, 10, 0, 7), (235, 5, 0, 6, 2, null, 0, default), (236, 0, 6, 1, default, 5, 2, 0), (237, 5, 0, 1, 0, 7, 6, 7)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (235, null, 5, 0, 6, 0, null, null, 2). | s public | t t | n t_f_check
+ready I
+> insert into t (id, g, e, h, d, b, a, c, f) values (238, 10, 7, default, 2, 7, default, 3, 5), (239, 3, 5, 4, 2, default, null, 5, 5), (240, null, 3, 6, 6, 6, 6, 1, null)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_f_check" | D Failing row contains (240, 6, 6, 1, 6, 3, null, null, 6). | s public | t t | n t_f_check
+ready I
+> alter table t drop constraint t_f_check
+done ALTER TABLE
+ready I
+> insert into t (id, c, a, e, g, b, d) values (241, 3, null, 3, null, null, 3), (242, 3, default, null, 1, 6, null), (243, default, 5, 0, 6, default, null) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 241 | null | null | 3 | 3 | 3 | null | null | 2
+row 242 | null | 6 | 3 | null | null | null | 1 | 2
+row 243 | 5 | 1 | 0 | null | 0 | null | 6 | 2
+done INSERT 0 3
+ready I
+> insert into t (id, h, d, g, a, c, b) values (244, 2, 6, 1, 6, default, 5) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 244 | 6 | 5 | 0 | 6 | null | null | 1 | 2
+done INSERT 0 1
+ready I
+> alter table t add if not exists g int default 7
+notice | S NOTICE | C 42701 | M column "g" of relation "t" already exists, skipping
+done ALTER TABLE
+ready I
+> insert into t (id, a, f, c, e, g, d, b, h) values (245, 6, default, 7, default, 2, 10, 0, 2), (246, 5, 5, 1, 0, null, 2, 2, 3), (247, 5, default, 7, 3, default, null, 1, 3)
+done INSERT 0 3
+ready I
+> alter table t add column a bigint default 2
+error | S ERROR | C 42701 | M column "a" of relation "t" already exists
+ready I
+> insert into t (id, d, f, e, h, c, g, b, a) values (248, 6, 5, null, 4, 6, 7, null, 1)
+done INSERT 0 1
+ready I
+> insert into t (id, e, b, h, d, g, c, a) values (249, null, 10, 5, 6, null, 1, 6), (250, 5, 3, 2, 0, 1, default, 0), (251, null, 1, 7, 3, default, 6, 3), (252, 0, null, 10, 0, 10, 0, 2), (253, 6, null, 5, 3, 10, 2, 5)
+done INSERT 0 5
+ready I
+> insert into t (id, h, g, a, d, e, c) values (254, 10, null, 0, default, null, 10) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 254 | 0 | 1 | 10 | 0 | null | null | null | 10
+done INSERT 0 1
+ready I
+> insert into t (id, b, e, c, h, d, f, g) values (255, default, 5, 5, default, 2, 2, 1)
+done INSERT 0 1
+ready I
+> insert into t (id, d, h, a, f, c, g) values (256, 6, 6, 5, 2, default, 1), (257, 1, 3, 1, 2, 7, null), (258, 10, 7, 5, 0, 10, default), (259, 2, 7, 10, default, 5, 1), (260, 1, 7, 10, 10, default, 5) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 256 | 5 | 1 | 0 | 6 | null | 2 | 1 | 6
+row 257 | 1 | 1 | 7 | 1 | null | 2 | null | 3
+row 258 | 5 | 1 | 10 | 10 | null | 0 | null | 7
+row 259 | 10 | 1 | 5 | 2 | null | null | 1 | 7
+row 260 | 10 | 1 | 0 | 1 | null | 10 | 5 | 7
+done INSERT 0 5
+ready I
+> insert into t (id, g, e, d, f, c, a, h, b) values (261, 5, default, 1, 7, 1, 6, 3, null), (262, 7, 1, null, 5, 10, 7, default, 0), (263, 5, 1, 5, 1, 2, 5, 1, null), (264, 1, default, null, null, 5, null, 2, 10), (265, 3, default, 5, 3, 0, default, 10, 0) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 261 | 6 | null | 1 | 1 | null | 7 | 5 | 3
+row 262 | 7 | 0 | 10 | null | 1 | 5 | 7 | 2
+row 263 | 5 | null | 2 | 5 | 1 | 1 | 5 | 1
+row 264 | null | 10 | 5 | null | null | null | 1 | 2
+row 265 | null | 0 | 0 | 5 | null | 3 | 3 | 10
+done INSERT 0 5
+ready I
+> update t set e = h where d = 0
+done UPDATE 5
+ready I
+> insert into t (id, d, a, g, c, e, b, h, f) values (266, 2, 5, 0, 2, null, 3, 2, null), (267, 6, default, 6, 3, 0, default, 10, 10), (268, 3, default, 2, 0, 2, 7, 4, 7)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "k0" | D Failing row contains (266, 5, 3, 2, 2, null, null, 0, 2). | s public | t t | n k0
+ready I
+> alter table t alter c set default 2
+done ALTER TABLE
+ready I
+> select id, * from t where a = 3 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 121 | 121 | 3 | 1 | 5 | null | 0 | 5 | 3 | 2
+row 162 | 162 | 3 | 0 | null | 3 | 1 | 7 | 2 | 2
+row 230 | 230 | 3 | 10 | 6 | 2 | 10 | 0 | 10 | 7
+row 251 | 251 | 3 | 1 | 6 | 3 | null | null | null | 7
+done SELECT 4
+ready I
+> select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(f), sum(f), count(g), sum(g), count(h), sum(h), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 40 | 157 | 44 | 143 | 48 | 199 | 43 | 176 | 31 | 134 | 38 | 174 | 26 | 109 | 53 | 208 | 53
+done SELECT 1
+ready I
+> update t set c = 2 where b = 0
+done UPDATE 4
+ready I
+> alter table t alter a set default 2, validate constraint k0
+done ALTER TABLE
+ready I
+> alter table t add constraint k4 check (coalesce(f, b, 0) >= 0)
+done ALTER TABLE
+ready I
+> alter table t alter g set not null
+error | S ERROR | C 23502 | M column "g" of relation "t" contains null values | s public | t t | c g
+ready I
+> select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(f), sum(f), count(g), sum(g), count(h), sum(h), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 40 | 157 | 44 | 143 | 49 | 190 | 43 | 176 | 31 | 134 | 38 | 174 | 26 | 109 | 53 | 208 | 53
+done SELECT 1
+ready I
+> insert into t (id, g, d, c, h, b, a, f) values (269, 10, 6, 0, 5, 10, 2, 0) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 269 | 2 | 10 | 0 | 6 | null | 0 | 10 | 5
+done INSERT 0 1
+ready I
+> insert into t (id, g, c, b, f, h, e) values (270, 10, 3, 6, 2, 0, null), (271, 6, 5, 0, default, 1, 0), (272, default, 6, default, 1, 3, 3)
+done INSERT 0 3
+ready I
+> update t set c = h where b = 7
+done UPDATE 4
+ready I
+> alter table t add constraint k4 unique (h, b)
+error | S ERROR | C 42710 | M constraint "k4" for relation "t" already exists
+ready I
+> delete from t where f = 7
+done DELETE 5
+ready I
+> alter table t add unique (c, a)
+error | S ERROR | C 23505 | M could not create unique index "t_c_a_key" | D Key (c, a)=(6, 3) is duplicated. | s public | t t | n t_c_a_key
+ready I
+> alter table t add g int generated always as identity (start 4 minvalue 4 maxvalue 4 cycle)
+error | S ERROR | C 42701 | M column "g" of relation "t" already exists
+ready I
+> insert into t (id, g, d, b, a, e, h) values (273, 5, 3, 1, null, 0, 6), (274, 5, 7, default, 6, 2, 1), (275, 5, 10, 7, null, null, 0), (276, 5, 1, 5, 5, 6, 10), (277, null, 0, 1, null, 7, 6)
+done INSERT 0 5
+ready I
+> delete from t where g = null
+done DELETE 0
+ready I
+> alter table t add if not exists b int constraint k4 check (b > 1)
+notice | S NOTICE | C 42701 | M column "b" of relation "t" already exists, skipping
+done ALTER TABLE
+ready I
+> update t set b = b + 1 where c = 7
+done UPDATE 8
+ready I
+> alter table t rename constraint k0 to k4
+error | S ERROR | C 42710 | M constraint "k4" for relation "t" already exists
+ready I
+> alter table t drop constraint k0
+done ALTER TABLE
+ready I
+> alter table t rename b to d
+error | S ERROR | C 42701 | M column "d" of relation "t" already exists
+ready I
+> select id, * from t where e = 5 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 h:23:4:-1:0
+row 120 | 120 | 0 | null | null | 7 | 5 | null | null | 2
+row 231 | 231 | 0 | 5 | 5 | 3 | 5 | 5 | 2 | 7
+row 255 | 255 | null | 1 | 5 | 2 | 5 | 2 | 1 | 2
+done SELECT 3
+ready I
+> insert into t (id, h, d, b, g, a, f, c, e) values (278, 6, 6, 3, 6, null, 2, 3, null), (279, 5, 7, 10, 10, 1, 6, 1, null), (280, 5, 10, null, default, 10, 2, 10, 2), (281, 6, 5, 10, 10, 5, default, 5, default), (282, default, 2, 7, default, 6, 3, 5, default)
+done INSERT 0 5
+ready I
+> alter table t drop column e, drop constraint k4
+done ALTER TABLE
+ready I
+> update t set a = 1 where d = 2
+done UPDATE 6
+ready I
+> insert into t (id, c, h, a, b, d, g) values (283, 6, 3, default, 10, 7, 3)
+done INSERT 0 1
+ready I
+> drop index i1
+error | S ERROR | C 42704 | M index "i1" does not exist
+ready I
+> alter table t rename h to e
+done ALTER TABLE
+ready I
+> update t set e = 2 where f = null
+done UPDATE 0
+ready I
+> insert into t (id, b, a, c, g, e, f, d) values (284, 0, 5, null, 5, default, 0, 5), (285, 0, null, 7, 2, default, 1, 7), (286, 3, null, 10, null, 4, null, 0) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0
+row 284 | 5 | 0 | null | 5 | 0 | 5 | 2
+row 285 | null | 0 | 7 | 7 | 1 | 2 | 2
+row 286 | null | 3 | 10 | 0 | null | null | 4
+done INSERT 0 3
+ready I
+> select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(f), sum(f), count(g), sum(g), count(e), sum(e), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 49 | 166 | 57 | 215 | 63 | 248 | 56 | 233 | 42 | 156 | 36 | 183 | 66 | 256 | 66
+done SELECT 1
+ready I
+> insert into t (id, g, e, f, b, c, d, a) values (287, 0, 3, 10, 10, default, 3, null)
+done INSERT 0 1
+ready I
+> insert into t (id, b, d, e, g, a, f, c) values (288, 0, null, 10, 7, default, 7, 0)
+done INSERT 0 1
+ready I
+> alter table t rename b to h
+done ALTER TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> alter table t rename constraint t_pkey to k3
+done ALTER TABLE
+ready T
+> create unique index i1 on t (a, d)
+error | S ERROR | C 23505 | M could not create unique index "i1" | D Key (a, d)=(6, 6) is duplicated. | s public | t t | n i1
+ready E
+> select count(a), sum(a), count(h), sum(h), count(c), sum(c), count(d), sum(d), count(f), sum(f), count(g), sum(g), count(e), sum(e), count(*) from t
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> insert into t values (289, 10, 0)
+done INSERT 0 1
+ready T
+> insert into t (id, d, a, f, g, c) values (290, 2, 6, 1, 0, 6)
+done INSERT 0 1
+ready T
+> update t set d = 1 where g = 10
+done UPDATE 8
+ready T
+> insert into t (id, h, f, d, e, a) values (291, null, 0, null, default, 0), (292, null, 6, 3, 1, 10), (293, default, 10, null, 4, 10)
+done INSERT 0 3
+ready T
+> insert into t (id, c, e, d, h, g, f) values (294, 0, 2, 6, 10, 7, 0)
+done INSERT 0 1
+ready T
+> alter table t rename constraint t_pkey to k4
+done ALTER TABLE
+ready T
+> delete from t where e = 10
+done DELETE 6
+ready T
+> select count(a), sum(a), count(h), sum(h), count(c), sum(c), count(d), sum(d), count(f), sum(f), count(g), sum(g), count(e), sum(e), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 51 | 190 | 58 | 229 | 65 | 243 | 57 | 215 | 46 | 177 | 36 | 172 | 68 | 222 | 68
+done SELECT 1
+ready T
+> alter table t rename f to b
+done ALTER TABLE
+ready T
+> alter table t drop c cascade, drop constraint k9, drop constraint if exists k9
+error | S ERROR | C 42704 | M constraint "k9" of relation "t" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I
+> insert into t (id, d, h, f, g, a, c, e) values (295, 0, 3, 2, 2, 3, 7, 3) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0
+row 295 | 3 | 3 | 7 | 0 | 2 | 2 | 3
+done INSERT 0 1
+ready I
+> insert into t (id, g, h, a, c, f) values (296, 7, 7, 3, 5, 6), (297, 3, default, 2, 6, 7), (298, 7, 5, 7, 2, 3) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0
+row 296 | 3 | 7 | 5 | 0 | 6 | 7 | 2
+row 297 | 2 | 1 | 6 | 0 | 7 | 3 | 2
+row 298 | 7 | 5 | 2 | 0 | 3 | 7 | 2
+done INSERT 0 3
+ready I
+> update t set a = 10 where d = 10
+done UPDATE 5
+ready I
+> alter table t alter g set generated by default
+error | S ERROR | C 55000 | M column "g" of relation "t" is not an identity column
+ready I
+> alter table t add check (case when d > 5 then h is not null else true end)
+error | S ERROR | C 23514 | M check constraint "t_check" of relation "t" is violated by some row | s public | t t | n t_check
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> select id, * from t where d = 7 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0
+row 101 | 101 | 5 | 1 | 2 | 7 | 2 | null | 2
+row 104 | 104 | 1 | 1 | 5 | 7 | 5 | null | 2
+row 118 | 118 | 5 | 7 | 2 | 7 | 10 | null | 2
+row 120 | 120 | 0 | null | null | 7 | null | null | 2
+row 149 | 149 | null | 6 | 7 | 7 | 3 | 6 | 2
+row 167 | 167 | 2 | 6 | 3 | 7 | 6 | 7 | 7
+row 274 | 274 | 6 | 1 | 2 | 7 | null | 5 | 1
+row 279 | 279 | 1 | 10 | 1 | 7 | 6 | 10 | 5
+row 283 | 283 | 2 | 10 | 6 | 7 | null | 3 | 3
+row 285 | 285 | null | 0 | 7 | 7 | 1 | 2 | 2
+done SELECT 10
+ready T
+> insert into t (id, h, e, a, f, d, g) values (299, 7, null, 7, 1, 7, null), (300, 5, 7, 2, 0, 0, 1), (301, 0, 2, default, 5, 0, 10)
+error | S ERROR | C 23502 | M null value in column "e" of relation "t" violates not-null constraint | D Failing row contains (299, 7, 7, 2, 7, 1, null, null). | s public | t t | c e
+ready E
+> rollback
+done ROLLBACK
+ready I
+> alter table t add if not exists b int not null default 3, add check (e in (0, 1, 2, 3, 4, 5, 7, 10))
+error | S ERROR | C 23514 | M check constraint "t_e_check" of relation "t" is violated by some row | s public | t t | n t_e_check
+ready I
+> alter table t rename constraint t_pkey to k2
+done ALTER TABLE
+ready I
+> insert into t (id, d, f, h, a, e, g) values (302, 3, 10, default, 7, 7, 6)
+done INSERT 0 1
+ready I
+> alter table t add constraint k3 check (h + a < 20) not valid, alter h set not null
+error | S ERROR | C 23502 | M column "h" of relation "t" contains null values | s public | t t | c h
+ready I
+> insert into t (id, e, d, g, f, h) values (303, 0, default, 5, 2, 1)
+done INSERT 0 1
+ready I
+> insert into t (id, e, a, f, g, h, c) values (304, 5, 3, 7, null, 5, 3)
+done INSERT 0 1
+ready I
+> select count(a), sum(a), count(h), sum(h), count(c), sum(c), count(d), sum(d), count(f), sum(f), count(g), sum(g), count(e), sum(e), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 58 | 217 | 66 | 248 | 72 | 277 | 64 | 239 | 51 | 210 | 44 | 220 | 75 | 290 | 75
+done SELECT 1
+ready I
+> insert into t (id, d, h, g, f, c, e) values (305, 2, 10, 0, 5, 7, 6) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 f:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0
+row 305 | 2 | 10 | 7 | 2 | 5 | 0 | 6
+done INSERT 0 1
+ready I
+> insert into t (id, g, a, c, f, d, h) values (306, null, null, 5, null, 10, 1), (307, 7, 5, 7, 6, 6, 10), (308, 2, 0, 1, 3, 0, 6)
+done INSERT 0 3
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> update t set c = c + 1 where d = 5
+done UPDATE 5
+ready T
+> alter table t alter f drop default, add constraint k0 check (f + d < 20)
+done ALTER TABLE
+ready T
+> update t set h = default where c = 1
+done UPDATE 5
+ready T
+> alter table t alter g set generated by default, drop constraint if exists k0
+error | S ERROR | C 55000 | M column "g" of relation "t" is not an identity column
+ready E
+> rollback
+done ROLLBACK
+ready I
+> insert into t (id, c, d, e, h, g) values (309, 10, 2, 4, 0, 6), (310, 7, 1, 10, 3, 3), (311, 0, null, 5, 3, null)
+done INSERT 0 3
+ready I
+> alter table t rename f to b
+done ALTER TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> update t set g = d where e = 1
+done UPDATE 3
+ready T
+> select id, * from t where a = 2 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0
+row 116 | 116 | 2 | 2 | 7 | null | 3 | null | 2
+row 167 | 167 | 2 | 6 | 3 | 7 | 6 | 7 | 7
+row 214 | 214 | 2 | 2 | 3 | 0 | 10 | null | 2
+row 252 | 252 | 2 | null | 0 | 0 | null | 10 | 10
+row 269 | 269 | 2 | 10 | 0 | 6 | 0 | 10 | 5
+row 270 | 270 | 2 | 6 | 3 | 0 | 2 | 10 | 0
+row 271 | 271 | 2 | 0 | 5 | 0 | null | 0 | 1
+row 272 | 272 | 2 | 1 | 6 | 0 | 1 | null | 3
+row 283 | 283 | 2 | 10 | 6 | 7 | null | 3 | 3
+row 288 | 288 | 2 | 0 | 0 | null | 7 | 7 | 10
+row 297 | 297 | 2 | 1 | 6 | 0 | 7 | 3 | 2
+row 303 | 303 | 2 | 1 | 2 | 0 | 2 | 5 | 0
+row 305 | 305 | 2 | 10 | 7 | 2 | 5 | 0 | 6
+row 309 | 309 | 2 | 0 | 10 | 2 | null | 6 | 4
+row 310 | 310 | 2 | 3 | 7 | 1 | null | 3 | 10
+row 311 | 311 | 2 | 3 | 0 | null | null | null | 5
+done SELECT 16
+ready T
+> insert into t (id, a, d, g, c, e, b) values (312, 7, null, default, default, 1, 3) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0
+row 312 | 7 | 1 | 2 | null | 3 | null | 1
+done INSERT 0 1
+ready T
+> alter table t add constraint k1 check (h <> d or h = 1)
+error | S ERROR | C 23514 | M check constraint "k1" of relation "t" is violated by some row | s public | t t | n k1
+ready E
+> commit
+done ROLLBACK
+ready I
+> delete from t where b = null
+done DELETE 0
+ready I
+> insert into t (id, d, g, e, c, a, h, b) values (313, 10, 7, 6, default, 6, 0, 3) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0
+row 313 | 6 | 0 | 2 | 10 | 3 | 7 | 6
+done INSERT 0 1
+ready I
+> update t set d = 1 where g = 1
+done UPDATE 8
+ready I
+> alter table t alter h set default 6
+done ALTER TABLE
+ready I
+> update t set a = g where c = 3
+done UPDATE 7
+ready I
+> insert into t (id, e, c, d, a, g, b, h) values (314, default, 10, default, 6, 10, null, 10)
+done INSERT 0 1
+ready I
+> alter table t add f int default 6, add if not exists f bigint default 2
+notice | S NOTICE | C 42701 | M column "f" of relation "t" already exists, skipping
+done ALTER TABLE
+ready I
+> update t set a = 1 where a = 10
+done UPDATE 7
+ready I
+> insert into t (id, g, d, c, e, f, h, a, b) values (315, 10, null, 10, null, 6, 2, default, 7) returning *
+error | S ERROR | C 23502 | M null value in column "e" of relation "t" violates not-null constraint | D Failing row contains (315, 2, 2, 10, null, 7, 10, null, 6). | s public | t t | c e
+ready I
+> alter table t alter c set generated always
+error | S ERROR | C 55000 | M column "c" of relation "t" is not an identity column
+ready I
+> update t set b = b where c = 0
+done UPDATE 9
+ready I
+> alter table t add h int default 10
+error | S ERROR | C 42701 | M column "h" of relation "t" already exists
+ready I
+> update t set c = c + 1 where b = null
+done UPDATE 0
+ready I
+> insert into t (id, f, d, h, b, e, g, a) values (316, default, 5, 5, 7, 2, 2, 2), (317, 5, 1, null, null, 5, 1, 6), (318, 2, 7, 6, null, 1, 5, 0) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0
+row 316 | 2 | 5 | 2 | 5 | 7 | 2 | 2 | 6
+row 317 | 6 | null | 2 | 1 | null | 1 | 5 | 5
+row 318 | 0 | 6 | 2 | 7 | null | 5 | 1 | 2
+done INSERT 0 3
+ready I
+> alter table t rename constraint k2 to k5
+done ALTER TABLE
+ready I
+> alter table t add if not exists c int default null check (c is null or c > 0)
+notice | S NOTICE | C 42701 | M column "c" of relation "t" already exists, skipping
+done ALTER TABLE
+ready I
+> update t set b = null where b = 6
+done UPDATE 6
+ready I
+> alter table t validate constraint k9
+error | S ERROR | C 42704 | M constraint "k9" of relation "t" does not exist
+ready I
+> alter table t validate constraint k9
+error | S ERROR | C 42704 | M constraint "k9" of relation "t" does not exist
+ready I
+> select count(a), sum(a), count(h), sum(h), count(c), sum(c), count(d), sum(d), count(b), sum(b), count(g), sum(g), count(e), sum(e), count(f), sum(f), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 69 | 202 | 77 | 302 | 84 | 332 | 77 | 270 | 50 | 198 | 54 | 263 | 87 | 337 | 87 | 517 | 87
+done SELECT 1
+ready I
+> select count(a), sum(a), count(h), sum(h), count(c), sum(c), count(d), sum(d), count(b), sum(b), count(g), sum(g), count(e), sum(e), count(f), sum(f), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 69 | 202 | 77 | 302 | 84 | 332 | 77 | 270 | 50 | 198 | 54 | 263 | 87 | 337 | 87 | 517 | 87
+done SELECT 1
+ready I
+> insert into t (id, c, f, e, b, d, h) values (319, 5, 5, 4, 1, 3, 2), (320, 6, 7, 0, 1, 0, 10), (321, 7, 3, 6, default, 7, 2)
+done INSERT 0 3
+ready I
+> alter table t alter b set not null, alter a drop identity if exists, add c int generated by default as identity (start 5 minvalue 5 maxvalue 5 cycle)
+notice | S NOTICE | C 00000 | M column "a" of relation "t" is not an identity column, skipping
+error | S ERROR | C 42701 | M column "c" of relation "t" already exists
+ready I
+> select id, * from t where c = 6 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0
+row 169 | 169 | 6 | 1 | 6 | 6 | null | null | 5 | 6
+row 230 | 230 | 1 | 10 | 6 | 2 | 0 | 10 | 7 | 6
+row 248 | 248 | 1 | null | 6 | 6 | 5 | 7 | 4 | 6
+row 251 | 251 | 3 | 1 | 6 | 3 | null | null | 7 | 6
+row 272 | 272 | 2 | 1 | 6 | 0 | 1 | null | 3 | 6
+row 283 | 283 | 2 | 10 | 6 | 7 | null | 3 | 3 | 6
+row 297 | 297 | 2 | 1 | 6 | 0 | 7 | 3 | 2 | 6
+row 320 | 320 | 2 | 10 | 6 | 0 | 1 | null | 0 | 7
+done SELECT 8
+ready I
+> insert into t (id, d, e, h, b, g, c, a, f) values (322, 3, 2, 6, 3, 7, 5, default, 5)
+done INSERT 0 1
+ready I
+> update t set c = c where e = 3
+done UPDATE 7
+ready I
+> alter table t drop constraint k9
+error | S ERROR | C 42704 | M constraint "k9" of relation "t" does not exist
+ready I
+> insert into t values (323, 7)
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> select count(a), sum(a), count(h), sum(h), count(c), sum(c), count(d), sum(d), count(b), sum(b), count(g), sum(g), count(e), sum(e), count(f), sum(f), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 74 | 217 | 82 | 328 | 89 | 357 | 82 | 283 | 53 | 203 | 55 | 270 | 92 | 351 | 92 | 543 | 92
+done SELECT 1
+ready T
+> insert into t (id, f, e, c, g, h, b, d, a) values (324, null, 10, 5, 10, 2, 0, 2, default), (325, default, 7, null, default, default, 7, null, 6), (326, 7, 4, 3, null, 0, 7, 5, 2) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0
+row 324 | 2 | 2 | 5 | 2 | 0 | 10 | 10 | null
+row 325 | 6 | 6 | null | null | 7 | null | 7 | 6
+row 326 | 2 | 0 | 3 | 5 | 7 | null | 4 | 7
+done INSERT 0 3
+ready T
+> insert into t values (327, 2, 2, 5, 5, 5, 7, 2, 2)
+done INSERT 0 1
+ready T
+> insert into t (id, e, g, f, c, a, b) values (328, 3, 7, 3, default, 3, 6)
+done INSERT 0 1
+ready T
+> alter table t add constraint k5 unique (b, f)
+error | S ERROR | C 42P07 | M relation "k5" already exists
+ready E
+> commit
+done ROLLBACK
+ready I
+> alter table t alter f set not null, alter e set default 3
+done ALTER TABLE
+ready I
+> insert into t (id, g, c, f, h, b, e, a, d) values (329, 1, 7, 10, default, 7, 1, 0, 10)
+done INSERT 0 1
+ready I
+> alter table t alter e drop not null, add b int default 0
+error | S ERROR | C 42701 | M column "b" of relation "t" already exists
+ready I
+> insert into t (id, b, d, h, f, c, a, g) values (330, 1, 0, 5, 3, 7, 5, 2)
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> insert into t (id, b, e, d, g, f, a, c) values (331, default, 3, 0, 2, 1, 2, 10) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0
+row 331 | 2 | 6 | 10 | 0 | null | 2 | 3 | 1
+done INSERT 0 1
+ready T
+> delete from t where d = 5
+done DELETE 5
+ready T
+> update t set h = h where b = 5
+done UPDATE 10
+ready T
+> insert into t (id, e, d, f, g, a, b) values (332, 0, 0, 10, 6, 5, 1) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0
+row 332 | 5 | 6 | 2 | 0 | 1 | 6 | 0 | 10
+done INSERT 0 1
+ready T
+> insert into t (id, e, h, g, f, c, b) values (333, 6, null, 10, default, null, 6)
+done INSERT 0 1
+ready T
+> alter table t drop constraint k9
+error | S ERROR | C 42704 | M constraint "k9" of relation "t" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I
+> insert into t (id, d, b, e, c, h, a) values (334, 2, 3, default, 10, default, 5)
+done INSERT 0 1
+ready I
+> alter table t alter h drop default, alter h set not null
+error | S ERROR | C 23502 | M column "h" of relation "t" contains null values | s public | t t | c h
+ready I
+> select count(a), sum(a), count(h), sum(h), count(c), sum(c), count(d), sum(d), count(b), sum(b), count(g), sum(g), count(e), sum(e), count(f), sum(f), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 77 | 227 | 85 | 345 | 92 | 381 | 85 | 295 | 56 | 214 | 57 | 273 | 95 | 358 | 95 | 562 | 95
+done SELECT 1
+ready I
+> insert into t (id, f, h, g, d, a, b) values (335, 7, 1, 10, null, 10, 7)
+done INSERT 0 1
+ready I
+> select count(a), sum(a), count(h), sum(h), count(c), sum(c), count(d), sum(d), count(b), sum(b), count(g), sum(g), count(e), sum(e), count(f), sum(f), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 78 | 237 | 86 | 346 | 93 | 383 | 85 | 295 | 57 | 221 | 58 | 283 | 96 | 361 | 96 | 569 | 96
+done SELECT 1
+ready I
+> insert into t (id, g, b, a, e, h, f) values (336, 2, 7, 7, 4, default, 10)
+done INSERT 0 1
+ready I
+> update t set g = g + 1 where h = 10
+done UPDATE 13
+ready I
+> insert into t (id, b, g, c, h, f, d) values (337, 10, 5, null, 3, default, 0), (338, 1, 1, 5, 6, 0, 3), (339, 1, 1, 5, 5, 0, 1)
+done INSERT 0 3
+ready I
+> update t set b = b + 1 where f = 3
+done UPDATE 2
+ready I
+> alter table t rename a to h
+error | S ERROR | C 42701 | M column "h" of relation "t" already exists
+ready I
+> update t set a = a + 1 where h = 5
+done UPDATE 8
+ready I
+> insert into t (id, c, a, d, h, f, g, b) values (340, 0, 2, 1, 7, 1, 1, 5), (341, 2, 3, 7, null, 1, 6, 10), (342, 7, 6, 3, null, 2, default, 6)
+done INSERT 0 3
+ready I
+> insert into t (id, c, g, e, a, h, f) values (343, 7, 1, 5, 3, 2, default), (344, 2, 10, 10, 6, default, 6), (345, 3, default, 5, 0, 7, 10)
+done INSERT 0 3
+ready I
+> update t set a = a + 1 where f = null
+done UPDATE 0
+ready I
+> alter table t add h int default 6 unique
+error | S ERROR | C 42701 | M column "h" of relation "t" already exists
+ready I
+> update t set b = default where d = 0
+done UPDATE 25
+ready I
+> insert into t (id, f, c, a, g, d, e, h) values (346, 1, 6, 0, 10, null, 1, 2) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0
+row 346 | 0 | 2 | 6 | null | null | 10 | 1 | 1
+done INSERT 0 1
+ready I
+> insert into t (id, c, g, a, e, d, b, h) values (347, 3, default, 10, 2, 0, null, 6)
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> update t set g = null where g = 6
+done UPDATE 7
+ready T
+> insert into t (id, e, c, b, f, h, d) values (348, 10, 7, null, 0, 3, null), (349, 6, 3, 3, 0, 5, 7), (350, 4, default, 2, 3, 3, 7), (351, null, 1, 0, 0, 0, 0), (352, null, default, 1, 7, 3, default)
+error | S ERROR | C 23502 | M null value in column "e" of relation "t" violates not-null constraint | D Failing row contains (351, 2, 0, 1, 0, 0, null, null, 0). | s public | t t | c e
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> alter table t drop constraint k9
+error | S ERROR | C 42704 | M constraint "k9" of relation "t" does not exist
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> select count(a), sum(a), count(h), sum(h), count(c), sum(c), count(d), sum(d), count(b), sum(b), count(g), sum(g), count(e), sum(e), count(f), sum(f), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 90 | 287 | 96 | 396 | 104 | 425 | 96 | 310 | 50 | 200 | 67 | 330 | 108 | 406 | 108 | 618 | 108
+done SELECT 1
+ready T
+> insert into t (id, f, d, e, b, a, g, c) values (353, 4, 0, 6, 3, 6, 6, 10)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> select id, * from t where b = 0 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0
+row 230 | 230 | 1 | 10 | 6 | 2 | 0 | 11 | 7 | 6
+row 258 | 258 | 1 | 1 | 10 | 10 | 0 | null | 7 | 6
+row 269 | 269 | 2 | 10 | 0 | 6 | 0 | 11 | 5 | 6
+row 284 | 284 | 5 | 0 | null | 5 | 0 | 5 | 2 | 6
+done SELECT 4
+ready I
+> update t set d = 10 where e = 2
+done UPDATE 40
+ready I
+> select id, * from t where b = 3 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0
+row 107 | 107 | null | 11 | 7 | 10 | 3 | null | 2 | 6
+row 108 | 108 | null | 4 | 7 | 10 | 3 | null | 2 | 6
+row 116 | 116 | 2 | 2 | 7 | 10 | 3 | null | 2 | 6
+row 146 | 146 | 1 | null | 7 | 10 | 3 | null | 2 | 6
+row 149 | 149 | null | 6 | 7 | 10 | 3 | 6 | 2 | 6
+row 179 | 179 | 1 | 2 | 7 | 10 | 3 | null | 10 | 6
+row 265 | 265 | null | 0 | 2 | 5 | 3 | 3 | 10 | 6
+row 282 | 282 | 1 | 7 | 5 | 10 | 3 | null | 2 | 6
+row 313 | 313 | 6 | 0 | 2 | 10 | 3 | 7 | 6 | 6
+row 322 | 322 | 2 | 6 | 5 | 10 | 3 | 7 | 2 | 5
+row 334 | 334 | 5 | 6 | 10 | 2 | 3 | null | 3 | 6
+row 353 | 353 | 6 | 6 | 10 | 0 | 3 | 6 | 6 | 4
+done SELECT 12
+ready I
+> alter table t rename constraint k5 to k0
+done ALTER TABLE
+ready I
+> update t set a = a + 1 where f = 5
+done UPDATE 3
+ready I
+> select id, * from t where b = 7 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0
+row 288 | 288 | 2 | 0 | 0 | null | 7 | 7 | 10 | 6
+row 316 | 316 | 3 | 5 | 2 | 10 | 7 | 2 | 2 | 6
+row 329 | 329 | 0 | 6 | 7 | 10 | 7 | 1 | 1 | 10
+row 335 | 335 | 10 | 1 | 2 | null | 7 | 10 | 3 | 7
+done SELECT 4
+ready I
+> alter table t drop column if exists g, add constraint k2 unique (h, g), alter f add generated by default as identity (start 3 minvalue 3 maxvalue 3 cycle)
+error | S ERROR | C 42703 | M column "g" named in key does not exist
+ready I
+> update t set h = 1 where c = 10
+done UPDATE 8
+ready I
+> alter table t add if not exists a int default (random() * 0)::int + 1, add d int
+notice | S NOTICE | C 42701 | M column "a" of relation "t" already exists, skipping
+error | S ERROR | C 42701 | M column "d" of relation "t" already exists
+ready I
+> delete from t where h = 6
+done DELETE 14
+ready I
+> insert into t (id, b, h, a, g, d, f, c) values (354, null, 1, 0, 1, 3, 10, 3), (355, default, 0, 2, 6, null, 0, 5), (356, null, null, 7, 2, 6, 2, 3)
+done INSERT 0 3
+ready I
+> alter table t drop constraint if exists k9
+notice | S NOTICE | C 00000 | M constraint "k9" of relation "t" does not exist, skipping
+done ALTER TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> update t set h = 3 where b = 7
+done UPDATE 3
+ready T
+> commit
+done COMMIT
+ready I
+> alter table t drop column f, alter h set not null, validate constraint k9
+error | S ERROR | C 42704 | M constraint "k9" of relation "t" does not exist
+ready I
+> alter table t drop column c cascade
+done ALTER TABLE
+ready I
+> alter table t alter a drop default
+done ALTER TABLE
+ready I
+> update t set h = d where g = 3
+done UPDATE 4
+ready I
+> insert into t values (357, null, 10, 2, 0, 2, 6, null)
+error | S ERROR | C 23502 | M null value in column "f" of relation "t" violates not-null constraint | D Failing row contains (357, null, 10, 2, 0, 2, 6, null). | s public | t t | c f
+ready I
+> alter table t alter a drop identity if exists
+notice | S NOTICE | C 00000 | M column "a" of relation "t" is not an identity column, skipping
+done ALTER TABLE
+ready I
+> select count(a), sum(a), count(h), sum(h), count(d), sum(d), count(b), sum(b), count(g), sum(g), count(e), sum(e), count(f), sum(f), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 82 | 261 | 86 | 324 | 92 | 513 | 46 | 187 | 59 | 292 | 98 | 381 | 98 | 553 | 98
+done SELECT 1
+ready I
+> select id, * from t where e = 6 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0
+row 218 | 218 | 1 | 10 | 0 | null | null | 6 | 6
+row 256 | 256 | 5 | 1 | 1 | 2 | 1 | 6 | 6
+row 273 | 273 | null | 1 | 3 | null | 5 | 6 | 6
+row 277 | 277 | null | 1 | 0 | null | null | 6 | 6
+row 278 | 278 | 6 | 3 | 6 | 2 | 6 | 6 | 6
+row 281 | 281 | 5 | 10 | 5 | null | 11 | 6 | 6
+row 305 | 305 | 2 | 10 | 2 | 5 | 1 | 6 | 6
+row 313 | 313 | 6 | 0 | 10 | 3 | 7 | 6 | 6
+row 321 | 321 | 2 | 2 | 7 | null | null | 6 | 3
+row 353 | 353 | 6 | 1 | 0 | 3 | 6 | 6 | 4
+done SELECT 10
+ready I
+> insert into t (id, a, g, b, d, e, f, h) values (358, 10, 3, 6, 7, 5, 3, 1), (359, null, 5, 0, 0, 6, 5, 6), (360, default, 1, 5, default, 6, 1, 1), (361, 6, 7, null, 7, 7, 6, 1), (362, 6, 7, 2, 3, 5, 2, 3)
+done INSERT 0 5
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> update t set g = g + 1 where e = null
+done UPDATE 0
+ready T
+> insert into t (id, b, d, a, f, g, h) values (363, 7, 10, default, 6, 0, 5)
+done INSERT 0 1
+ready T
+> alter table t drop constraint k9
+error | S ERROR | C 42704 | M constraint "k9" of relation "t" does not exist
+ready E
+> commit
+done ROLLBACK
+ready I
+> insert into t (id, d, a, e, b, h, f, g) values (364, 0, 1, 1, 1, 5, 10, 7)
+done INSERT 0 1
+ready I
+> select count(a), sum(a), count(h), sum(h), count(d), sum(d), count(b), sum(b), count(g), sum(g), count(e), sum(e), count(f), sum(f), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 86 | 284 | 92 | 341 | 98 | 530 | 51 | 201 | 65 | 322 | 104 | 411 | 104 | 580 | 104
+done SELECT 1
+ready I
+> update t set h = h + 1 where h = 7
+done UPDATE 8
+ready I
+> insert into t (id, b, e, a, f, h) values (365, 1, default, null, 7, 3), (366, null, default, 0, default, 1), (366, 2, default, null, 6, 1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k0" | D Key (id)=(366) already exists. | s public | t t | n k0
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> alter table t drop b cascade
+done ALTER TABLE
+ready T
+> update t set h = h + 1 where a = 2
+done UPDATE 18
+ready T
+> select count(a), sum(a), count(h), sum(h), count(d), sum(d), count(g), sum(g), count(e), sum(e), count(f), sum(f), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 86 | 284 | 92 | 366 | 98 | 530 | 65 | 322 | 104 | 411 | 104 | 580 | 104
+done SELECT 1
+ready T
+> insert into t (id, h, g, f, a, e) values (367, 2, 10, 4, 10, 4), (368, 6, 1, 2, default, 0), (369, 7, 7, 3, 7, default) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 d:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0
+row 367 | 10 | 2 | 0 | 10 | 4 | 4
+row 368 | null | 6 | 0 | 1 | 0 | 2
+row 369 | 7 | 7 | 0 | 7 | 3 | 3
+done INSERT 0 3
+ready T
+> insert into t (id, f, g, a, e, d) values (370, 7, 2, null, 7, 0)
+done INSERT 0 1
+ready T
+> alter table t add constraint k1 check (e <> h or e = 1)
+error | S ERROR | C 23514 | M check constraint "k1" of relation "t" is violated by some row | s public | t t | n k1
+ready E
+> alter table t drop constraint if exists k9
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> commit
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> select count(a), sum(a), count(h), sum(h), count(d), sum(d), count(b), sum(b), count(g), sum(g), count(e), sum(e), count(f), sum(f), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 86 | 284 | 92 | 349 | 98 | 530 | 51 | 201 | 65 | 322 | 104 | 411 | 104 | 580 | 104
+done SELECT 1
+ready T
+> insert into t (id, d, a, b, g, f, e, h) values (371, 6, null, 3, 10, 2, 0, 0), (372, 2, default, 7, 3, default, 6, 6), (373, 1, 3, 6, 10, 7, 10, 1), (374, 7, 10, 3, 5, 0, 2, 5), (375, 7, default, default, null, 3, 6, 5)
+done INSERT 0 5
+ready T
+> insert into t (id, g, h, d, e, a, f, b) values (376, default, 6, 1, 5, 1, 6, 1) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0
+row 376 | 1 | 6 | 1 | 1 | null | 5 | 6
+done INSERT 0 1
+ready T
+> alter table t drop a
+done ALTER TABLE
+ready T
+> alter table t add a int default 7
+done ALTER TABLE
+ready T
+> update t set d = 0 where f = 1
+done UPDATE 4
+ready T
+> drop index i2
+error | S ERROR | C 42704 | M index "i2" does not exist
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> insert into t (id, e, b, g, d, a, f) values (377, 5, 1, 0, default, 5, 6) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0
+row 377 | 5 | 6 | 0 | 1 | 0 | 5 | 6
+done INSERT 0 1
+ready T
+> insert into t (id, e, d, f, g, b, a, h) values (378, 5, 5, 0, 10, 3, 0, 2)
+done INSERT 0 1
+ready T
+> insert into t (id, b, g, h, a, e, f, d) values (379, 0, 10, 0, 3, 4, 6, null), (380, 1, 1, 6, default, 3, 1, 2), (381, 7, default, 7, default, 4, 7, 10)
+done INSERT 0 3
+ready T
+> delete from t where e = 3
+done DELETE 19
+ready T
+> insert into t (id, d, f, h, b, g, a) values (382, 2, 7, 1, 1, 0, 3), (383, 5, default, 1, 2, null, null), (384, 7, 3, 0, 6, 0, 5)
+done INSERT 0 3
+ready T
+> insert into t (id, h, g, e, b, f, d) values (385, default, 2, default, 2, 2, 1), (386, default, 1, 6, 2, 3, null), (387, null, 5, 0, 7, default, 7), (388, 1, default, 2, 10, 0, 1), (389, 6, null, 2, 5, 4, default)
+done INSERT 0 5
+ready T
+> alter table t add c int default (random() * 0)::int + 0
+done ALTER TABLE
+ready T
+> alter table t add column g int default 10, alter e drop default, drop column if exists a
+error | S ERROR | C 42701 | M column "g" of relation "t" already exists
+ready E
+> delete from t where g = 6
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> insert into t (id, g, a, f, e, h) values (390, 3, 3, default, 1, 10)
+done INSERT 0 1
+ready I
+> update t set h = h + 1 where g = null
+done UPDATE 0
+ready I
+> select count(a), sum(a), count(h), sum(h), count(d), sum(d), count(b), sum(b), count(g), sum(g), count(e), sum(e), count(f), sum(f), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 87 | 287 | 93 | 359 | 99 | 530 | 51 | 201 | 66 | 325 | 105 | 412 | 105 | 586 | 105
+done SELECT 1
+ready I
+> update t set h = 7 where d = 5
+done UPDATE 3
+ready I
+> select id, * from t where g = null order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0
+done SELECT 0
+ready I
+> alter table t rename to v
+done ALTER TABLE
+ready I
+> alter table v rename to t
+done ALTER TABLE
+ready I
+> alter table t drop constraint if exists k9
+notice | S NOTICE | C 00000 | M constraint "k9" of relation "t" does not exist, skipping
+done ALTER TABLE
+ready I
+> insert into t (id, a, b, h, g, e) values (391, 0, 0, 1, 3, 1)
+done INSERT 0 1
+ready I
+> insert into t (id, h, b, f, a, e, d) values (392, 2, 5, 7, 0, default, 3)
+done INSERT 0 1
+ready I
+> insert into t (id, f, g, e, a, d, b, h) values (393, 6, 1, default, 0, 5, 10, 6), (394, 2, 0, 0, 6, 7, 3, null), (395, default, 5, 10, 10, default, 2, 1), (396, 1, 5, 5, 3, 10, 2, 2), (397, 1, default, default, 1, 7, 10, 0)
+done INSERT 0 5
+ready I
+> alter table t add if not exists h int default 6
+notice | S NOTICE | C 42701 | M column "h" of relation "t" already exists, skipping
+done ALTER TABLE
+ready I
+> insert into t (id, e, f, b, a, d) values (397, 1, default, 6, 7, null), (398, 5, 6, 1, null, 6), (399, 2, 2, 6, 6, 0), (400, 0, 10, 10, default, 1), (401, 2, 7, 2, 1, 2)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k0" | D Key (id)=(397) already exists. | s public | t t | n k0
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> select count(a), sum(a), count(h), sum(h), count(d), sum(d), count(b), sum(b), count(g), sum(g), count(e), sum(e), count(f), sum(f), count(*) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 94 | 307 | 100 | 377 | 106 | 562 | 58 | 233 | 71 | 339 | 112 | 437 | 112 | 615 | 112
+done SELECT 1
+ready T
+> alter table t add unique (d, b)
+error | S ERROR | C 23505 | M could not create unique index "t_d_b_key" | D Key (d, b)=(1, 2) is duplicated. | s public | t t | n t_d_b_key
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> alter table t add constraint k4 unique (d), alter b set default 0, validate constraint k9
+error | S ERROR | C 23505 | M could not create unique index "k4" | D Key (d)=(1) is duplicated. | s public | t t | n k4
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> insert into t (id, d, g, e, h, b) values (402, 1, 3, 5, 2, 6), (403, 1, 2, 5, 6, 5), (404, 6, 7, 7, default, 10), (405, 10, 5, 4, null, 1), (406, 2, 1, 6, default, 2)
+done INSERT 0 5
+ready T
+> alter table t drop constraint if exists k9, add c int generated by default as identity (start 5 minvalue 5 maxvalue 5 cycle)
+notice | S NOTICE | C 00000 | M constraint "k9" of relation "t" does not exist, skipping
+error | S ERROR | C 22023 | M MINVALUE (5) must be less than MAXVALUE (5)
+ready E
+> commit
+done ROLLBACK
+ready I
+> insert into t (id, f, h, e, b, g) values (407, 10, 7, 5, 10, null), (408, 5, 0, 2, 1, 2), (409, 5, null, 1, 2, 5), (410, 7, 1, 4, 10, 7), (411, 2, 0, default, 2, 1)
+done INSERT 0 5
+ready I
+> insert into t (id, f, g, b, a, e) values (412, 6, 7, 6, default, default)
+done INSERT 0 1
+ready I
+> alter table t rename d to h
+error | S ERROR | C 42701 | M column "h" of relation "t" already exists
+ready I
+> alter table t alter h drop default
+done ALTER TABLE
+ready I
+> alter table t alter e add generated by default as identity (start 3 minvalue 3 maxvalue 3 cycle)
+error | S ERROR | C 22023 | M MINVALUE (3) must be less than MAXVALUE (3)
+ready I
+> insert into t (id, e, f, g, b, a) values (413, 5, 5, 3, 2, 10), (414, 3, 5, 3, 2, 10), (415, 0, 5, 0, null, 1)
+done INSERT 0 3
+ready I
+> alter table t add c int default (random() * 0)::int + 1
+done ALTER TABLE
+ready I
+> insert into t (id, a, g, f, c, h, d, b) values (416, 10, 0, 7, 1, 5, 0, 10), (417, 6, 3, 2, 6, 7, 7, 2), (418, 0, 2, 4, default, 1, 7, 5), (419, 6, null, 6, 2, 3, 2, 7), (420, 10, 5, 1, 6, 3, 5, 1)
+done INSERT 0 5
+ready I
+> alter table t alter f drop not null
+done ALTER TABLE
+ready I
+> update t set a = a + 1 where b = 6
+done UPDATE 3
+ready I
+> alter table t rename constraint k0 to k4
+done ALTER TABLE
+ready I
+> insert into t values (421, 1, 6, 6)
+done INSERT 0 1
+ready I
+> alter table t add if not exists c int default 0, drop constraint k9, add h int not null default 3
+error | S ERROR | C 42704 | M constraint "k9" of relation "t" does not exist
+ready I
+> select id, * from t where b = 7 order by id
+columns id:23:4:-1:0 id:23:4:-1:0 a:23:4:-1:0 h:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 g:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0 c:23:4:-1:0
+row 288 | 288 | 2 | 3 | null | 7 | 7 | 10 | 6 | 1
+row 316 | 316 | 3 | 3 | 10 | 7 | 2 | 2 | 6 | 1
+row 335 | 335 | 10 | 3 | null | 7 | 10 | 3 | 7 | 1
+row 419 | 419 | 6 | 3 | 2 | 7 | null | 3 | 6 | 2
+done SELECT 4
+ready I
+> insert into t (id, e, b, a, h, d, c) values (422, 4, 0, default, 5, 2, 0), (423, 1, null, 7, 5, 1, 7), (424, 4, 6, 0, 1, 0, null), (425, 10, 6, 2, default, default, 7), (426, 6, 6, 5, 0, 1, 5)
+done INSERT 0 5
+ready I
+> alter table t validate constraint k9, drop e cascade
+error | S ERROR | C 42704 | M constraint "k9" of relation "t" does not exist
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> rollback
+done ROLLBACK
+ready I

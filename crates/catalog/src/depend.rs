@@ -10,7 +10,8 @@ use pscale_store::Txn;
 use pscale_txn::LockMode;
 
 use crate::define::Notice;
-use crate::stored::{At, CHECKS, COLUMNS, Cursor, USES, corrupt, id_datum, text};
+use crate::snapshot::Snapshot;
+use crate::stored::{At, CHECKS, COLUMNS, Cursor, FIRST_ID, USES, corrupt, id_datum, text};
 use crate::{Database, Error};
 
 /// The default or the `CHECK` of a table that names a relation.
@@ -31,8 +32,13 @@ pub(crate) fn shown(path: &[String], schema: &str, name: &str) -> String {
     }
 }
 
+/// How messages call index `name`.
+pub(crate) fn index_called(path: &[String], schema: &str, name: &str) -> String {
+    format!("index {}", shown(path, schema, name))
+}
+
 fn is_check(part: u32) -> bool {
-    part >= crate::stored::FIRST_ID
+    part >= FIRST_ID
 }
 
 fn in_the_way(message: String) -> SqlError {
@@ -67,6 +73,52 @@ impl Database {
                 true => txn.write(&USES.key(self.id(), &row)?, None)?,
                 false => USES.put(txn, self.id(), &row)?,
             }
+        }
+        Ok(())
+    }
+
+    /// Locks the relations that `new` names and `old` does not, but for those `made` with it, so that
+    /// nobody drops one before this transaction is over: who does then finds what
+    /// [`note_uses`](Self::note_uses) notes. An error if one that was `seen`, in the catalog that names
+    /// were looked up in, goes before it is locked (`dependencyLockAndCheckObject`); a number that no
+    /// relation has is nobody's.
+    pub(crate) async fn hold_used(
+        &self,
+        txn: &Txn,
+        (old, new): (Option<&TableDef>, &TableDef),
+        made: &[u32],
+        seen: Option<&Snapshot>,
+    ) -> Result<(), Error> {
+        let of = |t: &TableDef| -> Result<BTreeSet<u32>, Error> {
+            Ok(uses(t)?.into_iter().map(|u| u.of).collect())
+        };
+        let mut wanted = of(new)?;
+        if !wanted.is_empty() {
+            let known = old.map(of).transpose()?.unwrap_or_default();
+            wanted.retain(|id| !known.contains(id) && !made.contains(id) && *id != new.id);
+        }
+        if wanted.is_empty() {
+            return Ok(());
+        }
+        // What is locked for each: an index has the lock of its table.
+        let lock = |known: &Snapshot, id: u32| match known.table_of(id) {
+            Some(t) => Some((t.def.id, t.group)),
+            None => known.sequence_by_id(id).map(|_| (id, self.home())),
+        };
+        let has = |known: &Snapshot, id: &u32| lock(known, *id).is_some();
+        let known = Snapshot::newest(txn, self).await?;
+        wanted.retain(|id| has(&known, id) || seen.is_some_and(|s| has(s, id)));
+        if wanted.is_empty() {
+            return Ok(());
+        }
+        for of in wanted.iter().filter_map(|id| lock(&known, *id)) {
+            self.lock_table(txn, of, LockMode::Share).await?;
+        }
+        // A lock may have been waited for.
+        let known = Snapshot::newest(txn, self).await?;
+        if !wanted.iter().all(|id| has(&known, id)) {
+            let e = "referenced relation was concurrently dropped";
+            return Err(SqlError::new(SqlState::UNDEFINED_OBJECT, e).into());
         }
         Ok(())
     }

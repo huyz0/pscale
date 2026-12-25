@@ -124,6 +124,8 @@ pub fn t() -> (TableRef, Vec<Vec<Datum>>) {
             Field::new("flag", SqlType::BOOL, true),
         ],
         primary_key: vec![],
+        short: None,
+        heap: 0,
     };
     (table, rows)
 }
@@ -152,6 +154,8 @@ pub fn u() -> (TableRef, Vec<Vec<Datum>>) {
             Field::new("v", SqlType::TEXT, true),
         ],
         primary_key: vec![],
+        short: None,
+        heap: 0,
     };
     (table, rows)
 }

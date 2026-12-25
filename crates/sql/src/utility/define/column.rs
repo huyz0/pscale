@@ -26,7 +26,7 @@ pub struct NewSequence {
 }
 
 /// The type of a `serial` column's numbers, if it is one.
-fn serial(t: Option<&TypeName>) -> Option<Oid> {
+pub(in crate::utility) fn serial(t: Option<&TypeName>) -> Option<Oid> {
     let [name] = &t?.names[..] else {
         return None;
     };
@@ -39,7 +39,7 @@ fn serial(t: Option<&TypeName>) -> Option<Oid> {
 }
 
 impl<'a> Reader<'a> {
-    pub(super) fn column(&mut self, d: &'a PgColumn) -> SqlResult<()> {
+    pub(in crate::utility) fn column(&mut self, d: &'a PgColumn) -> SqlResult<()> {
         if d.coll_clause.is_some() {
             self.refuse("COLLATE");
         }
@@ -62,6 +62,7 @@ impl<'a> Reader<'a> {
             name: name.as_str().into(),
             ty,
             not_null: false,
+            old_nulls: false,
             default: None,
             identity: None,
             stats: None,
@@ -69,7 +70,7 @@ impl<'a> Reader<'a> {
         let serial = serial(type_name);
         if serial.is_some() {
             self.sequences.push(NewSequence {
-                column: self.columns.len(),
+                column: self.before + self.columns.len(),
                 name: None,
                 options: SequenceOptions::new(&[], self.sql, serial, false),
                 always: None,
@@ -78,7 +79,7 @@ impl<'a> Reader<'a> {
         if attrs::any_deferrable(self.sql, d.constraints.iter().filter_map(constraint))? {
             self.refuse("a deferrable constraint");
         }
-        let (here, sql) = (self.columns.len(), self.sql);
+        let (here, sql) = (self.before + self.columns.len(), self.sql);
         let said = |what: &str, at| {
             let e = format!("{what} for column \"{name}\" of table \"{table}\"");
             syntax(e, sql, at)

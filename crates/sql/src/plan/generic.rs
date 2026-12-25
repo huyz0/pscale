@@ -259,16 +259,19 @@ fn weight(q: &mut Query) -> usize {
 }
 
 /// The bytes of the column lists of the tables `p` reads: the plan has one and the executor keeps
-/// another with the checked plan.
+/// another with the checked plan. And of what the rows of its tables lack, which a plan may keep
+/// after the catalog has let it go.
 fn columns(p: &P) -> usize {
+    let lacked = |t: &pscale_exec::plan::TableRef| t.short.as_ref().map_or(0, |s| s.growth());
     let own = match p {
         P::SeqScan { table, .. }
         | P::IndexScan { table, .. }
         | P::IndexProbe { table, .. }
         | P::PkGet { table, .. } => {
             let field = |f: &Field| std::mem::size_of::<Field>() + f.name.len();
-            table.columns.iter().map(field).sum()
+            table.columns.iter().map(field).sum::<usize>() + lacked(table)
         }
+        P::Insert { table, .. } => lacked(table),
         _ => 0,
     };
     own + p.children().into_iter().map(columns).sum::<usize>()

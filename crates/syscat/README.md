@@ -38,7 +38,7 @@ What the rows of a user's objects have otherwise than Postgres 17's, beside thei
 - `pg_settings.boot_val` is what the server begins with: UTF8 for the encodings and UTC for `TimeZone`, where Postgres's own code has
   `SQL_ASCII` and GMT.
 - `pg_partition_tree` and `pg_partition_ancestors` have no rows, as there are no partitions.
-- `pg_attribute.attmissingval` is `text`, always null.
+- `pg_attribute.attmissingval` is `text`, always null, and `atthasmissing` always false.
 
 Tests: `tests/reader.rs` reads the same rows in every way there is. In `crates/gateway/tests/oracle/`,
 `catalogs.txt`, `shown.txt`, `describe.txt`, `rights.txt` and `standard.txt` (`information_schema`) compare rows, and the functions over them, with Postgres 17's, and

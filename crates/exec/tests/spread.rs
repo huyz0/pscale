@@ -55,6 +55,8 @@ fn tables(rows_of_t: i32) -> (Arc<MemSource>, TableRef, TableRef) {
             .map(|c| Field::new(c, SqlType::INT4, true))
             .into(),
         primary_key: vec![],
+        short: None,
+        heap: 0,
     };
     let (t, u) = (named(1, "t"), named(2, "u"));
     let rows = |n: i32, step: i32| -> Vec<Vec<Datum>> {

@@ -15,6 +15,7 @@ fn table(n: u32, id: u32) -> Table {
         not_null: name == "id",
         default: (name == "name").then(|| "'none'::text".to_string()),
         identity: None,
+        old_nulls: false,
         stats: None,
     };
     let index = IndexDef {
@@ -45,6 +46,8 @@ fn table(n: u32, id: u32) -> Table {
         searches: Vec::new(),
         checks: vec![check],
         rows: None,
+        short: None,
+        heap: 0,
     };
     Table {
         rows: table_ref(&def).unwrap(),

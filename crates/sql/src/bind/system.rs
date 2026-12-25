@@ -5,9 +5,9 @@ use std::sync::Arc;
 use pg_query::protobuf::{CollateClause, Node};
 
 use super::{Binder, Clause, Item, string};
-use crate::catalog::TableDef;
+use crate::catalog::{ColumnDef, TableDef};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{Expr, Form, Value};
+use crate::ir::{ColId, Expr, Form, Value};
 use crate::resolve::Ctx;
 use crate::types::{self, INT8, SqlType, UNKNOWN, type_name};
 
@@ -30,9 +30,9 @@ impl Binder<'_> {
 
     /// Whether `name` is a system column that `item` has.
     pub(super) fn is_system_column(&self, item: &Item, name: &str) -> bool {
-        // The table that a definition is of may not be there yet.
-        let of_a_row = matches!(self.clause, Clause::Check | Clause::Key);
-        let table = || of_a_row || self.table_of(item).is_some();
+        // The catalog that a definition or the `USING` of a new type is bound with has no tables.
+        let alone = matches!(self.clause, Clause::Check | Clause::Key | Clause::Transform);
+        let table = || alone || self.table_of(item).is_some();
         SYSTEM_COLUMNS.contains(&name) && table()
     }
 
@@ -53,17 +53,14 @@ impl Binder<'_> {
         let table = { self.table_of(item) }
             .filter(|_| name == "tableoid")
             .ok_or_else(system_columns)?;
-        // An outer join has no row where a column that is never null is.
-        let mut shown = table.columns.iter().zip(&item.cols);
-        let never_null = shown
-            .find(|(c, _)| c.not_null)
-            .map(|(_, col)| (col.id, col.ty));
-        // The hidden row id, whose number follows those of the others.
-        let hidden = || {
-            let last = table.columns.last().filter(|c| c.is_hidden())?;
-            Some((item.cols.last()?.id + 1, last.ty))
-        };
-        let (id, ty) = never_null.or_else(hidden).ok_or_else(system_columns)?;
+        // An outer join has no row where a column that is never null is: the hidden row id at last. The
+        // columns were numbered one after another, those that are hidden too.
+        let never_null = table.columns.iter().position(ColumnDef::never_null);
+        let shown = table.columns.iter().position(|c| !c.is_hidden());
+        let (at, (from, first)) = never_null
+            .zip(shown.zip(item.cols.first()))
+            .ok_or_else(system_columns)?;
+        let (id, ty) = (first.id - from as ColId + at as ColId, table.columns[at].ty);
         let there = Expr::IsNull {
             arg: Box::new(Expr::Col { id, ty }),
             negated: true,

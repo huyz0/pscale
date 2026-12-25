@@ -11,6 +11,7 @@ mod running;
 mod searching;
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use client::Client;
 use pscale_blob::{MemStore, TokioTimer};
@@ -66,6 +67,53 @@ fn an_index_that_serves_is_read_and_one_that_does_not_is_not_missed() {
     done(&mut c, "update t set v = 'cat' where id < 800");
     assert!(cats(&mut c).unwrap_err().contains("22012"));
     drop((c, other));
+    stop(running);
+    std::fs::remove_dir_all(&data).unwrap();
+}
+
+/// The rows from before a column was added have the words of its default, also once all are written anew.
+#[test]
+fn an_index_over_an_added_column_has_the_rows_from_before() {
+    let data = directory("matching-added");
+    let store = MemStore::new(Arc::new(TokioTimer::new()), 1);
+    let running = start(&data, Some(&store));
+    let mut c = login(&running);
+    for sql in [
+        "create table t (id int primary key, far int default 1)",
+        "insert into t select i, abs(i - 3) from generate_series(1, 5) i",
+        "alter table t add v tsvector default 'cat', add body text default 'Cats, and more'",
+        "insert into t select i, abs(i - 900), 'w', 'x' || i from generate_series(100, 999) i",
+        "update t set v = 'dog', body = 'dogs' where id = 2",
+        "delete from t where id = 3",
+        "create index i on t using gin (v)",
+        "create index j on t using gin (to_tsvector('english', body))",
+    ] {
+        done(&mut c, sql);
+    }
+    let words = |c: &mut Client| {
+        let sql = "select id from t where 1 / far is not null and to_tsvector('english', body) @@ 'cat' order by id";
+        (cats(c), ask(c, sql))
+    };
+    let all = |ids: &[&str]| {
+        let ids: Vec<String> = ids.iter().map(|i| i.to_string()).collect();
+        (Ok(ids.clone()), Ok(ids))
+    };
+    until(&mut c, "i", "ready");
+    until(&mut c, "j", "ready");
+    assert_eq!(words(&mut c), all(&["1", "4", "5"]));
+    done(&mut c, "begin; update t set far = 2 where id = 4");
+    done(&mut c, "insert into t (id) values (6)");
+    assert_eq!(words(&mut c), all(&["1", "4", "5", "6"]));
+    done(&mut c, "commit");
+    // The indexes are made again over the rows as they are stored then.
+    done(&mut c, "alter table t alter id type bigint using id + 1");
+    done(&mut c, "insert into t (id) values (1)");
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while words(&mut c) != all(&["1", "2", "5", "6", "7"]) {
+        assert!(Instant::now() < deadline, "{:?}", words(&mut c));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    drop(c);
     stop(running);
     std::fs::remove_dir_all(&data).unwrap();
 }

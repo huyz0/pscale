@@ -1,15 +1,16 @@
 //! The lexemes of a column.
 
+use pscale_exec::plan::TableRef;
 use pscale_exec::row::Place;
 use pscale_exec::scalar::search::{
     Configuration, Query, Vector, config, config_oid, finds, vector_of,
 };
-use pscale_exec::types::{Datum, Field, TypeKind};
+use pscale_exec::types::{Datum, TypeKind};
 use pscale_search::Definition;
 use pscale_search::words::{Change, Words, change, definition};
 use pscale_sql::types::Oid;
 
-use super::Unread;
+use super::{Unread, place};
 
 /// The first byte: how the rest is laid out. The kind of the column and the configuration's number in four bytes, 0 for none, follow.
 /// A configuration that comes to read texts in another way needs another first byte, so that its
@@ -35,14 +36,14 @@ pub(crate) struct Lexemes {
 }
 
 impl Lexemes {
-    /// Those of the column `at` of `columns`, as `to_tsvector` with `configuration` makes them if there is
+    /// Those of the column `at` of `table`, as `to_tsvector` with `configuration` makes them if there is
     /// one; none if it cannot.
-    pub(crate) fn of(columns: &[Field], at: usize, configuration: Option<Oid>) -> Option<Self> {
-        let kind = match columns.get(at)?.ty.kind {
+    pub(crate) fn of(table: &TableRef, at: usize, configuration: Option<Oid>) -> Option<Self> {
+        let kind = match table.columns.get(at)?.ty.kind {
             TypeKind::Varchar | TypeKind::Bpchar => TypeKind::Text,
             kind => kind,
         };
-        let place = Place::after(columns[..at].iter().map(|c| c.ty.kind));
+        let place = place(table, at)?;
         let configuration = configuration.unwrap_or(0);
         Self::of_parts(KINDS.iter().position(|k| *k == kind)?, configuration, place)
     }

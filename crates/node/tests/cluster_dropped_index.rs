@@ -33,6 +33,17 @@ fn goes(c: &mut Client, sql: &str) -> bool {
 
 const BEGIN: &str = "begin isolation level serializable";
 const READ: &str = "select a from t where b = 7";
+/// What lets the index go, or stores its entries or the rows anew.
+const CHANGES: [&str; 3] = [
+    "drop index tb",
+    "alter table t alter b type bigint",
+    "alter table t drop constraint t_pkey",
+];
+/// Statements that read of the rows themselves.
+const OF_ROWS: [&str; 2] = [
+    "select b from t where a = 1",
+    "select count(*) from t where b + 0 = 7",
+];
 
 #[test]
 fn a_drop_hides_no_cycle_over_groups() {
@@ -54,25 +65,37 @@ fn a_drop_hides_no_cycle_over_groups() {
             d,
             &format!("create table t (a int primary key, b int) {with}"),
         );
-        for undone in [false, true] {
+        let of_rows = CHANGES[1..]
+            .iter()
+            .flat_map(|c| OF_ROWS.map(|r| (*c, r, false)));
+        let of_index = CHANGES
+            .iter()
+            .flat_map(|c| [false, true].map(|undone| (*c, READ, undone)));
+        for (change, read, undone) in of_index.chain(of_rows) {
+            done(d, "drop table t");
+            done(
+                d,
+                &format!("create table t (a int primary key, b int) {with}"),
+            );
             done(d, "create index tb on t (b)");
             done(r, BEGIN);
             done(r, "insert into u values (1)");
             if undone {
                 done(r, "savepoint a");
             }
-            done(r, READ);
+            done(r, read);
             if undone {
                 done(r, "rollback to a");
             }
-            done(d, "drop index tb");
+            done(d, change);
             done(w, BEGIN);
             done(w, "select a from u");
             done(w, "insert into t values (1, 7)");
             done(w, "commit");
-            assert!(!goes(r, "commit"), "{group} {undone}");
-            done(d, "delete from t");
+            assert!(!goes(r, "commit"), "{group} {undone}: {change}, {read}");
         }
+        done(d, "delete from t");
+        done(d, "drop index if exists tb");
         // Who only read is not refused, and nobody waits for it.
         done(d, "create index tb on t (b)");
         done(r, BEGIN);

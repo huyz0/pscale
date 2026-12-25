@@ -66,6 +66,7 @@ impl MemCatalog {
                         name: d.colname.as_str().into(),
                         ty,
                         not_null: d.is_not_null,
+                        old_nulls: false,
                         default: None,
                         identity: None,
                         stats: None,
@@ -123,6 +124,8 @@ impl MemCatalog {
             searches: Vec::new(),
             checks: Vec::new(),
             rows: None,
+            short: None,
+            heap: 0,
         });
         Ok(())
     }

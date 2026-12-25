@@ -199,6 +199,25 @@ pub(crate) const USES: System = System {
     ],
 };
 
+/// Every column that was added to a table, all of which are its last ones.
+pub(crate) const ADDED: System = System {
+    id: 14,
+    key: 2,
+    columns: &[
+        ("table_id", TypeKind::Int8),
+        ("ordinal", TypeKind::Int4),
+        // What rows without it read as: a row of that one column. Null if every row was written.
+        ("value", TypeKind::Bytea),
+    ],
+};
+
+/// Every table whose rows were written anew: under what number they are stored since.
+pub(crate) const HEAPS: System = System {
+    id: 15,
+    key: 1,
+    columns: &[("table_id", TypeKind::Int8), ("heap", TypeKind::Int8)],
+};
+
 /// Where a scan reads.
 #[derive(Clone, Copy)]
 pub(crate) enum At {
@@ -398,6 +417,14 @@ impl Cursor {
     pub(crate) fn text_or_null(&mut self) -> Result<Option<String>, Error> {
         match self.0.next() {
             Some(Datum::Text(s)) => Ok(Some(s.into())),
+            Some(Datum::Null) => Ok(None),
+            _ => Err(corrupt()),
+        }
+    }
+
+    pub(crate) fn bytes_or_null(&mut self) -> Result<Option<Box<[u8]>>, Error> {
+        match self.0.next() {
+            Some(Datum::Bytea(v)) => Ok(Some(v)),
             Some(Datum::Null) => Ok(None),
             _ => Err(corrupt()),
         }

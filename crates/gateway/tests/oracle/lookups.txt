@@ -21,7 +21,7 @@ select l.id from large l where l.id in (select k from few) order by 1
 select count(*) from large l where not exists (select 1 from few f where l.id = f.k)
 select f.k, l.id from few f join large l on l.a = f.k order by 1, 2
 select f.t, l.id from few f join large l on l.t = f.t order by 1, 2
-select f.n, l.n, l.id from few f join large l on l.n = f.n order by 1, 3
+select f.n, l.n, l.id from few f join large l on l.n = f.n order by 1, 3, f.n::text
 select f.f, l.f, l.id from few f join large l on l.f = f.f order by 1, 3
 select f.x, l.id, l.y from few f join large l on l.x = f.x and l.y < 100 order by 1, 2
 select f.x, f.y, l.id from few f join large l on l.x = f.x and l.y = f.y order by 1, 2, 3

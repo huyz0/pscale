@@ -1,0 +1,602 @@
+# Random `ALTER TABLE`s, renames and writes, by seed 22.
+create table t (id int primary key, a int, b int, c int unique, d int default 1, e int)
+alter table t rename to v
+alter table v rename to t
+begin
+savepoint s
+alter table t alter c set not null
+alter table t alter d drop identity if exists
+select id, * from t where b = 1 order by id
+alter table t add constraint k0 check (c <= d or d < 8), validate constraint k9, add constraint k3 check (e <= d or d < 8)
+rollback
+select id, * from t where e = 6 order by id
+select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(*) from t
+update t set e = e + 1 where d = null
+alter table t add check (e in (0, 1, 2, 3, 4, 5, 7, 10)) not valid
+insert into t (id, a, b, c) values (101, 0, null, 2)
+alter table t add check (d in (0, 1, 2, 3, 4, 5, 7, 10)), validate constraint t_e_check, add constraint k5 unique (c, b)
+insert into t (id, c, a, d) values (102, 0, 1, null), (103, 0, default, 5), (104, 10, 7, 0)
+alter table t drop column e
+insert into t (id, d, a, b) values (105, 2, 0, 3), (106, default, 1, 1), (107, 7, null, null), (108, default, 3, null), (109, null, 3, null) returning *
+alter table t validate constraint t_d_check, alter a set not null
+alter table t rename to v
+alter table v rename to t
+create index i1 on t (c, b)
+alter table t alter b set not null, alter d drop not null, validate constraint t_d_check
+alter table t alter b drop not null
+insert into t (id, c, a, d) values (110, 7, default, null)
+alter table t alter a set default 0
+insert into t (id, b, d) values (111, 10, default), (112, 6, 7), (113, null, 2)
+alter table t rename c to f
+insert into t (id, f, a, b) values (114, 5, 7, 1) returning *
+insert into t (id, f, a, b) values (115, 2, default, 7), (116, 5, 3, 6), (117, 0, 1, 2)
+select count(a), sum(a), count(b), sum(b), count(f), sum(f), count(d), sum(d), count(*) from t
+update t set b = b + 1 where d = 0
+alter table t rename b to h
+update t set d = d + 1 where a = 0
+insert into t (id, a, d, h) values (118, null, 1, default), (119, 6, 2, default), (120, 7, 10, 5)
+insert into t (id, d, f, h) values (121, 2, 2, 2), (122, 3, 3, default), (123, 2, default, 6) returning *
+delete from t where a = 2
+insert into t values (124, 1, 1, null, 6)
+create unique index i1 on t (h, f)
+select count(a), sum(a), count(h), sum(h), count(f), sum(f), count(d), sum(d), count(*) from t
+alter table t alter f set default null, drop column f cascade
+alter table t add unique (h, a), drop constraint if exists t_c_key, drop constraint t_d_check
+insert into t (id, f, a) values (125, 6, 10)
+insert into t values (126, 0, 2, 10, 3)
+insert into t (id, f, a, h) values (127, null, 7, 6), (128, 5, null, 5), (129, 10, 0, 7), (130, 5, 10, 2), (131, default, 6, 1)
+alter table t drop f
+delete from t where a = 0
+insert into t (id, d, h) values (132, 7, 3), (133, 0, 6), (134, 2, 1) returning *
+update t set h = h + 1 where d = 5
+insert into t (id, a) values (135, null), (136, 0), (137, 2) returning *
+insert into t (id, h, a) values (138, 2, default)
+update t set h = h + 1 where f = 7
+alter table t rename to v
+alter table v rename to t
+insert into t (id, d) values (139, 6), (140, 2), (141, 1) returning *
+insert into t (id, d) values (142, default)
+select id, * from t where h = 0 order by id
+alter table t drop constraint if exists t_h_a_key
+select count(a), sum(a), count(h), sum(h), count(d), sum(d), count(*) from t
+insert into t (id, a, d, h) values (143, 1, 0, null), (144, 5, 2, 6), (145, 7, 2, 1) returning *
+insert into t values (146, 6)
+insert into t (id, a, d, h) values (147, 7, 10, 6), (148, 0, 7, 0), (149, default, 7, 10), (150, default, 1, 0), (150, null, default, 10)
+insert into t (id, d, a) values (151, 7, 3), (152, 3, 7), (153, 3, 10)
+insert into t (id, a, h, d) values (154, 2, 10, 0)
+delete from t where h = 6
+alter table t alter h set default 0, add constraint k4 check (coalesce(h, d, 0) >= 0)
+insert into t (id, h, d) values (155, 3, default) returning *
+alter table t drop constraint if exists k4
+alter table t validate constraint k9
+insert into t (id, a, d) values (156, 6, 3), (157, 0, null), (158, 10, default)
+select count(a), sum(a), count(h), sum(h), count(d), sum(d), count(*) from t
+insert into t (id, d) values (159, 0)
+insert into t (id, h, a) values (160, 0, 2)
+insert into t (id, d, a, h) values (161, 1, 3, 5)
+insert into t (id, h, d) values (162, default, 10)
+insert into t (id, a) values (163, 0), (164, default), (165, 1)
+insert into t values (166, 6, 6, 0)
+select id, * from t where d = 5 order by id
+alter table t drop column d
+drop table t
+create table t (id int, a int check (a < 50), b int unique, c int unique, d int, e int not null)
+insert into t (id, d, c, b) values (167, 1, default, 3), (168, 6, default, 0), (169, 1, 3, null), (170, 10, null, 0), (171, 6, 5, 0)
+insert into t values (172, 6, 1, 1, 2, 2)
+alter table t add constraint k3 check (coalesce(c, b, 0) >= 0)
+select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(*) from t
+insert into t (id, e, b, d, a) values (173, 10, 10, 2, 5), (174, 4, default, 3, 10), (175, 2, 0, 2, 7), (176, 1, default, 10, 6), (177, 5, null, 3, 6)
+insert into t (id, b, c, a, d) values (178, 10, 6, 6, 6) returning *
+alter table t alter c set not null, drop constraint if exists t_a_check
+alter table t alter e drop identity
+alter table t rename d to a
+insert into t (id, d, c, b, a, e) values (179, null, 1, 1, default, 4), (180, 7, null, 7, null, 0), (181, null, 2, 5, 2, 10), (182, 1, 3, 0, 3, 0), (183, 6, 0, 2, 2, 6) returning *
+alter table t rename b to f
+begin
+savepoint s
+insert into t values (184, 0, 6, 0, 6, null)
+commit
+select count(a), sum(a), count(f), sum(f), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(*) from t
+insert into t (id, c, a, f) values (185, 3, 3, 5)
+delete from t where a = null
+insert into t (id, d, c, f, a) values (186, 1, 1, 3, 0), (186, 7, 1, 5, 5), (187, 6, 5, 6, 3), (188, 2, 2, 1, 10), (189, null, 7, 3, 2) returning *
+insert into t (id, e, c, d, a) values (190, 0, 1, 3, null)
+update t set d = a where c = 10
+alter table t rename f to h
+insert into t (id, h, a, c, e, d) values (191, 3, 1, default, 6, 0), (192, null, 1, 7, 1, null), (193, 0, 1, 0, 5, default)
+alter table t alter e set not null
+insert into t (id, d, h, e, c, a) values (194, 3, 0, 4, 2, 6) returning *
+update t set d = d + 1 where d = null
+select count(a), sum(a), count(h), sum(h), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(*) from t
+insert into t (id, d, c, a, e) values (194, 10, 6, 1, 10), (195, null, null, null, 10), (196, 0, null, 2, 6), (197, default, default, 5, 2), (198, 1, 0, 7, 10)
+select count(a), sum(a), count(h), sum(h), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(*) from t
+update t set a = 6 where h = 10
+insert into t (id, h, a, e, d, c) values (199, 7, 3, 4, 6, 5), (200, 5, 7, 10, default, 2), (201, 2, 10, 4, 6, 3), (202, 10, 1, 2, 0, 3), (203, 10, 0, 3, 5, 2)
+begin
+savepoint s
+insert into t (id, c, d, a) values (204, 7, 3, 1), (205, default, 0, 7), (206, null, 3, null)
+rollback to s
+update t set h = h + 1 where d = null
+alter table t add check (c is not null), alter e drop not null, alter e add generated always as identity
+delete from t where d = 3
+rollback
+alter table t add constraint k4 check (e > -1) not valid
+alter table t rename to v
+alter table v rename to t
+update t set e = d where c = 1
+alter table t rename d to g
+insert into t values (207, null, 3, 6)
+insert into t (id, a, c, e, g) values (208, 10, 0, 0, 10), (208, 3, 0, 3, null), (209, 7, 0, 6, 7), (210, 2, 5, 10, default), (211, 0, 10, default, 7)
+insert into t (id, g, c, h, a, e) values (212, 7, 10, null, 6, 7), (213, null, 1, default, 1, 2), (214, 3, 0, 7, 2, 7) returning *
+insert into t (id, h, e, g, c) values (215, 2, 7, 0, default)
+select id, * from t where e = null order by id
+insert into t (id, g, e, a, c, h) values (216, null, 5, 7, default, 2), (217, null, 1, 7, 2, 2), (218, null, 4, 5, 0, 1), (219, null, default, null, 6, 1), (220, 10, 10, 0, 0, 0)
+drop index i1
+alter table t drop constraint if exists t_c_key
+insert into t (id, g, c, e) values (221, 10, 0, 5), (222, 6, 3, 1), (223, 10, 6, 6), (224, null, 5, 3), (225, 5, 0, 5)
+insert into t (id, a, e, h) values (226, null, 10, null)
+insert into t (id, c, g, e, h) values (227, 3, 0, default, 3), (228, 10, 10, 5, 2), (229, 1, 6, 10, 2)
+begin
+savepoint s
+update t set a = a + 1 where c = 7
+rollback
+insert into t (id, c, g, a) values (230, 5, 1, 0), (231, 10, 1, 3), (232, 3, default, 2), (233, 7, 5, null), (234, 3, 3, 6)
+insert into t (id, g, e, c, h) values (235, null, 4, null, null), (236, null, 3, null, 1), (237, 7, 2, 10, null)
+select count(a), sum(a), count(h), sum(h), count(c), sum(c), count(g), sum(g), count(e), sum(e), count(*) from t
+insert into t (id, a, e, h, c, g) values (238, default, 2, default, default, 1) returning *
+alter table t rename a to d
+insert into t (id, e, g, d, h, c) values (239, 7, default, 0, 6, 7), (240, 0, 10, default, 1, 1), (241, 3, 5, 1, default, 0), (242, 6, 1, 1, null, 10), (243, 6, default, default, null, 1)
+alter table t alter d set default 3, validate constraint k3, add check (h in (0, 1, 2, 3, 4, 5, 7, 10)) not valid
+select count(d), sum(d), count(h), sum(h), count(c), sum(c), count(g), sum(g), count(e), sum(e), count(*) from t
+insert into t (id, h, e, d, c) values (244, 6, 3, null, 2), (245, null, 2, 5, default), (246, 3, 7, 10, 2)
+insert into t (id, h, c, d, g, e) values (247, 5, 0, null, 0, 3), (248, default, 6, 1, 5, default), (249, 1, 2, default, 1, 1), (250, 7, 2, 1, default, 1), (251, 2, 5, 3, null, 6) returning *
+insert into t (id, c, d, g) values (252, 2, default, default), (253, 0, 2, 10), (254, 6, 1, 5), (255, 2, 3, default), (256, 6, default, 5)
+insert into t (id, e, g, c, d) values (257, 5, 7, 3, 6) returning *
+alter table t alter e add generated always as identity, drop constraint t_a_check
+alter table t drop constraint if exists t_b_key
+create index i2 on t (e, g)
+alter table t alter g set default 3
+alter table t drop constraint t_h_check, alter e drop not null, drop column if exists h cascade
+insert into t (id, c, d, g, e) values (258, 7, 2, 6, 1) returning *
+alter table t rename h to c
+update t set c = c + 1 where h = 10
+insert into t (id, c, g, d) values (259, default, 3, 1), (260, 0, 6, 0), (261, 1, 1, 3), (262, 0, 0, 10), (263, default, 3, 10)
+insert into t (id, e, c, g, d, h) values (264, 0, null, null, default, 5), (265, null, 1, 7, 2, 10), (266, 4, 10, 3, 0, 3)
+alter table t alter e add generated by default as identity, add unique (d, h)
+select count(d), sum(d), count(h), sum(h), count(c), sum(c), count(g), sum(g), count(e), sum(e), count(*) from t
+alter table t rename e to f
+insert into t (id, c, f, d, h, g) values (267, 0, 6, 0, 6, 5)
+insert into t (id, c, h, f) values (268, 3, null, 10), (269, 0, 3, 2), (270, 7, 0, 6), (271, 1, default, 7), (272, 5, 1, 3)
+begin
+savepoint s
+alter table t add unique (h, c)
+alter table t alter d set not null
+rollback to s
+insert into t values (273, null, 2, 10, null)
+alter table t drop g cascade
+insert into t (id, f, d, c, h) values (274, default, 3, 5, 5)
+alter table t alter c set default 7
+commit
+alter table t drop constraint if exists k9, drop constraint t_h_check, alter f set not null
+insert into t values (275, 2, 5)
+alter table t rename g to a
+alter table t alter f drop not null, drop constraint k4
+insert into t (id, a, h, d, f, c) values (276, default, 3, 7, 5, default) returning *
+alter table t alter f drop identity
+select id, * from t where d = 10 order by id
+alter table t drop constraint k3
+update t set f = 5 where a = 5
+alter table t rename f to e
+insert into t (id, d, h, a) values (277, 7, 6, 6)
+insert into t (id, c, h, e) values (278, 6, 5, default), (279, 3, 1, 2), (280, null, 5, 2), (281, 2, null, 5), (282, 10, default, default)
+insert into t (id, d, e, a) values (283, default, 5, 1), (284, 5, 5, default), (285, 10, 10, 7), (286, 5, 4, 3), (287, 2, 7, default) returning *
+create index i1 on t (a, e)
+alter table t validate constraint k4
+insert into t values (288, null, 3, 6)
+insert into t (id, a, c, e, h, d) values (289, 10, default, 6, 6, 5), (290, 2, 5, 6, null, 2), (291, null, null, default, 1, 5)
+insert into t (id, h, c, e, a, d) values (292, 10, 7, 3, 7, 7)
+insert into t (id, c, e, h, d) values (293, 3, 4, 7, 2)
+alter table t alter c set not null
+insert into t (id, d, h, a) values (294, default, 5, 10), (294, 6, 7, 7), (295, 2, 7, 1), (296, 0, 2, 6), (297, 10, 2, 10)
+insert into t (id, a, h, e, c, d) values (298, default, 0, 7, null, 0)
+alter table t alter e set not null
+insert into t (id, h, a, e, c, d) values (299, null, default, 7, null, default), (300, null, 5, 7, 10, 10), (300, 3, 10, 3, 6, null), (301, 3, 3, 2, 10, 10), (302, 5, 0, 2, default, 1)
+alter table t rename constraint k4 to k4
+alter table t alter a set not null, add check (a <> c or a = 1) not valid, alter d set default 7
+alter table t alter a set default 7
+insert into t (id, h, a, e, d) values (303, 6, 2, 4, 1)
+alter table t rename c to e
+insert into t (id, a, d, c) values (304, default, 10, 2), (305, default, null, null), (306, 7, 10, 0), (307, 2, 6, 2), (308, default, 6, 0)
+insert into t (id, a, e, d, h, c) values (309, 3, 6, 0, 10, 2), (310, 5, 1, 0, 10, 7), (311, 6, 2, 0, null, 7), (312, null, default, 0, 0, null), (313, 3, 2, 7, 5, 7) returning *
+begin
+savepoint s
+rollback
+alter table t drop constraint k4, drop constraint if exists k4
+insert into t (id, e, d, a) values (314, 6, 3, 0)
+insert into t values (315, 5, 0, 7)
+alter table t rename e to b
+insert into t (id, d, c, h) values (316, 1, 1, 6) returning *
+alter table t add check (c > -1), alter c set generated by default, add constraint k1 check (a > -1)
+alter table t add check (case when c > 5 then c is not null else true end), alter b drop not null, validate constraint k9
+begin
+savepoint s
+alter table t alter d drop default
+update t set h = 3 where h = 7
+insert into t (id, d, h, b, c) values (317, 7, 5, 0, default)
+select count(d), sum(d), count(h), sum(h), count(c), sum(c), count(a), sum(a), count(b), sum(b), count(*) from t
+alter table t add constraint k4 check (c + b < 20) not valid, add unique (a, h)
+commit
+insert into t values (318, 5, 0)
+insert into t (id, b, d, c, a) values (319, 6, 10, 10, 0), (320, 5, 6, 3, null), (321, 4, 10, 6, 2)
+alter table t drop constraint if exists k9, alter c drop identity if exists, drop constraint if exists k9
+insert into t (id, d, a, h, b) values (322, 2, 5, 2, 5), (323, default, 3, 1, default), (324, 7, 0, 1, 0), (325, null, 7, 1, 0), (326, default, 7, 1, 3)
+select count(d), sum(d), count(h), sum(h), count(c), sum(c), count(a), sum(a), count(b), sum(b), count(*) from t
+alter table t drop constraint if exists k9, alter b add generated always as identity
+select id, * from t where h = 1 order by id
+insert into t (id, h, c, b, d, a) values (327, 7, null, 6, 10, 3), (328, 2, 2, 3, 7, 2), (329, 7, 5, 5, 2, 6)
+insert into t (id, a, h, b) values (330, 3, default, default), (331, 7, 5, 1), (332, 0, 1, 2), (333, 0, 7, 2), (334, 3, default, 0)
+alter table t validate constraint k9
+insert into t (id, d, h, b, a, c) values (335, 2, 5, 2, 3, 7)
+insert into t (id, c, a, b) values (336, 2, 3, default), (337, 10, 0, 7), (338, 7, 1, 10), (339, 1, default, 5), (340, 0, 10, default)
+insert into t values (341, 7, 7, 0, 1, null)
+alter table t add constraint k4 check (h <> c or h = 1)
+begin
+savepoint s
+select id, * from t where a = null order by id
+update t set d = a where b = null
+select id, * from t where h = 0 order by id
+select id, * from t where a = 10 order by id
+insert into t (id, b, d, a, c) values (342, 2, 0, 2, 1), (343, 5, 2, 10, null), (344, 10, 1, 10, null) returning *
+rollback
+update t set d = b where b = 3
+insert into t (id, d, b, c, h, a) values (345, 0, 3, 2, 2, null)
+alter table t rename c to a
+insert into t values (346, 5, 3, null, 2, 1)
+alter table t drop column if exists a cascade
+alter table t rename constraint k4 to k0
+insert into t values (347, 10, 5, 7, 3)
+alter table t alter h drop default
+insert into t values (348, 10, 5, 6, 6)
+insert into t (id, d, b, c) values (349, null, 5, 10)
+alter table t validate constraint k0
+update t set d = d + 1 where b = null
+update t set h = h + 1 where d = 5
+insert into t (id, c, h) values (350, 1, 3), (351, null, null), (352, default, 10), (353, 0, 0), (354, 6, 2) returning *
+alter table t alter h set not null, drop d cascade, add constraint k2 unique (c, d)
+alter table t drop constraint if exists k0
+create index i1 on t (b, d)
+update t set d = d + 1 where c = 7
+update t set b = b + 1 where b = 3
+insert into t (id, b, h, d, c) values (355, 5, 7, 5, 1), (356, 1, 2, 3, 2), (356, 1, 7, null, 5) returning *
+alter table t alter h set default 7, add constraint k4 check (case when h > 5 then h is not null else true end), alter c drop default
+alter table t alter d drop default
+alter table t add unique (c, h), drop c
+begin
+savepoint s
+select count(d), sum(d), count(h), sum(h), count(c), sum(c), count(b), sum(b), count(*) from t
+alter table t add check (case when c > 5 then h is not null else true end) not valid
+alter table t add constraint k2 check (h is not null) not valid, alter h set default 10, alter b set not null
+insert into t (id, d, b, h, c) values (357, 0, 10, 3, default)
+rollback to s
+rollback
+begin
+savepoint s
+update t set d = c where b = null
+alter table t rename b to b
+insert into t (id, h, d, c) values (358, 7, 6, 3)
+rollback to s
+alter table t add constraint k3 check (coalesce(h, b, 0) >= 0), drop constraint if exists k9, alter b drop default
+rollback to s
+insert into t (id, c, b, d, h) values (359, 2, 0, 7, 6), (360, 7, 2, 6, 10), (361, 6, 2, 1, 5) returning *
+commit
+alter table t alter c set not null, drop d cascade, alter d set not null
+insert into t (id, h, c) values (362, 0, 1), (363, 5, 6), (364, 10, 2), (365, 6, null), (366, 2, 3)
+begin
+savepoint s
+insert into t (id, d, b, c) values (367, 7, default, 10), (368, 0, 1, default), (369, default, 10, 3)
+rollback to s
+alter table t rename b to f
+rollback
+drop table t
+# Random `ALTER TABLE`s, renames and writes, by seed 44.
+create table t (id int primary key, a int unique, b int unique, c int check (c < 50), d int, e int)
+update t set b = 0 where c = 10
+select id, * from t where c = 7 order by id
+insert into t (id, e, b, a, c) values (101, 7, 0, 3, null)
+insert into t (id, b, e, a, d) values (102, null, 10, null, 7)
+delete from t where e = 1
+insert into t (id, c, a, b, d) values (103, null, default, default, 6)
+alter table t add unique (e)
+begin
+savepoint s
+alter table t drop constraint k9
+commit
+create unique index i1 on t (c, a)
+insert into t (id, b, e, a, d) values (104, 3, 0, 6, default), (105, 5, 0, 3, 5), (106, 10, 3, 6, 5), (107, 3, 1, 1, 1), (108, 5, 10, 7, 5) returning *
+alter table t alter c set not null
+insert into t (id, b, d, a, e, c) values (108, 5, 3, 1, 2, default)
+insert into t (id, d, b, a, c) values (109, 10, 10, default, 6), (110, 2, 1, 1, null), (111, null, 6, 2, default), (112, 2, 6, null, 0), (113, 10, 6, 6, null)
+insert into t (id, c, b, e) values (114, default, 7, default)
+insert into t (id, a, b, e) values (115, 6, 0, 1)
+alter table t rename constraint t_e_key to k2
+insert into t (id, b, c, e, d) values (116, 1, 5, 1, 3)
+alter table t alter e set not null, validate constraint t_c_check
+alter table t add unique (a, c)
+insert into t (id, c, a, b, e) values (117, 6, 3, null, 1)
+insert into t (id, c, e, b, d, a) values (118, 2, default, 7, null, 7) returning *
+alter table t drop c, alter b drop default
+select count(a), sum(a), count(b), sum(b), count(d), sum(d), count(e), sum(e), count(*) from t
+insert into t values (119, null)
+insert into t (id, d, e, b, a) values (120, 6, 5, null, null), (121, null, 6, 0, 0), (122, default, 2, default, default)
+select count(a), sum(a), count(b), sum(b), count(d), sum(d), count(e), sum(e), count(*) from t
+insert into t (id, b, a, e) values (123, 1, 2, 0) returning *
+insert into t (id, d, a) values (124, null, 7), (125, null, 5), (126, null, 10), (127, 2, default), (128, 7, 10)
+alter table t alter d drop not null, alter e set default 0
+alter table t alter b set not null
+delete from t where b = 5
+insert into t (id, b, e, a, d) values (129, 0, 10, 5, 6)
+create index i1 on t (e, b)
+select id, * from t where e = 3 order by id
+alter table t rename e to c
+update t set a = f where c = 6
+alter table t rename c to f
+insert into t (id, d, b) values (130, 3, 6), (131, 7, 10), (132, 3, null), (133, 5, 3), (134, 3, null) returning *
+insert into t (id, f, b, d) values (135, null, 10, 2) returning *
+alter table t rename b to g
+update t set g = g + 1 where a = 2
+select id, * from t where a = 6 order by id
+alter table t alter f drop not null
+alter table t rename a to b
+insert into t (id, b, d) values (136, 1, 1) returning *
+insert into t (id, b, d, f) values (136, 6, 2, 10)
+insert into t (id, f, g) values (137, 2, 7), (138, 0, 5), (139, 10, 2), (140, 7, 10), (141, 5, 6) returning *
+begin
+savepoint s
+insert into t (id, g, f, b, d) values (142, 2, 0, 6, null), (143, 10, 3, default, 10), (144, null, 10, 1, 0)
+alter table t rename b to a
+commit
+update t set b = f where d = 3
+alter table t alter b set default 1
+insert into t (id, d, g, b, f) values (145, 6, 10, null, 10) returning *
+insert into t (id, b, d) values (146, 3, 10)
+begin
+savepoint s
+alter table t drop constraint if exists t_a_key
+insert into t (id, b, d, g) values (147, 2, null, 6) returning *
+rollback
+insert into t (id, f, g, d) values (148, default, default, 10), (149, default, 6, 10), (150, 10, null, 10), (151, 5, 10, 10), (152, 2, 10, 1)
+alter table t validate constraint k9
+insert into t (id, f, d, b, g) values (153, 6, 3, default, 5)
+alter table t add check (case when f > 5 then d is not null else true end)
+insert into t (id, b, f, g, d) values (154, 3, 2, 2, 0), (155, 10, 10, 7, 0), (156, 5, default, 1, 5), (157, 2, 6, default, 6), (158, 0, 5, null, 2)
+insert into t (id, g, f, d, b) values (159, 2, 10, 7, 2)
+insert into t (id, b, g, d) values (160, 10, 6, null) returning *
+alter table t rename d to a
+insert into t (id, g, b, a) values (160, 2, 6, 10), (161, 7, null, default), (162, 2, 5, 6) returning *
+alter table t alter a drop not null, drop column a cascade, alter a set default null
+alter table t alter g drop not null, add constraint k2 unique (f)
+select id, * from t where g = 3 order by id
+alter table t add check (coalesce(b, a, 0) >= 0) not valid
+insert into t (id, a, f, b) values (163, 1, 3, 5), (164, 7, null, 0), (165, 1, 7, null), (166, 6, 10, default), (167, 2, 5, 0) returning *
+select id, * from t where f = 3 order by id
+alter table t rename g to c
+select count(b), sum(b), count(c), sum(c), count(a), sum(a), count(f), sum(f), count(*) from t
+alter table t add check (f in (0, 1, 2, 3, 4, 5, 7, 10))
+insert into t (id, a, c, f, b) values (168, 1, 6, 3, 0), (169, 0, 2, default, default), (170, 6, 5, 10, 3) returning *
+insert into t (id, c, f, b) values (171, 7, null, 3)
+alter table t rename b to g
+alter table t rename constraint k2 to k2
+alter table t drop column if exists a
+update t set g = null where f = 10
+insert into t (id, f, c, g) values (172, 3, 1, null)
+begin
+savepoint s
+create unique index i2 on t (g, c)
+alter table t alter c set default 6
+create unique index i1 on t (g, f)
+rollback to s
+alter table t validate constraint t_f_check
+select id, * from t where g = 3 order by id
+select count(g), sum(g), count(c), sum(c), count(f), sum(f), count(*) from t
+insert into t values (173, null)
+alter table t alter f set generated always
+rollback to s
+delete from t where c = 10
+rollback
+alter table t alter f drop not null, validate constraint t_f_check, drop column if exists f cascade
+insert into t values (174, 3, 7, 2)
+insert into t (id, c, g, f) values (175, 0, default, 2) returning *
+alter table t alter c drop default
+insert into t (id, f, c) values (176, 0, 0)
+alter table t add constraint k0 check (c <= c or c < 8) not valid
+insert into t (id, f, c) values (177, null, default), (178, 5, 7), (179, 2, 3), (180, 6, default), (181, 5, 3)
+select count(g), sum(g), count(c), sum(c), count(f), sum(f), count(*) from t
+alter table t alter f set not null
+select count(g), sum(g), count(c), sum(c), count(f), sum(f), count(*) from t
+update t set f = g where g = 5
+select id, * from t where f = 10 order by id
+begin
+savepoint s
+insert into t (id, f, g, c) values (182, null, 3, 3)
+commit
+insert into t (id, c, f, g) values (183, 3, 10, 5) returning *
+insert into t (id, f, g, c) values (184, 7, 1, 10), (185, 1, 0, 7), (186, 1, 5, 3)
+insert into t values (187, 10, null, 7)
+alter table t validate constraint t_f_check, drop column c, validate constraint t_f_check
+drop table t
+create table t (id int primary key, a int not null, b int unique, c int not null, d int check (d < 50), e int check (e < 50))
+alter table t alter a set default 7
+update t set c = d where c = 5
+alter table t rename constraint t_d_check to k3
+alter table t add check (b in (0, 1, 2, 3, 4, 5, 7, 10))
+insert into t (id, a, c, b, d, e) values (188, 1, 0, 7, 2, 6), (189, 6, 5, 3, 5, 3), (190, 1, 6, 5, 10, 7)
+update t set c = 3 where a = 7
+insert into t (id, c, b, e, a, d) values (191, 7, 0, default, 5, null)
+update t set d = d + 1 where c = 5
+insert into t (id, c, b, a, d) values (192, 7, 1, 3, 2)
+insert into t values (193, 1, null, 10)
+alter table t alter h set generated by default, add check (e <> c or e = 1), add constraint k0 check (b is not null)
+begin
+savepoint s
+select count(a), sum(a), count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(*) from t
+insert into t (id, b, e, a) values (194, 10, 0, 10)
+commit
+alter table t drop column a cascade
+update t set c = 6 where e = 10
+select count(b), sum(b), count(c), sum(c), count(d), sum(d), count(e), sum(e), count(*) from t
+update t set c = 4 where e = 7
+alter table t drop constraint k3
+alter table t alter c drop not null, alter b set generated by default, drop constraint if exists t_e_check
+alter table t alter b drop identity if exists, drop constraint t_e_check, alter c set not null
+update t set b = d where c = 2
+alter table t alter e drop identity, drop column if exists e
+insert into t (id, d, c, e) values (195, null, 6, default), (196, 7, 2, 5), (197, 5, 7, 5)
+delete from t where c = 5
+alter table t validate constraint t_b_check, drop constraint if exists t_b_check, alter e set generated by default
+alter table t rename d to h
+insert into t (id, c, b, h, e) values (198, 3, 5, 5, 2), (199, 1, null, 5, 0), (200, 3, 0, 3, 3), (201, 5, 0, null, 5), (202, 5, 0, 1, null) returning *
+alter table t drop constraint t_b_check, alter h drop default, drop constraint t_b_check
+alter table t rename constraint t_b_check to k0
+insert into t values (203, 3, 0, 6, 1)
+insert into t (id, e, h, b) values (204, 5, 1, 2)
+insert into t (id, b, h) values (205, default, 2)
+select count(b), sum(b), count(c), sum(c), count(h), sum(h), count(e), sum(e), count(*) from t
+insert into t (id, b, e) values (206, null, 0)
+alter table t add constraint k2 check (c + c < 20) not valid
+insert into t (id, e, c, b, h) values (207, 7, 7, 2, 6) returning *
+insert into t (id, h, c) values (208, 1, 2), (209, 6, default), (210, null, default), (211, 6, 1), (212, 5, 4) returning *
+insert into t (id, c, e) values (213, 3, 10), (213, 2, 1), (214, 5, 1), (215, 4, 1), (216, 3, 6)
+alter table t drop constraint if exists k2, alter b set generated by default
+alter table t rename b to a
+begin
+savepoint s
+insert into t (id, e, h, a) values (217, 6, 3, 3)
+rollback
+insert into t (id, c, h) values (218, 6, 7)
+insert into t (id, c, e, h) values (219, 4, 6, 0)
+insert into t (id, e, h) values (220, 1, 10), (221, 5, 3), (222, 3, default)
+insert into t (id, e, a, h) values (223, 7, 3, 1), (224, 7, 5, 0), (225, 5, 6, 6), (226, 0, 7, 3), (227, default, 10, 0)
+insert into t (id, a, h) values (228, 0, 2) returning *
+alter table t alter h drop default
+update t set h = a where h = 0
+select id, * from t where h = 5 order by id
+alter table t rename constraint t_pkey to k4
+insert into t (id, c, h, a, e) values (229, 0, 3, 1, null), (230, 0, 6, 2, default), (230, 4, default, 7, 3)
+alter table t drop constraint t_b_key
+alter table t alter a set default 3, validate constraint k2
+alter table t rename e to b
+alter table t alter c drop not null
+alter table t add constraint k3 check (h is not null), add constraint k4 check (coalesce(a, a, 0) >= 0)
+select id, * from t where c = 3 order by id
+insert into t (id, h, b, c) values (231, 0, 5, default)
+insert into t (id, a, b) values (232, 2, 1)
+update t set h = 5 where b = 10
+insert into t (id, b, c) values (233, 5, 5), (234, 2, 10), (235, 5, 1), (236, null, 0), (237, 6, 5)
+insert into t (id, h, b, c, a) values (238, 5, 7, 1, 7) returning *
+insert into t (id, b, c, h, a) values (239, null, 10, 1, 7), (240, 6, 7, 7, 5), (241, 0, null, 6, 10), (242, default, 3, 10, 5), (243, 5, 2, 2, 7)
+alter table t validate constraint k2, drop column if exists b cascade
+select count(a), sum(a), count(c), sum(c), count(h), sum(h), count(b), sum(b), count(*) from t
+alter table t alter a drop not null
+select count(a), sum(a), count(c), sum(c), count(h), sum(h), count(b), sum(b), count(*) from t
+insert into t (id, h, a) values (243, 0, 2), (244, 6, 2), (245, 7, 6), (246, 2, 3), (247, 2, 10)
+insert into t (id, a, h, c) values (248, 3, default, 5) returning *
+insert into t (id, b, h) values (249, null, 10)
+alter table t drop constraint if exists k0, drop constraint k0
+update t set h = c where c = 1
+alter table t validate constraint k9, validate constraint k0
+select count(a), sum(a), count(c), sum(c), count(h), sum(h), count(b), sum(b), count(*) from t
+alter table t alter h drop not null, alter b drop identity if exists
+insert into t (id, a, h, b) values (250, 2, 3, 3)
+insert into t (id, h, a, b) values (251, 1, default, 3), (252, 0, default, 5), (253, 3, 1, 1), (254, 6, 1, 6), (255, 6, 0, 5) returning *
+insert into t (id, a, c) values (256, 7, 1), (257, 5, 0), (258, null, 5), (259, 0, default), (260, 1, default)
+alter table t add constraint k3 check (c is not null), alter c set default 2, alter b set default 7
+insert into t (id, c, h, a, b) values (261, 2, 1, 3, 0), (262, 6, 10, 10, default), (263, 2, 3, null, 10) returning *
+alter table t rename constraint k2 to k4
+alter table t rename to v
+alter table v rename to t
+insert into t (id, a, h, b) values (264, 2, 5, 2), (265, 2, 0, 2), (266, 3, 1, 1), (267, 2, 7, null), (268, 3, 2, 10) returning *
+alter table t alter h set default 10, validate constraint k0
+insert into t (id, a, b, c, h) values (269, 7, 6, 1, 0) returning *
+insert into t (id, c, h, b, a) values (270, null, null, 1, 5)
+begin
+savepoint s
+alter table t rename b to a
+rollback
+update t set b = 1 where h = 10
+insert into t (id, h, a, b) values (271, null, 2, 0)
+alter table t alter a add generated by default as identity, validate constraint k2, drop column if exists b
+alter table t drop column b
+update t set a = g where c = 3
+insert into t (id, h) values (272, 0) returning *
+delete from t where h = 7
+begin
+savepoint s
+insert into t (id, c) values (273, 0)
+alter table t rename h to b
+insert into t (id, c, a, b) values (274, 2, 2, 2), (275, 2, 7, default), (276, 2, 7, 1), (277, 0, 3, 5), (278, 6, 6, 5)
+insert into t values (279, 1, 10, 6)
+insert into t (id, b, c) values (280, 6, 0)
+rollback
+alter table t rename c to g
+alter table t rename g to c
+begin
+savepoint s
+delete from t where a = 7
+commit
+alter table t rename constraint k4 to k1
+insert into t (id, h, a) values (281, 1, null)
+alter table t alter c set default 1
+create unique index i2 on t (a, h)
+insert into t (id, a) values (282, 7) returning *
+insert into t (id, a, h) values (283, 1, 1)
+delete from t where d = null
+insert into t (id, a, c, h) values (284, 0, 5, 3)
+insert into t (id, c) values (285, 2), (286, 0), (287, 2), (288, 0), (289, 1)
+insert into t values (290, 7)
+alter table t rename a to h
+alter table t rename h to g
+alter table t alter c drop default
+alter table t alter a set generated always
+insert into t values (291, 3, 6, 6)
+insert into t (id, a, g) values (292, 5, null), (293, 0, null), (294, 6, 1) returning *
+insert into t (id, g, a, c) values (295, 6, 5, 5), (296, 1, null, 7), (297, 5, 1, 7) returning *
+insert into t (id, a, g) values (298, 10, 6) returning *
+insert into t (id, g, c, a) values (299, 0, null, 0)
+insert into t (id, g, a) values (300, 3, default), (301, 0, 10), (302, 0, 7), (303, 3, null), (304, 6, 7) returning *
+alter table t rename c to b
+insert into t values (305, 2)
+insert into t (id, g, b) values (306, 5, 6), (307, 0, 6), (308, 5, 10), (309, 0, 7), (310, 6, 7)
+select count(a), sum(a), count(b), sum(b), count(g), sum(g), count(*) from t
+insert into t (id, a, b, g) values (311, null, 1, 0), (312, null, 3, 2), (313, 1, 1, 3)
+alter table t drop b
+drop table t
+create table t (id int primary key, a int check (a < 50), b int, c int unique, d int check (d < 50), e int default 1)
+insert into t (id, a, b, e, c, d) values (314, 2, 3, 1, 0, null)
+alter table t alter e drop default
+alter table t rename b to h
+delete from t where h = 6
+insert into t (id, e, d, c, a) values (315, 2, 3, 1, 0)
+update t set e = e + 1 where d = 5
+insert into t (id, h, a, c, d, e) values (316, 0, null, 10, 0, 7), (317, 6, 7, 3, 3, 5), (318, 2, default, 10, 6, 2), (319, 2, 2, null, 10, 2), (320, 0, null, 0, 0, 0) returning *
+begin
+savepoint s
+insert into t values (321, 0, 7, null, 7)
+select id, * from t where a = null order by id
+insert into t (id, a, e, h, d) values (321, 10, 10, null, 10) returning *
+commit
+alter table t alter d drop not null, add constraint k2 unique (d)
+alter table t alter e drop default
+begin
+savepoint s
+insert into t (id, e, a, c, h, d) values (322, default, 5, default, 5, 2) returning *
+insert into t (id, h, d, a, e) values (322, null, 5, 10, 0)
+select id, * from t where e = 10 order by id
+commit
+insert into t (id, e, a, d, c) values (323, 0, null, null, 3), (324, 2, default, 1, 0), (325, null, 2, 10, null), (326, 5, 5, 2, null), (327, 0, 6, 0, 10)
+alter table t rename e to f
+insert into t (id, h, f, d) values (328, 0, 3, 1), (329, 2, 0, 3), (330, 6, default, 2)
+update t set f = f + 1 where c = 7
+alter table t drop constraint t_c_key, add check (h + a < 20) not valid
+insert into t (id, c, h, d, f, a) values (331, 5, 6, 1, 5, 10), (332, 0, default, null, 6, 5), (333, default, 6, 5, null, 2), (334, 5, default, 2, default, 1), (335, 6, 2, 0, 0, 5) returning *
+delete from t where d = 1
+drop table t

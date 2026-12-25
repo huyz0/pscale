@@ -1,0 +1,228 @@
+# ALTER TABLE ... ALTER COLUMN ... TYPE.
+create table t (a int primary key, b text, c int default 5, d varchar(5), e numeric(6,2), f date default '2024-01-02')
+insert into t select i, i::text, i * 10, 'd' || i, i + 0.25, date '2024-01-01' + i from generate_series(1, 5) i
+insert into t values (6, null, null, null, null, null)
+alter table t alter c type bigint
+select * from t order by a
+select c + 9000000000 from t where a = 1
+insert into t (a) values (7) returning *
+alter table t alter column b set data type int
+alter table t alter b type int using b::int
+select b + 1 from t order by a
+alter table t alter b type int using b::int * 2, alter c type text
+select * from t order by a
+insert into t (a) values (8) returning *
+alter table t alter c type int
+alter table t alter c type int using length(c)
+alter table t alter c drop default, alter c type int using length(c)
+select * from t order by a
+# What fits is not written anew.
+alter table t alter d type varchar(8)
+alter table t alter d type text
+alter table t alter d type varchar(8)
+alter table t alter d type varchar(2)
+alter table t alter d type varchar(2) using left(d, 1)
+alter table t alter e type numeric(8,2)
+alter table t alter e type numeric(8,1)
+alter table t alter e type numeric(3,2)
+alter table t alter e type numeric
+alter table t alter e type int
+alter table t alter e type float8
+select * from t order by a
+alter table t alter f type timestamp
+alter table t alter f type text
+alter table t alter f type date
+alter table t alter f drop default, alter f type date using f::date
+select * from t order by a
+select attname, atttypid::regtype, atttypmod, atthasdef from pg_attribute where attrelid = 't'::regclass and attnum > 0 order by attnum
+# Refused.
+alter table t alter z type int
+alter table t alter z type int using z + 1
+alter table t alter a type int using z + 1
+alter table t alter ctid type int
+alter table t alter a type nothing
+alter table t alter a type serial
+alter table t alter a type void
+alter table t alter a type int using (select 1)
+alter table t alter a type int using sum(a)
+alter table t alter a type int using row_number() over ()
+alter table t alter a type int using generate_series(1, 2)
+alter table t alter a type int using $1
+alter table t alter a type date
+alter table t alter a type date using a
+alter table t alter a type varchar(3)[]
+alter table t alter b type boolean using 'maybe'
+alter table t alter b type bigint, alter b type text
+alter table t alter b type int, alter b type int
+alter table t alter b type int using t.a, alter a type bigint using public.t.b
+select a, b from t order by a
+alter table if exists nothing alter a type int
+alter table t drop column b, alter e type text using b::text || '!', add b int default 3
+select a, e, b from t order by a
+drop table t
+
+# Keys, indexes and checks.
+create table t (a int primary key, b int unique, c int check (c > 0), d text, check (b < c), constraint named check (d <> 'x'))
+create index i1 on t (c, b)
+create unique index i2 on t (d)
+insert into t values (1, 1, 2, 'a'), (2, 2, 4, 'b'), (3, 3, 6, 'c'), (10, 10, 20, 'j'), (11, null, null, null)
+alter table t alter a type text
+select a from t order by a
+select * from t where a = '10'
+select * from t where a = 10
+select * from t where a > '1' and a < '3' order by a
+insert into t values ('10', 0, 1, 'z')
+insert into t values ('10x', 10, 11, 'z')
+insert into t values ('10x', 20, 21, 'z')
+select a from t where b = 20
+alter table t alter b type text
+alter table t alter c type text
+alter table t alter b type bigint, alter c type numeric(5,1)
+insert into t values ('x', 9, 0, 'q')
+insert into t values ('x', 9, 5, 'q')
+insert into t values ('x', 9, 9.04, 'q')
+insert into t values ('x', 9, 9.06, 'q')
+select * from t where c = 9.1
+select * from t where c between 4 and 20 order by c
+select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 't'::regclass order by 1
+select indexrelid::regclass, indisunique, indisprimary, indkey from pg_index where indrelid = 't'::regclass order by indexrelid::regclass::text
+alter table t alter a type int using 1
+alter table t alter b type int using 1
+alter table t alter d type int using 1
+alter table t alter d type jsonb using to_jsonb(d)
+alter table t alter d type json using to_json(d)
+alter table t alter c type int using c * -1
+alter table t alter c type int using 1
+alter table t alter a type int using null
+alter table t alter a type int using replace(translate(a, '3x', '27'), '107', '8')::int
+alter table t alter a type int using b
+select a from t order by a
+delete from t where a = 'x'
+alter table t alter a type varchar(2) using a || 'xxx'
+alter table t alter a type bigint using case when a = '10x' then 100 else a::bigint end
+select * from t order by a
+select * from t where a = 100
+update t set a = a + 1 where a = 100 returning *
+delete from t where a = 101 returning *
+drop table t
+
+# Everything at once, with rows from before a column.
+create table t (a int primary key, b int)
+insert into t values (1, 10), (2, 20)
+alter table t add c int default 7, add d text
+insert into t values (3, 30, 8, 'three')
+alter table t alter c type text, alter b type bigint using b * c
+select * from t order by a
+alter table t add e int default 4, alter c type int using c::int + 1, alter d set default 'dd', alter b set not null, add check (c > 7), add unique (c, a)
+select * from t order by a
+alter table t alter d type varchar(4), alter c type int using c + 1, add f serial, add g int not null default 1, drop column e
+select * from t order by a
+insert into t (a, b, c) values (4, 40, 40) returning *
+alter table t alter c type int using null, alter c set not null
+alter table t alter c type int using c - 100
+alter table t alter b type int using nullif(b, 40)
+drop table t
+
+# Defaults.
+create table t (a int, b int default 5, c text default 'abc', d varchar(3) default 'xy', e timestamptz default now(), f numeric default 1.5, g date default '2024-05-06', h int[] default '{1,2}', i text default 5, j char(4) default 'ab')
+alter table t alter b type text, alter c type varchar(2), alter d type text, alter f type int, alter g type timestamp, alter h type bigint[], alter j type text
+select attname, atttypid::regtype, pg_get_expr(adbin, adrelid) from pg_attribute join pg_attrdef on attrelid = adrelid and attnum = adnum where attrelid = 't'::regclass order by attnum
+insert into t (a) values (1)
+alter table t alter c drop default
+insert into t (a) values (1) returning b, c, d, f, g, h, i, j
+alter table t alter i type int
+alter table t alter h type int
+alter table t alter i type int using i::int
+drop table t
+
+# Sequences.
+create table t (a serial, b int generated always as identity, c smallserial, d int)
+insert into t (d) values (1), (2)
+alter table t alter a type bigint
+insert into t (d) values (3) returning *
+alter table t alter b type bigint
+insert into t (d) values (4) returning *
+select currval('t_b_seq'), currval('t_a_seq')
+alter table t alter b type smallint
+alter table t alter b type text
+alter table t alter b type numeric
+alter table t alter c type int
+insert into t (d) values (5) returning *
+alter table t alter a type text
+insert into t (d) values (6) returning *
+drop table t
+
+# Without a primary key.
+create table h (a int, b text)
+insert into h values (1, '1'), (2, '2'), (2, '2')
+create index on h (b)
+alter table h alter b type int using b::int
+select * from h order by a, b
+select * from h where b = 2
+alter table h add c int default 3, alter a type text
+insert into h values ('z', 9, 9)
+select * from h order by a, b
+delete from h where a = '2'
+select * from h order by a, b
+drop table h
+
+# In a transaction.
+create table t (a int primary key, b int)
+insert into t values (1, 1), (2, 2)
+begin
+insert into t values (3, 3)
+alter table t alter b type text using 'b' || b
+select * from t order by a
+update t set b = 'changed' where a = 2
+savepoint s
+alter table t alter a type text
+insert into t values ('4', '4')
+select * from t order by a
+rollback to s
+select * from t where a = 2
+insert into t values (4, '4')
+alter table t alter b type varchar(20)
+commit
+select * from t order by a
+begin
+alter table t alter a type text
+rollback
+select * from t where a = 3
+begin
+drop table t
+rollback
+drop table t
+
+# Prepared statements.
+create table t (a int primary key, b int)
+insert into t values (1, 1)
+\parse p select * from t where a = $1
+\sync
+\bind - p ['1']
+\execute - 0
+\sync
+alter table t alter b type text
+\bind - p ['1']
+\execute - 0
+\sync
+alter table t alter b type int using b::int
+\bind - p ['1']
+\sync
+drop table t
+create table met (a int primary key, b text, c int unique)
+insert into met values (1, 'one', 10), (2, 'two', 20), (3, 'three', 30)
+alter table met add column d int default 7, add column e text default 'old', add column f int
+insert into met (a, b, c) values (1, 'x', 11), (4, 'four', 40) on conflict (a) do update set b = met.b || excluded.b || met.d || met.e, f = met.d + excluded.a returning *
+insert into met (a, b, c, d) values (9, 'x', 20, 1) on conflict (c) do update set d = met.d + excluded.d where met.f is null returning *
+insert into met (a, c) values (3, 99), (5, 30), (6, 60) on conflict do nothing returning a, d, e
+alter table met alter column c type bigint using c * 2, alter column a type text
+insert into met (a, b, c) values ('1', 'y', 1), ('7', 'z', 40), ('8', 'w', 80) on conflict (c) do update set b = excluded.b
+insert into met (a, b, c) values ('1', 'y', 1), ('7', 'z', 41), ('8', 'w', 81) on conflict (a) do update set b = excluded.b, c = excluded.c returning *
+alter table met drop constraint met_pkey
+insert into met (a, b, c) values ('1', 'q', 1), ('1', 'r', 2) on conflict (c) do update set b = excluded.b returning *
+insert into met (a, b, c) values ('1', 'q', 1) on conflict (a) do nothing
+insert into met (a, b, c) values ('1', 'q', 1), ('1', 'q', 3) on conflict do nothing returning *
+delete from met where c < 3
+alter table met drop column e, add primary key (c), alter column b set default 'none'
+insert into met (a, c) values ('m', 41), ('n', 42), ('o', 43) on conflict (c) do update set a = excluded.a, b = excluded.b returning *
+select * from met order by c

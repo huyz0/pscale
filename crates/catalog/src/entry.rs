@@ -19,7 +19,7 @@ const HERE: u8 = 1;
 
 /// Writes the key of `row` of `table` over `out`.
 pub fn row_key(out: &mut Vec<u8>, db: u64, table: &TableRef, row: &[Datum]) -> Result<()> {
-    begin(out, db, table, 0);
+    begin(out, db, table, table.stored_under()?);
     push_all(out, &table.primary_key, row)?;
     check_length(out)
 }
@@ -73,13 +73,14 @@ fn corrupt() -> ExecError {
     ExecError::new(SqlState::DataCorrupted, "corrupt index entry")
 }
 
-/// Writes the key of the row that an index entry stands for over `out`.
-pub fn row_of_entry(out: &mut Vec<u8>, entry: &[u8], value: &[u8]) -> Result<()> {
+/// Writes the key of the row that an index entry stands for over `out`; the rows of its table are
+/// stored under `heap`.
+pub fn row_of_entry(out: &mut Vec<u8>, heap: u32, entry: &[u8], value: &[u8]) -> Result<()> {
     let own = own_columns(entry, value)?;
     let table = entry.get(..key::PREFIX - 4).ok_or_else(corrupt)?;
     out.clear();
     out.extend_from_slice(table);
-    out.extend_from_slice(&0u32.to_be_bytes());
+    out.extend_from_slice(&heap.to_be_bytes());
     out.extend_from_slice(own);
     Ok(())
 }

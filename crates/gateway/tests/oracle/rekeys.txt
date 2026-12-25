@@ -1,0 +1,221 @@
+create table t (a int, b text, c int default 7)
+insert into t values (1, 'x', 10), (2, 'y', 20), (3, null, 30)
+alter table t add primary key (b)
+alter table t add primary key (a)
+select * from t order by a
+select attname, attnum, attnotnull from pg_attribute where attrelid = 't'::regclass and attnum > 0 order by attnum
+select conname, contype, conkey from pg_constraint where conrelid = 't'::regclass order by conname
+select indexrelid::regclass, indisunique, indisprimary, indkey from pg_index where indrelid = 't'::regclass
+insert into t values (1, 'z')
+insert into t values (null, 'z')
+insert into t values (4, 'z') returning *
+update t set b = 'q' where a = 2 returning *
+select * from t where a = 2
+delete from t where a = 4
+insert into t values (3, 'conflict')
+alter table t add primary key (c)
+alter table t add constraint other primary key (b)
+alter table t drop constraint t_pkey
+select attname, attnum, attnotnull from pg_attribute where attrelid = 't'::regclass and attnum > 0 order by attnum
+select * from t order by a, b
+insert into t values (1, 'again'), (null, 'none')
+insert into t values (null, 'none')
+alter table t alter a drop not null
+insert into t values (null, 'none')
+select a, b, c from t order by a, b, c
+alter table t add primary key (a)
+delete from t where a is null
+alter table t add primary key (a)
+alter table t add primary key (a, b)
+select * from t where b is null
+update t set b = 'w' where b is null
+alter table t add primary key (a, b)
+select * from t order by a, b
+select conname, contype, conkey from pg_constraint where conrelid = 't'::regclass order by conname
+insert into t values (1, 'x')
+insert into t values (1, 'new')
+update t set a = 9, b = 'moved' where b = 'new' returning *
+select * from t where a = 9 and b = 'moved'
+alter table t drop column b
+select * from t order by a, c
+insert into t values (1, 5)
+insert into t values (1, 5)
+select count(*) from t
+select attname, attnum, attnotnull, attisdropped from pg_attribute where attrelid = 't'::regclass and attnum > 0 order by attnum
+select conname, contype, conkey from pg_constraint where conrelid = 't'::regclass order by conname
+alter table t add column id serial primary key
+select a, c, id > 0 from t order by a, c, id limit 3
+select count(distinct id), min(id), max(id) from t
+insert into t (a) values (50) returning *
+insert into t (a, id) values (50, 1)
+alter table t drop constraint t_pkey, add constraint tk primary key (id, a)
+select conname, contype, conkey from pg_constraint where conrelid = 't'::regclass order by conname
+insert into t (a, id) values (51, 1)
+insert into t (a, id) values (51, 1)
+alter table t rename constraint tk to tk2
+insert into t (a, id) values (51, 1)
+alter table t drop constraint tk2
+alter table t drop constraint tk2
+alter table t drop constraint if exists tk2
+drop table t
+create table u (a int, b int, c text)
+create index ub on u (b)
+create unique index uc on u (c)
+insert into u select g, g % 3, 'v' || g from generate_series(1, 300) g
+alter table u add primary key (a)
+select a, c from u where b = 1 order by a limit 3
+select a, b from u where c = 'v77'
+insert into u values (301, 1, 'v77')
+insert into u values (77, 1, 'n')
+alter table u add primary key (b)
+alter table u drop constraint u_pkey, add primary key (b)
+select count(*) from u
+alter table u drop constraint u_pkey, add primary key (b, a)
+select a, c from u where b = 2 order by a limit 3
+select a, b from u where c = 'v78'
+update u set a = a + 1000 where b = 2
+select count(*), min(a), max(a) from u where b = 2
+select a, c from u where a > 1290 order by a
+insert into u values (1, 1, 'dup')
+begin
+alter table u drop constraint u_pkey
+insert into u values (1, 1, 'dup')
+select count(*) from u
+rollback
+select count(*) from u
+insert into u values (1, 1, 'dup')
+alter table u alter b type text using 'k' || b
+select a, b from u where b = 'k0' order by a limit 3
+insert into u values (3, 'k0', 'dup')
+alter table u add d int not null
+alter table u add d int not null default 4, drop constraint u_pkey, add primary key (d, a)
+select * from u where a = 5 and d = 4
+alter table u drop column d
+select count(*) from u
+select conname from pg_constraint where conrelid = 'u'::regclass
+drop table u
+create table e (a int)
+alter table e add b int primary key
+insert into e values (1, 1)
+insert into e values (1, 1)
+alter table e drop b
+insert into e values (1), (1)
+alter table e add b int primary key
+alter table e add b int default 5 primary key
+alter table e add b int generated always as identity primary key
+select a, b > 0 from e order by a, b
+select count(distinct b) from e
+alter table e add constraint z primary key (a)
+alter table e add constraint z primary key (nope)
+alter table e add constraint z primary key (b, b)
+alter table e add constraint z primary key (ctid)
+alter table e add constraint z unique (ctid)
+drop table e
+create table n (a int, b int)
+insert into n values (1, null), (1, 2), (1, 3)
+alter table n add primary key (b)
+alter table n add primary key (a)
+alter table n add primary key (b, a)
+update n set b = 1 where b is null
+alter table n add primary key (b), add check (a > 1)
+alter table n add primary key (a), add check (a > 1)
+alter table n add constraint nk primary key (b), alter a set not null
+create unique index nk on n (a)
+select a, b from n order by b
+create table m (a int primary key, b int)
+insert into m values (1, 1), (2, 2)
+alter table m alter a drop not null
+alter table m drop constraint m_pkey, alter a drop not null
+alter table m alter a drop not null
+insert into m values (null, 1)
+select a, b from m order by a, b
+create table w (a int, b int)
+insert into w values (1, 1), (2, 2)
+create unique index wi on w (a)
+insert into w values (2, 1)
+drop table w
+create table w (a int primary key, b text)
+insert into w select g, 'b' || g from generate_series(1, 5) g
+begin
+alter table w drop constraint w_pkey
+alter table w add primary key (b)
+savepoint s
+alter table w drop constraint w_pkey, add primary key (a)
+insert into w values (6, 'b1')
+rollback to s
+insert into w values (6, 'b1')
+rollback to s
+insert into w values (6, 'b6')
+commit
+select * from w order by b
+insert into w values (7, 'b6')
+alter table w add constraint n check (a > 0), add constraint m unique (a)
+insert into w values (6, 'b7')
+insert into w values (null, 'b7')
+update w set b = 'c' || a where a < 4
+select * from w where b >= 'b5' order by b
+drop table w
+create table t (id int primary key, b int default 1, h int not null)
+create unique index i2 on t (b, h)
+insert into t values (1, 1, 1), (2, 1, 2), (3, 2, 1)
+alter table t drop constraint t_pkey, drop column h cascade, add constraint k4 unique (b)
+alter table t drop constraint t_pkey, drop column h cascade
+alter table t add constraint k4 unique (b)
+select * from t order by id
+drop table t
+create table t (id int primary key, b int default 1, h int not null)
+insert into t values (1, 1, 1), (2, 1, 2), (3, 2, 1)
+alter table t drop constraint t_pkey, drop column h
+drop table t
+create table t (id int primary key, b int default 1, h int not null)
+insert into t values (1, 1, 1), (2, 1, 2), (3, 2, 1)
+create unique index i2 on t (b, h)
+alter table t drop constraint t_pkey, add constraint k4 unique (b)
+alter table t drop constraint t_pkey, add constraint k4 unique (id)
+drop table t
+create table t (id int primary key, b int unique, h int unique)
+insert into t values (1, 1, 1), (2, 2, 2)
+alter table t drop constraint t_pkey, drop constraint t_h_key
+select * from t where b = 2
+insert into t values (1, 3, 2)
+insert into t values (1, 3, 2)
+select id, b, h from t order by b
+# COPY of tables whose key came or went, or whose columns have other types now.
+create table ck (a int, b text, c int default 5)
+insert into ck values (1, 'x', 2)
+alter table ck add primary key (a)
+\copying '2\ty\t3\n' done
+copy ck from stdin
+\copying '3\tz\t3\n1\ty\t3\n' done
+copy ck from stdin
+\copying '3\tz\n' done
+copy ck (a, b) from stdin
+alter table ck add column d int
+\copying '4\tw\t1\t9\n' done
+copy ck from stdin
+alter table ck drop constraint ck_pkey
+\copying '4\tw\t1\t9\n4\tv\t1\t9\n' done
+copy ck from stdin
+\copying '\t8\n' done
+copy ck (b, d) from stdin with (null '')
+alter table ck alter column a drop not null
+\copying '\t8\n' done
+copy ck (b, d) from stdin with (null '')
+copy ck (d, b, a) to stdout
+alter table ck add column e text default 'e'
+alter table ck alter column c type text using c || '!', alter column d type numeric(4,1)
+\copying '5\tq\tcc\t1.25\t\\N\n' done
+copy ck from stdin
+copy ck to stdout
+begin
+alter table ck alter column c type int using length(c)
+\copying '6\tq\t7\t2.5\tr\n' done
+copy ck from stdin
+copy ck to stdout
+rollback
+alter table ck drop column b, add primary key (d, c)
+\copying '6\t7\t9.9\tr\n' done
+copy ck from stdin
+copy ck to stdout
+select * from ck order by d, c
+drop table ck

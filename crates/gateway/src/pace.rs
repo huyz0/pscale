@@ -199,6 +199,8 @@ mod tests {
             name: String::new(),
             columns: Vec::new(),
             primary_key: Vec::new(),
+            short: None,
+            heap: 0,
         }
     }
 

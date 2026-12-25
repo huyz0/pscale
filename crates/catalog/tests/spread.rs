@@ -28,7 +28,7 @@ use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use cluster::World;
-use pscale_catalog::{Database, Error, Groups, TxnCatalog, key};
+use pscale_catalog::{Database, Error, Groups, key};
 use pscale_exec::types::Datum;
 use pscale_store::{Chunk, Ended, Store, StoreError};
 use pscale_txn::Isolation::{self, ReadCommitted, RepeatableRead};
@@ -48,14 +48,7 @@ async fn open(home: Store) -> Arc<Database> {
 }
 
 fn session(db: &Arc<Database>, iso: Isolation) -> Session {
-    Session {
-        own: Default::default(),
-        db: Arc::clone(db),
-        txn: start(db.store(), DB, iso),
-        catalog: TxnCatalog::default(),
-        iso,
-        reads: Default::default(),
-    }
+    Session::over(db, start(db.store(), DB, iso), iso)
 }
 
 fn row(a: i32) -> [Datum; 2] {

@@ -23,6 +23,8 @@ fn table() -> TableRef {
         name: "t".into(),
         columns: vec![Field::new("a", SqlType::INT8, false)],
         primary_key: vec![0],
+        short: None,
+        heap: 0,
     }
 }
 

@@ -1,13 +1,14 @@
 //! The vectors of a column.
 
+use pscale_exec::plan::TableRef;
 use pscale_exec::row::Place;
 use pscale_exec::scalar::vector::Vector;
-use pscale_exec::types::{Field, TypeKind};
+use pscale_exec::types::TypeKind;
 use pscale_search::Definition;
 use pscale_search::vectors::{Change, Similarity, change, definition};
 use pscale_sql::search::Metric;
 
-use super::Unread;
+use super::{Unread, place};
 
 /// The first byte: how the rest is laid out. The metric and the dimensions in two bytes follow.
 pub(super) const FORM: u8 = 1;
@@ -21,24 +22,27 @@ pub(crate) struct Vectors {
 }
 
 impl Vectors {
-    /// Those of the column `at` of `columns`; none if it does not say how long they are.
-    pub(crate) fn of(columns: &[Field], at: usize, similarity: Similarity) -> Option<Self> {
-        let ty = columns.get(at)?.ty;
+    /// Those of the column `at` of `table`; none if it does not say how long they are.
+    pub(crate) fn of(table: &TableRef, at: usize, similarity: Similarity) -> Option<Self> {
+        let ty = table.columns.get(at)?.ty;
         let dims = u16::try_from(ty.typmod).ok()?;
-        (ty.kind == TypeKind::Vector && dims > 0).then(|| Vectors {
+        if ty.kind != TypeKind::Vector || dims == 0 {
+            return None;
+        }
+        Some(Vectors {
             dims,
             similarity,
-            place: Place::after(columns[..at].iter().map(|c| c.ty.kind)),
+            place: place(table, at)?,
         })
     }
 
-    pub(super) fn of_index(columns: &[Field], at: usize, metric: Metric) -> Option<Self> {
+    pub(super) fn of_index(table: &TableRef, at: usize, metric: Metric) -> Option<Self> {
         let similarity = match metric {
             Metric::L2 => Similarity::Euclidean,
             Metric::InnerProduct => Similarity::InnerProduct,
             Metric::Cosine => Similarity::Angle,
         };
-        Vectors::of(columns, at, similarity)
+        Vectors::of(table, at, similarity)
     }
 
     /// Those that `kind`, as [`Vectors::kind`] gave it, says are at `place`.

@@ -30,7 +30,7 @@ The server refused each of these with `0A000`, so hardly any real schema could b
 - AC-453: `nextval` never gives a number twice, over sessions, rollbacks, restarts and a leader that is lost; `sequence.sql` and `identity.sql` answer as Postgres does,
   but for what is refused or needs what is refused.
 - AC-454: `nextval` writes to the log at most once for 32 numbers, and 1,000 rows with a `serial` column take at most Postgres's CPU.
-- AC-455: `ADD COLUMN` with a constant default and `DROP COLUMN` take the same time for a table of any size and write no row; rows from before read as
+- AC-455: `ADD COLUMN` with a constant default and `DROP COLUMN` take the same time for a table of any size and write no row, but for a column of vectors; rows from before read as
   Postgres reads them. A random run of `ALTER TABLE`s and writes answers as Postgres does.
 - AC-456: What `ALTER TABLE` refuses it refuses as Postgres does (`alter_table.sql`), and one that fails or is rolled back leaves nothing behind.
 - AC-457: No interleaving of transactions leaves a row whose foreign key refers to none, at any isolation level, on one node and with the
@@ -40,6 +40,8 @@ The server refused each of these with `0A000`, so hardly any real schema could b
 - AC-459: A view answers as its query would, also after the tables it reads were renamed; writes through simple views answer as Postgres does (`updatable_views.sql`).
 - AC-460: An expression in the catalog is written as `pg_get_expr` and `pg_get_constraintdef` write it, for every kind of
   expression that a `CHECK` or a `DEFAULT` can hold.
+- AC-462: While others write at any isolation level, no `ALTER TABLE` lets a row in that breaks a constraint the table has, and no value ends up in another column. A transaction with an older snapshot reads the rows that were in it, or gets `40001` once every row was written anew.
+- AC-463: `ALTER TABLE` gives a column another type, and a table another primary key or none, as Postgres does: what each refuses, the rows, defaults, `CHECK`s and indexes after it. It writes no row where the values are stored alike. No writer beside it loses a row or finds one twice, by any index.
 - AC-461: `DROP INDEX` drops any index that no constraint needs, answers as Postgres does, and leaves no cycle of SERIALIZABLE transactions undetected.
 
 ## Test plan
@@ -51,6 +53,7 @@ The server refused each of these with `0A000`, so hardly any real schema could b
 - AC-452: `scripts/server-vs-pg.sh 'checked_*'`, and instructions counted for the session's benches before and after.
 - AC-453, AC-454: recorded sessions, a simulated cluster whose leader is lost between `nextval`s, and a count of log records.
 - AC-455, AC-456: a random test against Postgres; one that reads rows from before each change, in memory and in files.
+- AC-462, AC-463: sessions at each level that write beside every kind of change, on real threads; for AC-463 also statements recorded from Postgres, and random ones.
 - AC-457: the simulated cluster, with random interleavings of both sides; it catches a missing lock on the row referred to.
 - AC-458, AC-459: recorded sessions and Postgres's own files.
 - AC-460: every condition of the oracle files, printed by both.
@@ -84,7 +87,9 @@ The server refused each of these with `0A000`, so hardly any real schema could b
 - M3.130: this specification, and `CHECK` (AC-450 to AC-452).
 - M3.131: expressions written as Postgres writes them (AC-460).
 - M3.132: sequences, `serial`, identity (AC-453, AC-454).
-- M3.133: `ALTER TABLE` without a rewrite, then with one (AC-455, AC-456).
+- M3.133: `ALTER TABLE` that leaves the rows as they are (AC-456, and AC-455 but for `ADD COLUMN`).
 - M3.134: foreign keys (AC-457, AC-458).
 - M3.135: views (AC-459).
 - M3.136: `DROP INDEX` of ordered indexes (AC-461).
+- M3.137: `ADD COLUMN` (AC-455).
+- M3.138: a column's type and the primary key, by a rewrite (AC-463).

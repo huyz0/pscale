@@ -464,6 +464,8 @@ fn a_deep_check_is_read_and_kept() {
                 searches: Vec::new(),
                 checks: Vec::new(),
                 rows: None,
+                short: None,
+                heap: 0,
             };
             let check = pscale_sql::CheckDef {
                 id: 2,

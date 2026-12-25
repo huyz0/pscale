@@ -65,7 +65,7 @@ fn start() -> (String, Nodes) {
 #[test]
 fn sessions_answer_as_postgres_does() {
     let more = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spread/differences.toml");
-    oracle::all_answer_as_recorded(4, Some((&more, &["indexes", "gin"])), start);
+    oracle::all_answer_as_recorded(4, Some((&more, &["indexes", "gin", "gin_alters"])), start);
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn the_files_answer_as_postgres_does() {
     let fewer = [
         ("pgvector_hnsw_vector", "44\t16"),
         ("pgvector_ivfflat_vector", "35\t15"),
-        ("tsearch", "352\t38"),
+        ("tsearch", "374\t17"),
     ];
     files::all_answer_as_recorded(&fewer, start);
 }

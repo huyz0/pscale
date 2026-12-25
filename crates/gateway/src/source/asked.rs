@@ -278,6 +278,8 @@ mod tests {
                 .map(|&k| Field::new("c", SqlType::of(k), false))
                 .collect(),
             primary_key: (0..kinds.len()).collect(),
+            short: None,
+            heap: 0,
         };
         let fixed = [
             (TypeKind::Int8, 9),

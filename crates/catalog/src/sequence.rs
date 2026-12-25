@@ -1,7 +1,9 @@
 //! `CREATE SEQUENCE`, `ALTER SEQUENCE` and `DROP SEQUENCE`.
 
 use pscale_exec::types::Datum;
-use pscale_sql::utility::{AlterSequence, CreateSequence, Drop, NewSequence, OwnedBy, TableName};
+use pscale_sql::utility::{
+    AlterSequence, CreateSequence, Drop, NewSequence, OwnedBy, SequenceOptions, TableName,
+};
 use pscale_sql::{SequenceDef, SequenceOwner, SequenceParams, SequenceState, SqlError, SqlState};
 use pscale_store::Txn;
 use pscale_txn::LockMode;
@@ -11,7 +13,7 @@ use crate::depend::shown;
 use crate::names::candidate;
 use crate::numbers::OwnNumbers;
 use crate::relations::{Kind, Relation};
-use crate::remove::{missing, unfit};
+use crate::remove::{missing, skipped, unfit};
 use crate::snapshot::Snapshot;
 use crate::stored::{Cursor, SEQUENCES, corrupt, id_datum, text};
 use crate::{Database, Error};
@@ -222,30 +224,43 @@ impl Database {
                     .with_detail(other.kind().unfit())
                     .into());
             }
-            None if a.if_exists => return Ok(Some(missing("relation", &a.name, true)?)),
+            None if a.if_exists => return Ok(Some(skipped(&a.name))),
             None => return Err(undefined("relation", &a.name)),
         };
+        self.change_sequence(txn, &mut s, &a.options, path, own)
+            .await?;
+        self.bump(txn)?;
+        Ok(None)
+    }
+
+    /// Gives `s`, which is locked, other options, and writes it.
+    pub(crate) async fn change_sequence(
+        &self,
+        txn: &Txn,
+        s: &mut SequenceDef,
+        options: &SequenceOptions,
+        path: &[String],
+        own: &OwnNumbers,
+    ) -> Result<(), Error> {
         let was = s.owner;
         // What only gives it another owner lets others take numbers.
-        let at = match a.options.count() {
-            true => self.halt(txn, &s, own).await?,
+        let at = match options.count() {
+            true => self.halt(txn, s, own).await?,
             false => SequenceState {
                 last: s.params.start,
                 called: false,
             },
         };
-        let new = a.options.read(Some((s.params, at)))?;
+        let new = options.read(Some((s.params, at)))?;
         if let Some(state) = new.state {
-            self.drop_state(txn, &s)?;
+            self.drop_state(txn, s)?;
             s.params = new.params;
-            self.begin_state(txn, &mut s, state, own)?;
+            self.begin_state(txn, s, state, own)?;
         }
         if let Some(by) = &new.owner {
-            s.owner = self.owner(txn, &s, by, path).await?;
+            s.owner = self.owner(txn, s, by, path).await?;
         }
-        self.put_sequence(txn, &s, was)?;
-        self.bump(txn)?;
-        Ok(None)
+        self.put_sequence(txn, s, was)
     }
 
     /// Finds a sequence by name, locks it and reads it; or finds what is of another kind.

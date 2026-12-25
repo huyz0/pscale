@@ -97,12 +97,7 @@ impl Keeper {
     fn hand(&self, catalog: &Snapshot) {
         let mut indexes = BTreeMap::new();
         for table in catalog.tables() {
-            let of = |i: &SearchIndex| {
-                Some((
-                    u64::from(i.id),
-                    about::write(table.def.id, &table.rows.columns, i)?,
-                ))
-            };
+            let of = |i: &SearchIndex| Some((u64::from(i.id), about::write(&table.rows, i)?));
             indexes.extend(table.searches.iter().filter_map(of));
         }
         let handover = Handover {
@@ -203,7 +198,7 @@ impl Keeper {
         begun
     }
 
-    async fn status(&self, table: u32, index: u32) -> Result<Status, IndexError> {
+    async fn status(&self, table: (u32, u32), index: u32) -> Result<Status, IndexError> {
         let id = self.data.id();
         let at = about::rows_of(id, table).start;
         let key = (id, u64::from(index));
@@ -285,7 +280,9 @@ pub(crate) async fn status(
                 let Some(keeper) = keeper else {
                     return Ok("unavailable");
                 };
-                let status = keeper.status(table.def.id, index.id).await;
+                let status = keeper
+                    .status((table.def.id, table.rows.heap), index.id)
+                    .await;
                 let status = status.map_err(|e| error("58030", e.to_string()))?;
                 return Ok(match status {
                     Status::Ready => "ready",
