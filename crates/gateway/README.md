@@ -20,7 +20,7 @@ is a node's `Service`, `Session` one client's.
   the rows go through a query first, planned as an `INSERT`. Out, batches are encoded as for any result.
 - **Cursors** (`cursor.rs`) hold the query's run and read on as `FETCH` asks, within one snapshot: a batch goes to
   the client as it is. To go back, `SCROLL` keeps the rows read; `WITH HOLD` reads what is left before the commit.
-  Both count against `session_memory`, as do the rows of a `FETCH` whose client asks for a few at a time: they
+  Both count against `session_memory` bytes of their own and the node's pool, as do the rows of a `FETCH` whose client asks for a few at a time: they
   are taken from the cursor at once, as it may go elsewhere in between.
 - **`PREPARE` and `EXECUTE`** (`named.rs`) share one table of names with the protocol's statements; the wire front
   end hears of each change (`Session::changed_statement`), so they move to other nodes with the session. Values
@@ -30,8 +30,9 @@ is a node's `Service`, `Session` one client's.
 - **Idle** in a READ COMMITTED block, a session holds no snapshot but that of its open portals.
 - **Bounds:** `query_memory` for the statement of a session and its open cursors and portals together, `max_connections`, `plan_cache` per database; the store
   bounds rows and buffered writes. What `RETURNING` keeps counts against `query_memory`, a
-  session's prepared statements, portals, cursors and savepoints against `session_memory` (64 MiB); its
-  settings take at most 1 MiB. Loaded catalogs are not charged yet.
+  session's prepared statements, portals, cursors and savepoints against `session_memory` (64 MiB), and the rows that
+  cursors keep against as much again; its settings take at most 1 MiB. What queries and cursors' rows take comes from one pool for the node (`all_query_memory`, 1 GiB),
+  of which a database holds at most four times what it leaves. Loaded catalogs are not charged yet.
 
 ## Where it differs from Postgres 17
 
@@ -65,7 +66,8 @@ Answered otherwise:
   false. A node over a subquery in `FROM` does not name it, `VERBOSE` does not list what `RETURNING` gives, and an expression is shown
   as it is computed: `(x)::bigint = 5` where Postgres knows an operator of the two types, `power(a, b)` for `a ^ b`,
   and with a parameter's value in it not computed: `(3 + 1)`. It does not fail as that would (`1 / 0`).
-- The rows of a `FETCH` that a client asks for a few at a time have to fit in `session_memory` (64 MiB).
+- The rows of a `FETCH` that a client asks for a few at a time have to fit in `session_memory` (64 MiB), and in what the node's queries leave.
+- A `COMMIT` after `DECLARE .. WITH HOLD` fails with `53200` and rolls back if the node's queries leave no memory for the cursor's rows: nothing goes to disk.
 - `RowDescription` gives no table and column of origin.
 - `COPY` reads and writes the client only: a file or a program is refused with `42501`, as Postgres refuses it to
   a user without the privilege, and so is a system table as its target. `FREEZE` is accepted and changes

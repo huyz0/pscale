@@ -42,7 +42,7 @@ Found while reading the code for this design (`main` at 08d735fc). Each is a pla
 3. **All work on files has one thread, a bucket at a time** (`Store::round`, `crates/node/src/threads.rs`). While one bucket
    merges for minutes no other is folded, and nothing slows its writers at 20 L0 files, as NFR-O9 asks. Writers find out when
    memory is full, with `53200`.
-4. **Query memory has no sum.** `--query-memory` (256 MB) limits a session's queries, and nothing adds up the sessions. Each has two such
+4. **Query memory has no sum** (fixed 2026-12-25, [M3 memory](../milestones/M3/memory/SPEC.md))**.** `--query-memory` (256 MB) limits a session's queries, and nothing adds up the sessions. Each has two such
    budgets, so 100 of them may take 50 GB. That breaks "reserve before allocating" for the node, and §4 can't share out what isn't counted.
 
 ## 3. Merging files
@@ -150,10 +150,10 @@ byte committed, then average and most L0 files after a fold, from a model of `pl
 | Decoded blocks | `--cache-memory`, four fifths of it | decoding, NVMe reads, GETs |
 | What finds blocks | the other fifth | a miss here costs a round before the block's own |
 | Open search indexes | half of the cache's again | GETs, and reopening |
-| Queries | 256 MB a session, no sum | nothing: a query has enough, or fails with `53200` |
+| Queries | 256 MB a session, `--all-query-memory` together | nothing: a query has enough, or fails with `53200` |
 
 One setting, `memory` (default 75% of what the process may use), replaces the three flags, which stay as fixed sizes for whoever sets them.
-Queries get a pool with a hard sum. They aren't in the loop.
+Queries have a pool with a hard sum, of which a database holds at most four times what it leaves. They aren't in the loop.
 
 **Recent rows aren't in it either.** Each group's rows are held by its leader and by a replica in every AZ, and the leader decides when they fold (OQ-58, [zone replicas](zone-replicas.md) §7). If one node gave
 its share away, it could not follow a leader that kept more, or it would refuse commits with `53200` once elected. So the cap for a group stays one fixed number, the same on all its nodes. Folds are counted by

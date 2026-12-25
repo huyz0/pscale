@@ -295,6 +295,10 @@ pub trait Session: Send {
     /// The transaction status for `ReadyForQuery`.
     fn tx_status(&self) -> TxStatus;
 
+    /// It was told that it is ready, and its portals have ended if they had to: it may let go of what it kept
+    /// for the next step of a query.
+    fn waits(&mut self) {}
+
     /// Starts a simple query: one or more statements, run by [`Session::next`].
     fn query(&mut self, sql: &str) -> impl Future<Output = Result<Self::Portal, PgError>> + Send;
 

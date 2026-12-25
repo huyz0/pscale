@@ -23,6 +23,8 @@ Usage: pscale --data DIR [options]
                           beside those: 512 at most (default: two per core; 0: never). For
                           clients on this machine eight times as many
   --query-memory MB       what one query may keep in memory (default 256)
+  --all-query-memory MB   what all queries may keep in memory together (default 1024); one
+                          database gets four fifths of it at most
   --data-memory MB        what all rows in memory may take (default 1024)
   --store URL             keep rows in an object store, s3://BUCKET or gs://BUCKET, and only the
                           newest in memory. For S3 the variables AWS_REGION, AWS_ENDPOINT_URL,
@@ -172,6 +174,7 @@ impl Args {
                     c.own_threads = Some(n);
                 }
                 "--query-memory" => c.sql.query_memory = megabytes(&name, &value()?)?,
+                "--all-query-memory" => c.sql.all_query_memory = megabytes(&name, &value()?)?,
                 "--data-memory" => c.data_memory = megabytes(&name, &value()?)?,
                 "--clock-error" => {
                     let micros = number(&name, &value()?)? as u64;
@@ -259,6 +262,7 @@ mod tests {
             "--threads=2",
             "--own-threads=0",
             "--query-memory=3",
+            "--all-query-memory=6",
             "--data-memory=4",
             "--buffered",
             "--cache-memory=5",
@@ -277,6 +281,7 @@ mod tests {
         );
         assert_eq!((c.sql.max_connections, c.own_threads), (7, Some(0)));
         assert_eq!((c.sql.query_memory, c.data_memory), (3 << 20, 4 << 20));
+        assert_eq!(c.sql.all_query_memory, 6 << 20);
         assert_eq!(c.clock_error, Some(Duration::from_micros(200)));
         let close = &c.cache;
         assert_eq!(

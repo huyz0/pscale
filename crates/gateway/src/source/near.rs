@@ -50,7 +50,7 @@ const HIT: usize = 64;
 const CANDIDATES: usize = 2 * (1 + CHOICE) * 16;
 
 /// The keys of the `rows` rows of `table` whose column is nearest to `query`, and the memory they take. None if the index does not
-/// serve: whatever its reason, the statement does not fail for it.
+/// serve: whatever its reason, the statement does not fail for it, but where other queries have the memory.
 pub(super) fn nearest(
     of: &Reader,
     table: &TableRef,
@@ -80,7 +80,15 @@ pub(super) fn nearest(
     // Before the search nobody knows how long the keys are, only how long they may be.
     let mut held = of.budget.reservation();
     let key = longest(table);
-    if held.grow(rows * (HIT + key)).is_err() {
+    // Too many rows for a query are the scan's, which keeps only the nearest. If it is others that use the
+    // memory the query fails: it would be slow for a reason that nobody sees.
+    let fits = |r: pscale_exec::error::Result<()>, more: usize| match r {
+        Ok(()) => Ok(true),
+        Err(_) if of.budget.is_over(more) => Ok(false),
+        Err(e) => Err(e),
+    };
+    let most = rows * (HIT + key);
+    if !fits(held.grow(most), most)? {
         return Ok(None);
     }
     let range = about::rows_of(of.db, table.id as u32);
@@ -106,6 +114,7 @@ pub(super) fn nearest(
         held: of.budget.reservation(),
         failed: None,
     };
+    let mut short = None;
     // Both may wait for what tasks of this runtime read.
     let found = block_in_place(|| {
         let mut index = open(of.wait)?;
@@ -114,12 +123,22 @@ pub(super) fn nearest(
         }
         let search = |index: Arc<SearchIndex>| {
             let candidates = index.count_segments()? * depth * CANDIDATES;
-            held.grow(candidates).map_err(|_| IndexError::Memory)?;
+            match fits(held.grow(candidates), candidates) {
+                Ok(true) => {}
+                Ok(false) => return Err(IndexError::Memory),
+                Err(e) => {
+                    short = Some(e);
+                    return Err(IndexError::Memory);
+                }
+            }
             vectors::nearest(&index, of.view.ts().as_u64(), &near, || own.next())
         };
         Ok(index.and_then(search))
     })?;
     if let Some(e) = own.failed {
+        return Err(e);
+    }
+    if let Some(e) = short {
         return Err(e);
     }
     if let Some(reason) = of.stop.interrupt.get() {
@@ -129,7 +148,9 @@ pub(super) fn nearest(
         Ok(Some(keys)) => {
             // Twice: as they were found, and one after the other.
             let bytes: usize = keys.iter().map(Vec::len).sum();
-            if held.resize(rows * HIT + 2 * bytes).is_err() {
+            let both = rows * HIT + 2 * bytes;
+            let more = both.saturating_sub(held.bytes());
+            if !fits(held.resize(both), more)? {
                 return Ok(None);
             }
             let keys = Keys::whole(keys.iter().map(Vec::as_slice))?;
@@ -226,7 +247,13 @@ impl Own<'_> {
         }
         self.room = self.room.checked_sub(bytes).ok_or(IndexError::Memory)?;
         // Twice: here and in the graph over them.
-        self.held.grow(2 * bytes).map_err(|_| IndexError::Memory)?;
+        if let Err(e) = self.held.grow(2 * bytes) {
+            if self.of.budget.is_over(2 * bytes) {
+                return Err(IndexError::Memory);
+            }
+            self.failed = Some(e);
+            return Err(IndexError::Stopped);
+        }
         if last.is_empty() {
             self.left.end = Some(self.left.start.clone());
         } else {

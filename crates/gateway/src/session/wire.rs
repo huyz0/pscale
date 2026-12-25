@@ -26,6 +26,12 @@ impl pscale_wire::Session for Session {
         self.gucs.report_changes(report);
     }
 
+    fn waits(&mut self) {
+        for budget in [&self.queries, &self.reading, &self.kept] {
+            budget.rest();
+        }
+    }
+
     fn tx_status(&self) -> TxStatus {
         self.block.status()
     }

@@ -18,7 +18,7 @@ pub(super) struct Taken {
     batches: VecDeque<Batch>,
     /// Rows of the first that were sent.
     at: usize,
-    /// What they take of the session's memory.
+    /// What they take of what the session may keep of cursors' rows.
     _held: Reservation,
     /// What their texts may take.
     budget: MemoryBudget,
