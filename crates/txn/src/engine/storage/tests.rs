@@ -135,6 +135,11 @@ fn the_largest_bucket_is_due_when_memory_is_half_full() {
         e.settings.memtable_max_bytes = bound;
         assert_eq!((e.fold_due(1), e.fold_due(2)), (false, due));
     }
+    // What is not due is not what a fold would free.
+    e.freeze(1, 3, 1, 0);
+    let frozen = e.fold_frees(1);
+    put(&mut e, 1, 4, 100);
+    assert_eq!((e.fold_frees(1), e.fold_due(1)), (frozen, false));
 }
 
 /// A frozen part or an unsettled record is work until the files hold it; a part that lacks a

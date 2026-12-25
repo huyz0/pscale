@@ -7,6 +7,7 @@ pub(crate) mod cell;
 pub(crate) mod common;
 mod idle;
 
+use std::collections::BTreeSet;
 use std::ops::Bound::{Excluded, Included, Unbounded};
 use std::time::Duration;
 
@@ -18,7 +19,7 @@ use pscale_sst::KeyRange;
 use pscale_sst::block::Key as RowKey;
 use pscale_txlog::Ciphers;
 use pscale_txn::Isolation::ReadCommitted;
-use pscale_txn::{Branch, Engine, TxnParts};
+use pscale_txn::{Branch, Engine, Layout, TxnParts};
 
 use crate::carry::Others;
 use crate::chunk::{CHUNK_BYTES, CHUNK_ROWS, Chunk, PAGES};
@@ -444,5 +445,48 @@ fn a_scan_is_cut_the_same_beside_someone_who_waits() {
         s.all.asking.raise();
         assert_eq!(cuts().await, alone);
         s.all.asking.lower();
+    });
+}
+
+/// AC-485: the bucket whose fold frees the most comes first, then the one with the most new files, each
+/// once a round, and none that another works on.
+#[test]
+fn the_bucket_that_needs_it_most_comes_first() {
+    common::run(async {
+        let mut cell = cell::Cell::default();
+        cell.layout = Layout::new([(0, 1), (8, 2), (16, 3)]);
+        cell.fold = pscale_fold::Settings::default();
+        let s = cell.open(cell::small());
+        let put = async |db: u64, bytes: usize| {
+            let t = common::begin(&s, ReadCommitted);
+            t.write(
+                &[db.to_be_bytes(), *b"some key"].concat(),
+                Some(&vec![1; bytes]),
+            )
+            .unwrap();
+            t.commit().await.unwrap();
+        };
+        let turns = |had: &mut BTreeSet<u64>| {
+            let turns: Vec<_> = std::iter::from_fn(|| s.next_turn(had)).collect();
+            turns.iter().map(|t| t.bucket).collect::<Vec<_>>()
+        };
+        for (db, bytes) in [(1, 3_000), (9, 9_000), (17, 5_000)] {
+            put(db, bytes).await;
+        }
+        assert_eq!(turns(&mut BTreeSet::new()), [2, 3, 1]);
+        let first = s.next_turn(&mut BTreeSet::new());
+        assert_eq!(turns(&mut BTreeSet::new()), [3, 1], "one is taken");
+        drop(first);
+        assert_eq!(turns(&mut BTreeSet::from([3])), [2, 1]);
+        s.maintain().await.unwrap();
+        // Now the first two have one file more than the last.
+        for db in [1, 9] {
+            put(db, 3_000).await;
+        }
+        s.maintain().await.unwrap();
+        for db in [17, 9] {
+            put(db, 3_000).await;
+        }
+        assert_eq!(turns(&mut BTreeSet::new()), [2, 3]);
     });
 }

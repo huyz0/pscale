@@ -26,6 +26,14 @@ impl Txn {
         if !self.is_open() {
             return Err(StoreError::Txn(TxnError::NoSuchTxn));
         }
+        match self.store.slowed(self.id()) {
+            Ok(None) => {}
+            Ok(Some(wait)) => sleep(wait).await,
+            Err(e) => {
+                self.rollback();
+                return Err(e);
+            }
+        }
         let mut patience = None;
         let first = loop {
             let r = self.store.commit(self.id(), &self.waiter, &mut others);

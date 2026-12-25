@@ -17,3 +17,10 @@
 - AC-481: `a_backlog_goes_to_the_run`.
 - AC-482: `a_byte_is_written_ten_times_at_most`, with the planner itself on files of made-up sizes, old rule and new: folds of 256 KiB 18.0 and 9.7 times, 1 MiB 12.2 and 8.4, 4 MiB 9.5 and 7.2, 16 MiB 8.3 and 5.8, 32 MiB 6.0 and 4.7; at most 9 files. `files_written_for_real_agree`: 7.2 times for folds of a 256th of a run of 4.5 MB, where the old rule wrote 11.1. All seen failing under the old rule.
 - AC-483: `cargo bench -p pscale-bucket --bench view` (provisional, 4 shared cores): a warm point read takes 0.88 µs, 1.53 with 4 files in L0 and 2.16 with 8, so 0.16 µs a file. With the files that the test above counts, reads take between 0.95 and 1.10 times as long as under the old rule.
+- AC-484: `a_long_job_holds_no_other_bucket_up` (one worker given up while the object store answers slowly).
+- AC-485: `the_bucket_that_needs_it_most_comes_first`.
+- AC-486: `commits_wait_only_for_merges_that_are_late` (waits of 0, 100 and 200 ms on a paused clock, then `53400`; other buckets and reads don't wait), `a_leader_that_comes_back_is_not_late` (three replicas; seen failing without the
+  comparison of leaderships), `rows_of_a_revoked_database_start_one_merge_at_most`.
+- AC-487: `failing_compactions_that_are_late_are_tried_each_minute`, and `commits_wait_only_for_merges_that_are_late` after 13 failures; `failing_compactions_stop_no_fold_and_leave_nothing` holds the longer waits elsewhere.
+- AC-488: planted faults (`cargo mutants`) in `files/turns.rs`: of 55, 6 don't compile and the tests find 47, one of them the index tests of pscale-search. The other two: `>=` for `>` where late buckets are counted only costs a look at each, and `||` for `&&` where a bucket is taken matters only
+  if two threads ask at the same moment; the folder's own lock keeps them apart then. Of 46 in the other lines changed in pscale-fold, pscale-store and pscale-txn, the tests find all that compile but one, `<=` for `<` at the very moment a wait ends. `late_buckets_are_counted_once`, `a_bucket_that_fails_waits_twice_as_long_each_time` and `a_leader_does_not_close_its_indexes` came from this.

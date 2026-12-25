@@ -89,6 +89,11 @@ impl Replica {
         self.serves() && self.engine.fold_due(bucket)
     }
 
+    /// The bytes of memory that a fold of `bucket` would free now.
+    pub fn fold_frees(&self, bucket: u64) -> usize {
+        self.engine.fold_frees(bucket)
+    }
+
     /// [`pscale_fold::Host::work`]; none if the bucket is not the group's.
     pub fn fold_work(&mut self, bucket: u64) -> Option<Work> {
         self.engine.fold_work(bucket)

@@ -178,8 +178,11 @@ fn rows_of_a_revoked_database_start_one_merge_at_most() {
     let mut next = mostly_deleted(&g, &mut f);
     g.keys.revoke(2);
     let puts = g.served(Op::Put);
+    assert_eq!(f.new_files(), 2);
     let busy = idle(&g, &mut f, &mut next, 60);
     assert!(busy.len() <= 2, "busy at {busy:?}");
+    // Nor do its files count as work that is late (AC-486).
+    assert_eq!(f.new_files(), 0);
     assert!(g.served(Op::Put) <= puts + 2);
 }
 

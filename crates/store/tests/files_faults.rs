@@ -110,6 +110,9 @@ fn what_is_given_up_halfway_leaves_nothing_behind() {
     run(async {
         let mut rng = Entropy::new(5);
         let mut cell = Cell::default();
+        // Merges given up count as failed, and none is tried again while the clock stands: commits are not to
+        // wait for them here.
+        cell.fold.policy.l0_files_max = 1_000;
         let s = cell.open(small());
         cell.objects.set_faults(Faults {
             latency: Duration::from_millis(1),

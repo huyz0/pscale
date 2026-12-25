@@ -149,7 +149,7 @@ pub(crate) fn maintain(
 ) -> io::Result<JoinHandle<()>> {
     let body = move || {
         let _watched = Watched(Arc::clone(&state));
-        let mut said = Said::default();
+        let (mut said, mut slowed) = (Said::default(), Said::default());
         let mut next = Instant::now();
         while !state.stop.load(Ordering::Relaxed) {
             thread::sleep(TICK);
@@ -168,6 +168,9 @@ pub(crate) fn maintain(
             // A round that fails is tried again.
             if let Err(e) = round {
                 said.say(&format!("the object store: {e}"));
+            }
+            if store.merges_are_late() {
+                slowed.say("too many files wait to be merged: commits are slowed down");
             }
             next = Instant::now() + MAINTAIN;
         }

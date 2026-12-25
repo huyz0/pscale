@@ -8,13 +8,26 @@ use pscale_bucket::ManifestError;
 use pscale_bucket::manifest::MAX_FOLDS;
 use pscale_fold::{FoldError, Folder, Settings, maintain};
 use pscale_sst::zone::NoZones;
+use std::ops::RangeInclusive;
 use std::time::Duration;
 
 /// Compactions that fail hold up no fold: the group still learns of each, lets go of its log,
 /// and the files of the tries that failed go too. They are tried again ever later.
 #[test]
 fn failing_compactions_stop_no_fold_and_leave_nothing() {
-    let g = Group::new(eager());
+    let mut settings = eager();
+    settings.policy.l0_files_max = 1_000;
+    failing_compactions(settings, 4..=10);
+}
+
+/// AC-486: once commits wait for it, a merge is tried again each minute, which is every third round.
+#[test]
+fn failing_compactions_that_are_late_are_tried_each_minute() {
+    failing_compactions(eager(), 60..=70);
+}
+
+fn failing_compactions(settings: Settings, tries: RangeInclusive<u32>) {
+    let g = Group::new(settings.clone());
     g.elect(0);
     g.due(0, true);
     let mut f = g.folder(0);
@@ -25,6 +38,7 @@ fn failing_compactions_stop_no_fold_and_leave_nothing() {
     let damaged = pscale_bucket::store::sst_key(group::BUCKET, damaged);
     let bytes = g.store.peek(&damaged).unwrap();
     g.store.poke(&damaged, vec![0; bytes.len()].into());
+    let late = settings.policy.l0_files_max < 1_000;
     let (mut failed, folds) = (0, 2 * MAX_FOLDS as u32);
     for i in 0..folds {
         g.commit(0, &rows(i, 2));
@@ -43,15 +57,16 @@ fn failing_compactions_stop_no_fold_and_leave_nothing() {
         assert!(g.nodes[1].ledger().claims().count() <= 1);
         g.advance(Duration::from_secs(20));
     }
-    assert!(
-        (4..=10).contains(&failed),
-        "{failed} tries in {folds} rounds"
-    );
+    assert!(tries.contains(&failed), "{failed} tries in {folds} rounds");
     g.store.poke(&damaged, bytes);
     g.advance(2 * HOUR);
     g.maintain(0, &mut f).unwrap();
-    g.advance(2 * HOUR);
-    assert_eq!(g.maintain(0, &mut f).unwrap(), None);
+    // The merges that were late come one after the other, then their inputs go.
+    let rest = (0..4).find(|_| {
+        g.advance(2 * HOUR);
+        g.maintain(0, &mut f).unwrap().is_none()
+    });
+    assert!(rest.is_some_and(|n| n < 1 || late), "{rest:?}");
     g.assert_reads(0, g.now());
     let named = f.manifest().unwrap().set.ssts.len();
     assert_eq!(g.objects().len(), named, "objects left");
