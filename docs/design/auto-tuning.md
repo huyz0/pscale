@@ -9,8 +9,8 @@ NFR-O11. Milestone: M11. Evidence: [research/auto-tuning.md](../research/auto-tu
 In short:
 
 - **One rule for most of it:** pay for a change once the waste it would have saved has reached its cost. It needs
-  no timer, no forecast and no training, and an idle database never triggers it.
-- **Memory** is the exception: a loop on each node moves it between uses in small steps.
+  no forecast and no training, and nothing runs for each database on a timer. An idle database costs at most one merge for each lot of rows it deleted (§3.2).
+- **Memory** is the exception: a loop on each node moves it between its caches in small steps. The memory for recent rows stays fixed.
 - **Indexes** are suggested from what queries really read, tried on half of the queries they are for, and dropped
   if they do not pay. Suggesting is on by default; creating is a setting.
 - **Machine learning** is used nowhere at first. §6 says where it may earn a place, and what would have to be measured.
@@ -42,8 +42,8 @@ Found while reading the code for this design (`main` at 08d735fc). Each is a pla
 3. **All work on files has one thread, a bucket at a time** (`Store::round`, `crates/node/src/threads.rs`). While one bucket
    merges for minutes no other is folded, and nothing slows its writers at 20 L0 files, as NFR-O9 asks. Writers find out when
    memory is full, with `53200`.
-4. **Query memory has no sum.** `--query-memory` (256 MB) limits a session's queries, and nothing adds up the sessions: 100
-   of them may take 25 GB. That breaks "reserve before allocating" for the node, and §4 can't share out what isn't counted.
+4. **Query memory has no sum.** `--query-memory` (256 MB) limits a session's queries, and nothing adds up the sessions. Each has two such
+   budgets, so 100 of them may take 50 GB. That breaks "reserve before allocating" for the node, and §4 can't share out what isn't counted.
 
 ## 3. Merging files
 
@@ -69,7 +69,7 @@ These are cell settings with the list prices as defaults. A volume cell (OQ-59) 
 | Reason | Waste | Counted by |
 |---|---|---|
 | **Reads look in too many files** | the CPU of each file a lookup or scan asked beyond the run | the read, once a batch, in the bucket's memory |
-| **Reads walk over dead rows** | the CPU of versions and tombstones passed over that no snapshot can see any more | the scan, once a batch |
+| **Reads walk over dead rows** | the CPU of versions and tombstones passed over that lie **below the bucket's GC horizon**, so that a merge now would drop them | the scan, once a batch |
 | **Dead bytes are stored** | their price over time | no one: the time at which it reaches the merge's cost is computed when a file is written |
 
 - The bucket's limits stay beside these: merge at 10% of the run's bytes, or at 20 files. They bound the worst case; the counters merge sooner
@@ -77,14 +77,18 @@ These are cell settings with the list prices as defaults. A volume cell (OQ-59) 
 - **Queues are the case to watch.** Rows are added at one end and deleted at the other, and every read of the first one
   walks over all that were deleted. It is what `VACUUM` is most often tuned for in Postgres. Here the reads
   pay for the merge themselves.
+- **Kept history is an open gap.** Once PITR is built, a deleted row must stay for the retention, 7 days by default (NFR-D2). No merge may drop it, so none is
+  started for it, and a queue's reads walk over a week of deletes. A way out: a merge writes versions that are dead but kept into files of their own, marked with the time since which all of them are dead,
+  and a read at a later snapshot skips the file. That changes OQ-54's rules, so it needs `Compaction.tla` first. It belongs to the PITR work (M7), and NFR-O11 leaves retained rows out until then.
 - **Dead bytes need a number the file doesn't have.** The directory says how many entries an SST has, not how many are deletes or
   versions with a newer one beside them. The writer knows both. They become two counts for each database in
   the directory, in the next SST format version; for older files the counts are unknown, and only the other two reasons apply.
 - **What it costs** *(est.)*: to rewrite 1 GiB takes about 4 core-seconds and 64 PUTs of 16 MiB, some 36 core-seconds.
-  1 GiB of dead bytes costs that in half a day. If only a tenth of what is rewritten is dead, it takes five days.
+  1 GiB of dead bytes costs that in half a day. If only a tenth of what is rewritten is dead, it takes four to five days. The due time is never more than 7 days away.
 - **Time without a timer per database.** A leader keeps due times only for open buckets that hold dead bytes, in one heap for
   the node, as it does for `fold_age`. History that must be kept (NFR-D2) counts as dead only from the day it may go.
-  A bucket makes no request before its time and none after its merge.
+  This is the GC sweep that NFR-E1 allows: the node's, not the database's, with requests by bytes. An idle bucket makes no request before its time, those of **one** merge
+  then, and none after it.
 - **What stays open:** a new leader doesn't read an idle bucket's manifest (OQ-58), so it doesn't know the due time until the bucket is
   next used. Until then the bytes stay. The sweep that OQ-58 leaves to the PITR work has the same need, and one mechanism should serve both.
 
@@ -96,8 +100,9 @@ These are cell settings with the list prices as defaults. A volume cell (OQ-59) 
 - **Two gears.** While every job can end before its deadline, workers run in the kernel's lowest class (`SCHED_IDLE`), as
   OQ-70's helpers do, and take only idle cores. Once one can't, a worker runs as a session does, and more
   start: up to a quarter of the cores, then half.
-- **Then writers slow down.** From 12 files on, a bucket's commits wait a little, more with each file; at 20 they wait for the merge.
-  Only that bucket's writers wait. The wait is bounded by `statement_timeout`; memory's limit stays where it is.
+- **Then writers slow down,** only when merging is late: a bucket has 20 files, its merge has been due since then, and more folds arrive. Its commits wait, longer
+  with each file, at most a second each. At 30 files they fail with `53400` (NFR-O7: a refusal, not a timeout). As long as merges keep up nobody waits, whatever the number of files (§3.4).
+- **An object-store outage isn't lateness.** Files not uploaded yet don't count, and memory's and the disk's limits apply as NFR-O6 has it.
 - **No rate limit in bytes.** RocksDB tunes one, because its merges compete for one disk. Here they compete for cores,
   which the scheduler shares out, and for object-store requests, which OQ-46 budgets.
 - **Records decide, not settings.** Zone replicas rebuild files from the log (OQ-21). So whatever a tuned choice changes in a file is in
@@ -106,17 +111,18 @@ These are cell settings with the list prices as defaults. A volume cell (OQ-59) 
 ### 3.4 The merge ratio is one fixed number, not a controller
 
 How much L0 may gather before it goes into the run trades writing for reading. It looks like the thing to tune, and isn't. Bytes written per
-byte committed, average L0 files, from a model of `plan` for updates spread over a 256 MiB run *(est.)*:
+byte committed, then average and most L0 files after a fold, from a model of `plan` for updates spread over a 256 MiB run *(est.)*:
 
 | Fold size | As now, 10% | As now, 20% | L0 merged by size class, 10% | By size class, 20% |
 |---|---|---|---|---|
-| 16 MiB | 9.0, 0.5 files | 5.0, 1.5 | 9.0, 0.5 | 5.0, 1.5 |
-| 4 MiB | 10.1, 3.0 | 6.5, 3.3 | 10.1, 3.0 | 6.5, 3.3 |
-| 1 MiB | 12.5, 3.6 | 9.8, 3.8 | 11.7, 4.4 | 6.8, 6.1 |
-| 256 KiB | **18.0**, 3.9 | **20.7**, 4.0 | 12.3, 6.8 | 7.8, 7.9 |
+| 16 MiB | 9.0; 0.5, 1 | 5.0; 1.5, 3 | 9.0; 0.5, 1 | 5.0; 1.5, 3 |
+| 4 MiB | 10.1; 3.0, 6 | 6.5; 3.3, 7 | 10.1; 3.0, 6 | 6.5; 3.3, 7 |
+| 1 MiB | 12.5; 3.6, 7 | 9.8; 3.8, 7 | 11.7; 4.4, 9 | 6.8; 6.1, 12 |
+| 256 KiB | **18.0**; 3.9, 7 | **20.7**; 4.0, 7 | 12.3; 6.8, 14 | 7.8; 7.9, 16 |
 
 - At 10% the model is above OQ-34's limit of 10 for folds of 4 MiB and less. At 20% with size classes it is below it everywhere, and L0 adds at most a fifth
   to the stored bytes, within NFR-O9's 1.3×.
+- The price is more files to look in for small folds, 8 on average instead of 4. §3.2's first counter merges sooner where reads feel it, and OQ-95's reopen condition watches it.
 - From 10 to 20% saves up to half of the merge work. What a controller could add for each bucket is less than that, and it could be wrong. *Endure*
   found the same for LSM trees: one robust setting beats one fitted to a workload that then changes.
 - **So:** size classes, and 20% if M5's measurement agrees. The buckets that read a lot are served by §3.2's counters.
@@ -127,40 +133,43 @@ byte committed, average L0 files, from a model of `plan` for updates spread over
 
 | Use | Today | More of it saves |
 |---|---|---|
-| Recent rows (memtable) | `--data-memory`, folds from 64 MiB a bucket or at half of the cap | PUTs and merge work, **only if folds happen because memory is full** |
+| Recent rows (memtable) | `--data-memory`, folds from 64 MiB a bucket or at half of the cap | PUTs and merge work, only if folds happen because memory is full |
 | Decoded blocks | `--cache-memory`, four fifths of it | decoding, NVMe reads, GETs |
 | What finds blocks | the other fifth | a miss here costs a round before the block's own |
 | Open search indexes | half of the cache's again | GETs, and reopening |
 | Queries | 256 MB a session, no sum | nothing: a query has enough, or fails with `53200` |
 
 One setting, `memory` (default 75% of what the process may use), replaces the three flags, which stay as fixed sizes for whoever sets them.
-Queries get a pool with a hard sum. They aren't in the loop: they borrow from the cache's share up to a limit and give it back when they end.
+Queries get a pool with a hard sum. They aren't in the loop.
+
+**Recent rows aren't in it either.** Each group's rows are held by its leader and by a replica in every AZ, and the leader decides when they fold (OQ-58, [zone replicas](zone-replicas.md) §7). If one node gave
+its share away, it could not follow a leader that kept more, or it would refuse commits with `53200` once elected. So the cap for a group stays one fixed number, the same on all its nodes. Folds are counted by
+reason (bytes, age, memory), and a metric says what a larger cap would save.
 
 ### 4.2 The loop
 
+It moves memory between decoded blocks, what finds blocks, and open search indexes.
+
 Every minute, if the node has done enough work for the numbers to mean something:
 
-1. **Ask each use what one step more would have saved, and one step less would have cost,** in core time per second.
-   - *Caches:* a **miniature simulation**. One block key in 256, chosen by hash, also goes through two tiny S3-FIFO queues that hold keys only, one
-     of the size after a step up and one after a step down. The misses between them, times 256 and the price of a miss, are the answer. Published errors for
-     such simulations are below 0.01 in miss ratio at one in 1,000. It costs a hash that is there already, and some
-     kilobytes. The rate is raised on small caches so that at least 128 keys are followed.
-   - *Memtable:* folds are counted by reason. The answer is §3.4's model for the present fold size and the one after a step, times the
-     bytes folded because **memory was full**. If folds come from `fold_bytes` or `fold_age`, more memory saves nothing.
+1. **Ask each what one step more would have saved, and one step less would have cost,** in core time per second, by a **miniature simulation**. One block key in 256,
+   chosen by hash, also goes through two tiny queues that hold keys only, one of the size after a step up and one after a step down, by the cache's own rules (S3-FIFO). The misses between
+   them, times 256 and the price of a miss, are the answer. Published errors in miss ratio at one key in 1,000 are 0.005 at the median and 0.033 at most, for other policies than S3-FIFO, so M11 measures ours
+   first. The rate is raised on small caches so that a step is at least 128 of the keys followed; that is some 100 KB a queue.
 2. **Move one step** from the use that loses least to the one that gains most, if the gain is at least 1.5 times the loss, twice in a row.
 3. **Stop** when the gain is below 0.1% of the node's work, or a use has reached its least or most.
 
 | Bound | Value |
 |---|---|
-| Step | 5% of `memory`, and at most a tenth of what the giver has |
-| Least | recent rows 10%, blocks 20%, what finds blocks 5% |
-| After a move | a minute without another |
+| Step | 5% of what the three have together, and at most a tenth of what the giver has |
+| Least | blocks 40%, what finds blocks 10%, search 0 without an index open |
+| After a move | a minute whose numbers don't count, as the caches fill |
 
-- The steps and the stop rule are those that Luo and Carey found stable for an LSM tree. Their Newton step is left out: fixed steps get from one
-  end to the other in about half an hour, and overshoot by one step at most. DB2 also uses fixed steps where the signal is noisy.
+- The steps and the stop rule are those that Luo and Carey found stable for an LSM tree. Their Newton step is left out. A move takes three minutes, and
+  from the default split to a bound it is at most some ten moves, so half an hour. It overshoots by one step at most. DB2 also uses fixed steps where the signal is noisy.
 - **On a start or a change of leader** the split is the default one. Nothing is saved.
 - **The arena must be able to shrink.** It is one locked mapping made at the start (OQ-49). It becomes address space for the most it may
-  have, locked in extents of 16 MiB. To give one back: its blocks leave the cache, are zeroed, and it is unlocked. A page that a reader holds
+  have, locked in extents of 16 MiB. To give one back: its blocks leave the cache, are zeroed, it is unlocked, and its memory goes back to the system (`MADV_DONTNEED`; unlocking alone keeps it). A page that a reader holds
   delays its extent, never the reader. The process's lock limit must cover the most.
 - **Many databases:** the loop is the node's, not the database's. A database's own bounds (OQ-4, FR-M2) are fixed limits and never tuned:
   a database must not lose memory because its neighbour is busier.
@@ -188,8 +197,8 @@ Azure undid 11% of its automatic index changes, for two reasons: writes had beco
   to that table: an entry put, and one deleted where an indexed column changed.
 
 Counters are the leader's, in memory: 64 candidates of at most 256 bytes for an active database, 16 MiB for a node, those with the least waste leave first.
-Zone replicas send theirs with the messages they already send. A counter goes into the database's catalog each time it has grown by a tenth of the build's cost, so
-writes follow work done and never time, and a new leader has lost little. An idle database holds none (NFR-E1).
+Zone replicas send theirs with the messages they already send. A counter goes into the database's catalog when it reaches a tenth of the build's cost and then each time
+it has doubled. So a candidate costs some tens of small writes in its life, however much is read, and a new leader has lost at most half. Such a write doesn't change the catalog's version: no plan is made again for it. An idle database holds none (NFR-E1).
 
 ### 5.2 When, and when not any more
 
@@ -205,7 +214,7 @@ indexes. *Example (est.):* one million rows, a query for 10 of them. The scan ta
 ### 5.3 Tried on half the queries
 
 Azure compares before with after, so it needs hours to days and has to tell the index's effect from the workload's. Oracle runs the statements again
-beside the workload. pscale can do better, as both plans give the same answer:
+beside the workload. pscale can do better, since for most statements both plans give the same rows:
 
 ```
 seen ──► suggested ──► building ──► trial ──► kept ──► hidden ──► dropped
@@ -213,7 +222,8 @@ seen ──► suggested ──► building ──► trial ──► kept ─�
              └── the owner may create it       └── no gain ──────────┘
 ```
 
-- **Trial:** of the executions of a statement the index is for, every second one uses it, and the others run as before. Both halves see the same
+- **Trial:** of the executions of a statement the index is for, half use it, drawn at random, and the others run as before. (Every second one would put a client's
+  two alternating values each in a half of its own.) Both halves see the same
   hours, data and neighbours. The half without it is no worse off than before; only the table's writes pay, while the trial lasts.
 - **Measured:** core time and requests at OQ-94's prices, not wall-clock time, which depends on neighbours.
 - **Judged** by Welch's test on the logarithm of the cost, as Azure does, after 32, 128 and 512 executions of each half and at no other moment,
@@ -225,8 +235,9 @@ seen ──► suggested ──► building ──► trial ──► kept ─�
 - **Kept isn't for ever.** §5.2's drop rule goes on. The index is hidden first: still written, used by no plan. If its waste grows again within 35
   days of use, it comes back at once. That covers the report at the end of a month. Azure waits 90 days.
 
-A query without `ORDER BY` may give its rows in another order from one run to the next. Postgres allows that too, and does it with synchronized scans. It is
-said in the setting's documentation, and is one more reason why creating is not the default.
+**Which statements take part.** Without `ORDER BY` two plans may give the same rows in another order. Postgres allows that too, and does it with synchronized scans. But some statements can give other *rows*:
+a `LIMIT` whose order isn't settled by a unique key, or an aggregate that depends on the order, such as `array_agg` without one. Alternating between two answers would look like a fault. They are in no trial and
+use no automatic index; a candidate that only they want stays a suggestion. The rest is said in the setting's documentation, and is one more reason why creating is not the default.
 
 ### 5.4 The setting
 
@@ -243,7 +254,7 @@ Why not `on`: an index is stored and billed, and it slows writes. A switch with 
 
 ### 5.5 What it never does
 
-- **Never changes an answer or an error.** Its indexes are not unique, so no write fails by them. If one can't be written, because an indexed value is too long,
+- **Never changes an answer or an error,** beyond the order of rows where the statement names none. Its indexes are not unique, so no write fails by them. If one can't be written, because an indexed value is too long,
   it is dropped and the write goes on.
 - **Never touches an index that a person made.** One that is not used for 35 days of use, or whose columns another one begins with, is listed as a suggestion. Those behind a
   constraint, unique ones, and one that a foreign key's checks use are not listed.
@@ -280,7 +291,7 @@ Suggesting indexes with a language model, as PlanetScale does, sends query text 
 
 1. **Correctness never rests on one.** Each chooses among states that are all correct.
 2. **Limits are not tuned.** A controller moves between a least and a most that a person set.
-3. **No request and no timer for a database that isn't used.** Loops belong to the node; counters move when work is done.
+3. **No timer for a database, and no request for one that isn't used,** but §3.2's one merge. Loops belong to the node; counters move when work is done.
 4. **It can be switched off,** for the cell and, where it concerns a database, for that one, and then behaves as the defaults do.
 5. **It says what it did.** One structured log line for each change, with the numbers it was based on, and `pscale.tuning_log` for the database's own.
 6. **It is a function without a clock or I/O:** numbers in, a decision out. So the simulator can run it, and a recorded day can be played again.
@@ -290,11 +301,11 @@ Suggesting indexes with a language model, as PlanetScale does, sends query text 
 
 | Part | Shown by |
 |---|---|
-| Defects (§2) | a test for each that fails today: a deleted table's bytes are gone, folds go on during a long merge, commits slow down before `53200`, the sum of query memory holds |
-| Merging | a queue table's first-row read stays within 1.5× of a fresh table's over a million deletes, where Postgres is measured with autovacuum; bytes written per byte committed ≤ 10 for folds from 256 KiB to 64 MiB |
+| Defects (§2) | a test for each that fails today: a deleted table's bytes are gone, folds go on during a long merge, commits slow down before they are refused, a bucket whose merges keep up is never slowed, 30 minutes without the object store slow nobody, the sum of query memory holds |
+| Merging | without retention, a queue table's first-row read stays within 1.5× of a fresh table's over a million deletes, where Postgres is measured with autovacuum; bytes written per byte committed ≤ 10 for folds from 256 KiB to 64 MiB |
 | Memory | for five workloads, work per operation within 5% of the best fixed split, found by trying all; after a change of workload, there again within 45 minutes; never more than 5% worse than the default split |
 | Indexes | on TPC-H and on the shapes benchmark without secondary indexes: at least 80% of the gain of the indexes a person would make; with planted bad candidates (a table mostly written, a column with two values), none kept; no statement over 10% dearer |
-| Idle | an idle database with suggestions, dead bytes and automatic indexes makes no request until its due time |
+| Idle | an idle database with suggestions and automatic indexes makes no request; one with dead bytes makes exactly those of one merge, at its due time. A read-only workload of a day writes at most 40 records for a candidate |
 | Off | with everything off, the plans, files and answers of today |
 
 **Order:** the defects, then merging, since both belong to M5's gate on bytes written. Suggestions next, with the statement statistics of FR-E2. The trial
