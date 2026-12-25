@@ -17,9 +17,7 @@ use crate::catalog::{CheckDef, ColumnDef, MemCatalog, TableDef};
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{Expr, Value};
 use crate::plan::literals;
-use crate::types::{
-    BOOL, DATE, INTERVAL, TIME, TIMESTAMP, TIMESTAMPTZ, TIMETZ, element_type, names_objects,
-};
+use crate::types::{BOOL, element_type, is_time, names_objects};
 
 /// `PG_VERSION_NUM` of the vendored grammar, which its printer checks.
 const PG_VERSION: i32 = 170_007;
@@ -141,10 +139,7 @@ fn stored_text(
             replace(&mut tree, i32::try_from(slot.loc).unwrap_or(-1), whole);
         }
         let value = slot.read(&slot.value, env, sql, slot.loc)?;
-        let is_time = matches!(
-            element_type(slot.ty.oid).unwrap_or(slot.ty.oid),
-            DATE | TIME | TIMETZ | TIMESTAMP | TIMESTAMPTZ | INTERVAL
-        );
+        let is_time = is_time(element_type(slot.ty.oid).unwrap_or(slot.ty.oid));
         // What an object is called now it may not be later, or on another `search_path`: with no
         // names given, it is written as its number.
         if is_time || names_objects(slot.ty.oid) {

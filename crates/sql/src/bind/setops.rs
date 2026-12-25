@@ -81,6 +81,11 @@ fn into_at(into: &IntoClause) -> i32 {
     into.rel.as_ref().map_or(-1, |r| r.location)
 }
 
+/// Whether `s` is a `SELECT INTO`.
+pub(crate) fn has_into(s: &SelectStmt) -> bool {
+    leftmost(s).into_clause.is_some()
+}
+
 impl Binder<'_> {
     /// Binds a set operation at the current query level; `nested` is whether it is a part of
     /// another query.

@@ -35,6 +35,9 @@ the depth limits. `tests/oracle/differences.toml` lists every feature the subset
 values, refusing what their text alone decides. A table without a primary key has a hidden last
 column with an empty name, its row id: no statement can name it and `*` leaves it out.
 
+A view is bound where it is read, from its stored text (`bind/from.rs`). `ViewDef::stood_for` says which relation each name meant when
+the view was made, and which of its columns were there then under which names.
+
 `show` writes a bound `CHECK` or `DEFAULT` back as `pg_get_expr` and `pg_get_constraintdef` do, plain
 or pretty. For it the binder notes in a `Form` how a cast, call or `CASE` was written;
 two expressions that differ only in it are equal.

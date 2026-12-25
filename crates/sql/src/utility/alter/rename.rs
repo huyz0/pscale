@@ -44,10 +44,10 @@ pub enum Part {
     Constraint(String),
 }
 
-impl Rename {
-    /// Its tag.
-    pub(crate) fn tag(&self) -> &'static str {
-        match self.of {
+impl Kind {
+    /// The tag of an `ALTER` of one.
+    pub(crate) fn tag(self) -> &'static str {
+        match self {
             Kind::Table => "ALTER TABLE",
             Kind::Index => "ALTER INDEX",
             Kind::Sequence => "ALTER SEQUENCE",

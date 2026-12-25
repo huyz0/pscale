@@ -133,8 +133,8 @@ impl Binder<'_> {
                 }
             }
         });
-        for (c, e) in extra {
-            let _ = c;
+        self.note_grouped(&input, &extra, targets, having.as_ref());
+        for (_, e) in extra {
             let id = self.new_col("", "?column?");
             group_cols.push((id, e));
         }
@@ -203,6 +203,37 @@ impl Binder<'_> {
             groups: group_cols,
             aggs: agg_cols,
         })
+    }
+
+    /// Notes the primary keys but for which one of `targets` or `having` could not read a column `beside`
+    /// those that are grouped by.
+    fn note_grouped(
+        &mut self,
+        input: &Rel,
+        beside: &[(ColId, Expr)],
+        targets: &[Target],
+        having: Option<&Expr>,
+    ) {
+        if self.named.is_none() || beside.is_empty() {
+            return;
+        }
+        let mut read = Vec::new();
+        for e in targets.iter().map(|t| &t.expr).chain(having) {
+            e.visit(&mut |e| {
+                if let Expr::Col { id, .. } = e {
+                    read.extend(beside.iter().map(|(c, _)| *c).find(|c| c == id));
+                }
+            });
+        }
+        let mut keys = Vec::new();
+        input.walk(&mut |r| {
+            if let Rel::Scan { table, cols } = r
+                && cols.iter().any(|c| read.contains(c))
+            {
+                keys.push(table.id);
+            }
+        });
+        keys.into_iter().for_each(|t| self.note_key(t));
     }
 
     /// Rewrites an expression over the aggregate's output: a grouped expression becomes its

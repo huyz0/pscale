@@ -60,7 +60,7 @@ impl Database {
         };
         if !found.is_table() {
             let refused = match found.kind() {
-                Kind::Sequence => "cannot create index on",
+                Kind::Sequence | Kind::View => "cannot create index on",
                 _ => "cannot open",
             };
             return Err(SqlError::new(

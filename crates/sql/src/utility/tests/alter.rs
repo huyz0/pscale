@@ -18,7 +18,7 @@ fn actions_go_by_their_passes() {
          add unique (a, b), alter a set not null, owner to me, alter b drop default, drop c cascade,
          alter b add generated always as identity (start 5)",
     );
-    assert!(a.if_exists && !a.sequence && a.may_name_objects());
+    assert!(a.if_exists && a.of == crate::utility::Kind::Table && a.may_name_objects());
     assert_eq!(a.of_tables, Some("VALIDATE CONSTRAINT"));
     let steps: Vec<String> = { a.steps.iter() }
         .map(|(_, s)| {
@@ -56,7 +56,7 @@ fn actions_go_by_their_passes() {
 #[test]
 fn a_renaming_says_of_what() {
     let named = |sql: &str| match ok(sql) {
-        Utility::Rename(r) => (r.of, r.if_exists, r.part.clone(), r.to.clone(), r.tag()),
+        Utility::Rename(r) => (r.of, r.if_exists, r.part.clone(), r.to.clone(), r.of.tag()),
         other => panic!("{other:?}"),
     };
     let to = || "n".to_string();
@@ -115,7 +115,7 @@ fn what_is_not_built_is_refused() {
         "alter table t replica identity full",
         "alter table t disable trigger all",
         "alter index i set (fillfactor = 70)",
-        "alter view v owner to me",
+        "alter materialized view v owner to me",
         "alter type t rename to u",
     ] {
         assert_eq!(err(sql).0, "0A000", "{sql}");

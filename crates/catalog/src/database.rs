@@ -14,7 +14,7 @@ use crate::numbers::Numbers;
 use crate::snapshot::Snapshot;
 use crate::stored::{
     At, CHECKS, Cursor, FIRST_ID, FOREIGN, FORMAT, HEAPS, INDEXES, PLACES, SEARCHES, SEQUENCES,
-    STATES, TABLES, VERSION, id_datum,
+    STATES, TABLES, VERSION, VIEWS, id_datum,
 };
 
 /// The groups that the tables of a database that is spread may lie in.
@@ -110,8 +110,10 @@ impl Database {
                 last = last.max(c.id()?);
             }
         }
-        for row in STATES.all(&txn, id, At::Latest, None).await?.iter() {
-            last = last.max(Cursor::new(row).id()?);
+        for kind in [STATES, VIEWS] {
+            for row in kind.all(&txn, id, At::Latest, None).await?.iter() {
+                last = last.max(Cursor::new(row).id()?);
+            }
         }
         let next = last.checked_add(1).ok_or_else(no_more_ids)?;
         db.next_id.store(next, Ordering::Relaxed);

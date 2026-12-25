@@ -85,7 +85,11 @@ impl Caller {
             None => return Err(gone(id)),
         }
         let is_index = catalog.by_id(id).is_none() && catalog.relation_name(id).is_some();
-        let what = if is_index { "indexes" } else { "tables" };
+        let what = match catalog.view_with(id) {
+            Some(_) => "views",
+            None if is_index => "indexes",
+            None => "tables",
+        };
         let e = format!("cannot open relation \"{name}\"");
         Err(ExecError::new(SqlState::Source("42809"), e)
             .with_detail(format!("This operation is not supported for {what}.")))

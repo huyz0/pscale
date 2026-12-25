@@ -68,7 +68,7 @@ fn comment(oid: u32, class: Option<u32>, sub: i32) -> Option<&'static str> {
     }
 }
 
-/// The query of a view, by `args` as those of `pg_get_viewdef` behind the first.
+/// The query of a view of the system, by `args` as those of `pg_get_viewdef` behind the first.
 fn view(oid: u32, args: &[Datum]) -> Result<Datum> {
     static PLAIN: OnceLock<Texts> = OnceLock::new();
     static PRETTY: OnceLock<Texts> = OnceLock::new();
@@ -170,9 +170,11 @@ impl Path {
                 Some(name) => name.to_string(),
                 None => format!("unknown (OID={of})"),
             })),
-            1641 | 2506 | 3159 => view(of, args.get(1..).unwrap_or_default()),
+            1641 | 2506 | 3159 => self.view(of, args.get(1..).unwrap_or_default()),
             1640 | 2505 => match args.first() {
-                Some(Datum::Text(name)) => view(self.find(TypeKind::Regclass, name)?, &args[1..]),
+                Some(Datum::Text(name)) => {
+                    self.view(self.find(TypeKind::Regclass, name)?, &args[1..])
+                }
                 _ => Ok(Datum::Null),
             },
             6121 => {
@@ -233,6 +235,15 @@ impl Path {
                 .is_some_and(|c| c.by_id(oid).is_some())
         };
         tables::by_id(oid.into()).is_some() || own()
+    }
+
+    /// The query of view `oid`, likewise.
+    fn view(&self, oid: u32, args: &[Datum]) -> Result<Datum> {
+        let own = self.directory.seen();
+        match own.is_some_and(|c| c.view_with(oid).is_some()) {
+            true => Err(ExecError::unsupported("pg_get_viewdef of a user's view")),
+            false => view(oid, args),
+        }
     }
 
     /// `current_schemas`.

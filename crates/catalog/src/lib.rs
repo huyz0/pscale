@@ -28,6 +28,7 @@ mod sequence;
 mod sight;
 mod snapshot;
 mod stored;
+mod view;
 
 pub use alter::{Altered, Asker, Cast, Fill, Filled, Rewritten};
 pub use database::{Database, Groups};

@@ -40,6 +40,7 @@ mod sequence;
 mod setops;
 mod sets;
 mod sets_columns;
+mod stored;
 mod sublink;
 mod system;
 pub(crate) mod target;
@@ -65,8 +66,11 @@ pub(crate) use from::keep_only;
 pub use names::Names;
 pub use relation::{Relation, relation};
 pub(crate) use scope::{Item, Scope, ScopeCol};
+pub(crate) use setops::has_into;
 pub(crate) use sets::one_row;
 use std::sync::Arc;
+use stored::Named;
+pub use stored::{Needed, NewQuery, view_query};
 
 /// Session settings that change how a statement binds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -230,6 +234,12 @@ pub(crate) struct Binder<'a> {
     pub views: Vec<Arc<ViewDef>>,
     /// The first collation that was written.
     pub collation: Option<String>,
+    /// The views whose queries are being bound, the outermost first.
+    pub(super) within: Vec<u32>,
+    /// The innermost of them.
+    pub(super) stored: Option<Arc<ViewDef>>,
+    /// What a new view's query names, if it is one.
+    pub(super) named: Option<Box<Named>>,
 }
 
 /// The deepest expression nesting bound before `54001`. Postgres's analyser, on its default
@@ -358,6 +368,9 @@ impl<'a> Binder<'a> {
             ranks: false,
             views: Vec::new(),
             collation: None,
+            within: Vec::new(),
+            stored: None,
+            named: None,
         }
     }
 }

@@ -87,7 +87,11 @@ impl Binder<'_> {
             }
         };
         let made = source.oid != target.oid;
-        Ok(Some(self.coerce_typmod(converted, target, explicit, made)))
+        let out = self.coerce_typmod(converted, target, explicit, made);
+        if source.oid == UNKNOWN {
+            self.note_literal(&out);
+        }
+        Ok(Some(out))
     }
 
     /// `coerce_type_typmod`: applies the target's modifier through its length coercion

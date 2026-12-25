@@ -20,6 +20,7 @@ use crate::stored::{
     ADDED, At, CHECKS, COLUMNS, Cursor, FOREIGN, HEAPS, INDEXES, PLACES, SEARCHES, SEQUENCES,
     TABLES, corrupt,
 };
+use crate::view::Views;
 use crate::{Database, Error};
 
 /// A table with what the planner need not know.
@@ -102,6 +103,7 @@ pub struct Snapshot {
     ids: BTreeMap<u32, Arc<Table>>,
     pub(crate) indexes: Indexes,
     sequences: Arc<Sequences>,
+    pub(crate) views: Arc<Views>,
 }
 
 #[derive(Debug, Default)]
@@ -202,6 +204,7 @@ impl Snapshot {
         let mut out = Snapshot {
             version,
             sequences: Arc::clone(&self.sequences),
+            views: Arc::clone(&self.views),
             ..Snapshot::default()
         };
         for t in self.tables() {
@@ -352,10 +355,12 @@ impl Snapshot {
                 no_inherit: c.flag()?,
             });
         }
+        let views = Views::load(txn, db, (at, only), &mut columns).await?;
         let (mut foreign, mut referred) = read_foreign(txn, db, at, only).await?;
         let mut out = Snapshot {
             version,
             sequences: Arc::new(sequences),
+            views: Arc::new(views),
             ..Snapshot::default()
         };
         for row in TABLES.all(txn, db, at, only).await?.iter() {

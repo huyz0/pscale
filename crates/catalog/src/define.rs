@@ -221,7 +221,7 @@ impl Database {
         }
     }
 
-    /// Locks the table of `found`, or it if it is a sequence: whether `name` still means the same once that is done.
+    /// Locks the table of `found`, or it if it is a sequence or a view: whether `name` still means the same once that is done.
     pub(crate) async fn still(
         &self,
         txn: &Txn,
@@ -231,7 +231,7 @@ impl Database {
         mode: LockMode,
     ) -> Result<bool, Error> {
         let id = match found.kind() {
-            Kind::Sequence => found.id,
+            Kind::Sequence | Kind::View => found.id,
             _ => found.table,
         };
         self.lock_table(txn, (id, found.group), mode).await?;

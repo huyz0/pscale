@@ -126,7 +126,6 @@ strings:89	the function is computed in place, so no CONTEXT line names it
 strings:246	LIKE over bytea is not there yet
 strings:247	LIKE over bytea is not there yet
 strings:416	no escape_string_warning
-subselect:84	the view was refused
 timestamptz:378	pg_proc calls age immutable though it reads the time zone: Postgres fails when it plans, before the columns
 timestamptz:381	pg_proc calls age immutable though it reads the time zone: Postgres fails when it plans, before the columns
 tsrf:59	which row comes first of those equal in the key, the statement does not say
@@ -211,3 +210,15 @@ foreign_key:850	the schema that search_path names was refused
 foreign_key:887	the schema that search_path names was refused
 foreign_key:921	the schema that search_path names was refused
 foreign_key:922	the schema that search_path names was refused
+create_view:58	the views were made in a schema that was refused, or temporary
+create_view:59	the views were made in a schema that was refused, or temporary
+create_view:73	the views were made in a schema that was refused, or temporary
+create_view:74	the views were made in a schema that was refused, or temporary
+create_view:81	the views were made in a schema that was refused, or temporary
+create_view:83	the views were made in a schema that was refused, or temporary
+create_view:94	the options of a view come in an order of their own, not that in which they were given
+create_view:102	the options of a view come in an order of their own, not that in which they were given
+create_view:264	a table's name is not a type yet
+create_view:268	a table's name is not a type yet
+create_view:271	names too long for Postgres are cut without a notice
+create_view:304	the setting restrict_nonsystem_relation_kind was refused

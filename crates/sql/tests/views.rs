@@ -7,7 +7,8 @@ use pscale_exec::scalar::eval::Env;
 use pscale_sql::cache::Prepared;
 use pscale_sql::plan::PlanSettings;
 use pscale_sql::{
-    Catalog, Constraint, MemCatalog, Settings, SqlError, Statement, TableDef, ViewDef, bind_sql,
+    Catalog, Constraint, MemCatalog, Settings, SqlError, Statement, TableDef, ViewDef, ViewOptions,
+    bind_sql,
 };
 
 struct Views {
@@ -18,11 +19,17 @@ struct Views {
 
 fn view(name: &str, query: &str) -> Arc<ViewDef> {
     Arc::new(ViewDef {
-        id: 1,
+        id: 100_000
+            + name
+                .bytes()
+                .fold(0, |id, b| (id * 31 + u32::from(b)) % 900_000),
         schema: "public".to_string(),
         name: name.to_string(),
         query: query.to_string(),
         search_path: vec!["public".to_string()],
+        columns: Vec::new(),
+        stood_for: Vec::new(),
+        options: ViewOptions::default(),
     })
 }
 

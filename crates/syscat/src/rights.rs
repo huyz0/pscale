@@ -402,6 +402,11 @@ impl Path {
                 return Ok(n);
             }
         }
+        let view = catalog.as_ref().and_then(|c| c.view_with(oid));
+        let own = view.and_then(|v| v.columns.iter().position(|c| &*c.name == name));
+        if let Some(at) = own {
+            return Ok(at as i32 + 1);
+        }
         let e = format!("column \"{name}\" of relation \"{of}\" does not exist");
         Err(ExecError::new(SqlState::Source("42703"), e))
     }
@@ -417,6 +422,9 @@ impl Path {
             return within(sequences::COLUMNS.len());
         }
         let catalog = self.directory.seen();
+        if let Some(v) = catalog.as_ref().and_then(|c| c.view_with(oid)) {
+            return (1..=v.columns.len() as i32).contains(&column);
+        }
         let table = catalog.as_ref().and_then(|c| c.table_of(oid));
         table.is_some_and(|t| {
             if let Some(i) = made::indexes(t).find(|i| i.id == oid) {

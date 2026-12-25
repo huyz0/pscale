@@ -125,6 +125,7 @@ impl Binder<'_> {
                         s.outer_ref = true;
                     }
                 }
+                self.note_column(id);
                 return Ok(Expr::Col { id, ty });
             }
             match &of_system[..] {

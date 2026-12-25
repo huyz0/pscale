@@ -19,24 +19,24 @@ use constraint::constraint;
 use rename::{Kind, kind};
 use retype::WrittenType;
 
-use super::default;
 use super::define::{NewSequence, TableName, table_name};
 use super::foreign::NewForeign;
 use super::sequence::SequenceOptions;
+use super::{default, view};
 use crate::bind::inner;
-use crate::catalog::{ColumnDef, TableDef};
+use crate::catalog::{ColumnDef, TableDef, ViewOptions};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::types::Oid;
 
-/// `ALTER TABLE`, and `ALTER SEQUENCE ... OWNER TO`, which Postgres reads as one.
+/// `ALTER TABLE`, and what of `ALTER SEQUENCE` and `ALTER VIEW` Postgres reads as one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AlterTable {
     /// The table.
     pub table: TableName,
     /// `IF EXISTS`.
     pub if_exists: bool,
-    /// Written `ALTER SEQUENCE`.
-    pub sequence: bool,
+    /// What it is written as, which only matters for a sequence and a view.
+    pub of: Kind,
     /// Its actions in the order in which they are done, which is not that in which they are written.
     pub steps: Vec<(Pass, Action)>,
     /// What the first that is written calls itself if only a table has it.
@@ -165,6 +165,13 @@ pub enum Action {
     Validate(String),
     /// `ALTER COLUMN name SET STATISTICS`, which only has to name a column.
     SetStatistics(String),
+    /// `SET` or `RESET` of the options that are given of a view.
+    Options {
+        /// Those.
+        options: ViewOptions,
+        /// `RESET`.
+        reset: bool,
+    },
     /// `OWNER TO` a role, or the current one.
     Owner(Option<String>),
 }
@@ -184,18 +191,21 @@ pub(super) fn alter(a: &AlterTableStmt, sql: &str) -> SqlResult<AlterTable> {
         let Some(N::AlterTableCmd(c)) = inner(c) else {
             return Err(refused());
         };
-        steps.push(step(c, sql)?);
+        steps.push(match of {
+            Kind::View => view_step(c, sql)?,
+            _ => step(c, sql)?,
+        });
     }
-    let owner = |a: &Action| matches!(a, Action::Owner(_));
-    if !(of == Kind::Table || of == Kind::Sequence && steps.iter().all(|s| owner(&s.2))) {
+    let owner = |a: &Action| matches!(a, Action::Owner(_) | Action::Options { .. });
+    let of_tables = steps.iter().find(|s| !owner(&s.2)).map(|s| s.1);
+    if of == Kind::Index || of == Kind::Sequence && of_tables.is_some() {
         return Err(refused());
     }
-    let of_tables = steps.iter().find(|s| !owner(&s.2)).map(|s| s.1);
     steps.sort_by_key(|s| s.0);
     Ok(AlterTable {
         table: table_name(sql, a.relation.as_ref())?,
         if_exists: a.missing_ok,
-        sequence: of == Kind::Sequence,
+        of,
         steps: steps.into_iter().map(|s| (s.0, s.2)).collect(),
         of_tables,
         sql: sql.to_string(),
@@ -204,6 +214,26 @@ pub(super) fn alter(a: &AlterTableStmt, sql: &str) -> SqlResult<AlterTable> {
 
 fn refused() -> SqlError {
     SqlError::unsupported("this ALTER TABLE")
+}
+
+/// [`step`] of an `ALTER VIEW`.
+fn view_step(c: &AlterTableCmd, sql: &str) -> SqlResult<(Pass, &'static str, Action)> {
+    let reset = match T::try_from(c.subtype) {
+        Ok(T::AtSetRelOptions) => false,
+        Ok(T::AtResetRelOptions) => true,
+        Ok(T::AtColumnDefault) => {
+            return Err(SqlError::unsupported("a default of a view's column"));
+        }
+        _ => return step(c, sql),
+    };
+    let Some(N::List(all)) = c.def.as_deref().and_then(inner) else {
+        return Err(refused());
+    };
+    let options = match reset {
+        true => view::reset(&all.items)?,
+        false => view::options(&all.items)?,
+    };
+    Ok((Pass::Rest, "SET", Action::Options { options, reset }))
 }
 
 /// When an action is done, what it is called in the error that a relation of another kind has none, and

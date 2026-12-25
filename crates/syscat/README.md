@@ -4,7 +4,7 @@ Postgres's system catalogs without a table behind them (decision OQ-90).
 
 - `pg/`: the rows of `pg_catalog` that every database has, recorded from Postgres 17.12 by
   `scripts/pg-syscat.py`, and the text of the system views.
-- `Directory`: the objects a session can name: those, and the tables, indexes and sequences of the catalog that its
+- `Directory`: the objects a session can name: those, and the tables, views, indexes and sequences of the catalog that its
   statement sees. The session tells it of each statement's catalog; the names of its relations are gathered
   when the first is asked for.
 - `Path`: a `Directory` under a `search_path`, which reads and writes `regclass`, `regtype`, `regproc` and
@@ -24,7 +24,9 @@ What the rows of a user's objects have otherwise than Postgres 17's, beside thei
 - `pg_attrdef.adbin` and `pg_constraint.conbin` name the expression (`{DEFAULT table column}`, `{CHECK table number}`) where Postgres has its
   tree. `pg_get_expr` prints it from the catalog.
 - `pg_class.relhastriggers` is false again once the last foreign key has gone.
-- `pg_depend` has their rows, with what a query or a default depends on left out where the server has no such object.
+- `pg_depend` has their rows, with what a query or a default depends on left out where the server has no such object, and
+  without what a view reads.
+- `pg_rewrite` has no rows of a user's views, and `pg_get_viewdef` refuses them (`0A000`).
 - A column of privileges (`relacl` and the like) is null in every row, also in the recorded ones: nobody is granted
   anything here. `aclexplode` and the `has_..._privilege` functions tell the rights that Postgres's defaults give.
   So `information_schema`'s views of privileges say of a function that everyone may call it, where Postgres keeps

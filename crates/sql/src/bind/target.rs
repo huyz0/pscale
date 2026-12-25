@@ -264,6 +264,7 @@ impl Binder<'_> {
                 }
             },
         };
+        cols.iter().for_each(|c| self.note_column(c.id));
         Ok(Some(
             cols.into_iter()
                 .map(|c| Target {

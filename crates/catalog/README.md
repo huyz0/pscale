@@ -44,9 +44,15 @@ table. Rows of the catalog say which table and which index each needs, for `DROP
 one is told by `Altered::foreign` to test the rows that are there. Whoever writes a table's rows anew locks the
 tables that refer to it.
 
+A view (`view.rs`) is the text of its query, and rows that say which relations, columns and keys its names
+stood for. `Snapshot::view_with` gives all that to the binder, which looks the names up there first. `create_view`
+is told by the binder what the query needs, and `hold_needed` locks it. `depend.rs` finds what falls with
+a table, column or key, views that read views included, in the order in which Postgres tells of it.
+
 Tests: `tests/define.rs` runs definitions in concurrent sessions over a store; `tests/spread.rs` loses a node
 at each step of a definition's commit over two groups;
 `tests/sequences.rs` takes numbers in sessions at once, while definitions change the sequence;
+`tests/views.rs` makes views while others drop and rename what they read;
 `tests/alter.rs` and `tests/foreign.rs` look for what `ALTER TABLE` leaves behind;
 `tests/ddl_oracle.rs` compares the answer of each statement in `tests/oracle/ddl.sql` with
 Postgres 17's (recorded with `scripts/pg-oracle.py record`); `tests/defaults.rs` stored defaults;

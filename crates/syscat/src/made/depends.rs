@@ -22,7 +22,7 @@ type Address = (u32, u32, i32);
 
 /// Those of each table: on its schema, and of its indexes, keys, defaults and `CHECK`s on its
 /// columns, and of the last two on the relations that they name; those of each foreign key, on the
-/// columns of both tables and the index that it goes by; and those of each sequence, on its schema
+/// columns of both tables and the index that it goes by; those of each view, on its schema; and those of each sequence, on its schema
 /// and the column that it is of.
 pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
     let mut one = |(class, object, _): Address, on: Address, kind: u8| {
@@ -117,6 +117,10 @@ pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
                 b'a',
             )?;
         }
+    }
+    for v in of.catalog.views() {
+        let namespace = schema(&v.schema).unwrap_or_default();
+        one((CLASS, v.id, 0), (NAMESPACE, namespace, 0), b'n')?;
     }
     for s in of.catalog.sequences() {
         let namespace = schema(&s.schema).unwrap_or_default();

@@ -39,6 +39,7 @@ mod session;
 mod source;
 mod stop;
 mod vectors;
+mod view;
 mod with;
 mod written;
 

@@ -1,0 +1,153 @@
+# Rows of tables that are locked through views.
+create table t (id int primary key, n int, s text)
+insert into t select g, g * 10, 'r' || g from generate_series(1, 6) g
+create table k (a int primary key, t int)
+insert into k values (1, 1), (2, 2), (3, 9)
+create view plain as select id, n from t
+create view filtered (key, twice) as select id, n * 2 from t where n > 10
+create view joined as select k.a, t.id, t.n from k join t on t.id = k.t
+create view outer_joined as select k.a, t.id from k left join t on t.id = k.t
+create view over_view as select key, twice + 1 as odd from filtered where key < 6
+create view topmost as select id, n from t order by n desc limit 2
+create view grouped as select n, count(*) from t group by n
+create view different as select distinct n from t
+create view both_of as select id from t union all select a from k
+create view counted as select count(*) as c from t
+create view numbered as select id, row_number() over (order by id) from t
+create view over_sub as select * from (select id, n from t where id > 2) x
+create view with_with as with w as (select id from t) select * from w
+create view given as select * from (values (1), (2)) v (a)
+create view made as select g from generate_series(1, 2) g
+create view made_grouped as select g, count(*) from generate_series(1, 2) g group by g
+create view over_both as select b.id from both_of b join k on k.a = b.id
+create view one as select 1 as c
+create view sets as select id, generate_series(1, 2) as g from t where id < 3
+# What cannot be locked.
+select * from grouped for update
+select * from different for share
+select * from counted for no key update
+select * from numbered for key share
+select * from sets order by 1, 2 for update
+select * from grouped g join k on k.a = g.n for update
+select * from grouped g join k on k.a = g.n for update of k
+select * from (select * from grouped) x for update
+select * from plain p for update of plain
+select * from k left join plain p on p.id = k.t for update
+select * from k left join plain p on p.id = k.t for update of k
+select * from k left join topmost p on p.id = k.t for update
+select * from outer_joined for update
+# What has nothing to lock.
+select * from both_of order by id for update
+select * from given for update
+select * from made for update
+select * from made_grouped order by g for update
+select * from one for update
+select * from with_with order by id for update
+create view made_union as select id from t union select a from k
+create table u (x int, y text)
+insert into u values (1, 'a'), (9, 'b')
+select * from u left join both_of b on b.id = x for update
+select * from u left join made_union b on b.id = x for update
+select * from u left join made_grouped m on m.g = x for update
+select * from u left join made m on m.g = x for update
+select * from u left join given m on m.a = x for update
+select * from u left join one m on m.c = x for update
+select * from u join made_grouped m on m.g = x for update
+select * from u left join made_grouped m on m.g = x for update of u
+# What others find.
+begin
+select * from plain where id = 1 for update
+@B select id from t order by id for update skip locked
+@B select id from plain order by id for update skip locked
+@B select * from plain where id = 1 for update nowait
+@B select * from joined where a = 1 for update nowait
+@B select * from joined order by a for update skip locked
+rollback
+begin
+select * from filtered where key = 2 for update
+@B select id from t order by id for update skip locked
+rollback
+begin
+select * from joined where a = 1 for update
+@B select id from t order by id for update skip locked
+@B select a from k order by a for update skip locked
+rollback
+begin
+select * from over_view where key = 3 for share
+@B select id from t order by id for update skip locked
+@B select key from over_view order by key for share skip locked
+rollback
+begin
+select * from topmost for update
+@B select id from t order by id for update skip locked
+@B select * from topmost for update skip locked
+rollback
+begin
+select * from over_sub where id = 4 for no key update
+@B select id from t order by id for update skip locked
+@B select id from over_sub order by id for key share skip locked
+rollback
+begin
+select * from over_both order by id for update
+@B select id from t order by id for update skip locked
+@B select a from k order by a for update skip locked
+rollback
+begin
+select * from plain p join k on k.t = p.id order by a for update of p
+@B select id from t order by id for update skip locked
+@B select a from k order by a for update skip locked
+rollback
+begin
+select * from plain where id = 1 for key share
+@B select * from plain where id = 1 for no key update nowait
+@B select * from plain where id = 1 for update nowait
+rollback
+# Rows that are waited for, and changed.
+begin
+update t set n = 5 where id = 2
+update t set n = 500 where id = 1
+delete from t where id = 3
+@B & select * from filtered order by key for update
+commit
+@B ?
+begin
+update t set n = n + 1 where id = 4
+@B & select * from over_view where key = 4 for update
+commit
+@B ?
+begin
+update t set n = n + 1000 where id = 5
+@B & select * from topmost for update
+commit
+@B ?
+begin
+update t set id = 20 where id = 2
+@B & select * from joined order by a for update
+commit
+@B ?
+begin isolation level repeatable read
+select * from plain order by id
+@B update t set n = n + 1 where id = 4
+select * from plain where id = 5 for update
+select * from plain where id = 4 for update
+rollback
+# A view that locks.
+create view locking as select id, n from t for update
+create view locking_some as select t.id, k.a from t join k on k.t = t.id for share of k
+create view locking_more as select * from locking where id > 1 for key share
+begin
+select * from locking where id = 1
+@B select id from t order by id for update skip locked
+rollback
+begin
+select * from locking_some
+@B select id from t order by id for update skip locked
+@B select a from k order by a for update skip locked
+rollback
+begin
+select * from locking_more where id = 4
+@B select id from t order by id for key share skip locked
+rollback
+create view not_locking as select n from t group by n for update
+create view not_locking as select id from t union select a from k for update
+create view not_locking as select id from t for update of nothing

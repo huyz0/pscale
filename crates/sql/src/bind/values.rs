@@ -6,7 +6,6 @@ use pg_query::protobuf::node::Node as N;
 use super::{Binder, Clause, OutputColumn, inner, location};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{Expr, Rel, SortKey, Value};
-use crate::types::SqlType;
 
 use super::target::Target;
 
@@ -69,7 +68,7 @@ impl Binder<'_> {
                 row[c] = v.remove(0);
             }
             let id = self.new_col("*VALUES*", &format!("column{}", c + 1));
-            cols.push((id, SqlType::new(ty.oid)));
+            cols.push((id, ty));
         }
         let output: Vec<OutputColumn> = cols
             .iter()

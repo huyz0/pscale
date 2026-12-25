@@ -7,6 +7,7 @@ use pscale_exec::scalar::datetime::DateStyle;
 mod alter;
 mod checks;
 mod foreign;
+mod view;
 
 /// A name for a check, as the catalog makes one up where nothing else is named.
 fn named(column: Option<&str>, before: &[NewCheck]) -> String {
@@ -318,7 +319,7 @@ fn what_is_not_supported_says_so() {
         "create index i on t (a text_ops)",
         "create index i on t (a) with (fillfactor = 70)",
         "create unique index i on t (a) nulls not distinct",
-        "drop view v",
+        "drop materialized view v",
         "create database d template x",
     ] {
         assert_eq!(err(sql).0, "0A000", "{sql}");

@@ -1,0 +1,1692 @@
+> create table t (a int primary key, b text, c numeric(6,2) default 1.5)
+done CREATE TABLE
+ready I
+> insert into t values (1, 'one', 1), (2, 'two', 2.25), (3, null, null)
+done INSERT 0 3
+ready I
+> create view v as select a, b from t where a > 1
+done CREATE VIEW
+ready I
+> select * from v order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 2 | two
+row 3 | null
+done SELECT 2
+ready I
+> select b, a from v x order by x.a desc
+columns b:25:-1:-1:0 a:23:4:-1:0
+row null | 3
+row two | 2
+done SELECT 2
+ready I
+> select v.*, t.c from v join t using (a) order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:1700:-1:393222:0
+row 2 | two | 2.25
+row 3 | null | null
+done SELECT 2
+ready I
+> create view v as select 1
+error | S ERROR | C 42P07 | M relation "v" already exists
+ready I
+> create view t as select 1
+error | S ERROR | C 42P07 | M relation "t" already exists
+ready I
+> create or replace view t as select 1
+error | S ERROR | C 42809 | M "t" is not a view
+ready I
+> create view if_not (x) as select 1
+done CREATE VIEW
+ready I
+> drop view if_not
+done DROP VIEW
+ready I
+> create view n (x) as select a, b, c from t
+done CREATE VIEW
+ready I
+> select * from n order by x
+columns x:23:4:-1:0 b:25:-1:-1:0 c:1700:-1:393222:0
+row 1 | one | 1.00
+row 2 | two | 2.25
+row 3 | null | null
+done SELECT 3
+ready I
+> select a from n
+error | S ERROR | C 42703 | M column "a" does not exist | P 8
+ready I
+> create view many (x, y, z, w) as select a, b, c from t
+error | S ERROR | C 42601 | M CREATE VIEW specifies more column names than columns
+ready I
+> create view twice as select a, a from t
+error | S ERROR | C 42701 | M column "a" specified more than once
+ready I
+> create view twice (x, x) as select a, b from t
+error | S ERROR | C 42701 | M column "x" specified more than once
+ready I
+> create view named as select a + 1, count(*) from t group by a
+done CREATE VIEW
+ready I
+> select * from named order by 1
+columns ?column?:23:4:-1:0 count:20:8:-1:0
+row 2 | 1
+row 3 | 1
+row 4 | 1
+done SELECT 3
+ready I
+> create view unnamed as select a + 1, a + 2 from t
+error | S ERROR | C 42701 | M column "?column?" specified more than once
+ready I
+> create view unk as select 'x' as s, null as n
+done CREATE VIEW
+ready I
+> select s || '!', n from unk
+columns ?column?:25:-1:-1:0 n:25:-1:-1:0
+row x! | null
+done SELECT 1
+ready I
+> alter table t rename to u
+done ALTER TABLE
+ready I
+> select * from v order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 2 | two
+row 3 | null
+done SELECT 2
+ready I
+> create table t (z int)
+done CREATE TABLE
+ready I
+> insert into t values (77)
+done INSERT 0 1
+ready I
+> select * from v order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 2 | two
+row 3 | null
+done SELECT 2
+ready I
+> select * from n order by x
+columns x:23:4:-1:0 b:25:-1:-1:0 c:1700:-1:393222:0
+row 1 | one | 1.00
+row 2 | two | 2.25
+row 3 | null | null
+done SELECT 3
+ready I
+> alter table u rename column b to bb
+done ALTER TABLE
+ready I
+> select * from v order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 2 | two
+row 3 | null
+done SELECT 2
+ready I
+> alter table u add column a2 int default 9
+done ALTER TABLE
+ready I
+> select * from n order by x
+columns x:23:4:-1:0 b:25:-1:-1:0 c:1700:-1:393222:0
+row 1 | one | 1.00
+row 2 | two | 2.25
+row 3 | null | null
+done SELECT 3
+ready I
+> alter table u rename column bb to d
+done ALTER TABLE
+ready I
+> alter table u add column b text default 'new'
+done ALTER TABLE
+ready I
+> select * from v order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 2 | two
+row 3 | null
+done SELECT 2
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> alter table u drop column b
+done ALTER TABLE
+ready I
+> alter table u rename column d to b
+done ALTER TABLE
+ready I
+> alter table u rename to t
+done ALTER TABLE
+ready I
+> select * from v order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 2 | two
+row 3 | null
+done SELECT 2
+ready I
+> create view star as select * from t
+done CREATE VIEW
+ready I
+> select * from star order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:1700:-1:393222:0 a2:23:4:-1:0
+row 1 | one | 1.00 | 9
+row 2 | two | 2.25 | 9
+row 3 | null | null | 9
+done SELECT 3
+ready I
+> alter table t add column later int default 5
+done ALTER TABLE
+ready I
+> select * from star order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:1700:-1:393222:0 a2:23:4:-1:0
+row 1 | one | 1.00 | 9
+row 2 | two | 2.25 | 9
+row 3 | null | null | 9
+done SELECT 3
+ready I
+> select later from star
+error | S ERROR | C 42703 | M column "later" does not exist | P 8
+ready I
+> alter table t drop column later
+done ALTER TABLE
+ready I
+> alter table t drop column a2
+error | S ERROR | C 2BP01 | M cannot drop column a2 of table t because other objects depend on it | D view star depends on column a2 of table t | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table t drop column a2 cascade
+notice | S NOTICE | C 00000 | M drop cascades to view star
+done ALTER TABLE
+ready I
+> select * from star
+error | S ERROR | C 42P01 | M relation "star" does not exist | P 15
+ready I
+> select * from v order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 2 | two
+row 3 | null
+done SELECT 2
+ready I
+> create view star as select * from t
+done CREATE VIEW
+ready I
+> create view star2 as select x.*, y.a as ya from t x, t y
+done CREATE VIEW
+ready I
+> select * from star2 order by a, ya
+columns a:23:4:-1:0 b:25:-1:-1:0 c:1700:-1:393222:0 ya:23:4:-1:0
+row 1 | one | 1.00 | 1
+row 1 | one | 1.00 | 2
+row 1 | one | 1.00 | 3
+row 2 | two | 2.25 | 1
+row 2 | two | 2.25 | 2
+row 2 | two | 2.25 | 3
+row 3 | null | null | 1
+row 3 | null | null | 2
+row 3 | null | null | 3
+done SELECT 9
+ready I
+> drop table t
+error | S ERROR | C 2BP01 | M cannot drop table t because other objects depend on it | D view v depends on table t\nview n depends on table t\nview named depends on table t\nview star depends on table t\nview star2 depends on table t | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> create view vv as select * from v
+done CREATE VIEW
+ready I
+> create view w as select vv.a, star.b from vv join star using (a)
+done CREATE VIEW
+ready I
+> drop table t
+error | S ERROR | C 2BP01 | M cannot drop table t because other objects depend on it | D view v depends on table t\nview vv depends on view v\nview n depends on table t\nview named depends on table t\nview star depends on table t\nview w depends on view star\nview star2 depends on table t | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop view v
+error | S ERROR | C 2BP01 | M cannot drop view v because other objects depend on it | D view vv depends on view v\nview w depends on view vv | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop view v restrict
+error | S ERROR | C 2BP01 | M cannot drop view v because other objects depend on it | D view vv depends on view v\nview w depends on view vv | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop view v, w
+error | S ERROR | C 2BP01 | M cannot drop desired object(s) because other objects depend on them | D view vv depends on view v | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop view vv, w
+done DROP VIEW
+ready I
+> create view vv as select * from v
+done CREATE VIEW
+ready I
+> create view w as select vv.a, star.b from vv join star using (a)
+done CREATE VIEW
+ready I
+> alter table t drop column b
+error | S ERROR | C 2BP01 | M cannot drop column b of table t because other objects depend on it | D view v depends on column b of table t\nview vv depends on view v\nview n depends on column b of table t\nview star depends on column b of table t\nview w depends on view star\nview star2 depends on column b of table t | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table t drop column c
+error | S ERROR | C 2BP01 | M cannot drop column c of table t because other objects depend on it | D view n depends on column c of table t\nview star depends on column c of table t\nview w depends on view star\nview star2 depends on column c of table t | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table t alter column b type varchar(10)
+error | S ERROR | C 0A000 | M cannot alter type of a column used by a view or rule | D rule _RETURN on view v depends on column "b"
+ready I
+> alter table t alter column a type bigint
+error | S ERROR | C 0A000 | M cannot alter type of a column used by a view or rule | D rule _RETURN on view v depends on column "a"
+ready I
+> alter table t drop constraint t_pkey
+done ALTER TABLE
+ready I
+> alter table t drop column c cascade
+notice | S NOTICE | C 00000 | M drop cascades to 4 other objects | D drop cascades to view n\ndrop cascades to view star\ndrop cascades to view w\ndrop cascades to view star2
+done ALTER TABLE
+ready I
+> select * from star
+error | S ERROR | C 42P01 | M relation "star" does not exist | P 15
+ready I
+> select * from w
+error | S ERROR | C 42P01 | M relation "w" does not exist | P 15
+ready I
+> drop view v cascade
+notice | S NOTICE | C 00000 | M drop cascades to view vv
+done DROP VIEW
+ready I
+> select * from w
+error | S ERROR | C 42P01 | M relation "w" does not exist | P 15
+ready I
+> create view v as select a, b from t
+done CREATE VIEW
+ready I
+> create view vv as select * from v
+done CREATE VIEW
+ready I
+> create view v3 as select * from vv, v
+error | S ERROR | C 42701 | M column "a" specified more than once
+ready I
+> create view v4 as select count(*) from v3
+error | S ERROR | C 42P01 | M relation "v3" does not exist | P 40
+ready I
+> drop table t
+error | S ERROR | C 2BP01 | M cannot drop table t because other objects depend on it | D view named depends on table t\nview v depends on table t\nview vv depends on view v | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop table t cascade
+notice | S NOTICE | C 00000 | M drop cascades to 3 other objects | D drop cascades to view named\ndrop cascades to view v\ndrop cascades to view vv
+done DROP TABLE
+ready I
+> select * from v
+error | S ERROR | C 42P01 | M relation "v" does not exist | P 15
+ready I
+> create table t (a int primary key, b text, c int)
+done CREATE TABLE
+ready I
+> insert into t values (1, 'x', 5), (2, 'y', 6)
+done INSERT 0 2
+ready I
+> create view g as select a, b, sum(c) from t group by a
+done CREATE VIEW
+ready I
+> select * from g order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 sum:20:8:-1:0
+row 1 | x | 5
+row 2 | y | 6
+done SELECT 2
+ready I
+> alter table t drop constraint t_pkey
+error | S ERROR | C 2BP01 | M cannot drop constraint t_pkey on table t because other objects depend on it | D view g depends on constraint t_pkey on table t | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table t drop constraint t_pkey cascade
+notice | S NOTICE | C 00000 | M drop cascades to view g
+done ALTER TABLE
+ready I
+> select * from g
+error | S ERROR | C 42P01 | M relation "g" does not exist | P 15
+ready I
+> create view g as select a, b, sum(c) from t group by a
+error | S ERROR | C 42803 | M column "t.b" must appear in the GROUP BY clause or be used in an aggregate function | P 28
+ready I
+> alter table t add primary key (a)
+done ALTER TABLE
+ready I
+> create view g as select a, b, sum(c) from t group by a
+done CREATE VIEW
+ready I
+> create view g2 as select a, sum(c) from t group by a
+done CREATE VIEW
+ready I
+> alter table t drop constraint t_pkey cascade
+notice | S NOTICE | C 00000 | M drop cascades to view g
+done ALTER TABLE
+ready I
+> select * from g2 order by a
+columns a:23:4:-1:0 sum:20:8:-1:0
+row 1 | 5
+row 2 | 6
+done SELECT 2
+ready I
+> drop view g2
+done DROP VIEW
+ready I
+> create or replace view r as select a, b from t
+done CREATE VIEW
+ready I
+> create or replace view r as select a from t
+error | S ERROR | C 42P16 | M cannot drop columns from view
+ready I
+> create or replace view r as select a, b as bb from t
+error | S ERROR | C 42P16 | M cannot change name of view column "b" to "bb" | H Use ALTER VIEW ... RENAME COLUMN ... to change name of view column instead.
+ready I
+> create or replace view r as select a, 1 as b from t
+error | S ERROR | C 42P16 | M cannot change data type of view column "b" from text to integer
+ready I
+> create or replace view r as select a, b::varchar(3) from t
+error | S ERROR | C 42P16 | M cannot change data type of view column "b" from text to character varying(3)
+ready I
+> create or replace view r as select b, a from t
+error | S ERROR | C 42P16 | M cannot change name of view column "a" to "b" | H Use ALTER VIEW ... RENAME COLUMN ... to change name of view column instead.
+ready I
+> create or replace view r as select a, b, c + 1 as more from t where a > 1
+done CREATE VIEW
+ready I
+> select * from r
+columns a:23:4:-1:0 b:25:-1:-1:0 more:23:4:-1:0
+row 2 | y | 7
+done SELECT 1
+ready I
+> create view r2 as select * from r
+done CREATE VIEW
+ready I
+> create or replace view r as select a, b, c + 1 as more, 'x' as last from t
+done CREATE VIEW
+ready I
+> select * from r2 order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 more:23:4:-1:0
+row 1 | x | 6
+row 2 | y | 7
+done SELECT 2
+ready I
+> select * from r order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 more:23:4:-1:0 last:25:-1:-1:0
+row 1 | x | 6 | x
+row 2 | y | 7 | x
+done SELECT 2
+ready I
+> create or replace view r as select a, b, more, last from r2, (select 'l' as last) l
+done CREATE VIEW
+ready I
+> select * from r
+error | S ERROR | C 42P17 | M infinite recursion detected in rules for relation "r"
+ready I
+> create or replace view r as select a, b, c + 1 as more, 'x' as last from t
+done CREATE VIEW
+ready I
+> create or replace view r (a, b, more, last, five) as select a, b, c, 'y', 5 from t
+done CREATE VIEW
+ready I
+> select * from r order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 more:23:4:-1:0 last:25:-1:-1:0 five:23:4:-1:0
+row 1 | x | 5 | y | 5
+row 2 | y | 6 | y | 5
+done SELECT 2
+ready I
+> drop view r2, r
+done DROP VIEW
+ready I
+> create view cat (id, name, amount, at) with (security_barrier, security_invoker = false) as select a, b::varchar(9), 1.5::numeric(7,3), array[now()] from t
+done CREATE VIEW
+ready I
+> select relname, relnamespace, relowner, relam, relfilenode, relkind, relnatts, relhasindex, relhasrules, relchecks, relpersistence, relispopulated, relreplident, relpages, reltuples, reloptions from pg_class where relname in ('cat', 'g') order by 1
+columns relname:19:64:-1:0 relnamespace:26:4:-1:0 relowner:26:4:-1:0 relam:26:4:-1:0 relfilenode:26:4:-1:0 relkind:18:1:-1:0 relnatts:21:2:-1:0 relhasindex:16:1:-1:0 relhasrules:16:1:-1:0 relchecks:21:2:-1:0 relpersistence:18:1:-1:0 relispopulated:16:1:-1:0 relreplident:18:1:-1:0 relpages:23:4:-1:0 reltuples:700:4:-1:0 reloptions:1009:-1:-1:0
+row cat | 2200 | 10 | 0 | 0 | v | 4 | f | t | 0 | p | t | n | 0 | -1 | {security_barrier=true,security_invoker=false}
+done SELECT 1
+ready I
+> select relkind from pg_class where oid = 'cat'::regclass
+columns relkind:18:1:-1:0
+row v
+done SELECT 1
+ready I
+> select attname, atttypid::regtype, attnum, atttypmod, attndims, attnotnull, atthasdef, attisdropped, attstattarget from pg_attribute where attrelid = 'cat'::regclass order by attnum
+columns attname:19:64:-1:0 atttypid:2206:4:-1:0 attnum:21:2:-1:0 atttypmod:23:4:-1:0 attndims:21:2:-1:0 attnotnull:16:1:-1:0 atthasdef:16:1:-1:0 attisdropped:16:1:-1:0 attstattarget:21:2:-1:0
+row id | integer | 1 | -1 | 0 | f | f | f | null
+row name | character varying | 2 | 13 | 0 | f | f | f | null
+row amount | numeric | 3 | 458759 | 0 | f | f | f | null
+row at | timestamp with time zone[] | 4 | -1 | 0 | f | f | f | null
+done SELECT 4
+ready I
+> select viewname, viewowner from pg_views where schemaname = 'public' and viewname = 'cat'
+columns viewname:19:64:-1:0 viewowner:19:64:-1:0
+row cat | postgres
+done SELECT 1
+ready I
+> select 'cat'::regclass, pg_table_is_visible('cat'::regclass)
+columns regclass:2205:4:-1:0 pg_table_is_visible:16:1:-1:0
+row cat | t
+done SELECT 1
+ready I
+> create view "Odd View" as select 1 as "Key 1"
+done CREATE VIEW
+ready I
+> select '"Odd View"'::regclass
+columns regclass:2205:4:-1:0
+row "Odd View"
+done SELECT 1
+ready I
+> drop view cat, "Odd View"
+done DROP VIEW
+ready I
+> create view r as select a, b from t
+done CREATE VIEW
+ready I
+> create view r2 as select b, a from r where a > 0
+done CREATE VIEW
+ready I
+> alter view r rename to rr
+done ALTER VIEW
+ready I
+> select * from r2 order by a
+columns b:25:-1:-1:0 a:23:4:-1:0
+row x | 1
+row y | 2
+done SELECT 2
+ready I
+> alter view rr rename column a to key
+done ALTER VIEW
+ready I
+> alter view rr rename b to val
+done ALTER VIEW
+ready I
+> select * from r2 order by a
+columns b:25:-1:-1:0 a:23:4:-1:0
+row x | 1
+row y | 2
+done SELECT 2
+ready I
+> select * from rr order by key
+columns key:23:4:-1:0 val:25:-1:-1:0
+row 1 | x
+row 2 | y
+done SELECT 2
+ready I
+> select a from rr
+error | S ERROR | C 42703 | M column "a" does not exist | P 8
+ready I
+> alter table rr rename to r
+done ALTER TABLE
+ready I
+> alter table r rename column key to a
+done ALTER TABLE
+ready I
+> alter view r rename column nope to x
+error | S ERROR | C 42703 | M column "nope" does not exist
+ready I
+> alter view r rename column val to a
+error | S ERROR | C 42701 | M column "a" of relation "r" already exists
+ready I
+> alter view r rename column ctid to x
+error | S ERROR | C 42703 | M column "ctid" does not exist
+ready I
+> alter view r rename column val to ctid
+done ALTER VIEW
+ready I
+> alter view r rename column ctid to val
+done ALTER VIEW
+ready I
+> select ctid from r
+error | S ERROR | C 42703 | M column "ctid" does not exist | P 8
+ready I
+> alter view r rename column val to val
+error | S ERROR | C 42701 | M column "val" of relation "r" already exists
+ready I
+> alter view r rename to t
+error | S ERROR | C 42P07 | M relation "t" already exists
+ready I
+> alter view r rename to r2
+error | S ERROR | C 42P07 | M relation "r2" already exists
+ready I
+> alter view t rename to x
+error | S ERROR | C 42809 | M "t" is not a view
+ready I
+> alter view nope rename to x
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready I
+> alter view if exists nope rename to x
+notice | S NOTICE | C 00000 | M relation "nope" does not exist, skipping
+done ALTER VIEW
+ready I
+> alter view r rename constraint x to y
+error | S ERROR | C 42601 | M syntax error at or near "constraint" | P 21
+ready I
+> alter table r rename constraint x to y
+error | S ERROR | C 42704 | M constraint "x" for table "r" does not exist
+ready I
+> alter index r rename to r9
+done ALTER INDEX
+ready I
+> alter index r9 rename to r
+done ALTER INDEX
+ready I
+> alter sequence r rename to r9
+error | S ERROR | C 42809 | M "r" is not a sequence
+ready I
+> alter view r owner to nobody_there
+error | S ERROR | C 42704 | M role "nobody_there" does not exist
+ready I
+> alter view r owner to current_user
+done ALTER VIEW
+ready I
+> alter view t owner to current_user
+error | S ERROR | C 42809 | M "t" is not a view
+ready I
+> alter view nope owner to current_user
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready I
+> alter view if exists nope owner to current_user
+notice | S NOTICE | C 00000 | M relation "nope" does not exist, skipping
+done ALTER VIEW
+ready I
+> alter table r add column x int
+error | S ERROR | C 42809 | M ALTER action ADD COLUMN cannot be performed on relation "r" | D This operation is not supported for views.
+ready I
+> alter table r drop column a
+error | S ERROR | C 42809 | M ALTER action DROP COLUMN cannot be performed on relation "r" | D This operation is not supported for views.
+ready I
+> alter table r alter column a type text
+error | S ERROR | C 42809 | M ALTER action ALTER COLUMN ... SET DATA TYPE cannot be performed on relation "r" | D This operation is not supported for views.
+ready I
+> alter table r alter column a set not null
+error | S ERROR | C 42809 | M ALTER action ALTER COLUMN ... SET NOT NULL cannot be performed on relation "r" | D This operation is not supported for views.
+ready I
+> alter table r add check (a > 1)
+error | S ERROR | C 42809 | M ALTER action ADD CONSTRAINT cannot be performed on relation "r" | D This operation is not supported for views.
+ready I
+> alter table r add primary key (a)
+error | S ERROR | C 42809 | M ALTER action ADD CONSTRAINT cannot be performed on relation "r" | D This operation is not supported for views.
+ready I
+> alter view r set (security_barrier = true)
+done ALTER VIEW
+ready I
+> alter view r set (security_barrier)
+done ALTER VIEW
+ready I
+> alter view r set (security_barrier = maybe)
+error | S ERROR | C 22023 | M invalid value for boolean option "security_barrier": maybe
+ready I
+> alter view r set (nope = 1)
+error | S ERROR | C 22023 | M unrecognized parameter "nope"
+ready I
+> alter view r set (security_invoker = 1, security_barrier = off)
+done ALTER VIEW
+ready I
+> alter view r reset (security_invoker, nope)
+done ALTER VIEW
+ready I
+> alter view r reset (security_barrier = 1)
+error | S ERROR | C 42601 | M RESET must not include values for parameters
+ready I
+> alter view t set (security_barrier = true)
+error | S ERROR | C 42809 | M "t" is not a view
+ready I
+> create view o with (security_barrier) as select a from t
+done CREATE VIEW
+ready I
+> create view o2 with (security_barrier = 7) as select a from t
+error | S ERROR | C 22023 | M invalid value for boolean option "security_barrier": 7
+ready I
+> create view o2 with (security_barrier = 'yes', security_invoker = false) as select a from t
+done CREATE VIEW
+ready I
+> create view o3 with (nope) as select a from t
+error | S ERROR | C 22023 | M unrecognized parameter "nope"
+ready I
+> create view o3 with (toast.security_barrier) as select a from t
+done CREATE VIEW
+ready I
+> select * from o order by a
+columns a:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> drop view o, o2
+done DROP VIEW
+ready I
+> create view bad as select nope from t
+error | S ERROR | C 42703 | M column "nope" does not exist | P 27
+ready I
+> create view bad as select * from nope
+error | S ERROR | C 42P01 | M relation "nope" does not exist | P 34
+ready I
+> create view bad as select a from t where a = $1
+error | S ERROR | C 42P02 | M there is no parameter $1 | P 46
+ready I
+> create view bad as select a into x from t
+error | S ERROR | C 0A000 | M views must not contain SELECT INTO
+ready I
+> create view bad (x, y) as values (1), (2)
+error | S ERROR | C 42601 | M CREATE VIEW specifies more column names than columns
+ready I
+> create view bad (x) as select a frm t
+error | S ERROR | C 42601 | M syntax error at or near "t" | P 37
+ready I
+> create index on r (a)
+error | S ERROR | C 42809 | M cannot create index on relation "r" | D This operation is not supported for views.
+ready I
+> create index on r (nope)
+error | S ERROR | C 42809 | M cannot create index on relation "r" | D This operation is not supported for views.
+ready I
+> drop table r
+error | S ERROR | C 42809 | M "r" is not a table | H Use DROP VIEW to remove a view.
+ready I
+> drop index r
+error | S ERROR | C 42809 | M "r" is not an index | H Use DROP VIEW to remove a view.
+ready I
+> drop sequence r
+error | S ERROR | C 42809 | M "r" is not a sequence | H Use DROP VIEW to remove a view.
+ready I
+> drop view t
+error | S ERROR | C 42809 | M "t" is not a view | H Use DROP TABLE to remove a table.
+ready I
+> drop view t cascade
+error | S ERROR | C 42809 | M "t" is not a view | H Use DROP TABLE to remove a table.
+ready I
+> drop view nope
+error | S ERROR | C 42P01 | M view "nope" does not exist
+ready I
+> drop view if exists nope
+notice | S NOTICE | C 00000 | M view "nope" does not exist, skipping
+done DROP VIEW
+ready I
+> drop view nowhere.v
+error | S ERROR | C 3F000 | M schema "nowhere" does not exist
+ready I
+> drop view if exists nowhere.v, nope, r2
+notice | S NOTICE | C 00000 | M schema "nowhere" does not exist, skipping
+notice | S NOTICE | C 00000 | M view "nope" does not exist, skipping
+done DROP VIEW
+ready I
+> alter sequence r increment 2
+error | S ERROR | C 42809 | M cannot open relation "r" | D This operation is not supported for views.
+ready I
+> create view nowhere.v as select 1
+error | S ERROR | C 3F000 | M schema "nowhere" does not exist
+ready I
+> create view vals (x, y) as values (1, 'a'), (2, 'b')
+done CREATE VIEW
+ready I
+> select * from vals order by x
+columns x:23:4:-1:0 y:25:-1:-1:0
+row 1 | a
+row 2 | b
+done SELECT 2
+ready I
+> table vals
+columns x:23:4:-1:0 y:25:-1:-1:0
+row 1 | a
+row 2 | b
+done SELECT 2
+ready I
+> create view rv as with q as (select a, b from t) select q.a, r.b from q join r on true
+error | S ERROR | C 42703 | M column r.b does not exist | H Perhaps you meant to reference the column "q.b". | P 62
+ready I
+> select * from rv order by a, b
+error | S ERROR | C 42P01 | M relation "rv" does not exist | P 15
+ready I
+> create recursive view nums (n) as values (1) union all select n + 1 from nums where n < 5
+done CREATE VIEW
+ready I
+> select sum(n) from nums
+columns sum:20:8:-1:0
+row 15
+done SELECT 1
+ready I
+> create view u3 as select a from t union select 7 order by 1
+done CREATE VIEW
+ready I
+> select * from u3
+columns a:23:4:-1:0
+row 1
+row 2
+row 7
+done SELECT 3
+ready I
+> create view lim as select a from t order by a desc limit 1
+done CREATE VIEW
+ready I
+> select * from lim
+columns a:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> select * from lim where a < 2
+columns a:23:4:-1:0
+done SELECT 0
+ready I
+> create view sub as select a, (select max(a) from t) m from t o where a in (select a from r)
+done CREATE VIEW
+ready I
+> select * from sub order by a
+columns a:23:4:-1:0 m:23:4:-1:0
+row 1 | 2
+row 2 | 2
+done SELECT 2
+ready I
+> alter table t rename to t1
+done ALTER TABLE
+ready I
+> alter table t1 rename column a to k
+done ALTER TABLE
+ready I
+> select * from sub order by a
+columns a:23:4:-1:0 m:23:4:-1:0
+row 1 | 2
+row 2 | 2
+done SELECT 2
+ready I
+> select * from rv order by a, b
+error | S ERROR | C 42P01 | M relation "rv" does not exist | P 15
+ready I
+> select * from g order by a
+error | S ERROR | C 42P01 | M relation "g" does not exist | P 15
+ready I
+> drop table t1
+error | S ERROR | C 2BP01 | M cannot drop table t1 because other objects depend on it | D view r depends on table t1\nview o3 depends on table t1\nview u3 depends on table t1\nview lim depends on table t1\nview sub depends on table t1 | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop table t1 cascade
+notice | S NOTICE | C 00000 | M drop cascades to 5 other objects | D drop cascades to view r\ndrop cascades to view o3\ndrop cascades to view u3\ndrop cascades to view lim\ndrop cascades to view sub
+done DROP TABLE
+ready I
+> select * from vals order by x
+columns x:23:4:-1:0 y:25:-1:-1:0
+row 1 | a
+row 2 | b
+done SELECT 2
+ready I
+> drop view vals, nums, nope
+error | S ERROR | C 42P01 | M view "nope" does not exist
+ready I
+> drop view vals, nums
+done DROP VIEW
+ready I
+> create table s (id int, n int)
+done CREATE TABLE
+ready I
+> insert into s select i, i * 10 from generate_series(1, 50) i
+done INSERT 0 50
+ready I
+> create view sv as select id, n / 10 as tens from s where n > 100
+done CREATE VIEW
+ready I
+> select count(*), sum(tens) from sv
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 40 | 1220
+done SELECT 1
+ready I
+> select x.id from sv x join sv y on x.id = y.tens where y.id < 14 order by 1
+columns id:23:4:-1:0
+row 11
+row 12
+row 13
+done SELECT 3
+ready I
+> insert into s select id + 100, tens from sv where id > 48 returning *
+columns id:23:4:-1:0 n:23:4:-1:0
+row 149 | 49
+row 150 | 50
+done INSERT 0 2
+ready I
+> select * from s where id in (select id from sv where tens = 20)
+columns id:23:4:-1:0 n:23:4:-1:0
+row 20 | 200
+done SELECT 1
+ready I
+> with sv as (select 1 as id) select * from sv
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select * from public.sv where id = 11
+columns id:23:4:-1:0 tens:23:4:-1:0
+row 11 | 11
+done SELECT 1
+ready I
+> select sv.nope from sv
+error | S ERROR | C 42703 | M column sv.nope does not exist | P 8
+ready I
+> create view deep as select x.tens, y.a from sv x left join (values (10, 'z')) y (n, a) on y.n = x.tens where x.id between 10 and 12
+done CREATE VIEW
+ready I
+> select * from deep order by tens
+columns tens:23:4:-1:0 a:25:-1:-1:0
+row 11 | null
+row 12 | null
+done SELECT 2
+ready I
+> drop view deep
+done DROP VIEW
+ready I
+> create sequence sq
+done CREATE SEQUENCE
+ready I
+> create view seqs as select nextval('sq') as n, 'sq'::regclass as r, 'sv'::regclass::text as t
+done CREATE VIEW
+ready I
+> select * from seqs
+columns n:20:8:-1:0 r:2205:4:-1:0 t:25:-1:-1:0
+row 1 | sq | sv
+done SELECT 1
+ready I
+> alter sequence sq rename to sq2
+done ALTER SEQUENCE
+ready I
+> select * from seqs
+columns n:20:8:-1:0 r:2205:4:-1:0 t:25:-1:-1:0
+row 2 | sq2 | sv
+done SELECT 1
+ready I
+> drop sequence sq2
+error | S ERROR | C 2BP01 | M cannot drop sequence sq2 because other objects depend on it | D view seqs depends on sequence sq2 | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> create table named_in (v regclass default 'sv'::regclass, i int)
+done CREATE TABLE
+ready I
+> insert into named_in (i) values (1) returning *
+columns v:2205:4:-1:0 i:23:4:-1:0
+row sv | 1
+done INSERT 0 1
+ready I
+> drop view sv
+error | S ERROR | C 2BP01 | M cannot drop view sv because other objects depend on it | D view seqs depends on view sv\ndefault value for column v of table named_in depends on view sv | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop view sv cascade
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to view seqs\ndrop cascades to default value for column v of table named_in
+done DROP VIEW
+ready I
+> insert into named_in (i) values (2) returning v is null
+columns ?column?:16:1:-1:0
+row t
+done INSERT 0 1
+ready I
+> drop sequence sq2 cascade
+done DROP SEQUENCE
+ready I
+> begin
+done BEGIN
+ready T
+> create view tx as select id from s where id < 3
+done CREATE VIEW
+ready T
+> select * from tx order by id
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> drop table s cascade
+notice | S NOTICE | C 00000 | M drop cascades to view tx
+done DROP TABLE
+ready T
+> select * from tx
+error | S ERROR | C 42P01 | M relation "tx" does not exist | P 15
+ready E
+> rollback to a
+done ROLLBACK
+ready T
+> select * from tx order by id
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready T
+> alter table s rename column id to ident
+done ALTER TABLE
+ready T
+> select * from tx order by id
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select * from tx
+error | S ERROR | C 42P01 | M relation "tx" does not exist | P 15
+ready I
+> select id from s where id < 3 order by id
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> create view b1 as select id from s where id < 3
+done CREATE VIEW
+ready T
+> @B select * from b1
+error | S ERROR | C 42P01 | M relation "b1" does not exist | P 15
+ready I
+> commit
+done COMMIT
+ready I
+> @B select * from b1 order by id
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B alter table s drop column n
+done ALTER TABLE
+ready T
+> & create view b2 as select n from s
+waits
+> @B rollback
+done ROLLBACK
+ready I
+> ?
+done CREATE VIEW
+ready I
+> select count(*) from b2
+columns count:20:8:-1:0
+row 52
+done SELECT 1
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B alter table s rename to moved
+done ALTER TABLE
+ready T
+> & create view b3 as select n from s
+waits
+> @B commit
+done COMMIT
+ready I
+> ?
+error | S ERROR | C 42P01 | M relation "s" does not exist | P 33
+ready I
+> select count(*) from b2
+columns count:20:8:-1:0
+row 52
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> create view b3 as select n from moved
+done CREATE VIEW
+ready T
+> @B & drop table moved
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 2BP01 | M cannot drop table moved because other objects depend on it | D view b1 depends on table moved\nview b2 depends on table moved\nview b3 depends on table moved | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop table moved cascade
+notice | S NOTICE | C 00000 | M drop cascades to 3 other objects | D drop cascades to view b1\ndrop cascades to view b2\ndrop cascades to view b3
+done DROP TABLE
+ready I
+> create table wide (a int, b int, c int, d int)
+done CREATE TABLE
+ready I
+> create view twice (c, a, b, x) as select *, 1 as b, 2 as a from wide
+error | S ERROR | C 42701 | M column "a" specified more than once
+ready I
+> create view twice as select a, b from wide
+done CREATE VIEW
+ready I
+> create or replace view twice as select b, a, a from wide
+error | S ERROR | C 42P16 | M cannot change name of view column "a" to "b" | H Use ALTER VIEW ... RENAME COLUMN ... to change name of view column instead.
+ready I
+> create or replace view twice as select a, b, c, c from wide
+error | S ERROR | C 42701 | M column "c" of relation "twice" already exists
+ready I
+> create or replace view twice as select a, b, c, d as a from wide
+error | S ERROR | C 42701 | M column "a" of relation "twice" already exists
+ready I
+> create or replace view twice as select a, b, 1 as x, 2 as y, 3 as y, 4 as x from wide
+error | S ERROR | C 42701 | M column "y" of relation "twice" already exists
+ready I
+> create or replace view wide as select 1 as a, 2 as a
+error | S ERROR | C 42809 | M "wide" is not a view
+ready I
+> create view wide as select 1 as a, 2 as a
+error | S ERROR | C 42701 | M column "a" specified more than once
+ready I
+> drop table wide cascade
+notice | S NOTICE | C 00000 | M drop cascades to view twice
+done DROP TABLE
+ready I
+> create table base (a int primary key)
+done CREATE TABLE
+ready I
+> create sequence counter
+done CREATE SEQUENCE
+ready I
+> create view upon as select a, nextval('counter') as n from base
+done CREATE VIEW
+ready I
+> create view further as select * from upon
+done CREATE VIEW
+ready I
+> drop view upon, upon
+error | S ERROR | C 2BP01 | M cannot drop desired object(s) because other objects depend on them | D view further depends on view upon | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop table base, base
+error | S ERROR | C 2BP01 | M cannot drop desired object(s) because other objects depend on them | D view upon depends on table base\nview further depends on view upon | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop sequence counter, counter
+error | S ERROR | C 2BP01 | M cannot drop desired object(s) because other objects depend on them | D view upon depends on sequence counter\nview further depends on view upon | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop table base, base cascade
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to view upon\ndrop cascades to view further
+done DROP TABLE
+ready I
+> drop sequence counter, counter
+done DROP SEQUENCE
+ready I
+> create table four (a int, b int, c int, d int)
+done CREATE TABLE
+ready I
+> create table three (a int, k int, e int)
+done CREATE TABLE
+ready I
+> insert into four values (1, 2, 3, 4)
+done INSERT 0 1
+ready I
+> insert into three values (1, 20, 30)
+done INSERT 0 1
+ready I
+> create view alias1 as select q from four x(p, q)
+done CREATE VIEW
+ready I
+> create view alias2 as select r, s from four x(p, q, r, s)
+done CREATE VIEW
+ready I
+> create view alias3 as select q, z from (four cross join three) as j (p, q, r, s, t, u, z)
+done CREATE VIEW
+ready I
+> create view alias4 as select c, k from four natural join three
+done CREATE VIEW
+ready I
+> create view alias5 as select x.*, y.e from (select b, c from four w(o)) x, three y
+done CREATE VIEW
+ready I
+> alter table four add k int default 20
+done ALTER TABLE
+ready I
+> alter table four add e int default 7
+done ALTER TABLE
+ready I
+> create view alias6 as select v from four x(p, q, r, s, t, v)
+done CREATE VIEW
+ready I
+> alter table four drop a cascade
+notice | S NOTICE | C 00000 | M drop cascades to view alias4
+done ALTER TABLE
+ready I
+> select * from alias1
+columns q:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> select * from alias2
+columns r:23:4:-1:0 s:23:4:-1:0
+row 3 | 4
+done SELECT 1
+ready I
+> select * from alias3
+columns q:23:4:-1:0 z:23:4:-1:0
+row 2 | 30
+done SELECT 1
+ready I
+> create view alias4 as select c, k from four natural join three
+done CREATE VIEW
+ready I
+> create view alias3 as select z from (four cross join three) as j (p, q, r, s, t, u, y, z)
+error | S ERROR | C 42P07 | M relation "alias3" already exists
+ready I
+> alter table four drop c
+error | S ERROR | C 2BP01 | M cannot drop column c of table four because other objects depend on it | D view alias2 depends on column c of table four\nview alias5 depends on column c of table four\nview alias4 depends on column c of table four | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> select * from alias1
+columns q:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> select * from alias2
+columns r:23:4:-1:0 s:23:4:-1:0
+row 3 | 4
+done SELECT 1
+ready I
+> select * from alias3
+columns q:23:4:-1:0 z:23:4:-1:0
+row 2 | 30
+done SELECT 1
+ready I
+> select * from alias4
+columns c:23:4:-1:0 k:23:4:-1:0
+done SELECT 0
+ready I
+> select * from alias5
+columns b:23:4:-1:0 c:23:4:-1:0 e:23:4:-1:0
+row 2 | 3 | 30
+done SELECT 1
+ready I
+> select * from alias6
+columns v:23:4:-1:0
+row 7
+done SELECT 1
+ready I
+> create sequence counted
+done CREATE SEQUENCE
+ready I
+> create view of_sequence as select last_value, is_called from counted
+done CREATE VIEW
+ready I
+> select * from of_sequence
+columns last_value:20:8:-1:0 is_called:16:1:-1:0
+row 1 | f
+done SELECT 1
+ready I
+> alter sequence counted rename to counted2
+done ALTER SEQUENCE
+ready I
+> create table counted (last_value text, is_called text)
+done CREATE TABLE
+ready I
+> select * from of_sequence
+columns last_value:20:8:-1:0 is_called:16:1:-1:0
+row 1 | f
+done SELECT 1
+ready I
+> create view numbered as select '1259'::regclass as r, '-'::regclass as n
+done CREATE VIEW
+ready I
+> select * from numbered
+columns r:2205:4:-1:0 n:2205:4:-1:0
+row pg_class | -
+done SELECT 1
+ready I
+> create view lists as select '{four,three}'::regclass[] as r
+done CREATE VIEW
+ready I
+> alter table four rename to vier
+done ALTER TABLE
+ready I
+> select * from lists
+columns r:2210:-1:-1:0
+row {vier,three}
+done SELECT 1
+ready I
+> create view nextvals as select nextval('of_sequence')
+done CREATE VIEW
+ready I
+> select * from nextvals
+columns nextval:20:8:-1:0
+error | S ERROR | C 42809 | M cannot open relation "of_sequence" | D This operation is not supported for views.
+ready I
+> create table moments (at timestamptz, on_day date)
+done CREATE TABLE
+ready I
+> set timezone = 'America/New_York'
+done SET
+parameter TimeZone=America/New_York
+ready I
+> set datestyle = 'ISO, MDY'
+done SET
+ready I
+> create view moment as select date '01/02/2020' as d, '01/02/2020 10:00'::timestamptz as t, timestamp(1) 'jan 3 2020 1:2:3.456' as s, interval '1 2:03' day to minute as i, '{01/02/2020,2020-03-04}'::date[] as a, time '3:00 pm' as h, '1 mon'::interval as m
+done CREATE VIEW
+ready I
+> create view moments_on as select * from moments where on_day = '03/04/2020' or at between '01/02/2020' and '02/03/2020' or on_day in ('05/06/2020', '06/07/2020')
+done CREATE VIEW
+ready I
+> create view fixed as select 'now'::timestamptz = now() as same, 'today'::date - current_date as days
+done CREATE VIEW
+ready I
+> create view united as select '04/05/2020' as d union select on_day from moments
+done CREATE VIEW
+ready I
+> insert into moments values ('2020-01-02 00:00', '2020-05-06'), (null, '2020-06-05'), (null, '2020-04-03'), ('2020-02-03 00:00', null), ('2020-02-03 01:00', null)
+done INSERT 0 5
+ready I
+> select * from moment
+columns d:1082:4:-1:0 t:1184:8:-1:0 s:1114:8:1:0 i:1186:16:201916415:0 a:1182:-1:-1:0 h:1083:8:-1:0 m:1186:16:-1:0
+row 2020-01-02 | 2020-01-02 10:00:00-05 | 2020-01-03 01:02:03.5 | 1 day 02:03:00 | {2020-01-02,2020-03-04} | 15:00:00 | 1 mon
+done SELECT 1
+ready I
+> select * from moments_on order by 1, 2
+columns at:1184:8:-1:0 on_day:1082:4:-1:0
+row 2020-01-02 00:00:00-05 | 2020-05-06
+row 2020-02-03 00:00:00-05 | null
+done SELECT 2
+ready I
+> select * from united order by 1
+columns d:1082:4:-1:0
+row 2020-04-03
+row 2020-04-05
+row 2020-05-06
+row 2020-06-05
+row null
+done SELECT 5
+ready I
+> set timezone = 'Asia/Tokyo'
+done SET
+parameter TimeZone=Asia/Tokyo
+ready I
+> set datestyle = 'ISO, DMY'
+done SET
+parameter DateStyle=ISO, DMY
+ready I
+> select * from moment
+columns d:1082:4:-1:0 t:1184:8:-1:0 s:1114:8:1:0 i:1186:16:201916415:0 a:1182:-1:-1:0 h:1083:8:-1:0 m:1186:16:-1:0
+row 2020-01-02 | 2020-01-03 00:00:00+09 | 2020-01-03 01:02:03.5 | 1 day 02:03:00 | {2020-01-02,2020-03-04} | 15:00:00 | 1 mon
+done SELECT 1
+ready I
+> select * from moments_on order by 1, 2
+columns at:1184:8:-1:0 on_day:1082:4:-1:0
+row 2020-01-02 14:00:00+09 | 2020-05-06
+row 2020-02-03 14:00:00+09 | null
+done SELECT 2
+ready I
+> select * from united order by 1
+columns d:1082:4:-1:0
+row 2020-04-03
+row 2020-04-05
+row 2020-05-06
+row 2020-06-05
+row null
+done SELECT 5
+ready I
+> select same from fixed
+columns same:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> reset datestyle
+done RESET
+parameter DateStyle=ISO, MDY
+ready I
+> reset timezone
+done RESET
+parameter TimeZone=UTC
+ready I
+> create view wrong as select 'abc'::numeric
+error | S ERROR | C 22P02 | M invalid input syntax for type numeric: "abc" | P 29
+ready I
+> create view wrong as select '99/99/2020'::date
+error | S ERROR | C 22008 | M date/time field value out of range: "99/99/2020" | H Perhaps you need a different "datestyle" setting. | P 29
+ready I
+> create view wrong as select 1 from moments where at = 'nope'
+error | S ERROR | C 22007 | M invalid input syntax for type timestamp with time zone: "nope" | P 55
+ready I
+> create view wrong as select 'nope'::regtype
+error | S ERROR | C 42704 | M type "nope" does not exist | P 29
+ready I
+> create view wrong as select 'nope'::regclass
+error | S ERROR | C 42P01 | M relation "nope" does not exist | P 29
+ready I
+> create view wrong as select '{1,x}'::int[] as a, 1 where 'maybe'
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | P 29
+ready I
+> create view wrong as select 1 union select 'x'
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | P 44
+ready I
+> create view wrong with (security_barrier, security_barrier = false) as select 1
+error | S ERROR | C 22023 | M parameter "security_barrier" specified more than once
+ready I
+> alter view moment set (security_invoker, security_invoker = off)
+error | S ERROR | C 22023 | M parameter "security_invoker" specified more than once
+ready I
+> create view texts as select 'it''s' as a, $$b's$$ as b, date $$2020-01-02$$ as c, 'xy' as d, u&'d\0061t' as e
+done CREATE VIEW
+ready I
+> select * from texts
+columns a:25:-1:-1:0 b:25:-1:-1:0 c:1082:4:-1:0 d:25:-1:-1:0 e:25:-1:-1:0
+row it's | b's | 2020-01-02 | xy | dat
+done SELECT 1
+ready I
+> drop table vier, three, moments, counted cascade
+notice | S NOTICE | C 00000 | M drop cascades to 8 other objects | D drop cascades to view moments_on\ndrop cascades to view united\ndrop cascades to view alias1\ndrop cascades to view alias2\ndrop cascades to view alias3\ndrop cascades to view alias5\ndrop cascades to view alias6\ndrop cascades to view alias4
+done DROP TABLE
+ready I
+> drop sequence counted2 cascade
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to view of_sequence\ndrop cascades to view nextvals
+done DROP SEQUENCE
+ready I
+> create table parents (id int primary key, x int, y int)
+done CREATE TABLE
+ready I
+> create table children (id int primary key, p int references parents, z int)
+done CREATE TABLE
+ready I
+> insert into parents values (1, 1, 1)
+done INSERT 0 1
+ready I
+> insert into children values (1, 1, 1)
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> update children set z = 2 where id = 1
+done UPDATE 1
+ready T
+> @B alter table parents drop column x
+done ALTER TABLE
+ready I
+> insert into parents values (2, 1)
+done INSERT 0 1
+ready T
+> @B set lock_timeout = '2s'
+done SET
+ready I
+> @B alter table parents alter y type bigint
+error | S ERROR | C 55P03 | M canceling statement due to lock timeout
+ready I
+> commit
+done COMMIT
+ready I
+> select * from parents, children
+columns id:23:4:-1:0 y:23:4:-1:0 id:23:4:-1:0 p:23:4:-1:0 z:23:4:-1:0
+row 1 | 1 | 1 | 1 | 2
+row 2 | 1 | 1 | 1 | 2
+done SELECT 2
+ready I
+> drop table parents, children
+done DROP TABLE
+ready I
+> create table indexed (a int, b int)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> create view beside as select a from indexed
+done CREATE VIEW
+ready T
+> @B set lock_timeout = '5s'
+done SET
+ready I
+> @B create index on indexed (b)
+done CREATE INDEX
+ready I
+> @B insert into indexed values (1, 1)
+done INSERT 0 1
+ready I
+> commit
+done COMMIT
+ready I
+> select * from beside
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> drop table indexed cascade
+notice | S NOTICE | C 00000 | M drop cascades to view beside
+done DROP TABLE
+ready I
+> create table days (d date, ts timestamp)
+done CREATE TABLE
+ready I
+> insert into days values ('2024-01-31', '2024-01-31 10:00'), ('2023-12-01', '2023-12-01 11:00'), (null, null)
+done INSERT 0 3
+ready I
+> create view gr1 as select ts + interval '24 hours' as x from days group by ts + interval '24 hours'
+done CREATE VIEW
+ready I
+> create view gr2 as select d > '01/02/2024' as l from days group by d > '01/02/2024'
+done CREATE VIEW
+ready I
+> create view gr3 as select date_trunc('month', ts - interval '1 month') as m, count(*) as n from days group by date_trunc('month', ts - interval '1 month')
+done CREATE VIEW
+ready I
+> create view gr4 as select case when ts > '01/05/2024' then 1 end as c from days group by case when ts > '01/05/2024' then 1 end
+done CREATE VIEW
+ready I
+> create view gr5 as select count(*) as n from days group by d > '1/1/2024' order by d > '1/1/2024'
+done CREATE VIEW
+ready I
+> create view gr6 as select distinct ts + interval '24 hours' as x from days order by ts + interval '24 hours'
+done CREATE VIEW
+ready I
+> create view gr8 as select d >= '01/31/2024' as a, sum(1) filter (where d >= '1/31/2024') as b from days group by d >= '01/31/2024' having bool_or(d >= '01/31/2024')
+done CREATE VIEW
+ready I
+> create view gr9 as with x as (select 'zz'::int) select 1
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "zz" | P 38
+ready I
+> create view gr9 as with x as (select '01/02/2024'::date as d) select 1 as a
+done CREATE VIEW
+ready I
+> set datestyle = 'ISO, DMY'
+done SET
+parameter DateStyle=ISO, DMY
+ready I
+> select * from gr1 order by 1
+columns x:1114:8:-1:0
+row 2023-12-02 11:00:00
+row 2024-02-01 10:00:00
+row null
+done SELECT 3
+ready I
+> select * from gr2 order by 1
+columns l:16:1:-1:0
+row f
+row t
+row null
+done SELECT 3
+ready I
+> select * from gr3 order by 1
+columns m:1114:8:-1:0 n:20:8:-1:0
+row 2023-11-01 00:00:00 | 1
+row 2023-12-01 00:00:00 | 1
+row null | 1
+done SELECT 3
+ready I
+> select * from gr4 order by 1
+columns c:23:4:-1:0
+row 1
+row null
+done SELECT 2
+ready I
+> select * from gr5
+columns n:20:8:-1:0
+row 1
+row 1
+row 1
+done SELECT 3
+ready I
+> select * from gr6
+columns x:1114:8:-1:0
+row 2023-12-02 11:00:00
+row 2024-02-01 10:00:00
+row null
+done SELECT 3
+ready I
+> select * from gr8
+columns a:16:1:-1:0 b:20:8:-1:0
+row t | 1
+done SELECT 1
+ready I
+> select * from gr9
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> reset datestyle
+done RESET
+parameter DateStyle=ISO, MDY
+ready I
+> drop table days cascade
+notice | S NOTICE | C 00000 | M drop cascades to 7 other objects | D drop cascades to view gr1\ndrop cascades to view gr2\ndrop cascades to view gr3\ndrop cascades to view gr4\ndrop cascades to view gr5\ndrop cascades to view gr6\ndrop cascades to view gr8
+done DROP TABLE
+ready I
+> drop view gr9
+done DROP VIEW
+ready I
+> create table ranked (g int, v int, at date)
+done CREATE TABLE
+ready I
+> insert into ranked values (1, 10, '2024-02-01'), (1, 20, '2024-01-02'), (2, 5, '2024-01-02')
+done INSERT 0 3
+ready I
+> create view ranks as select x.*, row_number() over w as n, sum(v) filter (where at > '01/15/2024') over (partition by at > '01/15/2024') as s from ranked x window w as (partition by g order by v desc)
+done CREATE VIEW
+ready I
+> alter table ranked rename v to vv
+done ALTER TABLE
+ready I
+> alter table ranked add v int default 7
+done ALTER TABLE
+ready I
+> set datestyle = 'ISO, DMY'
+done SET
+parameter DateStyle=ISO, DMY
+ready I
+> select * from ranks order by g, n
+columns g:23:4:-1:0 v:23:4:-1:0 at:1082:4:-1:0 n:20:8:-1:0 s:20:8:-1:0
+row 1 | 20 | 2024-01-02 | 1 | null
+row 1 | 10 | 2024-02-01 | 2 | 10
+row 2 | 5 | 2024-01-02 | 1 | null
+done SELECT 3
+ready I
+> reset datestyle
+done RESET
+parameter DateStyle=ISO, MDY
+ready I
+> begin
+done BEGIN
+ready T
+> declare c cursor with hold for select * from ranks order by g, n
+done DECLARE CURSOR
+ready T
+> fetch 1 from c
+columns g:23:4:-1:0 v:23:4:-1:0 at:1082:4:-1:0 n:20:8:-1:0 s:20:8:-1:0
+row 1 | 20 | 2024-01-02 | 1 | null
+done FETCH 1
+ready T
+> commit
+done COMMIT
+ready I
+> prepare p as select n from ranks where g = $1 order by n
+done PREPARE
+ready I
+> execute p (1)
+columns n:20:8:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> create or replace view ranks as select g, vv as v, at, 0::bigint as n, 1::bigint as s from ranked
+done CREATE VIEW
+ready I
+> execute p (1)
+columns n:20:8:-1:0
+row 0
+row 0
+done SELECT 2
+ready I
+> drop table ranked cascade
+notice | S NOTICE | C 00000 | M drop cascades to view ranks
+done DROP TABLE
+ready I
+> fetch all from c
+columns g:23:4:-1:0 v:23:4:-1:0 at:1082:4:-1:0 n:20:8:-1:0 s:20:8:-1:0
+row 1 | 10 | 2024-02-01 | 2 | 10
+row 2 | 5 | 2024-01-02 | 1 | null
+done FETCH 2
+ready I
+> close c
+done CLOSE CURSOR
+ready I
+> deallocate p
+done DEALLOCATE
+ready I
+> create table vb (k int primary key, v int, w text)
+done CREATE TABLE
+ready I
+> insert into vb select i, i * 10, 'w' || i from generate_series(1, 5) i
+done INSERT 0 5
+ready I
+> create view vf as select k, v + 1 as v1 from vb where k > 2
+done CREATE VIEW
+ready I
+> create table vc (k int, n int)
+done CREATE TABLE
+ready I
+> insert into vc select i, 0 from generate_series(1, 5) i
+done INSERT 0 5
+ready I
+> update vc set n = vf.v1 from vf where vf.k = vc.k returning vc.*, vf.*
+columns k:23:4:-1:0 n:23:4:-1:0 k:23:4:-1:0 v1:23:4:-1:0
+row 3 | 31 | 3 | 31
+row 4 | 41 | 4 | 41
+row 5 | 51 | 5 | 51
+done UPDATE 3
+ready I
+> delete from vc using vf as x, vf as y where x.k = vc.k and y.k = vc.k and y.k > 4 returning *
+columns k:23:4:-1:0 n:23:4:-1:0 k:23:4:-1:0 v1:23:4:-1:0 k:23:4:-1:0 v1:23:4:-1:0
+row 5 | 51 | 5 | 51 | 5 | 51
+done DELETE 1
+ready I
+> update vb set v = vf.v1 from vf where vf.k = vb.k returning vb.*
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 3 | 31 | w3
+row 4 | 41 | w4
+row 5 | 51 | w5
+done UPDATE 3
+ready I
+> create view vi as select table_name, column_name from information_schema.columns where table_schema = 'public' and table_name in ('vb', 'vf')
+done CREATE VIEW
+ready I
+> select * from vi order by 1, 2
+columns table_name:19:64:-1:0 column_name:19:64:-1:0
+row vb | k
+row vb | v
+row vb | w
+row vf | k
+row vf | v1
+done SELECT 5
+ready I
+> select table_name, table_type, is_insertable_into from information_schema.tables where table_name in ('vb', 'vc', 'vi') order by 1
+columns table_name:19:64:-1:0 table_type:1043:-1:-1:0 is_insertable_into:1043:-1:7:0
+row vb | BASE TABLE | YES
+row vc | BASE TABLE | YES
+row vi | VIEW | NO
+done SELECT 3
+ready I
+> select has_table_privilege('vi', 'select'), has_table_privilege('vi'::regclass, 'insert'), has_column_privilege('vf', 'v1', 'update'), has_any_column_privilege('vf', 'select')
+columns has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0 has_any_column_privilege:16:1:-1:0
+row t | t | t | t
+done SELECT 1
+ready I
+> select has_column_privilege('vf', 'nope', 'select')
+columns has_column_privilege:16:1:-1:0
+error | S ERROR | C 42703 | M column "nope" of relation "vf" does not exist
+ready I
+> select has_column_privilege('vf', 'tableoid', 'select')
+columns has_column_privilege:16:1:-1:0
+error | S ERROR | C 42703 | M column "tableoid" of relation "vf" does not exist
+ready I
+> select has_column_privilege('vf', 2::int2, 'select'), has_column_privilege('vf', 3::int2, 'select'), has_column_privilege('vf', (-1)::int2, 'select')
+columns has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0
+row t | null | null
+done SELECT 1
+ready I
+> select classid::regclass, objsubid, refclassid::regclass, refobjsubid, deptype from pg_depend where objid = 'vf'::regclass
+columns classid:2205:4:-1:0 objsubid:23:4:-1:0 refclassid:2205:4:-1:0 refobjsubid:23:4:-1:0 deptype:18:1:-1:0
+row pg_class | 0 | pg_namespace | 0 | n
+done SELECT 1
+ready I
+> select c.relname, c.relkind, pg_get_userbyid(c.relowner) from pg_class c where relname in ('vb', 'vf', 'vi') order by 1
+columns relname:19:64:-1:0 relkind:18:1:-1:0 pg_get_userbyid:19:64:-1:0
+row vb | r | postgres
+row vf | v | postgres
+row vi | v | postgres
+done SELECT 3
+ready I
+> drop view vi, vf
+done DROP VIEW
+ready I
+> drop table vb, vc
+done DROP TABLE
+ready I

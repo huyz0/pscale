@@ -13,8 +13,8 @@ mod rewrite;
 use std::sync::Arc;
 
 use pscale_exec::scalar::Style;
-use pscale_sql::utility::{Action, AlterTable, Pass, TableName, is_system_column};
-use pscale_sql::{CheckDef, ColumnDef, SqlError, SqlState, TableDef};
+use pscale_sql::utility::{Action, AlterTable, Kind as Called, Pass, TableName, is_system_column};
+use pscale_sql::{CheckDef, ColumnDef, SqlError, SqlState, TableDef, ViewOptions};
 use pscale_store::Txn;
 use pscale_txn::LockMode;
 
@@ -156,8 +156,16 @@ impl Database {
             }
             return Err(undefined("relation", &a.table));
         };
-        if a.sequence && found.kind() != Kind::Sequence {
-            return Err(not_a(&a.table, "a sequence"));
+        match a.of {
+            Called::Sequence if found.kind() != Kind::Sequence => {
+                return Err(not_a(&a.table, "a sequence"));
+            }
+            Called::View if found.kind() != Kind::View => return Err(not_a(&a.table, "a view")),
+            _ => {}
+        }
+        let default = |s: &Action| matches!(s, Action::SetDefault(..) | Action::DropDefault(_));
+        if found.kind() == Kind::View && a.steps.iter().all(|(_, s)| default(s)) {
+            return Err(SqlError::unsupported("a default of a view's column").into());
         }
         if let Some(action) = a.of_tables.filter(|_| !found.is_table()) {
             let e = format!(
@@ -203,7 +211,7 @@ impl Database {
 
     /// Makes what was done to the relation `of` a new version of the catalog.
     async fn changed(&self, txn: &Txn, of: &Relation) -> Result<(), Error> {
-        if of.kind() != Kind::Sequence {
+        if !matches!(of.kind(), Kind::Sequence | Kind::View) {
             self.fence(txn, (of.table, of.group)).await?;
         }
         self.bump(txn)
@@ -231,6 +239,9 @@ impl Change<'_> {
         // Of any relation; the rest is of a table.
         if let Action::Owner(to) = step {
             return self.owner(to.as_deref());
+        }
+        if let Action::Options { options, reset } = step {
+            return self.set_options(*options, *reset).await;
         }
         let table = self.db.table(self.txn, self.id).await?;
         let def = &table.def;
@@ -346,7 +357,7 @@ impl Change<'_> {
             } => self.alter_foreign(&table, name, (*deferrable, *deferred)),
             Action::Validate(name) => self.validate(&table, name),
             Action::SetStatistics(name) => column(def, name).map(|_| ()),
-            Action::Owner(_) => Ok(()),
+            Action::Owner(_) | Action::Options { .. } => Ok(()),
         }
     }
 
@@ -366,6 +377,20 @@ impl Change<'_> {
             }
             _ => Ok(()),
         }
+    }
+
+    /// `ATExecSetRelOptions` of a view.
+    async fn set_options(&self, new: ViewOptions, reset: bool) -> Result<(), Error> {
+        let mut v = (*self.db.view(self.txn, self.id).await?).clone();
+        let next = |old: Option<bool>, new: Option<bool>| match reset {
+            true => old.filter(|_| new.is_none()),
+            false => new.or(old),
+        };
+        v.options = ViewOptions {
+            barrier: next(v.options.barrier, new.barrier),
+            invoker: next(v.options.invoker, new.invoker),
+        };
+        self.db.put_view(self.txn, &v)
     }
 
     /// Writes column `at` of `def` with a change that no expression has a part in.

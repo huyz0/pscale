@@ -75,11 +75,15 @@ impl Database {
     ) -> Result<(), Error> {
         // Every name is looked up before anything is dropped, as RemoveRelations does.
         let mut drop = BTreeSet::new();
+        // A name given twice counts as two in the message.
+        let mut dropped = Vec::new();
         for t in &d.names {
             let found = self.find_and_lock(txn, t, path, LockMode::Update).await?;
             match found {
                 Some(r) if r.is_table() => {
-                    drop.insert(r.id);
+                    if !drop.insert(r.id) {
+                        dropped.push(String::new());
+                    }
                 }
                 Some(other) => return Err(unfit(&other, t, "a table")),
                 None => notices.push(missing("table", t, d.if_exists)?),
@@ -87,7 +91,7 @@ impl Database {
         }
         let gone: Vec<u32> = drop.into_iter().collect();
         let mut all = Vec::with_capacity(gone.len());
-        let (mut of, mut dropped) = (Vec::new(), Vec::new());
+        let mut of = Vec::new();
         for id in &gone {
             let mut one = Snapshot::load(txn, self, At::Latest, Some(*id), 0).await?;
             if one.sequences().next().is_some() {

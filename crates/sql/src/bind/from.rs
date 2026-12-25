@@ -78,10 +78,15 @@ impl Binder<'_> {
         let table = match relation {
             Relation::Table(table) => table,
             Relation::View(view) => {
-                let (rel, output) = self.view(&view)?;
+                let (mut rel, mut output, level) = self.view(&view)?;
+                if level.locked && level.apart {
+                    rel = super::lateral::kept_apart(rel);
+                }
+                // Those that a stored query does not know of.
+                output.retain(|c| !c.name.is_empty());
                 let named = Some(alias);
-                let (rel, mut items) =
-                    self.derived(rel, &output, r.alias.as_ref(), named, |_| Kind::System)?;
+                let kind = |ids| Kind::Subquery(ids, Box::new(level.of_view()));
+                let (rel, mut items) = self.derived(rel, &output, r.alias.as_ref(), named, kind)?;
                 for item in &mut items {
                     item.table = Some(view.name.clone());
                     item.schema = r.alias.is_none().then(|| view.schema.clone());
@@ -90,17 +95,19 @@ impl Binder<'_> {
                 return Ok((rel, items));
             }
         };
-        let shown = table.columns.iter().filter(|c| !c.is_hidden());
+        let gone = self.gone(&r.schemaname, &r.relname, &table);
+        let shown = |i: usize| !table.columns[i].is_hidden() || gone.contains(&i);
+        let columns = || (0..table.columns.len()).filter(|i| shown(*i));
         let names = self.alias_names(
-            shown.map(|c| c.name.clone()).collect(),
+            columns().map(|i| table.columns[i].name.clone()).collect(),
             r.alias.as_ref(),
             "table",
         )?;
         let mut cols = Vec::with_capacity(names.len());
         let mut ids = Vec::with_capacity(table.columns.len());
         let mut names = names.into_iter();
-        for c in &table.columns {
-            let name = (!c.is_hidden()).then(|| names.next()).flatten();
+        for (i, c) in table.columns.iter().enumerate() {
+            let name = shown(i).then(|| names.next()).flatten();
             let id = self.new_col(&alias, name.as_deref().unwrap_or_default());
             ids.push(id);
             cols.extend(name.map(|name| ScopeCol { name, id, ty: c.ty }));
@@ -110,6 +117,7 @@ impl Binder<'_> {
             _ => Kind::Table(table.clone(), ids.clone()),
         };
         self.entry(Some(&alias), kind);
+        self.note_table(&table, &ids);
         let item = Item {
             name: Some(alias),
             table: Some(table.name.clone()),
@@ -246,7 +254,7 @@ impl Binder<'_> {
         if j.is_natural {
             using = lcols
                 .iter()
-                .filter(|l| rcols.iter().any(|r| r.name == l.name))
+                .filter(|l| !l.name.is_empty() && rcols.iter().any(|r| r.name == l.name))
                 .map(|l| l.name.to_string())
                 .collect();
         }
@@ -288,6 +296,8 @@ impl Binder<'_> {
             }
             // transformJoinUsingClause finds every column, then builds every equality.
             for (l, r) in &pairs {
+                self.note_column(l.id);
+                self.note_column(r.id);
                 let le = Expr::Col { id: l.id, ty: l.ty };
                 let re = Expr::Col { id: r.id, ty: r.ty };
                 conds.push(self.make_op("=", Some(le), re, -1)?);

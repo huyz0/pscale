@@ -100,8 +100,32 @@ impl Catalog for Sized<'_> {
     fn view(&self, schema: &str, name: &str) -> Option<Arc<ViewDef>> {
         match schema {
             "pg_catalog" | "information_schema" => pscale_syscat::view(schema, name),
-            _ => None,
+            _ => self.catalog.view(schema, name),
         }
+    }
+
+    // Those of the system are not asked for by their numbers.
+    fn table_by_id(&self, id: u32) -> Option<Arc<TableDef>> {
+        self.catalog.table_by_id(id)
+    }
+
+    fn view_by_id(&self, id: u32) -> Option<Arc<ViewDef>> {
+        self.catalog.view_by_id(id)
+    }
+
+    fn relation_id(&self, schema: &str, name: &str) -> Option<u32> {
+        let system = || {
+            let table = pscale_syscat::table(schema, name).map(|t| t.id);
+            table.or_else(|| Some(pscale_syscat::view(schema, name)?.id))
+        };
+        match schema {
+            "pg_catalog" | "information_schema" => system(),
+            _ => self.catalog.relation_id(schema, name),
+        }
+    }
+
+    fn sequence_schema(&self, id: u32) -> Option<String> {
+        self.catalog.sequence_schema(id)
     }
 
     fn sequence(&self, schema: &str, name: &str) -> Option<u32> {

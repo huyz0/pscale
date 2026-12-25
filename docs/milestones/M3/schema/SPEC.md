@@ -89,7 +89,7 @@ The server refused each of these with `0A000`, so hardly any real schema could b
 - M3.132: sequences, `serial`, identity (AC-453, AC-454).
 - M3.133: `ALTER TABLE` that leaves the rows as they are (AC-456, and AC-455 but for `ADD COLUMN`).
 - M3.134: foreign keys (AC-457, AC-458).
-- M3.135: views (AC-459).
+- M3.135: views (AC-459), in three parts: the commands and reading; `pg_get_viewdef`; writes through simple views and `WITH CHECK OPTION`.
 - M3.136: `DROP INDEX` of ordered indexes (AC-461).
 - M3.137: `ADD COLUMN` (AC-455).
 - M3.138: a column's type and the primary key, by a rewrite (AC-463).

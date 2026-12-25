@@ -25,13 +25,15 @@ pub mod utility;
 
 pub use catalog::{
     Catalog, CheckDef, ColumnDef, ColumnStats, Constraint, Identity, IndexDef, MemCatalog,
-    TableDef, ViewDef,
+    StoodFor, TableDef, ViewColumn, ViewDef, ViewOptions,
 };
 pub use error::{SqlError, SqlResult, SqlState};
 pub mod bind;
 pub mod ir;
 
-pub use bind::{Bound, OutputColumn, Settings, Statement, check_columns};
+pub use bind::{
+    Bound, Needed, NewQuery, OutputColumn, Settings, Statement, check_columns, view_query,
+};
 pub use chain::MAX_CHAIN;
 pub use sequence::{SequenceDef, SequenceOwner, SequenceParams, SequenceState};
 pub use show::{shown_check, shown_constraint, shown_default};

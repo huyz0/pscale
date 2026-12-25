@@ -10,11 +10,65 @@ use pscale_store::Txn;
 use pscale_txn::LockMode;
 
 use crate::define::Notice;
-use crate::snapshot::Snapshot;
-use crate::stored::{At, CHECKS, COLUMNS, Cursor, FIRST_ID, USES, corrupt, id_datum, text};
+use crate::snapshot::{Snapshot, Table};
+use crate::stored::{
+    At, CHECKS, COLUMNS, Cursor, FIRST_ID, USES, VIEW_USES, corrupt, id_datum, text,
+};
+use crate::view::view_called;
 use crate::{Database, Error};
 
-/// The default or the `CHECK` of a table that names a relation.
+/// What has to go with a relation or a part of it.
+pub(crate) struct Target {
+    pub id: u32,
+    /// The part alone that a view may need, as [`part_of`](crate::view::part_of) has it.
+    pub part: Option<u64>,
+    /// How messages call it.
+    pub name: String,
+}
+
+impl Target {
+    /// Whether what needs `part` of the relation, as a row of [`USES`] has it, needs this.
+    fn is_needed_as(&self, part: u64) -> bool {
+        self.part.is_none_or(|p| p == part)
+    }
+}
+
+/// The user in `row` of [`USES`] and the part it has there.
+fn user_of(row: Vec<Datum>) -> Result<(u32, u64), Error> {
+    let mut c = Cursor::new(row);
+    c.id()?;
+    Ok((c.id()?, c.long()?))
+}
+
+/// What names a relation.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum User {
+    /// A default or a `CHECK`.
+    Expression,
+    Foreign,
+    View,
+}
+
+/// What a search for uses came to so far.
+struct Found<'a> {
+    /// The users met, by relation and part.
+    met: BTreeSet<(u32, u64)>,
+    gone: &'a [u32],
+    path: &'a [String],
+    out: Vec<Dependent>,
+}
+
+/// The users of a relation, or of a view that was met among them.
+struct Users {
+    /// Those not looked at yet, the last first.
+    left: Vec<(u32, u64)>,
+    /// How messages call what they use.
+    of: String,
+    /// The view, which comes after them.
+    view: Option<Dependent>,
+}
+
+/// The default or the `CHECK` of a table, or the view, that names a relation.
 pub(crate) struct Dependent {
     table: u32,
     part: u32,
@@ -22,19 +76,28 @@ pub(crate) struct Dependent {
     what: String,
     /// The relation, likewise.
     of: String,
-    /// Whether it is a foreign key.
-    foreign: bool,
+    kind: User,
 }
 
 impl Dependent {
+    /// Whether it is a view.
+    pub(crate) fn is_view(&self) -> bool {
+        self.kind == User::View
+    }
+
+    /// What it is.
+    pub(crate) fn what(&self) -> &str {
+        &self.what
+    }
+
     /// Orders foreign keys by age, after the rest.
     pub(crate) fn age(&self) -> Option<u32> {
-        self.foreign.then_some(self.part)
+        (self.kind == User::Foreign).then_some(self.part)
     }
 
     /// A foreign key depends on the columns too, of which `column` goes.
     pub(crate) fn through(&mut self, column: &str) {
-        if self.foreign {
+        if self.kind == User::Foreign {
             self.of = column.to_string();
         }
     }
@@ -59,6 +122,33 @@ fn is_check(part: u32) -> bool {
 
 fn in_the_way(message: String) -> SqlError {
     SqlError::new(SqlState::DEPENDENT_OBJECTS_STILL_EXIST, message)
+}
+
+/// What `part` of `table`, which names `of`, is.
+fn of_table(table: &Table, part: u64, of: String, path: &[String]) -> Result<Dependent, Error> {
+    let part = u32::try_from(part).map_err(|_| corrupt())?;
+    let def = &table.def;
+    let on = format!("table {}", shown(path, &def.schema, &def.name));
+    let foreign = table.foreign.iter().find(|k| k.id == part);
+    let what = if is_check(part) {
+        let check = def.checks.iter().find(|c| c.id == part);
+        let name = check.map(|c| &c.name).or(foreign.map(|k| &k.name));
+        let name = name.ok_or_else(corrupt)?;
+        format!("constraint {name} on {on}")
+    } else {
+        let column = def.columns.get(part as usize).ok_or_else(corrupt)?;
+        format!("default value for column {} of {on}", column.name)
+    };
+    Ok(Dependent {
+        table: def.id,
+        part,
+        what,
+        of,
+        kind: match foreign {
+            Some(_) => User::Foreign,
+            None => User::Expression,
+        },
+    })
 }
 
 impl Database {
@@ -93,6 +183,15 @@ impl Database {
         Ok(())
     }
 
+    /// What is locked for relation `id`, an index's table, and in what group.
+    pub(crate) fn lock_of(&self, known: &Snapshot, id: u32) -> Option<(u32, u64)> {
+        if let Some(t) = known.table_of(id) {
+            return Some((t.def.id, t.group));
+        }
+        let own = known.sequence_by_id(id).is_some() || known.view_with(id).is_some();
+        own.then_some((id, self.home()))
+    }
+
     /// Locks the relations that `new` names and `old` does not, but for those `made` with it, so that
     /// nobody drops one before this transaction is over: who does then finds what
     /// [`note_uses`](Self::note_uses) notes. An error if one that was `seen`, in the catalog that names
@@ -116,11 +215,7 @@ impl Database {
         if wanted.is_empty() {
             return Ok(());
         }
-        // What is locked for each: an index has the lock of its table.
-        let lock = |known: &Snapshot, id: u32| match known.table_of(id) {
-            Some(t) => Some((t.def.id, t.group)),
-            None => known.sequence_by_id(id).map(|_| (id, self.home())),
-        };
+        let lock = |known: &Snapshot, id| self.lock_of(known, id);
         let has = |known: &Snapshot, id: &u32| lock(known, *id).is_some();
         let known = Snapshot::newest(txn, self).await?;
         wanted.retain(|id| has(&known, id) || seen.is_some_and(|s| has(s, id)));
@@ -139,18 +234,20 @@ impl Database {
         Ok(())
     }
 
-    /// Locks the tables that name relation `id`, but for those `gone`, and waits for who changes them.
-    async fn lock_users(&self, txn: &Txn, id: u32, gone: &[u32]) -> Result<(), Error> {
+    /// Locks the tables and views that name `of`, but for those `gone`, and waits for who changes them.
+    async fn lock_users(&self, txn: &Txn, of: &Target, gone: &[u32]) -> Result<(), Error> {
         let mut locked = BTreeSet::new();
         loop {
             let before = locked.len();
-            for row in USES.all(txn, self.id(), At::Latest, Some(id)).await?.iter() {
-                let mut c = Cursor::new(row);
-                c.id()?;
-                let table = c.id()?;
-                if !gone.contains(&table) && locked.insert(table) {
-                    let group = self.group_of(txn, table).await?;
-                    self.lock_table(txn, (table, group), LockMode::Update)
+            for row in USES
+                .all(txn, self.id(), At::Latest, Some(of.id))
+                .await?
+                .iter()
+            {
+                let (user, part) = user_of(row)?;
+                if of.is_needed_as(part) && !gone.contains(&user) && locked.insert(user) {
+                    let group = self.group_of(txn, user).await?;
+                    self.lock_table(txn, (user, group), LockMode::Update)
                         .await?;
                 }
             }
@@ -161,8 +258,8 @@ impl Database {
         }
     }
 
-    /// What names the relations `of`, each with how messages call it, but for what `gone` tables
-    /// have: in the order of `reportDependentObjects`.
+    /// What names the relations `of`, each with how messages call it, but for what `gone` tables and
+    /// views have: in the order of `reportDependentObjects`.
     pub(crate) async fn uses_of(
         &self,
         txn: &Txn,
@@ -170,48 +267,98 @@ impl Database {
         gone: &[u32],
         path: &[String],
     ) -> Result<Vec<Dependent>, Error> {
-        let mut out: Vec<Dependent> = Vec::new();
-        for (id, name) in of {
-            let from = out.len();
-            self.lock_users(txn, *id, gone).await?;
-            for row in USES
-                .all(txn, self.id(), At::Latest, Some(*id))
-                .await?
-                .iter()
-            {
-                let mut c = Cursor::new(row);
-                c.id()?;
-                let (table, part) = (c.id()?, c.id()?);
-                let known = out.iter().any(|d| (d.table, d.part) == (table, part));
-                if known || gone.contains(&table) {
-                    continue;
-                }
-                let one = self.table(txn, table).await?;
-                let def = &one.def;
-                let on = format!("table {}", shown(path, &def.schema, &def.name));
-                let what = if is_check(part) {
-                    let check = def.checks.iter().find(|c| c.id == part);
-                    let foreign = one.foreign.iter().find(|k| k.id == part);
-                    let name = check.map(|c| &c.name).or(foreign.map(|k| &k.name));
-                    let name = name.ok_or_else(corrupt)?;
-                    format!("constraint {name} on {on}")
-                } else {
-                    let column = def.columns.get(part as usize).ok_or_else(corrupt)?;
-                    format!("default value for column {} of {on}", column.name)
-                };
-                out.push(Dependent {
-                    table,
-                    part,
-                    what,
-                    of: name.clone(),
-                    foreign: one.foreign.iter().any(|k| k.id == part),
-                });
-            }
-            // What names the last of them comes first.
-            out[from..].reverse();
+        let of: Vec<Target> = { of.iter() }
+            .map(|(id, name)| Target {
+                id: *id,
+                part: None,
+                name: name.clone(),
+            })
+            .collect();
+        self.uses_of_parts(txn, &of, gone, path).await
+    }
+
+    /// The same for parts of relations.
+    pub(crate) async fn uses_of_parts(
+        &self,
+        txn: &Txn,
+        of: &[Target],
+        gone: &[u32],
+        path: &[String],
+    ) -> Result<Vec<Dependent>, Error> {
+        let mut found = Found {
+            met: BTreeSet::new(),
+            gone,
+            path,
+            out: Vec::new(),
+        };
+        for one in of {
+            self.find_uses(txn, one, &mut found).await?;
         }
-        out.reverse();
-        Ok(out)
+        found.out.reverse();
+        Ok(found.out)
+    }
+
+    /// `findDependentObjects`: puts what names `of` before those that `found` has, the last first, and
+    /// what names a view among them before it. Views may be read by views without end, so those that it
+    /// is in lie in a list and not on the stack.
+    async fn find_uses(&self, txn: &Txn, of: &Target, found: &mut Found<'_>) -> Result<(), Error> {
+        let mut within = vec![Users {
+            left: self.users(txn, of, found.gone).await?,
+            of: of.name.clone(),
+            view: None,
+        }];
+        while let Some(last) = within.last_mut() {
+            let Some((user, part)) = last.left.pop() else {
+                found.out.extend(within.pop().and_then(|u| u.view));
+                continue;
+            };
+            if !found.met.insert((user, part)) {
+                continue;
+            }
+            let of = last.of.clone();
+            if part == VIEW_USES {
+                let v = self.view(txn, user).await?;
+                let view = Target {
+                    id: user,
+                    part: None,
+                    name: view_called(found.path, &v),
+                };
+                within.push(Users {
+                    left: self.users(txn, &view, found.gone).await?,
+                    of: view.name.clone(),
+                    view: Some(Dependent {
+                        table: user,
+                        part: 0,
+                        what: view.name,
+                        of,
+                        kind: User::View,
+                    }),
+                });
+                continue;
+            }
+            let one = self.table(txn, user).await?;
+            found.out.push(of_table(&one, part, of, found.path)?);
+        }
+        Ok(())
+    }
+
+    /// The numbers of what names `of`, with the part of each, [`VIEW_USES`] for a view's.
+    async fn users(&self, txn: &Txn, of: &Target, gone: &[u32]) -> Result<Vec<(u32, u64)>, Error> {
+        self.lock_users(txn, of, gone).await?;
+        let mut users = Vec::new();
+        for row in USES
+            .all(txn, self.id(), At::Latest, Some(of.id))
+            .await?
+            .iter()
+        {
+            let (user, part) = user_of(row)?;
+            // Only a view needs a part of a relation.
+            let one = (user, part.min(VIEW_USES));
+            if of.is_needed_as(part) && !gone.contains(&user) && users.last() != Some(&one) {
+                users.push(one);
+            }
+        }
+        Ok(users)
     }
 
     /// `reportDependentObjects`: with `cascade`, removes the `dependents` of what is `dropped`;
@@ -252,6 +399,10 @@ impl Database {
             },
         });
         for d in dependents {
+            if d.is_view() {
+                self.remove_view(txn, d.table).await?;
+                continue;
+            }
             let group = self.group_of(txn, d.table).await?;
             let table = self.table(txn, d.table).await?;
             if let Some(k) = table.foreign.iter().find(|k| k.id == d.part) {

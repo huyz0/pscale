@@ -47,6 +47,25 @@ pub(crate) struct Level {
     pub locked: bool,
 }
 
+impl Level {
+    /// This, of the query of a view. Its locks are asked for when the view has become its query
+    /// (`markQueryForLocking`), which finds nothing to lock in a set operation, and refuses what has no
+    /// rows of a table only where there is something to lock.
+    pub(super) fn of_view(mut self) -> Self {
+        for e in &mut self.from {
+            if let Kind::Subquery(_, level) = &mut e.kind {
+                **level = std::mem::take(&mut **level).of_view();
+            }
+        }
+        let locks = |e: &Entry| !matches!(e.kind, Kind::Join | Kind::Function | Kind::With);
+        if !self.from.iter().any(locks) && self.refuses.take().is_some() {
+            // It is a query of its own all the same, for an outer join around it.
+            self.apart = true;
+        }
+        self
+    }
+}
+
 /// The locks of one query level: those of a subquery are found by its columns.
 struct Of {
     subquery: Option<Vec<ColId>>,
