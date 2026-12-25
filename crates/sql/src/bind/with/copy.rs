@@ -71,7 +71,11 @@ fn numbers(rel: &mut Rel, made: &mut dyn FnMut(Of, &mut u32), read: &mut dyn FnM
                 work.iter_mut().for_each(|(id, _)| made(Of::Query, id));
             }
         }
-        Rel::Filter { .. } | Rel::Join { .. } | Rel::Sort { .. } | Rel::Limit { .. } => {}
+        Rel::Filter { .. }
+        | Rel::Join { .. }
+        | Rel::Sort { .. }
+        | Rel::First { .. }
+        | Rel::Limit { .. } => {}
     }
     rel.each_expr_mut(|e| numbers_in(e, made, read));
     for i in rel.inputs_mut() {

@@ -19,7 +19,7 @@ The server refused with `0A000` what most applications send every day. This part
 - `INSERT`, `UPDATE` and `DELETE` in a `WITH`.
 - A condition on a subquery in `FROM` moves into it, as Postgres's `subquery_push_qual` does, so that a table read through a subquery or a `WITH` uses its indexes.
 
-Not here: `SEARCH` and `CYCLE`, which make arrays of records; `MERGE`; `LATERAL` subqueries, `DISTINCT ON`, `GROUPING SETS`, `FULL JOIN`, correlated scalar subqueries.
+Not here: `SEARCH` and `CYCLE`, which make arrays of records; `MERGE`; `GROUPING SETS`, `FULL JOIN`; and `LATERAL`, correlated subqueries and `DISTINCT ON`, which the tools track adds.
 
 ## Acceptance criteria
 

@@ -128,6 +128,10 @@ pub fn prepare(plan: &PhysicalPlan) -> Result<PhysicalPlan> {
                 input: b(input)?,
             }
         }
+        PhysicalPlan::First { input, on } => PhysicalPlan::First {
+            on: on.clone(),
+            input: b(input)?,
+        },
         PhysicalPlan::Limit {
             input,
             limit,

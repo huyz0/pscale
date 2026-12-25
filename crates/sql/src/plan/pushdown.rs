@@ -8,6 +8,7 @@
 //! over a subquery's columns moves into it, and into each member of a union or `INTERSECT`
 //! (`subquery_push_qual`).
 
+use super::first::first;
 use super::semi::holds_subquery;
 use crate::ir::{AggCall, BoolTest, ColId, Expr, JoinKind, Rel};
 use crate::types::SqlType;
@@ -103,6 +104,7 @@ fn push_within(rel: Rel, room: &mut usize) -> Rel {
             right,
             on,
         } => join(kind, *left, *right, (on, Vec::new()), room),
+        Rel::First { input, on } => first(Box::new(push_within(*input, room)), on),
         mut r => {
             for i in r.inputs_mut() {
                 let taken = std::mem::replace(
@@ -244,6 +246,19 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>, room: &mut usize) -> Rel {
                 keys,
             };
             filter(rel, above)
+        }
+        // Rows that are equal in its columns come or go together.
+        Rel::First { input, on } => {
+            let own: Vec<_> = input.output();
+            let on_of = |id: &ColId| {
+                on.iter()
+                    .any(|e| matches!(e, Expr::Col { id: x, .. } if x == id))
+            };
+            let of: Vec<_> = own.into_iter().filter(|(id, _)| on_of(id)).collect();
+            let (below, above) = preds
+                .into_iter()
+                .partition(|p| moves(p) && reads_only(p, &of));
+            filter(first(Box::new(push_filter(*input, below, room)), on), above)
         }
         Rel::Append {
             inputs,

@@ -16,6 +16,36 @@ use crate::error::SqlResult;
 const FEW: f64 = pscale_exec::batch::BATCH_ROWS as f64;
 
 impl<'a> Nodes<'a> {
+    pub(super) fn values(&self, p: &P, rows: &[Vec<X>]) -> SqlResult<Node> {
+        let mut named = self.named(&columns(p)?);
+        let mut n = match rows {
+            [] => {
+                let mut n = Node::new("Result");
+                n.set("One-Time Filter", "false".to_string());
+                n
+            }
+            [_] => Node::new("Result"),
+            _ => {
+                let mut n = Node::new("Values Scan");
+                let alias = self.name("*VALUES*".into());
+                for (i, c) in named.iter_mut().enumerate() {
+                    *c = Out::column(&alias, &format!("column{}", i + 1));
+                }
+                n.target = Some(Target {
+                    alias,
+                    ..Target::default()
+                });
+                n
+            }
+        };
+        n.out = match rows {
+            [row] => self.computed(&[], row.iter()),
+            _ => named,
+        };
+        n.cost = Cost::values(rows.len());
+        Ok(n)
+    }
+
     pub(super) fn scan(&self, p: &P, seen: Seen) -> Node {
         let (scan, by_key) = match p {
             P::Keyed { input, index, .. } => (&**input, Some(index)),

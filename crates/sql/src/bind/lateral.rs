@@ -58,6 +58,7 @@ fn is_simple(rel: &Rel) -> bool {
         Rel::Filter { input, .. } | Rel::Project { input, .. } => is_simple(input),
         Rel::Aggregate { .. }
         | Rel::Window { .. }
+        | Rel::First { .. }
         | Rel::Limit { .. }
         | Rel::Sort { .. }
         | Rel::Append { .. }

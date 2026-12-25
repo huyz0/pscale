@@ -1587,3 +1587,11 @@ insert into u as excluded values (1) on conflict (x, y) do update set z = exclud
 insert into u values (nope) on conflict (nope) do nothing
 --# describe
 insert into u values (1) on conflict (x) do nothing returning nope
+--# error
+select distinct on (a, c) a, b, c from t order by a, b, c
+--# error
+select distinct on (c, b, a) a from t order by a, d, b, c
+--# error
+select distinct on (c, a, d) a from t order by a, b, c
+--# error
+select distinct on (b) a from t order by a, b

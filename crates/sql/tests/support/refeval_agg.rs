@@ -13,13 +13,34 @@ use pscale_exec::scalar::{numeric, ops};
 use pscale_exec::testgen::source::MemSource;
 use pscale_exec::types::{Datum, Field, SqlType, TypeKind};
 
-use super::{Eval, Result, fail, same, truthy};
+use super::{Eval, Result, fail, order, same, truthy};
 
 /// 2026-12-22 12:00 UTC, after every date the corpus compares with now.
 #[allow(dead_code, reason = "some test files run nothing that reads it")]
 pub const NOW: i64 = (9_852 * 24 + 12) * 3_600_000_000;
 
 impl Eval<'_, '_> {
+    pub(super) fn sort(&self, rows: Vec<Vec<Datum>>, keys: &[SortKey]) -> Result<Vec<Vec<Datum>>> {
+        let mut keyed: Vec<(Vec<Datum>, Vec<Datum>)> = rows
+            .into_iter()
+            .map(|r| {
+                let k = keys
+                    .iter()
+                    .map(|k| self.eval(&k.expr, &r))
+                    .collect::<Result<_>>()?;
+                Ok((k, r))
+            })
+            .collect::<Result<_>>()?;
+        keyed.sort_by(|(a, _), (b, _)| {
+            keys.iter()
+                .zip(a.iter().zip(b))
+                .map(|(k, (x, y))| order(x, y, k.descending, k.nulls_first))
+                .find(|o| *o != Ordering::Equal)
+                .unwrap_or(Ordering::Equal)
+        });
+        Ok(keyed.into_iter().map(|(_, r)| r).collect())
+    }
+
     pub(super) fn aggregate(
         &self,
         input: &P,

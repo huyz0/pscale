@@ -300,6 +300,13 @@ impl Binder<'_> {
                 )),
             };
         }
+        if let Some(N::AConst(_)) = inner(n) {
+            return Err(self.err_at(
+                SqlState::SYNTAX_ERROR,
+                format!("non-integer constant in {what}"),
+                location(n),
+            ));
+        }
         if let Some(N::ColumnRef(c)) = inner(n)
             && c.fields.len() == 1
             && let Some(name) = string(&c.fields[0])
@@ -364,7 +371,7 @@ impl Binder<'_> {
         list: &[Node],
         targets: &mut Vec<Target>,
     ) -> SqlResult<Vec<(usize, bool, bool, i32)>> {
-        let mut out = Vec::with_capacity(list.len());
+        let mut out: Vec<(usize, bool, bool, i32)> = Vec::with_capacity(list.len());
         for n in list {
             let Some(N::SortBy(s)) = inner(n) else {
                 continue;
@@ -374,18 +381,28 @@ impl Binder<'_> {
             let key = s.node.as_deref().unwrap_or(&empty);
             let i = self.target_for(key, targets, "ORDER BY")?;
             let (desc, nulls_first) = self.sort_order(s, targets[i].expr.ty().oid)?;
-            out.push((i, desc, nulls_first, location(key)));
+            // A second key of one target sorts nothing (`targetIsInSortList`).
+            if !out.iter().any(|k| k.0 == i) {
+                out.push((i, desc, nulls_first, location(key)));
+            }
         }
         Ok(out)
     }
 
     /// How `s` sorts its key, of type `oid`: whether descending, and whether nulls come first.
     pub(crate) fn sort_order(&mut self, s: &SortBy, oid: u32) -> SqlResult<(bool, bool)> {
-        if s.sortby_dir == SortByDir::SortbyUsing as i32 {
-            return Err(SqlError::unsupported("ORDER BY ... USING"));
-        }
+        // By `<` or `>` it is as `ASC` or `DESC` where a type has these.
+        let by: Vec<&str> = s.use_op.iter().filter_map(string).collect();
+        let desc = match (s.sortby_dir == SortByDir::SortbyUsing as i32, &by[..]) {
+            (false, _) => s.sortby_dir == SortByDir::SortbyDesc as i32,
+            (true, [op @ ("<" | ">")] | ["pg_catalog", op @ ("<" | ">")])
+                if self.ordered(oid, -1).is_ok() =>
+            {
+                *op == ">"
+            }
+            _ => return Err(SqlError::unsupported("ORDER BY USING another operator")),
+        };
         self.ordered(oid, s.node.as_deref().map_or(-1, location))?;
-        let desc = s.sortby_dir == SortByDir::SortbyDesc as i32;
         let nulls_first = match SortByNulls::try_from(s.sortby_nulls) {
             Ok(SortByNulls::SortbyNullsFirst) => true,
             Ok(SortByNulls::SortbyNullsLast) => false,

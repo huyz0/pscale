@@ -179,6 +179,11 @@ impl PhysicalPlan {
                 }
                 Ok(s)
             }
+            PhysicalPlan::First { input, on } => {
+                let s = input.schema()?;
+                on.iter().try_for_each(|&i| column(&s, i).map(|_| ()))?;
+                Ok(s)
+            }
             PhysicalPlan::Nearest { input, query, .. } => {
                 query.ty(&[])?;
                 input.schema()

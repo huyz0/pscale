@@ -1,15 +1,15 @@
 //! Building the physical plan from the logical one, node by node: each node's columns are
 //! laid out by ordinal, and its expressions are lowered over its input's layout.
 
-use pscale_exec::expr::{AggExpr, AggFunc, Expr as X};
+use pscale_exec::expr::Expr as X;
 use pscale_exec::plan::{IndexRef, JoinKind as XJoin, PhysicalPlan as P, SetCall, TableRef};
 use pscale_exec::types::Field;
 
-use super::lower::{Lowerer, agg_func, ty};
+use super::lower::{Lowerer, ty};
 use crate::bind::names::Names;
 use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult};
-use crate::ir::{ColId, JoinKind, Rel};
+use crate::ir::{ColId, Expr, JoinKind, Rel};
 
 /// A built node and the ids of its output columns, by ordinal.
 pub(crate) struct Built {
@@ -274,29 +274,7 @@ impl Builder<'_> {
                 let over_keys = Lowerer { layout: &keys };
                 let aggs_x = aggs
                     .iter()
-                    .map(|(id, a)| {
-                        let func = agg_func(a)?;
-                        let arg = a.arg.as_ref().map(|e| low.expr(e)).transpose()?;
-                        if func != AggFunc::CountStar && arg.is_none() {
-                            return Err(SqlError::internal("an aggregate without its argument"));
-                        }
-                        Ok((
-                            AggExpr {
-                                func,
-                                arg,
-                                second: a.second.as_ref().map(|e| low.expr(e)).transpose()?,
-                                distinct: a.distinct,
-                                order: low.sort_keys(&a.order)?,
-                                filter: a.filter.as_ref().map(|f| low.expr(f)).transpose()?,
-                                direct: a
-                                    .direct
-                                    .iter()
-                                    .map(|e| over_keys.expr(e))
-                                    .collect::<SqlResult<_>>()?,
-                            },
-                            name(*id),
-                        ))
-                    })
+                    .map(|(id, a)| Ok((low.aggregate(a, &over_keys)?, name(*id))))
                     .collect::<SqlResult<_>>()?;
                 Built {
                     plan: P::HashAggregate {
@@ -348,6 +326,21 @@ impl Builder<'_> {
                     plan: P::Sort {
                         input: Box::new(b.plan),
                         keys,
+                    },
+                    layout: b.layout,
+                }
+            }
+            Rel::First { input, on } => {
+                let b = self.rel(input)?;
+                let at = |e: &Expr| match e {
+                    Expr::Col { id, .. } => b.layout.iter().position(|c| c == id),
+                    _ => None,
+                };
+                let on = on.iter().map(at).collect::<Option<_>>();
+                Built {
+                    plan: P::First {
+                        on: on.ok_or_else(|| SqlError::internal("DISTINCT ON of no column"))?,
+                        input: Box::new(b.plan),
                     },
                     layout: b.layout,
                 }

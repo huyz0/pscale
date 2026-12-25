@@ -199,7 +199,7 @@ impl<'a> Nodes<'a> {
         let mut n = n;
         if !tests.is_empty() {
             // Below a limit its rows are others.
-            if n.has("Filter") || matches!(n.kind, "Limit" | "Sort" | "WindowAgg") {
+            if n.has("Filter") || matches!(n.kind, "Limit" | "Sort" | "Unique" | "WindowAgg") {
                 let mut over = Node::new("Subquery Scan");
                 over.out.clone_from(&n.out);
                 over.cost = n.cost;
@@ -324,6 +324,14 @@ impl<'a> Nodes<'a> {
                 n.set("Sort Key", keys);
                 n.out.clone_from(&input.out);
                 n.cost = input.cost.sorted();
+                n.inputs.push(input);
+                n
+            }
+            P::First { input, on } => {
+                let input = self.node(input)?;
+                let mut n = Node::new("Unique");
+                n.out.clone_from(&input.out);
+                n.cost = input.cost.unique(on.len());
                 n.inputs.push(input);
                 n
             }
@@ -457,35 +465,5 @@ impl<'a> Nodes<'a> {
             Out::column(rel, name)
         };
         fields.iter().map(one).collect()
-    }
-
-    fn values(&self, p: &P, rows: &[Vec<X>]) -> SqlResult<Node> {
-        let mut named = self.named(&columns(p)?);
-        let mut n = match rows {
-            [] => {
-                let mut n = Node::new("Result");
-                n.set("One-Time Filter", "false".to_string());
-                n
-            }
-            [_] => Node::new("Result"),
-            _ => {
-                let mut n = Node::new("Values Scan");
-                let alias = self.name("*VALUES*".into());
-                for (i, c) in named.iter_mut().enumerate() {
-                    *c = Out::column(&alias, &format!("column{}", i + 1));
-                }
-                n.target = Some(Target {
-                    alias,
-                    ..Target::default()
-                });
-                n
-            }
-        };
-        n.out = match rows {
-            [row] => self.computed(&[], row.iter()),
-            _ => named,
-        };
-        n.cost = Cost::values(rows.len());
-        Ok(n)
     }
 }

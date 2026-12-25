@@ -244,3 +244,8 @@ sub_scan_top|SELECT id, (SELECT max(m.id % 1000) FROM medium m WHERE m.id % 50 =
 sub_in_or|SELECT count(*) FROM facts WHERE few = 3 OR many IN (SELECT id FROM small)
 sub_any_less|SELECT count(*) FROM small s WHERE s.id % 500 = 1 AND (s.id % 100 < ANY (SELECT m.id % 50 FROM medium m WHERE m.id % 7 = s.id % 7)) IS NOT FALSE
 lat_values|SELECT count(l.x) FROM facts f, LATERAL (VALUES (f.few), (f.many)) l(x)
+on_few|SELECT DISTINCT ON (few) few, id, f FROM facts ORDER BY few, uniq DESC
+on_many|SELECT DISTINCT ON (many) many, id FROM facts ORDER BY many, id
+on_text|SELECT DISTINCT ON (title) title, id FROM strings ORDER BY title, id DESC
+on_two|SELECT DISTINCT ON (few, rare) id FROM facts ORDER BY few, rare, id
+on_known|SELECT DISTINCT ON (few) few, id FROM facts WHERE few = 3 ORDER BY few, uniq DESC

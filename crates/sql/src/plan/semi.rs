@@ -105,9 +105,10 @@ fn col_non_null(id: ColId, r: &Rel) -> bool {
                     if matches!(**arg, Expr::Col { id: x, .. } if x == id))
             }) || col_non_null(id, input)
         }
-        Rel::Sort { input, .. } | Rel::Limit { input, .. } | Rel::With { input, .. } => {
-            col_non_null(id, input)
-        }
+        Rel::Sort { input, .. }
+        | Rel::First { input, .. }
+        | Rel::Limit { input, .. }
+        | Rel::With { input, .. } => col_non_null(id, input),
         Rel::Project { input, exprs } => exprs
             .iter()
             .find(|(c, _)| *c == id)

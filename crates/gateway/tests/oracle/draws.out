@@ -809,3 +809,13 @@ columns count:20:8:-1:0
 row 5
 done SELECT 1
 ready I
+> select count(*) > 1 from (select distinct on (b) b, g from (select g, g % 3 + 1 as b from generate_series(1, 300) g) s where b = 1 + floor(random() * 3)::int order by b, g) q
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select count(*) < 90 from (select distinct on (b) b from (select g % 100 as b from generate_series(1, 10000) g) s) q where b * 0 + random() < 0.5
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I

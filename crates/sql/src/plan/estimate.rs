@@ -64,6 +64,7 @@ pub(crate) fn rows(r: &Rel) -> f64 {
         Rel::Lateral {
             input, rows: each, ..
         } => rows(input) * each.max(1.0),
+        Rel::First { input, .. } => rows(input).min(DEFAULT_NUM_DISTINCT),
         Rel::Aggregate { input, groups, .. } => {
             if groups.is_empty() {
                 1.0

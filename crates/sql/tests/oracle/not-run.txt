@@ -56,6 +56,7 @@ insert into t (a, b) values (25, 2147483648): DML
 insert into t (a, b) values (3, 1) on conflict (a) do update set b = 1 / (t.b - 10): DML
 insert into t (a, b) values (4, 1) on conflict (a, a) where b > 3 do update set b = excluded.a + t.a + excluded.b returning b: DML
 insert into t (a, b) with x as (select 301 as k, 5 as v) select k, v from x returning a, b: DML
+insert into t (a, b, c) select distinct on (x) x, z, y from u where x is not null order by x, y on conflict (a) do update set b = coalesce(excluded.b, 0) + coalesce(t.b, 0), c = excluded.c returning a, b, c: DML
 insert into t (a, b, c) values (1, 5, 'x'), (2, 6, 'y'), (12, 7, 'z') on conflict on constraint t_pkey do update set b = t.b + excluded.b, c = excluded.c || t.c returning *: DML
 insert into t (a, b, h) values (2, 1, 7), (13, 1, 8) on conflict (a) do update set h = excluded.h * t.b, f = excluded.f is null: DML
 insert into t (a, c) values (13, 'only c') returning *: DML
@@ -70,6 +71,7 @@ insert into t values (11, 1, 'new', 1.5, 1.5, true, '2024-05-05', 11): DML
 insert into t values (12, '12', 'x', 3.7, 1, false, null, null) returning a, b, d: DML
 insert into t values (20, 20, 'twenty', 20, 20, true, '2020-02-20', 20): DML
 insert into u (x, y) select a, c from t where a < 3 union all select 50, 'new' returning x, y: DML
+insert into u (x, y) select distinct on (f) a, 'first' from t order by f, a: DML
 insert into u select g, 'g' || g, null from generate_series(100, 103) g returning x, y: DML
 insert into u select t.a, l.y, 7 from t left join lateral (select y from u where x = t.a limit 1) l on true where t.a in (3, 4, 11): DML
 insert into u values (generate_series(200, 201), 'v', unnest(array[7, 8, 9])) returning x, z: DML

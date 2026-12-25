@@ -223,7 +223,9 @@ pub(super) fn outer(rel: &mut Rel, init: &mut Inits) -> Vec<Expr> {
 fn first_of(mut rel: Rel) -> Rel {
     loop {
         rel = match rel {
-            Rel::Project { input, .. } | Rel::Sort { input, .. } => *input,
+            Rel::Project { input, .. } | Rel::Sort { input, .. } | Rel::First { input, .. } => {
+                *input
+            }
             Rel::Limit {
                 input,
                 limit:
@@ -244,7 +246,7 @@ fn first_of(mut rel: Rel) -> Rel {
     }
 }
 
-fn constant(value: Value, ty: Oid) -> Expr {
+pub(super) fn constant(value: Value, ty: Oid) -> Expr {
     Expr::Const {
         value,
         ty: SqlType::new(ty),

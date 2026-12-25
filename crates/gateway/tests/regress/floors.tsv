@@ -51,9 +51,9 @@ random	38	5
 regex	97	0
 regproc	75	0
 returning	0	58
-select	39	27
-select_distinct	43	16
-select_distinct_on	4	0
+select	46	27
+select_distinct	44	16
+select_distinct_on	8	0
 select_having	23	0
 select_implicit	38	4
 sequence	204	19
@@ -66,7 +66,7 @@ timestamptz	342	30
 timetz	48	3
 transactions	387	25
 tsearch	353	38
-tsrf	47	5
+tsrf	51	5
 tstypes	228	0
 union	124	14
 update	72	89

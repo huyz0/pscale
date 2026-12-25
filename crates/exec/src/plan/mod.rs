@@ -339,6 +339,14 @@ pub enum PhysicalPlan {
         /// Those that one of these finds are all that count.
         any: Vec<Match>,
     },
+    /// `DISTINCT ON`: of rows in the order of these columns, whatever their directions, the first
+    /// of each stretch in which they are equal.
+    First {
+        /// The input.
+        input: Box<PhysicalPlan>,
+        /// The columns; nulls are equal.
+        on: Vec<usize>,
+    },
     /// `OFFSET` then `LIMIT`.
     Limit {
         /// The input.

@@ -1815,7 +1815,6 @@ delete from t using u where t.a = u.x returning *
 delete from t using u, (values (1, 'x')) v(n, m) where t.a = u.x returning v.*, u.y
 --# describe
 delete from t using u where t.a = $1 and u.x = $2
-
 --# describe
 select * from t, (select t.a) l
 --# describe
@@ -1892,3 +1891,47 @@ insert into u (x, y) values (1, 'a') on conflict on constraint u_pkey do update 
 insert into u select a, b from t where a = $1 on conflict (x, y) do update set (z, y) = (default, 'q')
 --# describe
 insert into u (x, y) values (1, 'a') on conflict (x, y) where z > $1 do nothing
+--# describe
+select distinct on (b) b, a from t order by b, a
+--# describe
+select distinct on (a, b) c, d as k from t order by b, a, f desc
+--# describe
+select distinct on (2) a, b || 'x' as bx from t
+--# describe
+select distinct on ('x') 'x', null from t
+--# describe
+select distinct on (j) id from jdoc
+--# describe
+select distinct on (t) id from jdoc
+--# describe
+select distinct on (t, id) id from jdoc order by id
+--# describe
+select distinct on (3) a from t
+--# describe
+select distinct on (sum(a)) b from t group by b
+--# describe
+select distinct on (zz) a from t
+--# describe
+select distinct on (b, generate_series(1, 2)) a from t
+--# describe
+select a from t order by 'x'
+--# describe
+select a from t order by null
+--# describe
+select a from t group by 1.5
+--# describe
+select a from t order by 'x'::text, true, -1
+--# describe
+select a from t union select x from u order by 'x'
+--# describe
+select a from t order by b using ~<~
+--# describe
+select a from t order by b using operator(pg_catalog.>) nulls last
+--# describe
+select a from t order by b using =
+--# describe
+select id from jdoc order by t using <
+--# describe
+select distinct on (a, c) a, b, c from t order by c, a, b, c desc
+--# describe
+select distinct on (a, c) a, b, c from t order by c, a, b, c

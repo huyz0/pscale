@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use pscale_exec::expr::Expr;
-use pscale_exec::plan::{JoinKind, KeyBound, KeyPart, PhysicalPlan as P, SortKey};
+use pscale_exec::plan::{JoinKind, KeyBound, KeyPart, PhysicalPlan as P};
 use pscale_exec::scalar::eval::{Env, eval_row};
 use pscale_exec::scalar::ops;
 use pscale_exec::types::Datum;
@@ -312,6 +312,11 @@ impl Eval<'_, '_> {
                 let rows = self.node(input)?;
                 self.sort(rows, keys)?
             }
+            P::First { input, on } => {
+                let mut rows = self.node(input)?;
+                rows.dedup_by(|b, a| on.iter().all(|&i| same(&a[i..=i], &b[i..=i])));
+                rows
+            }
             P::Limit {
                 input,
                 limit,
@@ -434,27 +439,6 @@ impl Eval<'_, '_> {
             }
             other => panic!("the reference evaluator on {other:?}"),
         })
-    }
-
-    fn sort(&self, rows: Vec<Vec<Datum>>, keys: &[SortKey]) -> Result<Vec<Vec<Datum>>> {
-        let mut keyed: Vec<(Vec<Datum>, Vec<Datum>)> = rows
-            .into_iter()
-            .map(|r| {
-                let k = keys
-                    .iter()
-                    .map(|k| self.eval(&k.expr, &r))
-                    .collect::<Result<_>>()?;
-                Ok((k, r))
-            })
-            .collect::<Result<_>>()?;
-        keyed.sort_by(|(a, _), (b, _)| {
-            keys.iter()
-                .zip(a.iter().zip(b))
-                .map(|(k, (x, y))| order(x, y, k.descending, k.nulls_first))
-                .find(|o| *o != Ordering::Equal)
-                .unwrap_or(Ordering::Equal)
-        });
-        Ok(keyed.into_iter().map(|(_, r)| r).collect())
     }
 
     fn join(

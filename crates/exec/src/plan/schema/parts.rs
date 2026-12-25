@@ -21,6 +21,7 @@ impl PhysicalPlan {
             PhysicalPlan::PkGet { key, filter, .. } => key.iter().chain(filter).collect(),
             PhysicalPlan::Keyed { .. }
             | PhysicalPlan::Append { .. }
+            | PhysicalPlan::First { .. }
             | PhysicalPlan::Common { .. } => vec![],
             PhysicalPlan::Filter { predicate, .. } => vec![predicate],
             PhysicalPlan::Project { exprs, .. } => named_exprs(exprs),
@@ -89,6 +90,7 @@ impl PhysicalPlan {
             | PhysicalPlan::HashAggregate { input, .. }
             | PhysicalPlan::Window { input, .. }
             | PhysicalPlan::Sort { input, .. }
+            | PhysicalPlan::First { input, .. }
             | PhysicalPlan::Lateral { input, .. }
             | PhysicalPlan::Limit { input, .. } => vec![input],
             PhysicalPlan::Append { inputs, .. } => inputs.iter().collect(),

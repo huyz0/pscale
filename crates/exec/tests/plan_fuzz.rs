@@ -221,6 +221,7 @@ fn join_inputs(p: &PhysicalPlan) -> Vec<&PhysicalPlan> {
             | PhysicalPlan::Project { input, .. }
             | PhysicalPlan::HashAggregate { input, .. }
             | PhysicalPlan::Sort { input, .. }
+            | PhysicalPlan::First { input, .. }
             | PhysicalPlan::Limit { input, .. } => stack.push(input),
             _ => {}
         }

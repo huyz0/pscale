@@ -4793,7 +4793,6 @@ update t set b = 1/(u.x - 1) from u where t.a = u.x and u.x = 1
 update s set k = null from t where t.a = s.k and t.a = 1
 --# rows after=t
 update t set a = 5 from u where t.a = u.x and u.x = 1
-
 --# rows
 select a, (select max(z) from u where x = t.a) from t
 --# rows
@@ -5080,3 +5079,119 @@ insert into t (a, b) values (2, 1) on conflict (a, b) do nothing
 insert into t (a, b) values (2, 1) on conflict ((a + 1)) do nothing
 --# rows after=s
 insert into s values (1, 'q', null) on conflict (k) do nothing
+--# rows
+select distinct on (b) b, a, c from t order by b, a
+--# rows
+select distinct on (b) b, a from t order by b desc nulls last, a desc
+--# rows
+select distinct on (f) f, count(*) as n from t group by f, b order by f nulls first, 2 desc
+--# rows
+select distinct on (x, z) y from u order by z, x, y desc
+--# rows
+select distinct on (c) c from t
+--# rows
+select distinct on (d) d, a from t order by d, a limit 3 offset 1
+--# rows
+select distinct on (e, e) e, a from t order by 1, a desc
+--# rows
+select distinct on (b, c) b, c, a from t order by b, c, a
+--# rows
+select distinct on (b, c) b, c from t order by c
+--# rows
+select distinct on (b % 20) a, b from t order by b % 20, a desc
+--# rows
+select distinct on (1) a from t order by a
+--# rows
+select distinct on (b) a, b from t order by b, a, c desc
+--# rows
+select * from (select distinct on (b) b, a, c from t order by b, a) q where b = 20
+--# rows
+select * from (select distinct on (b) b, a, c from t order by b, a) q where a > 1
+--# rows
+select * from (select distinct on (b) b, a, c from t order by b, a) q where b > 10 and c like 'b%'
+--# rows
+select t.a, l.* from t left join lateral (select distinct on (u.x) u.x, u.y from u where u.x >= t.a order by u.x, u.y desc) l on true where t.a < 7 order by t.a, l.x
+--# rows
+select a, (select count(*) from (select distinct on (i.b) i.b from t i where i.a <= t.a) q) from t
+--# rows
+select a from t where exists (select distinct on (x) x from u where x = t.a)
+--# rows
+select a from t where a in (select distinct on (z) x from u order by z, x)
+--# rows
+select distinct on (b) b, generate_series(1, 2) as g from t where b > 10 order by b
+--# rows
+select distinct on (b) b, generate_series(1, 2) as g from t where b > 10 order by b, g desc
+--# rows
+select distinct on (g) generate_series(1, 3) as g, 7 from t
+--# rows
+select distinct on (b) b, a from t where b = 20 order by b, a desc
+--# rows
+select distinct on (upper(c)) upper(c), c, a from t order by upper(c), c collate "C", a
+--# rows
+select distinct on (iv) k, iv from m order by iv, k
+--# rows
+select distinct on (b) b from t union all select distinct on (x) x from u
+--# rows
+with recursive r(n) as (select 1 union all select l.n from (select distinct on (n % 2) n + 1 as n from r) l where l.n < 6) select n from r
+--# rows
+select count(*), sum(a) from (select distinct on (b) a from t order by b, a) q
+--# rows after=u
+insert into u (x, y) select distinct on (f) a, 'first' from t order by f, a
+--# rows
+select distinct on (b) null, 'x' from t
+--# rows
+select distinct on ('x'::text) 'x', a from t order by 'x'::text, a
+--# rows
+select distinct on (b) b, a from t where b = 20 order by b, c desc, a
+--# rows
+select distinct on (b, c) b, c, a from t where b = 20 order by b, c, a desc
+--# rows
+select distinct on (b, c) b, c, a from t where b = 20 and 'banana' = c order by b, c, a desc
+--# rows
+select t.a, l.* from t, lateral (select distinct on (x) x, y from u where x = t.a order by x, y) l order by t.a
+--# rows
+select distinct on (b) b, a from t where b = a * 10 order by b, a
+--# rows
+select distinct on (b) b, a from t where b = 20 or a = 1 order by b, a
+--# rows
+select distinct on (t.b) t.b, u.y from t left join u on u.x = t.a and u.x = 2 where t.b = 20 order by t.b, u.y nulls last
+--# rows
+select distinct on (u.x) u.x, t.a from t left join u on u.x = 2 order by u.x, t.a
+--# rows
+select distinct on (u.x) u.x, t.a from t left join u on u.x = 2 and t.a > 3 order by u.x, t.a
+--# rows
+select distinct on (t.b) t.b, u.x from u right join t on t.a = 2 and t.b = 20 order by t.b, u.x
+--# rows
+select distinct on (b) b, a from t where b = (select max(z) from u where z < 25) order by b, a
+--# rows
+select distinct on (q.k) q.k, q.a from (select 7 as k, a from t) q order by q.k, q.a desc
+--# rows
+select distinct on (x) x, y from u where x = 77
+--# rows
+select a, b from t order by b using >, a using <
+--# rows
+select b, a from t order by b using > nulls last, a using operator(pg_catalog.>)
+--# rows
+select array_agg(a order by b using >, a) from t
+--# rows
+select * from (select distinct on (b) b, 1 / 0 as z from t) q where false
+--# rows
+select count(*) from (select distinct on (b) b, generate_series(1, 2) from t) q
+--# rows
+select distinct on (b) b, count(*) from t where b = 20 group by b
+--# rows
+select distinct on (b) b, count(*) from t where b in (10, 20) group by b, a > 5 order by b, 2 desc
+--# rows
+select distinct on (b) b, a, row_number() over (order by a) from t order by b, a
+--# rows
+select distinct on (r) rank() over (order by b nulls last) as r, b from t order by r
+--# rows
+select distinct on (b) b, sum(a) over (partition by b order by a) as s from t order by b, s desc
+--# rows
+select distinct on (b) b, n from (select b, a, row_number() over (partition by b order by a) as n from t where b = 20) q order by b, a
+--# rows
+select b, a, count(*) over (order by b nulls first) from (select distinct on (b) b, a from t order by b, a desc) q
+--# rows
+select distinct on (b) b, x.v from t, lateral (select max(u.x) over (order by u.x) + t.a as v from u) x order by b, x.v desc
+--# rows
+select q.b, (select distinct on (u.x) row_number() over (order by u.x, u.y) from u where u.x > q.b::bigint - 20 order by u.x, u.y limit 1) from (select distinct on (b) b from t) q

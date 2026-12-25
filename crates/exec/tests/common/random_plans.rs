@@ -152,10 +152,23 @@ pub fn random_plan(rng: &mut Rng, t: &TableRef, u: &TableRef) -> (PhysicalPlan, 
             })
             .collect();
         keys.extend(ids.iter().map(|&i| SortKey::asc(Expr::col(i))));
+        // The first of each stretch equal in some of the first keys.
+        let on: Vec<usize> = (keys[..rng.below(keys.len() as u64) as usize + 1].iter())
+            .filter_map(|k| match k.expr {
+                Expr::Column(i) => Some(i),
+                _ => None,
+            })
+            .collect();
         p = PhysicalPlan::Sort {
             input: Box::new(p),
             keys,
         };
+        if rng.chance(4) {
+            p = PhysicalPlan::First {
+                input: Box::new(p),
+                on,
+            };
+        }
         if rng.chance(2) {
             p = PhysicalPlan::Limit {
                 input: Box::new(p),
