@@ -5,21 +5,25 @@ mod session;
 use std::sync::Arc;
 
 use pscale_catalog::{Database, Directory};
-use pscale_sql::search::{Method, Metric};
+use pscale_sql::search::{Holds, Method, Metric, SearchIndex};
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead};
 use session::common::{Disk, open, poll_pinned, run};
 use session::{Session, code, define, fresh};
 
 const TABLE: &str = "create table t (id int primary key, a vector(2), v vector(3))";
 const INDEX: &str = "create index s on t using hnsw (v vector_ip_ops) with (ef_construction=70)";
+/// Those over the words of a text.
+const TEXTS: [&str; 3] = [
+    "create table d (id int primary key, v tsvector, body text)",
+    "create index on d using gin (v)",
+    "create index on d using gin (to_tsvector('3748', body))",
+];
 
 /// The search indexes that a plan of `s` may use, and all of them.
 async fn seen(s: &mut Session) -> (Vec<String>, Vec<String>) {
     let c = s.catalog().await;
     let t = c.find("public", "t").unwrap();
-    let names = |all: &[pscale_sql::search::SearchIndex]| {
-        all.iter().map(|i| i.name.clone()).collect::<Vec<_>>()
-    };
+    let names = |all: &[SearchIndex]| all.iter().map(|i| i.name.clone()).collect::<Vec<_>>();
     (names(&t.def.searches), names(&t.searches))
 }
 
@@ -33,6 +37,7 @@ fn a_search_index_is_read_back_as_defined_after_a_restart() {
             let home = dir.create("d", false, |_| 1).await.unwrap();
             let db = Arc::new(Database::open(store, home.id).await.unwrap());
             define(&db, &[TABLE, INDEX, "create index on t using ivfflat (v)"]).await;
+            define(&db, &TEXTS).await;
             home.id
         };
         let db = Arc::new(Database::open(open(&disk), id).await.unwrap());
@@ -46,8 +51,8 @@ fn a_search_index_is_read_back_as_defined_after_a_restart() {
         };
         assert_eq!((&*hnsw.name, hnsw.method), ("s", Method::Hnsw));
         assert_eq!(
-            (hnsw.metric, &hnsw.columns[..]),
-            (Metric::InnerProduct, &[2][..])
+            (hnsw.holds, &hnsw.columns[..]),
+            (Holds::Vector(Metric::InnerProduct), &[2][..])
         );
         assert_eq!(hnsw.options.get("ef_construction"), Some(70));
         assert_eq!(hnsw.options.get("m"), None);
@@ -55,9 +60,22 @@ fn a_search_index_is_read_back_as_defined_after_a_restart() {
             (&*ivfflat.name, ivfflat.method),
             ("t_v_idx", Method::Ivfflat)
         );
-        assert_eq!(ivfflat.metric, Metric::L2);
+        assert_eq!(ivfflat.holds, Holds::Vector(Metric::L2));
         let last = ivfflat.id;
         assert!(hnsw.id < last);
+        let d = c.find("public", "d").unwrap();
+        let read = |i: &SearchIndex| (i.name.clone(), i.method, i.holds, i.columns.clone());
+        let read: Vec<_> = d.searches.iter().map(read).collect();
+        let index = |name: &str, config, column| {
+            let holds = Holds::Lexemes(config);
+            (name.to_string(), Method::Gin, holds, vec![column])
+        };
+        let all = [
+            index("d_v_idx", None, 1),
+            index("d_to_tsvector_idx", Some(3748), 2),
+        ];
+        assert_eq!(read, all);
+        let last = d.searches[1].id;
         // Its id is not given again.
         s.ddl("create table u (a int)").await.unwrap();
         let u = s.catalog().await;
@@ -128,6 +146,24 @@ fn a_dropped_index_is_gone_with_its_name_and_a_tables_go_with_it() {
         // With the table the index's row goes too, or no catalog could be read.
         define(&db, &["drop table t", TABLE, INDEX]).await;
         assert_eq!(seen(&mut Session::new(&db, ReadCommitted)).await.0, ["s"]);
+    });
+}
+
+/// What `hnsw` says of an expression pgvector would take.
+#[test]
+fn only_what_the_words_are_of_may_be_an_expression() {
+    run(async {
+        let (_, db) = fresh().await;
+        define(&db, &[TABLE, TEXTS[0]]).await;
+        for sql in [
+            "create index on t using hnsw ((v + v) vector_l2_ops)",
+            "create index on d using gin ((v || v))",
+            "create index on d using gin (to_tsvector('simple', body || body))",
+            "create index on d using gin (v, v)",
+        ] {
+            let refused = Session::new(&db, ReadCommitted).ddl(sql).await;
+            assert_eq!(code(refused).0, "0A000", "{sql}");
+        }
     });
 }
 

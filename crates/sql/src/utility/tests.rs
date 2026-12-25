@@ -199,6 +199,7 @@ fn an_index_and_a_drop() {
             if_not_exists: true,
             concurrently: false,
             columns: vec!["b".into(), "a".into()],
+            expr: None,
             using: None,
         }))
     );
@@ -447,7 +448,6 @@ fn a_search_index_and_its_drop() {
     assert_eq!(ok("drop index a").tag(), "DROP INDEX");
     for sql in [
         "create index on t using hnsw (v vector_l2_ops) where v is not null",
-        "create index on t using hnsw ((v + v) vector_l2_ops)",
         "create index on t using hnsw (v collate \"C\" vector_l2_ops)",
         "create index on t using hnsw (v vector_l2_ops (m = 1))",
         "create index on t using hnsw (v vector_l2_ops) include (n)",

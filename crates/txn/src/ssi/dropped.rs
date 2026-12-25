@@ -35,10 +35,10 @@ impl Ssi {
         let points = self.points.range::<[u8], _>(from);
         let points = points.take_while(|(k, _)| k.starts_with(index));
         let mut readers: BTreeSet<TxnId> = points.flat_map(|(_, ids)| ids).copied().collect();
-        for (id, start, _) in &self.ranges {
+        for r in &self.ranges {
             // A scan is of one index.
-            if matches!(start, Bound::Included(k) | Bound::Excluded(k) if k.starts_with(index)) {
-                readers.insert(*id);
+            if matches!(&r.start, Bound::Included(k) | Bound::Excluded(k) if k.starts_with(index)) {
+                readers.insert(r.id);
             }
         }
         for id in readers {
@@ -72,14 +72,15 @@ impl Ssi {
     fn read_rows(&mut self, id: TxnId, rows: &[u8]) -> Result<(), OverBudget> {
         let end = past(rows);
         let has = |r: &super::Range| {
-            r.0 == id
-                && matches!(&r.1, Bound::Included(k) if **k == *rows)
-                && matches!(&r.2, Bound::Excluded(k) if **k == *end)
+            r.id == id
+                && r.sought.is_none()
+                && matches!(&r.start, Bound::Included(k) if **k == *rows)
+                && matches!(&r.end, Bound::Excluded(k) if **k == *end)
         };
         if self.ranges.iter().any(has) {
             return Ok(());
         }
-        self.read_range(id, Bound::Included(rows), Bound::Excluded(&end))
+        self.read_range(id, Bound::Included(rows), Bound::Excluded(&end), None)
     }
 
     /// `by` undid all but its first `writes`.

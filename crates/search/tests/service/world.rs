@@ -415,7 +415,7 @@ impl World {
     pub async fn check(&mut self, id: u64) -> Result<(), IndexError> {
         let txn = begin(&self.store, ReadCommitted);
         let view = txn.view().unwrap();
-        txn.read_index(view, &range()).await.unwrap();
+        txn.read_index(view, &range(), None).await.unwrap();
         let index = self.reader(id).await?;
         let (rows, rng) = (&self.rows, &mut self.rng);
         let found = index.search(view.ts().as_u64(), |s| Ok(compare(s, rows, false, rng)))?;

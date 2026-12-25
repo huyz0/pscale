@@ -10,7 +10,8 @@ use pscale_sst::KeyRange;
 
 use super::serial::read_index;
 use super::{Engine, Memory, View};
-use crate::{Step, TxnError, TxnId};
+use crate::ssi::Tests;
+use crate::{Sought, Step, TxnError, TxnId};
 
 /// The bounds of `r`.
 pub(super) fn bounds(r: &KeyRange) -> (Bound<&[u8]>, Bound<&[u8]>) {
@@ -50,7 +51,7 @@ impl Engine {
             Err(w) => return Ok(self.wait_for_commit(id, w)),
         };
         let end = last.as_deref().map_or(end, Bound::Included);
-        self.note_range(id, view, start, end)?;
+        self.note_range(id, view, (start, end), None)?;
         Ok(Step::Done(Memory::Has(())))
     }
 
@@ -181,17 +182,18 @@ impl Engine {
         end: Bound<&[u8]>,
     ) -> Result<(), TxnError> {
         self.active(id)?;
-        self.note_range(id, view, start, end)
+        self.note_range(id, view, (start, end), None)
     }
 
     /// SSI for a scan of a range by `id`: a SIREAD lock on it, and an edge to every concurrent
-    /// writer of a version it does not see. In a spread database the range is remembered.
-    fn note_range(
+    /// writer of a version it does not see, and with `sought` finds. In a spread database the range is
+    /// remembered.
+    pub(super) fn note_range(
         &mut self,
         id: TxnId,
         view: View,
-        start: Bound<&[u8]>,
-        end: Bound<&[u8]>,
+        (start, end): (Bound<&[u8]>, Bound<&[u8]>),
+        sought: Option<&Sought>,
     ) -> Result<(), TxnError> {
         if self.remembers(id) {
             self.remember(id, |r| {
@@ -210,14 +212,18 @@ impl Engine {
         if !self.is_ssi(id) {
             return Ok(());
         }
-        if self.ssi.read_range(id, start, end).is_err() {
+        if self.ssi.read_range(id, start, end, sought).is_err() {
             return Err(self.fail(id, TxnError::OutOfPredicateLocks));
         }
         let mut pairs = Vec::new();
+        let mut tests = Tests::new();
+        let mut finds = |row: Option<&[u8]>| {
+            sought.is_none_or(|sought| row.is_some_and(|row| tests.finds(sought, row)))
+        };
         // Nobody else's write makes an edge.
         for w in self.ssi.all_tracked().filter(|w| *w != id) {
             let writer = self.txns.get_mut(&w);
-            if writer.is_some_and(|txn| txn.writes_in(start, end)) {
+            if writer.is_some_and(|txn| txn.writes_in(start, end, &mut finds)) {
                 pairs.push((id, w));
             }
         }
@@ -232,7 +238,7 @@ impl Engine {
             })
             .collect();
         for (key, seen) in newer {
-            self.ssi_unseen(id, &key, seen, &mut pairs);
+            self.ssi_unseen((id, &key), seen, &mut finds, &mut pairs);
         }
         self.edges(id, &pairs)?;
         match start {

@@ -335,7 +335,7 @@ fn with_values(source: &P, width: usize, assignments: &[(usize, X)], check: Opti
 
 /// The scan of the table written: every node above it passes its rows through on the left.
 fn target(p: &mut P, table: u64) -> SqlResult<&mut P> {
-    if let P::Keyed { input, .. } = p {
+    while let P::Keyed { input, .. } | P::Matching { input, .. } = p {
         *p = (**input).clone();
     }
     match p {

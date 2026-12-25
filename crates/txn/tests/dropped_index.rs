@@ -8,8 +8,9 @@ use std::ops::ControlFlow;
 
 use common::{H, VecLog};
 use pscale_sim::Entropy;
+use pscale_sst::KeyRange;
 use pscale_txn::Isolation::{ReadCommitted, Serializable};
-use pscale_txn::{BeginOptions, Commit, Settings, Step, TxnError, TxnId};
+use pscale_txn::{BeginOptions, Commit, Settings, Sought, Step, TxnError, TxnId};
 
 /// The keys of `index` of the table begin so; 0 is its rows.
 fn prefix(index: u32) -> Vec<u8> {
@@ -252,5 +253,33 @@ fn who_commits_beside_a_dropped_index_is_in_some_order() {
         let all: usize = (0..2_000).map(|seed| run(seed, spread)).sum();
         // Most do.
         assert!(all > 4_000, "{spread}: {all}");
+    }
+}
+
+/// Who read the dropped index has read all rows, also if a search for some words had the same range.
+#[test]
+fn a_search_over_the_rows_is_less_than_what_a_drop_leaves() {
+    for search in [false, true] {
+        let mut h = H::with(Settings::default());
+        let [t, u, d] = [Serializable, Serializable, ReadCommitted].map(|iso| h.begin(iso));
+        let views = [t, u].map(|id| h.e.view(id).unwrap());
+        assert_eq!(read(&mut h, t, 1, true), Ok(vec![]));
+        if search {
+            let rows = KeyRange {
+                start: prefix(0),
+                end: Some(prefix(1)),
+            };
+            let none = Sought::new(9, 1, |_| false);
+            h.e.read_index(t, views[0], &rows, Some(&none)).unwrap();
+        }
+        h.e.read_at(u, views[1], b"9").unwrap();
+        drop_index(&mut h, d, false).unwrap();
+        commit(&mut h, d).unwrap();
+        // It knows no index any more, so no entry of one meets what `t` read.
+        h.write(u, &row(5), &[1]);
+        commit(&mut h, u).unwrap();
+        let done = h.try_write(t, b"9", Some(b"x"));
+        let done = done.and_then(|_| commit(&mut h, t));
+        assert_eq!(done, Err(TxnError::SerializationFailure), "{search}");
     }
 }

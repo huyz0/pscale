@@ -22,6 +22,7 @@ use super::slot::{Slot, slot_to_param};
 use crate::bind::{Bound, Statement};
 use crate::error::SqlResult;
 use crate::ir::{Expr, Rel};
+use crate::search::keep_configurations;
 use crate::types::REGCLASS;
 
 /// A plan generic over its slots, and the slots by parameter number past `first`.
@@ -60,6 +61,7 @@ pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Gene
     let mut slots: Vec<Slot> = Vec::new();
     let mut by_loc = BTreeMap::new();
     for_each_expr(&mut bound.stmt, &mut |e| {
+        keep_configurations(e);
         slot_to_param(e, first, &mut slots, &mut by_loc)
     });
     let mut query = super::plan_statement(bound.stmt, bound.next_col, (&bound.sizes, settings))?;

@@ -39,6 +39,7 @@ states! {
     WRONG_OBJECT_TYPE = b"42809", "`wrong_object_type`";
     AMBIGUOUS_ALIAS = b"42P09", "`ambiguous_alias`";
     INVALID_TABLE_DEFINITION = b"42P16", "`invalid_table_definition`";
+    INVALID_OBJECT_DEFINITION = b"42P17", "`invalid_object_definition`";
     DUPLICATE_TABLE = b"42P07", "`duplicate_table`";
     DEPENDENT_OBJECTS_STILL_EXIST = b"2BP01", "`dependent_objects_still_exist`";
     DUPLICATE_OBJECT = b"42710", "`duplicate_object`";

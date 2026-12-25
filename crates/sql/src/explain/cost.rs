@@ -331,3 +331,14 @@ pub(super) fn width(fields: &[Field]) -> f64 {
     };
     fields.iter().map(one).sum()
 }
+
+/// The number that a `LIMIT` or an `OFFSET` is, if it is a constant.
+pub(super) fn value(e: Option<&X>) -> Option<f64> {
+    match e? {
+        X::Literal {
+            value: Datum::Int8(n),
+            ..
+        } => Some(*n as f64),
+        _ => None,
+    }
+}

@@ -11,7 +11,11 @@ use pscale_clock::Timestamp;
 use crate::TxnId;
 
 mod dropped;
+mod sought;
+
 pub(crate) use dropped::Dropped;
+pub use sought::Sought;
+pub(crate) use sought::Tests;
 
 /// Bytes charged per SIREAD entry on top of its key bytes.
 const SIREAD_OVERHEAD: usize = 48;
@@ -46,7 +50,21 @@ impl Node {
     }
 }
 
-type Range = (TxnId, Bound<Box<[u8]>>, Bound<Box<[u8]>>);
+#[derive(Debug)]
+struct Range {
+    id: TxnId,
+    start: Bound<Box<[u8]>>,
+    end: Bound<Box<[u8]>>,
+    /// Of the rows in it, what was read; all without.
+    sought: Option<Sought>,
+}
+
+impl Range {
+    fn cost(&self) -> usize {
+        let sought = self.sought.as_ref().map_or(0, Sought::bytes);
+        SIREAD_OVERHEAD + bound_len(&self.start) + bound_len(&self.end) + sought
+    }
+}
 
 /// The SSI state of one leader.
 #[derive(Debug)]
@@ -153,33 +171,44 @@ impl Ssi {
         Ok(())
     }
 
-    /// A SIREAD lock on a scanned range: a later write anywhere in it conflicts.
+    /// A SIREAD lock on a scanned range: a later write anywhere in it conflicts, or if the range was
+    /// searched, one of a row that the search finds.
     pub(crate) fn read_range(
         &mut self,
         id: TxnId,
         start: Bound<&[u8]>,
         end: Bound<&[u8]>,
+        sought: Option<&Sought>,
     ) -> Result<(), OverBudget> {
-        let len = |b: &Bound<&[u8]>| match b {
-            Bound::Included(k) | Bound::Excluded(k) => k.len(),
-            Bound::Unbounded => 0,
+        let range = Range {
+            id,
+            start: start.map(Box::from),
+            end: end.map(Box::from),
+            sought: sought.cloned(),
         };
-        let cost = SIREAD_OVERHEAD + len(&start) + len(&end);
+        let cost = range.cost();
         if self.bytes + cost > self.budget {
             return Err(OverBudget);
         }
         self.bytes += cost;
-        self.ranges
-            .push((id, start.map(Box::from), end.map(Box::from)));
+        self.ranges.push(range);
         Ok(())
     }
 
-    /// Transactions holding a SIREAD lock that covers `key`.
-    pub(crate) fn readers_of(&self, key: &[u8]) -> BTreeSet<TxnId> {
+    /// Transactions holding a SIREAD lock that covers `key`, where `finds` says whether a search finds
+    /// what is written there. What it found before, its transaction read by key.
+    pub(crate) fn readers_of(
+        &self,
+        key: &[u8],
+        mut finds: impl FnMut(&Sought) -> bool,
+    ) -> BTreeSet<TxnId> {
         let mut out: BTreeSet<TxnId> = self.points.get(key).cloned().unwrap_or_default();
-        for (id, start, end) in &self.ranges {
-            if contains(start, end, key) {
-                out.insert(*id);
+        for r in &self.ranges {
+            if !contains(&r.start, &r.end, key) || out.contains(&r.id) {
+                continue;
+            }
+            if r.sought.as_ref().is_none_or(&mut finds) {
+                out.insert(r.id);
             }
         }
         out
@@ -354,13 +383,11 @@ impl Ssi {
             }
         }
         let mut freed = 0;
-        self.ranges.retain(|(t, s, e)| {
-            if *t == id {
-                freed += SIREAD_OVERHEAD + bound_len(s) + bound_len(e);
-                false
-            } else {
-                true
+        self.ranges.retain(|r| {
+            if r.id == id {
+                freed += r.cost();
             }
+            r.id != id
         });
         self.bytes -= freed;
         for other in n.ins.iter().chain(n.outs.iter()) {

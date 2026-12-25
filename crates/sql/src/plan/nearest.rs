@@ -9,7 +9,7 @@ use pscale_exec::plan::{Measure, NearRef, PhysicalPlan as P, SortKey};
 use super::order::{calls_volatile, is_few};
 use super::paths::fixed;
 use crate::catalog::TableDef;
-use crate::search::Metric;
+use crate::search::{Holds, Metric};
 
 /// The search indexes over vectors of each table that the plan scans, by table id.
 pub(crate) type Near = BTreeMap<u64, Vec<NearRef>>;
@@ -21,10 +21,11 @@ pub(super) fn of(table: &TableDef) -> Vec<NearRef> {
             id: u64::from(i.id),
             name: i.name.clone(),
             column: *i.columns.first()?,
-            measure: match i.metric {
-                Metric::L2 => Measure::L2,
-                Metric::InnerProduct => Measure::InnerProduct,
-                Metric::Cosine => Measure::Cosine,
+            measure: match i.holds {
+                Holds::Vector(Metric::L2) => Measure::L2,
+                Holds::Vector(Metric::InnerProduct) => Measure::InnerProduct,
+                Holds::Vector(Metric::Cosine) => Measure::Cosine,
+                Holds::Lexemes(_) => return None,
             },
         })
     });
@@ -78,7 +79,7 @@ pub(super) fn nearest(p: &P, near: &Near, path: impl FnOnce(P) -> P) -> Option<P
 }
 
 /// What reads the table of a sort.
-fn leaf(p: &P) -> &P {
+pub(super) fn leaf(p: &P) -> &P {
     p.children().first().map_or(p, |p| leaf(p))
 }
 

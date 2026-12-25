@@ -9,6 +9,7 @@ use pscale_exec::scalar::Style;
 use pscale_sql::{CheckDef, SqlError, check_columns, shown_check, shown_default};
 
 use super::{Texts, recorded};
+use crate::made::indexes;
 use crate::names::Path;
 
 /// What a `pg_node_tree` of a database's own tells: which expression it is, as Postgres's is no text
@@ -20,6 +21,8 @@ pub(crate) enum Tree {
     /// The condition of a `CHECK`, by its table and its own number; no table for one that every
     /// database has.
     Check(u32, u32),
+    /// The key of an index that is an expression, likewise.
+    Key(u32, u32),
 }
 
 impl fmt::Display for Tree {
@@ -27,6 +30,7 @@ impl fmt::Display for Tree {
         match self {
             Tree::Default(table, column) => write!(f, "{{DEFAULT {table} {column}}}"),
             Tree::Check(table, id) => write!(f, "{{CHECK {table} {id}}}"),
+            Tree::Key(table, id) => write!(f, "{{KEY {table} {id}}}"),
         }
     }
 }
@@ -39,6 +43,7 @@ impl Tree {
                 Some(Tree::Default(table.parse().ok()?, column.parse().ok()?))
             }
             ["CHECK", table, id] => Some(Tree::Check(table.parse().ok()?, id.parse().ok()?)),
+            ["KEY", table, id] => Some(Tree::Key(table.parse().ok()?, id.parse().ok()?)),
             _ => None,
         }
     }
@@ -47,6 +52,12 @@ impl Tree {
 /// What went wrong with an expression of the catalog.
 pub(crate) fn inner(e: SqlError) -> ExecError {
     ExecError::new(SqlState::InternalError, e.message)
+}
+
+/// An expression without a table was expected.
+fn with_columns() -> ExecError {
+    let e = "expression contains variables";
+    ExecError::new(SqlState::InvalidParameterValue, e)
 }
 
 /// The `CHECK` numbered `id`, and its table.
@@ -99,12 +110,19 @@ impl Path {
                     return Ok(None);
                 };
                 if of == 0 && !check_columns(&t.def, c).map_err(inner)?.is_empty() {
-                    let e = "expression contains variables";
-                    return Err(ExecError::new(SqlState::InvalidParameterValue, e));
+                    return Err(with_columns());
                 }
                 shown_check(&t.def, c, style, pretty)
                     .map(Some)
                     .map_err(inner)
+            }
+            Tree::Key(table, id) => {
+                let found = seen.by_id(table);
+                let found = found.and_then(|t| Some((t, indexes(t).find(|i| i.id == id)?)));
+                match found.and_then(|(t, i)| i.expression(t, pretty)) {
+                    Some(_) if of == 0 => Err(with_columns()),
+                    shown => Ok(shown),
+                }
             }
         }
     }
@@ -116,7 +134,11 @@ mod tests {
 
     #[test]
     fn a_tree_is_read_as_it_was_written() {
-        for tree in [Tree::Default(16_384, 3), Tree::Check(16_384, 4_000_000_000)] {
+        for tree in [
+            Tree::Default(16_384, 3),
+            Tree::Check(16_384, 4_000_000_000),
+            Tree::Key(16_384, 16_385),
+        ] {
             assert_eq!(Tree::read(&tree.to_string()), Some(tree));
         }
         for bad in [

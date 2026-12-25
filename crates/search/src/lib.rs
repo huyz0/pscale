@@ -14,6 +14,7 @@
 //! - [`service`]: a node's indexes: it opens them, hands them the commits, seals them with each fold,
 //!   and creates, builds, merges and drops them between folds.
 //! - [`vectors`]: the index over a column of vectors.
+//! - [`words`]: the index over the lexemes of a text.
 
 pub mod directory;
 pub mod index;
@@ -24,6 +25,7 @@ pub mod paged;
 pub mod service;
 pub mod set;
 pub mod vectors;
+pub mod words;
 
 pub use directory::PackDirectory;
 pub use index::{Definition, Files, IndexError, Refused, SearchIndex};

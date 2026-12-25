@@ -5,15 +5,17 @@ use std::sync::{Arc, OnceLock};
 
 use pscale_catalog::{Snapshot, Table as OwnTable};
 use pscale_exec::Result;
+use pscale_exec::func::quote_ident;
 use pscale_exec::memory::Reservation;
 use pscale_exec::scalar::regs::vector;
 use pscale_exec::types::array::{self, Dim};
 use pscale_exec::types::{Datum, TypeKind};
-use pscale_sql::search::Method;
+use pscale_sql::search::{Holds, Method};
+use pscale_sql::types::{BPCHAR, TSVECTOR, VARCHAR};
 
 use crate::directory::{Directory, schema};
 use crate::files;
-use crate::objects::OWNER;
+use crate::objects::{self, OWNER};
 use crate::rows::Rows;
 use crate::tables::Table;
 
@@ -27,6 +29,7 @@ pub(crate) use relations::class;
 const HEAP: u32 = 2;
 const BTREE: u32 = 403;
 const HNSW: u32 = 9100;
+const GIN: u32 = 2742;
 const IVFFLAT: u32 = 9101;
 
 /// Which rows a statement asks for, by the first column of their key.
@@ -72,6 +75,8 @@ pub(crate) struct Index<'a> {
     pub(crate) name: &'a str,
     /// By ordinal.
     pub(crate) columns: &'a [usize],
+    /// The configuration under which its key is `to_tsvector` of its one column.
+    pub(crate) config: Option<u32>,
     pub(crate) unique: bool,
     pub(crate) primary: bool,
     pub(crate) constraint: bool,
@@ -89,6 +94,7 @@ pub(crate) fn indexes(t: &OwnTable) -> impl Iterator<Item = Index<'_>> {
         id,
         name,
         columns: t.def.primary_key.as_deref().unwrap_or_default(),
+        config: None,
         unique: true,
         primary: true,
         constraint: true,
@@ -100,6 +106,7 @@ pub(crate) fn indexes(t: &OwnTable) -> impl Iterator<Item = Index<'_>> {
         id: i.id,
         name: &i.name,
         columns: &i.columns,
+        config: None,
         unique: i.unique,
         primary: false,
         constraint: t.unique_constraints.contains(&i.name),
@@ -111,17 +118,45 @@ pub(crate) fn indexes(t: &OwnTable) -> impl Iterator<Item = Index<'_>> {
         id: i.id,
         name: &i.name,
         columns: &i.columns,
+        config: match i.holds {
+            Holds::Lexemes(config) => config,
+            Holds::Vector(_) => None,
+        },
         unique: false,
         primary: false,
         constraint: false,
         method: match i.method {
             Method::Hnsw => HNSW,
-            _ => IVFFLAT,
+            Method::Ivfflat => IVFFLAT,
+            Method::Gin => GIN,
         },
-        class: Some(i.metric.class()),
+        class: Some(i.holds.class()),
         options: Some(i.options.text()).filter(|o| !o.is_empty()),
     });
     key.into_iter().chain(plain).chain(searches)
+}
+
+impl Index<'_> {
+    /// The types of its keys, of the columns `of`.
+    pub(crate) fn types(&self, of: &OwnTable) -> impl Iterator<Item = u32> {
+        self.columns.iter().map(|&c| match self.config {
+            Some(_) => TSVECTOR,
+            None => of.def.columns[c].ty.oid,
+        })
+    }
+
+    /// Its key as `pg_get_indexdef` writes it, if that is an expression.
+    pub(crate) fn expression(&self, of: &OwnTable, pretty: bool) -> Option<String> {
+        let config = objects::configs().get(self.config?)?;
+        let column = &of.def.columns[*self.columns.first()?];
+        let name = quote_ident(&column.name);
+        let text = match (column.ty.oid, pretty) {
+            (VARCHAR | BPCHAR, false) => format!("({name})::text"),
+            (VARCHAR | BPCHAR, true) => format!("{name}::text"),
+            _ => name,
+        };
+        Some(format!("to_tsvector('{}'::regconfig, {text})", config.name))
+    }
 }
 
 /// What `pg_type` says of how a type is stored.

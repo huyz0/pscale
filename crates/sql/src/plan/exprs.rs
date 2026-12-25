@@ -81,6 +81,19 @@ pub(super) fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             keys.iter_mut().for_each(|k| f(&mut k.expr));
             each_expr(input, f);
         }
+        P::Matching {
+            input,
+            path,
+            exact,
+            any,
+            ..
+        } => {
+            any.iter_mut()
+                .flat_map(|m| &mut m.queries)
+                .for_each(&mut *f);
+            each_expr(input, f);
+            path.iter_mut().chain(exact).for_each(|p| each_expr(p, f));
+        }
         P::Nearest {
             input, path, query, ..
         } => {

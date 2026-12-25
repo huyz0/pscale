@@ -11,6 +11,7 @@ mod paged;
 mod rows;
 mod steps;
 mod table;
+mod words;
 mod world;
 
 use std::collections::BTreeMap;

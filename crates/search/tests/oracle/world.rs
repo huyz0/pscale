@@ -378,7 +378,7 @@ impl World {
         let stops = Mutex::new(Rng(self.rng.next(u64::MAX) | 1));
         let stop = || stops.lock().unwrap().one_in(4);
         let asked = async {
-            txn.read_index(view, &range())
+            txn.read_index(view, &range(), None)
                 .await
                 .map_err(|_| Found::Over)?;
             loop {

@@ -357,3 +357,78 @@ fn a_search_index_is_shown_as_postgres_shows_it() {
     );
     assert_eq!(a[0], "Limit (actual rows=3 loops=1)");
 }
+
+#[test]
+fn a_text_index_is_shown_with_the_words_it_is_asked_for() {
+    let (_server, mut c) = tables();
+    c.query("create table d (id int primary key, body text, short varchar(9), v tsvector, n int)");
+    let body = "case when i % 100 = 0 then 'cats' when i % 50 = 0 then 'dogs' else 'birds' end";
+    let rows = format!("select i, b, b, to_tsvector('english', b), i from (select i, {body} from");
+    let rows = format!("{rows} generate_series(1, 1000) i) as r (i, b)");
+    c.query(&format!("insert into d {rows}"));
+    for (name, what) in [
+        ("dv", "gin (v)"),
+        ("db", "gin (to_tsvector('english', body))"),
+        ("ds", "gin (to_tsvector('english', short))"),
+    ] {
+        c.query(&format!("create index {name} on d using {what}"));
+    }
+    let shown = |c: &mut Client, sql: &str| plan(c, &format!("explain (costs off) {sql}"));
+    assert_eq!(
+        shown(&mut c, "select id from d x where v @@ 'cat' and n > 5"),
+        [
+            "Index Scan using dv on d x",
+            "  Index Cond: (v @@ '''cat'''::tsquery)",
+            "  Filter: (n > 5)",
+        ]
+    );
+    let english = |of: &str| format!("to_tsvector('english'::regconfig, {of})");
+    assert_eq!(
+        shown(
+            &mut c,
+            "select id from d where 'cat' @@ to_tsvector('english', body)
+             or to_tsvector('english', short) @@ 'dog'
+             or to_tsvector('english', body) @@ 'cat'"
+        ),
+        [
+            "Index Scan using db, ds on d".to_string(),
+            format!(
+                "  Index Cond: (({} @@ '''cat'''::tsquery) OR ({} @@ '''dog'''::tsquery) OR ({} @@ '''cat'''::tsquery))",
+                english("body"),
+                english("(short)::text"),
+                english("body")
+            ),
+        ]
+    );
+    // A row by its key costs less.
+    assert_eq!(
+        shown(&mut c, "select id from d where v @@ 'cat' and id = 100")[0],
+        "Index Scan using d_pkey on d"
+    );
+    // A join of few rows finds the others by its keys, and tests the words then.
+    assert_eq!(
+        shown(
+            &mut c,
+            "select d.id from (values (100), (200)) f (i) join d on d.id = f.i where v @@ 'cat' and n > 5"
+        ),
+        [
+            "Hash Join",
+            "  Hash Cond: (d.id = \"*VALUES*\".column1)",
+            "  ->  Index Scan using d_pkey on d",
+            "        Index Cond: (id = \"*VALUES*\".column1)",
+            "        Filter: ((v @@ '''cat'''::tsquery) AND (n > 5))",
+            "  ->  Hash",
+            "        ->  Values Scan on \"*VALUES*\"",
+        ]
+    );
+    // What ran is what is shown: here nothing keeps indexes over words.
+    let ran = "explain (costs off, analyze, timing off, summary off)";
+    assert_eq!(
+        plan(&mut c, &format!("{ran} select id from d where v @@ 'bird'")),
+        [
+            "Seq Scan on d (actual rows=980 loops=1)",
+            "  Filter: (v @@ '''bird'''::tsquery)",
+            "  Rows Removed by Filter: 20",
+        ]
+    );
+}

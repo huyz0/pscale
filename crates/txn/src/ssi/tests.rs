@@ -123,24 +123,29 @@ fn siread_locks_cover_points_and_ranges_and_are_released() {
     s.register(1, ts(10), false).unwrap();
     s.read_point(1, b"k").unwrap();
     s.read_point(1, b"k").unwrap();
-    s.read_range(1, Bound::Excluded(&b"m"[..]), Bound::Included(&b"p"[..]))
+    s.read_range(
+        1,
+        Bound::Excluded(&b"m"[..]),
+        Bound::Included(&b"p"[..]),
+        None,
+    )
+    .unwrap();
+    s.read_range(1, Bound::Unbounded, Bound::Excluded(&b"b"[..]), None)
         .unwrap();
-    s.read_range(1, Bound::Unbounded, Bound::Excluded(&b"b"[..]))
-        .unwrap();
-    assert!(s.readers_of(b"k").contains(&1));
-    assert!(!s.readers_of(b"m").contains(&1));
-    assert!(s.readers_of(b"p").contains(&1));
-    assert!(s.readers_of(b"a").contains(&1));
-    assert!(!s.readers_of(b"q").contains(&1));
+    assert!(s.readers_of(b"k", |_| true).contains(&1));
+    assert!(!s.readers_of(b"m", |_| true).contains(&1));
+    assert!(s.readers_of(b"p", |_| true).contains(&1));
+    assert!(s.readers_of(b"a", |_| true).contains(&1));
+    assert!(!s.readers_of(b"q", |_| true).contains(&1));
     s.register(2, ts(10), false).unwrap();
-    s.read_range(2, Bound::Included(&b"x"[..]), Bound::Unbounded)
+    s.read_range(2, Bound::Included(&b"x"[..]), Bound::Unbounded, None)
         .unwrap();
-    assert!(s.readers_of(b"z").contains(&2));
+    assert!(s.readers_of(b"z", |_| true).contains(&2));
     assert!(s.bytes() > 0);
     s.abort(1);
     s.abort(2);
     assert_eq!(s.bytes(), 0);
-    assert!(s.readers_of(b"k").is_empty());
+    assert!(s.readers_of(b"k", |_| true).is_empty());
 }
 
 #[test]
@@ -150,7 +155,7 @@ fn the_budget_refuses_new_siread_locks() {
     s.read_point(1, b"k").unwrap();
     assert_eq!(s.read_point(1, b"j"), Err(OverBudget));
     assert_eq!(
-        s.read_range(1, Bound::Unbounded, Bound::Unbounded),
+        s.read_range(1, Bound::Unbounded, Bound::Unbounded, None),
         Err(OverBudget)
     );
 }
@@ -229,4 +234,34 @@ fn cleanup_stops_at_the_oldest_open_snapshot() {
         "committed before the oldest open snapshot (15)"
     );
     assert!(s.is_tracked(2), "committed after it");
+}
+
+#[test]
+fn a_search_has_a_lock_on_the_rows_that_it_finds() {
+    let mut s = ssi();
+    let whole = (Bound::Unbounded, Bound::Unbounded);
+    let sought = Sought::new(1000, 1, |row| row == b"a");
+    for id in 1..=300 {
+        s.register(id, ts(10), false).unwrap();
+        let before = s.bytes();
+        s.read_range(id, whole.0, whole.1, Some(&sought)).unwrap();
+        assert!(s.bytes() - before > 1000);
+    }
+    let finds = |row: &[u8]| {
+        let mut tests = Tests::new();
+        s.readers_of(b"k", |s| tests.finds(s, row)).len()
+    };
+    assert_eq!(finds(b"a"), 300);
+    // No more than 256 are asked, or fewer of a longer row, and the others may have found it.
+    assert_eq!(finds(b"b"), 44);
+    assert_eq!(finds(&[b'b'; 4 << 10]), 300 - 64);
+    assert_eq!(finds(&[b'b'; 256 << 10]), 299);
+    assert_eq!(finds(&[b'b'; (256 << 10) + 1]), 300);
+    s.read_point(1, b"k").unwrap();
+    let readers = s.readers_of(b"k", |_| false);
+    assert!(readers.contains(&1) && !readers.contains(&2));
+    for id in 1..=300 {
+        s.abort(id);
+    }
+    assert_eq!(s.bytes(), 0);
 }

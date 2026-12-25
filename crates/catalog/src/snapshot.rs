@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use pscale_exec::plan::TableRef;
 use pscale_sql::plan::table_ref;
-use pscale_sql::search::{Method, Metric, Options, SearchIndex};
+use pscale_sql::search::{Holds, Method, Options, SearchIndex};
 use pscale_sql::types::SqlType;
 use pscale_sql::{
     Catalog, CheckDef, ColumnDef, Constraint, Identity, IndexDef, SequenceDef, TableDef,
@@ -338,13 +338,15 @@ impl Snapshot {
 fn search_index(c: &mut Cursor, width: usize) -> Result<SearchIndex, Error> {
     let (id, name) = (c.id()?, c.text()?);
     let method = Method::named(&c.text()?).ok_or_else(corrupt)?;
+    let (class, columns) = (c.text()?, c.ordinals(width)?);
+    let options = Options::of_text(method, &c.text()?).ok_or_else(corrupt)?;
     Ok(SearchIndex {
         id,
         name,
         method,
-        metric: Metric::of_class(&c.text()?).ok_or_else(corrupt)?,
-        columns: c.ordinals(width)?,
-        options: Options::of_text(method, &c.text()?).ok_or_else(corrupt)?,
+        holds: Holds::of_class(&class, c.id_or_null()?).ok_or_else(corrupt)?,
+        columns,
+        options,
     })
 }
 

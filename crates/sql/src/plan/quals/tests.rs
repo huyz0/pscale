@@ -178,20 +178,7 @@ fn quals<'p>(p: &'p P, out: &mut Vec<&'p X>) {
             quals(left, out);
             quals(right, out);
         }
-        P::Keyed { input, .. }
-        | P::Project { input, .. }
-        | P::Expand { input, .. }
-        | P::Lateral { input, .. }
-        | P::HashAggregate { input, .. }
-        | P::Window { input, .. }
-        | P::Sort { input, .. }
-        | P::Nearest { input, .. }
-        | P::Limit { input, .. }
-        | P::Insert { source: input, .. }
-        | P::Update { source: input, .. }
-        | P::Delete { source: input, .. } => quals(input, out),
-        P::Append { inputs, .. } => inputs.iter().for_each(|i| quals(i, out)),
-        _ => {}
+        _ => p.children().into_iter().for_each(|i| quals(i, out)),
     }
 }
 

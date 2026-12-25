@@ -1,6 +1,12 @@
+use pscale_exec::expr::Expr;
 use pscale_exec::row::encode;
-use pscale_exec::types::{Datum, SqlType};
-use pscale_sql::search::{Method, Options};
+use pscale_exec::scalar::eval::{Env, eval_row};
+use pscale_exec::scalar::search::{Configuration, Language, config_oid};
+use pscale_exec::scalar::vector::Vector;
+use pscale_exec::types::{Datum, SqlType, TypeKind};
+use pscale_search::vectors::{Change, change};
+use pscale_search::words::{self, Words};
+use pscale_sql::search::{Method, Metric, Options};
 
 use super::*;
 
@@ -24,7 +30,7 @@ fn index(metric: Metric) -> SearchIndex {
         id: 12,
         name: "i".into(),
         method: Method::Hnsw,
-        metric,
+        holds: Holds::Vector(metric),
         columns: vec![2],
         options: Options::default(),
     }
@@ -94,7 +100,7 @@ fn what_cannot_be_read_is_refused() {
     assert!((meaning.read)(KEY, Some(&row(vector(&[1.0]), 1))).is_err());
     assert!((meaning.read)(KEY, Some(&[1, 0, 0])).is_err());
     let (mut later, mut metric) = (about.to_vec(), about.to_vec());
-    (later[0], metric[1]) = (2, 3);
+    (later[0], metric[1]) = (3, 3);
     for bad in [&later[..], &metric, &about[..7], &[]] {
         assert!(Definitions.of((5, 12), bad).is_none(), "{bad:?}");
     }
@@ -105,4 +111,125 @@ fn what_cannot_be_read_is_refused() {
         ..index(Metric::L2)
     };
     assert!(write(9, &columns(2), &of_text).is_none());
+}
+
+fn english() -> Option<u32> {
+    Some(config_oid(Configuration::Of(Language::English)))
+}
+
+/// A table with one column of that type, and one before it.
+fn with_text(kind: TypeKind) -> Vec<Field> {
+    let id = Field::new("id", SqlType::of(TypeKind::Int4), false);
+    vec![id, Field::new("d", SqlType::of(kind), true)]
+}
+
+fn over_text(config: Option<u32>) -> SearchIndex {
+    SearchIndex {
+        method: Method::Gin,
+        holds: Holds::Lexemes(config),
+        columns: vec![1],
+        ..index(Metric::L2)
+    }
+}
+
+/// What becomes of a row with `d` in an index over its lexemes.
+fn words_of(kind: TypeKind, config: Option<u32>, d: Option<&Datum>) -> Change {
+    let columns = with_text(kind);
+    let about = write(9, &columns, &over_text(config)).unwrap();
+    let meaning = Definitions.of((5, 12), &about).unwrap();
+    let row = d.map(|d| {
+        let mut out = Vec::new();
+        encode(&[Datum::Int4(1), d.clone()], &columns, &mut out).unwrap();
+        out
+    });
+    (meaning.read)(KEY, row.as_deref()).unwrap()
+}
+
+fn of(kind: TypeKind, text: &str) -> Datum {
+    let ty = SqlType::of(TypeKind::Text);
+    let text = Datum::Text(text.into());
+    let cast = Expr::Cast {
+        arg: Box::new(Expr::Literal { value: text, ty }),
+        to: SqlType::of(kind),
+    };
+    eval_row(&cast, &[], &Env::default()).unwrap()
+}
+
+fn has(words: &[&str]) -> String {
+    let words = words.iter().map(|w| w.as_bytes()).collect();
+    format!("{:?}", words::change(KEY, Some(Words::Of(words))))
+}
+
+#[test]
+fn an_index_gets_the_lexemes_of_a_text() {
+    let text = |s: &str| Datum::Text(s.into());
+    let read = |kind, config, d: &Datum| format!("{:?}", words_of(kind, config, Some(d)));
+    for kind in [TypeKind::Text, TypeKind::Varchar, TypeKind::Bpchar] {
+        let cats = of(kind, "The cats, and THE dog");
+        assert_eq!(read(kind, english(), &cats), has(&["cat", "dog"]));
+        let all = has(&["the", "cats", "and", "dog"]);
+        assert_eq!(
+            read(kind, Some(config_oid(Configuration::Simple)), &cats),
+            all
+        );
+    }
+    let vector = of(TypeKind::Tsvector, "cat:3A the 'a b'");
+    assert_eq!(
+        read(TypeKind::Tsvector, None, &vector),
+        has(&["the", "cat", "a b"])
+    );
+    for kind in [TypeKind::Json, TypeKind::Jsonb] {
+        let document = of(kind, r#"{"key": ["cats", 1, {"a": "a dog"}]}"#);
+        assert_eq!(read(kind, english(), &document), has(&["cat", "dog"]));
+    }
+    // One without words is found by no search.
+    let none = format!("{:?}", Change::delete(KEY));
+    for d in [Datum::Null, text(""), text("the")] {
+        assert_eq!(read(TypeKind::Text, english(), &d), none);
+    }
+    let gone = words_of(TypeKind::Text, english(), None);
+    assert_eq!(format!("{gone:?}"), none);
+}
+
+/// Whoever reads the row gets the error.
+#[test]
+fn a_text_with_more_words_than_a_vector_has_is_found_by_every_search() {
+    let long: String = (0..200_000).map(|n| format!("w{n} ")).collect();
+    let unknown = format!("{:?}", words::change(KEY, Some(Words::Unknown)));
+    let read = |d: &str| {
+        let d = Datum::Text(d.into());
+        format!("{:?}", words_of(TypeKind::Text, english(), Some(&d)))
+    };
+    assert_eq!(read(&long), unknown);
+    // It leaves nothing to the next.
+    assert_eq!(read("cats"), has(&["cat"]));
+}
+
+#[test]
+fn an_index_over_no_lexemes_is_refused() {
+    let written = |kind, config| write(9, &with_text(kind), &over_text(config));
+    for (kind, config) in [
+        (TypeKind::Text, None),
+        (TypeKind::Tsvector, english()),
+        (TypeKind::Text, Some(1)),
+        (TypeKind::Int4, english()),
+    ] {
+        assert!(written(kind, config).is_none(), "{kind:?} {config:?}");
+    }
+    let about = written(TypeKind::Text, english()).unwrap();
+    let mut kind = about.to_vec();
+    kind[1] = 4;
+    for bad in [&kind[..], &about[..6], &about[..9]] {
+        assert!(Definitions.of((5, 12), bad).is_none(), "{bad:?}");
+    }
+    // A vector that says it is longer than it is.
+    let columns = with_text(TypeKind::Tsvector);
+    let about = write(9, &columns, &over_text(None)).unwrap();
+    let meaning = Definitions.of((5, 12), &about).unwrap();
+    let mut row = Vec::new();
+    let vector = of(TypeKind::Tsvector, "cat");
+    encode(&[Datum::Int4(1), vector], &columns, &mut row).unwrap();
+    let at = row.len() - 7;
+    row[at] = 0xff;
+    assert!((meaning.read)(KEY, Some(&row)).is_err());
 }

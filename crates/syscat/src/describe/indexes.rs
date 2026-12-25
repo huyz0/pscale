@@ -32,9 +32,10 @@ struct Index {
 }
 
 struct Key {
-    /// The number of its column in the table.
+    /// The number of its column in the table, 0 for an expression.
     number: i16,
-    column: String,
+    /// Its column in quotes if it needs them, or an expression.
+    text: String,
     /// The operator class, if it is not the type's own.
     class: Option<u32>,
     /// `pg_index.indoption`: 1 for descending, 2 for nulls first.
@@ -77,7 +78,7 @@ fn built_in(oid: u32) -> Option<Index> {
         let c = columns.get(n as usize - 1)?;
         Some(Key {
             number: n as i16,
-            column: c.name.to_string(),
+            text: quote_ident(&c.name),
             class: Some(given).filter(|g| *g != class(btree, c.ty.oid, None)),
             order: order as u8,
         })
@@ -98,26 +99,30 @@ fn built_in(oid: u32) -> Option<Index> {
 impl Path {
     /// `_pg_index_position`: where column `number` of its table is in the index `oid`.
     pub(super) fn index_position(&self, oid: u32, number: i16) -> Option<i32> {
-        let keys = self.found_index(oid)?.keys;
+        let keys = self.found_index(oid, false)?.keys;
         let at = keys.iter().position(|k| k.number == number)?;
         Some(at as i32 + 1)
     }
 
-    /// The index `oid`.
-    fn found_index(&self, oid: u32) -> Option<Index> {
+    /// The index `oid`, its expressions `pretty` or not.
+    fn found_index(&self, oid: u32, pretty: bool) -> Option<Index> {
         if oid < tables::FIRST_OWN {
             return built_in(oid);
         }
         let seen = self.directory.seen()?;
         let t = seen.table_of(oid)?;
         let i = made::indexes(t).find(|i| i.id == oid)?;
-        let key = |&at: &usize| {
-            let c = &t.def.columns[at];
-            let given = class(i.method, c.ty.oid, i.class);
+        let key = |(&c, ty): (&usize, u32)| {
+            let given = class(i.method, ty, i.class);
+            let expression = i.expression(t, pretty);
             Key {
-                number: at as i16 + 1,
-                column: c.name.to_string(),
-                class: Some(given).filter(|g| *g != class(i.method, c.ty.oid, None)),
+                number: if expression.is_some() {
+                    0
+                } else {
+                    c as i16 + 1
+                },
+                text: expression.unwrap_or_else(|| quote_ident(&t.def.columns[c].name)),
+                class: Some(given).filter(|g| *g != class(i.method, ty, None)),
                 order: 0,
             }
         };
@@ -129,17 +134,17 @@ impl Path {
             unique: i.unique,
             primary: i.primary,
             method: method(i.method),
-            keys: i.columns.iter().map(key).collect(),
+            keys: i.columns.iter().zip(i.types(t)).map(key).collect(),
             options: i.options.clone(),
         })
     }
 
     /// `pg_get_indexdef`: the whole, or the column `n` of it if that is not 0.
     pub(super) fn index(&self, oid: u32, n: i32, pretty: bool) -> Option<String> {
-        let i = self.found_index(oid)?;
+        let i = self.found_index(oid, pretty)?;
         if n != 0 {
             let key = usize::try_from(n - 1).ok().and_then(|n| i.keys.get(n));
-            return Some(key.map(|k| quote_ident(&k.column)).unwrap_or_default());
+            return Some(key.map(|k| k.text.clone()).unwrap_or_default());
         }
         let unique = if i.unique { "UNIQUE " } else { "" };
         let mut out = format!("CREATE {unique}INDEX {} ON ", quote_ident(&i.name));
@@ -150,7 +155,7 @@ impl Path {
             if n > 0 {
                 out.push_str(", ");
             }
-            out.push_str(&quote_ident(&k.column));
+            out.push_str(&k.text);
             if let Some(o) = k.class.and_then(|c| objects::classes().get(c)) {
                 out.push(' ');
                 self.push_schema(
@@ -170,7 +175,12 @@ impl Path {
         out.push(')');
         if let Some(options) = &i.options {
             let each = options.split(',').filter_map(|o| o.split_once('='));
-            let each: Vec<String> = each.map(|(name, v)| format!("{name}='{v}'")).collect();
+            // `flatten_reloptions`.
+            let each = each.map(|(name, v)| match quote_ident(v) == v {
+                true => format!("{name}={v}"),
+                false => format!("{name}='{v}'"),
+            });
+            let each: Vec<String> = each.collect();
             out.push_str(&format!(" WITH ({})", each.join(", ")));
         }
         Some(out)
@@ -209,9 +219,9 @@ impl Path {
             let seen = self.directory.seen()?;
             let t = seen.table_of(oid)?;
             made::indexes(t).find(|i| i.id == oid && i.constraint)?;
-            self.found_index(oid)?
+            self.found_index(oid, false)?
         };
-        let keys: Vec<String> = index.keys.iter().map(|k| quote_ident(&k.column)).collect();
+        let keys: Vec<String> = index.keys.iter().map(|k| k.text.clone()).collect();
         let what = if index.primary {
             "PRIMARY KEY"
         } else {

@@ -113,3 +113,25 @@ pub fn ask(c: &mut Client, sql: &str) -> Result<Vec<String>, String> {
     let rows = answer.iter().filter_map(|l| l.strip_prefix("row "));
     Ok(rows.map(str::to_string).collect())
 }
+
+/// Sessions that take what one database may have of the memory for all queries, but for less than 64 KB.
+pub fn crowd(running: &(Node, Runtime)) -> Vec<Client> {
+    let mut others = Vec::new();
+    let mut rows = 4096;
+    while rows >= 64 {
+        let mut other = login(running);
+        done(&mut other, "begin");
+        let sorted = format!(
+            "declare k cursor for select repeat('x', 1000) || i from generate_series(1, {rows}) i order by 1"
+        );
+        done(&mut other, &sorted);
+        match ask(&mut other, "fetch 1 from k") {
+            Ok(_) => others.push(other),
+            Err(e) => {
+                assert!(e.contains("53200"), "{e}");
+                rows /= 2;
+            }
+        }
+    }
+    others
+}

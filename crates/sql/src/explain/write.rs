@@ -254,7 +254,7 @@ fn group(n: &Node, options: &Options, relation: Option<&str>, name: Option<Strin
     if let Some((index, backward)) = &n.index {
         let way = if *backward { "Backward" } else { "Forward" };
         put("Scan Direction", text(way));
-        put("Index Name", text(index));
+        put("Index Name", text(&index.join(", ")));
     }
     if let Some(t) = &n.target {
         if !t.name.is_empty() {
@@ -365,7 +365,8 @@ fn head(n: &Node, options: &Options) -> String {
     }
     if let Some((index, backward)) = &n.index {
         let way = if *backward { " Backward" } else { "" };
-        let _ = write!(s, "{way} using {}", quote_ident(index));
+        let names: Vec<String> = index.iter().map(|i| quote_ident(i)).collect();
+        let _ = write!(s, "{way} using {}", names.join(", "));
     }
     if let Some(t) = &n.target {
         s.push_str(" on");

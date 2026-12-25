@@ -65,6 +65,12 @@ pub(super) fn vectors(rows: usize, dims: usize) -> usize {
         .saturating_add(grown)
 }
 
+/// The files with keys of `bytes`, beyond what these take once: one has them by number and one in their order,
+/// and the last that ends takes its bytes twice for a moment, and some for how it grew.
+pub(super) fn keys(bytes: usize) -> usize {
+    bytes.saturating_mul(2).saturating_add(bytes.min(PIECE_MAX))
+}
+
 /// Merging segments that take `heap` while they are open, whose files have these names and lengths.
 pub(super) fn merge(heap: usize, files: impl IntoIterator<Item = (String, u64)>) -> usize {
     // Terms and columns are decoded; vectors are copied, and clustered from a sample.

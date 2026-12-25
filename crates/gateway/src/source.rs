@@ -10,8 +10,8 @@ use std::time::Duration;
 use pscale_catalog::{Snapshot, key};
 use pscale_exec::interrupt::Reason;
 use pscale_exec::memory::MemoryBudget;
-use pscale_exec::ops::{KeyEnd, RowCursor, TableSource};
-use pscale_exec::plan::{IndexRef, NearRef, TableRef};
+use pscale_exec::ops::{KeyEnd, Matched, RowCursor, TableSource};
+use pscale_exec::plan::{IndexRef, NearRef, TableRef, WordsRef};
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
 use pscale_sql::plan::program::{BESIDE_ROW, CHANGED_ROW, COPIED_ROWS, MET_ROWS, WRITTEN_ROWS};
@@ -23,11 +23,14 @@ use tokio::runtime::Handle;
 use crate::ahead::Ahead;
 use crate::guc::Look;
 use crate::search::Keeper;
+
+mod asked;
 mod beside;
 mod broad;
 mod chunks;
 mod found;
 mod keys;
+mod matching;
 mod near;
 mod only;
 mod several;
@@ -252,6 +255,25 @@ impl TableSource for Reader {
         };
         let found = Found::new(self.rows_of(table)?, self.view, self.budget.reservation());
         Ok(Some(Box::new(Gets::new(keys, found).holding(held))))
+    }
+
+    fn matching(
+        &self,
+        table: &TableRef,
+        any: &[(&WordsRef, Vec<Datum>)],
+    ) -> Result<Option<Matched>> {
+        let Some((keys, of, exact, held)) = matching::matching(self, table, any)? else {
+            return Ok(None);
+        };
+        let count = keys.left().len();
+        let found = Found::new(self.rows_of(table)?, self.view, self.budget.reservation());
+        let rows = Box::new(Gets::new(keys, found).holding(held));
+        Ok(Some(Matched {
+            rows,
+            count,
+            of,
+            exact,
+        }))
     }
 }
 

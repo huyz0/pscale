@@ -14,11 +14,12 @@ use crate::plan::{PhysicalPlan, Recursion};
 use crate::types::Schema;
 
 /// Watches every node of the plans that run with it, which then run on one thread.
+#[derive(Clone)]
 pub struct Watch {
     /// The time in nanoseconds, from any moment on.
     clock: fn() -> u64,
     /// By a node's address: whoever asks holds the plan that ran.
-    nodes: Mutex<BTreeMap<usize, Arc<Counts>>>,
+    nodes: Arc<Mutex<BTreeMap<usize, Arc<Counts>>>>,
 }
 
 /// What was counted of one node.
@@ -32,6 +33,7 @@ struct Counts {
     keys: AtomicU64,
     shut: AtomicBool,
     by_key: AtomicBool,
+    by_words: AtomicBool,
     asks: [AtomicBool; 2],
 }
 
@@ -44,6 +46,8 @@ pub struct Told {
     pub shut: bool,
     /// It finds its rows by the keys that a join asked it for ([`Operator::only`]).
     pub by_key: bool,
+    /// It reads the rows that search indexes over words found, not all.
+    pub by_words: bool,
     /// It is a join that asked its left side for keys, or its right one.
     pub asks: [bool; 2],
 }
@@ -63,6 +67,8 @@ pub struct Seen {
     pub total: u64,
     /// Whether it found its rows by the keys that a join asked it for.
     pub by_key: bool,
+    /// Whether it read the rows that search indexes over words found.
+    pub by_words: bool,
     /// The columns that those are of, a bit each for the first 64.
     pub keys: u64,
     /// Whether it asked its left side for keys, or its right one.
@@ -91,7 +97,7 @@ impl Watch {
     pub fn new(clock: fn() -> u64) -> Watch {
         Watch {
             clock,
-            nodes: Mutex::default(),
+            nodes: Arc::default(),
         }
     }
 
@@ -108,10 +114,34 @@ impl Watch {
             first: c.first.load(Relaxed),
             total: c.total.load(Relaxed),
             by_key: c.by_key.load(Relaxed),
+            by_words: c.by_words.load(Relaxed),
             asks: c.asks.each_ref().map(|a| a.load(Relaxed)),
             keys: c.keys.load(Relaxed),
             shut: c.shut.load(Relaxed),
         }
+    }
+
+    /// Has `copy`, a clone of `plan`, count for it.
+    pub(super) fn copied(&self, plan: &PhysicalPlan, copy: &PhysicalPlan) {
+        let mut nodes = self.nodes.lock().unwrap_or_else(PoisonError::into_inner);
+        let counts = Arc::clone(nodes.entry(address(plan)).or_default());
+        nodes.insert(address(copy), counts);
+        drop(nodes);
+        for (plan, copy) in plan.children().into_iter().zip(copy.children()) {
+            self.copied(plan, copy);
+        }
+    }
+
+    /// Takes back what was counted of `plan` and what is below it.
+    pub(super) fn forget(&self, plan: &PhysicalPlan) {
+        let nodes = self.nodes.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(c) = nodes.get(&address(plan)) {
+            for n in [&c.loops, &c.rows, &c.dropped, &c.first, &c.total] {
+                n.store(0, Relaxed);
+            }
+        }
+        drop(nodes);
+        plan.children().into_iter().for_each(|p| self.forget(p));
     }
 
     /// Counts `rows` more that `r` gave.
@@ -194,6 +224,7 @@ impl Operator for Watched {
         self.dropped = dropped;
         c.shut.store(told.shut, Relaxed);
         c.by_key.store(told.by_key, Relaxed);
+        c.by_words.store(told.by_words, Relaxed);
         for (to, asks) in c.asks.iter().zip(told.asks) {
             to.store(asks, Relaxed);
         }

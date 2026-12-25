@@ -9,6 +9,7 @@ use super::cost::{Cost, set_rows};
 use super::expr::{Out, Printer};
 use super::node::{Keyed, Node, Target, Value};
 use super::tree::{Nodes, columns, split};
+use super::words;
 use crate::error::SqlResult;
 
 /// The rows of one side at most that a join looks up in the other (`few.rs` of the executor's join).
@@ -64,7 +65,7 @@ impl<'a> Nodes<'a> {
                 ..
             } => {
                 let found = range_tests((table, index), (lo.as_ref(), hi.as_ref()), *not_null);
-                Some((index.name.clone(), *backward, found, false))
+                Some((vec![index.name.clone()], *backward, found, false))
             }
             P::IndexProbe {
                 index,
@@ -74,16 +75,16 @@ impl<'a> Nodes<'a> {
             } => {
                 let test = |(c, k): (&usize, &KeyPart)| k.test(table, *c);
                 let found = index.columns.iter().zip(key).map(test).collect();
-                Some((index.name.clone(), *backward, found, false))
+                Some((vec![index.name.clone()], *backward, found, false))
             }
             P::PkGet { key, .. } => {
                 let test = |(c, k): (&usize, &X)| KeyPart::One(k.clone()).test(table, *c);
                 let found = table.primary_key.iter().zip(key).map(test).collect();
                 let def = self.tree.shown.tables.get(&table.id);
                 let name = def.map_or(&table.name, |(t, _)| &t.name);
-                Some((format!("{name}_pkey"), false, found, true))
+                Some((vec![format!("{name}_pkey")], false, found, true))
             }
-            _ => None,
+            _ => words::found(self.words.take(), table),
         };
         let (tests, gate) = filter.as_ref().map(split).unwrap_or_default();
         let print = self.printer(&all, false);
@@ -107,6 +108,7 @@ impl<'a> Nodes<'a> {
         if let Some(index) = by_key {
             n.keyed = Some(Keyed {
                 index: index.name.clone(),
+                instead: None,
                 columns: index.columns.iter().map(|&c| all[c].clone()).collect(),
                 cost: Cost::index(tables, (table, true), &[], &tests),
             });
@@ -268,9 +270,12 @@ impl<'a> Nodes<'a> {
             if let Some(found) = found
                 && let Some(by) = n.keyed.take()
             {
+                if let Some(scan) = by.instead {
+                    *n = *scan;
+                }
                 n.kind = "Index Scan";
                 n.title = n.kind;
-                n.index = Some((by.index, false));
+                n.index = Some((vec![by.index], false));
                 n.props.insert(0, ("Index Cond", Value::One(found)));
                 n.cost = by.cost.asked(asked, n.cost);
             }
@@ -304,7 +309,7 @@ impl<'a> Nodes<'a> {
         }
         scan.kind = "Index Scan";
         scan.title = scan.kind;
-        scan.index = Some((name.to_string(), false));
+        scan.index = Some((vec![name.to_string()], false));
         scan.props.retain(|p| p.0 != "Rows Removed by Filter");
         scan.props.insert(0, ("Order By", keys.join(", ").into()));
         Ok(n)
@@ -313,7 +318,7 @@ impl<'a> Nodes<'a> {
 
 /// How many nodes below `n` is the one that finds rows by key when `n` is asked for some, as the
 /// operators pass that down: a join asks its outer side.
-fn depth(n: &Node) -> usize {
+pub(super) fn depth(n: &Node) -> usize {
     // The others are what a filter over no column, or over another, makes.
     match n.inputs.first() {
         Some(i) if n.join.is_some() || matches!(n.kind, "Result" | "Subquery Scan") => 1 + depth(i),

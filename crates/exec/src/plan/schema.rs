@@ -183,6 +183,12 @@ impl PhysicalPlan {
                 query.ty(&[])?;
                 input.schema()
             }
+            PhysicalPlan::Matching { input, any, .. } => {
+                for q in any.iter().flat_map(|m| &m.queries) {
+                    check_fits(q, &[], SqlType::of(TypeKind::Tsquery))?;
+                }
+                input.schema()
+            }
             PhysicalPlan::Limit {
                 input,
                 limit,

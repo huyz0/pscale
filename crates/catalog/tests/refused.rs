@@ -146,11 +146,11 @@ fn a_catalog_of_another_format_or_without_ids_is_refused() {
         drop(s);
         dropped(marked(u32::MAX)).await;
         assert_eq!(code(open().await.map(|_| vec![])).0, "54000");
-        let format = [Datum::Int4(1), Datum::Int4(2)];
+        let format = [Datum::Int4(1), Datum::Int4(3)];
         put(&store, db.id(), (5, 1), &format, Some(&[Int4, Int4])).await;
         let e = code(open().await.map(|_| vec![]));
         assert_eq!(e.0, "XX001");
-        assert_eq!(e.1, "catalog format 2 is not supported");
+        assert_eq!(e.1, "catalog format 3 is not supported");
     });
 }
 

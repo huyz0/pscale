@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use client::Client;
 use pscale_blob::{MemStore, TokioTimer};
 use running::directory;
-use searching::{ask, config, done, login, start, start_as, start_with, stop, until};
+use searching::{ask, config, crowd, done, login, start, start_as, start_with, stop, until};
 
 fn store() -> MemStore {
     MemStore::new(Arc::new(TokioTimer::new()), 1)
@@ -179,24 +179,7 @@ fn a_search_without_memory_because_of_others_fails() {
         )
     };
     assert_eq!(ask(&mut c, &near(400)).unwrap().len(), 400);
-    // Others take what one database may have, but for less than 64 KB.
-    let mut others = Vec::new();
-    let mut rows = 4096;
-    while rows >= 64 {
-        let mut other = login(&running);
-        done(&mut other, "begin");
-        let sorted = format!(
-            "declare k cursor for select repeat('x', 1000) || i from generate_series(1, {rows}) i order by 1"
-        );
-        done(&mut other, &sorted);
-        match ask(&mut other, "fetch 1 from k") {
-            Ok(_) => others.push(other),
-            Err(e) => {
-                assert!(e.contains("53200"), "{e}");
-                rows /= 2;
-            }
-        }
-    }
+    let others = crowd(&running);
     let refused = |c: &mut Client, sql: &str| {
         let e = ask(c, sql).unwrap_err();
         assert!(e.contains("memory for all queries"), "{e}");
