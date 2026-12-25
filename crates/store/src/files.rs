@@ -37,7 +37,7 @@ pub struct FileSettings {
 /// When a bucket is to be worked on though no commit calls for it.
 #[derive(Clone, Copy, Debug, Default)]
 struct Pace {
-    /// An object is to be deleted then, or a compaction tried again.
+    /// An object is to be deleted then, a compaction tried again, or dead rows are worth one.
     again: Option<Timestamp>,
     failures: u32,
     not_before: SimTime,

@@ -5,12 +5,14 @@
 //! outputs cut at database prefixes. The caller PUTs each output, then applies
 //! [`Outcome::edit`] to the set by the manifest's conditional write.
 
+pub mod dead;
 mod gc;
 mod heap;
 mod input;
 mod output;
 mod plan;
 
+pub use dead::{DeadRows, Prices};
 pub use plan::{Policy, l0_files, plan};
 
 use heap::{Head, Heap};
@@ -281,7 +283,11 @@ pub async fn run<S: Sections, Z: ZoneExtractor + Clone, O: Outputs<W: Send>>(
         tombstones: kept.len() as u64,
         ..Stats::default()
     };
-    let mut writer = output::Writer::new(opts, zones, keys, outs, kept);
+    // A version that hides one in the run may give way to a newer one here. How long the older one has
+    // been dead shows from the inputs' age then.
+    let old = metas.iter().filter(|m| job.level == 0 && !m.dbs.is_empty());
+    let since = old.map(|m| m.min_ts).min().unwrap_or(u64::MAX);
+    let mut writer = output::Writer::new(opts, zones, keys, outs, kept, since);
     let mut heap = Heap::new(&inputs, (0..inputs.len()).filter(|&i| inputs[i].live()));
     while let Some(i) = heap.top() {
         let e = inputs[i].entry();

@@ -92,8 +92,8 @@ pub trait Host {
 /// What a round of [`maintain()`] left.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Round {
-    /// When to call again though nothing was committed: an object waits to be deleted, or a
-    /// compaction that failed to be tried again.
+    /// When to call again though nothing was committed: an object waits to be deleted, a
+    /// compaction that failed to be tried again, or dead rows to be worth one.
     pub next: Option<Timestamp>,
     /// It did work on the search indexes, and there may be more: to be called again once other buckets
     /// had their turn.
@@ -123,7 +123,12 @@ pub async fn maintain<H: Host, Z: ZoneExtractor + Clone>(
     let w = host.work();
     folder.expect(w.known.clone());
     let next = folder.sweep(w.now).await?;
-    let next = [next, folder.retry(w.oldest), folder.next_job()];
+    let next = [
+        next,
+        folder.retry(w.oldest, w.now),
+        folder.next_dead(w.oldest, w.now),
+        folder.next_job(),
+    ];
     Ok(Round {
         next: next.into_iter().flatten().min(),
         more,

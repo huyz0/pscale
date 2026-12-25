@@ -8,8 +8,8 @@ use crate::crypt::{self, SectionKind};
 use crate::error::{Error, Result};
 use crate::index::Handle;
 use crate::meta::{
-    self, DB_LEN, DbRow, DbSection, FilterPart, IndexPart, Large, ROW_TOMBSTONES, SMALL_REGION,
-    SstMeta,
+    self, Counts, DB_LEN, DbRow, DbSection, FilterPart, IndexPart, Large, ROW_TOMBSTONES,
+    SMALL_REGION, SstMeta,
 };
 use crate::zone::ZoneExtractor;
 use std::io::Write;
@@ -48,6 +48,7 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<'_, W, Z> {
                             data_start: at,
                             data_end: at,
                             entries: 0,
+                            counts: Counts::default(),
                             min_key: Vec::new(),
                             max_key: Vec::new(),
                             index: Vec::new(),
@@ -183,6 +184,10 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<'_, W, Z> {
                 0
             } else {
                 ROW_TOMBSTONES
+            },
+            counts: Counts {
+                entries: u32::try_from(d.entries).unwrap_or(u32::MAX),
+                ..d.counts
             },
             large,
         })

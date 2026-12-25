@@ -34,7 +34,7 @@ pub fn l0_files(set: &SstSet) -> usize {
 }
 
 /// The smallest range holding every entry's bounds.
-fn hull<'a>(entries: impl Iterator<Item = &'a SstEntry>) -> KeyRange {
+pub(super) fn hull<'a>(entries: impl Iterator<Item = &'a SstEntry>) -> KeyRange {
     let mut out: Option<KeyRange> = None;
     for e in entries {
         let b = e.clip.bounds();

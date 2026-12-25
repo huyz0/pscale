@@ -9,7 +9,7 @@ NFR-O11. Milestone: M11. Evidence: [research/auto-tuning.md](../research/auto-tu
 In short:
 
 - **One rule for most of it:** pay for a change once the waste it would have saved has reached its cost. It needs
-  no forecast and no training, and nothing runs for each database on a timer. An idle database costs at most one merge for each lot of rows it deleted (§3.2).
+  no forecast and no training, and nothing runs for each database on a timer. An idle database costs at most one merge for each lot of rows it wrote (§3.2).
 - **Memory** is the exception: a loop on each node moves it between its caches in small steps. The memory for recent rows stays fixed.
 - **Indexes** are suggested from what queries really read, tried on half of the queries they are for, and dropped
   if they do not pay. Suggesting is on by default; creating is a setting.
@@ -33,7 +33,7 @@ pscale has few settings because many choices are made while it runs. This design
 
 Found while reading the code for this design (`main` at 08d735fc). Each is a plain fix with its own test, not a controller.
 
-1. **Deleted data can stay for good.** `plan` (`crates/fold/src/compact/plan.rs`) starts a merge by the bytes and the number of
+1. **Deleted data can stay for good** (fixed 2026-12-25, [M2 upkeep](../milestones/M2/upkeep/SPEC.md)). `plan` (`crates/fold/src/compact/plan.rs`) starts a merge by the bytes and the number of
    new (L0) files only. A `DELETE` of most of a table writes small tombstones: below 10% of the run's bytes and 8 files nothing
    merges, so the dead rows are stored, billed and read past until something else is written. The same holds for old versions that
    an open snapshot held when they were last merged. pscale has no `VACUUM` to run by hand (FR-O4), so this needs §3.2.
@@ -70,7 +70,7 @@ These are cell settings with the list prices as defaults. A volume cell (OQ-59) 
 |---|---|---|
 | **Reads look in too many files** | the CPU of each file a lookup or scan asked beyond the run | the read, once a batch, in the bucket's memory |
 | **Reads walk over dead rows** | the CPU of versions and tombstones passed over that lie **below the bucket's GC horizon**, so that a merge now would drop them | the scan, once a batch |
-| **Dead bytes are stored** | their price over time | no one: the time at which it reaches the merge's cost is computed when a file is written |
+| **Dead bytes are stored** | their price over time | no one: the time at which it reaches the merge's cost is known when a file is written |
 
 - The bucket's limits stay beside these: merge at 10% of the run's bytes, or at 20 files. They bound the worst case; the counters merge sooner
   where that pays.
@@ -82,12 +82,14 @@ These are cell settings with the list prices as defaults. A volume cell (OQ-59) 
   and a read at a later snapshot skips the file. That changes OQ-54's rules, so it needs `Compaction.tla` first. It belongs to the PITR work (M7), and NFR-O11 leaves retained rows out until then.
 - **Dead bytes need a number the file doesn't have.** The directory says how many entries an SST has, not how many are deletes or
   versions with a newer one beside them. The writer knows both. They become two counts for each database in
-  the directory, in the next SST format version; for older files the counts are unknown, and only the other two reasons apply.
-- **What it costs** *(est.)*: to rewrite 1 GiB takes about 4 core-seconds and 64 PUTs of 16 MiB, some 36 core-seconds.
-  1 GiB of dead bytes costs that in half a day. If only a tenth of what is rewritten is dead, it takes four to five days. From a tenth of the bucket's bytes on, the due time is at most 7 days away (NFR-O11), also
-  where small files make the PUTs dearer. Below a tenth only the waste decides.
-- **Time without a timer per database.** A leader keeps due times only for open buckets that hold dead bytes, in one heap for
-  the node, as it does for `fold_age`. History that must be kept (NFR-D2) counts as dead only from the day it may go.
+  the directory, in SST format v5. A delete is taken to hide a row of its database's average size.
+- **The estimate only brings a merge forward.** Deleted rows may be far larger than the average, and rows made smaller by an update are dead bytes that no count shows,
+  since a file doesn't know whether a put replaced a row. So whatever may hide something in an older file goes into the run after 6 days at the latest, and the bytes are
+  gone within 7 (NFR-O11). A bucket that is written to gets one merge a week so, even if nothing was dead: 17 PUTs and 100 GETs for 256 MiB.
+- **What it costs** *(est.)*: to rewrite 1 GiB takes about 4 core-seconds, 256 GETs of 4 MiB and 64 PUTs of 16 MiB, some 46 core-seconds.
+  1 GiB of dead bytes costs that in over half a day. If only a tenth of what is rewritten is dead, it takes five to six days.
+- **Time without a timer per database.** The due time follows from the manifest: how much is dead, and since when by the files'
+  timestamps. A leader keeps it for the buckets it has worked on, with the time of their next delete of old objects. History that must be kept (NFR-D2) counts as dead only from the day it may go.
   This is the GC sweep that NFR-E1 allows: the node's, not the database's, with requests by bytes. An idle bucket makes no request before its time, those of **one** merge
   then, and none after it.
 - **What stays open:** a new leader doesn't read an idle bucket's manifest (OQ-58), so it doesn't know the due time until the bucket is

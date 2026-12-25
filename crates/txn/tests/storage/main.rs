@@ -119,6 +119,7 @@ impl Cell {
             time,
             keys: Arc::new(TestKeys::new()),
             fold: pscale_fold::Settings {
+                dead: pscale_fold::compact::DeadRows::default(),
                 compact: Options {
                     writer: small.clone(),
                     target_bytes: 512,

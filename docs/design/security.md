@@ -78,7 +78,8 @@ cell key (KMS, never leaves KMS)
 
 ### 3.3 What stays in clear
 
-Only ids, lengths, timestamps, format versions and checksums. Everything derived from keys or
+Only ids, lengths, timestamps, format versions, checksums, and how many entries and dead ones a database has in
+each SST (OQ-95). Everything derived from keys or
 values is encrypted under its database's DEK: fence pointers, index partitions, Ribbon filters,
 zone maps, each database's key range and range tombstones, and compression dictionaries. A pooled SST is cut at database
 prefixes (§5.4 of the architecture), so each index and filter partition belongs to one database.

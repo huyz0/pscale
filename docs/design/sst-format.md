@@ -1,11 +1,12 @@
-# SST format v4: the bytes
+# SST format v5: the bytes
 
 **Status:** M2, 2026-12-20; v2 seals every section under its database's key (OQ-48). v3, 2026-12-21: an index entry
 says what its block decodes to (OQ-58). v4, 2026-12-22: blocks and index partitions say what lookup
-table their page gets (OQ-67). The byte layout of the table file and of the bucket manifest's SST
+table their page gets (OQ-67). v5, 2026-12-25: a directory row counts what a merge may drop (OQ-95), and its small
+numbers are varints. The byte layout of the table file and of the bucket manifest's SST
 set that [storage format](storage-format.md) designs; the reasons are there and in
 [decisions](../decisions.md) OQ-17 to OQ-19, OQ-43 and OQ-48. Code: `crates/sst`. No bucket
-that is kept holds an earlier version, so v4 readers refuse them.
+that is kept holds an earlier version, so v5 readers refuse them.
 
 Integers are little-endian unless named `be`. `varint` is LEB128 (u64, at most 10 bytes).
 
@@ -48,7 +49,7 @@ approves) and stored after the tag; one SST key seals far fewer than 2³² secti
 of associated data are
 
 ```
-"PSST" ‖ version: u32be (4) ‖ sst_id: u128be ‖ db_id: u64be ‖ key_version: u32be ‖ kind: u8 ‖ offset: u64be
+"PSST" ‖ version: u32be (5) ‖ sst_id: u128be ‖ db_id: u64be ‖ key_version: u32be ‖ kind: u8 ‖ offset: u64be
 ```
 
 where `kind` is 1 data block, 2 index partition, 3 filter partition, 4 database section. A block of a
@@ -174,19 +175,24 @@ reads three words per result bit; no false negatives by construction.
 
 An SST holds one or more databases (a pooled bucket folds many into one SST). Everything derived
 from keys or values is sealed under its own database's key; the **directory** holds only ids,
-lengths, timestamps and handles, in clear ([security](security.md) §3.3). `bytes` is
+lengths, timestamps, counts and handles, in clear ([security](security.md) §3.3). `bytes` is
 `len: varint ‖ bytes`.
 
 ```
-directory := version: varint (4)  sst_id: u128  object_len: u64  entries: varint  data_bytes: varint
+directory := version: varint (5)  sst_id: u128  object_len: u64  entries: varint  data_bytes: varint
   min_ts: u64  max_ts: u64  codec: u8  boundary_len: u8  db_len: u8 (8)
   prefix_lens: bytes (one u8 each, at most 4)  zone_count: u8  zone_col: u16 × zone_count
   db_count: varint
-  (db_id: u64be  key_version: u32  data_start: u64  data_end: u64  meta_start: u64  meta_len: u32
-   section_len: u32  flags: u8 (bit 0: has range tombstones)) × db_count
+  (db_id: u64be  data_start: u64  meta_start: u64  flags: u8 (bit 0: has range tombstones)
+   data_len: varint  key_version: varint  meta_len: varint  section_len: varint
+   entries: varint  dead: varint  hides: varint) × db_count
 ```
 
-stored as `payload ‖ mac: 16 B ‖ crc32c: u32`, where `mac` is HMAC-SHA-256 truncated to 16 bytes
+`dead` counts the entries no read needs once every snapshot is above them and no older SST is left out of a merge: deletes, and
+versions with a newer one of the same key in this SST. `hides` counts the keys whose oldest entry here is a delete: each was made for a
+row in an older SST. `min_ts` is a lower bound: an SST merged from others into L0 has the least of theirs. All three counts stop at `u32::MAX`, and range tombstones are in none. OQ-95 says what they are for.
+
+The directory is stored as `payload ‖ mac: 16 B ‖ crc32c: u32`, where `mac` is HMAC-SHA-256 truncated to 16 bytes
 under `HKDF(bucket key, "sst-dir" ‖ sst_id)` ([security](security.md) §3.1; the bucket key, not
 a database's, since the directory spans databases and BYOK must not gate co-tenants): a
 directory row removed or altered in the object fails to open instead of turning a database's
@@ -221,9 +227,9 @@ The writer returns `SstMeta`: the directory plus, for each large database (at mo
 256 MiB SST), its key range as a sealed bound pair (§9) and its sealed section (~3 KiB per
 256 MiB, v1's top-index budget). The manifest stores it, so a hot open makes no request, and
 `touches` and `has_older_overlap` work per key range for large databases and per database for
-small ones. Small databases cost the manifest about 47 B a row. A bucket holds at most 1,024
+small ones. Small databases cost the manifest about 40 B a row. A bucket holds at most 1,024
 databases (NFR-S7), an L1+ level's SSTs partition them, and L0 is at most 8 SSTs deep, so small
-rows take at most about (8 + levels) × 1,024 × 47 B ≈ 560 KiB at 4 levels; large databases bring
+rows take at most about (8 + levels) × 1,024 × 40 B ≈ 480 KiB at 4 levels; large databases bring
 ~3 KiB per 256 MiB of their data, which a ~256 MiB bucket bounds (a bucket whose manifest
 outgrows 2 MiB splits).
 

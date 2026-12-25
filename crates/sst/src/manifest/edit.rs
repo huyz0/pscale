@@ -63,7 +63,7 @@ mod tests {
     use crate::entry::KeyRange;
     use crate::error::Error;
     use crate::manifest::{SstEntry, SstSet};
-    use crate::meta::{DbRow, SstMeta};
+    use crate::meta::{Counts, DbRow, SstMeta};
     use crate::testkit::TestKeys;
 
     fn entry(id: u128, level: u8, seq: u64) -> SstEntry {
@@ -89,6 +89,7 @@ mod tests {
                 meta_len: 10,
                 section_len: 10,
                 flags: 0,
+                counts: Counts::default(),
                 large: None,
             }],
             mac: [0; MAC_LEN],

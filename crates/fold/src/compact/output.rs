@@ -43,6 +43,8 @@ struct Open<'k, W: Write, Z: ZoneExtractor> {
 pub(crate) struct Writer<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> {
     opts: &'k Options,
     zones: Z,
+    /// What the outputs count as no younger than.
+    since: u64,
     keys: &'k dyn Keyring,
     outs: &'o mut O,
     open: Option<Open<'k, O::W, Z>>,
@@ -58,17 +60,19 @@ pub(crate) struct Writer<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> {
 }
 
 impl<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> Writer<'k, 'o, O, Z> {
-    /// Outputs for `tombs` (sorted by start) and the entries to come.
+    /// Outputs for `tombs` (sorted by start) and the entries to come, no younger than `since`.
     pub(crate) fn new(
         opts: &'k Options,
         zones: Z,
         keys: &'k dyn Keyring,
         outs: &'o mut O,
         tombs: Vec<RangeTombstone>,
+        since: u64,
     ) -> Self {
         Writer {
             opts,
             zones,
+            since,
             keys,
             outs,
             open: None,
@@ -98,7 +102,8 @@ impl<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> Writer<'k, 'o, O, Z> {
             id,
             self.keys,
         )?
-        .with_digest(digest.sink());
+        .with_digest(digest.sink())
+        .since(self.since);
         self.open = Some(Open {
             writer,
             bytes,

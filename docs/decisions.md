@@ -1314,7 +1314,7 @@ NFR-X3 had BYOK in v1.x, and SST format v1 had no encryption at all.
   MAC'd under a key derived from the bucket key, so BYOK never gates co-tenants. The manifest
   carries it, plus, for each large database (metadata over 64 KiB, ≤ ~20 per SST), its sealed key
   range and sealed section, so per-key-range overlap checks and three-read point gets hold for
-  large databases; small ones cost ≈ 47 B a row, ≤ ~560 KiB per bucket. A small database's index
+  large databases; small ones cost ≈ 40 B a row, ≤ ~480 KiB per bucket. A small database's index
   partitions, filters and section are adjacent, read in one range, so its cold point read is two
   reads after open. Manifest key bounds keep key granularity: a clear id
   prefix plus the sealed rest, sealed once with its key version and role bound. No v1 object
@@ -4256,7 +4256,14 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 **Decision** ([design](design/auto-tuning.md) §2 to §4)
 - **Four defects first:** merges that never start for deleted rows, small new files merged over and over, one thread for all buckets' files with nothing that slows writers, and no sum of query memory.
 - **Left open for the PITR work:** dead rows that the retention keeps stay in the way of reads. Files of their own for them are the candidate, once `Compaction.tla` has them.
-- **Three more reasons to merge,** each with a counter: files looked in, dead rows walked over (only those a merge may drop now), dead bytes stored. From a tenth of a bucket's bytes on, dead ones go within 7 days. For the last one files count their deletes and shadowed versions, in the next SST format version.
+- **Three more reasons to merge,** each with a counter: files looked in, dead rows walked over (only those a merge may drop now), dead bytes stored. Dead ones go within 7 days in any case. For the last one files count their deletes and shadowed versions, in SST format v5.
+- **Dead bytes start a merge since 2026-12-25** (M2 upkeep). The time follows from the manifest alone: each file's counts, and its timestamps for their
+  age. So nobody keeps a counter, and a new leader finds the same time. A delete counts as a row of its database's average size, which can be wrong by any factor: the
+  deleted documents of 1% of the rows may be half of the bytes. So the estimate only brings a merge forward, and the limit needs none: whatever may hide something in an
+  older file goes into the run after 6 days at the latest, puts too, since no file says whether one replaced a row. The price is at most one merge a week
+  for a bucket that is written to: 17 PUTs and 100 GETs for 256 MiB, under $0.01 a year. *Not chosen:* a limit only from a tenth of the bytes on, as first
+  designed, since the tenth would be of the estimate.
+  The merge takes the whole bucket (256 MiB), which also makes it a bottom job.
 - **The merge ratio is fixed** for all buckets, 20% with new files merged by size class, once M5 confirms the model. This will revise OQ-54's 10%.
 - **Order by deadline;** idle cores only, until a deadline is in danger. Only once a merge is late, with 20 new files or more, a bucket's commits wait up to a second each; at 30 they fail with `53400`. Files that an outage keeps from the store don't count (NFR-O6).
 - **Memory moves on each node between its caches,** at most 5% a step, by miniature simulations of them. The cap for recent rows is fixed and the same on all nodes of a group, since its replicas hold what the leader holds. Queries have a pool with a hard sum. A database's own limits are never tuned.

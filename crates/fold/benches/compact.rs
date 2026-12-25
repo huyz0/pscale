@@ -5,7 +5,8 @@
 //! `tests/alloc.rs`; `scripts/compaction-oracle.sh --baseline` times Postgres 17's `VACUUM FULL` of the
 //! same rows for the comparison. `compact/tiny` and `compact/wide` merge rows of 8 and of 1000
 //! bytes, as `flush/tiny` and `flush/wide` do. `flush/rows` builds the L0 SST of a frozen part of 100-byte rows
-//! (AC-139; its measure is `COPY` into a table with a primary key).
+//! (AC-139; its measure is `COPY` into a table with a primary key). `plan/dead` asks a full bucket when its
+//! dead rows are due (AC-479).
 
 #[path = "../tests/common/mod.rs"]
 mod common;
@@ -14,7 +15,7 @@ use common::{Commit, Op, Store, TestKeys, key};
 use criterion::{Criterion, Throughput, criterion_main};
 use pscale_bucket::Memtable;
 use pscale_clock::Timestamp;
-use pscale_fold::compact::{self, Job, Options, Policy, plan};
+use pscale_fold::compact::{self, DeadRows, Job, Options, Policy, dead::Dead, plan};
 use pscale_fold::flush::flush;
 use pscale_sst::manifest::SstSet;
 use pscale_sst::read::MemObject;
@@ -133,6 +134,37 @@ fn flush_bench(c: &mut Criterion, name: &str, rows: u32, len: usize) {
     g.finish();
 }
 
+/// When the dead rows of a full bucket are due: 1,024 databases in sixteen L0 files over a run.
+fn due_bench(c: &mut Criterion) {
+    let keys = TestKeys::new();
+    let (mut store, mut set) = (Store::default(), SstSet::default());
+    for file in 0..17 {
+        let row = |db: u64| {
+            let k = key(db + 1, 0, 1);
+            let gone = file > 0 && db.is_multiple_of(3);
+            let op = if gone {
+                Op::Del(k)
+            } else {
+                Op::Put(k, value(1, file, 100))
+            };
+            (u64::from(file) + 1, op)
+        };
+        store.fold(
+            &mut set,
+            &(0..1_024).map(row).collect::<Vec<_>>(),
+            u64::from(file),
+            &keys,
+        );
+    }
+    let rules = DeadRows::default();
+    let mut g = c.benchmark_group("plan");
+    g.throughput(Throughput::Elements(17 * 1_024));
+    g.bench_function("dead", |b| {
+        b.iter(|| Dead::of(black_box(&set), &rules.prices, &keys).due(&rules, 1_000));
+    });
+    g.finish();
+}
+
 /// Runs every benchmark of the crate.
 pub fn benches() {
     let mut c = Criterion::default().configure_from_args();
@@ -146,6 +178,7 @@ pub fn benches() {
     job_bench(&mut c, "tiny", 0, &s);
     let s = setup(ROWS / 4, 1000);
     job_bench(&mut c, "wide", 0, &s);
+    due_bench(&mut c);
 }
 
 criterion_main!(benches);

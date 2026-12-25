@@ -343,6 +343,12 @@ impl Group {
         self.nodes[n].catch_up();
     }
 
+    /// The next commits are of the clock's time, not of the first moments.
+    pub fn on_time(&self) {
+        let now = Timestamp::from_parts(self.time.now().as_nanos() / 1000, 0);
+        self.next_ts.set(self.now().max(now.as_u64()));
+    }
+
     /// The newest commit's timestamp.
     pub fn now(&self) -> u64 {
         self.next_ts.get()
