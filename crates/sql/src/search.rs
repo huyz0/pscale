@@ -1,4 +1,4 @@
-//! Search indexes (`USING hnsw`, `ivfflat` and `gin`): what `CREATE INDEX` says of one, checked as
+//! Search indexes (`USING hnsw`, `ivfflat`, `gin` and `bm25`): what `CREATE INDEX` says of one, checked as
 //! Postgres and pgvector check it, and what the catalog keeps.
 
 mod key;
@@ -6,7 +6,7 @@ mod options;
 pub(crate) mod using;
 
 pub use key::{Key, KeyExpr};
-pub(crate) use key::{TO_TSVECTOR, configuration, keep_configurations};
+pub(crate) use key::{TO_TSVECTOR, column, configuration, keep_configurations};
 pub use options::Options;
 pub use using::Using;
 
@@ -23,6 +23,8 @@ pub enum Method {
     Ivfflat,
     /// `gin`, over the lexemes of a text.
     Gin,
+    /// pg_textsearch's `bm25`, likewise, which ranks too.
+    Bm25,
 }
 
 /// What vectors are ordered by.
@@ -44,6 +46,9 @@ pub enum Holds {
     /// The lexemes of the `tsvector` in its column, or of the one that `to_tsvector` makes of it under
     /// the configuration with this number.
     Lexemes(Option<Oid>),
+    /// The lexemes of the text in its column under the configuration with this number, where each is and
+    /// how many there are, to rank by.
+    Ranked(Oid),
 }
 
 /// A search index of a table.
@@ -74,6 +79,12 @@ impl SearchIndex {
                 return Err(SqlError::new(SqlState::DATATYPE_MISMATCH, e));
             }
             Holds::Lexemes(None) if to.oid != TSVECTOR => {
+                return Err(no_default_class(to.oid, self.method.name()));
+            }
+            Holds::Ranked(_) if to.oid == using::TEXT_ARRAY => {
+                return Err(using::over(self.method, to.oid));
+            }
+            Holds::Ranked(_) if !matches!(to.oid, TEXT | VARCHAR) => {
                 return Err(no_default_class(to.oid, self.method.name()));
             }
             Holds::Lexemes(Some(_)) => {
@@ -125,12 +136,13 @@ impl Method {
             Method::Hnsw => "hnsw",
             Method::Ivfflat => "ivfflat",
             Method::Gin => "gin",
+            Method::Bm25 => "bm25",
         }
     }
 
     /// The method called `name`.
     pub fn named(name: &str) -> Option<Method> {
-        [Method::Hnsw, Method::Ivfflat, Method::Gin]
+        [Method::Hnsw, Method::Ivfflat, Method::Gin, Method::Bm25]
             .into_iter()
             .find(|m| m.name() == name)
     }
@@ -153,6 +165,7 @@ impl Metric {
 }
 
 const LEXEMES: &str = "tsvector_ops";
+const RANKED: &str = "text_bm25_ops";
 
 impl Holds {
     /// The operator class that stands for it.
@@ -160,14 +173,25 @@ impl Holds {
         match self {
             Holds::Vector(metric) => metric.class(),
             Holds::Lexemes(_) => LEXEMES,
+            Holds::Ranked(_) => RANKED,
+        }
+    }
+
+    /// The configuration that texts are read by.
+    pub fn config(self) -> Option<Oid> {
+        match self {
+            Holds::Vector(_) => None,
+            Holds::Lexemes(config) => config,
+            Holds::Ranked(config) => Some(config),
         }
     }
 
     /// What an index of the operator class `class` has, of a text under `config`.
     pub fn of_class(class: &str, config: Option<Oid>) -> Option<Holds> {
-        match (Metric::of_class(class), config) {
-            (Some(m), None) => Some(Holds::Vector(m)),
-            (None, config) => (class == LEXEMES).then_some(Holds::Lexemes(config)),
+        match (class, config) {
+            (LEXEMES, config) => Some(Holds::Lexemes(config)),
+            (RANKED, Some(config)) => Some(Holds::Ranked(config)),
+            (_, None) => Metric::of_class(class).map(Holds::Vector),
             _ => None,
         }
     }

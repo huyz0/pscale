@@ -6,7 +6,7 @@ use super::ops::table;
 use crate::error::Result;
 use crate::expr::{BinaryOp, Expr};
 use crate::memory::MemoryBudget;
-use crate::ops::{Context, KeyEnd, RowCursor, TableSource, build, collect};
+use crate::ops::{Context, KeyEnd, Near, RowCursor, TableSource, build, collect};
 use crate::plan::{IndexRef, KeyBound, Measure, NearRef, PhysicalPlan, SortKey, TableRef};
 use crate::scalar::eval::Env;
 use crate::testgen::source::MemSource;
@@ -49,7 +49,7 @@ impl TableSource for Known {
         index: &NearRef,
         query: &Datum,
         rows: usize,
-    ) -> Result<Option<Box<dyn RowCursor + Send>>> {
+    ) -> Result<Option<Near>> {
         assert_eq!((index.id, query), (9, &Datum::Int8(3)));
         self.read.lock().unwrap().push(rows);
         let rows = rows as i64;
@@ -59,7 +59,8 @@ impl TableSource for Known {
         let mut near = MemSource::new();
         let rows = (0..rows - 1).chain([self.rows - 1]).map(row);
         near.insert(table, &rows.collect::<Vec<_>>())?;
-        near.scan(table).map(Some)
+        let rows = near.scan(table)?;
+        Ok(Some(Near { rows, all: false }))
     }
 }
 
@@ -138,6 +139,8 @@ fn run_by(
                 measure: Measure::L2,
             },
             query,
+            rest: None,
+            below: None,
         }),
         limit: limit.map(|n| Expr::lit(Datum::Int8(n))),
         offset: Some(Expr::lit(Datum::Int8(1))),

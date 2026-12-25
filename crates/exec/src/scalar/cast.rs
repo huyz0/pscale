@@ -450,6 +450,7 @@ pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         }
         TypeKind::Jsonb => json::jsonb_in(s, env.budget)?,
         TypeKind::JsonPath => jsonpath_in(s, env.budget)?,
+        TypeKind::Bm25Query => super::ranked::read(s),
         TypeKind::PgNodeTree => {
             let e = "cannot accept a value of type pg_node_tree";
             return Err(ExecError::new(SqlState::FeatureNotSupported, e));

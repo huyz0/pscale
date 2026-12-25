@@ -60,12 +60,13 @@ fn start() -> (String, Nodes) {
     (nodes.address(1 + u64::from(n % 3)), nodes)
 }
 
-/// Search indexes are made only where the catalog lies, which `indexes` and `gin` are about: those run on
-/// three nodes in `cluster_sessions.rs`.
+/// Search indexes are made only where the catalog lies, which `indexes`, `gin` and `ranked` are
+/// about: those run on three nodes in `cluster_sessions.rs`.
 #[test]
 fn sessions_answer_as_postgres_does() {
     let more = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spread/differences.toml");
-    oracle::all_answer_as_recorded(4, Some((&more, &["indexes", "gin", "gin_alters"])), start);
+    let skipped = ["indexes", "gin", "gin_alters", "ranked"];
+    oracle::all_answer_as_recorded(4, Some((&more, &skipped)), start);
 }
 
 #[test]

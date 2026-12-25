@@ -43,6 +43,10 @@ fn over_row(
     let columns = table.columns.iter();
     let ids: Vec<ColId> = columns.map(|c| b.new_col(&table.name, &c.name)).collect();
     let e = bind(&mut b, &ids)?;
+    if b.ranks {
+        // What a text gets depends on all the others.
+        return Err(SqlError::unsupported("<@> in a constraint or an index"));
+    }
     b.pending.map_or(Ok(e), Err)
 }
 
@@ -68,6 +72,9 @@ pub(crate) fn bind_transform(
         Some(ty) => b.coerce(bound, ty, Ctx::Assignment, -1)?,
         None => Some(bound),
     };
+    if b.ranks {
+        return Err(SqlError::unsupported("<@> in a transform expression"));
+    }
     b.pending.map_or(Ok(bound), Err)
 }
 

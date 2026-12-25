@@ -329,7 +329,10 @@ fn value(e: Expr, init: &mut Inits) -> Expr {
         };
     }
     hoist_rel(&mut rel, init);
-    let index = init.push(Init::Value(rel));
+    // Texts may be ranked by the same words in several places.
+    let same = |i: &Init| matches!((i, &rel), (Init::Value(i), Rel::Ranking { .. }) if *i == rel);
+    let known = init.all.iter().position(same);
+    let index = known.unwrap_or_else(|| init.push(Init::Value(rel)));
     let value = Expr::Init { index, ty };
     match is_exists {
         true => Expr::BoolTest {

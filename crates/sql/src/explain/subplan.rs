@@ -9,6 +9,7 @@ use pscale_exec::types::{Datum, SqlType};
 
 use super::expr::{Out, Printer};
 use super::node::Node;
+use super::ranked::is_told;
 use super::tree::Nodes;
 use crate::error::SqlResult;
 use crate::plan::generic::children_mut;
@@ -98,7 +99,7 @@ impl Printer<'_> {
             !matches!(
                 v,
                 InitValue::Expr(_) | InitValue::Work(_) | InitValue::Outer(_)
-            )
+            ) && is_told(v)
         };
         let all = self.init.iter().take(index + 1);
         all.clone().filter(is).count() - all.filter(|v| keeps_rows(v)).count()
@@ -180,6 +181,7 @@ impl<'a> Nodes<'a> {
         for e in exprs {
             e.visit(&mut |x| {
                 if let X::Subplan { index, .. } = x
+                    && is_told(&self.init[*index])
                     && self.told.borrow_mut().insert(*index)
                 {
                     found.push(*index);

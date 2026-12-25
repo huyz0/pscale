@@ -82,6 +82,9 @@ pub(crate) fn rel(r: &mut Rel, out: &mut BTreeSet<ColId>) {
             let mut kept = kept.into_iter();
             cols.retain(|_| kept.next().unwrap_or(true));
         }
+        Rel::Ranking { column, .. } => {
+            out.insert(*column);
+        }
         _ => {}
     }
     if let Rel::Window { calls, .. } = r {

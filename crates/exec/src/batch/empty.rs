@@ -57,6 +57,7 @@ impl Values {
             | TypeKind::Int2Vector
             | TypeKind::OidVector
             | TypeKind::PgNodeTree
+            | TypeKind::Bm25Query
             | TypeKind::AclItem
             | TypeKind::Array(_) => {
                 let mut offsets = Vec::with_capacity(cap + 1);

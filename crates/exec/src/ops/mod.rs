@@ -34,6 +34,7 @@ mod prefix;
 mod project;
 mod query;
 mod ranges;
+mod ranking;
 mod recursion;
 mod scan;
 mod sort;
@@ -71,9 +72,10 @@ pub use nearest::Nearest;
 pub use operator::{BoxedOp, Operator};
 pub use project::Project;
 pub use query::{Ready, Run, Settings, collect, run_query};
+pub use ranking::Ranking;
 pub use scan::{Access, Scan, sole_row};
 pub use sort::Sort;
-pub use source::{Found, KeyEnd, Matched, RowCursor, TableSource, ToLock};
+pub use source::{Found, KeyEnd, Matched, Near, RowCursor, TableSource, ToLock};
 pub use wanted::{Wanted, WantedKeys};
 pub use watch::{Seen, Told, Watch};
 pub use window::Window;
@@ -429,6 +431,10 @@ fn build_op(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Boxe
         PhysicalPlan::LockRows { input, .. } => {
             let input = child(0, input)?;
             Box::new(LockRows::new(plan, input, &node.again[0], budget))
+        }
+        PhysicalPlan::Ranking { input, by, query } => {
+            let of = (by.clone(), query.clone());
+            Box::new(Ranking::new((whole(0, input)?, input), of, schema, budget))
         }
         PhysicalPlan::Limit {
             input,

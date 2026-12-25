@@ -4264,6 +4264,12 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - **A search locks a predicate, not terms.** A lock for each term would need the terms of every written row in the engine; the query beside a range lock needs them only while such a search is open.
 - **A text that cannot be read is in the index under a term of its own,** which every search asks for: so an index gives the error that a scan gives, and a build does not fail for one row.
 - **`<@>` follows pg_textsearch** (the score is negative, so `ORDER BY` without `DESC` gives the best first), and takes phrases beside.
+- **What texts are ranked by is one value of the statement,** read once however often `<@>` stands in it with the same words: how many texts there are, how long, and how many have each word. The operator becomes a function of the text and of that value. So the index and a scan give a row the same score, the sort over what the index found is exact, and `WHERE`, joins, grouping and writes need nothing of their own. The price is a second look into the index, and that the left side must come from a table's column (`42809`). Where words come from another row, the value is that row's: a `LATERAL` search reads it once for each row, and each `<@>` elsewhere once for each different words.
+- **The index gives the best rows, the table the rest.** Texts without any of the words score 0; a `LIMIT` that the index cannot fill goes on with them, then with nulls, as a sort without an index does. pg_textsearch gives fewer rows. A condition `column <@> q < 0` ends it at the last match.
+- **Without an index `<@>` still ranks,** by reading every text with the session's configuration, and again for each different words where these come from other rows; pg_textsearch refuses it.
+- **Among several indexes of a column the statement's own is asked,** the oldest unless a constant names one (`to_bm25query('words', 'index')`); they may read texts differently. The name is resolved when the statement is planned, so a parameter cannot choose it (`22023`).
+- **A text without a word is no text to BM25,** as in Lucene: pg_textsearch counts it, so its scores differ a little where many texts are empty.
+- **A ranked search locks every row** (SERIALIZABLE): each text changes the score of all.
 - **User-made configurations wait:** they need catalog rows that every cached plan and index depends on, and most need files on the server, which no managed Postgres lets a user write either.
 
 **Evidence**
@@ -4286,6 +4292,22 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
   | the same, over `to_tsvector(text)` | 6,444 | 3,902 | 4,414 | 955,000 |
 
   Two kinds are behind, and M10.35 has them. A search for a few rows costs what any statement and the network do, and 15 µs in the index; no part of it stands out in a profile. One for many rows spends nine tenths on reading them by key, 0.6 µs each from a file and 0.25 from memory: over 100,000 rows, all in memory, 5,947 rows take 1,582 µs where Postgres takes 2,775.
+- pg_textsearch 1.8 beside Postgres 17.12, over 400 texts of 1 to 300 words and some of prose: the scores of 20 queries agree to the three digits that the recorded session has (`crates/gateway/tests/oracle/ranked.txt`) `[code]`.
+- The ten best of 100,000 rows of 20 words, warm, CPU µs a statement through the server (the same script and host, provisional) `[code]`:
+
+  | Words | pscale `<@>` | pg_textsearch | Postgres `ts_rank`, GIN |
+  |---|---|---|---|
+  | one that 6 rows have | 156 | 56 | 39 |
+  | one in 646 rows | 137 | 65 | 478 |
+  | one in 5,947 rows | 126 | 99 | 4,848 |
+  | one in 41,672 rows | 165 | 107 | 26,842 |
+  | two | 261 | 515 | 20,833 |
+  | a common and a rare one | 190 | 225 | 30,588 |
+  | three | 206 | 174 | 3,529 |
+  | the three commonest | 686 | 3,780 | 54,000 |
+  | eight | 885 | 4,364 | 114,000 |
+
+  The first gives ten rows here and six there: the other four are read from the table. A statement costs some 70 µs more than pg_textsearch's before it ranks anything, which M10.35 looks at.
 - A search for all rows of a word through `Snapshot::search` ranked and sorted them: half of the time for 6,000 rows. `Snapshot::keys` was added to lucene-rust for it.
 - Snowball's lists for Arabic (GPL), Armenian, Greek, Serbian, Tamil and others (CC BY-SA) are not under its own licence, so no word of them is in this repository `[src]`.
 

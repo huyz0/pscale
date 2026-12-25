@@ -47,6 +47,7 @@ pub(super) fn columns(p: &P) -> SqlResult<Vec<Field>> {
 fn relations(p: &P) -> usize {
     let own = match p {
         // The others are other ways to the same rows.
+        P::Ranking { by, .. } if by.index.is_some() => return 0,
         P::Nearest { input, .. } | P::Matching { input, .. } => return relations(input),
         P::SeqScan { .. } | P::IndexScan { .. } | P::IndexProbe { .. } | P::PkGet { .. } => 1,
         P::Values { rows, .. } => usize::from(rows.len() > 1),
@@ -378,6 +379,7 @@ impl<'a> Nodes<'a> {
                 P::Sort { input, keys } => self.nearest(input, keys, &index.name)?,
                 input => self.node(input)?,
             },
+            P::Ranking { input, .. } => self.ranking(input)?,
             P::Matching { .. } => self.matching(p, seen)?,
             P::Append { inputs, .. } => {
                 let mut n = Node::new("Append");

@@ -1,0 +1,654 @@
+> create extension if not exists pg_textsearch
+done CREATE EXTENSION
+ready I
+> set client_min_messages = warning
+done SET
+ready I
+> create table t (id int primary key, body text, short varchar(20), fixed char(10), n int, a text[], v tsvector)
+done CREATE TABLE
+ready I
+> create index on t using bm25 (body)
+error | S ERROR | C 22023 | M text_config parameter is required for bm25 indexes | H Specify text_config when creating the index: CREATE INDEX ... USING bm25(column) WITH (text_config='english')
+ready I
+> create index on t using bm25 (body) with (text_config=nope)
+error | S ERROR | C 42704 | M text search configuration "nope" does not exist
+ready I
+> create index on t using bm25 (body) with (text_config=simple, k1=0)
+error | S ERROR | C 22023 | M value 0 out of bounds for option "k1" | D Valid values are between "0.100000" and "10.000000".
+ready I
+> create index on t using bm25 (body) with (text_config=simple, k1=10.5)
+error | S ERROR | C 22023 | M value 10.5 out of bounds for option "k1" | D Valid values are between "0.100000" and "10.000000".
+ready I
+> create index on t using bm25 (body) with (text_config=simple, k1=x)
+error | S ERROR | C 22023 | M invalid value for floating point option "k1": x
+ready I
+> create index on t using bm25 (body) with (text_config=simple, b=1.5)
+error | S ERROR | C 22023 | M value 1.5 out of bounds for option "b" | D Valid values are between "0.000000" and "1.000000".
+ready I
+> create index on t using bm25 (body) with (text_config=simple, b=-1)
+error | S ERROR | C 22023 | M value -1 out of bounds for option "b" | D Valid values are between "0.000000" and "1.000000".
+ready I
+> create index on t using bm25 (body) with (text_config=simple, zz=1)
+error | S ERROR | C 22023 | M unrecognized parameter "zz"
+ready I
+> create index on t using bm25 (body) with (text_config)
+error | S ERROR | C 42704 | M text search configuration "true" does not exist
+ready I
+> create index on t using bm25 (n) with (text_config=simple)
+error | S ERROR | C 42704 | M data type integer has no default operator class for access method "bm25" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create index on t using bm25 (v) with (text_config=simple)
+error | S ERROR | C 42704 | M data type tsvector has no default operator class for access method "bm25" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create index on t using bm25 (nope) with (text_config=simple)
+error | S ERROR | C 42703 | M column "nope" does not exist
+ready I
+> create unique index on t using bm25 (body) with (text_config=simple)
+error | S ERROR | C 0A000 | M access method "bm25" does not support unique indexes
+ready I
+> create index on t using bm25 (body asc) with (text_config=simple)
+error | S ERROR | C 0A000 | M access method "bm25" does not support ASC/DESC options
+ready I
+> create index on t using bm25 (body desc) with (text_config=simple)
+error | S ERROR | C 0A000 | M access method "bm25" does not support ASC/DESC options
+ready I
+> create index on t using bm25 (body nulls first) with (text_config=simple)
+error | S ERROR | C 0A000 | M access method "bm25" does not support NULLS FIRST/LAST options
+ready I
+> create index on t using bm25 (body text_ops) with (text_config=simple)
+error | S ERROR | C 42704 | M operator class "text_ops" does not exist for access method "bm25"
+ready I
+> create index on t using bm25 (body tsvector_ops) with (text_config=simple)
+error | S ERROR | C 42704 | M operator class "tsvector_ops" does not exist for access method "bm25"
+ready I
+> create index on t using bm25 (body text_bm25_ops) with (text_config='simple')
+done CREATE INDEX
+ready I
+> create index on t using bm25 (body) with (TEXT_CONFIG=English, k1=1.5, b=0.25)
+done CREATE INDEX
+ready I
+> create index on t using bm25 (body) with (text_config='pg_catalog.german')
+done CREATE INDEX
+ready I
+> create index on t using bm25 (short) with (text_config=simple, k1='2')
+done CREATE INDEX
+ready I
+> select indexname, indexdef from pg_indexes where tablename = 't' order by 1
+columns indexname:19:64:-1:0 indexdef:25:-1:-1:0
+row t_body_idx | CREATE INDEX t_body_idx ON public.t USING bm25 (body) WITH (text_config=simple)
+row t_body_idx1 | CREATE INDEX t_body_idx1 ON public.t USING bm25 (body) WITH (text_config=english, k1='1.5', b='0.25')
+row t_body_idx2 | CREATE INDEX t_body_idx2 ON public.t USING bm25 (body) WITH (text_config='pg_catalog.german')
+row t_pkey | CREATE UNIQUE INDEX t_pkey ON public.t USING btree (id)
+row t_short_idx | CREATE INDEX t_short_idx ON public.t USING bm25 (short) WITH (text_config=simple, k1='2')
+done SELECT 5
+ready I
+> select amname, amtype from pg_am where amname = 'bm25'
+columns amname:19:64:-1:0 amtype:18:1:-1:0
+row bm25 | i
+done SELECT 1
+ready I
+> select c.relname, o.opcname, m.amname from pg_index i join pg_class c on c.oid = i.indexrelid join pg_opclass o on o.oid = i.indclass[0] join pg_am m on m.oid = o.opcmethod where i.indrelid = 't'::regclass order by 1
+columns relname:19:64:-1:0 opcname:19:64:-1:0 amname:19:64:-1:0
+row t_body_idx | text_bm25_ops | bm25
+row t_body_idx1 | text_bm25_ops | bm25
+row t_body_idx2 | text_bm25_ops | bm25
+row t_pkey | int4_ops | btree
+row t_short_idx | text_bm25_ops | bm25
+done SELECT 5
+ready I
+> drop index t_body_idx, t_body_idx1, t_body_idx2, t_short_idx
+done DROP INDEX
+ready I
+> select 'a' <@> 'b'
+error | S ERROR | C 42809 | M left operand of <@> must reference a table column | H Use column_name <@> 'query text', not a constant.
+ready I
+> select 'a' <@> 'b' from t
+error | S ERROR | C 42809 | M left operand of <@> must reference a table column | H Use column_name <@> 'query text', not a constant.
+ready I
+> select 1 <@> 'b' from t
+error | S ERROR | C 42883 | M operator does not exist: integer <@> unknown | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 10
+ready I
+> select n <@> 'b' from t
+error | S ERROR | C 42883 | M operator does not exist: integer <@> unknown | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 10
+ready I
+> select v <@> 'b' from t
+error | S ERROR | C 42883 | M operator does not exist: tsvector <@> unknown | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 10
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table w (id int primary key, body text, short varchar(200))
+done CREATE TABLE
+ready I
+> insert into w select i, string_agg('w' || (('x' || substr(md5(i || ':' || j), 1, 4))::bit(16)::int % (1 + j % 40)), ' ' order by j) from generate_series(1, 400) i, generate_series(1, 300) j where j <= 1 + i * i % 37 or i % 40 = 0 and j <= i * 3 / 4 group by i
+done INSERT 0 400
+ready I
+> update w set short = left(body, 200)
+done UPDATE 400
+ready I
+> create index wb on w using bm25 (body) with (text_config=simple)
+done CREATE INDEX
+ready I
+> select id, round((body <@> 'w1')::numeric, 3) from w order by body <@> 'w1', id limit 20
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 150 | -0.241
+row 237 | -0.230
+row 83 | -0.230
+row 44 | -0.228
+row 331 | -0.227
+row 322 | -0.224
+row 344 | -0.224
+row 1 | -0.223
+row 73 | -0.223
+row 332 | -0.223
+row 369 | -0.223
+row 171 | -0.222
+row 319 | -0.222
+row 70 | -0.222
+row 263 | -0.222
+row 13 | -0.222
+row 235 | -0.222
+row 66 | -0.220
+row 30 | -0.220
+row 303 | -0.220
+done SELECT 20
+ready I
+> select id, round((body <@> 'w39')::numeric, 3) from w order by body <@> 'w39', id limit 1
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 160 | -2.027
+done SELECT 1
+ready I
+> select id, round((body <@> 'w7 w20 w33')::numeric, 3) from w order by body <@> 'w7 w20 w33', id limit 30
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 382 | -4.109
+row 280 | -4.051
+row 364 | -3.692
+row 200 | -3.654
+row 399 | -3.224
+row 360 | -3.130
+row 166 | -3.103
+row 320 | -2.974
+row 308 | -2.803
+row 391 | -2.773
+row 240 | -2.731
+row 376 | -2.714
+row 314 | -2.712
+row 156 | -2.511
+row 267 | -2.511
+row 20 | -2.504
+row 191 | -2.465
+row 32 | -2.445
+row 249 | -2.409
+row 66 | -2.373
+row 304 | -2.373
+row 19 | -2.339
+row 86 | -2.324
+row 173 | -2.324
+row 91 | -2.273
+row 94 | -2.273
+row 205 | -2.273
+row 120 | -2.212
+row 123 | -2.181
+row 271 | -2.181
+done SELECT 30
+ready I
+> select id, round((body <@> 'W7 w7, w20')::numeric, 3) from w order by body <@> 'W7 w7, w20', id limit 30
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 399 | -4.311
+row 166 | -4.094
+row 308 | -3.609
+row 391 | -3.570
+row 20 | -3.567
+row 156 | -3.511
+row 267 | -3.511
+row 376 | -3.495
+row 32 | -3.328
+row 314 | -3.312
+row 249 | -3.281
+row 86 | -3.273
+row 173 | -3.273
+row 66 | -3.235
+row 304 | -3.235
+row 19 | -3.191
+row 120 | -3.166
+row 280 | -3.148
+row 91 | -3.106
+row 94 | -3.106
+row 205 | -3.106
+row 191 | -2.996
+row 200 | -2.994
+row 123 | -2.987
+row 271 | -2.987
+row 395 | -2.987
+row 386 | -2.949
+row 6 | -2.877
+row 253 | -2.877
+row 400 | -2.876
+done SELECT 30
+ready I
+> select id, round((body <@> 'wb:w3')::numeric, 3) from w order by body <@> 'wb:w3', id limit 5
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 155 | -0.539
+row 83 | -0.539
+row 176 | -0.539
+row 131 | -0.533
+row 376 | -0.532
+done SELECT 5
+ready I
+> select id, round((body <@> 'wb:w3'::bm25query)::numeric, 3) from w order by body <@> 'wb:w3'::bm25query, id limit 5
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 155 | -0.539
+row 83 | -0.539
+row 176 | -0.539
+row 131 | -0.533
+row 376 | -0.532
+done SELECT 5
+ready I
+> select id, round((body <@> to_bm25query('w12 w13', 'wb'))::numeric, 3) from w order by body <@> to_bm25query('w12 w13', 'wb'), id limit 10
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 204 | -3.298
+row 362 | -3.081
+row 142 | -3.052
+row 210 | -2.879
+row 382 | -2.879
+row 98 | -2.874
+row 346 | -2.874
+row 201 | -2.848
+row 278 | -2.828
+row 200 | -2.815
+done SELECT 10
+ready I
+> select id, round((body <@> to_bm25query('w12 w13'))::numeric, 3) from w order by body <@> to_bm25query('w12 w13'), id limit 10
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 204 | -3.298
+row 362 | -3.081
+row 142 | -3.052
+row 210 | -2.879
+row 382 | -2.879
+row 98 | -2.874
+row 346 | -2.874
+row 201 | -2.848
+row 278 | -2.828
+row 200 | -2.815
+done SELECT 10
+ready I
+> select id, round((body <@> 'w0 w1 w2 w3 w4 w5 w6 w7 w8 w9')::numeric, 2) from w where id > 200 order by 2, 1 limit 20
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 306 | -5.36
+row 226 | -5.30
+row 315 | -5.28
+row 400 | -5.17
+row 286 | -5.16
+row 280 | -5.10
+row 320 | -5.07
+row 328 | -5.07
+row 234 | -5.00
+row 251 | -5.00
+row 304 | -5.00
+row 376 | -4.95
+row 350 | -4.90
+row 365 | -4.89
+row 375 | -4.89
+row 227 | -4.87
+row 264 | -4.86
+row 202 | -4.83
+row 360 | -4.83
+row 240 | -4.79
+done SELECT 20
+ready I
+> select count(*), round(sum(body <@> 'w4')::numeric, 1) from w where body <@> 'w4' < 0
+columns count:20:8:-1:0 round:1700:-1:-1:0
+row 274 | -136.2
+done SELECT 1
+ready I
+> select count(*) from w where body <@> 'w4' < -1.5
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> select round((body <@> 'w5')::numeric, 3) from w where id = 40
+columns round:1700:-1:-1:0
+row -0.608
+done SELECT 1
+ready I
+> select id, round((body <@> '')::numeric, 3) from w order by id limit 2
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 1 | 0.000
+row 2 | 0.000
+done SELECT 2
+ready I
+> select id, round((body <@> 'nope')::numeric, 3) from w order by id limit 2
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 1 | 0.000
+row 2 | 0.000
+done SELECT 2
+ready I
+> select id, body <@> null::text from w order by id limit 2
+columns id:23:4:-1:0 ?column?:701:8:-1:0
+row 1 | null
+row 2 | null
+done SELECT 2
+ready I
+> select id, round((body <@> 'w5 & !w6 | (w7)')::numeric, 3) from w order by body <@> 'w5 & !w6 | (w7)', id limit 5
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 285 | -2.612
+row 396 | -2.580
+row 101 | -2.551
+row 209 | -2.524
+row 199 | -2.505
+done SELECT 5
+ready I
+> create index wc on w using bm25 (short) with (text_config=english, k1=2.5, b=0.1)
+done CREATE INDEX
+ready I
+> select id, round((short <@> 'w1 w18')::numeric, 3) from w order by short <@> 'w1 w18', id limit 20
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 168 | -3.292
+row 80 | -3.203
+row 360 | -3.163
+row 64 | -2.842
+row 346 | -2.769
+row 288 | -2.767
+row 18 | -2.759
+row 388 | -2.759
+row 210 | -2.753
+row 395 | -2.753
+row 202 | -2.745
+row 25 | -2.723
+row 40 | -2.709
+row 216 | -2.701
+row 253 | -2.701
+row 327 | -2.659
+row 280 | -2.644
+row 271 | -2.615
+row 98 | -1.916
+row 143 | -1.913
+done SELECT 20
+ready I
+> select id, round((short <@> to_bm25query('w1 w18', 'wc'))::numeric, 3) from w order by short <@> to_bm25query('w1 w18', 'wc'), id limit 20
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 168 | -3.292
+row 80 | -3.203
+row 360 | -3.163
+row 64 | -2.842
+row 346 | -2.769
+row 288 | -2.767
+row 18 | -2.759
+row 388 | -2.759
+row 210 | -2.753
+row 395 | -2.753
+row 202 | -2.745
+row 25 | -2.723
+row 40 | -2.709
+row 216 | -2.701
+row 253 | -2.701
+row 327 | -2.659
+row 280 | -2.644
+row 271 | -2.615
+row 98 | -1.916
+row 143 | -1.913
+done SELECT 20
+ready I
+> select short <@> to_bm25query('w1', 'wb') from w where id = 1
+columns ?column?:701:8:-1:0
+row -0.22270961105823517
+done SELECT 1
+ready I
+> select short <@> to_bm25query('w1', 'zz') from w
+error | S ERROR | C 42704 | M index "zz" does not exist
+ready I
+> insert into w select i, 'w1 ' || case when i % 2 = 0 then 'new' else 'w39' end from generate_series(1000, 1100) i
+done INSERT 0 101
+ready I
+> select id, round((body <@> 'new w1')::numeric, 3) from w order by body <@> 'new w1', id limit 12
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 1000 | -3.735
+row 1002 | -3.735
+row 1004 | -3.735
+row 1006 | -3.735
+row 1008 | -3.735
+row 1010 | -3.735
+row 1012 | -3.735
+row 1014 | -3.735
+row 1016 | -3.735
+row 1018 | -3.735
+row 1020 | -3.735
+row 1022 | -3.735
+done SELECT 12
+ready I
+> create table p (id int, body text)
+done CREATE TABLE
+ready I
+> insert into p values (1, 'The quick brown foxes jumped'), (2, 'a fox, a fox!'), (3, 'Quickly brown the bread'), (4, 'no such animal'), (5, 'foxes and dogs, running'), (6, null)
+done INSERT 0 6
+ready I
+> create index pi on p using bm25 (body) with (text_config=english)
+done CREATE INDEX
+ready I
+> select id, round((body <@> 'fox')::numeric, 3) from p order by body <@> 'fox', id
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 2 | -0.793
+row 5 | -0.507
+row 1 | -0.442
+row 3 | 0.000
+row 4 | 0.000
+row 6 | null
+done SELECT 6
+ready I
+> select id, round((body <@> 'the running fox')::numeric, 3) from p order by body <@> 'the running fox', id limit 3
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 5 | -1.811
+row 2 | -0.793
+row 1 | -0.442
+done SELECT 3
+ready I
+> select id, round((body <@> '"brown fox" bread')::numeric, 3) from p order by 2, 1 limit 3
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 3 | -2.128
+row 1 | -1.159
+row 2 | -0.793
+done SELECT 3
+ready I
+> select p.id, w.id from p join w on w.id = p.id where p.body <@> 'fox' < 0 order by p.body <@> 'fox', 1 limit 2
+columns id:23:4:-1:0 id:23:4:-1:0
+row 2 | 2
+row 5 | 5
+done SELECT 2
+ready I
+> drop table p
+done DROP TABLE
+ready I
+> select id from p
+error | S ERROR | C 42P01 | M relation "p" does not exist | P 16
+ready I
+> create table z (id int primary key, n int, d text)
+done CREATE TABLE
+ready I
+> insert into z values (1, 1, 'the cats sat'), (2, 2, 'dogs'), (3, 3, 'a cat among many dogs and birds')
+done INSERT 0 3
+ready I
+> create index zd on z using bm25 (d) with (text_config=english)
+done CREATE INDEX
+ready I
+> alter table z add column later text default 'some cats'
+done ALTER TABLE
+ready I
+> insert into z (id, later) values (4, 'a dog'), (5, 'one more cat among all of these other animals')
+done INSERT 0 2
+ready I
+> create index zl on z using bm25 (later) with (text_config=english)
+done CREATE INDEX
+ready I
+> select id from z order by later <@> 'dog' limit 1
+columns id:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> select id, later from z where id > 2 order by later <@> 'cat', id limit 2
+columns id:23:4:-1:0 later:25:-1:-1:0
+row 3 | some cats
+row 5 | one more cat among all of these other animals
+done SELECT 2
+ready I
+> alter table z alter n type bigint using n * 2
+done ALTER TABLE
+ready I
+> select id from z order by d <@> 'cat' limit 2
+columns id:23:4:-1:0
+row 1
+row 3
+done SELECT 2
+ready I
+> alter table z drop column n
+done ALTER TABLE
+ready I
+> alter table z rename column d to words
+done ALTER TABLE
+ready I
+> select id from z order by words <@> 'cat' limit 2
+columns id:23:4:-1:0
+row 1
+row 3
+done SELECT 2
+ready I
+> alter table z alter words type varchar(40)
+done ALTER TABLE
+ready I
+> select id from z order by words <@> 'cat' limit 2
+columns id:23:4:-1:0
+row 1
+row 3
+done SELECT 2
+ready I
+> select indexname, indexdef from pg_indexes where tablename = 'z' order by 1
+columns indexname:19:64:-1:0 indexdef:25:-1:-1:0
+row z_pkey | CREATE UNIQUE INDEX z_pkey ON public.z USING btree (id)
+row zd | CREATE INDEX zd ON public.z USING bm25 (words) WITH (text_config=english)
+row zl | CREATE INDEX zl ON public.z USING bm25 (later) WITH (text_config=english)
+done SELECT 3
+ready I
+> alter table z alter words type int using 1
+error | S ERROR | C 42704 | M data type integer has no default operator class for access method "bm25" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> alter table z alter words type tsvector using null
+error | S ERROR | C 42704 | M data type tsvector has no default operator class for access method "bm25" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> alter table z alter words type text[] using null
+done ALTER TABLE
+ready I
+> drop table z
+done DROP TABLE
+ready I
+> create table m (id int primary key, body text, n int)
+done CREATE TABLE
+ready I
+> insert into m values (1, 'cat', 0), (2, 'cat and dog', 0), (3, 'dog dog bird', 0), (4, 'fish', 0)
+done INSERT 0 4
+ready I
+> create index mi on m using bm25 (body) with (text_config=simple)
+done CREATE INDEX
+ready I
+> with w as (update m set n = 1 where body <@> to_bm25query('cat', 'mi') < 0 returning id) select id from w order by id
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> with w as (insert into m select id + 10, body, 5 from m order by body <@> 'dog', id limit 2 returning id, body) select id from w order by id
+columns id:23:4:-1:0
+row 12
+row 13
+done SELECT 2
+ready I
+> with w as (delete from m where id > 10 returning id, body) select m.id from m join w on m.id + 10 = w.id order by m.body <@> 'dog', 1
+columns id:23:4:-1:0
+row 3
+row 2
+done SELECT 2
+ready I
+> with w as (update m set body = 'cat cat' where id = 4 returning id) select m.id, w.id from m left join w on w.id = m.id order by m.body <@> 'cat', m.id limit 3
+columns id:23:4:-1:0 id:23:4:-1:0
+row 1 | null
+row 2 | null
+row 3 | null
+done SELECT 3
+ready I
+> with q as (select 'bird'::text b), w as (update m set n = 9 from q where m.body <@> to_bm25query(q.b, 'mi') < 0 returning m.id) select * from w
+columns id:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> select id, n from m order by body <@> 'cat', id
+columns id:23:4:-1:0 n:23:4:-1:0
+row 4 | 0
+row 1 | 1
+row 2 | 1
+row 3 | 9
+done SELECT 4
+ready I
+> with w as (insert into m values (9, 'cat', 0) returning id, body <@> to_bm25query('cat', 'mi') as s) select id, s < 0 from w
+columns id:23:4:-1:0 ?column?:16:1:-1:0
+row 9 | t
+done SELECT 1
+ready I
+> with w as (update m set n = 1 where id = 1 returning body <@> to_bm25query('cat', 'mi') as s) select s < 0 from w
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> with w as (delete from m where id = 9 returning body <@> to_bm25query('cat', 'mi') as s) select s < 0 from w
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> with w as (insert into m values (1, 'cat', 0) on conflict (id) do update set n = 7 where excluded.body <@> to_bm25query('cat', 'mi') < 0 returning id, n) select * from w
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | 7
+done SELECT 1
+ready I
+> with w as (insert into m values (1, 'fish', 0) on conflict (id) do update set n = 8 where excluded.body <@> to_bm25query('cat', 'mi') < 0 returning id, n) select * from w
+columns id:23:4:-1:0 n:23:4:-1:0
+done SELECT 0
+ready I
+> create table o (id int primary key, body text)
+done CREATE TABLE
+ready I
+> insert into o values (1, 'cat'), (2, 'cat bird bird'), (3, 'cat'), (4, 'cat'), (5, 'a cat')
+done INSERT 0 5
+ready I
+> create index oi on o using bm25 (body) with (text_config=simple)
+done CREATE INDEX
+ready I
+> insert into m select id + 100, body, 0 from o where id < 3 returning id, body <@> to_bm25query('bird', 'mi') < 0
+columns id:23:4:-1:0 ?column?:16:1:-1:0
+row 101 | f
+row 102 | t
+done INSERT 0 2
+ready I
+> with w as (insert into m select id + 300, body, 0 from o where id < 3 returning id, body <@> to_bm25query('bird', 'mi') as s) select id, s < 0 from w
+columns id:23:4:-1:0 ?column?:16:1:-1:0
+row 301 | f
+row 302 | t
+done SELECT 2
+ready I
+> insert into m select id + 400, body, 0 from o order by body <@> 'bird', id limit 1 returning id, body <@> to_bm25query('cat', 'mi') < 0
+columns id:23:4:-1:0 ?column?:16:1:-1:0
+row 402 | t
+done INSERT 0 1
+ready I
+> with w as (update m set n = 2 where id = 2 returning body) select body <@> to_bm25query('cat', 'mi') < 0 from w
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> with w as materialized (select body from m where id = 2) select body <@> to_bm25query('cat', 'mi') < 0 from w
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> drop table o
+done DROP TABLE
+ready I
+> drop table m
+done DROP TABLE
+ready I

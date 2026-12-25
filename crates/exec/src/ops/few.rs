@@ -80,11 +80,19 @@ pub(super) fn build(
         again.for_each(|(plan, of)| watch.copied(plan, &of.plan));
     }
     match plan {
-        PhysicalPlan::Nearest { index, query, .. } => {
-            let sort = node.again.first().expect("checked above");
-            let sorts = (Arc::clone(sort), node.again.get(1).cloned());
+        PhysicalPlan::Nearest {
+            index,
+            query,
+            below,
+            path,
+            ..
+        } => {
+            let mut of = node.again.iter().cloned();
+            let sort = of.next().expect("checked above");
+            let path = path.as_ref().and_then(|_| of.next());
+            let rest = of.next().map(|rest| (rest, below.clone()));
             let of = (index.clone(), query.clone());
-            Box::new(Nearest::new(sorts, of, budget, shared))
+            Box::new(Nearest::new((sort, path, rest), of, budget, shared))
         }
         PhysicalPlan::Matching {
             any, bounded, path, ..

@@ -4,7 +4,7 @@
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::Datum;
-use pscale_sql::search::{Holds, Key, SearchIndex, check_build};
+use pscale_sql::search::{Key, SearchIndex, check_build};
 use pscale_sql::utility::{CreateIndex, is_system_column, key_type, on_system_column};
 use pscale_sql::{ColumnDef, IndexDef, SqlError, SqlState};
 use pscale_store::Txn;
@@ -142,7 +142,7 @@ impl Database {
                 Key::of_column(column, table.def.columns[column].ty)
             }
         };
-        let holds = using.holds(method, &key, path)?;
+        let holds = using.holds((method, &options), &key, path)?;
         let (id, name) = match self.name_index(txn, c, (found, table, names)).await? {
             Ok(made) => made,
             Err(notice) => return Ok(Some(notice)),
@@ -171,10 +171,7 @@ impl Database {
         table: u32,
         index: &SearchIndex,
     ) -> Result<(), Error> {
-        let config = match index.holds {
-            Holds::Lexemes(config) => config,
-            Holds::Vector(_) => None,
-        };
+        let config = index.holds.config();
         SEARCHES.put(
             txn,
             self.id(),

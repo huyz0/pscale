@@ -277,6 +277,10 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
             fold_check(check, &table.columns, folding);
             Ok(())
         }
+        P::Ranking { input, query, .. } => {
+            finish_in(input, gated, folding)?;
+            fold(query, &[], folding)
+        }
         other => Err(crate::error::SqlError::internal(&format!(
             "finishing an unknown plan node {other:?}"
         ))),

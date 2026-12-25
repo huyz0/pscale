@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # The rows with some words by an index through the whole server, against Postgres 17 with its GIN on
 # this machine (M10 AC-109): crates/node/benches/matching.rs loads the same rows into both, by the same
-# client, and prints of each the server's CPU time for queries that find few rows and many.
+# client, and prints of each the server's CPU time for queries that find few rows and many. The ten
+# best rows by bm25 stand beside those by ts_rank, and beside pg_textsearch's if that Postgres has it
+# (PSCALE_PG17_DIR names one).
 #
 #   scripts/matching-vs-pg.sh          200,000 rows
 #   scripts/matching-vs-pg.sh 20000    others
@@ -32,7 +34,9 @@ if [[ "$(id -u)" == 0 ]]; then
   chown nobody "$tmp/pg"
 fi
 "${as[@]}" "$bin/initdb" -D "$tmp/pg" -U postgres -A trust --locale=C.UTF-8 -E UTF8 >/dev/null
-"${as[@]}" "$bin/postgres" -D "$tmp/pg" -p 6432 -k '' -c shared_buffers=2GB -c fsync=off \
+preload=()
+[[ ! -e "$("$bin/pg_config" --pkglibdir)/pg_textsearch.so" ]] || preload=(-c shared_preload_libraries=pg_textsearch)
+"${as[@]}" "$bin/postgres" "${preload[@]}" -D "$tmp/pg" -p 6432 -k '' -c shared_buffers=2GB -c fsync=off \
   >"$tmp/pg.log" 2>&1 &
 pgpid=$!
 for _ in $(seq 100); do

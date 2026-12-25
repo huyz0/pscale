@@ -17,3 +17,5 @@ pg_stat_get_backend_wait_event(integer)	tells of another session, and none knows
 pg_stat_get_backend_wait_event_type(integer)	tells of another session, and none knows the others yet
 pg_stat_get_backend_xact_start(integer)	tells of another session, and none knows the others yet
 pg_stat_get_db_numbackends(oid)	counts the sessions of a database, and none knows the others yet
+bm25_text_text_score(text, text)	is the operator <@>, which is bound to a column and its index (OQ-93)
+bm25_text_bm25query_score(text, bm25query)	the same

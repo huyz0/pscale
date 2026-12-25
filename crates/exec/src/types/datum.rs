@@ -130,6 +130,7 @@ impl Datum {
                         | TypeKind::Name
                         | TypeKind::Void
                         | TypeKind::PgNodeTree
+                        | TypeKind::Bm25Query
                         | TypeKind::AclItem
                 )
             }

@@ -876,3 +876,43 @@ error | S ERROR | C 0A000 | M EXPLAIN ANALYZE of data-modifying statements in WI
 ready I
 '''
 why = '''FR-Q7: its writes share what the others computed, so that no one plan has all counts'''
+
+[[difference]]
+file = '''ranked'''
+line = '''alter table z alter words type text[] using null'''
+ours = '''
+error | S ERROR | C 0A000 | M a bm25 index over the type text[] is not supported
+ready I
+'''
+why = '''no ranking of arrays yet, as for CREATE INDEX (OQ-93)'''
+
+[[difference]]
+file = '''ranked'''
+line = '''select short <@> to_bm25query('w1', 'wb') from w where id = 1'''
+ours = '''
+error | S ERROR | C 42704 | M there is no bm25 index "wb" over column "short" of table "w"
+ready I
+'''
+why = '''pg_textsearch ranks one column by what an index has of another, which says nothing (OQ-93)'''
+
+[[difference]]
+file = '''ranked'''
+line = '''select short <@> to_bm25query('w1', 'zz') from w'''
+ours = '''
+error | S ERROR | C 42704 | M there is no bm25 index "zz" over column "short" of table "w"
+ready I
+'''
+why = '''the index is looked for among those of the column (OQ-93)'''
+
+[[difference]]
+file = '''ranked'''
+line = '''select id, round((body <@> '"brown fox" bread')::numeric, 3) from p order by 2, 1 limit 3'''
+ours = '''
+columns id:23:4:-1:0 round:1700:-1:-1:0
+row 3 | -1.304
+row 1 | -1.159
+row 2 | 0.000
+done SELECT 3
+ready I
+'''
+why = '''words in double quotes are a phrase (FR-I6), of which pg_textsearch takes each word'''

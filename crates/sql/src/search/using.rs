@@ -1,8 +1,12 @@
 //! `USING` a method: its class and its parameters, looked up as `DefineIndex` does.
 
-use super::{Holds, Key, LEXEMES, Method, Metric, Options, no_default_class, undefined};
+use pscale_exec::scalar::search::config_oid;
+
+use super::{
+    Holds, Key, LEXEMES, Method, Metric, Options, RANKED, invalid, no_default_class, undefined,
+};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::types::{JSONB, Oid, TSVECTOR, VECTOR, element_type, type_name};
+use crate::types::{JSONB, Oid, TEXT, TSVECTOR, VARCHAR, VECTOR, element_type, type_name};
 
 /// A parameter as written: what stands before its name, the name and the value.
 pub(crate) type Written = (String, String, String);
@@ -34,9 +38,10 @@ const MISSING: [(&str, &str); 11] = [
 ];
 
 const ANYARRAY: Oid = 2277;
+pub(super) const TEXT_ARRAY: Oid = 1009;
 
 /// The classes of the methods here with the types they take; those of `hnsw` are `ivfflat`'s too.
-const CLASSES: [(&str, Method, Oid); 7] = [
+const CLASSES: [(&str, Method, Oid); 9] = [
     (Metric::L2.class(), Method::Hnsw, VECTOR),
     (Metric::InnerProduct.class(), Method::Hnsw, VECTOR),
     (Metric::Cosine.class(), Method::Hnsw, VECTOR),
@@ -44,6 +49,8 @@ const CLASSES: [(&str, Method, Oid); 7] = [
     ("jsonb_ops", Method::Gin, JSONB),
     ("jsonb_path_ops", Method::Gin, JSONB),
     ("array_ops", Method::Gin, ANYARRAY),
+    (RANKED, Method::Bm25, TEXT),
+    ("text_array_bm25_ops", Method::Bm25, TEXT_ARRAY),
 ];
 
 impl Using {
@@ -68,6 +75,9 @@ impl Using {
         if keys > 1 && method == Method::Gin {
             return Err(SqlError::unsupported("a gin index over several columns"));
         }
+        if keys > 1 && method == Method::Bm25 {
+            return Err(SqlError::unsupported("a bm25 index over several columns"));
+        }
         if keys > 1 {
             return Err(self.lacks("multicolumn indexes"));
         }
@@ -80,7 +90,12 @@ impl Using {
     }
 
     /// What an index over `key` has of a row (`ComputeIndexAttrs`), its class looked up on `path`.
-    pub fn holds(&self, method: Method, key: &Key, path: &[String]) -> SqlResult<Holds> {
+    pub fn holds(
+        &self,
+        (method, options): (Method, &Options),
+        key: &Key,
+        path: &[String],
+    ) -> SqlResult<Holds> {
         if key.mutable {
             let e = "functions in index expression must be marked IMMUTABLE";
             return Err(SqlError::new(SqlState::INVALID_OBJECT_DEFINITION, e));
@@ -90,8 +105,10 @@ impl Using {
             [] => match (method, ty) {
                 (Method::Ivfflat, VECTOR) => Metric::L2.class(),
                 (Method::Gin, TSVECTOR) => LEXEMES,
+                (Method::Bm25, TEXT | VARCHAR) => RANKED,
+                (Method::Bm25, TEXT_ARRAY) => return Err(over(method, ty)),
                 (Method::Gin, _) if ty == JSONB || element_type(ty).is_some() => {
-                    return Err(gin_over(ty));
+                    return Err(over(method, ty));
                 }
                 _ => return Err(no_default_class(ty, name)),
             },
@@ -100,7 +117,21 @@ impl Using {
         if let Some(order) = self.order {
             return Err(self.lacks(&format!("{order} options")));
         }
-        let holds = Holds::of_class(class, key.config);
+        let config = match method {
+            // An index over `to_tsvector(..)` has no column of its own type.
+            Method::Bm25 if key.config.is_some() => None,
+            Method::Bm25 => Some(options.configuration().ok_or_else(|| {
+                let hint = "Specify text_config when creating the index: CREATE INDEX ... USING \
+                            bm25(column) WITH (text_config='english')";
+                invalid("text_config parameter is required for bm25 indexes".into()).with_hint(hint)
+            })?),
+            _ => None,
+        };
+        let config = match config {
+            Some(config) => Some(config_oid(config)),
+            None => key.config,
+        };
+        let holds = Holds::of_class(class, config);
         let holds = holds.filter(|_| key.column.is_some());
         holds.ok_or_else(|| SqlError::unsupported("an index on this expression"))
     }
@@ -124,6 +155,11 @@ impl Using {
             let e = format!("schema \"{s}\" does not exist");
             return Err(SqlError::new(SqlState::INVALID_SCHEMA_NAME, e));
         }
+        // Of `hnsw` and `ivfflat` each has the other's too.
+        let kin = |m| match m {
+            Method::Ivfflat => Method::Hnsw,
+            m => m,
+        };
         // An extension's are in `public`; `pg_catalog` is always looked in.
         let here = match (schema, method) {
             (Some(s), Method::Gin) => s == "pg_catalog",
@@ -138,7 +174,7 @@ impl Using {
             )));
         }
         let mut classes = CLASSES.iter().filter(|c| c.0 == class);
-        let known = classes.find(|c| here && (c.1 == Method::Gin) == (method == Method::Gin));
+        let known = classes.find(|c| here && c.1 == kin(method));
         let Some(&(known, _, takes)) = known else {
             let (class, name) = (self.class.join("."), method.name());
             let e = format!("operator class \"{class}\" does not exist for access method");
@@ -146,6 +182,7 @@ impl Using {
         };
         let fits = match takes {
             ANYARRAY => element_type(ty).is_some(),
+            TEXT => matches!(ty, TEXT | VARCHAR),
             of => of == ty,
         };
         if !fits {
@@ -157,12 +194,13 @@ impl Using {
             return Err(SqlError::new(SqlState::DATATYPE_MISMATCH, e));
         }
         match takes {
-            VECTOR | TSVECTOR => Ok(known),
-            _ => Err(gin_over(ty)),
+            VECTOR | TSVECTOR | TEXT => Ok(known),
+            _ => Err(over(method, ty)),
         }
     }
 }
 
-fn gin_over(ty: Oid) -> SqlError {
-    SqlError::unsupported(&format!("a gin index over the type {}", type_name(ty)))
+pub(super) fn over(method: Method, ty: Oid) -> SqlError {
+    let (method, ty) = (method.name(), type_name(ty));
+    SqlError::unsupported(&format!("a {method} index over the type {ty}"))
 }

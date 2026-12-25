@@ -10,10 +10,12 @@ use std::time::Duration;
 use pscale_catalog::{Snapshot, key};
 use pscale_exec::interrupt::Reason;
 use pscale_exec::memory::MemoryBudget;
-use pscale_exec::ops::{KeyEnd, Matched, RowCursor, TableSource, ToLock};
-use pscale_exec::plan::{IndexRef, NearRef, RowLock, TableRef, WordsRef};
+use pscale_exec::ops::{KeyEnd, Matched, Near, RowCursor, TableSource, ToLock};
+use pscale_exec::plan::{IndexRef, Measure, NearRef, RowLock, TableRef, WordsRef};
+use pscale_exec::scalar::search::Configuration;
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
+use pscale_search::ranked::{Asked, Counts};
 use pscale_sql::plan::program::{BESIDE_ROW, CHANGED_ROW, COPIED_ROWS, MET_ROWS, WRITTEN_ROWS};
 use pscale_store::{Chunk, KeyRange, StoreError, Txn, Weight};
 use pscale_syscat::{Directory, is_system};
@@ -34,6 +36,7 @@ mod lock;
 mod matching;
 mod near;
 mod only;
+mod ranked;
 mod several;
 pub(crate) mod sizes;
 mod whole;
@@ -271,13 +274,25 @@ impl TableSource for Reader {
         index: &NearRef,
         query: &Datum,
         rows: usize,
-    ) -> Result<Option<Cursor>> {
+    ) -> Result<Option<Near>> {
         let Some((keys, held)) = near::nearest(self, table, index, (query, rows))? else {
             return Ok(None);
         };
+        // An index that ranks has all rows with a word that is asked for; of vectors it may miss some.
+        let all = index.measure == Measure::Bm25 && keys.left().len() < rows;
         let found = Found::new(self.rows_of(table)?, self.view, self.budget.reservation());
         let rows = Gets::new(keys, found).holding(held);
-        Ok(Some(self.completed(table, Box::new(rows))))
+        let rows = self.completed(table, Box::new(rows));
+        Ok(Some(Near { rows, all }))
+    }
+
+    fn counts(
+        &self,
+        table: &TableRef,
+        index: &NearRef,
+        by: (Configuration, &Asked),
+    ) -> Result<Option<Counts>> {
+        ranked::counts(self, (table, index), by)
     }
 
     fn matching(

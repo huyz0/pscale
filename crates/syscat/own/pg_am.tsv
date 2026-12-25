@@ -1,4 +1,5 @@
-# pscale's own rows beside the recorded ones, written by hand: pgvector's objects, by its 0.8.
+# pscale's own rows beside the recorded ones, written by hand: the objects of pgvector 0.8 and pg_textsearch 1.8.
 oid	amname	amhandler	amtype
 9100	hnsw	0	i
 9101	ivfflat	0	i
+9103	bm25	0	i

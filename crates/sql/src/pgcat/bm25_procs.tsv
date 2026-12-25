@@ -1,0 +1,6 @@
+# pg_textsearch 1.8, written by hand in the form of procs.tsv.
+9080	to_bm25query	25	9002	f	i	t	0	f	input_text	
+9081	to_bm25query	25,25	9002	f	i	t	0	f	input_text,index_name	
+9082	bm25query_eq	9002,9002	16	f	i	t	0	f		
+9083	bm25_text_bm25query_score	25,9002	701	f	s	t	0	f		
+9084	bm25_text_text_score	25,25	701	f	s	t	0	f		

@@ -10,11 +10,13 @@ mod about;
 mod agg;
 mod expr;
 mod grow;
+mod marks;
 mod rel;
 mod window;
 mod written;
 pub use agg::AggCall;
-pub use rel::{Common, JoinKind, Leaf, Mark, Rel, SetCall, SortKey};
+pub use marks::{Leaf, Mark};
+pub use rel::{Common, JoinKind, Rel, SetCall, SortKey};
 pub use window::{FrameBound, WindowCall, WindowFrame};
 pub use written::Form;
 

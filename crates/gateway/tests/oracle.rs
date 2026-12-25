@@ -55,6 +55,13 @@ fn record() {
                 oids.push((hex(oid), hex(own.parse().unwrap())));
             }
         }
+        if name == "ranked" {
+            let set = admin.query("show shared_preload_libraries").join(" ");
+            assert!(
+                set.contains("pg_textsearch"),
+                "needs pg_textsearch: PSCALE_ORACLE_ONLY=ranked records it alone"
+            );
+        }
         let theirs = oids.iter().fold(text, |t, (oid, own)| t.replace(own, oid));
         let got = script::transcript(&script::run(&addr, &theirs, &[]));
         let got = oids.iter().fold(got, |t, (oid, own)| t.replace(oid, own));

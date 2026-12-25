@@ -1,4 +1,4 @@
-//! The rows nearest to a vector, by a search index as the statement's view sees it.
+//! The rows nearest to a value, by a search index as the statement's view sees it: here to a vector.
 
 use std::time::Duration;
 
@@ -12,6 +12,7 @@ use pscale_search::vectors::{self, Near, Similarity};
 use super::Reader;
 use super::asked::{Asked, HIT, Hold, ROW, ask, hold_keys, longest};
 use super::keys::Keys;
+use super::ranked;
 use crate::guc::Look;
 use crate::search::about::{self, Vectors};
 
@@ -41,17 +42,18 @@ pub(super) fn nearest(
     index: &NearRef,
     (query, rows): (&Datum, usize),
 ) -> Result<Option<(Keys, Reservation)>> {
+    let similarity = match index.measure {
+        Measure::L2 => Similarity::Euclidean,
+        Measure::InnerProduct => Similarity::InnerProduct,
+        Measure::Cosine => Similarity::Angle,
+        Measure::Bm25 => return ranked::best(of, (table, index), (query, rows)),
+    };
     let Datum::Packed(TypeKind::Vector, query) = query else {
         return Ok(None);
     };
     if of.group_of(table)?.is_some() {
         return Ok(None);
     }
-    let similarity = match index.measure {
-        Measure::L2 => Similarity::Euclidean,
-        Measure::InnerProduct => Similarity::InnerProduct,
-        Measure::Cosine => Similarity::Angle,
-    };
     let Some(vectors) = Vectors::of(table, index.column, similarity) else {
         return Ok(None);
     };

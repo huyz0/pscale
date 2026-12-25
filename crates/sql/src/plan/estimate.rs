@@ -50,6 +50,7 @@ pub(crate) fn rows(r: &Rel) -> f64 {
     match r {
         Rel::Scan { table, .. } => table.rows.filter(|n| *n >= 0.0).unwrap_or(DEFAULT_ROWS),
         Rel::Values { rows, .. } => rows.len() as f64,
+        Rel::Ranking { .. } => 1.0,
         Rel::Filter { input, pred } => rows(input) * selectivity(pred, input),
         Rel::Project { input, .. } | Rel::Window { input, .. } | Rel::Sort { input, .. } => {
             rows(input)

@@ -1,13 +1,16 @@
 //! Output schemas of plan nodes, type-checking their expressions.
 
 use super::joined::{self, Joined};
-use super::{JoinKind, KeyPart, PhysicalPlan, TableRef};
+use super::{JoinKind, PhysicalPlan, TableRef};
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::{Expr, FrameMode};
 use crate::types::{Datum, Field, Schema, SqlType, TypeKind};
 
 mod init;
+mod keys;
 mod parts;
+
+use keys::{check_key, check_part};
 
 impl PhysicalPlan {
     /// The output columns, type-checking every expression on the way: the
@@ -184,9 +187,21 @@ impl PhysicalPlan {
                 on.iter().try_for_each(|&i| column(&s, i).map(|_| ()))?;
                 Ok(s)
             }
-            PhysicalPlan::Nearest { input, query, .. } => {
+            PhysicalPlan::Nearest {
+                input,
+                query,
+                below,
+                ..
+            } => {
                 query.ty(&[])?;
+                if let Some(below) = below {
+                    check_fits(below, &[], SqlType::FLOAT8)?;
+                }
                 input.schema()
+            }
+            PhysicalPlan::Ranking { query, .. } => {
+                check_fits(query, &[], SqlType::TEXT)?;
+                Ok(vec![Field::new("by", SqlType::BYTEA, true)])
             }
             PhysicalPlan::Matching { input, any, .. } => {
                 for q in any.iter().flat_map(|m| &m.queries) {
@@ -341,10 +356,7 @@ impl PhysicalPlan {
                 }
                 for (part, &c) in key.iter().zip(&index.columns) {
                     let ty = column(&table.columns, c)?.ty;
-                    match part {
-                        KeyPart::Array(e) => check_elements(e, ty)?,
-                        _ => part.exprs().iter().try_for_each(|e| check_key(e, ty))?,
-                    }
+                    check_part(part, ty)?;
                 }
                 Ok(())
             }
@@ -413,27 +425,6 @@ fn check_fits(e: &Expr, input: &[Field], ty: SqlType) -> Result<()> {
             "expression of type {t} where {ty} is expected"
         )))
     }
-}
-
-/// `e` can be compared with a key of type `ty`: as [`check_fits`], or an `inet` with a `cidr`,
-/// whose bytes order alike.
-fn check_key(e: &Expr, ty: SqlType) -> Result<()> {
-    match (e.ty(&[])?.kind, ty.kind) {
-        (TypeKind::Inet, TypeKind::Cidr) => Ok(()),
-        _ => check_fits(e, &[], ty),
-    }
-}
-
-/// `e` is an array of what can be compared with a key of type `ty`.
-fn check_elements(e: &Expr, ty: SqlType) -> Result<()> {
-    let array = e.ty(&[])?;
-    let fits = array.kind.element().is_some_and(|k| {
-        (k, ty.kind) == (TypeKind::Inet, TypeKind::Cidr) || same_values(SqlType::of(k), ty)
-    });
-    if fits {
-        return Ok(());
-    }
-    Err(mismatch(format!("no element of {array} is a key of {ty}")))
 }
 
 /// Two types whose values can be stored or compared as each other: the same

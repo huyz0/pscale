@@ -432,3 +432,62 @@ fn a_text_index_is_shown_with_the_words_it_is_asked_for() {
         ]
     );
 }
+
+#[test]
+fn a_ranked_search_is_shown_by_its_operator() {
+    let (_server, mut c) = tables();
+    c.query("create table d (id int primary key, body text, n int)");
+    c.query("insert into d select i, 'cat w' || i, i from generate_series(1, 300) i");
+    let sql = "explain (costs off) select id, body <@> 'cat w7' as s from d where n > 5 order by s limit 3";
+    // Without an index the texts are counted first.
+    assert_eq!(
+        plan(&mut c, sql),
+        [
+            "Limit",
+            "  InitPlan 1",
+            "    ->  Aggregate",
+            "          ->  Seq Scan on d d_1",
+            "  ->  Sort",
+            "        Sort Key: ((d.body <@> 'cat w7'::text))",
+            "        ->  Seq Scan on d",
+            "              Filter: (n > 5)"
+        ]
+    );
+    c.query("create index db on d using bm25 (body) with (text_config = 'english')");
+    assert_eq!(
+        plan(&mut c, sql),
+        [
+            "Limit",
+            "  ->  Index Scan using db on d",
+            "        Order By: (body <@> 'cat w7'::text)",
+            "        Filter: (n > 5)"
+        ]
+    );
+    let sql =
+        "explain (costs off) select id from d where body <@> to_bm25query('cat', 'db') < -0.5";
+    assert_eq!(
+        plan(&mut c, sql),
+        [
+            "Seq Scan on d",
+            "  Filter: ((body <@> 'cat'::text) < '-0.5'::double precision)"
+        ]
+    );
+    // By the words of each row, which no plan of its own reads.
+    c.query("create table q (n int primary key, words text)");
+    let sql = "explain (costs off) select 1 from d, q where d.id = q.n and body <@> q.words < -0.5";
+    let shown = plan(&mut c, sql);
+    let filter = "  Join Filter: ((d.body <@> q.words) < '-0.5'::double precision)";
+    assert!(shown.iter().any(|l| l == filter), "{shown:?}");
+    assert!(!shown.iter().any(|l| l.contains("Plan")), "{shown:?}");
+    let sql = "explain (costs off) select n, r.id from q, lateral (select id from d order by body <@> q.words limit 2) r";
+    assert_eq!(
+        plan(&mut c, sql),
+        [
+            "Nested Loop",
+            "  ->  Seq Scan on q",
+            "  ->  Limit",
+            "        ->  Index Scan using db on d",
+            "              Order By: (body <@> q.words)"
+        ]
+    );
+}

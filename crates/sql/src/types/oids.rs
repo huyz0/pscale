@@ -73,6 +73,8 @@ pub const INET: Oid = 869;
 pub const JSONPATH: Oid = 4072;
 /// pgvector's `vector`: pscale's own OID, the same in every database.
 pub const VECTOR: Oid = crate::pgcat::EXTENSION;
+/// pg_textsearch's `bm25query`, likewise.
+pub const BM25QUERY: Oid = 9002;
 /// `int2vector`.
 pub const INT2VECTOR: Oid = 22;
 /// `oidvector`.

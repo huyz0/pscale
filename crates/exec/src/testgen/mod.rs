@@ -137,6 +137,7 @@ pub fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
         | TypeKind::Varchar
         | TypeKind::Name
         | TypeKind::PgNodeTree
+        | TypeKind::Bm25Query
         | TypeKind::AclItem => Datum::Text(
             rng.pick(&[
                 "", "a", "ab", "AbC", "é", "ab%", "_x", "10", " 7 ", "x\\y", "true",

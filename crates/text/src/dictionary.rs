@@ -217,6 +217,23 @@ impl<'a, W: Watch> Reader<'a, '_, W> {
         }
     }
 
+    /// What became of the next token, beside the watch.
+    pub(crate) fn next_with(&mut self) -> Result<(&mut W, Option<Read<'_>>), W::Stop> {
+        let read = loop {
+            let Some(token) = self.parser.next().transpose()? else {
+                break None;
+            };
+            if token.text.len() > MAX_LEXEME {
+                break Some(Read::TooLong);
+            }
+            if let Some(dictionary) = self.configuration.dictionary(token.kind) {
+                let lexeme = dictionary.lexeme(token.text, &mut self.room.word);
+                break Some(lexeme.map_or(Read::Stop, Read::Lexeme));
+            }
+        };
+        Ok((self.parser.watch(), read))
+    }
+
     /// The next token, and what becomes of it if it has a dictionary.
     pub(crate) fn any(&mut self) -> Result<Option<(Token<'a>, Option<Read<'_>>)>, W::Stop> {
         let Some(token) = self.parser.next().transpose()? else {

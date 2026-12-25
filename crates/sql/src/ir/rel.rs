@@ -1,10 +1,10 @@
 //! The logical plan: relations over the bound expressions.
 
-use pscale_exec::plan::{IfHeld, Strength};
+use pscale_exec::plan::RankRef;
 use pscale_exec::sets::SetFunc;
 use std::sync::Arc;
 
-use super::{AggCall, ColId, Expr, WindowCall, WindowFrame};
+use super::{AggCall, ColId, Expr, Leaf, Mark, WindowCall, WindowFrame};
 use crate::bind::Statement;
 use crate::catalog::TableDef;
 use crate::types::SqlType;
@@ -119,6 +119,19 @@ pub enum Rel {
         /// The columns produced.
         cols: Vec<(ColId, SqlType)>,
     },
+    /// One row: a `bytea`, what the texts of a table are ranked by.
+    Ranking {
+        /// The table, a scan.
+        input: Box<Rel>,
+        /// The column of `input` with the texts.
+        column: ColId,
+        /// How they are ranked.
+        by: RankRef,
+        /// The words asked for, a `text` over no columns.
+        query: Expr,
+        /// The column produced.
+        out: ColId,
+    },
     /// Groups and aggregates; the output is the group columns then the aggregates.
     Aggregate {
         /// The input.
@@ -212,45 +225,6 @@ pub enum Rel {
     },
 }
 
-/// A table whose rows a query locks (`RowMarkClause`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Mark {
-    /// The table.
-    pub table: Arc<TableDef>,
-    /// The ids of its scan's columns.
-    pub cols: Vec<ColId>,
-    /// How strong the locks are.
-    pub strength: Strength,
-    /// What to do about a row that another transaction has locked.
-    pub held: IfHeld,
-}
-
-impl Mark {
-    /// Its columns that are the table's primary key, or the hidden row id.
-    pub fn key(&self) -> Vec<ColId> {
-        match &self.table.primary_key {
-            Some(key) => key.iter().map(|&k| self.cols[k]).collect(),
-            // A catalog that tells of no row id has it last.
-            None => {
-                let mut all = self.cols.iter().zip(&self.table.columns);
-                let id = all.find(|(_, c)| c.is_row_id()).map(|(id, _)| id);
-                id.or(self.cols.last()).copied().into_iter().collect()
-            }
-        }
-    }
-}
-
-/// One of the tables, functions and subqueries that a row to lock is joined from.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Leaf {
-    /// The init that stands for its row.
-    pub work: u32,
-    /// The columns that are read of it.
-    pub cols: Vec<ColId>,
-    /// One of `cols`, never null, if an outer join may find no row of it.
-    pub found: Option<ColId>,
-}
-
 impl Rel {
     /// The output columns with their types.
     pub fn output(&self) -> Vec<(ColId, SqlType)> {
@@ -263,6 +237,7 @@ impl Rel {
             Rel::Values { cols, .. } | Rel::Append { cols, .. } => cols.clone(),
             Rel::Common(c) => c.cols.clone(),
             Rel::Write(w, _) => w.returned(),
+            Rel::Ranking { out, .. } => vec![(*out, SqlType::new(crate::types::BYTEA))],
             Rel::Filter { input, .. }
             | Rel::Sort { input, .. }
             | Rel::First { input, .. }
@@ -323,6 +298,7 @@ impl Rel {
             | Rel::Sort { input, .. }
             | Rel::First { input, .. }
             | Rel::Limit { input, .. }
+            | Rel::Ranking { input, .. }
             | Rel::With { input, .. } => [Some(input), None],
             Rel::Join { left, right, .. } => [Some(left), Some(right)],
             Rel::LockRows { input, again, .. } => [Some(input), again.as_deref()],
@@ -380,6 +356,7 @@ impl Rel {
             Rel::Sort { keys, .. } => keys.iter().for_each(|k| f(&k.expr)),
             Rel::First { on, .. } => on.iter().for_each(f),
             Rel::Limit { limit, offset, .. } => limit.iter().chain(offset).for_each(f),
+            Rel::Ranking { query, .. } => f(query),
         }
     }
 
@@ -397,6 +374,7 @@ impl Rel {
             | Rel::Window { input, .. }
             | Rel::Sort { input, .. }
             | Rel::First { input, .. }
+            | Rel::Ranking { input, .. }
             | Rel::Limit { input, .. } => ([Some(input), None], &mut []),
             Rel::Join { left, right, .. } => ([Some(left), Some(right)], &mut []),
             Rel::LockRows { input, again, .. } => ([Some(input), again.as_deref_mut()], &mut []),
@@ -444,6 +422,7 @@ impl Rel {
             }
             Rel::Sort { keys, .. } => keys.iter_mut().for_each(|k| f(&mut k.expr)),
             Rel::First { on, .. } => on.iter_mut().for_each(f),
+            Rel::Ranking { query, .. } => f(query),
             Rel::Limit { limit, offset, .. } => {
                 limit.iter_mut().chain(offset.iter_mut()).for_each(f)
             }

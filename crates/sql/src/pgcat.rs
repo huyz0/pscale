@@ -212,6 +212,10 @@ const VECTOR_TYPES: &str = include_str!("pgcat/vector_types.tsv");
 const VECTOR_OPERATORS: &str = include_str!("pgcat/vector_operators.tsv");
 const VECTOR_CASTS: &str = include_str!("pgcat/vector_casts.tsv");
 const VECTOR_PROCS: &str = include_str!("pgcat/vector_procs.tsv");
+/// The extension `pg_textsearch`, likewise (OQ-93).
+const BM25_TYPES: &str = include_str!("pgcat/bm25_types.tsv");
+const BM25_OPERATORS: &str = include_str!("pgcat/bm25_operators.tsv");
+const BM25_PROCS: &str = include_str!("pgcat/bm25_procs.tsv");
 /// pscale's own functions.
 const OWN_PROCS: &str = include_str!("pgcat/own_procs.tsv");
 const PROCNAMES: &str = include_str!("pgcat/procnames.tsv");
@@ -249,6 +253,7 @@ fn default_text(s: &'static str) -> Option<&'static str> {
 fn load() -> PgCatalog {
     let types: BTreeMap<Oid, TypeRow> = rows(TYPES)
         .chain(rows(VECTOR_TYPES))
+        .chain(rows(BM25_TYPES))
         .map(|r| {
             let t = TypeRow {
                 oid: oid(r[0]),
@@ -263,6 +268,7 @@ fn load() -> PgCatalog {
         .collect();
     let operators: Vec<OpRow> = rows(OPERATORS)
         .chain(rows(VECTOR_OPERATORS))
+        .chain(rows(BM25_OPERATORS))
         .map(|r| OpRow {
             oid: oid(r[0]),
             name: r[1],
@@ -298,6 +304,7 @@ fn load() -> PgCatalog {
     let procs: Vec<ProcRow> = rows(PROCS)
         .chain(rows(LATER_PROCS))
         .chain(rows(VECTOR_PROCS))
+        .chain(rows(BM25_PROCS))
         .chain(rows(OWN_PROCS))
         .map(|r| ProcRow {
             oid: oid(r[0]),

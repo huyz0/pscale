@@ -109,3 +109,18 @@ create index on t using gin (to_tsvector)
 create index on t using gin (to_tsvector('english', body))
 select relname from pg_class where relname like 't%idx%' order by relname
 drop table t
+# Rows that are found and locked.
+create table w (id int primary key, v tsvector, n int)
+insert into w select g, ('cat w' || g)::tsvector, g from generate_series(1, 9) g
+create index on w using gin (v)
+select id from w where v @@ 'cat & (w3 | w5)' order by id for update
+select id, n from w where v @@ 'w3' for share
+select count(*) from w where v @@ 'cat' for update
+begin
+select id from w where v @@ 'w7' for update
+@B begin
+@B select id from w where v @@ 'cat' order by id for update skip locked
+@B select id from w where v @@ 'w7' for update nowait
+@B rollback
+rollback
+drop table w

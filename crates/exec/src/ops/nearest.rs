@@ -19,11 +19,21 @@ use crate::types::{Datum, Schema};
 /// How much larger each round may be than the one before.
 const LEAP: usize = 16;
 
+/// Plans made anew for each try: the sort of all rows, by another path, and the rows that the index has
+/// none of with what the conditions want the key below.
+type Plans = (
+    Arc<Again>,
+    Option<Arc<Again>>,
+    Option<(Arc<Again>, Option<Expr>)>,
+);
+
 /// [`crate::plan::PhysicalPlan::Nearest`].
 pub struct Nearest {
     /// The sort of all rows, and by another path.
     sort: Arc<Again>,
     path: Option<Arc<Again>>,
+    /// The rows that the index has none of, and below what the conditions want the key.
+    others: Option<(Arc<Again>, Option<Expr>)>,
     index: NearRef,
     query: Expr,
     budget: MemoryBudget,
@@ -37,7 +47,7 @@ pub struct Nearest {
 
 impl Nearest {
     pub(crate) fn new(
-        (sort, path): (Arc<Again>, Option<Arc<Again>>),
+        (sort, path, others): Plans,
         (index, query): (NearRef, Expr),
         budget: &MemoryBudget,
         shared: Option<&Arc<Shared>>,
@@ -45,6 +55,7 @@ impl Nearest {
         Nearest {
             sort,
             path,
+            others,
             index,
             query,
             budget: budget.clone(),
@@ -102,24 +113,51 @@ impl Nearest {
             let Some(found) = found else {
                 return Ok(None);
             };
-            let few = Few::new(cx.source, found);
-            let cx = Context {
+            let few = Few::new(cx.source, found.rows);
+            let all = found.all;
+            let some = Context {
                 source: &few,
                 ..*cx
             };
             let mut op = self.sort(&sort, None)?;
             let mut count = 0;
             while count < wanted
-                && let Some(rows) = self.given.keep(&mut op, &cx)?
+                && let Some(rows) = self.given.keep(&mut op, &some)?
             {
                 count += rows;
             }
             if count >= wanted {
                 return Ok(Some(op));
             }
+            if all {
+                return self.others((wanted - count) as u64, cx, op).map(Some);
+            }
             self.given.clear()?;
             look = next(look, count, wanted);
         }
+    }
+}
+
+impl Nearest {
+    /// So many of the rows that the index has none of. `op`, which has ended, if there are none.
+    fn others(&self, rows: u64, cx: &Context<'_>, op: BoxedOp) -> Result<BoxedOp> {
+        let Some((others, below)) = &self.others else {
+            return Ok(op);
+        };
+        if let Some(below) = below {
+            // Null: then the conditions let nothing pass.
+            let below = eval_row(below, &[], &cx.env)?;
+            let wanted = matches!(below, Datum::Float8(b) if b > 0.0 || b.is_nan());
+            if !wanted {
+                return Ok(op);
+            }
+        }
+        let shared = self.shared.as_ref();
+        let mut op = build_shared(&others.plan, &others.node, &self.budget, (shared, None))?;
+        op.bound(rows);
+        // Few of a table's rows have a rare word: then the first that are read are such.
+        op.expect(usize::try_from(rows).unwrap_or(usize::MAX));
+        Ok(op)
     }
 }
 

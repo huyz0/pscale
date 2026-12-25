@@ -49,8 +49,11 @@ fn by(sql: &str, settings: &PlanSettings) -> Option<(String, Measure, Option<P>)
             path,
             index,
             query,
+            rest,
+            below,
         } = p
         {
+            assert!(rest.is_none() && below.is_none(), "{sql}");
             assert!(matches!(**input, P::Sort { .. }), "{sql}: {input:?}");
             assert!(super::paths::fixed(query), "{sql}: {query:?}");
             let path = path.as_ref().map(|p| {

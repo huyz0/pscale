@@ -177,6 +177,8 @@ static TABLES: &[&[Entry]] = &[
     vector::COSINE,
     search::TABLE,
     search::READ,
+    search::RANKED[0],
+    search::RANKED[1],
 ];
 
 /// Whether a value of kind `given` is passed as `declared` without a cast.

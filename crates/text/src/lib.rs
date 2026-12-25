@@ -8,6 +8,7 @@ pub mod parser;
 mod qsort;
 pub mod query;
 pub mod rank;
+pub mod ranking;
 mod refused;
 pub mod search;
 mod stack;
