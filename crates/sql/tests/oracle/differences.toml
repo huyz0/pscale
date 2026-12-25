@@ -7,10 +7,6 @@
 # one pscale raises itself, so a mask cannot hide a real divergence.
 
 [[refused]]
-feature = "ALL (subquery)"
-reason = "bound and type-checked, then refused; the planner gains it with anti-join lowering in M3.32"
-
-[[refused]]
 feature = "two collations in one statement"
 reason = "an error in one operation, and which are in one is not looked at"
 masks = ["42P21"]
@@ -35,11 +31,6 @@ reason = "row locks arrive with the transaction wiring of the SQL front"
 [[refused]]
 feature = "GROUPING SETS, ROLLUP and CUBE"
 reason = "FR-Q1 (v1), after the M3 subset"
-
-[[refused]]
-feature = "LATERAL"
-reason = "FR-Q1 (v1), after the M3 subset"
-masks = ["42P09"]
 
 [[refused]]
 feature = "TABLESAMPLE"

@@ -25,6 +25,8 @@ fn within(n: &Node) -> Vec<NodeRef<'_>> {
         for (n, ..) in n.node.iter().flat_map(|n| n.nodes()) {
             match n {
                 NodeRef::AArrayExpr(a) => todo.extend(&a.elements),
+                NodeRef::SubLink(s) => todo.extend(s.testexpr.as_deref()),
+                NodeRef::RowExpr(r) => todo.extend(&r.args),
                 NodeRef::AIndirection(a) => {
                     todo.extend(a.arg.as_deref());
                     todo.extend(&a.indirection);
@@ -232,27 +234,21 @@ impl Binder<'_> {
                 Ok(e.clone())
             }
             Expr::Col { id, .. } if produced.contains(id) => Err(Ungrouped::Column(*id)),
-            Expr::Subquery {
-                correlated: true,
-                rel,
-                ..
-            } => {
-                let mut free = Vec::new();
-                rel.free_columns(&mut free);
-                if let Some(id) = free.iter().find(|id| {
-                    produced.contains(id)
-                        && !groups
-                            .iter()
-                            .any(|(_, g)| matches!(g, Expr::Col { id: g, .. } if g == *id))
-                }) {
-                    return Err(Ungrouped::Outer(*id));
-                }
-                let mut out = e.clone();
-                remap_outer(&mut out, groups);
-                Ok(out)
-            }
             _ => {
                 let mut out = e.clone();
+                if let Expr::Subquery {
+                    correlated: true,
+                    rel,
+                    ..
+                } = &mut out
+                {
+                    remap_rel(rel, groups);
+                    let mut free = Vec::new();
+                    rel.free_columns(&mut free);
+                    if let Some(id) = free.iter().find(|id| produced.contains(id)) {
+                        return Err(Ungrouped::Outer(*id));
+                    }
+                }
                 let mut kids = Vec::new();
                 for c in e.children() {
                     kids.push(self.regroup(c, above)?);
@@ -279,24 +275,22 @@ impl Binder<'_> {
                 format!("subquery uses ungrouped column \"{rel}.{col}\" from outer query")
             }
         };
-        // A column of this query is not one a subquery reads under the same name: references
-        // inside sublinks are skipped, unless the error is about a subquery's outer reference.
-        let nested: Vec<i32> = match u {
-            Ungrouped::Column(_) | Ungrouped::Direct(..) => raw
-                .iter()
-                .flat_map(|n| within(n))
-                .filter_map(|n| match n {
-                    NodeRef::SubLink(s) => s.subselect.as_deref(),
-                    _ => None,
-                })
-                .flat_map(within)
-                .filter_map(|n| match n {
-                    NodeRef::ColumnRef(c) => Some(c.location),
-                    _ => None,
-                })
-                .collect(),
-            Ungrouped::Outer(_) => Vec::new(),
-        };
+        // A column of this query is not one a subquery reads under the same name, nor the other way
+        // round.
+        let is_outer = matches!(u, Ungrouped::Outer(_));
+        let nested: Vec<i32> = raw
+            .iter()
+            .flat_map(|n| within(n))
+            .filter_map(|n| match n {
+                NodeRef::SubLink(s) => s.subselect.as_deref(),
+                _ => None,
+            })
+            .flat_map(within)
+            .filter_map(|n| match n {
+                NodeRef::ColumnRef(c) => Some(c.location),
+                _ => None,
+            })
+            .collect();
         // By its table's name, else by the column's alone: a join alias names the join, and
         // the message names the table.
         let find = |by_rel: bool| {
@@ -305,7 +299,7 @@ impl Binder<'_> {
                 .filter_map(|n| match n {
                     NodeRef::ColumnRef(c)
                         if (refers_to(c, by_rel.then_some(rel), col) || is_star(c))
-                            && !nested.contains(&c.location) =>
+                            && nested.contains(&c.location) == is_outer =>
                     {
                         Some(c.location)
                     }
@@ -326,15 +320,15 @@ impl Binder<'_> {
         }
     }
 }
-/// Inside a correlated subquery of an aggregated query, outer references to grouped
-/// columns read the group's column.
+
+/// Inside a correlated subquery of an aggregated query, columns of it that are grouped by read the
+/// group's column. Other expressions there are not looked for (`check_ungrouped_columns_walker`).
 fn remap_outer(e: &mut Expr, groups: &[(ColId, Expr)]) {
-    if let Expr::Col { id, ty } = e
-        && let Some((g, _)) = groups
-            .iter()
-            .find(|(_, x)| matches!(x, Expr::Col { id: c, .. } if c == id))
-    {
-        *e = Expr::Col { id: *g, ty: *ty };
+    if let Expr::Col { id, ty } = e {
+        let is = |x: &Expr| matches!(x, Expr::Col { id: of, .. } if of == id);
+        if let Some((g, _)) = groups.iter().find(|(_, x)| is(x)) {
+            *e = Expr::Col { id: *g, ty: *ty };
+        }
         return;
     }
     if let Expr::Subquery { rel, .. } = e {

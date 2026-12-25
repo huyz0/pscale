@@ -176,6 +176,19 @@ fn map_children(p: P, f: &mut impl FnMut(P) -> P) -> P {
             outer,
             on,
         },
+        P::Lateral {
+            input,
+            index,
+            args,
+            outer,
+            schema,
+        } => P::Lateral {
+            input: g(input),
+            index,
+            args,
+            outer,
+            schema,
+        },
         P::HashAggregate {
             input,
             group_by,

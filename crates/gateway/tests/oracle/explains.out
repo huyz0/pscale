@@ -780,3 +780,193 @@ columns QUERY PLAN:114:-1:-1:0
 row \x5b0a20207b0a2020202022506c616e223a207b0a202020202020224e6f64652054797065223a20224c696d6974222c0a20202020202022506172616c6c656c204177617265223a2066616c73652c0a202020202020224173796e632043617061626c65223a2066616c73652c0a20202020202022506c616e73223a205b0a20202020202020207b0a20202020202020202020224e6f64652054797065223a202257696e646f77416767222c0a2020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a2020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a20202020202020202020224173796e632043617061626c65223a2066616c73652c0a2020202020202020202022506c616e73223a205b0a2020202020202020202020207b0a2020202020202020202020202020224e6f64652054797065223a2022536f7274222c0a202020202020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a202020202020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a2020202020202020202020202020224173796e632043617061626c65223a2066616c73652c0a202020202020202020202020202022536f7274204b6579223a205b2276225d2c0a202020202020202020202020202022506c616e73223a205b0a202020202020202020202020202020207b0a202020202020202020202020202020202020224e6f64652054797065223a2022536571205363616e222c0a20202020202020202020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a20202020202020202020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a202020202020202020202020202020202020224173796e632043617061626c65223a2066616c73652c0a2020202020202020202020202020202020202252656c6174696f6e204e616d65223a202274222c0a20202020202020202020202020202020202022416c696173223a202274220a202020202020202020202020202020207d0a20202020202020202020202020205d0a2020202020202020202020207d0a202020202020202020205d0a20202020202020207d0a2020202020205d0a202020207d0a20207d0a5d
 done EXPLAIN
 ready I
+> explain (costs off, verbose) select id, (select n from u where n = s and tid > v and u.id + 1 > v) from t
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on public.t
+row   Output: t.id, (SubPlan 1)
+row   SubPlan 1
+row     ->  Seq Scan on public.u
+row           Output: u.n
+row           Filter: ((u.tid > t.v) AND (u.n = (t.s)::text) AND ((u.id + 1) > t.v))
+done EXPLAIN
+ready I
+> explain (costs off) select id from t where v in (select tid from u) or v = 1
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: ((ANY (v = (hashed SubPlan 1).col1)) OR (v = 1))
+row   SubPlan 1
+row     ->  Seq Scan on u
+done EXPLAIN
+ready I
+> explain (costs off) select id from t where (v in (select tid from u where tid > 3)) is not true
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: ((ANY (v = (hashed SubPlan 1).col1)) IS NOT TRUE)
+row   SubPlan 1
+row     ->  Seq Scan on u
+row           Filter: (tid > 3)
+done EXPLAIN
+ready I
+> explain (costs off, verbose) select id, v in (select tid from u where n = s), v not in (select tid from u where n = s) from t
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on public.t
+row   Output: t.id, (ANY (t.v = (SubPlan 1).col1)), (NOT (ANY (t.v = (SubPlan 2).col1)))
+row   SubPlan 1
+row     ->  Seq Scan on public.u
+row           Output: u.tid
+row           Filter: (u.n = (t.s)::text)
+row   SubPlan 2
+row     ->  Seq Scan on public.u u_1
+row           Output: u_1.tid
+row           Filter: (u_1.n = (t.s)::text)
+done EXPLAIN
+ready I
+> explain (costs off) select id, (v, id) in (select tid, u.id from u where n = s), (v, id) <> any (select tid, u.id from u where n = s) from t
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   SubPlan 1
+row     ->  Seq Scan on u
+row           Filter: (n = (t.s)::text)
+row   SubPlan 2
+row     ->  Seq Scan on u u_1
+row           Filter: (n = (t.s)::text)
+done EXPLAIN
+ready I
+> explain (costs off) select id, (select (select max(tid) from u i where i.n = o.n and i.tid < v) from u o where o.n = s limit 1) from t
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   SubPlan 2
+row     ->  Limit
+row           ->  Seq Scan on u o
+row                 Filter: (n = (t.s)::text)
+row                 SubPlan 1
+row                   ->  Aggregate
+row                         ->  Seq Scan on u i
+row                               Filter: ((tid < t.v) AND (n = o.n))
+done EXPLAIN
+ready I
+> explain (costs off) select id, (select max(tid) from u where n = s and tid > (select min(f) from t)) from t
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   SubPlan 2
+row     ->  Aggregate
+row           InitPlan 1
+row             ->  Aggregate
+row                   ->  Seq Scan on t t_1
+row           ->  Seq Scan on u
+row                 Filter: ((n = (t.s)::text) AND ((tid)::double precision > (InitPlan 1).col1))
+done EXPLAIN
+ready I
+> explain (costs off, verbose) select t.*, l.* from t left join lateral (select n from u where tid = v order by n limit 1) l on true
+columns QUERY PLAN:25:-1:-1:0
+row Nested Loop Left Join
+row   Output: t.id, t.v, t.s, t.f, t.d, u.n
+row   ->  Seq Scan on public.t
+row         Output: t.id, t.v, t.s, t.f, t.d
+row   ->  Limit
+row         Output: u.n
+row         ->  Sort
+row               Output: u.n
+row               Sort Key: u.n
+row               ->  Seq Scan on public.u
+row                     Output: u.n
+row                     Filter: (u.tid = t.v)
+done EXPLAIN
+ready I
+> explain (costs off) select t.id, l.n from t, lateral (select n from u where tid = v order by n limit 1) l where t.v > 3
+columns QUERY PLAN:25:-1:-1:0
+row Nested Loop
+row   ->  Seq Scan on t
+row         Filter: (v > 3)
+row   ->  Limit
+row         ->  Sort
+row               Sort Key: u.n
+row               ->  Seq Scan on u
+row                     Filter: (tid = t.v)
+done EXPLAIN
+ready I
+> explain (costs off) select t.id, l.c from t join lateral (select count(*) as c from u where n = s) l on l.c > 1
+columns QUERY PLAN:25:-1:-1:0
+row Nested Loop
+row   ->  Seq Scan on t
+row   ->  Aggregate
+row         Filter: (count(*) > 1)
+row         ->  Seq Scan on u
+row               Filter: (n = (t.s)::text)
+done EXPLAIN
+ready I
+> explain (costs off) update t set v = (select max(tid) from u where n = s) where v = 99
+columns QUERY PLAN:25:-1:-1:0
+row Update on t
+row   ->  Seq Scan on t
+row         Filter: (v = 99)
+row         SubPlan 1
+row           ->  Aggregate
+row                 ->  Seq Scan on u
+row                       Filter: (n = (t.s)::text)
+done EXPLAIN
+ready I
+> explain (costs off) insert into u (id, tid) values (100001, 7) returning id, (select max(v) from t where s = n)
+columns QUERY PLAN:25:-1:-1:0
+row Insert on u
+row   ->  Result
+row   SubPlan 1
+row     ->  Aggregate
+row           ->  Seq Scan on t
+row                 Filter: ((s)::text = u.n)
+done EXPLAIN
+ready I
+> explain (analyze, costs off, timing off, summary off) select v, (select count(tid) from u where tid = t.id) from t where v < 4
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t (actual rows=30 loops=1)
+row   Filter: (v < 4)
+row   Rows Removed by Filter: 50
+row   SubPlan 1
+row     ->  Aggregate (actual rows=1 loops=30)
+row           ->  Seq Scan on u (actual rows=3 loops=30)
+row                 Filter: (tid = t.id)
+row                 Rows Removed by Filter: 297
+done EXPLAIN
+ready I
+> explain (analyze, costs off, timing off, summary off) select t.id, l.* from t left join lateral (select count(*) from u where tid = t.id) l on true where t.v < 4
+columns QUERY PLAN:25:-1:-1:0
+row Nested Loop Left Join (actual rows=30 loops=1)
+row   ->  Seq Scan on t (actual rows=30 loops=1)
+row         Filter: (v < 4)
+row         Rows Removed by Filter: 50
+row   ->  Aggregate (actual rows=1 loops=30)
+row         ->  Seq Scan on u (actual rows=3 loops=30)
+row               Filter: (tid = t.id)
+row               Rows Removed by Filter: 297
+done EXPLAIN
+ready I
+> explain (costs off, format json) select id, (select max(tid) from u where n = s) from t where v = 3
+columns QUERY PLAN:114:-1:-1:0
+row \x5b0a20207b0a2020202022506c616e223a207b0a202020202020224e6f64652054797065223a2022536571205363616e222c0a20202020202022506172616c6c656c204177617265223a2066616c73652c0a202020202020224173796e632043617061626c65223a2066616c73652c0a2020202020202252656c6174696f6e204e616d65223a202274222c0a20202020202022416c696173223a202274222c0a2020202020202246696c746572223a20222876203d203329222c0a20202020202022506c616e73223a205b0a20202020202020207b0a20202020202020202020224e6f64652054797065223a2022416767726567617465222c0a20202020202020202020225374726174656779223a2022506c61696e222c0a20202020202020202020225061727469616c204d6f6465223a202253696d706c65222c0a2020202020202020202022506172656e742052656c6174696f6e73686970223a2022537562506c616e222c0a2020202020202020202022537562706c616e204e616d65223a2022537562506c616e2031222c0a2020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a20202020202020202020224173796e632043617061626c65223a2066616c73652c0a2020202020202020202022506c616e73223a205b0a2020202020202020202020207b0a2020202020202020202020202020224e6f64652054797065223a2022536571205363616e222c0a202020202020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a202020202020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a2020202020202020202020202020224173796e632043617061626c65223a2066616c73652c0a20202020202020202020202020202252656c6174696f6e204e616d65223a202275222c0a202020202020202020202020202022416c696173223a202275222c0a20202020202020202020202020202246696c746572223a2022286e203d2028742e73293a3a7465787429220a2020202020202020202020207d0a202020202020202020205d0a20202020202020207d0a2020202020205d0a202020207d0a20207d0a5d
+done EXPLAIN
+ready I
+> explain (costs off, format yaml) select id from t where v in (select tid from u where n = s limit 3) or v = 3
+columns QUERY PLAN:25:-1:-1:0
+row \x2d20506c616e3a200a202020204e6f646520547970653a2022536571205363616e220a20202020506172616c6c656c2041776172653a2066616c73650a202020204173796e632043617061626c653a2066616c73650a2020202052656c6174696f6e204e616d653a202274220a20202020416c6961733a202274220a2020202046696c7465723a20222828414e59202876203d2028537562506c616e2031292e636f6c312929204f52202876203d20332929220a20202020506c616e733a200a2020202020202d204e6f646520547970653a20224c696d6974220a2020202020202020506172656e742052656c6174696f6e736869703a2022537562506c616e220a2020202020202020537562706c616e204e616d653a2022537562506c616e2031220a2020202020202020506172616c6c656c2041776172653a2066616c73650a20202020202020204173796e632043617061626c653a2066616c73650a2020202020202020506c616e733a200a202020202020202020202d204e6f646520547970653a2022536571205363616e220a202020202020202020202020506172656e742052656c6174696f6e736869703a20224f75746572220a202020202020202020202020506172616c6c656c2041776172653a2066616c73650a2020202020202020202020204173796e632043617061626c653a2066616c73650a20202020202020202020202052656c6174696f6e204e616d653a202275220a202020202020202020202020416c6961733a202275220a20202020202020202020202046696c7465723a2022286e203d2028742e73293a3a746578742922
+done EXPLAIN
+ready I
+> explain (costs off, verbose) with q as materialized (select tid from u) select id, (select count(*) from q where tid = v), (select max(tid) from q) from t
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on public.t
+row   Output: t.id, (SubPlan 2), (InitPlan 3).col1
+row   CTE q
+row     ->  Seq Scan on public.u
+row           Output: u.tid
+row   InitPlan 3
+row     ->  Aggregate
+row           Output: max(q_1.tid)
+row           ->  CTE Scan on q q_1
+row                 Output: q_1.tid
+row   SubPlan 2
+row     ->  Aggregate
+row           Output: count(*)
+row           ->  CTE Scan on q
+row                 Output: q.tid
+row                 Filter: (q.tid = t.v)
+done EXPLAIN
+ready I

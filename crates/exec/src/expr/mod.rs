@@ -145,6 +145,17 @@ pub enum Expr {
         /// Its type.
         ty: SqlType,
     },
+    /// What a subquery that reads the row gives for it: init value `index`, an
+    /// [`InitValue::Subplan`](crate::plan::InitValue::Subplan) or a
+    /// [`Set`](crate::plan::InitValue::Set).
+    Subplan {
+        /// The index in `Query::init`.
+        index: usize,
+        /// What it reads of the row, with their types.
+        args: Vec<(Expr, SqlType)>,
+        /// The type of what it gives.
+        ty: SqlType,
+    },
     /// A unary operator.
     Unary {
         /// The operator.
@@ -301,6 +312,7 @@ impl Expr {
         f(self);
         match self {
             Expr::Column(_) | Expr::Literal { .. } | Expr::Param { .. } | Expr::InitRef { .. } => {}
+            Expr::Subplan { args, .. } => args.iter().for_each(|(a, _)| a.visit(f)),
             Expr::Unary { arg, .. } | Expr::Cast { arg, .. } | Expr::AssignCast { arg, .. } => {
                 arg.visit(f)
             }

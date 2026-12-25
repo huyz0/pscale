@@ -103,6 +103,23 @@ impl PhysicalPlan {
                 }
                 Ok(out)
             }
+            PhysicalPlan::Lateral {
+                input,
+                args,
+                outer,
+                schema,
+                ..
+            } => {
+                let mut out = input.schema()?;
+                for (e, ty) in args {
+                    check_fits(e, &out, *ty)?;
+                }
+                schema.iter().cloned().for_each(|mut f| {
+                    f.nullable |= outer;
+                    out.push(f);
+                });
+                Ok(out)
+            }
             // Its inputs are looked at once, by `ops::check`: a set operation of thousands of
             // members would have them typed anew for each node above them.
             PhysicalPlan::Append { schema, .. } | PhysicalPlan::Common { schema, .. } => {

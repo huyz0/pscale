@@ -13,6 +13,7 @@ impl Binder<'_> {
     /// An aggregate call: bound in the current level's aggregate list.
     pub(super) fn aggregate(&mut self, f: &FuncCall, name: &str) -> SqlResult<Expr> {
         if let Some(msg) = self.clause.aggregate_error() {
+            self.is_of_outer(f)?;
             return Err(self.err_at(SqlState::GROUPING_ERROR, msg, f.location));
         }
         if self.scope().in_agg {
@@ -143,6 +144,27 @@ impl Binder<'_> {
         })
     }
 
+    /// Refuses `f` if it is an aggregate of a query around this one, which may have it where this one
+    /// may not. An error in its arguments comes first.
+    fn is_of_outer(&mut self, f: &FuncCall) -> SqlResult<()> {
+        let (args, _) = self.call_args(&f.args)?;
+        self.reads_own(args.iter())
+    }
+
+    /// Postgres makes it an aggregate of the query whose columns it reads.
+    fn reads_own<'a>(&self, exprs: impl Iterator<Item = &'a Expr>) -> SqlResult<()> {
+        let mut read = Vec::new();
+        exprs.for_each(|e| e.columns(&mut read));
+        let own = |id: &ColId| {
+            let items = self.scopes.last().map_or(&[][..], |s| &s.items);
+            items.iter().flat_map(|i| &i.cols).any(|c| c.id == *id)
+        };
+        if read.is_empty() || read.iter().any(own) {
+            return Ok(());
+        }
+        Err(SqlError::unsupported("an aggregate of an outer query"))
+    }
+
     /// An aggregate's `FILTER`.
     pub(super) fn agg_filter(&mut self, f: &FuncCall) -> SqlResult<Option<Expr>> {
         let Some(n) = f.agg_filter.as_deref() else {
@@ -158,16 +180,7 @@ impl Binder<'_> {
     /// `call` as an expression: one of this level's aggregates, or the one there that is it.
     pub(super) fn add_agg(&mut self, call: AggCall) -> SqlResult<Expr> {
         let ty = call.ty;
-        // Postgres makes it an aggregate of the query whose columns it reads.
-        let mut read = Vec::new();
-        call.exprs().for_each(|e| e.columns(&mut read));
-        let own = |id: &ColId| {
-            let items = self.scopes.last().map_or(&[][..], |s| &s.items);
-            items.iter().flat_map(|i| &i.cols).any(|c| c.id == *id)
-        };
-        if !read.is_empty() && !read.iter().any(own) {
-            return Err(SqlError::unsupported("an aggregate of an outer query"));
-        }
+        self.reads_own(call.exprs())?;
         let scope = self.scope();
         let index = match scope
             .aggs

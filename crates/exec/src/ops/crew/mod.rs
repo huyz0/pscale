@@ -168,8 +168,11 @@ impl Known {
     pub(super) fn allows(&self, e: &Expr) -> bool {
         let mut fine = !e.is_volatile();
         e.visit(&mut |x| {
-            if let Expr::InitRef { index, .. } = x {
-                fine &= self.ready(*index);
+            match x {
+                Expr::InitRef { index, .. } => fine &= self.ready(*index),
+                // Its operators are of one thread.
+                Expr::Subplan { .. } => fine = false,
+                _ => {}
             }
         });
         fine

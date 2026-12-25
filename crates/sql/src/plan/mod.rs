@@ -2,6 +2,7 @@
 
 mod build;
 mod estimate;
+mod exprs;
 mod finish;
 #[cfg(test)]
 mod functions_tests;
@@ -12,9 +13,11 @@ mod interval;
 mod joined;
 mod joinorder;
 mod keyed;
+mod lateral;
 pub(crate) mod lower;
 mod lower_array;
 mod lower_window;
+mod members;
 mod nearest;
 pub(crate) mod operator;
 mod order;
@@ -27,6 +30,7 @@ mod quals;
 #[cfg(test)]
 mod rows_tests;
 mod scans;
+mod semi;
 mod sizes;
 pub(crate) mod slot;
 mod subquery;
@@ -184,10 +188,9 @@ fn over(e: Option<&Expr>, row: &[ColId]) -> SqlResult<Option<X>> {
     e.map(|e| low.expr(e)).transpose()
 }
 
-/// A relation rewritten for planning: subquery tests into semi and anti joins, filters pushed
-/// down, inner joins reordered.
+/// A relation rewritten for planning: filters pushed down, inner joins reordered.
 fn prepare(rel: Rel, (sizes, settings): (&Sizes, &PlanSettings)) -> SqlResult<Rel> {
-    let mut rel = pushdown::push(subquery::semi_joins(rel)?);
+    let mut rel = pushdown::push(rel);
     sizes.note(&mut rel);
     Ok(joinorder::order(rel, settings.join_order.as_deref()))
 }
@@ -290,9 +293,9 @@ pub(crate) fn plan_named(
 ) -> SqlResult<Query> {
     let written = |t: &TableDef, cols: &[ColId]| build::named_ref(t, cols, names);
     let mut inits = subquery::Inits::new(next_col);
+    let mut beside = joined::Beside::of(&mut stmt, &mut inits);
     subquery::hoist(&mut stmt, &mut inits);
     let mut inits = inits.all;
-    let mut beside = joined::Beside::of(&stmt);
     inits::prepare_all(&mut inits, source(&mut stmt), by)?;
     if let Some(b) = &mut beside {
         let rel = std::mem::replace(&mut b.recheck, crate::bind::one_row());

@@ -308,7 +308,9 @@ fn group(n: &Node, options: &Options, relation: Option<&str>, name: Option<Strin
         _ => "Inner",
     };
     let inputs = (n.inputs.iter().enumerate()).map(|(i, n)| group(n, options, Some(side(i)), None));
-    let plans: Vec<Group> = first.chain(inputs).collect();
+    let last = n.after.iter();
+    let last = last.map(|(name, n)| group(n, options, Some("SubPlan"), Some(name.clone())));
+    let plans: Vec<Group> = first.chain(inputs).chain(last).collect();
     if !plans.is_empty() {
         put("Plans", Item::Groups(plans));
     }
@@ -324,11 +326,12 @@ fn for_each(count: u64, n: &Node) -> String {
 fn output(n: &Node, options: &Options) -> Option<Vec<String>> {
     // Those of these are their inputs'.
     let made = !matches!(n.kind, "Append" | "Recursive Union");
+    let written = n.kind == "ModifyTable";
     let shown = options.verbose && !n.out.is_empty() && made;
     // What a node below has computed stands in parentheses.
     let below = |o: &Out| {
         let mut all = n.inputs.iter().flat_map(|i| &i.out);
-        !o.is_column && all.any(|i| i.full == o.full)
+        !o.is_column && !written && all.any(|i| i.full == o.full)
     };
     let one = |o: &Out| match below(o) {
         true => format!("({})", o.full),
@@ -422,11 +425,15 @@ fn node(n: &Node, options: &Options, indent: usize, lines: &mut Vec<String>) {
         };
         lines.push(format!("{}{k}: {v}", space(below)));
     }
-    for (name, n) in &n.before {
-        lines.push(format!("{}{name}", space(below)));
-        node(n, options, below + 1, lines);
-    }
+    let told = |all: &[(String, Node)], lines: &mut Vec<String>| {
+        for (name, n) in all {
+            lines.push(format!("{}{name}", space(below)));
+            node(n, options, below + 1, lines);
+        }
+    };
+    told(&n.before, lines);
     for n in &n.inputs {
         node(n, options, below, lines);
     }
+    told(&n.after, lines);
 }

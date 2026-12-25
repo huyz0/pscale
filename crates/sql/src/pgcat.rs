@@ -38,10 +38,6 @@ pub(crate) struct OpRow {
         reason = "read by the planner: folding needs volatility, join reordering the commutator"
     )]
     pub commutator: Oid,
-    #[expect(
-        dead_code,
-        reason = "read by the planner: folding needs volatility, join reordering the commutator"
-    )]
     pub negator: Oid,
     #[expect(
         dead_code,

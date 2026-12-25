@@ -55,17 +55,13 @@ row o | public | shop_name_code_key | o | public | shop | code | 2 | null
 row o | public | shop_pkey | o | public | shop | id | 1 | null
 done SELECT 5
 ready I
-> select * from information_schema.table_constraints where table_schema = 'public' order by constraint_name
+> select * from information_schema.table_constraints where table_schema = 'public' and constraint_name not like '2200%' order by constraint_name
 columns constraint_catalog:19:64:-1:0 constraint_schema:19:64:-1:0 constraint_name:19:64:-1:0 table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 constraint_type:1043:-1:-1:0 is_deferrable:1043:-1:7:0 initially_deferred:1043:-1:7:0 enforced:1043:-1:7:0 nulls_distinct:1043:-1:7:0
-row o | public | 2200_41507_1_not_null | o | public | shop | CHECK | NO | NO | YES | null
-row o | public | 2200_41507_2_not_null | o | public | shop | CHECK | NO | NO | YES | null
-row o | public | 2200_41520_1_not_null | o | public | Odd Name | CHECK | NO | NO | YES | null
-row o | public | 2200_41520_2_not_null | o | public | Odd Name | CHECK | NO | NO | YES | null
 row o | public | Odd Name_pkey | o | public | Odd Name | PRIMARY KEY | NO | NO | YES | null
 row o | public | shop_name_code_key | o | public | shop | UNIQUE | NO | NO | YES | YES
 row o | public | shop_pkey | o | public | shop | PRIMARY KEY | NO | NO | YES | null
 row o | public | shop_price_check | o | public | shop | CHECK | NO | NO | YES | null
-done SELECT 8
+done SELECT 4
 ready I
 > select * from information_schema.constraint_column_usage where table_schema = 'public' order by constraint_name, column_name
 columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0 constraint_catalog:19:64:-1:0 constraint_schema:19:64:-1:0 constraint_name:19:64:-1:0

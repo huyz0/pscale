@@ -152,6 +152,11 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
             let all: Vec<Field> = kept.chain(given).chain([number]).collect();
             fold_opt(on, &all, folding)
         }
+        P::Lateral { input, args, .. } => {
+            finish_in(input, gated, folding)?;
+            let s = schema(input)?;
+            args.iter_mut().try_for_each(|(e, _)| fold(e, &s, folding))
+        }
         P::HashAggregate {
             input,
             group_by,

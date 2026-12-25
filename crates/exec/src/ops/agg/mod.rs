@@ -45,9 +45,11 @@ use crate::memory::MemoryBudget;
 use crate::types::Schema;
 use groups::{Groups, Shape};
 
+pub(super) use distinct::Distinct;
 pub(super) use framed::{Framed, Reads, Takes};
 pub(super) use parts::adds_up;
 pub(super) use seen::Seen;
+pub(super) use table::GroupTable;
 
 /// The hash aggregate operator.
 pub struct HashAggregate {

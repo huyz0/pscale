@@ -10,6 +10,7 @@ mod cost;
 mod expr;
 mod node;
 mod reads;
+mod subplan;
 mod tree;
 mod window;
 mod write;
@@ -24,6 +25,8 @@ use crate::bind::names::Names;
 use crate::bind::{Settings, bind_named};
 use crate::catalog::Catalog;
 use crate::error::{SqlError, SqlResult};
+use crate::ir::Expr;
+use crate::plan::generic::for_each_expr;
 use crate::plan::program::Program;
 use crate::plan::{PlanSettings, plan_named, tables};
 use crate::types::SqlType;
@@ -124,6 +127,14 @@ impl Shown {
         bound.measure(catalog);
         let mut read = Vec::new();
         tables(bound.stmt.rel(), &mut read);
+        // Those of what it computes beside its rows.
+        for_each_expr(&mut bound.stmt, &mut |e| {
+            e.visit(&mut |e| {
+                if let Expr::Subquery { rel, .. } = e {
+                    tables(rel, &mut read);
+                }
+            });
+        });
         read.extend(bound.stmt.target().cloned());
         let all = read.into_iter().map(|t| {
             let rows = catalog.rows(&t);

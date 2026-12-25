@@ -23,6 +23,15 @@ impl Expr {
                 }
             }
             Expr::Param { ty, .. } | Expr::InitRef { ty, .. } => Ok(*ty),
+            Expr::Subplan { args, ty, .. } => {
+                for (a, want) in args {
+                    let is = a.ty(input)?;
+                    if !is.same_kind(*want) {
+                        return Err(mismatch("a subquery reads a value of another type".into()));
+                    }
+                }
+                Ok(*ty)
+            }
             Expr::Unary { op, arg } => {
                 let t = arg.ty(input)?;
                 match op {
@@ -118,7 +127,7 @@ impl Expr {
         match self {
             Expr::Column(i) => input.get(*i).is_none_or(|f| f.nullable),
             Expr::Literal { value, .. } => value.is_null(),
-            Expr::Param { .. } | Expr::InitRef { .. } => true,
+            Expr::Param { .. } | Expr::InitRef { .. } | Expr::Subplan { .. } => true,
             Expr::Unary { op, arg } => match op {
                 UnaryOp::Neg | UnaryOp::Not => arg.nullable(input),
                 _ => false,

@@ -1815,3 +1815,70 @@ delete from t using u where t.a = u.x returning *
 delete from t using u, (values (1, 'x')) v(n, m) where t.a = u.x returning v.*, u.y
 --# describe
 delete from t using u where t.a = $1 and u.x = $2
+
+--# describe
+select * from t, (select t.a) l
+--# describe
+select * from t right join lateral (select t.a) l on true
+--# describe
+select * from t full join lateral (select t.a as q) l on true
+--# describe
+select * from t left join lateral (select w.a) l on true, w
+--# describe
+select * from lateral (select w.a) l, w
+--# describe
+select (a, b) in (select x from u) from t
+--# describe
+select (a, b) in (select x, y, z from u) from t
+--# describe
+select a in (select x, y from u) from t
+--# describe
+select (a, b) = all (select x from u) from t
+--# describe
+select (a, b) in (select x, z from u) from t
+--# describe
+select (a, h) in (select x, y from u) from t
+--# describe
+select (a, b) || any (select x, y from u) from t
+--# describe
+select a + any (select x from u) from t
+--# describe
+select a > all (select y from u) from t
+--# describe
+select b, (select max(x) from u where u.x = t.a) from t group by b
+--# describe
+select b, (select max(x) from u where u.x = length(t.b)) from t group by length(b)
+--# describe
+select b, a in (select x from u) from t group by b
+--# describe
+select sum(a) in (select x from u where x = t.a) from t
+--# describe
+select * from t x, lateral (select x.a, zz from u) l
+--# describe
+select * from t x cross join (t x2 cross join lateral (select x.nope) l)
+--# describe
+select * from w x cross join (t x cross join lateral (select x.a) l)
+--# describe
+select a from t, lateral (select a from w) l
+--# describe
+select l.* from t, lateral (select t2.* from t t2) l, lateral (select nope.* from t) m
+--# describe
+select exists (select * from u where u.q = t.a) from t
+--# describe
+select 1 where (select 1, 2)
+--# describe
+select (select 1, 2)
+--# describe
+select array(select a, b from t)
+--# describe
+select t.a from t group by t.a having exists (select 1 from u where u.x > max(t.e))
+--# describe
+select t.a from t where exists (select 1 from u where u.x > max(t.e))
+--# describe
+select t.a from t where exists (select 1 from u where max(u.x) > t.a)
+--# describe
+select a from t where exists (select 1 from u where sum(nope) > 2)
+--# describe
+select a from t where sum(nope) > 2
+--# describe
+select a from t join u on max(t.nope) = 1

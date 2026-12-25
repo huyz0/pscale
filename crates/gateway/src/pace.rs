@@ -122,6 +122,8 @@ impl Pace {
         let init = q.init.iter().any(|v| match v {
             // How many steps it takes is not known.
             InitValue::Recursion(_) => true,
+            // It is run for each row that asks.
+            InitValue::Subplan(s) => !is_few(&q.root) || may_take_long(&s.plan),
             v => v.plans().any(may_take_long),
         });
         let long = init || may_take_long(&q.root);

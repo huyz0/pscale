@@ -55,7 +55,7 @@ impl Operator for CommonScan {
 
 /// Whether `plan` reads one of the init values `of`.
 pub(super) fn reads(plan: &PhysicalPlan, of: &[usize]) -> bool {
-    let own = matches!(plan, PhysicalPlan::Common { index, .. } if of.contains(index));
+    let own = matches!(plan, PhysicalPlan::Common { index, .. } | PhysicalPlan::Lateral { index, .. } if of.contains(index));
     own || plan.exprs().into_iter().any(|e| reads_init(e, of))
         || plan.children().into_iter().any(|p| reads(p, of))
 }
@@ -63,14 +63,18 @@ pub(super) fn reads(plan: &PhysicalPlan, of: &[usize]) -> bool {
 /// Whether `e` reads one of the init values `of`.
 pub(super) fn reads_init(e: &Expr, of: &[usize]) -> bool {
     let mut found = false;
-    e.visit(&mut |x| found |= matches!(x, Expr::InitRef { index, .. } if of.contains(index)));
+    e.visit(&mut |x| found |= matches!(x, Expr::InitRef { index, .. } | Expr::Subplan { index, .. } if of.contains(index)));
     found
 }
 
 /// How many readers each init value has that is rows; [`usize::MAX`] if a step of a recursion
-/// reads it, each time anew. Nothing if there is no such value.
+/// or a subquery that runs for each row reads it, each time anew. What a step reads has one reader,
+/// unless it is such a subquery within the step. Nothing if there is no such value.
 pub(super) fn readers(q: &Query) -> Vec<usize> {
-    let is_rows = |v: &InitValue| !matches!(v, InitValue::Expr(_) | InitValue::Subquery(_));
+    let is_rows = |v: &InitValue| {
+        let own = matches!(v, InitValue::Rows(_));
+        own || matches!(v, InitValue::Work(_) | InitValue::Recursion(_))
+    };
     if !q.init.iter().any(is_rows) {
         return Vec::new();
     }
@@ -78,6 +82,7 @@ pub(super) fn readers(q: &Query) -> Vec<usize> {
     count(&q.root, 1, &mut n);
     let steps = q.init.iter().enumerate().filter_map(|(i, v)| match v {
         InitValue::Recursion(r) => Some(r.work..i),
+        InitValue::Subplan(s) => Some(s.first..i + 1),
         _ => None,
     });
     let steps: Vec<_> = steps.collect();
@@ -90,6 +95,21 @@ pub(super) fn readers(q: &Query) -> Vec<usize> {
         } else {
             v.plans().for_each(|p| count(p, each, &mut n));
         }
+    }
+    let subqueries = q.init.iter().enumerate().filter_map(|(i, v)| match v {
+        InitValue::Subplan(s) => Some(s.first..=i),
+        _ => None,
+    });
+    let subqueries: Vec<_> = subqueries.collect();
+    let works = q.init.iter().enumerate();
+    for (w, _) in works.filter(|(_, v)| matches!(v, InitValue::Work(_))) {
+        let within = subqueries.iter().filter(|s| *s.start() > w).cloned();
+        let mut plans = within.flatten().flat_map(|i| q.init[i].plans());
+        n[w] = if plans.any(|p| reads(p, &[w])) {
+            usize::MAX
+        } else {
+            1
+        };
     }
     n
 }
@@ -240,6 +260,7 @@ impl Lazy<'_> {
                 return Ok(true);
             }
             match &mut rows.from {
+                From::Work(w) if rows.readers > 1 => return w.show(at, out),
                 From::Work(w) => return Ok(w.give(out)),
                 From::End => return Ok(false),
                 From::Failed(e) => return Err(e.clone().unwrap_or_else(itself)),

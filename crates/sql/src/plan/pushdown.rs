@@ -8,7 +8,7 @@
 //! over a subquery's columns moves into it, and into each member of a union or `INTERSECT`
 //! (`subquery_push_qual`).
 
-use super::subquery::holds_subquery;
+use super::semi::holds_subquery;
 use crate::ir::{AggCall, BoolTest, ColId, Expr, JoinKind, Rel};
 use crate::types::SqlType;
 
@@ -126,7 +126,27 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
             right,
             on,
         } => join(kind, *left, *right, on, preds),
-        // What reads only the input's columns holds for all of a row's rows or for none.
+        Rel::Lateral {
+            input,
+            index,
+            args,
+            outer,
+            cols,
+            from,
+            rows,
+        } => {
+            let (below, above) = of_row(preds, &input);
+            let rel = Rel::Lateral {
+                input: Box::new(push_filter(*input, below)),
+                index,
+                args,
+                outer,
+                cols,
+                from,
+                rows,
+            };
+            filter(rel, above)
+        }
         Rel::Expand {
             input,
             sets,
@@ -134,11 +154,7 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
             outer,
             on,
         } => {
-            let own = ids(&input);
-            let (below, above) = preds.into_iter().partition(|p| {
-                let read = cols(p);
-                !read.is_empty() && read.iter().all(|c| own.contains(c)) && !p.is_volatile()
-            });
+            let (below, above) = of_row(preds, &input);
             let rel = Rel::Expand {
                 input: Box::new(push_filter(*input, below)),
                 sets,
@@ -246,6 +262,16 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
         }
         other => filter(push(other), preds),
     }
+}
+
+/// Those of `preds` that read only columns of `input`, which hold for all that is made of one of its
+/// rows or for none, and the others.
+fn of_row(preds: Vec<Expr>, input: &Rel) -> (Vec<Expr>, Vec<Expr>) {
+    let own = ids(input);
+    preds.into_iter().partition(|p| {
+        let read = cols(p);
+        !read.is_empty() && read.iter().all(|c| own.contains(c)) && !p.is_volatile()
+    })
 }
 
 /// Whether `e` has the same value wherever it is computed, and is not a subquery's.

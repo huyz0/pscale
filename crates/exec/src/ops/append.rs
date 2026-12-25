@@ -14,14 +14,18 @@ use crate::types::{Field, Schema};
 pub struct Append {
     /// Those not read to their end, the first of them being read.
     inputs: VecDeque<BoxedOp>,
+    /// Those that were, if they are to be read again.
+    ended: Option<Vec<BoxedOp>>,
     schema: Arc<Schema>,
 }
 
 impl Append {
-    /// The rows of `inputs`, whose columns have the types of `schema`.
-    pub fn new(inputs: Vec<BoxedOp>, schema: impl Into<Arc<Schema>>) -> Append {
+    /// The rows of `inputs`, whose columns have the types of `schema`; `again` if they may be read
+    /// again.
+    pub fn new(inputs: Vec<BoxedOp>, schema: impl Into<Arc<Schema>>, again: bool) -> Append {
         Append {
             inputs: inputs.into(),
+            ended: again.then(Vec::new),
             schema: schema.into(),
         }
     }
@@ -38,7 +42,10 @@ impl Operator for Append {
                 return Ok(true);
             }
             // What it kept goes back to the budget before the next begins.
-            self.inputs.pop_front();
+            let ended = self.inputs.pop_front();
+            if let Some(all) = &mut self.ended {
+                all.extend(ended);
+            }
         }
         Ok(false)
     }
@@ -47,6 +54,17 @@ impl Operator for Append {
         if let Some(input) = self.inputs.front_mut() {
             input.rest();
         }
+    }
+
+    fn again(&mut self) -> bool {
+        let Some(ended) = &mut self.ended else {
+            return false;
+        };
+        // What was read last goes to the front first.
+        while let Some(op) = ended.pop() {
+            self.inputs.push_front(op);
+        }
+        self.inputs.iter_mut().all(|i| i.again())
     }
 
     fn expect(&mut self, rows: usize) {

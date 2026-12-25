@@ -121,8 +121,18 @@ impl Binder<'_> {
 
     fn range_subselect(&mut self, s: &RangeSubselect) -> SqlResult<(Rel, Vec<Item>)> {
         if s.lateral {
-            return Err(SqlError::unsupported("LATERAL"));
+            return self.reaching(|b| {
+                let all = b.scope().hidden.clone();
+                b.scope().hidden.retain(|(_, reached)| !reached);
+                let bound = b.subselect(s);
+                b.scope().hidden = all;
+                bound
+            });
         }
+        self.subselect(s)
+    }
+
+    fn subselect(&mut self, s: &RangeSubselect) -> SqlResult<(Rel, Vec<Item>)> {
         let Some(N::SelectStmt(sel)) = s.subquery.as_deref().and_then(inner) else {
             return Err(SqlError::new(SqlState::SYNTAX_ERROR, "subquery expected"));
         };

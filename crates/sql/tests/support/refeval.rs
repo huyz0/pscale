@@ -405,6 +405,25 @@ impl Eval<'_, '_> {
             P::Window { .. } => self.window(p)?,
             P::Expand { .. } => self.expand(p)?,
             P::Common { index, .. } => self.lazy.rows(*index)?,
+            P::Lateral {
+                input,
+                index,
+                args,
+                outer,
+                schema,
+            } => {
+                let mut out = Vec::new();
+                for row in self.node(input)? {
+                    let args = args.iter().map(|(e, _)| self.eval(e, &row));
+                    let args = args.collect::<Result<_>>()?;
+                    let mut right = self.lazy.subquery(*index, args)?;
+                    if right.is_empty() && *outer {
+                        right.push(vec![Datum::Null; schema.len()]);
+                    }
+                    out.extend(right.into_iter().map(|r| [row.clone(), r].concat()));
+                }
+                out
+            }
             P::Append { inputs, .. } => {
                 let mut out = Vec::new();
                 for i in inputs {

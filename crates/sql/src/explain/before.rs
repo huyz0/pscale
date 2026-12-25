@@ -1,5 +1,7 @@
 //! What a statement computes beside its rows: the plans of its subqueries and `WITH` queries.
 
+use std::ops::Range;
+
 use pscale_exec::func::quote_ident;
 use pscale_exec::plan::{InitValue, PhysicalPlan as P, Query, Recursion};
 
@@ -10,18 +12,23 @@ use super::tree::{Nodes, columns};
 use crate::error::SqlResult;
 
 impl<'a> Nodes<'a> {
-    /// The plans of the init values of `query`, with their names.
-    pub(super) fn subqueries(&self, query: &'a Query) -> SqlResult<Vec<(String, Node)>> {
+    /// The plans of those of the init values `of` that are told of by themselves, with their names.
+    pub(super) fn listed(&self, of: Range<usize>) -> SqlResult<Vec<(String, Node)>> {
+        let query = self.query;
         let mut all = Vec::new();
-        for (i, v) in query.init.iter().enumerate() {
+        for i in self.apart(of) {
             let common = || format!("CTE {}", quote_ident(self.common(query, i)));
-            all.push(match v {
-                InitValue::Expr(_) | InitValue::Work(_) => continue,
+            all.push(match &query.init[i] {
                 InitValue::Subquery(p) => {
                     let number = self.printer(&[], true).number(i);
                     (format!("InitPlan {number}"), self.node(p)?)
                 }
                 InitValue::Rows(p) => (common(), self.node(p)?),
+                InitValue::Expr(_)
+                | InitValue::Work(_)
+                | InitValue::Outer(_)
+                | InitValue::Set(_)
+                | InitValue::Subplan(_) => continue,
                 InitValue::Recursion(r) => (common(), self.recursion(r)?),
             });
         }

@@ -53,7 +53,9 @@ pub fn expr(e: &Expr, schema: &[Field], params: &[Datum]) -> String {
         Expr::Column(i) => format!("\"{}\"", schema[*i].name),
         Expr::Literal { value, ty } => literal(value, *ty),
         Expr::Param { index, ty } => literal(&params[*index as usize - 1], *ty),
-        Expr::InitRef { index, .. } => format!("/* init {index} */ NULL"),
+        Expr::Subplan { index, .. } | Expr::InitRef { index, .. } => {
+            format!("/* init {index} */ NULL")
+        }
         Expr::Unary { op, arg } => match op {
             UnaryOp::Neg => format!("(- {})", r(arg)),
             UnaryOp::Not => format!("(NOT {})", r(arg)),

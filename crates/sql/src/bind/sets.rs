@@ -289,6 +289,11 @@ impl Binder<'_> {
     /// `transformRangeFunction` and `addRangeTableEntryForFunction`. A function in `FROM` is
     /// implicitly LATERAL: it reads the items before it that a join lets it reach.
     pub(super) fn range_function(&mut self, f: &RangeFunction) -> SqlResult<(Rel, Vec<Item>)> {
+        self.reaching(|b| b.range_function_rel(f))
+    }
+
+    /// What `bind` gives with the items before it in `FROM` that a join lets it reach visible.
+    pub(super) fn reaching<T>(&mut self, bind: impl FnOnce(&mut Self) -> T) -> T {
         let sc = self.scope();
         let blocked = sc.blocked.len();
         let target = sc.target.iter().map(|i| (i.clone(), true));
@@ -296,7 +301,7 @@ impl Binder<'_> {
         let (reached, rest): (Vec<_>, Vec<_>) = sc.hidden.iter().cloned().partition(|(_, ok)| *ok);
         sc.items.extend(reached.into_iter().map(|(i, _)| i));
         sc.blocked.extend(rest.into_iter().map(|(i, _)| (i, false)));
-        let bound = self.range_function_rel(f);
+        let bound = bind(self);
         let sc = self.scope();
         sc.items.clear();
         sc.blocked.truncate(blocked);

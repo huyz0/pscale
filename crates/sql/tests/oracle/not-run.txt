@@ -6,6 +6,7 @@ delete from t using u where t.a = u.x and u.x < 3 returning t.a, t.c, u.x: DML
 delete from t using u where t.a = u.x: DML
 delete from t using u, s where t.a = u.x and s.k = u.x returning t.a, k, v: DML
 delete from t using u: DML
+delete from t where (select count(*) from u where x = t.a) > 1 or b in (select z from u where x = t.a) returning a, exists (select 1 from u where x = t.a): DML
 delete from t where a > 100: DML
 delete from t where a in (select x from u union select 9) returning a: DML
 delete from t where a in (select x from u): DML
@@ -24,6 +25,7 @@ insert into s (v) values ('x'): DML
 insert into s values (6, 'x', '2024-02-30 00:00:00'): DML
 insert into t (a) values (null): DML
 insert into t (a, b) select '900', '7' returning a, b: DML
+insert into t (a, b) select x + 100, (select max(b) from t where t.a = u.x) from u where y is not null and x not in (2, 6) returning a, b, (select max(a) from t i where i.a < t.a): DML
 insert into t (a, b) select x + 50, z from u where x is not null: DML
 insert into t (a, b) values (21, 1), (22, 2), (23, null): DML
 insert into t (a, b) values (24, 'x'): DML
@@ -41,18 +43,12 @@ insert into t values (12, '12', 'x', 3.7, 1, false, null, null) returning a, b, 
 insert into t values (20, 20, 'twenty', 20, 20, true, '2020-02-20', 20): DML
 insert into u (x, y) select a, c from t where a < 3 union all select 50, 'new' returning x, y: DML
 insert into u select g, 'g' || g, null from generate_series(100, 103) g returning x, y: DML
+insert into u select t.a, l.y, 7 from t left join lateral (select y from u where x = t.a limit 1) l on true where t.a in (3, 4, 11): DML
 insert into u values (generate_series(200, 201), 'v', unnest(array[7, 8, 9])) returning x, z: DML
 insert into u values (null, null, null) returning *: DML
 select * from (select a, random() < 2 r from t union all select x, true from u) s where r and a < 3: a volatile function outside a session is not supported yet
-select a from t where exists (select 1 from jsonb_each_text(jsonb_build_object('x', b)) x where x.value = '20') order by a: this correlated subquery is not supported
-select a from t where exists (select 1 from u where x = a) or b = 30: this subquery in the executor is not supported
-select a, (select sum(x::int4) from jsonb_array_elements_text(jsonb_build_array(a, b)) x) from t where a < 7 order by 1: this subquery in the executor is not supported
-select a, (select x from json_array_elements(json_build_array(a, b)) x limit 1) from t order by 1: this subquery in the executor is not supported
 select a, x from t full join u on a = x: FULL JOIN in the executor is not supported
 select array_shuffle(array[7, 7]), array_sample(array[7, 7, 7], 2), cardinality(array_shuffle(array[1, 2, 3])): a volatile function outside a session is not supported yet
-select k, (select u.y from u where u.x = any (r.a) order by u.y limit 1) from r order by k: this subquery in the executor is not supported
-select k, a[1] in (select x from u) from r order by k: this subquery in the executor is not supported
-select x from u where exists (select 1 from t where t.a = u.x union select 1 where false): this correlated subquery is not supported
 update s set k = k + 1 where k = 32767: DML
 update s set k = null from t where t.a = s.k and t.a = 1: DML
 update s set v = t.c from t where t.a = s.k and t.a < 3 returning k, v, w, t.d: DML
@@ -64,6 +60,7 @@ update t set a = 5 from u where t.a = u.x and u.x = 1: DML
 update t set a = a + 100 where a > 5: DML
 update t set a = a + 1: DML
 update t set a = t.a + 100, b = u.z from u where t.a = u.x and u.x in (1, 3, 6) returning t.a, x, z: DML
+update t set b = (select max(z) from u where x = t.a) returning a, b: DML
 update t set b = (select max(z) from u) + s.k from s where s.k = t.a returning a, b: DML
 update t set b = (select max(z) from u) where a = 1 returning b: DML
 update t set b = 0 from u: DML
@@ -76,6 +73,7 @@ update t set b = 5 from u where t.a = u.x and exists (select from s where s.k = 
 update t set b = 5 from u where t.a = u.x and not exists (select from s where s.k = u.x) returning a, x: DML
 update t set b = b * 2 where b > 1000: DML
 update t set b = b + 1 where a < 4 returning a, b: DML
+update t set b = b + 1, c = (select y from u where x = t.a order by y limit 1) where exists (select 1 from u where x = t.a) or a = 9 returning a, b, c, (select count(*) from u where z = t.b): DML
 update t set b = null where false returning a: DML
 update t set b = u.x from u join s on s.k = u.x where t.a = u.x and u.y = 'one' returning *: DML
 update t set b = u.x from u, s where t.a = u.x and s.k = u.x and s.k = 1 returning t.a, u.x, s.k: DML

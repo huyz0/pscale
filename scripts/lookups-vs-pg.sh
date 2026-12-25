@@ -6,6 +6,7 @@
 #   scripts/lookups-vs-pg.sh [rounds] [name=binary ..]
 #   PSCALE_ROWS=memory scripts/lookups-vs-pg.sh        without an object store: no files
 #   PSCALE_SHAPES=shares scripts/lookups-vs-pg.sh      an index's values with ever more of the rows
+#   PSCALE_SHAPES=subqueries scripts/lookups-vs-pg.sh  subqueries that run for each row
 #   PSCALE_SHAPES=covered scripts/lookups-vs-pg.sh     queries that read no more than an index holds
 #
 # With no binary it builds this tree's as shipped (some six minutes on four cores); two of them, of
@@ -78,7 +79,7 @@ retry() {
   cat "$tmp/refused" >&2
   return 1
 }
-if [[ "${PSCALE_SHAPES:-few}" == few ]]; then
+if [[ "${PSCALE_SHAPES:-few}" == @(few|subqueries) ]]; then
   for n in "${names[@]}"; do
     q "$n" -c "create table big (id int primary key, c int, ten int, pad text)" -c "create table small (k int, ten int)"
     for i in $(seq 0 9); do
@@ -94,7 +95,7 @@ if [[ "${PSCALE_SHAPES:-few}" == few ]]; then
 fi
 # Columns whose values have one row in 2, in 10 and so on, all over the table, and one whose
 # rows lie together.
-if [[ "${PSCALE_SHAPES:-few}" != few ]]; then
+if [[ "${PSCALE_SHAPES:-few}" == @(shares|covered) ]]; then
   for n in "${names[@]}"; do
     columns="" values=""
     for s in 2 10 30 100 1000 10000; do
@@ -125,6 +126,19 @@ queries=(
   "index_one 3000 select id, pad from big where c >= X order by c limit 1"
   "in_100 3000 select sum(length(pad)) from big where id in (L)"
 )
+if [[ "${PSCALE_SHAPES:-few}" == subqueries ]]; then
+  queries=(
+    "by_key 100 select sum(length((select pad from big b where b.id = s.k))) from small s"
+    "by_key_one 9000 select (select c from big b where b.id = s.id + 1) from big s where s.id = X"
+    "by_keys 5 select count((select c from big b where b.id = s.c)) from big s where s.id < 50000"
+    "top_rows 100 select sum(l.id) from small s, lateral (select id from big b where b.c > s.k order by b.c limit 3) l"
+    "group_each 100 select count(l.n) from small s left join lateral (select sum(b.id) as n from big b where b.c between s.k and s.k + 20) l on true"
+    "array_each 100 select count(array(select b.id from big b where b.ten = s.ten)) from small s"
+    "exists_or 100 select count(*) from small s where s.k < 9 or exists (select 1 from big b where b.c = s.k and b.id > s.ten)"
+    "in_case 100 select count(case when k % 2 = 0 then (select c from big b where b.id = s.k) end) from small s"
+    "union_each 100 select sum((select sum(id) from (select id from big b where b.id = s.k union all select id from big b where b.c = s.k) u)) from small s"
+  )
+fi
 if [[ "${PSCALE_SHAPES:-few}" == shares ]]; then
   queries=("all 20 select sum(v) from fact")
   for s in 2 10 30 100 1000 10000; do

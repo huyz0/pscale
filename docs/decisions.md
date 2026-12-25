@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.43, 2026-12-24 (OQ-92 extended: joined writes). v0.42, 2026-12-24 (OQ-92 extended: window functions). v0.41, 2026-12-24 (OQ-92 extended: `WITH`). v0.40, 2026-12-24 (OQ-91 added). v0.39, 2026-12-24 (OQ-90 added). v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.44, 2026-12-25 (OQ-97 added). v0.43, 2026-12-24 (OQ-92 extended: joined writes). v0.42, 2026-12-24 (OQ-92 extended: window functions). v0.41, 2026-12-24 (OQ-92 extended: `WITH`). v0.40, 2026-12-24 (OQ-91 added). v0.39, 2026-12-24 (OQ-90 added). v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -102,6 +102,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-94 | **Auto-tuning is rules, not machine learning:** a change is made once the waste it would have saved has reached its cost, in one currency (core time). It needs no forecast and no timer for a database. A model may come later, to stop bad index trials early, and only proposes |
 | OQ-95 | **Merging and memory tune themselves:** merges also start for dead bytes, dead rows walked over and files looked in, ordered by deadline; the merge ratio stays one fixed number. Each node moves memory in small steps between its caches, by simulating slightly larger and smaller ones; the cap for recent rows stays fixed |
 | OQ-96 | **Indexes are suggested from what scans really read,** tried on a random half of the executions they are for, and dropped if they don't pay. Suggesting is the default, creating a setting. They are never unique, never in the catalog, and a person's index is never touched |
+| OQ-97 | **A subquery that reads the row around it runs for that row, with its operators and hash tables kept,** when it cannot be a join. What it gave for the same values is remembered, and `IN` and `EXISTS` as values look up in a hash table where that costs less. `LATERAL` is the same run, giving rows |
 
 ## Detail
 
@@ -4317,3 +4318,27 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - *A language model that proposes:* statements and schema would leave the cell.
 
 **Reopen if:** over the first 1,000 databases with `on`, what kept indexes saved in their trials exceeds the upkeep of all that were built in at least 90%, and no statement got over 5% dearer: then `on` becomes the default; or fewer than 70% of trials end with the index kept: then the counting that starts them is wrong.
+
+### OQ-97: subqueries that read the row around them
+
+**Question.** Postgres starts a `SubPlan` anew for each row. A vectorized executor loses what it is good at when it does that. Which subqueries can be something else, and what do the others cost?
+
+**Decision**
+- **A join where Postgres makes one:** `EXISTS`, `IN` and `= ANY` in a `WHERE` are semi or anti joins as before, and a `LATERAL` whose right side reads the left only in conditions, or in what it gives, is a plain join. A `LEFT JOIN` then computes what it gives above itself, where a constant of the right's rows says whether there was one (Postgres's `PlaceHolderVar`).
+- **Otherwise it is an init value that runs for each row that asks** (`InitValue::Subplan`), and what it reads of the row are init values that the run sets (`InitValue::Outer`). So the subquery's plan is an ordinary plan with an ordinary `InitRef` in it: scans
+  use indexes on it, and no operator knows that it is within a subquery. Subqueries within subqueries need nothing more.
+- **From run to run its operators stay** (`Operator::again`, made for recursions in OQ-92), with their buffers and the hash table of a join side that reads nothing of the row.
+- **What it gave for the same values is remembered** (as Postgres's `Memoize`, which it uses for joins only), by the exact bytes, as `1.0` and `1.00` may have different answers. It is forgotten when it takes too much, and given up when too few questions repeat.
+  A subquery with a volatile function, at any depth, is run each time, and an `EXISTS` or `LATERAL` with one never becomes a join.
+- **`x IN (SELECT ..)` as a value, where the subquery reads nothing of the row, looks `x` up** in a hash table of its values (`InitValue::Set`, Postgres's hashed `SubPlan`). Integers of different widths are made equal first.
+- **`EXISTS` with one equality to the row has both ways** (`Subplan::known`, Postgres's `AlternativeSubPlan`). Postgres chooses by estimates when it plans. Here the run counts: when the subquery has run as often as the hash table costs, the table is made. So a query of few rows never pays for it, and an estimate that is wrong costs at most twice the better way.
+- **`LATERAL` is a node over the same run** (`PhysicalPlan::Lateral`), which gathers the right side's rows into full batches, or smaller ones where the left row is long. Subqueries that are simple, by Postgres's rule, are taken apart first, so that most need no run.
+
+**Evidence** `[code]`, provisional, tables in memory. Through the whole server (`PSCALE_SHAPES=subqueries scripts/lookups-vs-pg.sh`), nine shapes take 0.17 to 0.97 of Postgres 17's CPU. In the executor alone (`PSCALE_ONLY='(sub|lat)_.*' scripts/shapes-vs-pg.sh`), 0.08 to 0.91 of its time. Random queries (`scripts/subqueries-vs-pg.py`, seeds 1 to 3) give Postgres's answers.
+
+**Not chosen**
+- *Taking every subquery apart into joins and groupings* (Neumann and Kemper): it makes one plan for all, but the errors of a subquery (`21000`, a division by zero) then come for rows that never ask, and a `LIMIT` in it needs windows. For few outer rows it reads whole tables where a key would do. A scalar aggregate over many outer rows would gain; it stays open.
+- *A batch of outer values at a time:* the plan below would have to carry which row each of its rows is for, in every operator.
+- *Remembering by equality:* fewer runs, wrong for types whose equal values print differently.
+
+**Reopen if:** a shape falls under Postgres's speed, or an application's query runs an aggregate over many rows for each of many outer rows without an index: that is where taking apart wins by more than a constant.

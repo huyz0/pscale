@@ -239,3 +239,8 @@ win_moving_stddev|SELECT max(s) FROM (SELECT stddev(price) OVER (ORDER BY id ROW
 win_moving_all|SELECT count(*) FROM (SELECT bool_and(many > 5) OVER (ORDER BY id ROWS 999 PRECEDING) AS s FROM facts) x WHERE s
 win_longest_text|SELECT count(s) FROM (SELECT max(body) OVER () AS s FROM strings) x
 win_sparse_text|SELECT max(length(s)) FROM (SELECT string_agg(CASE WHEN id % 10000 = 0 THEN id::text END, ',') OVER (ORDER BY id) AS s FROM facts) x
+sub_few_answers|SELECT sum((SELECT count(*) FROM medium m WHERE m.id % 10 < f.few)) FROM facts f WHERE f.id % 1000 = 1
+sub_scan_top|SELECT id, (SELECT max(m.id % 1000) FROM medium m WHERE m.id % 50 = s.id % 50) FROM small s WHERE s.id % 250 = 1
+sub_in_or|SELECT count(*) FROM facts WHERE few = 3 OR many IN (SELECT id FROM small)
+sub_any_less|SELECT count(*) FROM small s WHERE s.id % 500 = 1 AND (s.id % 100 < ANY (SELECT m.id % 50 FROM medium m WHERE m.id % 7 = s.id % 7)) IS NOT FALSE
+lat_values|SELECT count(l.x) FROM facts f, LATERAL (VALUES (f.few), (f.many)) l(x)

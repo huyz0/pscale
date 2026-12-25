@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::ops::Seen;
-use pscale_exec::plan::{InitValue, PhysicalPlan as P, TableRef};
+use pscale_exec::plan::{InitValue, PhysicalPlan as P, Query, TableRef};
 use pscale_exec::scalar::Style;
 use pscale_exec::types::{Datum, Field};
 
@@ -67,6 +67,7 @@ fn value(e: Option<&X>) -> Option<f64> {
 /// One query's nodes.
 pub(super) struct Nodes<'a> {
     pub tree: &'a Tree<'a>,
+    pub query: &'a Query,
     pub init: &'a [InitValue],
     /// Whether conditions above scans name tables.
     many: bool,
@@ -74,6 +75,10 @@ pub(super) struct Nodes<'a> {
     pub kept: RefCell<BTreeMap<usize, Cost>>,
     /// What relations are called so far.
     pub names: RefCell<BTreeSet<String>>,
+    /// What the subqueries that run for a row read of it, by their init values.
+    pub slots: RefCell<BTreeMap<usize, String>>,
+    /// Those that are told of already.
+    pub told: RefCell<BTreeSet<usize>>,
 }
 
 impl Tree<'_> {
@@ -89,10 +94,13 @@ impl Tree<'_> {
         let inserts = write.is_some_and(|w| w.kind == WriteKind::Insert);
         let nodes = Nodes {
             tree: self,
+            query,
             init: &query.init,
             many: all + usize::from(inserts) > 1,
             kept: RefCell::default(),
             names: RefCell::default(),
+            slots: RefCell::default(),
+            told: RefCell::default(),
         };
         if let Some(w) = write.filter(|_| inserts) {
             nodes.name(w.table.name.clone());
@@ -100,8 +108,17 @@ impl Tree<'_> {
         let mut root = nodes.node(&query.root)?;
         if let Some(w) = write {
             root = self.write(&w.kind, &w.table, root);
+            if let Some(P::Project { exprs, .. }) = w.returning.as_ref().map(|r| &r.root) {
+                let alias = root.target.as_ref().map_or("", |t| &t.alias);
+                let row = w.table.columns.iter().map(|c| Out::column(alias, &c.name));
+                let row: Vec<Out> = row.collect();
+                root.out = nodes.computed(&row, exprs.iter().map(|(e, _)| e));
+                root.after = nodes.asked(exprs.iter().map(|(e, _)| e))?;
+            }
         }
-        root.before = nodes.subqueries(query)?;
+        let mut before = nodes.listed(0..query.init.len())?;
+        before.append(&mut root.before);
+        root.before = before;
         if !nodes.many {
             root.plain();
         }
@@ -149,7 +166,7 @@ impl Tree<'_> {
         }
     }
 
-    fn seen(&self, p: &P) -> Seen {
+    pub(super) fn seen(&self, p: &P) -> Seen {
         self.ran.watch.map(|w| w.seen(p)).unwrap_or_default()
     }
 }
@@ -170,6 +187,7 @@ impl<'a> Nodes<'a> {
         Printer {
             from,
             init: self.init,
+            slots: &self.slots,
             params: &self.tree.ran.params,
             style: self.tree.style,
             full: self.tree.options.verbose || (above && self.many),
@@ -353,15 +371,48 @@ impl<'a> Nodes<'a> {
                 predicate,
             } => self.join((left, right), *kind, &[], predicate.as_ref(), seen)?,
             P::Insert { .. } | P::Update { .. } | P::Delete { .. } => Node::new("Result"),
+            P::Lateral {
+                input,
+                index,
+                args,
+                outer,
+                ..
+            } => {
+                let left = self.node(input)?;
+                self.printer(&left.out, true).asks(*index, args);
+                self.told.borrow_mut().insert(*index);
+                let InitValue::Subplan(s) = &self.init[*index] else {
+                    return Err(SqlError::internal("a join with no subquery"));
+                };
+                let right = self.subquery(*index, s)?;
+                let mut n = Node::new("Nested Loop");
+                n.join = Some(if *outer { "Left" } else { "Inner" });
+                n.out = left.out.iter().chain(&right.out).cloned().collect();
+                n.cost = left.cost.for_each(right.cost);
+                n.inputs = vec![left, right];
+                n
+            }
             _ => return Err(SqlError::unsupported("EXPLAIN of this plan")),
         };
+        let mut asked = self.asked(match p {
+            P::Keyed { input, .. } => input.exprs(),
+            p => p.exprs(),
+        })?;
+        for (_, s) in &asked {
+            n.cost.total += n.cost.rows * s.cost.total;
+        }
+        n.after.append(&mut asked);
         n.seen = seen;
         n.cost.width = width(&columns(p)?);
         Ok(n)
     }
 
     /// What `exprs` compute of the columns that a node has, which it gives instead of them.
-    fn computed<'e>(&self, from: &[Out], exprs: impl Iterator<Item = &'e X>) -> Vec<Out> {
+    pub(super) fn computed<'e>(
+        &self,
+        from: &[Out],
+        exprs: impl Iterator<Item = &'e X>,
+    ) -> Vec<Out> {
         self.outs(self.printer(from, false), exprs)
     }
 

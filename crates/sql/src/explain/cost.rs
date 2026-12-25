@@ -209,6 +209,17 @@ impl Cost {
         }
     }
 
+    /// Its rows, each beside those of a subquery that runs for it.
+    pub(super) fn for_each(self, each: Cost) -> Cost {
+        let rows = clamp(self.rows * each.rows);
+        Cost {
+            startup: self.startup + each.startup,
+            total: self.total + self.rows * each.total + rows * TUPLE,
+            rows,
+            width: 0.0,
+        }
+    }
+
     /// Its rows with `made` values computed for each.
     pub(super) fn projected(self, made: usize) -> Cost {
         Cost {

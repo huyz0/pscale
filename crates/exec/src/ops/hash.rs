@@ -21,7 +21,7 @@ fn mix(h: u64, v: u64) -> u64 {
 
 /// A byte string's hash, eight bytes at a time.
 #[inline]
-fn bytes(b: &[u8]) -> u64 {
+pub(super) fn bytes(b: &[u8]) -> u64 {
     let mut h = b.len() as u64;
     let mut chunks = b.chunks_exact(8);
     for c in &mut chunks {

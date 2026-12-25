@@ -6,7 +6,9 @@ pub use super::init::{Init, LazyValues};
 use super::ops;
 pub use super::patterns::Patterns;
 use super::session::Session;
+use crate::batch::Sel;
 use crate::error::{ExecError, Result, SqlState};
+use crate::eval::Val;
 use crate::eval::room::Held;
 use crate::expr::{BinaryOp, Expr, UnaryOp};
 use crate::func::Func;
@@ -42,6 +44,18 @@ pub fn eval_row(e: &Expr, row: &[Datum], env: &Env<'_>) -> Result<Datum> {
         Expr::Literal { value, .. } => value.clone(),
         Expr::Param { index, .. } => param(env, *index)?.clone(),
         Expr::InitRef { index, .. } => env.init.get(*index)?,
+        Expr::Subplan { index, args, ty } => {
+            // Values of any type: they are only handed over.
+            let args = args
+                .iter()
+                .map(|(a, ty)| Ok(Val::Const(eval_row(a, row, env)?, *ty)));
+            let args = args.collect::<Result<Vec<_>>>()?;
+            let one = env.init.lazy(*index)?;
+            match one.subplan(*index, &args, *ty, (1, Sel::All(1)))? {
+                Val::Const(d, _) => d,
+                Val::Col(c) => c.datum(0),
+            }
+        }
         Expr::Unary { op, arg } => {
             let v = eval_row(arg, row, env)?;
             match (op, &v) {

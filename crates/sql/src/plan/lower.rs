@@ -186,6 +186,11 @@ impl Lowerer<'_> {
                 index: *index,
                 ty: ty(*t)?,
             },
+            Expr::Subplan { index, args, ty: t } => X::Subplan {
+                index: *index,
+                args: self.asked(args)?,
+                ty: ty(*t)?,
+            },
             Expr::Set { .. } => return Err(SqlError::internal("a set outside its node")),
             Expr::Window { .. } | Expr::Agg { .. } => {
                 return Err(SqlError::internal("an aggregate outside its node"));
@@ -194,6 +199,13 @@ impl Lowerer<'_> {
                 return Err(SqlError::unsupported("this subquery in the executor"));
             }
         })
+    }
+
+    /// What a subquery reads of the row.
+    pub(super) fn asked(&self, args: &[Expr]) -> SqlResult<Vec<(X, pscale_exec::types::SqlType)>> {
+        args.iter()
+            .map(|a| Ok((self.expr(a)?, ty(a.ty())?)))
+            .collect()
     }
 
     pub(super) fn list(&self, args: &[Expr]) -> SqlResult<Vec<X>> {

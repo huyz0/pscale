@@ -1,6 +1,6 @@
 //! Type-checks a query's init values and what refers to them.
 
-use super::super::{InitValue, PhysicalPlan, Query};
+use super::super::{Gives, InitValue, PhysicalPlan, Query};
 use super::{mismatch, same_values};
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::Expr;
@@ -10,6 +10,8 @@ use crate::types::{Field, Schema, SqlType};
 enum Given {
     Value(SqlType),
     Rows(Schema),
+    /// A subquery: what it reads of a row, and its columns.
+    Subplan(Vec<SqlType>, Schema),
 }
 
 impl Query {
@@ -39,6 +41,40 @@ impl Query {
                     Given::Value(s[0].ty)
                 }
                 InitValue::Rows(p) => Given::Rows(p.schema()?),
+                InitValue::Outer(ty) => Given::Value(*ty),
+                InitValue::Set(p) => {
+                    let s = p.schema()?;
+                    let of = s.iter().map(|f| f.ty).collect();
+                    Given::Subplan(of, vec![Field::new("", SqlType::BOOL, true)])
+                }
+                InitValue::Subplan(s) => {
+                    let outer = self.init[..given.len()].iter().skip(s.first).take(s.outer);
+                    let outer: Vec<SqlType> = outer
+                        .filter_map(|v| match v {
+                            InitValue::Outer(ty) => Some(*ty),
+                            _ => None,
+                        })
+                        .collect();
+                    let columns = s.plan.schema()?;
+                    let fits = match s.gives {
+                        Gives::One => columns.len() == 1,
+                        Gives::Any => columns.len() == 1 && columns[0].ty.same_kind(SqlType::BOOL),
+                        Gives::Exists | Gives::Rows => true,
+                    };
+                    let known = s.known.is_none_or(|k| {
+                        let of = outer.last().copied().into_iter();
+                        let column = [Field::new("", SqlType::BOOL, true)];
+                        s.gives == Gives::Exists && gives(given.get(k.set), of, &column)
+                    });
+                    if outer.len() != s.outer || !fits || !known {
+                        return Err(mismatch("a subquery's parts do not fit".into()));
+                    }
+                    let columns = match s.gives {
+                        Gives::One | Gives::Rows => columns,
+                        _ => vec![Field::new("", SqlType::BOOL, true)],
+                    };
+                    Given::Subplan(outer, columns)
+                }
                 InitValue::Work(s) => Given::Rows(s.clone()),
                 InitValue::Recursion(r) => {
                     let s = r.start.schema()?;
@@ -60,6 +96,17 @@ fn alike(a: &[Field], b: &[Field]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.ty.same_kind(b.ty))
 }
 
+/// Whether `given` is a subquery that reads `args` and has these columns.
+fn gives(given: Option<&Given>, args: impl Iterator<Item = SqlType>, columns: &[Field]) -> bool {
+    let Some(Given::Subplan(outer, of)) = given else {
+        return false;
+    };
+    let same = |a: SqlType, b: &SqlType| a.same_kind(*b);
+    let args: Vec<SqlType> = args.collect();
+    let all = args.len() == outer.len() && args.iter().zip(outer).all(|(a, b)| same(*a, b));
+    all && alike(of, columns)
+}
+
 fn check_init_refs(e: &Expr, given: &[Given]) -> Result<()> {
     let mut bad = None;
     e.visit(&mut |x| {
@@ -67,6 +114,12 @@ fn check_init_refs(e: &Expr, given: &[Given]) -> Result<()> {
             && !matches!(given.get(*index), Some(Given::Value(t)) if same_values(*t, *ty))
         {
             bad.get_or_insert(*index);
+        }
+        if let Expr::Subplan { index, args, ty } = x {
+            let args = args.iter().map(|a| a.1);
+            if !gives(given.get(*index), args, &[Field::new("", *ty, true)]) {
+                bad.get_or_insert(*index);
+            }
         }
     });
     match bad {
@@ -83,6 +136,18 @@ fn check_plan_inits(p: &PhysicalPlan, given: &[Given]) -> Result<()> {
     {
         return Err(mismatch(format!(
             "init value {index} is not one with these rows"
+        )));
+    }
+    if let PhysicalPlan::Lateral {
+        index,
+        args,
+        schema,
+        ..
+    } = p
+        && !gives(given.get(*index), args.iter().map(|a| a.1), schema)
+    {
+        return Err(mismatch(format!(
+            "init value {index} is not a subquery with these rows"
         )));
     }
     for e in p.exprs() {

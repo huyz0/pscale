@@ -133,6 +133,15 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
         Expr::Literal { value, ty } => Val::Const(value.clone(), *ty),
         Expr::Param { index, ty } => Val::Const(param(env, *index)?.clone(), *ty),
         Expr::InitRef { index, ty } => Val::Const(env.init.get(*index)?, *ty),
+        Expr::Subplan { index, args, ty } => {
+            let mut held = Held::new(env.budget);
+            let mut vals = Vec::with_capacity(args.len());
+            for (a, _) in args {
+                vals.push(operand(a, batch, sel, env, &mut held)?);
+            }
+            let from = env.init.lazy(*index)?;
+            from.subplan(*index, &vals, *ty, (batch.len, sel))?
+        }
         Expr::Binary { op, left, right } if op.is_comparison() && !is_distinct_op(*op) => {
             let l = eval(strings::as_stored(left, batch)?, batch, sel, env)?;
             let r = eval(strings::as_stored(right, batch)?, batch, sel, env)?;

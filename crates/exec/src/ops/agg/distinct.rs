@@ -12,7 +12,7 @@ use crate::ops::hash;
 use crate::types::SqlType;
 
 /// The values each group has seen.
-pub(super) struct Distinct {
+pub(in crate::ops) struct Distinct {
     table: GroupTable,
     /// Entry `e`'s value and group.
     values: Column,
@@ -21,7 +21,7 @@ pub(super) struct Distinct {
 }
 
 impl Distinct {
-    pub(super) fn new(ty: SqlType) -> Result<Distinct> {
+    pub(in crate::ops) fn new(ty: SqlType) -> Result<Distinct> {
         Ok(Distinct {
             table: GroupTable::default(),
             values: Column::with_capacity(ty, 0)?,
@@ -30,8 +30,22 @@ impl Distinct {
         })
     }
 
+    /// Whether each of `rows` of `arg` is a value of group 0.
+    pub(in crate::ops) fn find(&mut self, arg: &Column, rows: &[u32], found: &mut Vec<bool>) {
+        self.hashes.clear();
+        self.hashes.resize(rows.len(), 0);
+        hash::hash_column(arg, rows, &mut self.hashes);
+        found.clear();
+        let each = rows.iter().zip(&self.hashes);
+        found.extend(each.map(|(&r, &h)| {
+            let same = |e: u32| hash::eq_at(arg, r as usize, &self.values, e as usize);
+            let h = hash::finish(hash::with_group(h, 0));
+            arg.is_valid(r as usize) && self.table.find(h, same).is_some()
+        }));
+    }
+
     /// Bytes held.
-    pub(super) fn bytes(&self) -> usize {
+    pub(in crate::ops) fn bytes(&self) -> usize {
         self.table.bytes() + self.values.heap_bytes() + self.groups.capacity() * 4
     }
 
@@ -39,7 +53,7 @@ impl Distinct {
     /// whose `(gid[row], arg[row])` pair is new; their values are kept.
     /// Room is charged through `charge` before it is taken. Only the hash
     /// bits in `mask` are used (all but in tests forcing collisions).
-    pub(super) fn keep_new(
+    pub(in crate::ops) fn keep_new(
         &mut self,
         mask: u64,
         arg: &Column,

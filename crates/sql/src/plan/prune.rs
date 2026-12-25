@@ -3,10 +3,12 @@
 
 use std::collections::BTreeSet;
 
+use pscale_exec::plan::Gives;
+
 use super::inits::Init;
 use super::joined::Beside;
 use crate::bind::Statement;
-use crate::ir::{ColId, Expr, Rel, SortKey};
+use crate::ir::{ColId, Common, Expr, Rel, SortKey};
 
 fn expr(e: &Expr, out: &mut BTreeSet<ColId>) {
     e.visit(&mut |x| match x {
@@ -25,6 +27,10 @@ pub(crate) fn beside_sets(r: &Rel, out: &mut BTreeSet<ColId>) {
         Rel::Expand { on, .. } => on.iter().for_each(|e| expr(e, out)),
         Rel::Append { inputs, .. } => by_place(inputs, out),
         Rel::Common(c) => out.extend(&c.from),
+        Rel::Lateral { from, args, .. } => {
+            out.extend(from.iter());
+            args.iter().for_each(|e| expr(e, out));
+        }
         n => n.each_expr(|e| expr(e, out)),
     });
 }
@@ -51,8 +57,8 @@ pub(crate) fn rel(r: &mut Rel, out: &mut BTreeSet<ColId>) {
         Rel::Aggregate { groups, aggs, .. } if !groups.is_empty() => {
             aggs.retain(|(id, a)| wanted(id, out) || a.is_volatile());
         }
-        Rel::Common(c) => {
-            let read = c.cols.iter().zip(&c.from);
+        Rel::Common(Common { cols, from, .. }) | Rel::Lateral { cols, from, .. } => {
+            let read = cols.iter().zip(from);
             let read: Vec<ColId> = read
                 .filter(|((id, _), _)| wanted(id, out))
                 .map(|(_, from)| *from)
@@ -217,7 +223,13 @@ pub(super) fn needed(
     rel(source, &mut out);
     // What reads an init comes after it.
     for i in inits.iter_mut().rev() {
-        if let Init::Rows(r) = i {
+        if let Init::Rows(r)
+        | Init::Subplan {
+            rel: r,
+            gives: Gives::Rows,
+            ..
+        } = i
+        {
             rows(r, &mut out);
         } else {
             out.extend(i.output());

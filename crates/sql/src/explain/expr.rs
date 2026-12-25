@@ -1,5 +1,7 @@
 //! Expressions of a plan as `EXPLAIN` prints them (`deparse_expression` in `ruleutils.c`).
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use pscale_exec::arrays::{ArrayOp, Bounds, Test};
@@ -48,6 +50,8 @@ pub(super) struct Printer<'a> {
     pub init: &'a [InitValue],
     /// The values of its parameters, if they are shown.
     pub params: &'a [Datum],
+    /// What subqueries read of the rows around them.
+    pub slots: &'a RefCell<BTreeMap<usize, String>>,
     pub style: &'a Style,
     /// Columns with their tables' names.
     pub full: bool,
@@ -358,21 +362,6 @@ impl Printer<'_> {
         out.push_str(" END");
     }
 
-    fn init(&self, index: usize, out: &mut String) {
-        match self.init.get(index) {
-            Some(InitValue::Expr(e)) => self.expr(e, out),
-            _ => {
-                let _ = write!(out, "(InitPlan {}).col1", self.number(index));
-            }
-        }
-    }
-
-    /// The number of the subquery at `index`, from 1.
-    pub(super) fn number(&self, index: usize) -> usize {
-        let is = |v: &&InitValue| !matches!(v, InitValue::Expr(_) | InitValue::Work(_));
-        self.init.iter().take(index + 1).filter(is).count()
-    }
-
     pub(super) fn expr(&self, e: &X, out: &mut String) {
         match e {
             X::Column(i) => self.column(*i, out),
@@ -384,6 +373,7 @@ impl Printer<'_> {
                 }
             },
             X::InitRef { index, .. } => self.init(*index, out),
+            X::Subplan { index, args, .. } => self.subplan(*index, args, out),
             X::Unary { op, arg } => self.unary(*op, arg, out),
             X::Binary { op, left, right } => {
                 let not = *op == BinaryOp::IsNotDistinctFrom;

@@ -14,20 +14,20 @@ use crate::scalar::eval::Env;
 use crate::testgen::source::MemSource;
 use crate::types::{Datum, Field, Schema, SqlType};
 
-fn fields(n: usize) -> Schema {
+pub fn fields(n: usize) -> Schema {
     vec![Field::new("x", SqlType::INT8, true); n]
 }
 
 /// A table of pairs whose first column is unique, and how often it was scanned and probed.
-struct Pairs {
+pub struct Pairs {
     rows: MemSource,
     table: TableRef,
-    scans: Cell<usize>,
+    pub scans: Cell<usize>,
     probes: Cell<usize>,
 }
 
 impl Pairs {
-    fn new(rows: impl Iterator<Item = (i64, i64)>) -> Pairs {
+    pub fn new(rows: impl Iterator<Item = (i64, i64)>) -> Pairs {
         let t = TableRef {
             id: 40,
             ..table(fields(2))
@@ -43,7 +43,7 @@ impl Pairs {
         }
     }
 
-    fn scan(&self) -> P {
+    pub fn scan(&self) -> P {
         P::SeqScan {
             table: self.table.clone(),
             projection: vec![0, 1],
@@ -51,11 +51,11 @@ impl Pairs {
         }
     }
 
-    fn run(&self, init: Vec<InitValue>, root: P) -> Result<Vec<Vec<Datum>>> {
+    pub fn run(&self, init: Vec<InitValue>, root: P) -> Result<Vec<Vec<Datum>>> {
         self.within(1 << 26, init, root)
     }
 
-    fn within(&self, bytes: usize, init: Vec<InitValue>, root: P) -> Result<Vec<Vec<Datum>>> {
+    pub fn within(&self, bytes: usize, init: Vec<InitValue>, root: P) -> Result<Vec<Vec<Datum>>> {
         let budget = MemoryBudget::new(bytes);
         let r = run_query(&Query { init, root }, &budget, Env::default(), self);
         assert_eq!(budget.used(), 0);
@@ -94,18 +94,18 @@ impl TableSource for Pairs {
     }
 }
 
-fn int(v: i64) -> Expr {
+pub fn int(v: i64) -> Expr {
     Expr::lit(Datum::Int8(v))
 }
 
-fn values(rows: &[i64]) -> P {
+pub fn values(rows: &[i64]) -> P {
     P::Values {
         schema: fields(1),
         rows: rows.iter().map(|v| vec![int(*v)]).collect(),
     }
 }
 
-fn common(index: usize, columns: usize) -> P {
+pub fn common(index: usize, columns: usize) -> P {
     P::Common {
         index,
         schema: fields(columns),
@@ -113,21 +113,21 @@ fn common(index: usize, columns: usize) -> P {
     }
 }
 
-fn filter(input: P, predicate: Expr) -> P {
+pub fn filter(input: P, predicate: Expr) -> P {
     P::Filter {
         input: Box::new(input),
         predicate,
     }
 }
 
-fn project(input: P, exprs: Vec<Expr>) -> P {
+pub fn project(input: P, exprs: Vec<Expr>) -> P {
     P::Project {
         input: Box::new(input),
         exprs: exprs.into_iter().map(|e| (e, "x".into())).collect(),
     }
 }
 
-fn limit(input: P, n: i64) -> P {
+pub fn limit(input: P, n: i64) -> P {
     P::Limit {
         input: Box::new(input),
         limit: Some(int(n)),
@@ -135,7 +135,7 @@ fn limit(input: P, n: i64) -> P {
     }
 }
 
-fn append(inputs: Vec<P>, columns: usize) -> P {
+pub fn append(inputs: Vec<P>, columns: usize) -> P {
     P::Append {
         inputs,
         schema: fields(columns),
@@ -143,7 +143,7 @@ fn append(inputs: Vec<P>, columns: usize) -> P {
 }
 
 /// The rows of `left` and `right` whose columns `l` and `r` are equal.
-fn join(left: P, right: P, l: usize, r: usize) -> P {
+pub fn join(left: P, right: P, l: usize, r: usize) -> P {
     P::HashJoin {
         left: Box::new(left),
         right: Box::new(right),
@@ -153,7 +153,7 @@ fn join(left: P, right: P, l: usize, r: usize) -> P {
     }
 }
 
-fn count(input: P) -> P {
+pub fn count(input: P) -> P {
     P::HashAggregate {
         input: Box::new(input),
         group_by: vec![],
@@ -161,12 +161,12 @@ fn count(input: P) -> P {
     }
 }
 
-fn plus_one() -> Expr {
+pub fn plus_one() -> Expr {
     Expr::col(0).binary(BinaryOp::Add, int(1))
 }
 
 /// The recursion of `start` and `step`, which reads init value 0, as init value 1.
-fn recursion(start: P, step: P, distinct: bool, columns: usize) -> Vec<InitValue> {
+pub fn recursion(start: P, step: P, distinct: bool, columns: usize) -> Vec<InitValue> {
     vec![
         InitValue::Work(fields(columns)),
         InitValue::Recursion(Box::new(Recursion {
@@ -178,7 +178,7 @@ fn recursion(start: P, step: P, distinct: bool, columns: usize) -> Vec<InitValue
     ]
 }
 
-fn numbers(rows: &[Vec<Datum>]) -> Vec<i64> {
+pub fn numbers(rows: &[Vec<Datum>]) -> Vec<i64> {
     let number = |r: &Vec<Datum>| match r[0] {
         Datum::Int8(v) => v,
         ref d => panic!("{d:?}"),
@@ -186,9 +186,9 @@ fn numbers(rows: &[Vec<Datum>]) -> Vec<i64> {
     rows.iter().map(number).collect()
 }
 
-const MANY: i64 = 10_000;
+pub const MANY: i64 = 10_000;
 
-fn many() -> Pairs {
+pub fn many() -> Pairs {
     Pairs::new((0..MANY).map(|i| (i, i / 10)))
 }
 

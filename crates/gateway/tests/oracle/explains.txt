@@ -149,3 +149,20 @@ explain (costs off, verbose) select v, sum(v) over (order by v) + 1, lag(v, 2) o
 explain (costs off, verbose) select ntile(4) over (order by v), first_value(s) over (order by v), nth_value(s, 2) over (order by v), rank() over (order by v), v from t
 explain (analyze, costs off, timing off, summary off) select id, sum(id) over () from t where v < 3
 explain (costs off, format json) select dense_rank() over (order by v) from t limit 3
+explain (costs off, verbose) select id, (select n from u where n = s and tid > v and u.id + 1 > v) from t
+explain (costs off) select id from t where v in (select tid from u) or v = 1
+explain (costs off) select id from t where (v in (select tid from u where tid > 3)) is not true
+explain (costs off, verbose) select id, v in (select tid from u where n = s), v not in (select tid from u where n = s) from t
+explain (costs off) select id, (v, id) in (select tid, u.id from u where n = s), (v, id) <> any (select tid, u.id from u where n = s) from t
+explain (costs off) select id, (select (select max(tid) from u i where i.n = o.n and i.tid < v) from u o where o.n = s limit 1) from t
+explain (costs off) select id, (select max(tid) from u where n = s and tid > (select min(f) from t)) from t
+explain (costs off, verbose) select t.*, l.* from t left join lateral (select n from u where tid = v order by n limit 1) l on true
+explain (costs off) select t.id, l.n from t, lateral (select n from u where tid = v order by n limit 1) l where t.v > 3
+explain (costs off) select t.id, l.c from t join lateral (select count(*) as c from u where n = s) l on l.c > 1
+explain (costs off) update t set v = (select max(tid) from u where n = s) where v = 99
+explain (costs off) insert into u (id, tid) values (100001, 7) returning id, (select max(v) from t where s = n)
+explain (analyze, costs off, timing off, summary off) select v, (select count(tid) from u where tid = t.id) from t where v < 4
+explain (analyze, costs off, timing off, summary off) select t.id, l.* from t left join lateral (select count(*) from u where tid = t.id) l on true where t.v < 4
+explain (costs off, format json) select id, (select max(tid) from u where n = s) from t where v = 3
+explain (costs off, format yaml) select id from t where v in (select tid from u where n = s limit 3) or v = 3
+explain (costs off, verbose) with q as materialized (select tid from u) select id, (select count(*) from q where tid = v), (select max(tid) from q) from t

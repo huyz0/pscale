@@ -1,20 +1,23 @@
-//! Joins whose right side holds functions that read the left: each such function runs over the
-//! left's rows, so none is left to read a relation it is not above.
+//! Joins whose right side reads the left. Functions run over the left's rows, and simple subqueries
+//! are taken apart, so that what reads the left stands above it; where that cannot be, the join's
+//! right side goes on reading its left, and the planner makes of it what it can.
 
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{Expr, JoinKind, Rel};
 
 /// The join of two `FROM` items.
 pub(super) fn beside(kind: JoinKind, left: Rel, right: Rel, cond: Option<Expr>) -> SqlResult<Rel> {
+    let joined = |left, right, on| Rel::Join {
+        kind,
+        left: Box::new(left),
+        right: Box::new(right),
+        on,
+    };
     if !reads(&right, &left) {
-        return Ok(Rel::Join {
-            kind,
-            left: Box::new(left),
-            right: Box::new(right),
-            on: cond,
-        });
+        return Ok(joined(left, right, cond));
     }
     match kind {
+        JoinKind::Inner if !is_simple(&right) => Ok(joined(left, right, cond)),
         JoinKind::Inner => {
             let rel = under(left, right)?;
             Ok(match cond {
@@ -39,7 +42,7 @@ pub(super) fn beside(kind: JoinKind, left: Rel, right: Rel, cond: Option<Expr>) 
                 outer: true,
                 on: cond,
             }),
-            _ => Err(refused()),
+            right => Ok(joined(left, right, cond)),
         },
         _ => Err(refused()),
     }
@@ -47,6 +50,20 @@ pub(super) fn beside(kind: JoinKind, left: Rel, right: Rel, cond: Option<Expr>) 
 
 fn refused() -> SqlError {
     SqlError::unsupported("a function in a join that is outer to what it reads")
+}
+
+/// Whether `rel` can be taken apart (`is_simple_subquery`).
+fn is_simple(rel: &Rel) -> bool {
+    match rel {
+        Rel::Filter { input, .. } | Rel::Project { input, .. } => is_simple(input),
+        Rel::Aggregate { .. }
+        | Rel::Window { .. }
+        | Rel::Limit { .. }
+        | Rel::Sort { .. }
+        | Rel::Append { .. }
+        | Rel::With { .. } => false,
+        _ => true,
+    }
 }
 
 fn is_one_row(rel: &Rel) -> bool {
@@ -63,18 +80,14 @@ fn under(left: Rel, right: Rel) -> SqlResult<Rel> {
             outer,
             on,
         } => Rel::Expand {
-            input: Box::new(if is_one_row(&input) {
-                left
-            } else {
-                beside(JoinKind::Inner, left, *input, None)?
-            }),
+            input: Box::new(over(left, *input)?),
             sets,
             ordinality,
             outer,
             on,
         },
         Rel::Filter { input, pred } => Rel::Filter {
-            input: Box::new(beside(JoinKind::Inner, left, *input, None)?),
+            input: Box::new(over(left, *input)?),
             pred,
         },
         // The merged columns of `USING`.
@@ -83,7 +96,7 @@ fn under(left: Rel, right: Rel) -> SqlResult<Rel> {
             let kept = kept.map(|(id, ty)| (id, Expr::Col { id, ty }));
             Rel::Project {
                 exprs: kept.chain(exprs).collect(),
-                input: Box::new(beside(JoinKind::Inner, left, *input, None)?),
+                input: Box::new(over(left, *input)?),
             }
         }
         // Only what the left's rows are read by comes first, or the rest would cross them.
@@ -92,7 +105,7 @@ fn under(left: Rel, right: Rel) -> SqlResult<Rel> {
             left: a,
             right: b,
             on,
-        } if !reads(&a, &left) => {
+        } if !reads(&a, &left) && !reads(&b, &a) => {
             let kept = beside(JoinKind::Inner, left, *b, None)?;
             beside(JoinKind::Inner, kept, *a, on)?
         }
@@ -111,8 +124,21 @@ fn under(left: Rel, right: Rel) -> SqlResult<Rel> {
             let kept = beside(JoinKind::Inner, left, *b, None)?;
             beside(JoinKind::Left, kept, *a, on)?
         }
-        _ => return Err(refused()),
+        right => Rel::Join {
+            kind: JoinKind::Inner,
+            left: Box::new(left),
+            right: Box::new(right),
+            on: None,
+        },
     })
+}
+
+/// Every row of `left` beside each of `right`.
+fn over(left: Rel, right: Rel) -> SqlResult<Rel> {
+    match is_one_row(&right) {
+        true => Ok(left),
+        false => beside(JoinKind::Inner, left, right, None),
+    }
 }
 
 /// Whether `right` reads a column of `left`.

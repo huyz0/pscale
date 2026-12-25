@@ -4,9 +4,10 @@
 
 use std::fmt;
 
-use crate::batch::Batch;
+use crate::batch::{Batch, Sel};
 use crate::error::{ExecError, Result, SqlState};
-use crate::types::Datum;
+use crate::eval::Val;
+use crate::types::{Datum, SqlType};
 
 /// Init values computed on their first read.
 pub trait LazyValues {
@@ -18,6 +19,25 @@ pub trait LazyValues {
     /// Batch `at` of the rows that init value `index` is, for a reader that has read those
     /// before it; false after the last.
     fn rows(&self, index: usize, _at: usize, _out: &mut Batch) -> Result<bool> {
+        Err(no_rows(index))
+    }
+    /// What the subquery that init value `index` is gives for each of the rows selected of the `n` of
+    /// `args`, the values of the row around it that it reads.
+    fn subplan(
+        &self,
+        index: usize,
+        _args: &[Val<'_>],
+        _ty: SqlType,
+        _of: (usize, Sel<'_>),
+    ) -> Result<Val<'static>> {
+        Err(no_rows(index))
+    }
+    /// Begins the rows that such a subquery gives for row `i` of `args`.
+    fn open(&self, index: usize, _args: &[Val<'_>], _i: usize) -> Result<()> {
+        Err(no_rows(index))
+    }
+    /// The next of them; false at their end.
+    fn pull(&self, index: usize, _out: &mut Batch) -> Result<bool> {
         Err(no_rows(index))
     }
 }
@@ -50,6 +70,14 @@ impl<'a> Init<'a> {
         match self {
             Init::Values(_) => Err(no_rows(index)),
             Init::Lazy(l) => l.rows(index, at, out),
+        }
+    }
+
+    /// The init values that are computed as they are read.
+    pub(crate) fn lazy(&self, index: usize) -> Result<&'a dyn LazyValues> {
+        match self {
+            Init::Values(_) => Err(no_rows(index)),
+            Init::Lazy(l) => Ok(*l),
         }
     }
 

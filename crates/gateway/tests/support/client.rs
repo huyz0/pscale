@@ -128,7 +128,8 @@ impl Client {
     }
 
     pub fn message(&mut self) -> Option<(u8, Vec<u8>)> {
-        const LONG: Duration = Duration::from_secs(20);
+        // A nested loop over 50 million pairs takes 7 s without a load, before it is counted for coverage.
+        const LONG: Duration = Duration::from_secs(90);
         if !self.fill(5, LONG) {
             return None;
         }

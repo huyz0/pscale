@@ -3,9 +3,9 @@
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{Node, SubLink, SubLinkType};
 
-use super::{Binder, Clause, inner};
+use super::{Binder, Clause, OutputColumn, inner, keep_only};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{Expr, SubqueryKind, Value};
+use crate::ir::{Expr, Rel, SubqueryKind};
 use crate::types::{BOOL, SqlType, type_name};
 
 impl Binder<'_> {
@@ -59,96 +59,118 @@ impl Binder<'_> {
                 })
             }
             SubLinkType::AnySublink | SubLinkType::AllSublink => {
-                // A row on the left compares column by column (make_row_comparison_op).
-                if let Some(N::RowExpr(r)) = s.testexpr.as_deref().and_then(inner) {
-                    if r.args.len() == output.len() {
-                        return Err(SqlError::unsupported("row constructors"));
-                    }
-                    let msg = if output.len() > r.args.len() {
-                        "subquery has too many columns"
-                    } else {
-                        "subquery has too few columns"
-                    };
-                    return Err(self.err_at(SqlState::SYNTAX_ERROR, msg, s.location));
-                }
-                if output.len() != 1 {
-                    let msg = if output.len() > 1 {
-                        "subquery has too many columns"
-                    } else {
-                        "subquery has too few columns"
-                    };
-                    return Err(self.err_at(SqlState::SYNTAX_ERROR, msg, s.location));
-                }
-                let name = if s.oper_name.is_empty() {
-                    "=".to_string()
-                } else {
-                    self.operator(&s.oper_name, s.location)?
-                };
-                let empty = Node::default();
-                let test = self.expr(s.testexpr.as_deref().unwrap_or(&empty))?;
-                let col = Expr::Col {
-                    id: output[0].id,
-                    ty: output[0].ty,
-                };
-                let Expr::Op { oid, args, ty } =
-                    self.make_op(&name, Some(test), col, s.location)?
-                else {
-                    return Err(SqlError::new(
-                        SqlState::INTERNAL_ERROR,
-                        "operator did not bind",
-                    ));
-                };
-                if ty.oid != BOOL {
-                    return Err(self.err_at(
-                        SqlState::DATATYPE_MISMATCH,
-                        format!(
-                            "row comparison operator must yield type boolean, not type {}",
-                            type_name(ty.oid)
-                        ),
-                        s.location,
-                    ));
-                }
-                let mut args = args;
-                let right = args.pop().unwrap_or(Expr::Const {
-                    value: Value::Null,
-                    ty,
-                    slot: None,
-                });
-                let left = args.pop().unwrap_or(Expr::Const {
-                    value: Value::Null,
-                    ty,
-                    slot: None,
-                });
-                // The subquery's column may need a coercion to the operator's right type:
-                // apply it inside the subquery by projecting.
-                let rel = if right
-                    == (Expr::Col {
-                        id: output[0].id,
-                        ty: output[0].ty,
-                    }) {
-                    rel
-                } else {
-                    let id = self.new_col("subquery", "?column?");
-                    crate::ir::Rel::Project {
-                        input: Box::new(rel),
-                        exprs: vec![(id, right)],
-                    }
-                };
-                if kind == SubLinkType::AllSublink {
-                    return Err(SqlError::unsupported("ALL (subquery)"));
-                }
-                Ok(Expr::Subquery {
-                    kind: SubqueryKind::Any {
-                        arg: Box::new(left),
-                        op: oid,
-                    },
-                    rel: Box::new(rel),
-                    ty: SqlType::new(BOOL),
-                    correlated,
-                })
+                let all = kind == SubLinkType::AllSublink;
+                self.quantified(s, all, (rel, &output), correlated)
             }
             SubLinkType::ArraySublink => self.array_of(rel, correlated, s.location),
             _ => Err(SqlError::unsupported("this subquery form")),
         }
+    }
+    /// `x op ANY (SELECT ..)`, or `ALL`, and the same of a row `(x, y)` (`make_row_comparison_op`).
+    fn quantified(
+        &mut self,
+        s: &SubLink,
+        all: bool,
+        (rel, output): (Rel, &[OutputColumn]),
+        correlated: bool,
+    ) -> SqlResult<Expr> {
+        let empty = Node::default();
+        let left = s.testexpr.as_deref().unwrap_or(&empty);
+        let row = match inner(left) {
+            Some(N::RowExpr(r)) => Some(&r.args[..]),
+            _ => None,
+        };
+        let tests = row.unwrap_or(std::slice::from_ref(left));
+        if tests.len() != output.len() {
+            let msg = match output.len() > tests.len() {
+                true => "subquery has too many columns",
+                false => "subquery has too few columns",
+            };
+            return Err(self.err_at(SqlState::SYNTAX_ERROR, msg, s.location));
+        }
+        let name = if s.oper_name.is_empty() {
+            "=".to_string()
+        } else {
+            self.operator(&s.oper_name, s.location)?
+        };
+        let bound = tests.iter().map(|t| self.expr(t));
+        let bound = bound.collect::<SqlResult<Vec<_>>>()?;
+        let (mut args, mut ops, mut rights) = (Vec::new(), Vec::new(), Vec::new());
+        for (test, c) in bound.into_iter().zip(output) {
+            let col = Expr::Col { id: c.id, ty: c.ty };
+            let op = self.make_op(&name, Some(test), col, s.location)?;
+            let Expr::Op {
+                oid,
+                args: sides,
+                ty,
+            } = op
+            else {
+                return Err(SqlError::internal("operator did not bind"));
+            };
+            if ty.oid != BOOL {
+                return Err(self.err_at(
+                    SqlState::DATATYPE_MISMATCH,
+                    format!(
+                        "row comparison operator must yield type boolean, not type {}",
+                        type_name(ty.oid)
+                    ),
+                    s.location,
+                ));
+            }
+            let Ok([left, right]) = <[Expr; 2]>::try_from(sides) else {
+                return Err(SqlError::internal("an operator of two sides"));
+            };
+            args.push(left);
+            rights.push(right);
+            ops.push(oid);
+        }
+        // Whether a row's values are all to be equal, or not all.
+        let unequal = match (&name[..], ops.len()) {
+            (_, 1) | ("=", _) => false,
+            ("<>", _) => true,
+            _ => return Err(SqlError::unsupported("this comparison of rows")),
+        };
+        // The subquery's columns may need a coercion to the operators' types: apply it inside the
+        // subquery by projecting.
+        let own = |(r, c): (&Expr, &OutputColumn)| *r == Expr::Col { id: c.id, ty: c.ty };
+        let rel = if rights.iter().zip(output).all(own) {
+            keep_only(rel, &output.iter().map(|c| c.id).collect::<Vec<_>>())
+        } else {
+            let exprs = rights
+                .into_iter()
+                .map(|r| (self.new_col("subquery", "?column?"), r));
+            Rel::Project {
+                exprs: exprs.collect(),
+                input: Box::new(rel),
+            }
+        };
+        // `ALL` holds where the opposite holds for no row.
+        let mut not = false;
+        if all || unequal {
+            let negators = ops.iter().map(|op| {
+                let pg = crate::pgcat::pg();
+                let row = pg.op_by_oid.get(op).map(|&i| pg.operators[i].negator);
+                row.filter(|oid| *oid != 0)
+            });
+            match negators.collect::<Option<Vec<_>>>() {
+                // Not all are equal: the negators are, and they are to be all false.
+                Some(negators) if unequal => {
+                    ops = negators;
+                    not = !all;
+                }
+                Some(negators) if ops.len() == 1 => ops = negators,
+                _ => not = true,
+            }
+        }
+        let any = Expr::Subquery {
+            kind: SubqueryKind::Any { args, ops, not },
+            rel: Box::new(rel),
+            ty: SqlType::new(BOOL),
+            correlated,
+        };
+        Ok(match all {
+            true => Expr::Not(Box::new(any)),
+            false => any,
+        })
     }
 }

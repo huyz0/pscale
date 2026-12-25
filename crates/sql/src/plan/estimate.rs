@@ -61,6 +61,9 @@ pub(crate) fn rows(r: &Rel) -> f64 {
         Rel::Expand { input, sets, .. } => {
             rows(input) * sets.iter().map(set_rows).fold(1.0, f64::max)
         }
+        Rel::Lateral {
+            input, rows: each, ..
+        } => rows(input) * each.max(1.0),
         Rel::Aggregate { input, groups, .. } => {
             if groups.is_empty() {
                 1.0
