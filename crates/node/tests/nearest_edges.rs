@@ -159,6 +159,65 @@ fn own_rows_without_memory_for_them_are_scanned_with_the_others() {
     std::fs::remove_dir_all(&data).unwrap();
 }
 
+/// If it is others that have the memory for all queries, a search fails, and does not turn into a scan that is
+/// slow for a reason nobody sees.
+#[test]
+fn a_search_without_memory_because_of_others_fails() {
+    let data = directory("nearest-others");
+    let mut of = config(&data, Some(&store()));
+    of.sql.all_query_memory = 8 << 20;
+    of.cache.memory = 1 << 30;
+    let running = start_as(of);
+    let mut c = login(&running);
+    done(&mut c, "create table t (id int primary key, v vector(2))");
+    fill(&mut c, 0, 20_000);
+    done(&mut c, "create index i on t using hnsw (v vector_l2_ops)");
+    until(&mut c, "i", "ready");
+    let near = |rows: u32| {
+        format!(
+            "select id from t where 10 / (id - 900) is not null order by v <-> '[7.2,0]' limit {rows}"
+        )
+    };
+    assert_eq!(ask(&mut c, &near(400)).unwrap().len(), 400);
+    // Others take what one database may have, but for less than 64 KB.
+    let mut others = Vec::new();
+    let mut rows = 4096;
+    while rows >= 64 {
+        let mut other = login(&running);
+        done(&mut other, "begin");
+        let sorted = format!(
+            "declare k cursor for select repeat('x', 1000) || i from generate_series(1, {rows}) i order by 1"
+        );
+        done(&mut other, &sorted);
+        match ask(&mut other, "fetch 1 from k") {
+            Ok(_) => others.push(other),
+            Err(e) => {
+                assert!(e.contains("53200"), "{e}");
+                rows /= 2;
+            }
+        }
+    }
+    let refused = |c: &mut Client, sql: &str| {
+        let e = ask(c, sql).unwrap_err();
+        assert!(e.contains("memory for all queries"), "{e}");
+    };
+    assert!(by_index(&mut c, 7), "a small one goes on");
+    refused(&mut c, &near(400));
+    done(&mut c, "begin");
+    fill(&mut c, 30_000, 32_000);
+    refused(&mut c, &near(3));
+    done(&mut c, "rollback");
+    drop(others);
+    let begun = Instant::now();
+    while ask(&mut c, &near(400)).is_err() {
+        assert!(begun.elapsed() < Duration::from_secs(60), "they are gone");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    drop(c);
+    stop(running);
+    std::fs::remove_dir_all(&data).unwrap();
+}
+
 /// An index that is not open yet makes no statement wait longer than a scan takes; it opens meanwhile.
 #[test]
 fn a_statement_does_not_wait_for_an_index_to_open() {

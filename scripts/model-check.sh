@@ -235,6 +235,12 @@ mutant HelperJob HelperJob.cfg Quiet Dismiss FALSE
 derive HelperJob.cfg "$work/told.cfg" TellOnLeave FALSE
 tlc HelperJob "$work/told.cfg" violated:property HelperJob-TellOnLeave=FALSE
 
+# What one query takes of the memory of all (OQ-95): two threads that
+# reserve and free, others that take from the pool too.
+tlc QueryPool model/QueryPool.cfg ok QueryPool
+mutant QueryPool QueryPool.cfg Covered LookAfter FALSE
+mutant QueryPool QueryPool.cfg Covered CountFirst FALSE
+
 # Raft inside one configuration: five terms, two entries, two values, no
 # loss; long enough for an old-term entry to be overwritten.
 tlc MC_TxlogRecovery model/TxlogRaft.cfg ok TxlogRaft

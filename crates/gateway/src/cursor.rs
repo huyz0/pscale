@@ -73,7 +73,7 @@ struct Cursor {
     at: u64,
     /// Rows on their way backwards.
     turned: Batch,
-    /// What the rows it keeps take of the session's memory.
+    /// What the rows it keeps take of what the session may keep of them.
     kept: Reservation,
     /// What their texts may take.
     budget: MemoryBudget,
@@ -376,7 +376,7 @@ impl Session {
             read: 0,
             at: 0,
             turned: Batch::empty(),
-            kept: held.another(),
+            kept: self.kept.reservation(),
             _held: held,
         };
         self.cursors

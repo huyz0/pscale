@@ -111,6 +111,9 @@ impl<S: Service> Connection<S> {
                 self.spare = (slot.codes, slot.formats);
             }
         }
+        if let Some(session) = self.session.as_mut() {
+            session.waits();
+        }
     }
 
     async fn handle<T: Transport>(

@@ -3,11 +3,18 @@
 //! and fails with `53200` past the budget, as Postgres fails when
 //! `work_mem`-bounded memory cannot spill. A reservation gives its bytes
 //! back when dropped, so the budget reads 0 once the operators are gone.
+//! On a server budgets come from one [`Pool`], which bounds their sum.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 
 use crate::error::{ExecError, Result, SqlState};
+
+mod pool;
+#[cfg(test)]
+mod pool_tests;
+
+pub use pool::{Pool, Share};
 
 /// One query's budget, shared by its operators, on all the threads that run
 /// them. They change it a few times a batch at most, so the count is one
@@ -21,22 +28,56 @@ pub struct MemoryBudget {
 struct Inner {
     limit: usize,
     used: AtomicUsize,
+    /// Where its bytes come from, unless only `limit` counts.
+    taken: Option<pool::Taken>,
+}
+
+impl Inner {
+    fn free(&self, n: usize) {
+        self.used.fetch_sub(n, SeqCst);
+        if let Some(taken) = &self.taken {
+            taken.trim(&self.used);
+        }
+    }
+}
+
+#[cold]
+fn used_up(what: &str, bytes: usize) -> ExecError {
+    let e = format!("out of memory: {what} of {bytes} bytes is used up");
+    ExecError::new(SqlState::OutOfMemory, e)
 }
 
 impl MemoryBudget {
-    /// A budget of `limit` bytes.
+    /// A budget of `limit` bytes that no pool counts.
     pub fn new(limit: usize) -> MemoryBudget {
+        Self::from_pool(limit, None)
+    }
+
+    fn from_pool(limit: usize, taken: Option<pool::Taken>) -> MemoryBudget {
         MemoryBudget {
             inner: Arc::new(Inner {
                 limit,
                 used: AtomicUsize::new(0),
+                taken,
             }),
         }
     }
 
     /// Bytes reserved now.
     pub fn used(&self) -> usize {
-        self.inner.used.load(Relaxed)
+        self.inner.used.load(SeqCst)
+    }
+
+    /// Whether `n` bytes more are over its own limit, whatever its pool has.
+    pub fn is_over(&self, n: usize) -> bool {
+        self.used().saturating_add(n) > self.inner.limit
+    }
+
+    /// Gives its pool back what it kept for more: for a session that waits for its client.
+    pub fn rest(&self) {
+        if let Some(taken) = &self.inner.taken {
+            taken.rest(&self.inner.used);
+        }
     }
 
     /// The budget's size.
@@ -74,21 +115,22 @@ impl Reservation {
     /// Reserves `n` more bytes, or fails with `53200` leaving the
     /// reservation as it was.
     pub fn grow(&mut self, n: usize) -> Result<()> {
+        if n == 0 {
+            return Ok(());
+        }
         let inner = &self.budget.inner;
         let fits = |used: usize| used.checked_add(n).filter(|&u| u <= inner.limit);
-        match inner.used.fetch_update(Relaxed, Relaxed, fits) {
-            Ok(_) => {
-                self.bytes += n;
-                Ok(())
-            }
-            Err(_) => Err(ExecError::new(
-                SqlState::OutOfMemory,
-                format!(
-                    "out of memory: the query's budget of {} bytes is used up",
-                    inner.limit
-                ),
-            )),
+        let Ok(before) = inner.used.fetch_update(SeqCst, SeqCst, fits) else {
+            return Err(used_up("the query's budget", inner.limit));
+        };
+        if let Some(taken) = &inner.taken
+            && !taken.cover(before + n, &inner.used)
+        {
+            inner.free(n);
+            return Err(used_up("the memory for all queries", taken.pool()));
         }
+        self.bytes += n;
+        Ok(())
     }
 
     /// Grows or shrinks to exactly `n` bytes.
@@ -96,8 +138,7 @@ impl Reservation {
         if n >= self.bytes {
             self.grow(n - self.bytes)
         } else {
-            let inner = &self.budget.inner;
-            inner.used.fetch_sub(self.bytes - n, Relaxed);
+            self.budget.inner.free(self.bytes - n);
             self.bytes = n;
             Ok(())
         }
@@ -116,8 +157,7 @@ impl Reservation {
 
 impl Drop for Reservation {
     fn drop(&mut self) {
-        let inner = &self.budget.inner;
-        inner.used.fetch_sub(self.bytes, Relaxed);
+        self.budget.inner.free(self.bytes);
     }
 }
 

@@ -4281,6 +4281,10 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
   *Not chosen:* 20% and eight files, as first designed. It writes less (7.8), but leaves twice as many small files, and measured reads took 1.4 times as long.
 - **Order by deadline;** idle cores only, until a deadline is in danger. Only once a merge is late, with 20 new files or more, a bucket's commits wait up to a second each; at 30 they fail with `53400`. Files that an outage keeps from the store don't count (NFR-O6).
 - **Memory moves on each node between its caches,** at most 5% a step, by miniature simulations of them. The cap for recent rows is fixed and the same on all nodes of a group, since its replicas hold what the leader holds. Queries have a pool with a hard sum. A database's own limits are never tuned.
+- **The pool for queries** exists since 2026-12-25 (M3 memory): 1 GiB by default. A database holds at most four times what it leaves free, a rule from
+  switches that share one buffer (Choudhury and Hahne's dynamic thresholds): one alone gets 80%, two that want all get 44% each, and there is always room for the next, with nothing to set. It isn't fair to those that come late: by turns they get 80%, 16%, 3.2% and 0.64%.
+  A node that refuses the fourth while the first runs for minutes would reopen it, for shares by weight.
+  A query that finds none fails with `53200`. *Not chosen:* waiting for memory, since the waiters hold locks that those with memory may need; a fixed part for each database, since most need none.
 - **What a tuned choice changes in a file is in the logged record,** as zone replicas rebuild it from there (OQ-21).
 
 **Evidence**

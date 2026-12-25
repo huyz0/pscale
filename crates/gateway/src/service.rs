@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use pscale_catalog::{Database, Groups};
 use pscale_crypto::SecureRandom;
+use pscale_exec::memory::{Pool, Share};
 use pscale_exec::ops::Helpers;
 use pscale_exec::scalar::session::Session as Calls;
 use pscale_sim::{Clock, SimTime};
@@ -29,6 +30,9 @@ use crate::stop::{Deadlines, Stop};
 pub struct Settings {
     /// What one query may keep in memory (hash tables, sorts), in bytes.
     pub query_memory: usize,
+    /// What all queries of the node may keep in memory together, in bytes. One database gets four fifths of
+    /// it at most.
+    pub all_query_memory: usize,
     /// What one database's cached plans may hold, in bytes.
     pub plan_cache: usize,
     /// What one session's prepared statements and savepoints may take, in bytes.
@@ -49,6 +53,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             query_memory: 256 << 20,
+            all_query_memory: 1 << 30,
             plan_cache: 16 << 20,
             session_memory: 64 << 20,
             max_connections: 100,
@@ -64,6 +69,8 @@ pub(crate) struct Open {
     pub(crate) data: Arc<Database>,
     pub(crate) plans: Mutex<PlanCache>,
     pub(crate) sizes: Sizes,
+    /// Its part of the memory for all queries.
+    pub(crate) memory: Arc<Share>,
     /// What keeps its search indexes, on a server that has any.
     pub(crate) keeper: Option<Arc<Keeper>>,
 }
@@ -86,6 +93,8 @@ pub(crate) struct Shared {
     pub(crate) deadlines: Arc<Deadlines>,
     pub(crate) databases: Databases,
     searches: Option<Searches>,
+    /// What all queries keep.
+    memory: Arc<Pool>,
     clock: Box<dyn Clock + Send + Sync>,
     /// Makes a session its source of random bytes.
     random: Randoms,
@@ -193,6 +202,7 @@ impl Tenure {
             data,
             plans: Mutex::new(PlanCache::new(node.settings.plan_cache)),
             sizes: Sizes::default(),
+            memory: node.memory.share(),
             keeper,
         });
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
@@ -249,6 +259,7 @@ impl Gateway {
         };
         Gateway {
             shared: Arc::new(Shared {
+                memory: Pool::new(settings.all_query_memory),
                 settings,
                 deadlines: Arc::default(),
                 databases,

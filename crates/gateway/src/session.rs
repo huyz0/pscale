@@ -57,6 +57,8 @@ pub struct Session {
     pub(crate) cursors: Cursors,
     /// What prepared statements, savepoints and settings of the client's own making may take.
     pub(crate) memory: MemoryBudget,
+    /// What the rows may take that its cursors keep, and those of a `FETCH` that go out by and by.
+    pub(crate) kept: MemoryBudget,
     /// What reading a literal or a parameter may take, as much as a query.
     reading: MemoryBudget,
     /// What its queries may take, that of its statement and those of open cursors and portals
@@ -95,9 +97,11 @@ impl Session {
                 gucs.set_at_startup(name, value)?;
             }
         }
+        // Not of the pool: a session must be able to say COMMIT though queries use all of that.
         let memory = MemoryBudget::new(node.settings.session_memory);
-        let reading = MemoryBudget::new(node.settings.query_memory);
-        let queries = MemoryBudget::new(node.settings.query_memory);
+        let kept = db.memory.budget(node.settings.session_memory);
+        let reading = db.memory.budget(node.settings.query_memory);
+        let queries = db.memory.budget(node.settings.query_memory);
         let stop = Arc::<Stop>::default();
         let asked = Arc::clone(&stop);
         cancel.on_cancel(move || asked.ask(Reason::Cancel));
@@ -129,6 +133,7 @@ impl Session {
             statements: Statements::default(),
             cursors: Cursors::default(),
             memory,
+            kept,
             reading,
             queries,
         })

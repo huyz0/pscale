@@ -54,7 +54,7 @@ The vectorized executor (OQ-53): what a planned query runs on.
 - `interrupt`: a session's request to stop (cancel, `statement_timeout`, shutdown), looked at
   between batches (`57014`, `57P01`).
 - `memory`: `MemoryBudget`, the per-query byte budget; a sort or group table past it fails with `53200` and
-  gives its bytes back when dropped.
+  gives its bytes back when dropped. On a server its bytes come from a `Pool`, by the `Share` of its database.
 - `testgen`: random schemas, batches and typed expressions, and their SQL, for the twin tests and
   the Postgres oracle; `MemSource`, an in-memory `TableSource` (`tests/scalar_oracle.rs` recorded, `tests/expr_vs_pg.rs` live).
 
