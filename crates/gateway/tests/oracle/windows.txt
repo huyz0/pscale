@@ -1,0 +1,219 @@
+# Windows over thousands of rows, each summed up in one value (AC-354).
+create table w (i int primary key, p int, s smallint, b bigint, r real, f float8, n numeric, d date, t time, z timestamptz, v interval, x text, o bool, m money)
+insert into w select g, g / 700, case g % 11 when 0 then null else (g * 7919) % 1013 - 300 end, case g % 13 when 0 then null else (g::int8 * 104729) % 100003 end, case g % 17 when 0 then null else ((g * 31) % 257) / 4.0 end, case g % 19 when 0 then null else ((g * 37) % 1009) / 8.0 end, case g % 7 when 0 then null else round(((g * 53) % 2003) / 100.0, g % 3) end, date '2024-01-01' + (g * 17) % 400, time '00:00' + (g * 97) % 86400 * interval '1 second', timestamptz '2024-01-01 00:00+00' + (g * 101) % 5000 * interval '1 hour', case g % 5 when 0 then null else (g * 13) % 300 * interval '1 day 1 minute' end, case g % 9 when 0 then null else 'x' || (g * 11) % 501 end, g % 23 > 3, ((g * 29) % 997)::money from generate_series(1, 3000) g
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(s) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(s) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(s) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(s) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(s) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(s) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(b) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(b) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(b) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(b) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(b) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(b) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(r) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(r) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(r) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(r) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(r) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(r) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(f) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(f) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(f) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(f) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(f) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(f) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(n) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(n) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(n) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(n) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(n) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(n) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(d) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(d) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(d) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(d) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(d) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(d) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(z) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(z) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(z) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(v) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(v) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(v) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(x) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(x) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(x) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(x) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(x) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(x) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(m) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(m) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(m) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(s) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(s) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(s) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(b) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(b) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(b) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(r) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(r) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(r) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(r) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(r) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(r) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(f) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(f) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(f) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(f) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(f) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(f) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(n) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(n) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(n) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(n) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(n) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(n) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(v) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(v) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(v) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(v) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(v) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(v) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(m) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(m) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(m) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, stddev(s) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, stddev(s) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, stddev(s) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, var_pop(n) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, var_pop(n) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, var_pop(n) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, variance(f) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, variance(f) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, variance(f) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, stddev(r) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, stddev(r) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, stddev(r) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, bool_and(o) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, bool_and(o) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, bool_and(o) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, bool_or(o) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, bool_or(o) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, bool_or(o) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(x) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(x) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(x) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, bit_xor(s) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, bit_xor(s) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, bit_xor(s) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, corr(f,r) over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, corr(f,r) over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, corr(f,r) over (partition by p order by i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, string_agg(x,';') over (order by i rows between 20 preceding and 5 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, string_agg(x,';') over (partition by p order by i rows between 3 following and 40 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, array_agg(s) over (partition by p order by i rows between 4 preceding and 1 preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, array_agg(s) over (order by i rows between 2 preceding and 6 following exclude current row) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, string_agg(x, ';' ) over (partition by p order by i rows between 4 preceding and 1 preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, string_agg(x, ';' ) over (order by i rows between 2 preceding and 6 following exclude current row) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, array_agg(x) filter (where o) over (partition by p order by i rows between 4 preceding and 1 preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, array_agg(x) filter (where o) over (order by i rows between 2 preceding and 6 following exclude current row) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, string_agg(x, ';') filter (where not o) over (partition by p order by i rows between 4 preceding and 1 preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, string_agg(x, ';') filter (where not o) over (order by i rows between 2 preceding and 6 following exclude current row) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(s) over (partition by p order by i rows between 9 preceding and 9 following exclude current row) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(s) over (partition by p order by s rows between unbounded preceding and unbounded following exclude ties) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(s) filter (where o) over (partition by p order by i rows between 9 preceding and 9 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(x) over (partition by p order by i rows between 9 preceding and 9 following exclude current row) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(x) filter (where o) over (partition by p order by i rows between 9 preceding and 9 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(b) over (partition by p order by i rows between 9 preceding and 9 following exclude current row) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, min(b) filter (where o) over (partition by p order by i rows between 9 preceding and 9 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(f) over (partition by p order by i rows between 9 preceding and 9 following exclude current row) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, avg(f) filter (where o) over (partition by p order by i rows between 9 preceding and 9 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (partition by p order by i rows between 9 preceding and 9 following exclude current row) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (partition by p order by s rows between unbounded preceding and unbounded following exclude ties) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) filter (where o) over (partition by p order by i rows between 9 preceding and 9 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by s range between 5::smallint preceding and 5::smallint following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by s desc nulls last range between current row and 5::smallint following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(i) over (partition by p order by s nulls first range between unbounded preceding and 5::smallint preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by s range between 70::int preceding and 70::int following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by s desc nulls last range between current row and 70::int following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(i) over (partition by p order by s nulls first range between unbounded preceding and 70::int preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by s range between 9::int8 preceding and 9::int8 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by s desc nulls last range between current row and 9::int8 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(i) over (partition by p order by s nulls first range between unbounded preceding and 9::int8 preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by b range between 1000::int8 preceding and 1000::int8 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by b desc nulls last range between current row and 1000::int8 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(i) over (partition by p order by b nulls first range between unbounded preceding and 1000::int8 preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by b range between 700 preceding and 700 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by b desc nulls last range between current row and 700 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(i) over (partition by p order by b nulls first range between unbounded preceding and 700 preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by p range between 1 preceding and 1 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by p desc nulls last range between current row and 1 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(i) over (partition by p order by p nulls first range between unbounded preceding and 1 preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by r range between 2.5::float8 preceding and 2.5::float8 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by r desc nulls last range between current row and 2.5::float8 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(i) over (partition by p order by r nulls first range between unbounded preceding and 2.5::float8 preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by f range between 3.25::float8 preceding and 3.25::float8 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by f desc nulls last range between current row and 3.25::float8 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(i) over (partition by p order by f nulls first range between unbounded preceding and 3.25::float8 preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by n range between 0.75 preceding and 0.75 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by n desc nulls last range between current row and 0.75 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(i) over (partition by p order by n nulls first range between unbounded preceding and 0.75 preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by d range between '3 days'::interval preceding and '3 days'::interval following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by d desc nulls last range between current row and '3 days'::interval following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(i) over (partition by p order by d nulls first range between unbounded preceding and '3 days'::interval preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by t range between '00:10'::interval preceding and '00:10'::interval following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by t desc nulls last range between current row and '00:10'::interval following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(i) over (partition by p order by t nulls first range between unbounded preceding and '00:10'::interval preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by t range between '30 hours'::interval preceding and '30 hours'::interval following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by t desc nulls last range between current row and '30 hours'::interval following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(i) over (partition by p order by t nulls first range between unbounded preceding and '30 hours'::interval preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by z range between '2 days 03:00'::interval preceding and '2 days 03:00'::interval following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by z desc nulls last range between current row and '2 days 03:00'::interval following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(i) over (partition by p order by z nulls first range between unbounded preceding and '2 days 03:00'::interval preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by v range between '2 days'::interval preceding and '2 days'::interval following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by v desc nulls last range between current row and '2 days'::interval following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(i) over (partition by p order by v nulls first range between unbounded preceding and '2 days'::interval preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by i range between 0 preceding and 0 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by i desc nulls last range between current row and 0 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(i) over (partition by p order by i nulls first range between unbounded preceding and 0 preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by i range between 2147483647 preceding and 2147483647 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by i desc nulls last range between current row and 2147483647 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, max(i) over (partition by p order by i nulls first range between unbounded preceding and 2147483647 preceding) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, row_number() over (partition by p order by s, i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, row_number() over (order by d, i desc) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, rank() over (partition by p order by s, i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, rank() over (order by d, i desc) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, rank() over (order by d) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, dense_rank() over (partition by p order by s, i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, dense_rank() over (order by d, i desc) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, dense_rank() over (order by d) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, percent_rank() over (partition by p order by s, i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, percent_rank() over (order by d, i desc) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, percent_rank() over (order by d) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, cume_dist() over (partition by p order by s, i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, cume_dist() over (order by d, i desc) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, cume_dist() over (order by d) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, ntile(7) over (partition by p order by s, i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, ntile(7) over (order by d, i desc) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, lag(x) over (partition by p order by s, i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, lag(x) over (order by d, i desc) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, lead(x, 3) over (partition by p order by s, i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, lead(x, 3) over (order by d, i desc) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, lag(b, 2, -1) over (partition by p order by s, i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, lag(b, 2, -1) over (order by d, i desc) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, lead(x, -1500, 'none') over (partition by p order by s, i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, lead(x, -1500, 'none') over (order by d, i desc) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, first_value(x) over (partition by p order by s, i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, first_value(x) over (order by d, i desc) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, last_value(n) over (partition by p order by s, i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, last_value(n) over (order by d, i desc) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, nth_value(x, 3) over (partition by p order by s, i) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, nth_value(x, 3) over (order by d, i desc) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, count(*) over (order by d groups between 2 preceding and 1 following exclude group) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (order by d groups between 1 following and 3 following) c from w) q
+select md5(string_agg(coalesce(c::text, '-'), ',' order by i)) from (select i, sum(i) over (partition by p order by d groups between 5 preceding and 2 preceding) c from w) q
+select sum(x) from (select sum(s) over (partition by p order by i) x, i from w order by i offset 1500 limit 700) q
+drop table w

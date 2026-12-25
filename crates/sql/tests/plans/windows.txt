@@ -1,0 +1,631 @@
+# Sorts that serve several windows, and those that nobody reads.
+select a, row_number() over (order by b) from t
+  WindowAgg  (cost=68.83..86.33 rows=1000 width=12)
+    Output: a, row_number() OVER (?)
+    ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+          Output: a, b
+          Sort Key: t.b
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: a, b
+select a, row_number() over (order by b), sum(a) over (order by b, a) from t
+  WindowAgg  (cost=68.83..103.83 rows=1000 width=20)
+    Output: a, row_number() OVER (?), (sum(a) OVER (?))
+    ->  WindowAgg  (cost=68.83..88.83 rows=1000 width=16)
+          Output: a, b, sum(a) OVER (?)
+          ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+                Output: a, b
+                Sort Key: t.b, t.a
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                      Output: a, b
+select a, row_number() over (order by b, a), sum(a) over (order by b) from t
+  WindowAgg  (cost=68.83..103.83 rows=1000 width=20)
+    Output: a, (row_number() OVER (?)), sum(a) OVER (?)
+    ->  WindowAgg  (cost=68.83..88.83 rows=1000 width=16)
+          Output: a, b, row_number() OVER (?)
+          ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+                Output: a, b
+                Sort Key: t.b, t.a
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                      Output: a, b
+select a, row_number() over (partition by b order by a), rank() over (partition by b order by a) from t
+  WindowAgg  (cost=68.83..91.33 rows=1000 width=20)
+    Output: a, row_number() OVER (?), rank() OVER (?)
+    ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+          Output: a, b
+          Sort Key: t.b, t.a
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: a, b
+select a, row_number() over (partition by b order by a), rank() over (partition by a order by b) from t
+  WindowAgg  (cost=138.66..158.66 rows=1000 width=20)
+    Output: a, (row_number() OVER (?)), rank() OVER (?)
+    ->  Sort  (cost=138.66..141.16 rows=1000 width=16)
+          Output: a, b, (row_number() OVER (?))
+          Sort Key: t.a, t.b
+          ->  WindowAgg  (cost=68.83..88.83 rows=1000 width=16)
+                Output: a, b, row_number() OVER (?)
+                ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+                      Output: a, b
+                      Sort Key: t.b, t.a
+                      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                            Output: a, b
+select a, row_number() over (partition by b), rank() over (order by a) from t order by a
+  WindowAgg  (cost=136.16..153.66 rows=1000 width=20)
+    Output: a, (row_number() OVER (?)), rank() OVER (?)
+    ->  Sort  (cost=136.16..138.66 rows=1000 width=16)
+          Output: a, b, (row_number() OVER (?))
+          Sort Key: t.a
+          ->  WindowAgg  (cost=68.83..86.33 rows=1000 width=16)
+                Output: a, b, row_number() OVER (?)
+                ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+                      Output: a, b
+                      Sort Key: t.b
+                      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                            Output: a, b
+select a, row_number() over (order by a) from t order by a
+  WindowAgg  (cost=0.00..34.00 rows=1000 width=12)
+    Output: a, row_number() OVER (?)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: a
+select a, row_number() over (order by a) from t order by a limit 3
+  Limit  (cost=0.00..0.10 rows=3 width=12)
+    Output: a, (row_number() OVER (?))
+    ->  WindowAgg  (cost=0.00..34.00 rows=1000 width=12)
+          Output: a, row_number() OVER (?)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: a
+select a, row_number() over (order by b) from (select a, b from t order by b) s
+  WindowAgg  (cost=68.83..86.33 rows=1000 width=12)
+    Output: a, row_number() OVER (?)
+    ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+          Output: a, b
+          Sort Key: t.b
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: a, b
+select a, row_number() over (order by b) from (select a, b from t order by a) s
+  WindowAgg  (cost=68.83..86.33 rows=1000 width=12)
+    Output: a, row_number() OVER (?)
+    ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+          Output: a, b
+          Sort Key: t.b
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: a, b
+select a, count(*) over (partition by b) from (select a, b from t order by b, a) s
+  WindowAgg  (cost=68.83..86.33 rows=1000 width=12)
+    Output: a, count(*) OVER (?)
+    ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+          Output: a, b
+          Sort Key: t.b, t.a
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: a, b
+select a, count(*) over (partition by b) from (select a, b, c from t order by b) s
+  WindowAgg  (cost=68.83..86.33 rows=1000 width=12)
+    Output: a, count(*) OVER (?)
+    ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+          Output: a, b
+          Sort Key: t.b
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: a, b
+select a, sum(b) over () from t
+  WindowAgg  (cost=0.00..31.50 rows=1000 width=12)
+    Output: a, sum(b) OVER (?)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+          Output: a, b
+select a, sum(b) over () from (select a, b, c from t order by c) s
+  WindowAgg  (cost=68.83..83.83 rows=1000 width=12)
+    Output: a, sum(b) OVER (?)
+    ->  Sort  (cost=68.83..71.33 rows=1000 width=40)
+          Output: a, b, c
+          Sort Key: t.c
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: a, b, c
+select a from (select a, sum(b) over (order by a) from t) s
+  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+    Output: a
+select a from (select a, sum(b) over (order by a) s from t) s where s > 5
+  Subquery Scan  (cost=0.00..36.50 rows=500 width=4)
+    Output: a
+    Filter: (sum(t.b) OVER (?) > 5)
+    ->  WindowAgg  (cost=0.00..34.00 rows=1000 width=16)
+          Output: a, b, sum(b) OVER (?)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: a, b
+select a from (select a, b, sum(b) over (partition by a) s from t) s where a > 5
+  Index Scan using t_pkey on public.t  (cost=0.15..45.98 rows=333 width=4)
+    Output: a
+    Index Cond: (t.a > 5)
+select a from (select a, b, sum(b) over (partition by b) s from t) s where a > 5
+  Index Scan using t_pkey on public.t  (cost=0.15..45.98 rows=333 width=4)
+    Output: a
+    Index Cond: (t.a > 5)
+select a from (select a, b, sum(b) over (partition by a, b) s, count(*) over (partition by b order by a) from t) s where a > 5 and b = 3
+  Index Scan using t_b on public.t  (cost=0.15..42.65 rows=56 width=4)
+    Output: a
+    Index Cond: ((t.b >= 3) AND (t.b <= 3))
+    Filter: (t.a > 5)
+select b, sum(count(*)) over (order by b) from t group by b
+  WindowAgg  (cost=33.64..37.14 rows=200 width=36)
+    Output: b, sum((count(*))) OVER (?)
+    ->  Sort  (cost=33.64..34.14 rows=200 width=12)
+          Output: b, (count(*))
+          Sort Key: t.b
+          ->  HashAggregate  (cost=24.00..26.00 rows=200 width=12)
+                Output: b, count(*)
+                Group Key: t.b
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: b
+select b, sum(count(*)) over (order by count(*)) from t group by b
+  WindowAgg  (cost=33.64..37.14 rows=200 width=36)
+    Output: b, sum((count(*))) OVER (?)
+    ->  Sort  (cost=33.64..34.14 rows=200 width=12)
+          Output: b, (count(*))
+          Sort Key: (count(*))
+          ->  HashAggregate  (cost=24.00..26.00 rows=200 width=12)
+                Output: b, count(*)
+                Group Key: t.b
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: b
+select distinct b, count(*) over (partition by b) from t
+  HashAggregate  (cost=91.33..93.33 rows=200 width=12)
+    Output: b, (count(*) OVER (?))
+    Group Key: t.b, (count(*) OVER (?))
+    ->  WindowAgg  (cost=68.83..86.33 rows=1000 width=12)
+          Output: b, count(*) OVER (?)
+          ->  Sort  (cost=68.83..71.33 rows=1000 width=4)
+                Output: b
+                Sort Key: t.b
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: b
+select a from t where a in (select row_number() over (order by x) from u)
+  Hash Semi Join  (cost=15.14..42.14 rows=500 width=4)
+    Output: t.a
+    Hash Cond: ((t.a)::bigint = (row_number() OVER (?)))
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+    ->  Hash  (cost=11.64..15.14 rows=200 width=8)
+          Output: (row_number() OVER (?))
+          ->  WindowAgg  (cost=11.64..15.14 rows=200 width=8)
+                Output: row_number() OVER (?)
+                ->  Sort  (cost=11.64..12.14 rows=200 width=4)
+                      Output: u.x
+                      Sort Key: u.x
+                      ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                            Output: u.x
+select a from t where a not in (select row_number() over (order by x) from u)
+  Hash Anti Join  (cost=15.14..42.14 rows=500 width=4)
+    Output: t.a
+    Hash Cond: ((t.a)::bigint = (row_number() OVER (?)))
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+    ->  Hash  (cost=11.64..15.14 rows=200 width=8)
+          Output: (row_number() OVER (?))
+          ->  WindowAgg  (cost=11.64..15.14 rows=200 width=8)
+                Output: row_number() OVER (?)
+                ->  Sort  (cost=11.64..12.14 rows=200 width=4)
+                      Output: u.x
+                      Sort Key: u.x
+                      ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                            Output: u.x
+select a from t where a not in (select sum(x) over (order by x) from u)
+  Hash Anti Join  (cost=15.14..42.14 rows=500 width=4)
+    Output: t.a
+    Hash Cond: ((t.a)::bigint = (sum(u.x) OVER (?)))
+    Null Aware: true
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+    ->  Hash  (cost=11.64..15.14 rows=200 width=8)
+          Output: (sum(u.x) OVER (?))
+          ->  WindowAgg  (cost=11.64..15.14 rows=200 width=8)
+                Output: sum(u.x) OVER (?)
+                ->  Sort  (cost=11.64..12.14 rows=200 width=4)
+                      Output: u.x
+                      Sort Key: u.x
+                      ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                            Output: u.x
+select a from t where a not in (select count(*) over (order by x) from u)
+  Hash Anti Join  (cost=15.14..42.14 rows=500 width=4)
+    Output: t.a
+    Hash Cond: ((t.a)::bigint = (count(*) OVER (?)))
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+    ->  Hash  (cost=11.64..15.14 rows=200 width=8)
+          Output: (count(*) OVER (?))
+          ->  WindowAgg  (cost=11.64..15.14 rows=200 width=8)
+                Output: count(*) OVER (?)
+                ->  Sort  (cost=11.64..12.14 rows=200 width=4)
+                      Output: u.x
+                      Sort Key: u.x
+                      ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                            Output: u.x
+select a, sum(b) over (order by a rows between 1 preceding and 1 following) from t
+  WindowAgg  (cost=0.00..34.00 rows=1000 width=12)
+    Output: a, sum(b) OVER (?)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+          Output: a, b
+select a, sum(b) over (order by a rows between (select max(k) from few) preceding and current row) from t
+  WindowAgg  (cost=0.00..34.00 rows=1000 width=12)
+    Output: t.a, sum(t.b) OVER (?)
+    InitPlan 1
+      ->  Aggregate  (cost=1.04..1.05 rows=1 width=4)
+            Output: max(few.k)
+            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few.k
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+          Output: t.a, t.b
+select a, row_number() over (order by a rows between 1 preceding and 1 following), rank() over (order by a) from t
+  WindowAgg  (cost=0.00..36.50 rows=1000 width=20)
+    Output: a, row_number() OVER (?), rank() OVER (?)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: a
+select a, first_value(b) over (order by a), last_value(b) over (order by a), first_value(b) over (order by a rows 1 preceding) from t
+  WindowAgg  (cost=0.00..51.50 rows=1000 width=16)
+    Output: a, (first_value(b) OVER (?)), (last_value(b) OVER (?)), (first_value(b) OVER (?))
+    ->  WindowAgg  (cost=0.00..36.50 rows=1000 width=16)
+          Output: a, b, first_value(b) OVER (?), last_value(b) OVER (?)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: a, b
+select a, sum(b) over w, sum(b) over w, max(b) over w from t window w as (partition by c order by a)
+  WindowAgg  (cost=68.83..91.33 rows=1000 width=24)
+    Output: a, sum(b) OVER (?), sum(b) OVER (?), max(b) OVER (?)
+    ->  Sort  (cost=68.83..71.33 rows=1000 width=40)
+          Output: a, b, c
+          Sort Key: t.c, t.a
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: a, b, c
+select a, lag(b, 2) over (order by a), ntile(4) over (order by a) from t where a < 100
+  WindowAgg  (cost=0.15..51.81 rows=333 width=12)
+    Output: a, lag(b, 2) OVER (?), ntile(4) OVER (?)
+    ->  Index Scan using t_pkey on public.t  (cost=0.15..45.98 rows=333 width=8)
+          Output: a, b
+          Index Cond: (t.a < 100)
+select sum(random()) over (order by a) from t
+  WindowAgg  (cost=0.00..34.00 rows=1000 width=8)
+    Output: sum(random()) OVER (?)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: a
+select 1 from (select a, sum(random()) over (order by a) from t) s
+  WindowAgg  (cost=0.00..36.50 rows=1000 width=4)
+    Output: 1
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: a
+select 1 from (select a, sum(b) filter (where random() < 5) over (order by a) from t) s
+  WindowAgg  (cost=0.00..36.50 rows=1000 width=4)
+    Output: 1
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+          Output: a, b
+# Rows that come in the order of the last window need no sort, nor through a filter or a limit.
+select * from (select a, b, row_number() over (order by b) r from t) s where r < 5 order by b
+  Subquery Scan  (cost=68.83..88.83 rows=500 width=16)
+    Output: a, b, (row_number() OVER (?))
+    Filter: (row_number() OVER (?) < 5)
+    ->  WindowAgg  (cost=68.83..86.33 rows=1000 width=16)
+          Output: a, b, row_number() OVER (?)
+          ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+                Output: a, b
+                Sort Key: t.b
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                      Output: a, b
+select * from (select a, b, row_number() over (order by b) r from t limit 10) s order by b
+  Limit  (cost=68.83..69.00 rows=10 width=16)
+    Output: a, b, (row_number() OVER (?))
+    ->  WindowAgg  (cost=68.83..86.33 rows=1000 width=16)
+          Output: a, b, row_number() OVER (?)
+          ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+                Output: a, b
+                Sort Key: t.b
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                      Output: a, b
+select * from (select a, b, row_number() over (order by b) r from t) s where r < 5 order by b desc
+  Sort  (cost=111.24..112.49 rows=500 width=16)
+    Output: a, b, (row_number() OVER (?))
+    Sort Key: t.b DESC
+    ->  Subquery Scan  (cost=68.83..88.83 rows=500 width=16)
+          Output: a, b, (row_number() OVER (?))
+          Filter: (row_number() OVER (?) < 5)
+          ->  WindowAgg  (cost=68.83..86.33 rows=1000 width=16)
+                Output: a, b, row_number() OVER (?)
+                ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+                      Output: a, b
+                      Sort Key: t.b
+                      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                            Output: a, b
+select * from (select a, b + 1 as c, row_number() over (order by b + 1) r from t) s order by c
+  WindowAgg  (cost=71.33..88.83 rows=1000 width=16)
+    Output: a, ((b + 1)), row_number() OVER (?)
+    ->  Sort  (cost=71.33..73.83 rows=1000 width=8)
+          Output: a, ((b + 1))
+          Sort Key: ((t.b + 1))
+          ->  Seq Scan on public.t  (cost=0.00..21.50 rows=1000 width=8)
+                Output: a, (b + 1)
+select a from (select a, sum(b) over () s from (select a, b from t order by b) q) z
+  Sort  (cost=68.83..71.33 rows=1000 width=4)
+    Output: a
+    Sort Key: t.b
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+          Output: a, b
+select a from (select a, sum(b) over (partition by c) s from (select a, b, c from t order by b, a) q) z
+  Sort  (cost=68.83..71.33 rows=1000 width=4)
+    Output: a
+    Sort Key: t.b, t.a
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+          Output: a, b
+select a from (select a, sum(b) over (partition by b) s from (select a, b, c from t order by b) q) z
+  Sort  (cost=68.83..71.33 rows=1000 width=4)
+    Output: a
+    Sort Key: t.b
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+          Output: a, b
+select a, s from (select a, c, sum(b) over (partition by c) s, rank() over (order by b) from t) z
+  WindowAgg  (cost=68.83..86.33 rows=1000 width=12)
+    Output: a, sum(b) OVER (?)
+    ->  Sort  (cost=68.83..71.33 rows=1000 width=40)
+          Output: a, b, c
+          Sort Key: t.c
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: a, b, c
+# One node for windows whose functions do not see what differs.
+select row_number() over (order by b), rank() over (order by b rows 2 preceding), sum(a) over (order by b rows 1 preceding) from t
+  WindowAgg  (cost=68.83..103.83 rows=1000 width=24)
+    Output: (row_number() OVER (?)), (rank() OVER (?)), sum(a) OVER (?)
+    ->  WindowAgg  (cost=68.83..88.83 rows=1000 width=24)
+          Output: a, b, row_number() OVER (?), rank() OVER (?)
+          ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+                Output: a, b
+                Sort Key: t.b
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                      Output: a, b
+select lag(a) over (order by b rows 1 preceding), sum(a) over (order by b) from t
+  WindowAgg  (cost=68.83..101.33 rows=1000 width=12)
+    Output: (lag(a) OVER (?)), sum(a) OVER (?)
+    ->  WindowAgg  (cost=68.83..86.33 rows=1000 width=12)
+          Output: a, b, lag(a) OVER (?)
+          ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+                Output: a, b
+                Sort Key: t.b
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                      Output: a, b
+select first_value(a) over (order by b rows 1 preceding), lead(a) over (order by b) from t
+  WindowAgg  (cost=68.83..88.83 rows=1000 width=8)
+    Output: first_value(a) OVER (?), lead(a) OVER (?)
+    ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+          Output: a, b
+          Sort Key: t.b
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: a, b
+select first_value(a) over (order by b rows 1 preceding), first_value(a) over (order by b) from t
+  WindowAgg  (cost=68.83..101.33 rows=1000 width=8)
+    Output: (first_value(a) OVER (?)), (first_value(a) OVER (?))
+    ->  WindowAgg  (cost=68.83..86.33 rows=1000 width=12)
+          Output: a, b, first_value(a) OVER (?)
+          ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+                Output: a, b
+                Sort Key: t.b
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                      Output: a, b
+select ntile(2) over (order by b range between 1 preceding and current row), dense_rank() over (order by b) from t
+  WindowAgg  (cost=68.83..88.83 rows=1000 width=12)
+    Output: ntile(2) OVER (?), dense_rank() OVER (?)
+    ->  Sort  (cost=68.83..71.33 rows=1000 width=4)
+          Output: b
+          Sort Key: t.b
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: b
+select sum(a) over (partition by c order by b), sum(a) over (order by b), row_number() over (partition by c order by b rows 1 preceding) from t
+  WindowAgg  (cost=141.16..158.66 rows=1000 width=24)
+    Output: (sum(a) OVER (?)), (sum(a) OVER (?)), (row_number() OVER (?))
+    ->  Sort  (cost=141.16..143.66 rows=1000 width=56)
+          Output: a, b, c, (sum(a) OVER (?)), (row_number() OVER (?))
+          Sort Key: t.b
+          ->  WindowAgg  (cost=68.83..91.33 rows=1000 width=56)
+                Output: a, b, c, sum(a) OVER (?), row_number() OVER (?)
+                ->  Sort  (cost=68.83..71.33 rows=1000 width=40)
+                      Output: a, b, c
+                      Sort Key: t.c, t.b
+                      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                            Output: a, b, c
+# Names of what a sort or a distinct reads.
+select distinct sum(b) over w, a, c from t window w as (order by c, b) order by a
+  Sort  (cost=105.97..106.47 rows=200 width=44)
+    Output: ((sum(b) OVER (?))), a, c
+    Sort Key: t.a
+    ->  HashAggregate  (cost=96.33..98.33 rows=200 width=44)
+          Output: (sum(b) OVER (?)), a, c
+          Group Key: (sum(t.b) OVER (?)), t.a, t.c
+          ->  WindowAgg  (cost=68.83..88.83 rows=1000 width=44)
+                Output: sum(b) OVER (?), a, c
+                ->  Sort  (cost=68.83..71.33 rows=1000 width=40)
+                      Output: a, b, c
+                      Sort Key: t.c, t.b
+                      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                            Output: a, b, c
+select distinct a + 1, count(*) over () from t order by a + 1
+  Sort  (cost=48.64..49.14 rows=200 width=12)
+    Output: (((a + 1))), ((count(*) OVER (?)))
+    Sort Key: (((t.a + 1)))
+    ->  HashAggregate  (cost=39.00..41.00 rows=200 width=12)
+          Output: ((a + 1)), (count(*) OVER (?))
+          Group Key: ((t.a + 1)), (count(*) OVER (?))
+          ->  WindowAgg  (cost=0.00..34.00 rows=1000 width=12)
+                Output: (a + 1), count(*) OVER (?)
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: a
+select distinct b, c from t group by b, c, a order by c
+  Sort  (cost=39.14..39.64 rows=200 width=36)
+    Output: b, c
+    Sort Key: t.c
+    ->  HashAggregate  (cost=29.50..31.50 rows=200 width=36)
+          Output: b, c
+          Group Key: t.b, t.c
+          ->  HashAggregate  (cost=26.50..28.50 rows=200 width=36)
+                Output: b, c
+                Group Key: t.b, t.c, t.a
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                      Output: a, b, c
+select distinct b + 1, rank() over (order by b + 1) from t group by b + 1 order by 2, 1
+  Sort  (cost=45.29..45.79 rows=200 width=12)
+    Output: ((((b + 1)))), ((rank() OVER (?)))
+    Sort Key: ((rank() OVER (?))), ((((t.b + 1))))
+    ->  HashAggregate  (cost=35.64..37.64 rows=200 width=12)
+          Output: (((b + 1))), (rank() OVER (?))
+          Group Key: (((t.b + 1))), (rank() OVER (?))
+          ->  WindowAgg  (cost=31.14..34.64 rows=200 width=12)
+                Output: ((b + 1)), rank() OVER (?)
+                ->  Sort  (cost=31.14..31.64 rows=200 width=4)
+                      Output: ((b + 1))
+                      Sort Key: ((t.b + 1))
+                      ->  HashAggregate  (cost=21.50..23.50 rows=200 width=4)
+                            Output: (b + 1)
+                            Group Key: (t.b + 1)
+                            ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                                  Output: b
+select a, count(*) over () from t order by 2, b
+  Sort  (cost=81.33..83.83 rows=1000 width=12)
+    Output: a, (count(*) OVER (?))
+    Sort Key: (count(*) OVER (?)), t.b
+    ->  WindowAgg  (cost=0.00..31.50 rows=1000 width=16)
+          Output: a, count(*) OVER (?), b
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: a, b
+select b + 1, sum(count(*)) over (order by b + 1) from t group by b + 1 order by b + 1
+  WindowAgg  (cost=33.64..37.14 rows=200 width=36)
+    Output: ((b + 1)), sum((count(*))) OVER (?)
+    ->  Sort  (cost=33.64..34.14 rows=200 width=12)
+          Output: ((b + 1)), (count(*))
+          Sort Key: ((t.b + 1))
+          ->  HashAggregate  (cost=24.00..26.00 rows=200 width=12)
+                Output: (b + 1), count(*)
+                Group Key: (t.b + 1)
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: b
+# Functions that give rows, or do something, come after the sort.
+select a, generate_series(1, 2) g from t order by b
+  ProjectSet  (cost=68.83..91.33 rows=2000 width=8)
+    Output: t.a, generate_series(1, 2)
+    ->  Sort  (cost=68.83..71.33 rows=1000 width=8)
+          Output: t.b, t.a
+          Sort Key: t.b
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: t.b, t.a
+select a, generate_series(1, 2) g from t order by b, g
+  Sort  (cost=148.66..153.66 rows=2000 width=8)
+    Output: t.a, (generate_series(1, 2))
+    Sort Key: t.b, (generate_series(1, 2))
+    ->  ProjectSet  (cost=0.00..39.00 rows=2000 width=12)
+          Output: t.a, generate_series(1, 2), t.b
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: t.a, t.b
+select generate_series(1, 2) g, c from t order by g
+  Sort  (cost=148.66..153.66 rows=2000 width=36)
+    Output: (generate_series(1, 2)), t.c
+    Sort Key: (generate_series(1, 2))
+    ->  ProjectSet  (cost=0.00..39.00 rows=2000 width=36)
+          Output: generate_series(1, 2), t.c
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=32)
+                Output: t.c
+select distinct a, generate_series(1, 3) from t order by a
+  Sort  (cost=73.64..74.14 rows=200 width=8)
+    Output: t.a, ((generate_series(1, 3)))
+    Sort Key: t.a
+    ->  HashAggregate  (cost=64.00..66.00 rows=200 width=8)
+          Output: t.a, (generate_series(1, 3))
+          Group Key: t.a, (generate_series(1, 3))
+          ->  ProjectSet  (cost=0.00..49.00 rows=3000 width=8)
+                Output: t.a, generate_series(1, 3)
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: t.a
+select a, generate_series(1, a) from t order by c, a limit 3
+  Limit  (cost=68.83..68.86 rows=3 width=8)
+    Output: t.a, (generate_series(1, t.a))
+    ->  ProjectSet  (cost=68.83..10071.33 rows=1000000 width=8)
+          Output: t.a, generate_series(1, t.a)
+          ->  Sort  (cost=68.83..71.33 rows=1000 width=40)
+                Output: t.c, t.a, t.a
+                Sort Key: t.c, t.a
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                      Output: t.c, t.a, t.a
+select set_config('a.b', c, false), a from t order by b
+  Sort  (cost=68.83..73.83 rows=1000 width=36)
+    Output: set_config('a.b'::text, c, false), a
+    Sort Key: t.b
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+          Output: b, a, c
+select set_config('a.b', c, false) s from t order by s
+  Sort  (cost=71.33..73.83 rows=1000 width=32)
+    Output: (set_config('a.b'::text, c, false))
+    Sort Key: (set_config('a.b'::text, t.c, false))
+    ->  Seq Scan on public.t  (cost=0.00..21.50 rows=1000 width=32)
+          Output: set_config('a.b'::text, c, false)
+select set_config('a.b', c, false) s, b from t order by b, s
+  Sort  (cost=71.33..73.83 rows=1000 width=36)
+    Output: (set_config('a.b'::text, c, false)), b
+    Sort Key: t.b, (set_config('a.b'::text, t.c, false))
+    ->  Seq Scan on public.t  (cost=0.00..21.50 rows=1000 width=36)
+          Output: set_config('a.b'::text, c, false), b
+select upper(c), a from t order by b
+  Sort  (cost=71.33..73.83 rows=1000 width=36)
+    Output: (upper(c)), a
+    Sort Key: t.b
+    ->  Seq Scan on public.t  (cost=0.00..21.50 rows=1000 width=40)
+          Output: upper(c), a, b
+# Of a grouping, what nobody reads goes; without keys its one row stays.
+select 1 from (select count(*), sum(b) from t) s
+  Aggregate  (cost=24.00..24.01 rows=1 width=4)
+    Output: 1
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: b
+select count(*) from (select sum(b) from t) s
+  Aggregate  (cost=21.51..21.52 rows=1 width=8)
+    Output: count(*)
+    ->  Aggregate  (cost=21.50..21.51 rows=1 width=0)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: b
+select b from (select b, count(*), sum(a) from t group by b) s
+  HashAggregate  (cost=21.50..23.50 rows=200 width=4)
+    Output: b
+    Group Key: t.b
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+          Output: b
+select count(*) from (select b, c, count(*), sum(random()) from t group by b, c) s
+  Aggregate  (cost=29.00..29.01 rows=1 width=8)
+    Output: count(*)
+    ->  HashAggregate  (cost=26.50..28.50 rows=200 width=0)
+          Group Key: t.b, t.c
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=36)
+                Output: b, c
+# The first rows in order.
+select b, c from t order by b limit 3
+  Limit  (cost=0.15..0.32 rows=3 width=36)
+    Output: b, c
+    ->  Index Scan using t_b on public.t  (cost=0.15..55.15 rows=1000 width=36)
+          Output: b, c
+select b + 1, c from (select b, c from t order by b) s limit 3
+  Limit  (cost=68.83..68.84 rows=3 width=36)
+    Output: ((b + 1)), c
+    ->  Sort  (cost=68.83..73.83 rows=1000 width=36)
+          Output: (b + 1), c
+          Sort Key: t.b
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=36)
+                Output: b, c
+select c from (select c, b from t order by b offset 2) s limit 3
+  Limit  (cost=68.83..68.84 rows=3 width=32)
+    Output: c
+    ->  Limit  (cost=68.83..71.33 rows=998 width=32)
+          Output: c
+          ->  Sort  (cost=68.83..71.33 rows=1000 width=36)
+                Output: c, b
+                Sort Key: t.b
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=36)
+                      Output: c, b
+select b, c from t order by b limit 3 for update
+  Limit  (cost=0.15..0.32 rows=3 width=36)
+    Output: b, c
+    ->  LockRows  (cost=0.15..55.15 rows=1000 width=36)
+          Output: b, c
+          ->  Index Scan using t_b on public.t  (cost=0.15..55.15 rows=1000 width=76)
+                Output: b, c, a, b, c
+select upper(c) from t order by b limit 3 for update
+  Limit  (cost=0.15..0.32 rows=3 width=32)
+    Output: (upper(c))
+    ->  LockRows  (cost=0.15..57.65 rows=1000 width=32)
+          Output: (upper(c))
+          ->  Index Scan using t_b on public.t  (cost=0.15..57.65 rows=1000 width=76)
+                Output: upper(c), b, a, b, c

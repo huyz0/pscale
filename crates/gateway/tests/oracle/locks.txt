@@ -175,6 +175,16 @@ update t set n = 104 where id = 3
 commit
 @B ?
 begin
+update t set n = 102 where id = 3
+@B & select t.id, n, g from t, generate_series(1, t.n - 102) g where id = 3 order by g for update of t
+commit
+@B ?
+begin
+update t set n = 104 where id = 3
+@B & select t.id, n, g, o from t left join generate_series(1, t.n - 102) with ordinality as x(g, o) on true where id = 3 for update of t
+commit
+@B ?
+begin
 update t set n = 105 where id = 3
 @B & select x.id, x.n, x.c from (select id, n, (select count(*) from u where t_id = 3) c from t where n > 50) x where x.id = 3 for update
 commit

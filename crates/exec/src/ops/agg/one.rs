@@ -5,16 +5,10 @@ use super::spread::Spread;
 use super::state::State;
 
 impl State {
-    /// Copies the one group of `from`, a state of the same aggregate, to group `g`.
+    /// Copies the one group of `from`, a state of the same aggregate, to group `g`. Counts and the
+    /// sums that frames take in by ways of their own never come here.
     pub(super) fn put(&mut self, g: usize, from: &State) {
         match (self, from) {
-            (State::Count { n, .. }, State::Count { n: m, .. }) => n[g] = m[0],
-            (State::Int { sum, n, .. }, State::Int { sum: s, n: m, .. }) => {
-                (sum[g], n[g]) = (s[0], m[0]);
-            }
-            (State::FloatSum { sum, n }, State::FloatSum { sum: s, n: m }) => {
-                (sum[g], n[g]) = (s[0], m[0]);
-            }
             (State::Float4Sum { sum, n }, State::Float4Sum { sum: s, n: m }) => {
                 (sum[g], n[g]) = (s[0], m[0]);
             }
@@ -28,13 +22,9 @@ impl State {
             ) => {
                 (n[g], sx[g], sxx[g]) = (m[0], x[0], q[0]);
             }
-            (State::Num { sum, n, .. }, State::Num { sum: s, n: m, .. }) => {
-                (sum[g], n[g]) = (s[0], m[0]);
-            }
             (State::Spans { v, .. }, State::Spans { v: w, .. }) => v[g] = w[0],
             (State::Vectors(v), State::Vectors(w)) => v.put(g, w),
             (State::Pick(p), State::Pick(q)) => p.put(g, q),
-            (State::Bool { v, .. }, State::Bool { v: w, .. }) => v[g] = w[0],
             (State::Bits(_, v), State::Bits(_, w)) => v[g] = w[0],
             (State::Spread(s), State::Spread(t)) => s.put(g, t),
             _ => {}

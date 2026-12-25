@@ -1173,3 +1173,177 @@ ready I
 > drop table kept, moved
 done DROP TABLE
 ready I
+> create table rd (a int primary key, b int, c text)
+done CREATE TABLE
+ready I
+> create index rd_b on rd (b)
+done CREATE INDEX
+ready I
+> insert into rd select g, g % 10, 'c' || g from generate_series(1, 100) g
+done INSERT 0 100
+ready I
+> create table wr (k int primary key, v int)
+done CREATE TABLE
+ready I
+> insert into wr select g, g * 2 from generate_series(1, 20) g
+done INSERT 0 20
+ready I
+> with d as (delete from wr where k = 1 returning k, v) select a from rd where c = 'c' || (select max(v) from d)
+columns a:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> with d as (delete from wr where k = 2 returning k, v) select a, c from rd where a = (select max(v) from d)
+columns a:23:4:-1:0 c:25:-1:-1:0
+row 4 | c4
+done SELECT 1
+ready I
+> with d as (delete from wr where k = 3 returning k, v) select a, c from rd where b = (select max(v) from d) and a < 30 order by a
+columns a:23:4:-1:0 c:25:-1:-1:0
+row 6 | c6
+row 16 | c16
+row 26 | c26
+done SELECT 3
+ready I
+> with d as (delete from wr where k = 4 returning k, v) select a, c from rd where a in ((select max(v) from d), (select min(k) from d), 90) order by a
+columns a:23:4:-1:0 c:25:-1:-1:0
+row 4 | c4
+row 8 | c8
+row 90 | c90
+done SELECT 3
+ready I
+> with d as (delete from wr where k = 5 returning k, v) select g from generate_series((select k from d), (select v from d)) g
+columns g:23:4:-1:0
+row 5
+row 6
+row 7
+row 8
+row 9
+row 10
+done SELECT 6
+ready I
+> with d as (delete from wr where k = 6 returning k, v) select r.a, x.k from (values (1), (13), (25)) x(k) join rd r on r.a = x.k and r.b = (select k / 2 from d) order by 1
+columns a:23:4:-1:0 k:23:4:-1:0
+row 13 | 13
+done SELECT 1
+ready I
+> with d as (delete from wr where k = 7 returning k, v) select r.a, x.k from wr x join rd r on r.a = x.k and r.c <> 'c' || (select v + 1 from d) order by 1
+columns a:23:4:-1:0 k:23:4:-1:0
+row 7 | 7
+row 8 | 8
+row 9 | 9
+row 10 | 10
+row 11 | 11
+row 12 | 12
+row 13 | 13
+row 14 | 14
+row 16 | 16
+row 17 | 17
+row 18 | 18
+row 19 | 19
+row 20 | 20
+done SELECT 13
+ready I
+> with d as (delete from wr where k = 8 returning k, v) select a from rd order by a limit (select k / 4 from d) offset (select v from d)
+columns a:23:4:-1:0
+row 17
+row 18
+done SELECT 2
+ready I
+> with d as (delete from wr where k = 9 returning k, v) select b, count(*) + (select v from d) from rd group by b having b > (select k - 2 from d) order by b
+columns b:23:4:-1:0 ?column?:20:8:-1:0
+row 8 | 28
+row 9 | 28
+done SELECT 2
+ready I
+> with d as (delete from wr where k = 10 returning k, v), e as (insert into wr select a, b from rd where a = (select v * 5 from d) returning k) select (select count(*) from wr), k from e
+columns count:20:8:-1:0 k:23:4:-1:0
+row 11 | 100
+done SELECT 1
+ready I
+> with d as (update wr set v = v + 1 where k = 11 returning v) update rd set c = 'was' where a = (select v from d) returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 23 | 3 | was
+done UPDATE 1
+ready I
+> with d as (update wr set v = v + 1 where k = 11 returning v) update rd set c = c || wr.v from wr where wr.k = rd.a and rd.a = (select v - 12 from d) returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 k:23:4:-1:0 v:23:4:-1:0
+row 12 | 2 | c1224 | 12 | 24
+done UPDATE 1
+ready I
+> select count(*), sum(k), sum(v) from wr
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 11 | 255 | 312
+done SELECT 1
+ready I
+> drop table wr
+done DROP TABLE
+ready I
+> drop table rd
+done DROP TABLE
+ready I
+> create table x1 (a int primary key)
+done CREATE TABLE
+ready I
+> create table x2 (a int primary key)
+done CREATE TABLE
+ready I
+> create table x3 (a int primary key)
+done CREATE TABLE
+ready I
+> insert into x1 values (1), (2)
+done INSERT 0 2
+ready I
+> insert into x3 values (1), (2)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> with d as (delete from x1 where a = 1 returning a) insert into x2 select a from d
+done INSERT 0 1
+ready T
+> @B & drop table x2
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DROP TABLE
+ready I
+> create table x2 (a int primary key)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> with d as (delete from x1 where a = 2 returning a) insert into x2 select a from d
+done INSERT 0 1
+ready T
+> @B & drop table x1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DROP TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> with d as (insert into x2 values (5) returning a) select x3.a from x3 where a = 1 for update
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B & drop table x3
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DROP TABLE
+ready I
+> drop table x2
+done DROP TABLE
+ready I

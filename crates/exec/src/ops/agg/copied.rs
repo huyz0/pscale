@@ -276,7 +276,7 @@ impl Framed {
     }
 
     /// Empties the lists of rows and makes room in them for `rows`.
-    fn room(&mut self, rows: usize, held: &mut Reservation) -> Result<()> {
+    pub(super) fn room(&mut self, rows: usize, held: &mut Reservation) -> Result<()> {
         self.ids.clear();
         self.gid.clear();
         held.grow(8 * rows.saturating_sub(self.ids.capacity()))?;
