@@ -291,15 +291,14 @@ impl Binder<'_> {
     pub(super) fn range_function(&mut self, f: &RangeFunction) -> SqlResult<(Rel, Vec<Item>)> {
         let sc = self.scope();
         let blocked = sc.blocked.len();
-        // What is visible before `FROM` is bound is the target.
-        let target = std::mem::take(&mut sc.items);
-        sc.blocked.extend(target.iter().map(|i| (i.clone(), true)));
+        let target = sc.target.iter().map(|i| (i.clone(), true));
+        sc.blocked.extend(target);
         let (reached, rest): (Vec<_>, Vec<_>) = sc.hidden.iter().cloned().partition(|(_, ok)| *ok);
         sc.items.extend(reached.into_iter().map(|(i, _)| i));
         sc.blocked.extend(rest.into_iter().map(|(i, _)| (i, false)));
         let bound = self.range_function_rel(f);
         let sc = self.scope();
-        sc.items = target;
+        sc.items.clear();
         sc.blocked.truncate(blocked);
         bound
     }

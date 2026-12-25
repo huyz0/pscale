@@ -5,7 +5,7 @@ aggregates	296	107
 arrays	329	110
 bit	122	0
 boolean	93	0
-case	47	13
+case	49	12
 char	18	10
 constraints	126	117
 copy	30	30
@@ -68,7 +68,7 @@ tsearch	352	38
 tsrf	43	5
 tstypes	228	0
 union	123	14
-update	65	93
+update	72	87
 uuid	38	1
 varchar	8	10
 window	267	27

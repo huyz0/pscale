@@ -1,4 +1,3 @@
-delete from u using generate_series(1, 2) g where x = g returning x: DELETE ... USING is not supported
 select * from (select a, random() < 2 r from t union all select x, true from u) s where r and a < 3: a volatile function outside a session is not supported yet
 select a from t where exists (select 1 from jsonb_each_text(jsonb_build_object('x', b)) x where x.value = '20') order by a: this correlated subquery is not supported
 select a from t where exists (select 1 from u where x = a) or b = 30: this subquery in the executor is not supported

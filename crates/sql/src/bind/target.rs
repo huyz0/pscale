@@ -264,11 +264,7 @@ impl Binder<'_> {
             {
                 Some(i) => i.cols.clone(),
                 None => {
-                    return Err(self.err_at(
-                        SqlState::UNDEFINED_TABLE,
-                        format!("missing FROM-clause entry for table \"{t}\""),
-                        c.location,
-                    ));
+                    return Err(self.unresolved(None, Some(t), "", c.location));
                 }
             },
         };

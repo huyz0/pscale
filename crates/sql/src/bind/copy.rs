@@ -62,7 +62,7 @@ impl CopyFrom<'_> {
             );
         }
         TableDef {
-            id: COPIED_ROWS as u32,
+            id: COPIED_ROWS,
             schema: self.table.schema.clone(),
             name: self.table.name.clone(),
             columns,

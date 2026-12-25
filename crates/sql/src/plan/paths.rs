@@ -245,21 +245,25 @@ fn map_children(p: P, f: &mut impl FnMut(P) -> P) -> P {
             source,
             returning,
             check,
+            joined,
         } => P::Update {
             table,
             assignments,
             source: g(source),
             returning,
             check,
+            joined,
         },
         P::Delete {
             table,
             source,
             returning,
+            joined,
         } => P::Delete {
             table,
             source: g(source),
             returning,
+            joined,
         },
         leaf => leaf,
     }

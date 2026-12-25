@@ -26,7 +26,7 @@ impl Eval<'_, '_> {
 
     pub(super) fn update(
         &mut self,
-        table: &TableRef,
+        (table, joined): (&TableRef, bool),
         assignments: &[(usize, Expr)],
         source: &P,
         returning: &[(Expr, String)],
@@ -39,9 +39,14 @@ impl Eval<'_, '_> {
             for (c, e) in assignments {
                 new[*c] = self.eval(e, &r)?;
             }
-            let at = self.find(table.id, &r, &mut taken)?;
-            self.check(table, &new, Some(at))?;
+            let width = table.columns.len();
+            // A row that the join gives twice is changed once.
+            let Some(at) = self.find((table, joined), &r, &mut taken)? else {
+                continue;
+            };
+            self.check(table, &new[..width], Some(at))?;
             out.extend(self.returned(returning, &new)?);
+            new.truncate(width);
             if let Some(t) = self.tables.get_mut(&table.id) {
                 t[at] = new;
             }
@@ -51,7 +56,7 @@ impl Eval<'_, '_> {
 
     pub(super) fn delete(
         &mut self,
-        table: &TableRef,
+        (table, joined): (&TableRef, bool),
         source: &P,
         returning: &[(Expr, String)],
     ) -> Result<Vec<Vec<Datum>>> {
@@ -59,8 +64,10 @@ impl Eval<'_, '_> {
         let mut out = Vec::new();
         let mut taken = vec![false; self.tables.get(&table.id).map_or(0, Vec::len)];
         for r in &rows {
-            self.find(table.id, r, &mut taken)?;
-            out.extend(self.returned(returning, r)?);
+            let found = self.find((table, joined), r, &mut taken)?;
+            if found.is_some() {
+                out.extend(self.returned(returning, r)?);
+            }
         }
         if let Some(t) = self.tables.get_mut(&table.id) {
             let mut i = 0;
@@ -85,13 +92,22 @@ impl Eval<'_, '_> {
         ))
     }
 
-    /// The stored row a DML source read, not yet claimed by an earlier source row.
-    fn find(&self, table: u64, row: &[Datum], taken: &mut [bool]) -> Result<usize> {
-        let rows = self.tables.get(&table).map_or(&[][..], Vec::as_slice);
-        let at = (0..rows.len())
-            .find(|&i| !taken[i] && same(&rows[i], row))
-            .ok_or_else(|| fail("XX000", "a DML source row is not in its table"))?;
-        taken[at] = true;
+    /// The stored row a DML source read, not yet claimed by an earlier source row; none if all like
+    /// it are and rows are `joined` to others, which may give one twice.
+    fn find(
+        &self,
+        (table, joined): (&TableRef, bool),
+        row: &[Datum],
+        taken: &mut [bool],
+    ) -> Result<Option<usize>> {
+        let rows = self.tables.get(&table.id).map_or(&[][..], Vec::as_slice);
+        let row = &row[..table.columns.len()];
+        let at = (0..rows.len()).find(|&i| !taken[i] && same(&rows[i], row));
+        match at {
+            Some(at) => taken[at] = true,
+            None if joined => {}
+            None => return Err(fail("XX000", "a DML source row is not in its table")),
+        }
         Ok(at)
     }
 
