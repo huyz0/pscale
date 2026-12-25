@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "50efb84d40c27ee6485e410318be446c4052b3a9c97207ab5e216bc37eb85f20", "cases": [
+{"server_version": 170012, "corpus_sha256": "0332b9329b5f0f58a7a4be6c79204cf71b74ca3cc464fa29c9942cae549c13f1", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -904,5 +904,8 @@
 {"mode": "describe", "sql": "select * from (select t.a, v.id from t left join v on v.a = t.a order by t.a) x for update", "describe": {"columns": [["a", 23, -1], ["id", 20, -1]], "params": []}},
 {"mode": "describe", "sql": "select * from (select t.a, v.id from t left join v on v.a = t.a for update of t) x for update", "describe": {"columns": [["a", 23, -1], ["id", 20, -1]], "params": []}},
 {"mode": "describe", "sql": "select * from t left join (select 1 as q limit 1) x on true for share", "describe": {"columns": [["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1], ["q", 23, -1]], "params": []}},
-{"mode": "describe", "sql": "select * from (select a from t) for update of unnamed_subquery", "error": {"code": "42P01", "message": "relation \"unnamed_subquery\" in FOR UPDATE clause not found in FROM clause", "position": 47}}
+{"mode": "describe", "sql": "select * from (select a from t) for update of unnamed_subquery", "error": {"code": "42P01", "message": "relation \"unnamed_subquery\" in FOR UPDATE clause not found in FROM clause", "position": 47}},
+{"mode": "describe", "sql": "with recursive r(a) as (select b'1' union select a || b'1' from r) select a from r", "describe": {"columns": [["a", 1560, -1]], "params": []}},
+{"mode": "describe", "sql": "with recursive r(a) as (select '1'::money union select a * 2 from r) select a from r", "describe": {"columns": [["a", 790, -1]], "params": []}},
+{"mode": "describe", "sql": "with recursive r(a) as (select array['1'::money] union select a from r) select a from r", "describe": {"columns": [["a", 791, -1]], "params": []}}
 ]}

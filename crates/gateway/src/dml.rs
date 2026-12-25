@@ -65,16 +65,29 @@ pub(crate) struct Target<'a> {
     pub(crate) refused: bool,
 }
 
-/// Runs `w` with the room of `list`; returns how many rows it wrote and, for `RETURNING`, those
-/// rows and the run of its source.
+/// What a write did.
+pub(crate) struct Wrote {
+    /// How many rows it wrote.
+    pub(crate) count: u64,
+    /// Those rows, for `RETURNING`.
+    pub(crate) rows: Option<Written>,
+    /// The run of its source, whose init values its `RETURNING` goes on with.
+    pub(crate) source: Run,
+}
+
+/// Runs `w` with the room of `list`, and with the init values of `values`, which it takes.
 pub(crate) async fn write(
     st: &Statement,
     w: &Write,
     table: &Table,
     list: &mut List,
-) -> Result<(u64, Option<(Written, Run)>)> {
+    values: Option<&mut Run>,
+) -> Result<Wrote> {
     let mut t = Target::new(st, w, table).await?;
     let mut run = st.run(&w.source, Written::new(st))?;
+    if let Some(values) = values {
+        run.swap_values(values);
+    }
     run.all();
     let mut batch = Batch::empty();
     let mut pace = Pace::new(&w.source, &st.node);
@@ -102,7 +115,11 @@ pub(crate) async fn write(
             }
         }
     }
-    Ok((t.count, t.written.map(|w| (w, run))))
+    Ok(Wrote {
+        count: t.count,
+        rows: t.written,
+        source: run,
+    })
 }
 
 impl<'a> Target<'a> {

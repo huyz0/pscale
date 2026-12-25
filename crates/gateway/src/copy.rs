@@ -27,9 +27,10 @@ pub(crate) use out::CopyOut;
 use crate::answer::Rows;
 use crate::dml::Asked;
 use crate::error::{Failure, Result, fail};
-use crate::run::{Text, table_of};
+use crate::run::Text;
 use crate::see::Seen;
 use crate::session::Session;
+use crate::with::table_of;
 
 /// What a `COPY` goes on with.
 pub(crate) enum Started {

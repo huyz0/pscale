@@ -2,7 +2,6 @@
 
 use std::ops::Range;
 
-use pscale_exec::func::quote_ident;
 use pscale_exec::plan::{InitValue, PhysicalPlan as P, Query, Recursion};
 
 use super::cost::Cost;
@@ -10,6 +9,7 @@ use super::expr::Out;
 use super::node::{Node, Target};
 use super::tree::{Nodes, columns};
 use crate::error::SqlResult;
+use crate::plan::program::Part;
 
 impl<'a> Nodes<'a> {
     /// The plans of those of the init values `of` that are told of by themselves, with their names.
@@ -17,15 +17,19 @@ impl<'a> Nodes<'a> {
         let query = self.query;
         let mut all = Vec::new();
         for i in self.apart(of) {
-            let common = || format!("CTE {}", quote_ident(self.common(query, i)));
+            let common = || format!("CTE {}", self.common(query, i));
             all.push(match &query.init[i] {
+                InitValue::Work(_) => match self.part(i) {
+                    Some(p) => (format!("CTE {}", p.name), self.write(&p.write)?),
+                    None => continue,
+                },
                 InitValue::Subquery(p) => {
                     let number = self.printer(&[], true).number(i);
                     (format!("InitPlan {number}"), self.node(p)?)
                 }
                 InitValue::Rows(p) => (common(), self.node(p)?),
                 InitValue::Expr(_)
-                | InitValue::Work(_)
+                | InitValue::Write(..)
                 | InitValue::Outer(_)
                 | InitValue::Set(_)
                 | InitValue::Subplan(_) => continue,
@@ -35,8 +39,13 @@ impl<'a> Nodes<'a> {
         Ok(all)
     }
 
+    /// The write whose rows are init value `index`.
+    fn part(&self, index: usize) -> Option<&'a Part> {
+        self.parts.iter().copied().find(|p| p.init == index)
+    }
+
     /// What the `WITH` query is called that is init value `index`.
-    fn common<'q>(&self, query: &'q Query, index: usize) -> &'q str {
+    fn common(&self, query: &'a Query, index: usize) -> &'a str {
         fn find(p: &P, of: usize) -> Option<&str> {
             match p {
                 P::Common {
@@ -48,7 +57,8 @@ impl<'a> Nodes<'a> {
             }
         }
         let plans = query.init.iter().flat_map(InitValue::plans);
-        let mut all = plans.chain([&query.root]);
+        let parts = self.parts.iter().map(|p| &p.write.source.root);
+        let mut all = plans.chain([&query.root]).chain(parts);
         all.find_map(|p| find(p, index)).unwrap_or("")
     }
 
@@ -64,8 +74,9 @@ impl<'a> Nodes<'a> {
         let cost = match self.init.get(index) {
             Some(InitValue::Rows(p)) => self.node(p)?.cost,
             Some(InitValue::Recursion(r)) => self.recursion(r)?.cost,
-            _ => match self.init.iter().find(recursion) {
-                Some(InitValue::Recursion(r)) => self.node(&r.start)?.cost,
+            _ => match (self.init.iter().find(recursion), self.part(index)) {
+                (Some(InitValue::Recursion(r)), _) => self.node(&r.start)?.cost,
+                (_, Some(p)) => self.node(&p.write.source.root)?.cost,
                 _ => Cost::default(),
             },
         };
@@ -92,6 +103,7 @@ impl<'a> Nodes<'a> {
         called: Option<&[String; 2]>,
     ) -> SqlResult<Node> {
         let work = matches!(self.init.get(index), Some(InitValue::Work(_)));
+        let work = work && self.part(index).is_none();
         let mut n = Node::new(if work { "WorkTable Scan" } else { "CTE Scan" });
         let [name, alias] = called.cloned().unwrap_or_default();
         let alias = self.name(alias);
@@ -106,7 +118,7 @@ impl<'a> Nodes<'a> {
             alias,
         });
         n.cost = match self.init.get(index) {
-            Some(InitValue::Work(_)) => self.kept(index)?.kept(10.0),
+            Some(InitValue::Work(_)) if work => self.kept(index)?.kept(10.0),
             _ => self.kept(index)?.kept(1.0),
         };
         Ok(n)

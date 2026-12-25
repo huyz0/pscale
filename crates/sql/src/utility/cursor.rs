@@ -183,6 +183,16 @@ pub(super) fn before(sql: &str, text: &str) -> usize {
         .count()
 }
 
+/// Whether a query of its `WITH` writes.
+fn writes(s: &SelectStmt) -> bool {
+    let queries = s.with_clause.iter().flat_map(|w| &w.ctes);
+    let mut writes = queries.filter_map(|q| match inner(q) {
+        Some(N::CommonTableExpr(q)) => q.ctequery.as_deref().and_then(inner),
+        _ => None,
+    });
+    writes.any(|q| !matches!(q, N::SelectStmt(_)))
+}
+
 /// The clause by which the query, or what it is made of, locks rows.
 fn locks(s: &SelectStmt) -> Option<&'static str> {
     use pg_query::protobuf::LockClauseStrength as L;
@@ -213,7 +223,13 @@ pub(super) fn declare(sql: &str, text: &str, d: &DeclareCursorStmt) -> SqlResult
     }
     let query = d.query.as_deref().and_then(inner);
     let locks = match query {
-        Some(N::SelectStmt(s)) => locks(s),
+        Some(N::SelectStmt(s)) => {
+            if writes(s) {
+                let e = "DECLARE CURSOR must not contain data-modifying statements in WITH";
+                return Err(SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, e));
+            }
+            locks(s)
+        }
         _ => None,
     };
     if let Some(locks) = locks {

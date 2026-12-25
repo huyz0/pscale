@@ -69,10 +69,12 @@ pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Gene
     let mut bytes = weight(&mut query);
     let query = Arc::new(Ready::new(query));
     let program = Program::new(&query)?;
-    if let Program::Write(_) = program {
-        // Its source, recheck and `RETURNING` are queries of their own.
-        bytes *= 4;
-    }
+    // A write's source, recheck and `RETURNING` are queries of their own.
+    bytes *= match &program {
+        Program::Read(_) => 1,
+        Program::Write(_) => 4,
+        Program::With(w) => 4 * (w.before.len() + 1 + w.after.len()),
+    };
     Ok(Generic {
         program,
         query,
@@ -84,39 +86,10 @@ pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Gene
 
 /// Calls `f` on every top-level expression of `stmt` (`f` descends itself).
 pub(crate) fn for_each_expr(stmt: &mut Statement, f: &mut impl FnMut(&mut Expr)) {
-    match stmt {
-        Statement::Select { rel, .. } => for_each_rel_expr(rel, f),
-        Statement::Insert {
-            source,
-            returning,
-            check,
-            ..
-        } => {
-            for_each_rel_expr(source, f);
-            returning.iter_mut().for_each(|(_, e)| f(e));
-            check.iter_mut().for_each(&mut *f);
-            let update = super::do_update(stmt);
-            update.into_iter().for_each(|u| for_each_expr(u, f));
-        }
-        Statement::Delete {
-            source, returning, ..
-        } => {
-            for_each_rel_expr(source, f);
-            returning.iter_mut().for_each(|(_, e)| f(e));
-        }
-        Statement::Update {
-            source,
-            assignments,
-            returning,
-            check,
-            ..
-        } => {
-            for_each_rel_expr(source, f);
-            assignments.iter_mut().for_each(|(_, e)| f(e));
-            returning.iter_mut().for_each(|(_, e)| f(e));
-            check.iter_mut().for_each(f);
-        }
+    for rel in stmt.sources_mut().into_iter().flatten() {
+        for_each_rel_expr(rel, f);
     }
+    stmt.each_expr_mut(f);
 }
 
 pub(crate) fn for_each_rel_expr(rel: &mut Rel, f: &mut impl FnMut(&mut Expr)) {

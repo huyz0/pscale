@@ -20,6 +20,7 @@ pub(crate) fn root(program: &Program) -> &PhysicalPlan {
     match program {
         Program::Read(q) => &q.root,
         Program::Write(w) => &w.source.root,
+        Program::With(w) => root(&w.main),
     }
 }
 
@@ -82,7 +83,7 @@ mod tests {
             assert_eq!(key.map(|(table, _)| table), Some(16_384), "{sql}");
             match program {
                 Program::Write(w) => lock_of(w),
-                Program::Read(_) => panic!("{sql} writes"),
+                _ => panic!("{sql} writes"),
             }
         };
         let update = Some(LockMode::NoKeyUpdate);

@@ -131,7 +131,10 @@ impl Session {
             return fail(b"0A000", e);
         };
         let params = self.values(e, plan).await?;
-        self.start(Text::Prepared(plan, &params)).await
+        let mut rows = self.start(Text::Prepared(plan, &params)).await?;
+        // `PORTAL_UTIL_SELECT`: it runs to its end even if it only reads.
+        rows.whole = true;
+        Ok(rows)
     }
 
     /// `EvaluateParams`.

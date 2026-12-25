@@ -1819,3 +1819,9 @@ select * from (select t.a, v.id from t left join v on v.a = t.a for update of t)
 select * from t left join (select 1 as q limit 1) x on true for share
 --# describe
 select * from (select a from t) for update of unnamed_subquery
+--# describe
+with recursive r(a) as (select b'1' union select a || b'1' from r) select a from r
+--# describe
+with recursive r(a) as (select '1'::money union select a * 2 from r) select a from r
+--# describe
+with recursive r(a) as (select array['1'::money] union select a from r) select a from r

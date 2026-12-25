@@ -189,13 +189,38 @@ pub(super) fn needed(
     beside: &mut Option<Beside>,
 ) -> BTreeSet<ColId> {
     let mut out = BTreeSet::new();
+    read_by(stmt, beside, &mut out);
+    // What reads an init comes after it.
+    for i in inits.iter_mut().rev() {
+        match i {
+            Init::Rows(r)
+            | Init::Subplan {
+                rel: r,
+                gives: Gives::Rows,
+                ..
+            } => rows(r, &mut out),
+            Init::Write(w) => {
+                // Each value that it returns is computed, whoever reads it.
+                out.extend(w.stmt.returned().iter().map(|(id, _)| *id));
+                read_by(&mut w.stmt, &mut w.beside, &mut out);
+                continue;
+            }
+            _ => out.extend(i.output()),
+        }
+        i.rels_mut().for_each(|r| rel(r, &mut out));
+    }
+    out
+}
+
+/// Adds what `stmt` alone reads or returns.
+fn read_by(stmt: &mut Statement, beside: &mut Option<Beside>, out: &mut BTreeSet<ColId>) {
     if let Some(b) = beside {
         out.extend(b.cols.iter().map(|(id, _)| *id));
-        b.recheck.iter_mut().for_each(|r| rel(r, &mut out));
+        b.recheck.iter_mut().for_each(|r| rel(r, out));
     }
     if let Some(DoUpdate { update, place, .. }) = met(stmt) {
         out.insert(*place);
-        out.extend(needed(update, &mut [], &mut None));
+        read_by(update, &mut None, out);
     }
     let source = match stmt {
         Statement::Select { rel, output } => {
@@ -206,7 +231,7 @@ pub(super) fn needed(
             source, returning, ..
         } => {
             out.extend(source.output().into_iter().map(|(id, _)| id));
-            returning.iter().for_each(|(_, e)| expr(e, &mut out));
+            returning.iter().for_each(|(_, e)| expr(e, out));
             source
         }
         Statement::Update {
@@ -217,8 +242,8 @@ pub(super) fn needed(
             ..
         } => {
             out.extend(cols.iter().copied());
-            assignments.iter().for_each(|(_, e)| expr(e, &mut out));
-            returning.iter().for_each(|(_, e)| expr(e, &mut out));
+            assignments.iter().for_each(|(_, e)| expr(e, out));
+            returning.iter().for_each(|(_, e)| expr(e, out));
             source
         }
         Statement::Delete {
@@ -228,27 +253,11 @@ pub(super) fn needed(
             ..
         } => {
             out.extend(cols.iter().copied());
-            returning.iter().for_each(|(_, e)| expr(e, &mut out));
+            returning.iter().for_each(|(_, e)| expr(e, out));
             source
         }
     };
-    rel(source, &mut out);
-    // What reads an init comes after it.
-    for i in inits.iter_mut().rev() {
-        if let Init::Rows(r)
-        | Init::Subplan {
-            rel: r,
-            gives: Gives::Rows,
-            ..
-        } = i
-        {
-            rows(r, &mut out);
-        } else {
-            out.extend(i.output());
-        }
-        i.rels_mut().for_each(|r| rel(r, &mut out));
-    }
-    out
+    rel(source, out);
 }
 
 fn met(stmt: &mut Statement) -> Option<&mut DoUpdate> {

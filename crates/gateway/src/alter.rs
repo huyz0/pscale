@@ -132,7 +132,7 @@ impl Session {
         })?;
         match &planned.plan.generic.program {
             Program::Write(w) => Ok((Arc::clone(w), planned.params.into())),
-            Program::Read(_) => Err(SqlError::internal("an UPDATE that does not write").into()),
+            _ => Err(SqlError::internal("an UPDATE that does not write").into()),
         }
     }
 }

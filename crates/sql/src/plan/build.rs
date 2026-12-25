@@ -251,7 +251,7 @@ impl Builder<'_> {
                     },
                 }
             }
-            Rel::With { .. } => {
+            Rel::With { .. } | Rel::Write(..) => {
                 return Err(SqlError::internal("a WITH that nothing took out"));
             }
             // `HAVING` alone makes one group, whatever the input holds:

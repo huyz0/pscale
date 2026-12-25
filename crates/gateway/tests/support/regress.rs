@@ -39,11 +39,15 @@ pub fn files() -> Vec<(String, String)> {
                 false => name.to_string(),
             };
             let text = std::fs::read_to_string(&p).unwrap();
-            // The tables that most of this one reads: nothing in it needs them to be temporary.
-            let text = match name == "window" {
+            // The tables that most of these read: nothing in them needs those to be temporary, nor
+            // that two of them refer to themselves.
+            let text = match matches!(&*name, "window" | "with" | "returning") {
                 true => text
                     .replace("CREATE TEMPORARY TABLE", "CREATE TABLE")
-                    .replace("create temp table", "create table"),
+                    .replace("CREATE TEMP TABLE", "CREATE TABLE")
+                    .replace("create temp table", "create table")
+                    .replace(" REFERENCES department", "")
+                    .replace(" REFERENCES tree(id)", ""),
                 false => text,
             };
             (name, text)
