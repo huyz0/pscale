@@ -62,12 +62,20 @@ pub(super) fn hoist_with(rel: &mut Rel, init: &mut Inits) {
     };
     let mut defs = defs.into_iter();
     for (id, work) in queries {
-        let mut def = || {
-            let mut r = defs.next()?;
-            hoist_rel(&mut r, init);
-            Some(r)
+        let mut start = match defs.next() {
+            Some(Rel::Write(mut stmt, name)) => {
+                let beside = super::joined::Beside::of(&mut stmt, init);
+                hoist(&mut stmt, init);
+                let stmt = *stmt;
+                let write = Init::Write(Box::new(super::inits::Write { stmt, name, beside }));
+                let at = init.push(write);
+                init.with.insert(id, at);
+                continue;
+            }
+            Some(start) => start,
+            None => continue,
         };
-        let Some(start) = def() else { continue };
+        hoist_rel(&mut start, init);
         let at = match work {
             None => init.push(Init::Rows(start)),
             Some((work, distinct)) => {
@@ -181,35 +189,10 @@ pub(super) fn hoist_values(pred: &mut Expr, input: &Rel, init: &mut Inits) {
 
 /// Hoists the scalar subqueries of every relation and expression of `stmt`.
 pub(crate) fn hoist(stmt: &mut Statement, init: &mut Inits) {
-    let (rel, exprs): (&mut Rel, Vec<&mut Expr>) = match stmt {
-        Statement::Select { rel, .. } => (rel, Vec::new()),
-        Statement::Insert {
-            source, returning, ..
-        }
-        | Statement::Delete {
-            source, returning, ..
-        } => (source, returning.iter_mut().map(|(_, e)| e).collect()),
-        Statement::Update {
-            source,
-            assignments,
-            returning,
-            ..
-        } => (
-            source,
-            assignments
-                .iter_mut()
-                .map(|(_, e)| e)
-                .chain(returning.iter_mut().map(|(_, e)| e))
-                .collect(),
-        ),
-    };
-    hoist_rel(rel, init);
-    for e in exprs {
-        hoist_expr(e, init);
+    for rel in stmt.sources_mut().into_iter().flatten() {
+        hoist_rel(rel, init);
     }
-    if let Some(update) = super::do_update(stmt) {
-        hoist(update, init);
-    }
+    stmt.each_expr_mut(&mut |e| hoist_expr(e, init));
 }
 
 /// Calls `f` on every column that `rel` reads, its subqueries' too.

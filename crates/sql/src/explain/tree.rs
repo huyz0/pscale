@@ -16,7 +16,7 @@ use super::node::{Node, Target};
 use super::{Options, Ran, Shown};
 use crate::error::{SqlError, SqlResult};
 use crate::plan::from_exec;
-use crate::plan::program::{Program, WriteKind};
+use crate::plan::program::{Part, Program, Write, WriteKind};
 
 /// What a statement's nodes are made of.
 pub(super) struct Tree<'a> {
@@ -63,6 +63,8 @@ pub(super) struct Nodes<'a> {
     pub tree: &'a Tree<'a>,
     pub query: &'a Query,
     pub init: &'a [InitValue],
+    /// The writes of its `WITH`.
+    pub parts: Vec<&'a Part>,
     /// Whether conditions above scans name tables.
     many: bool,
     /// What was found of the rows that init values are.
@@ -79,43 +81,40 @@ pub(super) struct Nodes<'a> {
 
 impl Tree<'_> {
     pub(super) fn root(&self) -> SqlResult<Node> {
-        let (query, write) = match &self.shown.program {
-            Program::Read(q) => (q, None),
-            Program::Write(w) => (&w.source, Some(w)),
+        let (main, parts) = match &self.shown.program {
+            Program::With(w) => (&w.main, w.before.iter().chain(&w.after).collect()),
+            main => (main, Vec::new()),
         };
-        let mut all = relations(&query.root);
+        let (query, write) = match main {
+            Program::Write(w) => (&w.source, Some(w)),
+            Program::Read(q) => (q, None),
+            Program::With(_) => return Err(SqlError::internal("a WITH in a WITH")),
+        };
+        // The rows of an `INSERT` come from another relation than its table.
+        let of = |w: &Write| usize::from(w.kind == WriteKind::Insert);
+        let mut all = relations(&query.root) + write.map_or(0, |w| of(w));
         let plans = query.init.iter().flat_map(InitValue::plans);
         all += plans.map(relations).sum::<usize>();
-        // The rows of an `INSERT` come from another relation than its table.
-        let inserts = write.is_some_and(|w| w.kind == WriteKind::Insert);
+        let parts_of = parts.iter().map(|p: &&Part| &p.write);
+        all += parts_of
+            .map(|w| relations(&w.source.root) + of(w))
+            .sum::<usize>();
         let nodes = Nodes {
             tree: self,
             query,
             init: &query.init,
-            many: all + usize::from(inserts) > 1,
+            parts,
+            many: all > 1,
             kept: RefCell::default(),
             words: Cell::default(),
             names: RefCell::default(),
             slots: RefCell::default(),
             told: RefCell::default(),
         };
-        if let Some(w) = write.filter(|_| inserts) {
-            nodes.name(w.table.name.clone());
-        }
-        let mut root = nodes.node(&query.root)?;
-        if let Some(w) = write {
-            root = self.write(&w.kind, &w.table, root);
-            if let Some(c) = &w.conflict {
-                nodes.conflict(&w.table, c, &mut root);
-            }
-            if let Some(P::Project { exprs, .. }) = w.returning.as_ref().map(|r| &r.root) {
-                let alias = root.target.as_ref().map_or("", |t| &t.alias);
-                let row = w.table.columns.iter().map(|c| Out::column(alias, &c.name));
-                let row: Vec<Out> = row.collect();
-                root.out = nodes.computed(&row, exprs.iter().map(|(e, _)| e));
-                root.after = nodes.asked(exprs.iter().map(|(e, _)| e))?;
-            }
-        }
+        let mut root = match write {
+            Some(w) => nodes.write(w)?,
+            None => nodes.node(&query.root)?,
+        };
         let mut before = nodes.listed(0..query.init.len())?;
         before.append(&mut root.before);
         root.before = before;
@@ -133,11 +132,7 @@ impl Tree<'_> {
             WriteKind::Delete => "Delete",
         };
         n.of = vec![("Operation", n.title)];
-        let mut target = self.target(table);
-        if *kind == WriteKind::Insert {
-            target.alias.clone_from(&target.name);
-        }
-        n.target = Some(target);
+        n.target = Some(self.target(table));
         n.cost = Cost {
             rows: 0.0,
             width: 0.0,
@@ -172,6 +167,28 @@ impl Tree<'_> {
 }
 
 impl<'a> Nodes<'a> {
+    /// `w`, over what it reads its rows from.
+    pub(super) fn write(&self, w: &'a Write) -> SqlResult<Node> {
+        let insert = w.kind == WriteKind::Insert;
+        let called = insert.then(|| self.name(w.table.name.clone()));
+        let source = self.node(&w.source.root)?;
+        let mut n = self.tree.write(&w.kind, &w.table, source);
+        if let (Some(target), Some(name)) = (&mut n.target, called) {
+            target.alias = name;
+        }
+        if let Some(c) = &w.conflict {
+            self.conflict(&w.table, c, &mut n);
+        }
+        if let Some(P::Project { exprs, .. }) = w.returning.as_ref().map(|r| &r.root) {
+            let alias = n.target.as_ref().map_or("", |t| &t.alias);
+            let row = w.table.columns.iter().map(|c| Out::column(alias, &c.name));
+            let row: Vec<Out> = row.collect();
+            n.out = self.computed(&row, exprs.iter().map(|(e, _)| e));
+            n.after = self.asked(exprs.iter().map(|(e, _)| e))?;
+        }
+        Ok(n)
+    }
+
     /// `set_rtable_names`: `alias`, or that with a number if another relation is called so.
     pub(super) fn name(&self, alias: String) -> String {
         let mut names = self.names.borrow_mut();

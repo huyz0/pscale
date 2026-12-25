@@ -45,7 +45,6 @@ pscale-gateway --test isolation sort -- --ignored --nocapture` tells it again):
 - a generated column: `eval-plan-qual`
 - a partial index: `partial-index`
 - a temporary table: `inherit-temp`
-- data-modifying statements in WITH: `insert-conflict-do-update-3`
 - a system catalog: `drop-index-concurrently-1`
 - the access method gin: `predicate-gin`
 - the access method hash: `predicate-hash`

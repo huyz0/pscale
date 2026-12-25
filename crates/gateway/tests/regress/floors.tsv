@@ -23,7 +23,7 @@ guc	166	15
 horology	388	0
 identity	150	73
 inet	93	4
-insert	46	200
+insert	46	202
 insert_conflict	109	87
 int2	69	0
 int4	97	0
@@ -51,7 +51,7 @@ prepare	20	2
 random	38	5
 regex	97	0
 regproc	75	0
-returning	0	59
+returning	24	35
 select	48	27
 select_distinct	44	16
 select_distinct_on	8	0
@@ -74,3 +74,4 @@ update	73	93
 uuid	38	1
 varchar	8	10
 window	268	27
+with	137	70

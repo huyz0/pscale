@@ -128,7 +128,7 @@ impl Session {
         let planned = PlanCache::new(0).plan(&catalog, &d.bind, &key, sql, &self.env())?;
         match &planned.plan.generic.program {
             Program::Write(w) => Ok(Arc::clone(w)),
-            Program::Read(_) => Err(SqlError::internal("an INSERT that does not write").into()),
+            _ => Err(SqlError::internal("an INSERT that does not write").into()),
         }
     }
 }

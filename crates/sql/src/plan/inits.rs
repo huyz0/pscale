@@ -1,11 +1,15 @@
 //! What a statement computes before its rows, or beside them: the values of subqueries and the
 //! rows of the queries of a `WITH`.
 
+use std::sync::Arc;
+
 use pscale_exec::plan::{Gives, InitValue, Known, Recursion, Subplan};
 use pscale_exec::types::Field;
 
 use super::build::{self, Builder};
+use super::joined::Beside;
 use super::{PlanSettings, Sizes, estimate, prepare, reorder};
+use crate::bind::Statement;
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{ColId, JoinKind, Rel};
 use crate::types::SqlType;
@@ -30,6 +34,8 @@ pub(crate) enum Init {
     Set(Rel),
     /// Rows that several may read.
     Rows(Rel),
+    /// The rows that a write returns.
+    Write(Box<Write>),
     /// Those that a recursion's last step added.
     Work(Vec<(ColId, SqlType)>),
     /// A recursion's rows.
@@ -55,6 +61,24 @@ fn read(rel: &Rel) -> f64 {
     own + rel.inputs().map(read).sum::<f64>()
 }
 
+/// A write in a `WITH`.
+pub(crate) struct Write {
+    pub stmt: Statement,
+    /// What the query is called.
+    pub name: Arc<str>,
+    /// What its rows are joined to.
+    pub beside: Option<Beside>,
+}
+
+impl Write {
+    /// Its relations: what it reads its rows from, that of an `ON CONFLICT`, and the recheck.
+    fn rels_mut(&mut self) -> [Option<&mut Rel>; 3] {
+        let [source, met] = self.stmt.sources_mut();
+        let recheck = self.beside.as_mut().and_then(|b| b.recheck.as_mut());
+        [source, met, recheck]
+    }
+}
+
 /// Postgres's guess of the rows of a step for each of the start (`recursive_worktable_factor`).
 const WORK_FACTOR: f64 = 10.0;
 
@@ -65,14 +89,15 @@ fn ids(rel: &Rel) -> Vec<ColId> {
 impl Init {
     /// Its relations.
     pub fn rels_mut(&mut self) -> impl Iterator<Item = &mut Rel> {
-        let (one, two) = match self {
+        let all = match self {
             Init::Value(r) | Init::Rows(r) | Init::Set(r) | Init::Subplan { rel: r, .. } => {
-                (Some(r), None)
+                [Some(r), None, None]
             }
-            Init::Work(_) | Init::Outer(_) => (None, None),
-            Init::Recursion { start, step, .. } => (Some(start), Some(step)),
+            Init::Write(w) => w.rels_mut(),
+            Init::Work(_) | Init::Outer(_) => [None, None, None],
+            Init::Recursion { start, step, .. } => [Some(start), Some(step), None],
         };
-        one.into_iter().chain(two)
+        all.into_iter().flatten()
     }
 
     /// The columns that it gives, all of which its readers may read.
@@ -86,6 +111,7 @@ impl Init {
             },
             Init::Outer(_) => Vec::new(),
             Init::Rows(r) => ids(r),
+            Init::Write(w) => w.stmt.returned().iter().map(|(id, _)| *id).collect(),
             Init::Work(cols) => cols.iter().map(|(id, _)| *id).collect(),
             Init::Recursion { start, step, .. } => [ids(start), ids(step)].concat(),
         }
@@ -128,6 +154,16 @@ pub(super) fn prepare_all(
             Init::Value(rel) => ready(rel, &rows).map(|_| 1.0)?,
             Init::Rows(rel) | Init::Set(rel) | Init::Subplan { rel, .. } => ready(rel, &rows)?,
             Init::Outer(_) => 1.0,
+            Init::Write(w) => {
+                let mut made = 0.0;
+                for (i, rel) in w.rels_mut().into_iter().enumerate() {
+                    let rows = rel.map(|rel| ready(rel, &rows)).transpose()?;
+                    if i == 0 {
+                        made = rows.unwrap_or(made);
+                    }
+                }
+                made
+            }
             Init::Work(_) => match inits[i..].iter_mut().find(|n| owner(n)) {
                 Some(Init::Recursion { start, .. }) => WORK_FACTOR * ready(start, &rows)?,
                 _ => 1.0,
@@ -167,6 +203,10 @@ fn work_first(rel: &mut Rel, work: u32) {
 impl Builder<'_> {
     /// Builds `init`, of which readers want the columns in `needed`.
     pub(super) fn init(&mut self, init: &Init) -> SqlResult<InitValue> {
+        if let Init::Write(w) = init {
+            let plan = super::statement::root(self, w.stmt.clone(), w.beside.as_ref())?;
+            return Ok(InitValue::Write(Box::new(plan), Arc::clone(&w.name)));
+        }
         let mut plan = |rel: &Rel, ids: &[ColId]| reorder(self.rel(rel)?, ids);
         Ok(match init {
             Init::Value(r) => InitValue::Subquery(Box::new(plan(r, &init.output())?)),
@@ -193,6 +233,7 @@ impl Builder<'_> {
                 }),
             })),
             Init::Rows(r) => InitValue::Rows(Box::new(plan(r, &ids(r))?)),
+            Init::Write(_) => unreachable!("planned above"),
             Init::Work(cols) => InitValue::Work(fields(cols)?),
             Init::Recursion {
                 start,

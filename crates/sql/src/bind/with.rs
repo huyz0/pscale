@@ -5,10 +5,13 @@ use std::sync::Arc;
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{CommonTableExpr, CteMaterialize, RangeVar, SelectStmt, WithClause};
 
-use super::{Binder, Clause, Item, OutputColumn, ScopeCol, inner, keep_only, string};
+use super::{Binder, Clause, Item, OutputColumn, ScopeCol, Statement, inner, keep_only, string};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Common, Expr, Rel};
-use crate::types::{SqlType, TEXT, UNKNOWN, type_name_with_typmod};
+use crate::types::{
+    BIT, MONEY, SqlType, TEXT, TSQUERY, TSVECTOR, UNKNOWN, VARBIT, VECTOR, element_type,
+    type_name_with_typmod,
+};
 
 mod copy;
 mod form;
@@ -32,6 +35,8 @@ pub(crate) struct WithItem {
     asked: CteMaterialize,
     /// Whether it runs once, whatever refers to it.
     once: bool,
+    /// Whether it is a write, which runs even if nothing refers to it.
+    write: bool,
     /// Whether it reads a query around the statement that has it.
     outside: bool,
     /// How many queries may come to stand within one another in it.
@@ -69,16 +74,14 @@ impl Binder<'_> {
             }
         };
         for (c, recursive) in order {
-            let Some(N::SelectStmt(s)) = c.ctequery.as_deref().and_then(inner) else {
-                return Err(match self.scopes.len() {
-                    1 => SqlError::unsupported("data-modifying statements in WITH"),
-                    _ => self.err_at(
-                        SqlState::FEATURE_NOT_SUPPORTED,
-                        "WITH clause containing a data-modifying statement must be at the top level",
-                        c.location,
-                    ),
-                });
-            };
+            let query = c.ctequery.as_deref().and_then(inner);
+            if !matches!(query, Some(N::SelectStmt(_))) && self.scopes.len() > 1 {
+                return Err(self.err_at(
+                    SqlState::FEATURE_NOT_SUPPORTED,
+                    "WITH clause containing a data-modifying statement must be at the top level",
+                    c.location,
+                ));
+            }
             if c.search_clause.is_some() || c.cycle_clause.is_some() {
                 return Err(SqlError::unsupported("SEARCH and CYCLE"));
             }
@@ -86,9 +89,13 @@ impl Binder<'_> {
             let clause = std::mem::replace(&mut self.clause, Clause::Other);
             let sets = self.set_calls.len();
             self.scopes.push(super::Scope::default());
-            let bound = self.deeper(DEPTH, |b| match recursive {
-                true => b.recursive_query(c, s),
-                false => b.with_query(c, s),
+            let bound = self.deeper(DEPTH, |b| match query {
+                Some(N::SelectStmt(s)) if recursive => b.recursive_query(c, s),
+                Some(N::SelectStmt(s)) => b.with_query(c, s),
+                Some(N::InsertStmt(s)) => b.insert(s).and_then(|w| b.with_write(c, w)),
+                Some(N::UpdateStmt(s)) => b.update(s).and_then(|w| b.with_write(c, w)),
+                Some(N::DeleteStmt(s)) => b.delete(s).and_then(|w| b.with_write(c, w)),
+                _ => Err(SqlError::unsupported("MERGE in WITH")),
             });
             let scope = self.scopes.pop().unwrap_or_default();
             self.set_calls.truncate(sets);
@@ -119,6 +126,7 @@ impl Binder<'_> {
             defs: Vec::new(),
             refs: 0,
             asked: CteMaterialize::try_from(c.ctematerialized).unwrap_or(CteMaterialize::Default),
+            write: false,
             outside: false,
             once: c.ctematerialized == CteMaterialize::Always as i32,
             level: 0,
@@ -136,6 +144,19 @@ impl Binder<'_> {
         item.names = self.with_names(c, output.iter().map(|c| &*c.name))?;
         item.cols = output.iter().map(|c| (c.id, c.ty)).collect();
         item.defs = vec![only(rel, &item.cols)];
+        Ok(item)
+    }
+
+    /// A write, which runs once whatever refers to its rows.
+    fn with_write(&mut self, c: &CommonTableExpr, stmt: Statement) -> SqlResult<WithItem> {
+        let mut item = self.item(c);
+        item.once = true;
+        item.write = true;
+        let own = stmt.returning().iter().map(|(c, _)| &*c.name);
+        item.names = self.with_names(c, own)?;
+        item.cols = stmt.returned();
+        item.defs
+            .push(Rel::Write(Box::new(stmt), c.ctename.as_str().into()));
         Ok(item)
     }
 
@@ -185,6 +206,12 @@ impl Binder<'_> {
                     .err_at(SqlState::DATATYPE_MISMATCH, message, at)
                     .with_hint("Cast the output of the non-recursive term to the correct type."));
             }
+        }
+        // `generate_recursion_path`.
+        if !s.all && cols.iter().any(|c| !is_hashable(c.ty)) {
+            let e = "could not implement recursive UNION";
+            return Err(SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, e)
+                .with_detail("All column datatypes must be hashable."));
         }
         for mut side in [left, right] {
             let rel = self.seal(side.rows, &mut side.cols);
@@ -238,6 +265,13 @@ impl Binder<'_> {
         let Some((at, item)) = found else {
             return Ok(None);
         };
+        if item.write && item.cols.is_empty() {
+            let e = format!(
+                "WITH query \"{}\" does not have a RETURNING clause",
+                item.name
+            );
+            return Err(self.err_at(SqlState::FEATURE_NOT_SUPPORTED, e, r.location));
+        }
         let step = item.defs.is_empty();
         item.refs += usize::from(!step);
         self.with_level = self.with_level.max(item.level);
@@ -293,7 +327,7 @@ impl Binder<'_> {
         let items = std::mem::take(&mut self.scope().with);
         // From the last, which none reads but the statement itself.
         let mut kept: Vec<WithItem> = Vec::new();
-        for item in items.into_iter().rev().filter(|i| i.refs > 0) {
+        for item in items.into_iter().rev().filter(|i| i.refs > 0 || i.write) {
             let itself = item.refs > 1 && self.reads_a_step(&item.defs);
             let inline = match item.asked {
                 _ if item.once || itself => false,
@@ -350,6 +384,12 @@ impl Binder<'_> {
                 .iter()
                 .any(|d| d.reads_common(&|id| steps.contains(&id)))
     }
+}
+
+/// Whether Postgres has a hash operator class for `ty`.
+fn is_hashable(ty: SqlType) -> bool {
+    let not = [BIT, VARBIT, MONEY, TSVECTOR, TSQUERY, VECTOR];
+    !not.contains(&element_type(ty.oid).unwrap_or(ty.oid))
 }
 
 /// The columns `cols` of `rel`.

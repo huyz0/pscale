@@ -193,3 +193,8 @@ alter_table:1241	the child table was refused (INHERITS)
 identity:173	the partition was refused, and its other order of columns
 alter_table:181	the partitioned table was refused
 alter_table:182	the partition was refused
+with:204	the view it wrote through is refused
+with:247	the TRUNCATE before it is refused
+with:250	the TRUNCATE before it is refused
+returning:17	the child table was refused (INHERITS)
+returning:19	the child table was refused (INHERITS)

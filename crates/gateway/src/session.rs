@@ -347,6 +347,9 @@ impl Session {
         };
         let max = if rows.can_stop() { max } else { u64::MAX };
         self.lend();
+        if max < u64::MAX {
+            rows.run_out()?;
+        }
         let to = (&mut self.sender, &mut self.cursors);
         let more = rows.send(max, &p.formats, to, out)?;
         self.take_back();
@@ -400,14 +403,14 @@ impl Session {
             if named {
                 self.see().await?;
             }
-            let reads = {
+            let writes = {
                 let q = q.lock().unwrap_or_else(PoisonError::into_inner);
                 let env = self.env();
                 bound.params = params::decode(given, q.prepared.params(), &env)?.into();
-                q.prepared.reads() && matches!(st.kind(), Kind::Planned(_))
+                q.prepared.writes() || !matches!(st.kind(), Kind::Planned(_))
             };
             // A query sees what is there now, a write what is there when it runs (`PortalStart`).
-            if reads {
+            if !writes {
                 let rows = self.start(Text::Prepared(q, &bound.params)).await?;
                 bound.rows = Some(rows);
             }

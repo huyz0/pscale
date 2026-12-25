@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use super::Bound;
-use crate::bind::Statement;
+use super::program::MET_ROWS;
 use crate::catalog::{Catalog, TableDef};
 use crate::ir::{Expr, Rel};
 
@@ -18,11 +18,13 @@ const MUCH: f64 = 4.0;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Sizes(Vec<(Arc<TableDef>, Option<f64>)>);
 
-/// Adds the tables that `rel` reads to `out`, those of subqueries too, each as often as it is read.
+/// Adds the tables that `rel` reads to `out`, those of subqueries and of writes in a `WITH` too, each as often as it is read.
 pub(crate) fn tables(rel: &Rel, out: &mut Vec<Arc<TableDef>>) {
     rel.walk(&mut |r| {
-        if let Rel::Scan { table, .. } = r {
-            out.push(Arc::clone(table));
+        match r {
+            Rel::Scan { table, .. } if table.id != MET_ROWS => out.push(Arc::clone(table)),
+            Rel::Write(w, _) => out.extend(w.table().cloned()),
+            _ => {}
         }
         r.each_expr(|e| {
             e.visit(&mut |e| {
@@ -37,8 +39,10 @@ pub(crate) fn tables(rel: &Rel, out: &mut Vec<Arc<TableDef>>) {
 impl Bound {
     /// Asks `catalog` for the rows of its tables, if they may be joined.
     pub(crate) fn measure(&mut self, catalog: &dyn Catalog) {
+        let [Some(rel), _] = self.stmt.sources() else {
+            return;
+        };
         let mut read = Vec::new();
-        let rel = self.stmt.rel();
         tables(rel, &mut read);
         if read.len() < 2 && !matches!(rel, Rel::With { .. }) {
             return;
@@ -78,26 +82,5 @@ impl Sizes {
     /// A rough size in bytes.
     pub(crate) fn bytes(&self) -> usize {
         size_of_val(&self.0[..])
-    }
-}
-
-impl Statement {
-    /// The relation that it reads.
-    pub(crate) fn rel(&self) -> &Rel {
-        let (Statement::Select { rel, .. }
-        | Statement::Insert { source: rel, .. }
-        | Statement::Update { source: rel, .. }
-        | Statement::Delete { source: rel, .. }) = self;
-        rel
-    }
-
-    /// The table that it writes.
-    pub(crate) fn target(&self) -> Option<&Arc<TableDef>> {
-        match self {
-            Statement::Select { .. } => None,
-            Statement::Insert { table, .. }
-            | Statement::Update { table, .. }
-            | Statement::Delete { table, .. } => Some(table),
-        }
     }
 }

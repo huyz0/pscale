@@ -56,6 +56,7 @@ pub(crate) fn rows(r: &Rel) -> f64 {
         }
         Rel::Limit { input, .. } | Rel::LockRows { input, .. } => rows(input),
         Rel::Common(c) => c.rows,
+        Rel::Write(w, _) => w.sources()[0].map_or(0.0, rows),
         Rel::With { input, .. } => rows(input),
         Rel::Append { inputs, .. } => inputs.iter().map(rows).sum(),
         Rel::Expand { input, sets, .. } => {

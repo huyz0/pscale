@@ -6,7 +6,9 @@ use std::sync::Arc;
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::ops::Ready;
-use pscale_exec::plan::{self, Joined, KeyPart, PhysicalPlan as P, Query, TableRef, range_tests};
+use pscale_exec::plan::{
+    self, InitValue, Joined, KeyPart, PhysicalPlan as P, Query, TableRef, range_tests,
+};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::{Datum, Field};
 
@@ -18,6 +20,8 @@ use crate::catalog::Catalog;
 use crate::error::{SqlError, SqlResult};
 use crate::types::SqlType;
 use crate::utility::Given as Written;
+
+mod with;
 
 /// The table id a [`Write::recheck`] query reads the one changed row under.
 pub const CHANGED_ROW: u32 = u32::MAX;
@@ -37,6 +41,44 @@ pub enum Program {
     Read(Arc<Ready>),
     /// `INSERT`, `UPDATE` or `DELETE`.
     Write(Arc<Write>),
+    /// A statement whose `WITH` writes.
+    With(Arc<With>),
+}
+
+/// A statement with writes in its `WITH`: all of it sees the tables as they were before it, and all
+/// its queries have the same init values. The init value that stands for the rows of a write gets
+/// them from whoever runs it ([`pscale_exec::ops::Run::give_rows`]).
+#[derive(Clone, Debug)]
+pub struct With {
+    /// The writes whose rows the statement reads, in the order to run them in.
+    pub before: Vec<Part>,
+    /// The statement: a [`Program::Read`] or a [`Program::Write`].
+    pub main: Program,
+    /// Those whose rows it does not read. They run once it has written, as Postgres has it.
+    pub after: Vec<Part>,
+}
+
+impl With {
+    /// Its writes, those of the `WITH` first.
+    pub fn writes(&self) -> impl Iterator<Item = &Arc<Write>> {
+        let main = match &self.main {
+            Program::Write(w) => Some(w),
+            _ => None,
+        };
+        let parts = self.before.iter().chain(&self.after);
+        parts.map(|p| &p.write).chain(main)
+    }
+}
+
+/// A write in a `WITH`.
+#[derive(Clone, Debug)]
+pub struct Part {
+    /// The init value that its `RETURNING` rows are.
+    pub init: usize,
+    /// What the query is called.
+    pub name: Arc<str>,
+    /// The write.
+    pub write: Arc<Write>,
 }
 
 /// Which write.
@@ -100,7 +142,7 @@ pub fn plan_copy(
             write,
             read: super::table_ref(&copy.read())?,
         }),
-        Program::Read(_) => Err(SqlError::internal("a COPY that writes nothing")),
+        _ => Err(SqlError::internal("a COPY that writes nothing")),
     }
 }
 
@@ -184,11 +226,23 @@ impl DoUpdate {
 impl Program {
     /// Splits `query`.
     pub fn new(query: &Arc<Ready>) -> SqlResult<Program> {
+        let is_write = |v: &InitValue| matches!(v, InitValue::Write(..));
+        match query.init.iter().any(is_write) {
+            true => with::split(query),
+            false => Program::one(query, false),
+        }
+    }
+
+    /// Splits `query`, whose writes are its root alone; `lends` if others go on with its init values.
+    fn one(query: &Arc<Ready>, lends: bool) -> SqlResult<Program> {
         let part = |root: P| Query {
             init: query.init.clone(),
             root,
         };
-        let ready = |root: P| Arc::new(Ready::new(part(root)));
+        let ready = |root: P| match lends {
+            true => Arc::new(Ready::lending(part(root))),
+            false => Arc::new(Ready::new(part(root))),
+        };
         let mut checked = false;
         let mut joined = &None;
         let mut conflict = None;

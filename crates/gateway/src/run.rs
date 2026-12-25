@@ -4,24 +4,23 @@ use std::pin::pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use pscale_catalog::{Snapshot, Table};
+use pscale_catalog::Snapshot;
 use pscale_exec::batch::Batch;
 use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::ops::{Helpers, Ready, Run, Settings, Watch};
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::session::Session as Calls;
 use pscale_exec::types::Datum;
+use pscale_sql::Catalog;
 use pscale_sql::cache::{Cached, PlanCache};
 use pscale_sql::plan::Program;
-use pscale_sql::plan::program::{Write, WriteKind};
-use pscale_sql::{Catalog, SqlError};
+use pscale_sql::plan::program::WriteKind;
 use pscale_store::{Pin, Txn};
 use pscale_syscat::Directory;
 use pscale_txn::View;
 
 use crate::ahead::{self, Ahead};
 use crate::answer::{Rows, Tag};
-use crate::dml;
 use crate::error::{Failure, Result, fail};
 use crate::explain::Explaining;
 use crate::guc::{Look, follow};
@@ -35,6 +34,7 @@ use crate::service::{Shared, Tenure};
 use crate::session::Session;
 use crate::source::Reader;
 use crate::stop::Stop;
+use crate::with::{Ran, table_of, writes};
 use crate::written::Written;
 
 /// The statement a plan is asked for.
@@ -302,27 +302,34 @@ impl Session {
             st.watch = Some(Arc::clone(&e.watch));
         }
         self.lend();
-        let (query, tag, rows) = match &planned.program {
-            Program::Read(q) => (Some(Arc::clone(q)), Tag::Sent, None),
+        let main = match &planned.program {
+            Program::With(w) => &w.main,
+            main => main,
+        };
+        let mut ran = Ran::default();
+        if !matches!(planned.program, Program::Read(_)) {
+            // In its own room: a write's is eight times a read's, and every statement would carry it.
+            let wrote = writes(&st, &planned.program, &seen.catalog, &mut self.list);
+            let wrote = Box::pin(wrote).await;
+            self.list.finish();
+            ran = wrote?;
+        }
+        let (query, tag) = match main {
             Program::Write(w) => {
-                // In its own room: a write's is eight times a read's, and every statement would carry it.
-                let wrote = Box::pin(write(&st, w, &seen.catalog, &mut self.list)).await;
-                self.list.finish();
-                let (count, written) = wrote?;
-                let count = w.returning.is_none().then_some(count);
-                let tag = Tag::Wrote(names(&w.kind).1, count);
-                (w.returning.clone(), tag, written)
+                let count = w.returning.is_none().then_some(ran.count);
+                (w.returning.clone(), Tag::Wrote(names(&w.kind).1, count))
             }
+            Program::Read(q) => (Some(Arc::clone(q)), Tag::Sent),
+            Program::With(_) => unreachable!("a statement has one WITH"),
         };
-        let mut run = match (&query, rows) {
-            (Some(q), Some((rows, mut source))) => {
-                let mut run = st.run(q, rows)?;
-                run.swap_values(&mut source);
-                Some(run)
+        let mut run = None;
+        if let Some(q) = &query {
+            let rows = ran.rows.unwrap_or_else(|| Written::new(&st));
+            let run = run.insert(st.run(q, rows)?);
+            if let Some(values) = &mut ran.values {
+                run.swap_values(values);
             }
-            (Some(q), None) => Some(st.run(q, Written::new(&st))?),
-            (None, _) => None,
-        };
+        }
         if let Some(run) = &mut run {
             run.start()?;
         }
@@ -338,6 +345,8 @@ impl Session {
             run: run.zip(query.map(|q| Pace::new(&q, &self.node))),
             batch: Batch::empty(),
             at: 0,
+            rest: Default::default(),
+            whole: !matches!(planned.program, Program::Read(_)),
             tag,
             sent: 0,
             style: st.style.clone(),
@@ -380,20 +389,4 @@ impl Session {
             format!("cannot execute {what} in a read-only transaction"),
         )
     }
-}
-
-async fn write(
-    st: &Statement,
-    w: &Write,
-    catalog: &Snapshot,
-    list: &mut dml::List,
-) -> Result<(u64, Option<(Written, Run)>)> {
-    dml::write(st, w, table_of(catalog, w.table.id)?, list).await
-}
-
-/// The table `id` of a write.
-pub(crate) fn table_of(catalog: &Snapshot, id: u64) -> Result<&Table> {
-    let table = u32::try_from(id).ok().and_then(|id| catalog.by_id(id));
-    let e = "a write to a table not in the catalog";
-    Ok(table.ok_or_else(|| SqlError::internal(e))?)
 }

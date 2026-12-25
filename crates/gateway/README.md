@@ -29,7 +29,8 @@ is a node's `Service`, `Session` one client's.
   query looks between batches, a waiting one is woken. `Deadlines::tick` is the clock.
 - **Idle** in a READ COMMITTED block, a session holds no snapshot but that of its open portals.
 - **Bounds:** `query_memory` for the statement of a session and its open cursors and portals together, `max_connections`, `plan_cache` per database; the store
-  bounds rows and buffered writes. What `RETURNING` keeps counts against `query_memory`, a
+  bounds rows and buffered writes. What `RETURNING` keeps counts against `query_memory`, twice
+  if the client asks for some rows at a time; a
   session's prepared statements, portals, cursors and savepoints against `session_memory` (64 MiB), and the rows that
   cursors keep against as much again; its settings take at most 1 MiB. What queries and cursors' rows take comes from one pool for the node (`all_query_memory`, 1 GiB),
   of which a database holds at most four times what it leaves. Loaded catalogs are not charged yet.
@@ -64,6 +65,12 @@ Answered otherwise:
 - `FOR UPDATE` and the like lock the rows of a batch together, though never more than a `LIMIT` over them asks for
   (a join between the two, or one with a `LATERAL` subquery that locks, may take a batch): where a
   client stops reading (an `Execute` of some rows), or a later row fails, more rows are locked than were sent.
+- Writes in a `WITH` run one after the other and before the first row of a `SELECT` over them goes out, where
+  Postgres runs them as their rows are read. So of two that write one row another may win than in Postgres,
+  whose manual promises neither, and `FOR UPDATE` of a table that one of them writes and nobody reads is refused,
+  unless that write itself reads all the rows that are locked.
+  The rows of the `SELECT` itself go out as they are made, so some may come before its error.
+- Where a wait for a later row ends in `lock_timeout`, `ON CONFLICT DO UPDATE` has not updated the rows before it yet, so an error of theirs is not seen.
 - `ON CONFLICT` over several unique keys may keep a lock on a free key of a row that it did not insert, until the transaction ends, if the row in the way came after the statement began.
 - From REPEATABLE READ on, `ON CONFLICT DO NOTHING` passes over a row that others rewrote since the snapshot with the same values, where Postgres fails with `40001`.
 - Constants that fail (`1/0`) fail when the query runs: in a `CASE` branch that a parameter rules
@@ -77,6 +84,7 @@ Answered otherwise:
 - A cursor computes its rows under the settings (`DateStyle`, `TimeZone`) of its `DECLARE`, not of each `FETCH`.
 - The error of a prepared statement that is planned again at `EXECUTE` has its position in the statement's own text, not in
   that of the `PREPARE`.
+- `EXPLAIN ANALYZE` refuses a statement whose `WITH` writes.
 - `EXPLAIN` tells nothing of a sort's method or a hash table's size, buffers and WAL, and `Inner Unique` is always
   false. A node over a subquery in `FROM` does not name it, `VERBOSE` does not list what `RETURNING` gives, and an expression is shown
   as it is computed: `(x)::bigint = 5` where Postgres knows an operator of the two types, `power(a, b)` for `a ^ b`,

@@ -40,9 +40,8 @@ masks = ["0A000", "42601:cycle ", "42601:search ", "42601:with a SEARCH", "42701
          "42701:search ", "42804:CYCLE ", "42883", "42P01", "42804:recursive query", "42P19"]
 
 [[refused]]
-feature = "data-modifying statements in WITH"
-reason = "FR-Q2 (v1), M3.146"
-masks = ["0A000", "42P01"]
+feature = "could not implement recursive UNION"
+reason = "Postgres refuses it with the same words, but not before it plans the statement"
 
 [[refused]]
 feature = "function pg_typeof"
