@@ -1,6 +1,7 @@
 //! The files behind a store's memory: loading them, and the background work on them.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -43,6 +44,10 @@ struct Pace {
     not_before: SimTime,
     /// The leadership it was set in: another knows nothing of what is left to delete.
     fence: Option<Fence>,
+    /// Somebody works on it.
+    busy: bool,
+    /// Its last turn left as many new files as it may have.
+    late: bool,
 }
 
 #[derive(Default)]
@@ -52,6 +57,10 @@ pub(crate) struct Buckets {
     pace: Mutex<BTreeMap<u64, Pace>>,
     random: Option<Arc<dyn Fn() -> u128 + Send + Sync>>,
     retire_after: Duration,
+    /// [`pscale_fold::compact::Policy::l0_files_max`].
+    files_max: usize,
+    /// Buckets that are late.
+    late: AtomicUsize,
 }
 
 impl Buckets {
@@ -63,6 +72,8 @@ impl Buckets {
             pace: Mutex::default(),
             random: Some(s.shared.random.clone()),
             retire_after: s.shared.settings.retire_after,
+            files_max: s.shared.settings.policy.l0_files_max,
+            late: AtomicUsize::new(0),
         }
     }
 
@@ -83,76 +94,8 @@ impl Store {
         (!files.list.is_empty()).then(|| files.layout.bucket_of(db))
     }
 
-    /// Does what the buckets' files need now: folds memory that is due, compacts, tells the
-    /// group, deletes what is no longer named. The runtime calls it again and again beside
-    /// [`Store::tick`], a second or so after it returned; with nothing to do it makes no request.
-    /// Building a file is work for a core: it wants a thread that no session waits for.
-    ///
-    /// An error is for the runtime's log: the store goes on, and the bucket is tried again
-    /// later, each time it fails twice as much later.
-    pub async fn maintain(&self) -> Result<(), FoldError> {
-        let mut result = Ok(());
-        // Those with a lot to do for their indexes take turns with all others.
-        loop {
-            let (more, done) = self.round().await;
-            result = result.and(done);
-            // An error is to be heard of now, not once all is done.
-            if !more || result.is_err() {
-                return result;
-            }
-        }
-    }
-
-    /// One round of every bucket that is due, and whether one has more to do at once.
-    async fn round(&self) -> (bool, Result<(), FoldError>) {
-        let (mut more, mut result) = (false, Ok(()));
-        for (&bucket, files) in &self.files().list {
-            let now = self.all.clock.now();
-            if now < self.files().pace(bucket, |p| p.not_before) {
-                continue;
-            }
-            let tenure = match self.work_on(bucket) {
-                Some(tenure) => tenure,
-                None => {
-                    if let Some(indexes) = files.indexes()
-                        && !self.leads()
-                    {
-                        indexes.rest();
-                    }
-                    continue;
-                }
-            };
-            let host = BucketHost {
-                store: self,
-                bucket,
-            };
-            let done = files.maintain(&tenure, &host).await;
-            self.files().pace(bucket, |p| match &done {
-                Ok(round) => {
-                    more |= round.more;
-                    *p = Pace {
-                        again: if round.more {
-                            Some(Timestamp::ZERO)
-                        } else {
-                            round.next
-                        },
-                        fence: p.fence,
-                        ..Pace::default()
-                    }
-                }
-                Err(_) => {
-                    let wait = RETRY.saturating_mul(1 << p.failures.min(6)).min(RETRY_MAX);
-                    p.failures += 1;
-                    p.not_before = now + wait;
-                }
-            });
-            result = result.and(done.map(|_| ()));
-        }
-        (more, result)
-    }
-
-    /// This node's leadership if `bucket` has work now.
-    fn work_on(&self, bucket: u64) -> Option<Tenure> {
+    /// This node's leadership if `bucket` has work now, and the bytes of memory that a fold would free.
+    fn work_on(&self, bucket: u64) -> Option<(Tenure, usize)> {
         // Whoever answers has locks of its own, and may hold them while it asks for rows.
         let indexes = self.files().of(bucket).indexes();
         let (any, indexes) = indexes.map_or((false, None), |i| (true, i.next()));
@@ -166,6 +109,10 @@ impl Store {
         let (now, folded) = (g.replica.now(), g.replica.folded(bucket) > 0);
         let pace = self.files().pace(bucket, |p| {
             if p.fence != Some(tenure.fence()) {
+                // Others may have merged them since.
+                if std::mem::take(&mut p.late) {
+                    self.files().late.fetch_sub(1, Relaxed);
+                }
                 // An earlier leader may have left objects to delete, if the log, which goes back
                 // to the group's last folds, has one of this bucket: one look at the manifest
                 // once their time has come.
@@ -176,13 +123,17 @@ impl Store {
                     p.again = Some(now);
                 }
                 p.fence = Some(tenure.fence());
+                (p.failures, p.not_before) = (0, SimTime::default());
             }
             *p
         });
+        if self.all.clock.now() < pace.not_before {
+            return None;
+        }
         let due = pace.failures > 0
             || g.replica.wants_folder(bucket)
             || pace.again.into_iter().chain(indexes).any(|at| at <= now);
-        due.then_some(tenure)
+        due.then(|| (tenure, g.replica.fold_frees(bucket)))
     }
 
     /// Loads the files this leader found `bucket` with, for a read that needs them.
@@ -339,3 +290,4 @@ impl Host for BucketHost<'_> {
 
 #[cfg(test)]
 mod tests;
+mod turns;

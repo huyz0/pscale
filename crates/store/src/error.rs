@@ -21,6 +21,8 @@ pub enum StoreError {
     /// `58030`: the object store could not be read, or what it returned.
     /// Why, in words that name no object.
     Files(&'static str),
+    /// `53400`: files of a bucket it writes to wait for merges that don't come; retry later.
+    Behind,
     /// `58030`: the log failed or the engine broke. The process must restart and replay.
     Stopped,
 }
@@ -35,6 +37,7 @@ impl StoreError {
             StoreError::LockTimeout => "55P03",
             StoreError::NotServing => "57P03",
             StoreError::Unknown => "08007",
+            StoreError::Behind => "53400",
             StoreError::Files(_) | StoreError::Stopped => "58030",
         }
     }
@@ -83,6 +86,7 @@ impl Wire for StoreError {
                 put_bytes(why.as_bytes(), out);
             }
             StoreError::Stopped => out.push(5),
+            StoreError::Behind => out.push(6),
         }
     }
     fn take(b: &mut &[u8]) -> Option<Self> {
@@ -97,6 +101,7 @@ impl Wire for StoreError {
                 StoreError::Files(known.copied().unwrap_or(INTERNAL))
             }
             5 => StoreError::Stopped,
+            6 => StoreError::Behind,
             _ => return None,
         })
     }
@@ -136,6 +141,7 @@ impl fmt::Display for StoreError {
             StoreError::NotServing => f.write_str("the database system is not accepting queries"),
             StoreError::Unknown => f.write_str("the outcome of the commit is unknown"),
             StoreError::Files(why) => write!(f, "could not read the database's files: {why}"),
+            StoreError::Behind => f.write_str("too many of the database's files wait to be merged"),
             StoreError::Stopped => f.write_str("the transaction log failed"),
         }
     }
@@ -159,13 +165,14 @@ mod tests {
     fn errors_reach_another_node() {
         same(StoreError::Txn(TxnError::Deadlock));
         same(StoreError::LockTimeout);
+        same(StoreError::Behind);
         same(StoreError::NotServing);
         same(StoreError::Unknown);
         same(StoreError::Stopped);
         let mut b = Vec::new();
         StoreError::Files("unheard of").put(&mut b);
         assert_eq!(StoreError::read(&b), Some(StoreError::Files(INTERNAL)));
-        assert_eq!(StoreError::read(&[6]), None);
+        assert_eq!(StoreError::read(&[7]), None);
     }
 
     #[test]

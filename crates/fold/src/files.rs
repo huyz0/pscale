@@ -2,6 +2,7 @@
 //! another leader deleted, and the folder of each leadership in turn.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use futures_util::lock::Mutex;
 use pscale_bucket::{
@@ -80,6 +81,7 @@ pub struct Files<Z> {
     /// The manifest as the leadership found it.
     first: Mutex<Option<(Fence, Option<Loaded>)>>,
     folder: Mutex<Option<Folder<Z>>>,
+    new_files: AtomicUsize,
     indexes: Option<Arc<dyn Indexes>>,
 }
 
@@ -101,6 +103,7 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
             held: Arc::default(),
             first: Mutex::new(None),
             folder: Mutex::new(None),
+            new_files: AtomicUsize::new(0),
         }
     }
 
@@ -171,6 +174,8 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
         let mut slot = self.folder.lock().await;
         let fence = tenure.fence();
         if slot.as_ref().is_none_or(|f| f.tenure().fence() != fence) {
+            // What an earlier leadership counted says nothing of now.
+            self.new_files.store(0, Relaxed);
             let known = host.work().known;
             let from = self.start(tenure, &known).await?;
             let s = &self.shared;
@@ -189,7 +194,15 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
             host.show(tenure, folder.view().cloned());
             *slot = Some(folder);
         }
-        maintain(host, slot.as_mut().expect("just made")).await
+        let folder = slot.as_mut().expect("just made");
+        let done = maintain(host, folder).await;
+        self.new_files.store(folder.new_files(), Relaxed);
+        done
+    }
+
+    /// How many new files the last round left that are still to be merged, whether it ended or failed.
+    pub fn new_files(&self) -> usize {
+        self.new_files.load(Relaxed)
     }
 
     /// The newest version of `key` in `files` at or before `ts`, as [`View::get`]; from the

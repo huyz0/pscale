@@ -162,6 +162,24 @@ impl Engine {
             || (full && sizes().max() == Some(active.bytes()))
     }
 
+    /// The bytes of memory that a fold of `bucket` would free now: none if none is due or unfinished.
+    pub(crate) fn fold_frees(&self, bucket: u64) -> usize {
+        self.data.bucket(bucket).map_or(0, |b| {
+            let frozen = b.parts.bytes() - b.parts.active().bytes();
+            let active = self.fold_due(bucket).then(|| b.parts.active().bytes());
+            frozen + active.unwrap_or(0)
+        })
+    }
+
+    /// The bucket that `id` would commit to, by its first write: a transaction is of one database.
+    pub fn bucket_written(&self, id: TxnId) -> Option<u64> {
+        if !self.is_active(id) {
+            return None;
+        }
+        let key = self.txns.get(&id)?.writes.first_key()?;
+        Some(self.data.of(key).id)
+    }
+
     /// Whether the leader has work on `bucket`'s files: a fold due or unfinished, or what an
     /// earlier leader left. An idle bucket has none.
     pub(crate) fn wants_folder(&self, bucket: u64) -> bool {

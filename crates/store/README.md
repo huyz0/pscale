@@ -28,7 +28,8 @@ group, its transaction engine. A `Store` is one group of it, and a `Txn` one ses
   and its `sync` succeeds only after the flushing session reported the real one.
 - **Files** (`Store::open_with_files`, decision OQ-58): what memory does not hold is read from the
   buckets' SSTs, outside the lock, by the same calls: a scan merges memory and files chunk by
-  chunk. `Store::maintain` folds, compacts and deletes; the runtime calls it about once a second on
+  chunk. `Store::maintain` folds, compacts and deletes, on as many threads as call it, each at another
+  bucket (`files/turns.rs`, which also makes commits wait for merges that are late); the runtime calls it about once a second on
   a thread of its own, and it makes no request with nothing to do. Files that another leader
   deleted are replaced by the current ones, or the read fails with `40001`; an object store that
   does not answer fails the statement with `58030`.

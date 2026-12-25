@@ -39,7 +39,7 @@ Found while reading the code for this design (`main` at 08d735fc). Each is a pla
    an open snapshot held when they were last merged. pscale has no `VACUUM` to run by hand (FR-O4), so this needs §3.2.
 2. **Small L0 files are merged again and again** (fixed 2026-12-25, §3.4)**.** At 8 files all of L0 becomes one file, which is one of the next 8. With folds
    far smaller than the run, a byte is written 18 times instead of 8 to 12 (§3.4).
-3. **All work on files has one thread, a bucket at a time** (`Store::round`, `crates/node/src/threads.rs`). While one bucket
+3. **All work on files has one thread, a bucket at a time** (fixed 2026-12-25 in the store, §3.3)**.** While one bucket
    merges for minutes no other is folded, and nothing slows its writers at 20 L0 files, as NFR-O9 asks. Writers find out when
    memory is full, with `53200`.
 4. **Query memory has no sum** (fixed 2026-12-25, [M3 memory](../milestones/M3/memory/SPEC.md))**.** `--query-memory` (256 MB) limits a session's queries, and nothing adds up the sessions. Each has two such
@@ -103,7 +103,11 @@ These are cell settings with the list prices as defaults. A volume cell (OQ-59) 
 - **Two gears.** While every job can end before its deadline, workers run in the kernel's lowest class (`SCHED_IDLE`), as
   OQ-70's helpers do, and take only idle cores. Once one can't, a worker runs as a session does, and more
   start: up to a quarter of the cores, then half.
-- **Then writers slow down,** only when merging is late: a bucket has 20 files, its merge has been due since then, and more folds arrive. Its commits wait, longer
+- **Built since 2026-12-25** ([M2 upkeep](../milestones/M2/upkeep/SPEC.md), AC-484 to AC-488): several threads may work on a group's buckets, and the one whose fold frees the most memory comes first, then the one with
+  the most files. A node has one thread for each group, which is enough while a group has one bucket. More are to start with the first group that has several, half of the cores at most (8), each at some 80 MB; and
+  not in the lowest class: a worker that never gets a core there would keep its bucket from all others, and Linux lets no process without the right to it leave that class again.
+- **Still open:** a bucket's folds wait while it merges. A merge of a large bucket takes minutes, and memory for rows may fill meanwhile. Folds beside a merge need a change of `Flush.tla`.
+- **Then writers slow down,** only when merging is late: a bucket still has 20 files after its turn. Its commits wait, longer
   with each file, at most a second each. At 30 files they fail with `53400` (NFR-O7: a refusal, not a timeout). As long as merges keep up nobody waits, whatever the number of files (§3.4).
 - **An object-store outage isn't lateness.** Files not uploaded yet don't count, and memory's and the disk's limits apply as NFR-O6 has it. When the store is back,
   a bucket's backlog is uploaded no faster than merges take it in, so that it doesn't count as late then either.

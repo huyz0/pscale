@@ -34,6 +34,8 @@ use crate::tenure::{Held, Tenure};
 /// [`RETRY_MOST`].
 const RETRY_LEAST: Duration = Duration::from_secs(10);
 const RETRY_MOST: Duration = Duration::from_secs(3600);
+/// And no longer than this while L0 has as many files as it may: commits wait for that merge.
+const RETRY_LATE: Duration = Duration::from_secs(60);
 /// Deletes sent at once, and in one sweep.
 const DELETES: usize = 16;
 const SWEEP: usize = 1_024;
@@ -50,6 +52,8 @@ const EDITS: usize = 8;
 pub struct Failed {
     times: u32,
     until: Timestamp,
+    /// The end of [`RETRY_LATE`].
+    late: Timestamp,
 }
 
 impl Failed {
@@ -57,6 +61,7 @@ impl Failed {
     pub fn again(&mut self, now: Timestamp) {
         let wait = RETRY_LEAST.saturating_mul(1 << self.times.min(16));
         self.until = later(now, wait.min(RETRY_MOST));
+        self.late = later(now, wait.min(RETRY_LATE));
         self.times += 1;
     }
 
@@ -64,7 +69,7 @@ impl Failed {
     fn before(&self) -> Failed {
         Failed {
             times: self.times.saturating_sub(1),
-            until: Timestamp::ZERO,
+            ..Failed::default()
         }
     }
 
@@ -270,10 +275,21 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
     /// open on this leader. None while deletes are far behind, since its inputs would join them,
     /// for a while after one failed, and if the last one could not make L0 smaller.
     pub fn compaction(&self, oldest: Option<Timestamp>, now: Timestamp) -> Option<Planned> {
-        if now < self.failed.until {
+        if now < self.compact_again() {
             return None;
         }
         self.wanted(oldest, now)
+    }
+
+    /// The earliest time for the next compaction, after one that failed.
+    fn compact_again(&self) -> Timestamp {
+        let most = self.settings.policy.l0_files_max;
+        let late = self.manifest().is_some_and(|m| l0_files(&m.set) >= most);
+        if late {
+            self.failed.late
+        } else {
+            self.failed.until
+        }
     }
 
     fn wanted(&self, oldest: Option<Timestamp>, now: Timestamp) -> Option<Planned> {
@@ -391,12 +407,18 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
         Ok(applied)
     }
 
+    /// How many new files a read has to look in, but none if merging them can't make them fewer.
+    pub fn new_files(&self) -> usize {
+        let m = self.manifest().filter(|m| self.stuck != l0(m));
+        m.map_or(0, |m| l0_files(&m.set))
+    }
+
     /// When a compaction that failed may be tried again, if the files still call for one. They may
     /// not: a try whose answer was lost can have done its work.
     pub fn retry(&mut self, oldest: Option<Timestamp>, now: Timestamp) -> Option<Timestamp> {
         if self.wanted(oldest, now).is_none() {
             self.failed = Failed::default();
         }
-        self.failed.next()
+        self.failed.next().map(|_| self.compact_again())
     }
 }

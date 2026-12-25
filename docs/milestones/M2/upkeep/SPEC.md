@@ -23,7 +23,11 @@ any more stayed in the store for good, and so did what an open snapshot had kept
   that are alike in size make one, and L0 goes into the run at 18% of its bytes instead of 10%. Three settings of a cell, `Policy`; `l0_alike_pct` at its most, 8 files and
   10% are the old rule.
 
-Not changed: what a merge may drop (OQ-54, `Compaction.tla`, where a merge takes any files) and the order of steps (`Flush.tla`).
+- `pscale-store`: several threads may work on files at once, each at another bucket, and the bucket that needs it most comes first. A commit to a bucket whose merges are late waits.
+- `pscale-node`: says on standard error when it slows commits down.
+
+Not changed: what a merge may drop (OQ-54, `Compaction.tla`, where a merge takes any files) and the order of steps (`Flush.tla`):
+one bucket's folds and merges still follow each other.
 Not covered: rows of dropped tables, which nothing deletes yet (OQ-91), rows that PITR will keep (M7), dead rows that are in the way
 of reads (OQ-95's other two reasons, M11), and a bucket whose log says nothing of it any more when a new leader starts: it is
 looked at when next used (OQ-58).
@@ -52,6 +56,15 @@ looked at when next used (OQ-58).
   written for real agree.
 - AC-483: Point reads take at most 1.1 times as long as under the old rule, on average over the same folds.
 
+- AC-484: `Store::maintain` may run on several threads side by side, each at another bucket. A bucket that takes long holds no other up, and a thread that gives up halfway leaves its bucket
+  to others.
+- AC-485: First comes the bucket whose fold frees the most memory, then the one with the most new files. Each has one turn a round.
+- AC-486: Once a bucket still has `l0_files_max` new files after its turn, its commits wait 100 ms, and as much longer for each more, a second at most. From half more on they fail with `53400`.
+  Reads, commits elsewhere and commits to a bucket whose merges keep up wait for nothing. Not late are files that no merge can make fewer, as they hold a revoked database, and what an
+  earlier leadership of the node left.
+- AC-487: While commits wait for a merge that failed, it is tried again at least once a minute.
+- AC-488: Every planted fault in who is next, in the wait and in the count of late buckets fails a test, or has its reason.
+
 ## Test plan
 
 AC-470 against a brute force over random entries, seen failing with counts of zero. AC-471 first, as a bucket with a real clock and a metered store: it
@@ -75,7 +88,7 @@ is the measure of the merge itself (AC-115), unchanged.
 - *A wrong estimate.* A delete counts as an average row of its database. Too high, it brings a merge sooner than it pays; too low, the limit holds.
   A bucket that is only added to pays for a merge every 6 days that it didn't need. Each merge counts anew.
 - *Many merges due together,* a week after a nightly job that deletes in all databases: one thread does the files of a node, a bucket at a time, so they
-  hold up folds ([auto-tuning](../../../design/auto-tuning.md) §2, 3). That is the next thing to fix.
+  hold up folds. M2.172 lets several threads do it.
 - *A database of which one key version is revoked and another not:* `compact::run` decides from a job's inputs, so a merge of new files alone may take
   in rows that the next merge of all pins again. No keyring has versions yet; `run` must be told of the whole set before key rotation exists.
 - *A key that is restored:* its database counts again from the bucket's next manifest on, not at once.
@@ -83,8 +96,11 @@ is the measure of the merge itself (AC-115), unchanged.
 
 - *Files that are never alike,* each a sixth of the one before: they go into the run at 20 files or 18%, as before.
 - *Folds below 256 KiB:* 10.6 times with 128 KiB and 11.0 with 64 KiB, before 25.7 and 40.1, and reads take up to 1.14 times as long. A fold that small is one made by its age, in a bucket with few writes.
+- *A commit that waits holds its row locks* for up to a second. It waits before its timestamp, so no reader waits with it.
+- *A node's group has one bucket today,* so its one thread is enough, and what waits is every commit of the group, of all its databases. Folds of a bucket still wait for its own merge.
+- *A spread transaction* is slowed by the part that decides it, not by its others.
 - *The model's updates are even.* Rows added at the end, or updates of few rows, make the run merge less than this, never more.
 
 ## Tasks
 
-M2.170 the counts, the rule and its use (AC-470 to AC-479). M2.171 merges of files alike in size (AC-480 to AC-483).
+M2.170 the counts, the rule and its use (AC-470 to AC-479). M2.171 merges of files alike in size (AC-480 to AC-483). M2.172 several threads for files, and commits that wait for merges that are late (AC-484 to AC-488).
