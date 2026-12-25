@@ -408,7 +408,7 @@ fn joins_past_the_mask_width_keep_their_written_shape() {
     on_a_deep_stack(wide_joins);
 }
 
-fn on_a_deep_stack(f: fn()) {
+pub(super) fn on_a_deep_stack(f: impl FnOnce() + Send + 'static) {
     let thread = std::thread::Builder::new().stack_size(256 << 20);
     thread.spawn(f).expect("thread").join().expect("plans");
 }

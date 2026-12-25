@@ -81,20 +81,28 @@ fn strict_on(e: &Expr, side: &[ColId]) -> bool {
     }
 }
 
+/// How many nodes the conditions of a statement may get more, all together, by moving down.
+const MOST_ADDED: usize = 1 << 17;
+
 /// Pushes filters down through `rel`.
 pub(crate) fn push(rel: Rel) -> Rel {
+    let mut room = MOST_ADDED;
+    push_within(rel, &mut room)
+}
+
+fn push_within(rel: Rel, room: &mut usize) -> Rel {
     match rel {
         Rel::Filter { input, pred } => {
             let mut preds = Vec::new();
             conjuncts(pred, &mut preds);
-            push_filter(*input, preds)
+            push_filter(*input, preds, room)
         }
         Rel::Join {
             kind,
             left,
             right,
             on,
-        } => join(kind, *left, *right, on, Vec::new()),
+        } => join(kind, *left, *right, (on, Vec::new()), room),
         mut r => {
             for i in r.inputs_mut() {
                 let taken = std::mem::replace(
@@ -104,7 +112,7 @@ pub(crate) fn push(rel: Rel) -> Rel {
                         cols: Vec::new(),
                     },
                 );
-                *i = push(taken);
+                *i = push_within(taken, room);
             }
             r
         }
@@ -112,20 +120,20 @@ pub(crate) fn push(rel: Rel) -> Rel {
 }
 
 /// `preds` over `input`, moved as far down as each may go.
-fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
+fn push_filter(input: Rel, mut preds: Vec<Expr>, room: &mut usize) -> Rel {
     match input {
         Rel::Filter { input, pred } => {
             let mut inner = Vec::new();
             conjuncts(pred, &mut inner);
             inner.append(&mut preds);
-            push_filter(*input, inner)
+            push_filter(*input, inner, room)
         }
         Rel::Join {
             kind,
             left,
             right,
             on,
-        } => join(kind, *left, *right, on, preds),
+        } => join(kind, *left, *right, (on, preds), room),
         Rel::Lateral {
             input,
             index,
@@ -137,7 +145,7 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
         } => {
             let (below, above) = of_row(preds, &input);
             let rel = Rel::Lateral {
-                input: Box::new(push_filter(*input, below)),
+                input: Box::new(push_filter(*input, below, room)),
                 index,
                 args,
                 outer,
@@ -156,7 +164,7 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
         } => {
             let (below, above) = of_row(preds, &input);
             let rel = Rel::Expand {
-                input: Box::new(push_filter(*input, below)),
+                input: Box::new(push_filter(*input, below, room)),
                 sets,
                 ordinality,
                 outer,
@@ -173,7 +181,7 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
             // `EXCEPT` compares what the condition may tell apart (`recurse_pushdown_safe`).
             let whole = matches!(*input, Rel::Append { whole: true, .. });
             for p in preds {
-                match over_input(&p, &groups, &aggs).filter(|_| !whole) {
+                match over_input(&p, &groups, &aggs, room).filter(|_| !whole) {
                     Some(b) => {
                         below.push(b);
                         // Without `GROUP BY` there is a group even of no rows.
@@ -185,7 +193,7 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
                 }
             }
             let rel = Rel::Aggregate {
-                input: Box::new(push_filter(*input, below)),
+                input: Box::new(push_filter(*input, below, room)),
                 groups,
                 aggs,
             };
@@ -193,11 +201,13 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
         }
         // What a filter reads of a projection is computed below it instead.
         Rel::Project { input, exprs } => {
-            let (below, above) = through(preds, |id| {
-                exprs.iter().find(|(c, _)| *c == id).map(|(_, e)| e.clone())
-            });
+            let (below, above) = through(
+                preds,
+                |id| exprs.iter().find(|(c, _)| *c == id).map(|(_, e)| e),
+                room,
+            );
             let rel = Rel::Project {
-                input: Box::new(push_filter(*input, below)),
+                input: Box::new(push_filter(*input, below, room)),
                 exprs,
             };
             filter(rel, above)
@@ -219,7 +229,7 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
                 !read.is_empty() && read.iter().all(key) && moves(p)
             });
             let rel = Rel::Window {
-                input: Box::new(push_filter(*input, below)),
+                input: Box::new(push_filter(*input, below, room)),
                 partition,
                 order,
                 frame,
@@ -230,7 +240,7 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
         Rel::Sort { input, keys } => {
             let (below, above) = preds.into_iter().partition(|p| !p.is_volatile());
             let rel = Rel::Sort {
-                input: Box::new(push_filter(*input, below)),
+                input: Box::new(push_filter(*input, below, room)),
                 keys,
             };
             filter(rel, above)
@@ -240,18 +250,23 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
             whole: false,
             cols,
         } => {
-            let (below, above): (Vec<Expr>, _) = preds
+            let (mut below, mut above): (Vec<Expr>, Vec<Expr>) = preds
                 .into_iter()
                 .partition(|p| moves(p) && reads_only(p, &cols));
+            // Each member after the first takes a copy.
+            let one: usize = below.iter().map(|p| p.nodes(*room + 1)).sum();
+            match room.checked_sub(one.saturating_mul(inputs.len().saturating_sub(1))) {
+                Some(left) => *room = left,
+                None => above.append(&mut below),
+            }
             let each = |input: Rel| {
                 let own = input.output();
-                let column = |id| {
-                    let at = cols.iter().position(|(c, _)| *c == id)?;
-                    let (id, ty) = own[at];
-                    Some(Expr::Col { id, ty })
-                };
-                let (below, _) = through(below.clone(), column);
-                push_filter(input, below)
+                let own: Vec<Expr> = { own.into_iter() }
+                    .map(|(id, ty)| Expr::Col { id, ty })
+                    .collect();
+                let column = |id| own.get(cols.iter().position(|(c, _)| *c == id)?);
+                let (below, _) = through(below.clone(), column, room);
+                push_filter(input, below, room)
             };
             let rel = Rel::Append {
                 inputs: inputs.into_iter().map(each).collect(),
@@ -260,7 +275,7 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
             };
             filter(rel, above)
         }
-        other => filter(push(other), preds),
+        other => filter(push_within(other, room), preds),
     }
 }
 
@@ -287,54 +302,63 @@ fn reads_only(e: &Expr, of: &[(ColId, SqlType)]) -> bool {
 
 /// Those of `preds` that can be computed below a node, with what `column` says in place of each of
 /// its columns, and the others.
-fn through(preds: Vec<Expr>, column: impl Fn(ColId) -> Option<Expr>) -> (Vec<Expr>, Vec<Expr>) {
+fn through<'a>(
+    preds: Vec<Expr>,
+    column: impl Fn(ColId) -> Option<&'a Expr>,
+    room: &mut usize,
+) -> (Vec<Expr>, Vec<Expr>) {
     let (mut below, mut above) = (Vec::new(), Vec::new());
     for p in preds {
-        let mut b = p.clone();
-        match !cols(&p).is_empty() && put(&mut b, &column) && moves(&b) {
-            true => below.push(b),
-            false => above.push(p),
+        let b = if cols(&p).is_empty() {
+            None
+        } else {
+            put(&p, &|id| column(id).map(Some).ok_or(()), room)
+        };
+        match b.filter(moves) {
+            Some(b) => below.push(b),
+            None => above.push(p),
         }
     }
     (below, above)
 }
 
-/// Replaces each column of `e` by what `column` says; false if there is one it does not know.
-fn put(e: &mut Expr, column: &impl Fn(ColId) -> Option<Expr>) -> bool {
-    if let Expr::Col { id, .. } = e {
-        return match column(*id) {
-            Some(x) => {
-                *e = x;
-                true
-            }
-            None => false,
-        };
-    }
-    let mut all = e.children_mut().into_iter();
-    all.all(|c| put(c, column))
+/// `e` with what `column` says in place of each of its columns ([`Expr::put`]), if the whole does not
+/// get too long.
+fn put<'a>(
+    e: &Expr,
+    column: &impl Fn(ColId) -> Result<Option<&'a Expr>, ()>,
+    room: &mut usize,
+) -> Option<Expr> {
+    let mut e = e.clone();
+    e.put_within(column, room).then_some(e)
 }
 
 /// `pred`, which filters a grouping, over the grouping's input: with each key in place of its
 /// column. `None` if it has to stay: it reads an aggregate, or its value or cost is not that of
 /// one evaluation for each row (a volatile function, a subquery that
 /// is not computed once before).
-fn over_input(pred: &Expr, groups: &[(ColId, Expr)], aggs: &[(ColId, AggCall)]) -> Option<Expr> {
+fn over_input(
+    pred: &Expr,
+    groups: &[(ColId, Expr)],
+    aggs: &[(ColId, AggCall)],
+    room: &mut usize,
+) -> Option<Expr> {
     if cols(pred).iter().any(|c| aggs.iter().any(|(a, _)| a == c)) {
         return None;
     }
-    let mut below = pred.clone();
-    let key = |id| {
-        groups
-            .iter()
-            .find(|(k, _)| *k == id)
-            .map(|(_, e)| e.clone())
-    };
-    put(&mut below, &key);
-    moves(&below).then_some(below)
+    // What is no key is a column of a query around this one.
+    let key = |id| Ok({ groups.iter() }.find(|(k, _)| *k == id).map(|(_, e)| e));
+    put(pred, &key, room).filter(moves)
 }
 
 /// A join with `above` filtering its result, conjuncts moved down where they may go.
-fn join(mut kind: JoinKind, left: Rel, right: Rel, on: Option<Expr>, above: Vec<Expr>) -> Rel {
+fn join(
+    mut kind: JoinKind,
+    left: Rel,
+    right: Rel,
+    (on, mut above): (Option<Expr>, Vec<Expr>),
+    room: &mut usize,
+) -> Rel {
     let (l, r) = (ids(&left), ids(&right));
     // Outer-join reduction: a filter above that rejects the nullable side's all-null rows.
     let rejects = |side: &[ColId]| above.iter().any(|p| strict_on(p, side));
@@ -358,7 +382,6 @@ fn join(mut kind: JoinKind, left: Rel, right: Rel, on: Option<Expr>, above: Vec<
     if let Some(on) = on {
         conjuncts(on, &mut on_parts);
     }
-    let mut above = above;
     if kind == JoinKind::Inner {
         above.append(&mut on_parts);
     }
@@ -389,8 +412,8 @@ fn join(mut kind: JoinKind, left: Rel, right: Rel, on: Option<Expr>, above: Vec<
     }
     let joined = Rel::Join {
         kind,
-        left: Box::new(push_filter(left, to_left)),
-        right: Box::new(push_filter(right, to_right)),
+        left: Box::new(push_filter(left, to_left, room)),
+        right: Box::new(push_filter(right, to_right, room)),
         on: and(cond),
     };
     filter(joined, stay)

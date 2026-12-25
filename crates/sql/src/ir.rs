@@ -9,6 +9,7 @@ use crate::types::{Oid, SqlType};
 mod about;
 mod agg;
 mod expr;
+mod grow;
 mod rel;
 mod window;
 mod written;
