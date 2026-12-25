@@ -19,6 +19,7 @@ mod join_few;
 mod join_gate;
 mod join_left;
 mod late;
+mod lock;
 mod matching;
 mod nearest;
 mod not_in;

@@ -277,6 +277,7 @@ impl Served {
             op,
             Op::Read(..) | Op::Reads(..) | Op::Few(..) | Op::LockCurrent(..) | Op::Insert(..)
         ) || matches!(op, Op::Write(..) | Op::Rows(..))
+            || matches!(op, Op::LockRows(..))
             || matches!(&op, Op::Scan(s) if s.view.is_some())
         {
             part.follow(now).await?;
@@ -317,6 +318,10 @@ impl Served {
             Op::Rows(view, rows) => {
                 let (done, r) = part.run_rows((now, view), rows.ops(), 0).await;
                 (done, r.err()).put(out);
+            }
+            Op::LockRows(view, rows, held, want) => {
+                let how = (held, want);
+                part.lock_rows(view, rows.ops(), how).await?.put(out);
             }
             Op::Tail(start, end, keys) => part.tail(start, end, keys).await?.put(out),
             Op::Weigh(start, end) => part.weigh(start, end).await.put(out),

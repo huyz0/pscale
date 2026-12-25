@@ -1,0 +1,467 @@
+permutation s1s s1u s1r s1l s1c s2l s2c
+step s1s: SAVEPOINT f;
+answer s1s
+  done SAVEPOINT
+  ready T
+step s1u: UPDATE foo SET key = 2;
+answer s1u
+  done UPDATE 1
+  ready T
+step s1r: ROLLBACK TO f;
+answer s1r
+  done ROLLBACK
+  ready T
+step s1l: SELECT * FROM foo FOR KEY SHARE;
+answer s1l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2l: SELECT * FROM foo FOR KEY SHARE;
+answer s2l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s1s s1u s1r s1l s2l s1c s2c
+step s1s: SAVEPOINT f;
+answer s1s
+  done SAVEPOINT
+  ready T
+step s1u: UPDATE foo SET key = 2;
+answer s1u
+  done UPDATE 1
+  ready T
+step s1r: ROLLBACK TO f;
+answer s1r
+  done ROLLBACK
+  ready T
+step s1l: SELECT * FROM foo FOR KEY SHARE;
+answer s1l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s2l: SELECT * FROM foo FOR KEY SHARE;
+answer s2l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s1s s1u s1r s1l s2l s2c s1c
+step s1s: SAVEPOINT f;
+answer s1s
+  done SAVEPOINT
+  ready T
+step s1u: UPDATE foo SET key = 2;
+answer s1u
+  done UPDATE 1
+  ready T
+step s1r: ROLLBACK TO f;
+answer s1r
+  done ROLLBACK
+  ready T
+step s1l: SELECT * FROM foo FOR KEY SHARE;
+answer s1l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s2l: SELECT * FROM foo FOR KEY SHARE;
+answer s2l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s1s s1u s1r s2l s1l s1c s2c
+step s1s: SAVEPOINT f;
+answer s1s
+  done SAVEPOINT
+  ready T
+step s1u: UPDATE foo SET key = 2;
+answer s1u
+  done UPDATE 1
+  ready T
+step s1r: ROLLBACK TO f;
+answer s1r
+  done ROLLBACK
+  ready T
+step s2l: SELECT * FROM foo FOR KEY SHARE;
+answer s2l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1l: SELECT * FROM foo FOR KEY SHARE;
+answer s1l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s1s s1u s1r s2l s1l s2c s1c
+step s1s: SAVEPOINT f;
+answer s1s
+  done SAVEPOINT
+  ready T
+step s1u: UPDATE foo SET key = 2;
+answer s1u
+  done UPDATE 1
+  ready T
+step s1r: ROLLBACK TO f;
+answer s1r
+  done ROLLBACK
+  ready T
+step s2l: SELECT * FROM foo FOR KEY SHARE;
+answer s2l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1l: SELECT * FROM foo FOR KEY SHARE;
+answer s1l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s1s s1u s1r s2l s2c s1l s1c
+step s1s: SAVEPOINT f;
+answer s1s
+  done SAVEPOINT
+  ready T
+step s1u: UPDATE foo SET key = 2;
+answer s1u
+  done UPDATE 1
+  ready T
+step s1r: ROLLBACK TO f;
+answer s1r
+  done ROLLBACK
+  ready T
+step s2l: SELECT * FROM foo FOR KEY SHARE;
+answer s2l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1l: SELECT * FROM foo FOR KEY SHARE;
+answer s1l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s1s s1u s2l s1r s1l s1c s2c
+step s1s: SAVEPOINT f;
+answer s1s
+  done SAVEPOINT
+  ready T
+step s1u: UPDATE foo SET key = 2;
+answer s1u
+  done UPDATE 1
+  ready T
+step s2l: SELECT * FROM foo FOR KEY SHARE;
+waits
+step s1r: ROLLBACK TO f;
+answer s1r
+  done ROLLBACK
+  ready T
+answer s2l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1l: SELECT * FROM foo FOR KEY SHARE;
+answer s1l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s1s s1u s2l s1r s1l s2c s1c
+step s1s: SAVEPOINT f;
+answer s1s
+  done SAVEPOINT
+  ready T
+step s1u: UPDATE foo SET key = 2;
+answer s1u
+  done UPDATE 1
+  ready T
+step s2l: SELECT * FROM foo FOR KEY SHARE;
+waits
+step s1r: ROLLBACK TO f;
+answer s1r
+  done ROLLBACK
+  ready T
+answer s2l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1l: SELECT * FROM foo FOR KEY SHARE;
+answer s1l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s1s s1u s2l s1r s2c s1l s1c
+step s1s: SAVEPOINT f;
+answer s1s
+  done SAVEPOINT
+  ready T
+step s1u: UPDATE foo SET key = 2;
+answer s1u
+  done UPDATE 1
+  ready T
+step s2l: SELECT * FROM foo FOR KEY SHARE;
+waits
+step s1r: ROLLBACK TO f;
+answer s1r
+  done ROLLBACK
+  ready T
+answer s2l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1l: SELECT * FROM foo FOR KEY SHARE;
+answer s1l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s1s s2l s1u s2c s1r s1l s1c
+step s1s: SAVEPOINT f;
+answer s1s
+  done SAVEPOINT
+  ready T
+step s2l: SELECT * FROM foo FOR KEY SHARE;
+answer s2l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1u: UPDATE foo SET key = 2;
+waits
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+answer s1u
+  done UPDATE 1
+  ready T
+step s1r: ROLLBACK TO f;
+answer s1r
+  done ROLLBACK
+  ready T
+step s1l: SELECT * FROM foo FOR KEY SHARE;
+answer s1l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s1s s2l s2c s1u s1r s1l s1c
+step s1s: SAVEPOINT f;
+answer s1s
+  done SAVEPOINT
+  ready T
+step s2l: SELECT * FROM foo FOR KEY SHARE;
+answer s2l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1u: UPDATE foo SET key = 2;
+answer s1u
+  done UPDATE 1
+  ready T
+step s1r: ROLLBACK TO f;
+answer s1r
+  done ROLLBACK
+  ready T
+step s1l: SELECT * FROM foo FOR KEY SHARE;
+answer s1l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s2l s1s s1u s2c s1r s1l s1c
+step s2l: SELECT * FROM foo FOR KEY SHARE;
+answer s2l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1s: SAVEPOINT f;
+answer s1s
+  done SAVEPOINT
+  ready T
+step s1u: UPDATE foo SET key = 2;
+waits
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+answer s1u
+  done UPDATE 1
+  ready T
+step s1r: ROLLBACK TO f;
+answer s1r
+  done ROLLBACK
+  ready T
+step s1l: SELECT * FROM foo FOR KEY SHARE;
+answer s1l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s2l s1s s2c s1u s1r s1l s1c
+step s2l: SELECT * FROM foo FOR KEY SHARE;
+answer s2l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1s: SAVEPOINT f;
+answer s1s
+  done SAVEPOINT
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1u: UPDATE foo SET key = 2;
+answer s1u
+  done UPDATE 1
+  ready T
+step s1r: ROLLBACK TO f;
+answer s1r
+  done ROLLBACK
+  ready T
+step s1l: SELECT * FROM foo FOR KEY SHARE;
+answer s1l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s2l s2c s1s s1u s1r s1l s1c
+step s2l: SELECT * FROM foo FOR KEY SHARE;
+answer s2l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1s: SAVEPOINT f;
+answer s1s
+  done SAVEPOINT
+  ready T
+step s1u: UPDATE foo SET key = 2;
+answer s1u
+  done UPDATE 1
+  ready T
+step s1r: ROLLBACK TO f;
+answer s1r
+  done ROLLBACK
+  ready T
+step s1l: SELECT * FROM foo FOR KEY SHARE;
+answer s1l
+  columns key:23:4:-1:0 value:23:4:-1:0
+  row 1 | 1
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I

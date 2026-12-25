@@ -1,7 +1,8 @@
 //! What the storage layer gives an executor: rows of tables.
 
+use crate::batch::Column;
 use crate::error::{ExecError, Result};
-use crate::plan::{IndexRef, NearRef, TableRef, WordsRef};
+use crate::plan::{IndexRef, NearRef, RowLock, TableRef, WordsRef};
 use crate::types::Datum;
 
 /// A cursor over a table's row values, in key order.
@@ -88,6 +89,29 @@ pub struct Matched {
     pub exact: bool,
 }
 
+/// Rows of a table to lock: those whose primary keys are in some rows of a batch.
+#[derive(Clone, Copy)]
+pub struct ToLock<'a> {
+    /// The table and how to lock them.
+    pub lock: &'a RowLock,
+    /// The batch's columns, among which the lock's `key` is.
+    pub columns: &'a [Column],
+    /// The rows of the batch, none with a null in the key.
+    pub rows: &'a [u32],
+}
+
+/// A row that was to be locked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Found {
+    /// It is locked, and as the query's snapshot has it.
+    Same,
+    /// It is locked, and not as that has it: it is under this key now, for
+    /// [`TableSource::locked`].
+    Changed(Vec<u8>),
+    /// It is not locked: deleted since, written by this very statement, or passed over.
+    Gone,
+}
+
 /// Where scans read rows: the storage layer's view of each table at the
 /// query's snapshot. A cursor owns what it reads, so a query suspended
 /// between batches borrows nothing.
@@ -148,5 +172,19 @@ pub trait TableSource {
     ) -> Result<Option<Matched>> {
         let _ = (table, any);
         Ok(None)
+    }
+
+    /// Locks the rows `of`, in order, until `want` of them are locked, and says of each that it came
+    /// to how it is.
+    fn lock(&self, of: ToLock<'_>, want: usize) -> Result<Vec<Found>> {
+        let _ = (of, want);
+        Err(ExecError::unsupported("a lock of rows"))
+    }
+
+    /// Writes the row over `row` that [`TableSource::lock`] locked and found changed, `key` as it said:
+    /// false if there is none any more.
+    fn locked(&self, lock: &RowLock, key: &[u8], row: &mut Vec<u8>) -> Result<bool> {
+        let _ = (lock, key, row);
+        Err(ExecError::unsupported("a lock of rows"))
     }
 }

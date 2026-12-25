@@ -64,6 +64,8 @@ pub(crate) struct Scope {
     pub with: Vec<WithItem>,
     /// The names of those that come later than the one being bound.
     pub later: Vec<String>,
+    /// What the locks of the queries around it, and its own, see of it.
+    pub level: super::locks::Level,
     /// Whether its `FROM` has the last step's rows of the recursion that it is the step of.
     pub reads_step: bool,
 }

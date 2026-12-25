@@ -10,8 +10,8 @@ use std::time::Duration;
 use pscale_catalog::{Snapshot, key};
 use pscale_exec::interrupt::Reason;
 use pscale_exec::memory::MemoryBudget;
-use pscale_exec::ops::{KeyEnd, Matched, RowCursor, TableSource};
-use pscale_exec::plan::{IndexRef, NearRef, TableRef, WordsRef};
+use pscale_exec::ops::{KeyEnd, Matched, RowCursor, TableSource, ToLock};
+use pscale_exec::plan::{IndexRef, NearRef, RowLock, TableRef, WordsRef};
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
 use pscale_sql::plan::program::{BESIDE_ROW, CHANGED_ROW, COPIED_ROWS, MET_ROWS, WRITTEN_ROWS};
@@ -30,6 +30,7 @@ mod broad;
 mod chunks;
 mod found;
 mod keys;
+mod lock;
 mod matching;
 mod near;
 mod only;
@@ -52,16 +53,19 @@ fn settle<T>(
     stop: &Stop,
     work: impl Future<Output = std::result::Result<T, StoreError>>,
 ) -> Result<T> {
+    wait(stop, work)?.map_err(store_error)
+}
+
+fn wait<T>(stop: &Stop, work: impl Future<Output = T>) -> Result<T> {
     let mut work = pin!(work);
-    let r = match work.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
-        Poll::Ready(r) => r,
+    match work.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(r) => Ok(r),
         Poll::Pending => {
             let work = stop.or_stopped(work);
             let r = tokio::task::block_in_place(|| Handle::current().block_on(work));
-            r.map_err(Reason::error)?
+            r.map_err(Reason::error)
         }
-    };
-    r.map_err(store_error)
+    }
 }
 
 pub(crate) fn store_error(e: StoreError) -> ExecError {
@@ -241,6 +245,14 @@ impl TableSource for Reader {
             return Ok(Box::new(Rows::of(chunks)));
         }
         Ok(self.indexed(chunks))
+    }
+
+    fn lock(&self, of: ToLock<'_>, want: usize) -> Result<Vec<pscale_exec::ops::Found>> {
+        self.lock_rows(of, want)
+    }
+
+    fn locked(&self, lock: &RowLock, key: &[u8], row: &mut Vec<u8>) -> Result<bool> {
+        self.locked_row(lock, key, row)
     }
 
     fn nearest(

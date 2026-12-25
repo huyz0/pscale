@@ -1,0 +1,660 @@
+permutation s1a s1b s1c s2a s2b s2c
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s1a s1b s2a s1c s2b s2c
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s1a s1b s2a s2b s1c s2c
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s1a s1b s2a s2b s2c s1c
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s1a s2a s1b s1c s2b s2c
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s1a s2a s1b s2b s1c s2c
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s1a s2a s1b s2b s2c s1c
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s1a s2a s2b s1b s1c s2c
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s1a s2a s2b s1b s2c s1c
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s1a s2a s2b s2c s1b s1c
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s2a s1a s1b s1c s2b s2c
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s2a s1a s1b s2b s1c s2c
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s2a s1a s1b s2b s2c s1c
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s2a s1a s2b s1b s1c s2c
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s2a s1a s2b s1b s2c s1c
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s2a s1a s2b s2c s1b s1c
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s2a s2b s1a s1b s1c s2c
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s2a s2b s1a s1b s2c s1c
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s2a s2b s1a s2c s1b s1c
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s2a s2b s2c s1a s1b s1c
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s2b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1b: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s1b
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I

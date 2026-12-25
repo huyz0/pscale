@@ -91,6 +91,7 @@ impl Binder<'_> {
     ) -> SqlResult<(Rel, Vec<OutputColumn>)> {
         self.no_into(s, nested)?;
         self.no_locks(s)?;
+        self.scope().level.refuses = Some("UNION/INTERSECT/EXCEPT");
         self.with_clause(s.with_clause.as_ref())?;
         let mut part = self.both_sides(s)?;
         let mut rel = self.seal(part.rows, &mut part.cols);
@@ -148,7 +149,7 @@ impl Binder<'_> {
         match s.locking_clause.first().and_then(inner) {
             Some(N::LockingClause(l)) => Err(SqlError::new(
                 SqlState::FEATURE_NOT_SUPPORTED,
-                format!("{} {NOT_ALLOWED}", super::select::lock_name(l.strength)),
+                format!("{} {NOT_ALLOWED}", super::locks::lock_name(l.strength)),
             )),
             _ => Ok(()),
         }

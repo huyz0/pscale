@@ -12,7 +12,7 @@ use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 use pscale_txlog::GroupId;
 use pscale_txn::wire::{Wire, put_bytes, take_bytes};
-use pscale_txn::{Branch, Isolation, LockMode, MAX_GROUPS, Stake, TxnName, View};
+use pscale_txn::{Branch, IfHeld, Isolation, LockMode, MAX_GROUPS, Stake, TxnName, View};
 use pscale_txn::{wire_enum, wire_struct};
 
 pub(crate) use super::rows::Rows;
@@ -88,6 +88,8 @@ pub(crate) enum Op<'a> {
     Write(&'a [u8], Option<&'a [u8]>),
     Moved(&'a [u8], &'a [u8]),
     Rows(Point, Rows<'a>),
+    /// Locks of rows, what to do about one that is held, and how many are wanted.
+    LockRows(Point, Rows<'a>, IfHeld, usize),
     /// Where the last keys of a range begin.
     Tail(Bound<&'a [u8]>, Bound<&'a [u8]>, usize),
     /// About how many keys a range has.
@@ -261,6 +263,7 @@ impl<'a> Op<'a> {
             Op::Tail(start, end, _) | Op::Weigh(start, end) => bound(*start) && bound(*end),
             Op::Scan(s) => bound(s.start) && bound(s.end) && s.after.is_none_or(ours),
             Op::Rows(_, rows) => rows.are_of(db),
+            Op::LockRows(_, rows, ..) => rows.are_of(db) && rows.are_locks(),
             Op::Holds => true,
             Op::Commit(others) => {
                 let mut groups: Vec<GroupId> = others.iter().map(|(b, _)| b.group).collect();
@@ -358,6 +361,13 @@ impl<'a> Op<'a> {
                 put_bound(*start, out);
                 put_bound(*end, out);
             }
+            Op::LockRows(view, rows, held, want) => {
+                out.push(17);
+                view.put(out);
+                rows.put(out);
+                held.put(out);
+                want.put(out);
+            }
             Op::Few(view, ranges) => {
                 out.push(16);
                 view.put(out);
@@ -419,6 +429,10 @@ impl<'a> Op<'a> {
                 };
                 let ranges = (0..n).map(|_| range()).collect::<Option<Vec<_>>>()?;
                 Op::Few(view, Cow::Owned(ranges))
+            }
+            17 => {
+                let (view, rows) = (Wire::take(b)?, Rows::take(b)?);
+                Op::LockRows(view, rows, Wire::take(b)?, Wire::take(b)?)
             }
             _ => return None,
         })

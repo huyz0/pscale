@@ -3,6 +3,7 @@
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{Alias, JoinExpr, JoinType, Node, RangeSubselect, RangeVar};
 
+use super::locks::Kind;
 use super::relation::Relation;
 use super::{Binder, Clause, Item, OutputColumn, ScopeCol, inner, string};
 use crate::error::{SqlError, SqlResult, SqlState};
@@ -79,7 +80,8 @@ impl Binder<'_> {
             Relation::View(view) => {
                 let (rel, output) = self.view(&view)?;
                 let named = Some(alias);
-                let (rel, mut items) = self.derived(rel, &output, r.alias.as_ref(), named)?;
+                let (rel, mut items) =
+                    self.derived(rel, &output, r.alias.as_ref(), named, |_| Kind::System)?;
                 for item in &mut items {
                     item.table = Some(view.name.clone());
                     item.schema = r.alias.is_none().then(|| view.schema.clone());
@@ -105,6 +107,11 @@ impl Binder<'_> {
         if ids.len() < table.columns.len() {
             ids.push(self.new_col(&alias, ""));
         }
+        let kind = match table.schema.as_str() {
+            "pg_catalog" | "information_schema" => Kind::System,
+            _ => Kind::Table(table.clone(), ids.clone()),
+        };
+        self.entry(Some(&alias), kind);
         let item = Item {
             name: Some(alias),
             table: Some(table.name.clone()),
@@ -138,22 +145,30 @@ impl Binder<'_> {
         };
         let saved = self.clause;
         self.clause = Clause::Other;
-        self.scopes.push(super::Scope::default());
+        let mut scope = super::Scope::default();
+        scope.level.locked = self.scope().level.locked;
+        self.scopes.push(scope);
         let bound = self.select_stmt(sel, false);
-        self.scopes.pop();
+        let level = self.scopes.pop().unwrap_or_default().level;
         self.clause = saved;
-        let (rel, output) = bound?;
+        let (mut rel, output) = bound?;
+        if level.locked && level.apart {
+            rel = super::lateral::kept_apart(rel);
+        }
         let alias = s.alias.as_ref().map(|a| a.aliasname.clone());
-        self.derived(rel, &output, s.alias.as_ref(), alias)
+        let kind = |ids| Kind::Subquery(ids, Box::new(level));
+        self.derived(rel, &output, s.alias.as_ref(), alias, kind)
     }
 
-    /// The item that a subquery or a view is, which is reached as `alias`.
+    /// The item that a subquery or a view is, which is reached as `alias`; `kind` tells the locks
+    /// what it is.
     fn derived(
         &mut self,
         rel: Rel,
         output: &[OutputColumn],
         columns: Option<&Alias>,
         alias: Option<String>,
+        kind: impl FnOnce(Vec<ColId>) -> Kind,
     ) -> SqlResult<(Rel, Vec<Item>)> {
         let names = self.alias_names(
             output.iter().map(|c| c.name.as_str().into()).collect(),
@@ -176,7 +191,9 @@ impl Binder<'_> {
             })
             .collect();
         // The subquery's relation outputs exactly its visible columns.
-        let rel = keep_only(rel, &output.iter().map(|c| c.id).collect::<Vec<_>>());
+        let ids: Vec<ColId> = output.iter().map(|c| c.id).collect();
+        let rel = keep_only(rel, &ids);
+        self.entry(alias.as_deref(), kind(ids));
         let item = Item {
             rel_visible: alias.is_some(),
             scalar: false,
@@ -396,6 +413,9 @@ impl Binder<'_> {
             cols_visible: true,
             join: true,
         });
+        let using = j.join_using_alias.as_ref();
+        let name = (j.alias.as_ref().or(using)).map(|a| a.aliasname.as_str());
+        self.entry(name, Kind::Join);
         let mut rel = super::lateral::beside(kind, left, right, on)?;
         if !merged.is_empty() {
             let mut exprs: Vec<(ColId, Expr)> = rel

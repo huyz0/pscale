@@ -258,6 +258,7 @@ impl Binder<'_> {
         if let Some(first) = cols.first() {
             self.names.refer(first.id, &r.relname);
         }
+        self.entry(Some(alias), super::locks::Kind::With);
         let rel = Rel::Common(Common {
             id,
             cols: cols.iter().map(|c| (c.id, c.ty)).collect(),

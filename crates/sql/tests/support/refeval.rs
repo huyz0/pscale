@@ -410,6 +410,8 @@ impl Eval<'_, '_> {
             } => self.delete((table, joined.is_some()), source, returning)?,
             P::Window { .. } => self.window(p)?,
             P::Expand { .. } => self.expand(p)?,
+            // Nobody else locks or changes the rows.
+            P::LockRows { input, .. } => self.node(input)?,
             P::Common { index, .. } => self.lazy.rows(*index)?,
             P::Lateral {
                 input,

@@ -89,6 +89,8 @@ impl Binder<'_> {
             rows: vec![row],
             cols: cols.iter().map(|c| (c.id, c.ty)).collect(),
         };
+        let kind = super::locks::Kind::Sequence(r.relname.clone());
+        self.entry(Some(&alias), kind);
         let item = Item {
             name: Some(alias),
             table: Some(r.relname.clone()),

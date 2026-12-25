@@ -41,6 +41,15 @@ pub enum Current {
     Deleted,
     /// This transaction wrote it after the view: Postgres's `TM_SelfModified`, skipped too.
     SelfModified,
+    /// Another transaction has it, and was not waited for ([`Engine::lock_rows`]).
+    Held,
+}
+
+impl Current {
+    /// Whether the row is there and locked.
+    pub fn is_locked(&self) -> bool {
+        matches!(self, Current::Same | Current::Changed(_))
+    }
 }
 
 type MovedAt = (Box<[u8]>, Timestamp);
@@ -205,6 +214,19 @@ impl Engine {
         key: &[u8],
         mode: LockMode,
     ) -> Result<Step<Current>, TxnError> {
+        self.lock_found(id, view, (key, mode), true)
+    }
+
+    /// [`Engine::lock_current`]; unless it `queues`, [`Current::Held`] where that waits for one that
+    /// may go on. It waits all the same for one that only its outcome ends: the client may have been
+    /// told already that it committed.
+    pub(super) fn lock_found(
+        &mut self,
+        id: TxnId,
+        view: View,
+        (key, mode): (&[u8], LockMode),
+        queues: bool,
+    ) -> Result<Step<Current>, TxnError> {
         self.writable(id)?;
         let mut at = Cow::Borrowed(key);
         let mut seen = view.ts;
@@ -232,6 +254,13 @@ impl Engine {
                     return Ok(Step::Done(Current::SelfModified));
                 }
                 let blocker = slot.and_then(|s| s.locks.row_blocker(id, mode));
+                if let Some(b) = blocker.filter(|_| !queues) {
+                    self.cancel_wait(id);
+                    return Ok(match self.has_voted(b) {
+                        true => self.wait_for_commit(id, b),
+                        false => Step::Done(Current::Held),
+                    });
+                }
                 let place = self.keys.enter_at(&at, look);
                 if let Some(blocker) = blocker {
                     return Ok(self.wait_for(id, place, mode, blocker));

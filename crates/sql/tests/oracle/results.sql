@@ -5195,3 +5195,119 @@ select b, a, count(*) over (order by b nulls first) from (select distinct on (b)
 select distinct on (b) b, x.v from t, lateral (select max(u.x) over (order by u.x) + t.a as v from u) x order by b, x.v desc
 --# rows
 select q.b, (select distinct on (u.x) row_number() over (order by u.x, u.y) from u where u.x > q.b::bigint - 20 order by u.x, u.y limit 1) from (select distinct on (b) b from t) q
+--# rows
+select a, b from t for update
+--# rows
+select a from t where b = 20 for share
+--# rows ordered
+select a, b from t order by b nulls first, a desc limit 3 for update
+--# rows ordered
+select a from t order by a offset 2 limit 3 for no key update
+--# rows ordered
+select a from t order by b nulls last, a limit 0 for update
+--# rows ordered
+select b from t where a > 2 order by a limit 4 for key share
+--# rows ordered
+select b + 1 from t where a > 2 order by c desc nulls last, a limit 4 for update
+--# rows
+select 1 from t for update
+--# rows
+select 1 for update
+--# rows
+select from t where a < 4 for update
+--# rows
+select t.a, u.y from t join u on t.a = u.x for update
+--# rows
+select t.a, u.y from t join u on t.a = u.x for update of t
+--# rows
+select t.a, u.y from t join u on t.a = u.x for update of u
+--# rows
+select t.a, u.y from t left join u on t.a = u.x for update of t
+--# rows
+select t.a, u.y from t right join u on t.a = u.x for share of u
+--# rows
+select u.y from t, u where t.b = u.z for share of t for update of u
+--# rows
+select a.a, b.a from t a join t b on a.b = b.b and a.a < b.a for update
+--# rows ordered
+select t.a, x.g from t, generate_series(1, 2) as x(g) order by 1, 2 limit 5 for update of t
+--# rows
+select x.a, x.c from (select a, c from t where b = 20) x for update
+--# rows ordered
+select x.a from (select a, c from t order by b, a limit 4) x order by a for update
+--# rows
+select x.a, y from (select t.a, u.y from t join u on t.a = u.x) x for update of x
+--# rows
+select a from t where a in (select x from u for update)
+--# rows
+select a from t where a in (select x from u) for update
+--# rows
+select a from t where not exists (select 1 from u where x = a) for update
+--# rows
+select a from t where b > (select avg(b) from t where b < 100) for update
+--# rows
+select a, (select max(x) from u) from t where a < 3 for update
+--# rows
+select a, (select x from u order by x limit 1 for update) from t where a < 3
+--# rows
+select count(*), sum(a) from (select a from t for update) x
+--# rows
+select distinct b from (select b from t for update) x
+--# rows ordered
+select a from (select a from t order by a desc limit 3 for update) x order by a
+--# rows
+with x as (select a, b from t where a < 5 for update) select * from x
+--# rows
+with x as (select a, b from t where a < 5 for update) select x.a, y.b from x join x y on x.a = y.a
+--# rows
+with x as (select a from t for update) select 1
+--# rows
+with x as (select a from t where a > 7) select t.a from t, x where t.a = x.a for update of t
+--# rows
+select a from t where a in (select x from u union select 9) for update
+--# rows
+select k, v from s where v = 'a' for update
+--# rows
+select k, w from s for share
+--# rows
+select k, a, b from r where k < 5 for update
+--# rows ordered
+select k from m order by z nulls first, k for update
+--# rows
+select a from t where false for update
+--# rows
+select a from t where a = 4 for update
+--# rows
+select a from t where a = 40 for update
+--# rows
+select a, c from t where b = 20 and c > 'b' for update
+--# rows
+select a from t where b in (10, 30) for update
+--# rows
+select t.a from t, u, s where t.a = u.x and u.x = s.k for update
+--# rows ordered
+select a, b * 2 as d from t order by d nulls first, a limit 2 for update
+--# rows ordered
+select a from t order by a limit null for update
+--# rows
+select x.a from (select a from t for share) x where x.a > 5 for update
+--# rows
+select a from t where exists (select 1 from (select x from u for update) y where y.x = t.a)
+--# rows
+select a from t where a in (select y.x from (select x, z from u order by x limit 3 for update) y where y.z = t.b)
+--# rows
+select t.a from (t left join u on u.x = t.a) join s on s.k = u.x for update
+--# rows
+select t.a, s.k from (t left join u on u.x = t.a) join s on s.k = t.a
+--# rows
+select t.a, s.k from (t full join u on u.x = t.b) join s on s.k = u.x
+--# rows
+select t.a, u.y, s.k from s join (t left join u on u.x = t.a) on s.k = t.a and u.z > 5
+--# rows
+select * from (select t.a, u.x from t left join u on u.x = t.a for update of u) x where x.x = 2
+--# rows
+select t.a from t join u on u.x = t.a where not exists (select 1 from s where s.k = t.a and s.v = u.y) for update
+--# rows
+select t.a, u.y from t join u on u.x = t.a where t.a + u.x in (select k + 1 from s) for update
+--# rows
+select t.a, u.y from t join u on u.x = t.a where t.a + u.x in (select k + 1 from s)

@@ -38,7 +38,7 @@ fn rows(n: u64, key: u64, len: usize) -> String {
     format!("insert into one (id, a, b) values {}", list(n, row))
 }
 
-pub const SHAPES: [Shape; 45] = [
+pub const SHAPES: [Shape; 48] = [
     shape("text_one", How::Text, |_, _| "select 1".into()),
     shape("text_pk", How::Text, |aid, _| {
         format!("select abalance from accounts where aid = {aid}")
@@ -169,6 +169,16 @@ pub const SHAPES: [Shape; 45] = [
          on conflict do nothing"
             .into()
     }),
+    // A row, some rows, and the first that nobody has, as a queue of jobs asks for it.
+    shape("lock_1", How::Piped(1), |_, _| {
+        "select a from checked where id = $1 for update".into()
+    }),
+    shape("lock_100", How::Piped(1), |_, _| {
+        "select a from checked where id between $1 and $1 + 99 for no key update".into()
+    }),
+    shape("lock_next", How::Piped(1), |_, _| {
+        "select id from checked where a > 0 order by id limit 1 for update skip locked".into()
+    }),
     // A batch of changes joined by key, as a load from a staging table is. Each client has rows of
     // its own: a join gives them in no order, so two that change the same ones would deadlock.
     shape("update_from_1000", How::Piped(1), |_, _| {
@@ -246,7 +256,8 @@ impl Shape {
                 &["drop table if exists checked", CHECKED]
             }
             "checked_update_1" | "checked_update_100" | "update_from_1000"
-            | "update_from_again" | "upsert_1" | "upsert_100" | "upsert_nothing_100" => &[
+            | "update_from_again" | "upsert_1" | "upsert_100" | "upsert_nothing_100" | "lock_1"
+            | "lock_100" | "lock_next" => &[
                 "drop table if exists checked",
                 CHECKED,
                 "insert into checked select aid, aid, 'new', aid + 1 from accounts",

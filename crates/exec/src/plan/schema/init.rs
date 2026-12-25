@@ -20,12 +20,18 @@ impl Query {
     /// an `InitRef` or `Common` (in an init value's plan too) names an earlier
     /// init value of its type.
     pub fn schema(&self) -> Result<Schema> {
-        let mut given = Vec::with_capacity(self.init.len());
-        for v in &self.init {
+        // What stands for the rows of a step, or of a table that is looked at again, is computed by
+        // nobody, so it may come later.
+        let works = self.init.iter().map(|v| match v {
+            InitValue::Work(s) => Some(Given::Rows(s.clone())),
+            _ => None,
+        });
+        let mut given: Vec<_> = works.collect();
+        for (i, v) in self.init.iter().enumerate() {
             for p in v.plans() {
                 check_plan_inits(p, &given)?;
             }
-            given.push(match v {
+            given[i] = Some(match v {
                 InitValue::Expr(e) => {
                     check_init_refs(e, &given)?;
                     Given::Value(e.ty(&[])?)
@@ -48,7 +54,7 @@ impl Query {
                     Given::Subplan(of, vec![Field::new("", SqlType::BOOL, true)])
                 }
                 InitValue::Subplan(s) => {
-                    let outer = self.init[..given.len()].iter().skip(s.first).take(s.outer);
+                    let outer = self.init[..i].iter().skip(s.first).take(s.outer);
                     let outer: Vec<SqlType> = outer
                         .filter_map(|v| match v {
                             InitValue::Outer(ty) => Some(*ty),
@@ -78,7 +84,7 @@ impl Query {
                 InitValue::Work(s) => Given::Rows(s.clone()),
                 InitValue::Recursion(r) => {
                     let s = r.start.schema()?;
-                    let work = self.init.get(r.work).filter(|_| r.work < given.len());
+                    let work = self.init.get(r.work).filter(|_| r.work < i);
                     let fits = matches!(work, Some(InitValue::Work(w)) if alike(w, &s));
                     if !fits || !alike(&r.step.schema()?, &s) {
                         return Err(mismatch("the parts of a recursion differ".into()));
@@ -97,8 +103,12 @@ fn alike(a: &[Field], b: &[Field]) -> bool {
 }
 
 /// Whether `given` is a subquery that reads `args` and has these columns.
-fn gives(given: Option<&Given>, args: impl Iterator<Item = SqlType>, columns: &[Field]) -> bool {
-    let Some(Given::Subplan(outer, of)) = given else {
+fn gives(
+    given: Option<&Option<Given>>,
+    args: impl Iterator<Item = SqlType>,
+    columns: &[Field],
+) -> bool {
+    let Some(Some(Given::Subplan(outer, of))) = given else {
         return false;
     };
     let same = |a: SqlType, b: &SqlType| a.same_kind(*b);
@@ -107,11 +117,11 @@ fn gives(given: Option<&Given>, args: impl Iterator<Item = SqlType>, columns: &[
     all && alike(of, columns)
 }
 
-fn check_init_refs(e: &Expr, given: &[Given]) -> Result<()> {
+fn check_init_refs(e: &Expr, given: &[Option<Given>]) -> Result<()> {
     let mut bad = None;
     e.visit(&mut |x| {
         if let Expr::InitRef { index, ty } = x
-            && !matches!(given.get(*index), Some(Given::Value(t)) if same_values(*t, *ty))
+            && !matches!(given.get(*index), Some(Some(Given::Value(t))) if same_values(*t, *ty))
         {
             bad.get_or_insert(*index);
         }
@@ -130,9 +140,9 @@ fn check_init_refs(e: &Expr, given: &[Given]) -> Result<()> {
     }
 }
 
-fn check_plan_inits(p: &PhysicalPlan, given: &[Given]) -> Result<()> {
+fn check_plan_inits(p: &PhysicalPlan, given: &[Option<Given>]) -> Result<()> {
     if let PhysicalPlan::Common { index, schema, .. } = p
-        && !matches!(given.get(*index), Some(Given::Rows(s)) if alike(s, schema))
+        && !matches!(given.get(*index), Some(Some(Given::Rows(s))) if alike(s, schema))
     {
         return Err(mismatch(format!(
             "init value {index} is not one with these rows"

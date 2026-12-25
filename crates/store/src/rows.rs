@@ -1,9 +1,10 @@
 //! Many operations on rows in few turns at the store.
 
-use pscale_txn::{Base, Known, RowOps, RowsStop, View};
+use pscale_txn::{Base, Current, Engine, IfHeld, Known, RowOp, RowOps, RowsStop, Step, View};
 
 use crate::StoreError;
 use crate::txn::{Txn, check_key};
+use crate::wait::Waits;
 
 /// How many operations on rows run before others get their turn at the store: some 100 µs.
 const ROWS_A_TURN: usize = 256;
@@ -41,6 +42,33 @@ impl Txn {
             };
         }
         (from, Ok(()))
+    }
+
+    /// Locks the rows of `ops`, which are nothing but [`RowOp::Lock`], in order, until `want` are
+    /// locked, and says where each is now that it came to ([`pscale_txn::Engine::lock_rows`]).
+    pub async fn lock_rows(
+        &self,
+        view: View,
+        ops: &RowOps,
+        (held, want): (IfHeld, usize),
+    ) -> Result<Vec<Current>, StoreError> {
+        let mut found = Vec::new();
+        loop {
+            let from = found.len();
+            let how = (held, want, ROWS_A_TURN);
+            let lock = |e: &mut Engine, id| e.lock_rows(id, view, ops, how, &mut found);
+            if held != IfHeld::Wait {
+                self.wait(Waits::Commit, lock).await?;
+            } else if let Step::Wait(_) = self.now(lock)?
+                && let RowOp::Lock(key, mode) = ops.get(found.len())
+            {
+                found.push(self.lock_current(view, key, mode).await?);
+            }
+            let stopped = held == IfHeld::Stop && found.last() == Some(&Current::Held);
+            if stopped || found.len() == ops.len() || found.len() == from {
+                return Ok(found);
+            }
+        }
     }
 
     /// What the files of `base` say of an insert's `key`; `None` while they are not known.

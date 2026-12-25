@@ -30,7 +30,7 @@ impl Target<'_> {
         match (op, &self.write.kind) {
             (RowOp::Lock(key, mode), kind) => match self.lock(key, mode).await? {
                 Current::Same => Ok(Alone::Done),
-                Current::Deleted | Current::SelfModified => Ok(Alone::Row(false)),
+                Current::Deleted | Current::SelfModified | Current::Held => Ok(Alone::Row(false)),
                 Current::Changed(now) => {
                     let Some(row) = self.recheck(&now, &beside, source).await? else {
                         return Ok(Alone::Row(false));

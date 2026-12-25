@@ -37,7 +37,7 @@ is a node's `Service`, `Session` one client's.
 ## Where it differs from Postgres 17
 
 Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse
-(`FOR UPDATE`, `serial`,
+(`serial`,
 temporary tables and others), schemas but `public`, two-phase commit, settings that would
 have to act and do not (`idle_in_transaction_session_timeout`), client encodings but UTF8.
 
@@ -52,6 +52,17 @@ Answered otherwise:
   `now()` says in a block that has only begun.
 - A numeric has at most 38 digits.
 - `ON CONFLICT DO UPDATE` computes what it sets for up to 256 KiB of rows at once: an error there comes before that of a constraint which an earlier of these rows breaks.
+- The rows of system tables cannot be locked.
+- `NOWAIT` and `SKIP LOCKED` wait for a transaction over several groups that is about to commit. `lock_timeout`
+  does not end that wait, `statement_timeout` and a cancel do.
+- Where a row changed before it could be locked, the subqueries of its `WHERE` are asked again for the new
+  row, as Postgres's manual has it ("re-evaluated to see if the updated version of the row still matches").
+  Postgres itself compares it with the one row that its semi-join had found for the old version (`EvalPlanQual`),
+  and after an anti-join with none. So for `UPDATE` and `DELETE` too. What a `LATERAL` subquery with a
+  `UNION ALL` found for the old version stays as it was, where Postgres reads its branches again.
+- `FOR UPDATE` and the like lock the rows of a batch together, though never more than a `LIMIT` over them asks for
+  (a join between the two, or one with a `LATERAL` subquery that locks, may take a batch): where a
+  client stops reading (an `Execute` of some rows), or a later row fails, more rows are locked than were sent.
 - `ON CONFLICT` over several unique keys may keep a lock on a free key of a row that it did not insert, until the transaction ends, if the row in the way came after the statement began.
 - From REPEATABLE READ on, `ON CONFLICT DO NOTHING` passes over a row that others rewrote since the snapshot with the same values, where Postgres fails with `40001`.
 - Constants that fail (`1/0`) fail when the query runs: in a `CASE` branch that a parameter rules

@@ -1,0 +1,372 @@
+permutation s1_share s2_for_update s3_share s3_for_update s1_rollback s3_rollback s2_rollback
+step s1_share: select id from tlu_job where id = 1 for share;
+answer s1_share
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_for_update: select id from tlu_job where id = 1 for update;
+waits
+step s3_share: select id from tlu_job where id = 1 for share;
+answer s3_share
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s3_for_update: select id from tlu_job where id = 1 for update;
+waits
+step s1_rollback: rollback;
+answer s1_rollback
+  done ROLLBACK
+  ready I
+answer s3_for_update
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s3_rollback: rollback;
+answer s3_rollback
+  done ROLLBACK
+  ready I
+answer s2_for_update
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_rollback: rollback;
+answer s2_rollback
+  done ROLLBACK
+  ready I
+permutation s1_keyshare s2_for_update s3_keyshare s1_update s3_update s1_rollback s3_rollback s2_rollback
+step s1_keyshare: select id from tlu_job where id = 1 for key share;
+answer s1_keyshare
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_for_update: select id from tlu_job where id = 1 for update;
+waits
+step s3_keyshare: select id from tlu_job where id = 1 for key share;
+answer s3_keyshare
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s1_update: update tlu_job set name = 'b' where id = 1;
+answer s1_update
+  done UPDATE 1
+  ready T
+step s3_update: update tlu_job set name = 'c' where id = 1;
+waits
+step s1_rollback: rollback;
+answer s1_rollback
+  done ROLLBACK
+  ready I
+answer s3_update
+  done UPDATE 1
+  ready T
+step s3_rollback: rollback;
+answer s3_rollback
+  done ROLLBACK
+  ready I
+answer s2_for_update
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_rollback: rollback;
+answer s2_rollback
+  done ROLLBACK
+  ready I
+permutation s1_keyshare s2_for_update s3_keyshare s1_update s3_update s1_commit s3_rollback s2_rollback
+step s1_keyshare: select id from tlu_job where id = 1 for key share;
+answer s1_keyshare
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_for_update: select id from tlu_job where id = 1 for update;
+waits
+step s3_keyshare: select id from tlu_job where id = 1 for key share;
+answer s3_keyshare
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s1_update: update tlu_job set name = 'b' where id = 1;
+answer s1_update
+  done UPDATE 1
+  ready T
+step s3_update: update tlu_job set name = 'c' where id = 1;
+waits
+step s1_commit: commit;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s3_update
+  done UPDATE 1
+  ready T
+step s3_rollback: rollback;
+answer s3_rollback
+  done ROLLBACK
+  ready I
+answer s2_for_update
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_rollback: rollback;
+answer s2_rollback
+  done ROLLBACK
+  ready I
+permutation s1_keyshare s2_for_update s3_keyshare s3_delete s1_rollback s3_rollback s2_rollback
+step s1_keyshare: select id from tlu_job where id = 1 for key share;
+answer s1_keyshare
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_for_update: select id from tlu_job where id = 1 for update;
+waits
+step s3_keyshare: select id from tlu_job where id = 1 for key share;
+answer s3_keyshare
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s3_delete: delete from tlu_job where id = 1;
+waits
+step s1_rollback: rollback;
+answer s1_rollback
+  done ROLLBACK
+  ready I
+answer s3_delete
+  done DELETE 1
+  ready T
+step s3_rollback: rollback;
+answer s3_rollback
+  done ROLLBACK
+  ready I
+answer s2_for_update
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_rollback: rollback;
+answer s2_rollback
+  done ROLLBACK
+  ready I
+permutation s1_keyshare s2_for_update s3_keyshare s3_delete s1_rollback s3_commit s2_rollback
+step s1_keyshare: select id from tlu_job where id = 1 for key share;
+answer s1_keyshare
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_for_update: select id from tlu_job where id = 1 for update;
+waits
+step s3_keyshare: select id from tlu_job where id = 1 for key share;
+answer s3_keyshare
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s3_delete: delete from tlu_job where id = 1;
+waits
+step s1_rollback: rollback;
+answer s1_rollback
+  done ROLLBACK
+  ready I
+answer s3_delete
+  done DELETE 1
+  ready T
+step s3_commit: commit;
+answer s3_commit
+  done COMMIT
+  ready I
+answer s2_for_update
+  columns id:23:4:-1:0
+  done SELECT 0
+  ready T
+step s2_rollback: rollback;
+answer s2_rollback
+  done ROLLBACK
+  ready I
+permutation s1_share s2_for_update s3_for_update s1_rollback s2_rollback s3_rollback
+step s1_share: select id from tlu_job where id = 1 for share;
+answer s1_share
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_for_update: select id from tlu_job where id = 1 for update;
+waits
+step s3_for_update: select id from tlu_job where id = 1 for update;
+waits
+step s1_rollback: rollback;
+answer s1_rollback
+  done ROLLBACK
+  ready I
+answer s2_for_update
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_rollback: rollback;
+answer s2_rollback
+  done ROLLBACK
+  ready I
+answer s3_for_update
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s3_rollback: rollback;
+answer s3_rollback
+  done ROLLBACK
+  ready I
+permutation s1_share s2_update s3_update s1_rollback s2_rollback s3_rollback
+step s1_share: select id from tlu_job where id = 1 for share;
+answer s1_share
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_update: update tlu_job set name = 'b' where id = 1;
+waits
+step s3_update: update tlu_job set name = 'c' where id = 1;
+waits
+step s1_rollback: rollback;
+answer s1_rollback
+  done ROLLBACK
+  ready I
+answer s2_update
+  done UPDATE 1
+  ready T
+step s2_rollback: rollback;
+answer s2_rollback
+  done ROLLBACK
+  ready I
+answer s3_update
+  done UPDATE 1
+  ready T
+step s3_rollback: rollback;
+answer s3_rollback
+  done ROLLBACK
+  ready I
+permutation s1_share s2_delete s3_delete s1_rollback s2_rollback s3_rollback
+step s1_share: select id from tlu_job where id = 1 for share;
+answer s1_share
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_delete: delete from tlu_job where id = 1;
+waits
+step s3_delete: delete from tlu_job where id = 1;
+waits
+step s1_rollback: rollback;
+answer s1_rollback
+  done ROLLBACK
+  ready I
+answer s2_delete
+  done DELETE 1
+  ready T
+step s2_rollback: rollback;
+answer s2_rollback
+  done ROLLBACK
+  ready I
+answer s3_delete
+  done DELETE 1
+  ready T
+step s3_rollback: rollback;
+answer s3_rollback
+  done ROLLBACK
+  ready I
+permutation s1_keyshare s3_for_update s2_for_keyshare s1_savept_e s1_share s1_savept_f s1_fornokeyupd s2_fornokeyupd s0_begin s0_keyshare s1_rollback_f s0_keyshare s1_rollback_e s1_rollback s2_rollback s0_rollback s3_rollback
+step s1_keyshare: select id from tlu_job where id = 1 for key share;
+answer s1_keyshare
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s3_for_update: select id from tlu_job where id = 1 for update;
+waits
+step s2_for_keyshare: select id from tlu_job where id = 1 for key share;
+answer s2_for_keyshare
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s1_savept_e: savepoint s1_e;
+answer s1_savept_e
+  done SAVEPOINT
+  ready T
+step s1_share: select id from tlu_job where id = 1 for share;
+answer s1_share
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s1_savept_f: savepoint s1_f;
+answer s1_savept_f
+  done SAVEPOINT
+  ready T
+step s1_fornokeyupd: select id from tlu_job where id = 1 for no key update;
+answer s1_fornokeyupd
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s2_fornokeyupd: select id from tlu_job where id = 1 for no key update;
+waits
+step s0_begin: begin;
+answer s0_begin
+  done BEGIN
+  ready T
+step s0_keyshare: select id from tlu_job where id = 1 for key share;
+answer s0_keyshare
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s1_rollback_f: rollback to s1_f;
+answer s1_rollback_f
+  done ROLLBACK
+  ready T
+step s0_keyshare: select id from tlu_job where id = 1 for key share;
+answer s0_keyshare
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s1_rollback_e: rollback to s1_e;
+answer s1_rollback_e
+  done ROLLBACK
+  ready T
+answer s2_fornokeyupd
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s1_rollback: rollback;
+answer s1_rollback
+  done ROLLBACK
+  ready I
+step s2_rollback: rollback;
+answer s2_rollback
+  done ROLLBACK
+  ready I
+step s0_rollback: rollback;
+answer s0_rollback
+  done ROLLBACK
+  ready I
+answer s3_for_update
+  columns id:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s3_rollback: rollback;
+answer s3_rollback
+  done ROLLBACK
+  ready I

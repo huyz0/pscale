@@ -185,6 +185,11 @@ impl Rows {
         }
     }
 
+    /// Makes `rows` what its one reader reads next.
+    pub(super) fn put(&mut self, rows: Batch) {
+        self.from = From::Work(Work::of(rows));
+    }
+
     /// Kept batch `at`, for one of its readers.
     fn give(&mut self, at: usize, out: &mut Batch) -> Result<()> {
         let k = &mut self.kept[at];

@@ -265,4 +265,13 @@ impl Engine {
             matches!(state, Some(State::Settling(_)))
         })
     }
+    /// Whether `id` has voted in a commit of several groups, or is committed there.
+    pub(super) fn has_voted(&self, id: TxnId) -> bool {
+        self.txns.get(&id).is_some_and(|t| {
+            matches!(
+                t.state,
+                State::Preparing(_) | State::Prepared(..) | State::Settling(_)
+            )
+        })
+    }
 }

@@ -1,0 +1,32 @@
+permutation s1a s2a s3a s1b s2b s3b
+step s1a: SELECT * FROM queue ORDER BY id FOR UPDATE LIMIT 1;
+answer s1a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2a: SELECT * FROM queue ORDER BY id FOR UPDATE LIMIT 1;
+waits
+step s3a: SELECT * FROM queue ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1;
+answer s3a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 2 | bar | NEW
+  done SELECT 1
+  ready T
+step s1b: COMMIT;
+answer s1b
+  done COMMIT
+  ready I
+answer s2a
+  columns id:23:4:-1:0 data:25:-1:-1:0 status:25:-1:-1:0
+  row 1 | foo | NEW
+  done SELECT 1
+  ready T
+step s2b: COMMIT;
+answer s2b
+  done COMMIT
+  ready I
+step s3b: COMMIT;
+answer s3b
+  done COMMIT
+  ready I

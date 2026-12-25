@@ -20,6 +20,14 @@ fn reads(e: &Expr, of: &[ColId]) -> bool {
     read.iter().any(|id| of.contains(id))
 }
 
+pub(super) fn yes() -> Expr {
+    Expr::Const {
+        value: Value::Bool(true),
+        ty: SqlType::new(BOOL),
+        slot: None,
+    }
+}
+
 fn column(&(id, ty): &(ColId, SqlType)) -> Expr {
     Expr::Col { id, ty }
 }
@@ -71,24 +79,15 @@ fn bare(right: &Rel, left: &[ColId], conds: &mut [Expr], init: &mut Inits) -> Op
             below.push((id, column(&(id, ty))));
         }
     }
-    let yes = Expr::Const {
-        value: Value::Bool(true),
-        ty: SqlType::new(BOOL),
-        slot: None,
-    };
-    below.push((there.0, yes));
+    below.push((there.0, yes()));
     conds.iter_mut().for_each(|c| replace(c, &moved));
     let given = exprs.iter().map(|(id, e)| {
-        let ty = e.ty();
-        let of_row = Expr::Case {
-            operand: None,
-            whens: vec![(column(&there), e.clone())],
-            otherwise: None,
-            ty,
-            form: Form::default(),
-        };
         let is_moved = moved.iter().any(|(i, _)| i == id);
-        (*id, if is_moved { of_row } else { column(&(*id, ty)) })
+        let e = match is_moved {
+            true => if_found(there.0, e.clone()),
+            false => column(&(*id, e.ty())),
+        };
+        (*id, e)
     });
     Some(Bare {
         exprs: given.collect(),
@@ -235,4 +234,159 @@ pub(super) fn hoist(rel: &mut Rel, init: &mut Inits) {
         },
         None => joined,
     };
+}
+
+/// What `rel` gives and the conditions that its rows have met, down to what is computed of several rows
+/// and said of the columns of that.
+fn unfolded(rel: &Rel) -> (Vec<(ColId, Expr)>, Vec<Expr>) {
+    match rel {
+        Rel::Filter { input, pred } => {
+            let (gives, mut met) = unfolded(input);
+            let from = met.len();
+            conjuncts(pred.clone(), &mut met);
+            met[from..].iter_mut().for_each(|e| replace(e, &gives));
+            (gives, met)
+        }
+        Rel::Project { input, exprs } => {
+            let (gives, met) = unfolded(input);
+            let mut exprs = exprs.clone();
+            exprs.iter_mut().for_each(|(_, e)| replace(e, &gives));
+            (exprs, met)
+        }
+        Rel::Join {
+            kind: JoinKind::Inner,
+            left,
+            right,
+            on,
+        } => {
+            let ((mut gives, mut met), (more, of_right)) = (unfolded(left), unfolded(right));
+            gives.extend(more);
+            met.extend(of_right);
+            let from = met.len();
+            on.iter().for_each(|e| conjuncts(e.clone(), &mut met));
+            met[from..].iter_mut().for_each(|e| replace(e, &gives));
+            (gives, met)
+        }
+        // One row is an expression for each column (`pull_up_simple_values`).
+        Rel::Values { rows, cols } if rows.len() == 1 && !rows[0].iter().any(Expr::is_volatile) => {
+            let ids = cols.iter().map(|c| c.0);
+            (ids.zip(rows[0].iter().cloned()).collect(), Vec::new())
+        }
+        rel => {
+            let each = rel.output();
+            (each.iter().map(|c| (c.0, column(c))).collect(), Vec::new())
+        }
+    }
+}
+
+/// Has the projections that [`unfolded`] looks through give the columns `read` of what is below them.
+fn show(rel: &mut Rel, read: &[ColId]) {
+    match rel {
+        Rel::Filter { input, .. } => show(input, read),
+        Rel::Project { input, exprs } => {
+            show(input, read);
+            for c in input.output() {
+                if read.contains(&c.0) && !exprs.iter().any(|(id, _)| *id == c.0) {
+                    exprs.push((c.0, column(&c)));
+                }
+            }
+        }
+        Rel::Join {
+            kind: JoinKind::Inner,
+            left,
+            right,
+            ..
+        } => [left, right].into_iter().for_each(|r| show(r, read)),
+        _ => {}
+    }
+}
+
+/// What a row that a `Rel::Lateral` ran for asks, once it changed, of what had been found for it.
+#[derive(Default)]
+pub(super) struct AskedAgain {
+    /// The conditions that this had met.
+    pub on: Vec<Expr>,
+    /// The columns that are computed of the row.
+    pub made: Vec<(ColId, Expr)>,
+}
+
+/// That of the `Rel::Lateral` which reads the init `index` for `args`. Whatever is read is among its `cols`
+/// from then on, and so is `there`, a column that is true.
+pub(super) fn asked_again(
+    (index, args): (usize, &[Expr]),
+    (cols, from): (&mut Vec<(ColId, SqlType)>, &mut Vec<ColId>),
+    there: Option<ColId>,
+    init: &mut Inits,
+) -> AskedAgain {
+    let mut again = AskedAgain::default();
+    let Some(Init::Subplan { first, rel, .. }) = init.all.get_mut(index) else {
+        return again;
+    };
+    let slots = *first..*first + args.len();
+    let mut right = std::mem::replace(rel, one_row());
+    if let Rel::Project { input, exprs } = &mut right {
+        let (mut gives, met) = unfolded(input);
+        let of_row = |e: &Expr| {
+            let mut found = false;
+            e.visit(&mut |e| {
+                found |= matches!(e, Expr::Init { index, .. } if slots.contains(index))
+            });
+            found
+        };
+        gives.retain(|(id, e)| of_row(e) && cols.iter().any(|(c, _)| c == id));
+        let mut read = Vec::new();
+        let made = gives.iter().map(|(_, e)| e);
+        met.iter().chain(made).for_each(|e| e.columns(&mut read));
+        show(input, &read);
+        for c in input.output() {
+            if read.contains(&c.0) && !cols.iter().any(|(id, _)| *id == c.0) {
+                let id = init.new_col();
+                from.push(id);
+                exprs.push((id, column(&c)));
+                cols.push(c);
+            }
+        }
+        if let Some(there) = there {
+            let id = init.new_col();
+            from.push(id);
+            exprs.push((id, yes()));
+            cols.push((there, SqlType::new(BOOL)));
+        }
+        again = AskedAgain {
+            on: met,
+            made: gives,
+        };
+    }
+    if let Init::Subplan { rel, .. } = &mut init.all[index] {
+        *rel = right;
+    }
+    let made = again.made.iter_mut().map(|(_, e)| e);
+    for e in again.on.iter_mut().chain(made) {
+        read_row(e, slots.start, args);
+    }
+    again
+}
+
+/// Puts `args` in the place of the init values from `first` on.
+fn read_row(e: &mut Expr, first: usize, args: &[Expr]) {
+    if let Expr::Init { index, .. } = e {
+        if let Some(arg) = index.checked_sub(first).and_then(|i| args.get(i)) {
+            *e = arg.clone();
+        }
+        return;
+    }
+    let each = e.children_mut().into_iter();
+    each.for_each(|c| read_row(c, first, args));
+}
+
+/// `e` where the column `there` is true, and null elsewhere.
+pub(super) fn if_found(there: ColId, e: Expr) -> Expr {
+    let ty = e.ty();
+    Expr::Case {
+        operand: None,
+        whens: vec![(column(&(there, SqlType::new(BOOL))), e)],
+        otherwise: None,
+        ty,
+        form: Form::default(),
+    }
 }

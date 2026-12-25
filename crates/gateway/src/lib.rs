@@ -19,6 +19,7 @@ mod error;
 mod explain;
 mod guc;
 mod host;
+mod locks;
 mod named;
 mod nets;
 mod options;

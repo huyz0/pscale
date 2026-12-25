@@ -13,35 +13,51 @@ fn login(server: &Running) -> Client {
     Client::login(&server.addr, &[("database", "o")]).unwrap()
 }
 
-/// AC-503: the queries of all sessions share one sum. A cursor that holds most of it leaves too little for
-/// another session's query, which fails alone, and which works once the cursor is closed.
+/// AC-503: the queries of all sessions share one sum. Cursors that hold most of it leave too little for
+/// another session's query, which fails alone, and which works once the cursors are closed.
 #[test]
 fn queries_of_all_sessions_share_a_sum() {
     let settings = Settings {
-        query_memory: 10 << 20,
-        all_query_memory: 10 << 20,
+        query_memory: 20 << 20,
+        all_query_memory: 40 << 20,
         ..Settings::default()
     };
     let server = start(settings);
-    let (mut c, mut other) = (login(&server), login(&server));
-    thousand(&mut c, "");
-    // Some megabytes of sorted rows each.
+    let mut other = login(&server);
+    thousand(&mut other, "");
+    // Some megabytes of sorted rows each. How much more a sort takes on its way differs from run to run,
+    // so what is to fail in the end sorts twice as many.
     let wide = "select a, repeat(a::text, 1000) as w from t order by w";
-    c.query("begin");
-    c.query(&format!("declare k cursor for {wide}"));
-    let end = c.query("fetch 1 from k");
-    assert!(end[1].starts_with("row"), "{:.300}", end.join(" "));
-    let end = other.query(wide);
-    assert!(end.iter().any(|l| l.contains("| C 53200 |")), "{end:?}");
-    assert!(
-        end.iter().any(|l| l.contains("memory for all queries")),
-        "{end:?}"
-    );
+    let twice = "select repeat(a::text, 1000) as w from t, (values (1), (2)) v order by w";
+    let mut sessions = Vec::new();
+    let refused = loop {
+        let mut c = login(&server);
+        c.query("begin");
+        c.query(&format!("declare k cursor for {wide}"));
+        let end = c.query("fetch 1 from k");
+        if !end[1].starts_with("row") {
+            break end;
+        }
+        sessions.push(c);
+        assert!(sessions.len() < 24, "nothing counts them together");
+    };
+    assert!(!sessions.is_empty(), "{refused:?}");
+    let end = other.query(twice);
+    for end in [refused, end] {
+        let has = |what: &str| end.iter().any(|l| l.contains(what));
+        assert!(
+            has("| C 53200 |") && has("memory for all queries"),
+            "{:.300}",
+            end.join(" ")
+        );
+    }
     // What needs little goes on, and a transaction ends, while it is short.
     assert_eq!(other.query("select count(*) from t")[1], "row 1000");
-    c.query("commit");
-    let end = other.query(wide);
-    assert_eq!(end[end.len() - 2], "done SELECT 1000", "{:.300}", end[0]);
+    for c in &mut sessions {
+        assert_eq!(c.query("commit")[0], "done COMMIT");
+    }
+    let end = other.query(twice);
+    assert_eq!(end[end.len() - 2], "done SELECT 2000", "{:.300}", end[0]);
 }
 
 /// AC-501, AC-503: the sessions of a database count together, whatever they keep: here the rows that scrolling

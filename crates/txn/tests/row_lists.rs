@@ -6,9 +6,11 @@ use std::ops::Bound;
 
 use common::{H, LEVELS};
 use pscale_sim::Entropy;
-use pscale_txn::Isolation::ReadCommitted;
+use pscale_txn::Isolation::{ReadCommitted, RepeatableRead};
 use pscale_txn::LockMode::{NoKeyUpdate, Update};
-use pscale_txn::{Current, Insert, Memory, RowOp, RowOps, RowsStop, Step, TxnError, TxnId, View};
+use pscale_txn::{
+    Current, IfHeld, Insert, Memory, RowOp, RowOps, RowsStop, Step, TxnError, TxnId, View,
+};
 
 const INSERTED: Result<Step<Memory<Insert>>, TxnError> =
     Ok(Step::Done(Memory::Has(Insert::Inserted)));
@@ -132,4 +134,87 @@ fn a_list_knows_the_room_it_takes() {
     assert!((32_000..=64_000).contains(&room), "{room}");
     ops.clear();
     assert_eq!((ops.bytes(), ops.len(), ops.capacity()), (0, 0, room));
+}
+
+/// Rows are locked in order until enough are, each as it would be alone; what is done about one that
+/// another transaction has is for the caller to say.
+#[test]
+fn rows_are_locked_until_enough_are() {
+    let start = |iso| {
+        let mut h = H::hermitage();
+        h.setup(&[
+            (b"1", b"1"),
+            (b"2", b"2"),
+            (b"3", b"3"),
+            (b"4", b"4"),
+            (b"5", b"5"),
+        ]);
+        let t = h.begin(iso);
+        let view = h.e.view(t).unwrap();
+        h.setup(&[(b"3", b"late")]);
+        let other = h.begin(ReadCommitted);
+        h.try_write(other, b"2", Some(b"held")).unwrap();
+        (h, t, view, other)
+    };
+    let mut ops = RowOps::default();
+    for k in [b"1", b"2", b"3", b"4", b"5"] {
+        ops.push(RowOp::Lock(k, Update));
+    }
+    let changed = || Current::Changed(Box::from(&b"3"[..]));
+    let (mut h, t, view, other) = start(ReadCommitted);
+    let mut found = Vec::new();
+    let lock = |h: &mut H, how, found: &mut Vec<Current>| h.e.lock_rows(t, view, &ops, how, found);
+    assert_eq!(
+        lock(&mut h, (IfHeld::Skip, 2, 9), &mut found),
+        Ok(Step::Done(()))
+    );
+    assert_eq!(found, [Current::Same, Current::Held, changed()]);
+    // The fourth is nobody's yet.
+    let third = h.begin(ReadCommitted);
+    let now = h.e.view(third).unwrap();
+    assert_eq!(
+        h.e.lock_current(third, now, b"4", Update),
+        Ok(Step::Done(Current::Same))
+    );
+    assert_eq!(
+        lock(&mut h, (IfHeld::Skip, 2, 9), &mut found),
+        Ok(Step::Done(()))
+    );
+    assert_eq!(found.len(), 3, "it has enough");
+    assert_eq!(
+        lock(&mut h, (IfHeld::Skip, 9, 1), &mut found),
+        Ok(Step::Done(()))
+    );
+    assert_eq!(found[3..], [Current::Held], "one a turn");
+    assert_eq!(
+        lock(&mut h, (IfHeld::Skip, 9, 9), &mut found),
+        Ok(Step::Done(()))
+    );
+    assert_eq!(found[4..], [Current::Same]);
+    found.clear();
+    assert_eq!(
+        lock(&mut h, (IfHeld::Stop, 9, 9), &mut found),
+        Ok(Step::Done(()))
+    );
+    assert_eq!(found, [Current::Same, Current::Held]);
+    found.clear();
+    assert_eq!(
+        lock(&mut h, (IfHeld::Wait, 9, 9), &mut found),
+        Ok(Step::Wait(other))
+    );
+    assert_eq!(found, [Current::Same]);
+    // It is in the queue, and has the row when that is free.
+    h.e.rollback(other).unwrap();
+    assert_eq!(
+        lock(&mut h, (IfHeld::Wait, 3, 9), &mut found),
+        Ok(Step::Done(()))
+    );
+    assert_eq!(found, [Current::Same, Current::Same, changed()]);
+
+    let (mut h, t, view, _) = start(RepeatableRead);
+    let mut found = Vec::new();
+    let got =
+        h.e.lock_rows(t, view, &ops, (IfHeld::Skip, 9, 9), &mut found);
+    assert_eq!(got, Err(TxnError::SerializationFailure));
+    assert_eq!(found, [Current::Same, Current::Held]);
 }

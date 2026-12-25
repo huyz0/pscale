@@ -80,7 +80,7 @@ impl Session {
                     .read_latest(&key, |v| v.map(|v| shown(&key, v)))
                     .await
             }
-            Current::Deleted | Current::SelfModified => Ok(None),
+            Current::Deleted | Current::SelfModified | Current::Held => Ok(None),
         }
     }
 

@@ -200,6 +200,10 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
                 .try_for_each(|k| fold(&mut k.expr, &s, folding))
         }
         P::First { input, .. } => finish_in(input, gated, folding),
+        P::LockRows { input, again, .. } => {
+            finish_in(input, gated, folding)?;
+            finish_in(&mut again.plan, gated, folding)
+        }
         P::Limit {
             input,
             limit,

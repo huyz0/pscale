@@ -13,7 +13,8 @@ pscale-gateway --test isolation sort -- --ignored --nocapture` tells it again):
   `drop-owned-grant`, `eval-plan-qual-dropped-column`, `eval-plan-qual-rowtype-alter`,
   `eval-plan-qual-trigger`, `horizons`, `insert-conflict-specconflict`, `intra-grant-inplace`,
   `intra-grant-inplace-db`, `multiple-cic`, `pub-concurrent-drop`, `read-write-unique-3`,
-  `reindex-schema`, `sequence-ddl`, `subxid-overflow`, `truncate-conflict`, `type-ddl-locking`,
+  `reindex-concurrently`, `reindex-schema`, `ri-trigger`, `rowtypes-alter`, `stats`,
+  `subxid-overflow`, `temp-schema-cleanup`, `truncate-conflict`, `type-ddl-locking`,
   `vacuum-conflict`
 - PARTITION: `detach-partition-concurrently-1`, `detach-partition-concurrently-2`,
   `detach-partition-concurrently-3`, `detach-partition-concurrently-4`, `fk-partitioned-1`,
@@ -22,38 +23,36 @@ pscale-gateway --test isolation sort -- --ignored --nocapture` tells it again):
   `partition-drop-index-locking`, `partition-key-update-1`, `partition-key-update-2`,
   `partition-key-update-3`, `partition-key-update-4`, `tuplelock-partition`,
   `vacuum-concurrent-drop`, `vacuum-skip-locked`
-- FOR UPDATE and FOR SHARE: `aborted-keyrevoke`, `delete-abort-savept`, `delete-abort-savept-2`,
-  `multixact-no-deadlock`, `nowait`, `nowait-2`, `nowait-3`, `skip-locked`, `skip-locked-2`,
-  `skip-locked-3`, `tuplelock-conflict`, `tuplelock-upgrade-no-deadlock`
-- a column type (`char`, `timestamptz` and others): `classroom-scheduling`,
-  `drop-index-concurrently-1`, `freeze-the-dead`, `predicate-gin`, `predicate-gist`,
-  `propagate-lock-delete`, `reindex-concurrently`, `ri-trigger`, `rowtypes-alter`, `stats`,
-  `temp-schema-cleanup`, `tuplelock-update`
+- ALTER TABLE: `alter-table-1`, `alter-table-2`, `index-only-scan`, `inplace-inval`,
+  `multiple-row-versions`, `plpgsql-toast`
+- FOREIGN KEY: `fk-contention`, `fk-deadlock`, `fk-deadlock2`, `propagate-lock-delete`,
+  `update-locked-tuple`
 - a table without columns: `deadlock-hard`, `deadlock-simple`, `deadlock-soft`, `deadlock-soft-2`,
   `lock-nowait`
+- function pg_advisory_lock: `lock-committed-update`, `lock-update-delete`, `nowait-4`,
+  `skip-locked-4`, `tuplelock-update`
 - CREATE TABLE AS: `matview-write-skew`, `serializable-parallel-2`, `serializable-parallel-3`,
   `vacuum-no-cleanup-lock`
-- FOREIGN KEY: `fk-contention`, `fk-deadlock`, `fk-deadlock2`, `update-locked-tuple`
 - INCLUDE: `insert-conflict-do-nothing-2`, `insert-conflict-do-update-2`,
   `lock-committed-keyupdate`, `lock-update-traversal`
-- function pg_advisory_lock: `lock-committed-update`, `lock-update-delete`, `nowait-4`,
-  `skip-locked-4`
-- function generate_series(integer, integer): `alter-table-1`, `alter-table-2`, `index-only-scan`
-- functions in FROM: `merge-join`, `multiple-row-versions`, `nowait-5`
-- ALTER TABLE: `inplace-inval`, `plpgsql-toast`
+- MERGE: `merge-insert-update`, `merge-join`
 - two-phase commit: `prepared-transactions`, `prepared-transactions-cic`
 - CREATE VIEW: `eval-plan-qual-resjunk`
 - INHERITS: `alter-table-4`
 - LOCK TABLE: `timeouts`
-- MERGE: `merge-insert-update`
-- data-modifying statements in WITH: `insert-conflict-do-update-3`
+- PREPARE: `nowait-5`
+- VACUUM: `freeze-the-dead`
 - a generated column: `eval-plan-qual`
 - a partial index: `partial-index`
 - a temporary table: `inherit-temp`
-- an index access method but btree: `predicate-hash`
-- string_agg with several arguments: `reindex-concurrently-toast`
+- data-modifying statements in WITH: `insert-conflict-do-update-3`
+- a system catalog: `drop-index-concurrently-1`
+- the access method gin: `predicate-gin`
+- the access method hash: `predicate-hash`
 - the setting "allow_in_place_tablespaces": `tablespace-dependency-locking`
+- the setting "allow_system_table_mods": `reindex-concurrently-toast`
 - the setting "debug_parallel_query": `serializable-parallel`
+- this column type: `predicate-gist`
 
 `read-only-anomaly-3` runs and differs: `SERIALIZABLE READ ONLY DEFERRABLE` does not wait for a safe
 snapshot here, it is checked as any serializable transaction is.

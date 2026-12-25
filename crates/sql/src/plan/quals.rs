@@ -224,6 +224,10 @@ pub(crate) fn order_quals(p: &mut P) {
         | P::Sort { input, .. }
         | P::First { input, .. }
         | P::Limit { input, .. } => order_quals(input),
+        P::LockRows { input, again, .. } => {
+            order_quals(input);
+            order_quals(&mut again.plan);
+        }
         P::Append { inputs, .. } => inputs.iter_mut().for_each(order_quals),
         P::Nearest { input, path, .. } => {
             order_quals(input);

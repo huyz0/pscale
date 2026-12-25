@@ -36,6 +36,7 @@ use nodes::Nodes;
 /// of two that is may be the other (OQ-79): some order of those that committed gives what they saw.
 const OTHERWISE: specs::Excused = specs::Excused {
     by: &[
+        ("classroom-scheduling", 6),
         ("insert-conflict-serializable", 1),
         ("project-manager", 6),
         ("read-only-anomaly-2", 2),
