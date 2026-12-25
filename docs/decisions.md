@@ -103,6 +103,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-95 | **Merging and memory tune themselves:** merges also start for dead bytes, dead rows walked over and files looked in, ordered by deadline; the merge ratio stays one fixed number. Each node moves memory in small steps between its caches, by simulating slightly larger and smaller ones; the cap for recent rows stays fixed |
 | OQ-96 | **Indexes are suggested from what scans really read,** tried on a random half of the executions they are for, and dropped if they don't pay. Suggesting is the default, creating a setting. They are never unique, never in the catalog, and a person's index is never touched |
 | OQ-97 | **A subquery that reads the row around it runs for that row, with its operators and hash tables kept,** when it cannot be a join. What it gave for the same values is remembered, and `IN` and `EXISTS` as values look up in a hash table where that costs less. `LATERAL` is the same run, giving rows |
+| OQ-98 | **A search index carries other columns by `INCLUDE`:** conditions over them go into the search, and the index hands their values to the executor in place of rows, so counts, groups and sorts have one meaning. It does not aggregate itself |
 
 ## Detail
 
@@ -4469,3 +4470,25 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - *Remembering by equality:* fewer runs, wrong for types whose equal values print differently.
 
 **Reopen if:** a shape falls under Postgres's speed, or an application's query runs an aggregate over many rows for each of many outer rows without an index: that is where taking apart wins by more than a constant.
+### OQ-98: how a search is filtered, counted and grouped in its index
+
+**Decision**
+- **`INCLUDE (columns)` on every search index,** Postgres's own word for values an index carries. One syntax for text and vectors, which `pg_dump` and tools read already.
+- **Conditions over included columns go into the search,** though Postgres's included columns serve none: a user who names `tenant` beside a vector wants just that.
+- **The index hands columns to the executor; it does not aggregate.** Batches of an index's columns go through the operators that count, group, sort and join the rows of any scan. So there is one meaning of `sum(numeric)`, one order of nulls and one memory limit, and an index's rows run on several cores as others do.
+- **A long text is held as unknown.** The index says of such a row that only the row can tell, as `gin` does with a text it cannot read. So there is no length at which an answer changes.
+- **The versions decide visibility, not the row.** Each entry has the timestamps of its version, so what the index hands over needs no look at the table, and Postgres's visibility map has no counterpart here.
+
+**Evidence**
+- A search for 11,846 of 200,000 rows takes 7.4 ms of CPU, nine tenths of it to read these rows by key (OQ-93); Postgres takes 6.0. No faster read of a row gets it to half; not reading it does `[code]`.
+- A nearest search with a condition that a tenth of the rows pass takes 1.6 times pgvector's CPU, for two searches and a look at each row found (M10 vectors, AC-92) `[code]`.
+- `lucene-mvcc` has points, terms and column chunks of each version, sorts by them and takes a filter in a vector search; its model test has them, buffered, sealed and merged `[code]`.
+
+**Not chosen**
+- *More key columns* (`USING gin (words, tenant)`, as with `btree_gin`): needs operator classes for each type, and `hnsw` and `bm25` take one key by their syntax.
+- *Every column, unasked:* it doubles an index for searches that nobody makes.
+- *OpenSearch's aggregations from lucene-rust:* fast, but their sums are doubles, their groups approximate past a size, and their order of ties is another. FR-I8 asks for the same answers as from the rows.
+- *A bitmap from a B-tree as the filter of a search:* it would serve columns nobody included. It costs a key lookup in the segment for each row of the bitmap, so it wins only where few rows pass, and those are read one by one already (1,024).
+
+**Reopen if:** users include most columns of most tables; or a filter through a B-tree's rows is asked for where nothing is included.
+

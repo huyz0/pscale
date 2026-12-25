@@ -1,7 +1,7 @@
 //! That what an index is asked fits its columns.
 
-use super::super::KeyPart;
-use super::{check_fits, mismatch, same_values};
+use super::super::{Beside, KeyPart, PhysicalPlan, Test};
+use super::{check_fits, column, mismatch, same_values};
 use crate::error::Result;
 use crate::expr::Expr;
 use crate::types::{SqlType, TypeKind};
@@ -12,6 +12,23 @@ pub(super) fn check_key(e: &Expr, ty: SqlType) -> Result<()> {
     match (e.ty(&[])?.kind, ty.kind) {
         (TypeKind::Inet, TypeKind::Cidr) => Ok(()),
         _ => check_fits(e, &[], ty),
+    }
+}
+
+/// `beside` are conditions on the table that `plan` reads.
+pub(super) fn check_beside(plan: &PhysicalPlan, beside: &[Beside]) -> Result<()> {
+    match plan {
+        PhysicalPlan::SeqScan { table, .. } => beside.iter().try_for_each(|b| {
+            let ty = column(&table.columns, b.column)?.ty;
+            match &b.test {
+                Test::Is(_, part) => check_part(part, ty),
+                Test::IsNull | Test::IsNotNull => Ok(()),
+            }
+        }),
+        _ => match plan.children().first() {
+            Some(below) => check_beside(below, beside),
+            None => Err(mismatch("a search of no table".into())),
+        },
     }
 }
 

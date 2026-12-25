@@ -8,7 +8,7 @@ use pscale_search::Definition;
 use pscale_search::vectors::{Change, Similarity, change, definition};
 use pscale_sql::search::Metric;
 
-use super::{Unread, place};
+use super::{Included, Unread, place};
 
 /// The first byte: how the rest is laid out. The metric and the dimensions in two bytes follow.
 pub(super) const FORM: u8 = 1;
@@ -75,8 +75,8 @@ impl Vectors {
         &self.place
     }
 
-    pub(super) fn definition(&self) -> Option<Definition> {
-        definition(self.dims, self.similarity).ok()
+    pub(super) fn definition(&self, beside: &Included) -> Option<Definition> {
+        definition(self.dims, self.similarity, beside.kinds()).ok()
     }
 
     /// `vector` as the index is asked for it; none if it has no neighbours there.
@@ -85,18 +85,24 @@ impl Vectors {
         alike.then(|| indexed(vector, self.similarity))?
     }
 
-    /// What the row under `key`, or that there is none, is to the index.
-    pub(crate) fn read(&self, key: &[u8], row: Option<&[u8]>) -> Result<Change, Unread> {
-        let vector = match row {
-            Some(row) => self.place.find(row)?,
-            None => None,
+    /// What the row under `key`, or that there is none, is to an index with these columns `beside`.
+    pub(crate) fn read(
+        &self,
+        key: &[u8],
+        row: Option<&[u8]>,
+        beside: &Included,
+    ) -> Result<Change, Unread> {
+        let Some(row) = row else {
+            return Ok(Change::delete(key));
         };
-        let Some(vector) = vector else {
-            return Ok(change(key, None));
+        let values = beside.values(row)?;
+        let beside = (beside.kinds(), &values[..]);
+        let Some(vector) = self.place.find(row)? else {
+            return Ok(change(key, None, beside));
         };
         let vector = Vector::checked(vector).filter(|v| v.dims() == usize::from(self.dims));
         let vector = vector.ok_or("a vector of another length")?;
-        Ok(change(key, indexed(vector, self.similarity)))
+        Ok(change(key, indexed(vector, self.similarity), beside))
     }
 }
 

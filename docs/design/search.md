@@ -23,6 +23,7 @@ sees, the transaction's own writes included.
 | `<->`, `<#>`, `<=>` on `vector` | `USING hnsw`, `USING ivfflat` | pgvector's syntax and operators. Both build centroids (§4), with a notice for `hnsw`. `<+>` (L1) scans exactly (§5) |
 | hybrid | both | two top-k scans fused in SQL; no new syntax |
 | `ORDER BY` a column, `count`, `GROUP BY` over a search | `gin`, `bm25` | the same answers as from the rows; the index gives them where that is cheaper (FR-I8) |
+| `INCLUDE (columns)` | all four | other columns beside the words or vectors: conditions on them are tested in the index, and rows that need nothing else are not read (OQ-98) |
 | `ts_headline` | — | Postgres's, from the row's text |
 
 Text is analysed by pscale's port of Postgres's parser and dictionaries, never by Lucene's analyzers,

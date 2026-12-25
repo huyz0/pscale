@@ -135,6 +135,11 @@ impl<'a> Nodes<'a> {
                 n
             }
         };
+        let beside = self.beside.take().iter().map(|b| b.test(table));
+        let beside: Vec<X> = beside.collect();
+        if !beside.is_empty() {
+            n.set("Index Cond", print.all(&beside));
+        }
         if let Some(index) = by_key {
             n.keyed = Some(Keyed {
                 index: index.name.clone(),

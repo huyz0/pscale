@@ -6,7 +6,7 @@ use super::ops::table;
 use crate::error::Result;
 use crate::expr::{BinaryOp, Expr};
 use crate::memory::MemoryBudget;
-use crate::ops::{Context, KeyEnd, Matched, RowCursor, TableSource, build, collect};
+use crate::ops::{Context, KeyEnd, Matched, RowCursor, Sought, TableSource, build, collect};
 use crate::plan::{IndexRef, KeyBound, Match, PhysicalPlan, SortKey, TableRef, WordsRef};
 use crate::scalar::eval::{Env, eval_row};
 use crate::testgen::source::MemSource;
@@ -50,11 +50,14 @@ impl TableSource for Words {
     fn matching(
         &self,
         table: &TableRef,
-        any: &[(&WordsRef, Vec<Datum>)],
+        any: &[Sought<'_>],
+        _: Option<&[bool]>,
     ) -> Result<Option<Matched>> {
         let number =
             |q: &Datum| (0..100).find(|n| *q == eval_row(&word(*n), &[], &Env::default()).unwrap());
-        let asked = any.iter().map(|(i, q)| (i.id, number(&q[0]).unwrap()));
+        let asked = any
+            .iter()
+            .map(|s| (s.index.id, number(&s.queries[0]).unwrap()));
         let asked: Vec<_> = asked.collect();
         self.read.lock().unwrap().push(format!("{asked:?}"));
         if !self.serves {
@@ -69,6 +72,7 @@ impl TableSource for Words {
             count: rows.len(),
             of: ROWS as usize,
             exact: self.exact,
+            alone: false,
         }))
     }
 }
@@ -179,9 +183,11 @@ fn run(ask: &Ask) -> Result<(Vec<i64>, Vec<String>)> {
             id,
             name: "words".into(),
             column: 1,
+            included: Vec::new(),
             config: None,
         },
         queries: vec![word.clone()],
+        beside: Vec::new(),
     });
     let plan = PhysicalPlan::Matching {
         input: above(scan),

@@ -18,6 +18,7 @@ mod block;
 mod fields;
 mod late;
 mod place;
+mod places;
 mod short;
 mod step;
 mod together;
@@ -42,6 +43,7 @@ pub(crate) use block::room;
 pub use fields::Fields;
 pub use late::{Gathered, Late};
 pub use place::Place;
+pub use places::Places;
 pub use short::{Lacked, Short};
 pub use write::Writer;
 
@@ -70,6 +72,17 @@ pub fn begin(wanted: &[bool], out: &mut Vec<u8>) -> Result<()> {
 #[inline]
 pub fn set_null(row: &mut [u8], column: usize) {
     row[2 + column / 8] |= 1 << (column % 8);
+}
+
+/// Appends the value of a column of this type, whose bytes [`Places::find`] gave of a row, as a row has it.
+#[inline]
+pub fn put(kind: TypeKind, value: &[u8], out: &mut Vec<u8>) -> Result<()> {
+    if packed::width(kind).is_none() {
+        let len = u32::try_from(value.len()).map_err(|_| corrupt("4 GiB in a value".into()))?;
+        out.extend_from_slice(&len.to_le_bytes());
+    }
+    out.extend_from_slice(value);
+    Ok(())
 }
 
 fn encode_row(row: &[Datum], schema: &[Field], out: &mut Vec<u8>) -> Result<()> {

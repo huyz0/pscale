@@ -11,7 +11,7 @@ use crate::expr::{BinaryOp, Expr, UnaryOp};
 use crate::func::Func;
 use crate::memory::MemoryBudget;
 use crate::ops::{Context, KeyEnd, Near, RowCursor, TableSource, build, collect};
-use crate::plan::{IndexRef, Measure, NearRef, PhysicalPlan, RankRef, SortKey, TableRef};
+use crate::plan::{Beside, IndexRef, Measure, NearRef, PhysicalPlan, RankRef, SortKey, TableRef};
 use crate::scalar::eval::{Env, eval_row};
 use crate::scalar::search::Configuration;
 use crate::testgen::source::MemSource;
@@ -108,10 +108,11 @@ impl TableSource for Texts {
         &self,
         table: &TableRef,
         index: &NearRef,
-        query: &Datum,
+        (query, beside): (&Datum, &[Beside<Vec<Datum>>]),
         rows: usize,
     ) -> Result<Option<Near>> {
         assert_eq!((index.id, index.measure), (7, Measure::Bm25));
+        assert!(beside.is_empty());
         self.say(format!("best {rows}"));
         let by = Ranking::of_bytes(query.bytes().unwrap()).unwrap();
         let mut best: Vec<_> = (0..TEXTS.len())
@@ -169,6 +170,7 @@ fn near() -> NearRef {
         id: 7,
         name: "i".into(),
         column: 1,
+        included: Vec::new(),
         measure: Measure::Bm25,
     }
 }
@@ -265,6 +267,7 @@ fn best(words: &str, limit: i64, below: Option<f64>) -> (Vec<(i64, Option<f64>)>
             path: None,
             index: near(),
             query: by.clone(),
+            beside: Vec::new(),
             rest: Some(Box::new(rest)),
             below,
         }),

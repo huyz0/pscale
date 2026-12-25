@@ -96,11 +96,16 @@ pub(super) fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             input,
             path,
             query,
+            beside,
             rest,
             below,
             ..
         } => {
             f(query);
+            beside
+                .iter_mut()
+                .flat_map(|b| b.exprs_mut())
+                .for_each(&mut *f);
             below.iter_mut().for_each(&mut *f);
             each_expr(input, f);
             path.iter_mut().chain(rest).for_each(|p| each_expr(p, f));
@@ -116,9 +121,7 @@ pub(super) fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             any,
             ..
         } => {
-            any.iter_mut()
-                .flat_map(|m| &mut m.queries)
-                .for_each(&mut *f);
+            any.iter_mut().flat_map(|m| m.exprs_mut()).for_each(&mut *f);
             each_expr(input, f);
             path.iter_mut().chain(exact).for_each(|p| each_expr(p, f));
         }

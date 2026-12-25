@@ -83,6 +83,7 @@ pub(super) fn build(
         PhysicalPlan::Nearest {
             index,
             query,
+            beside,
             below,
             path,
             ..
@@ -91,7 +92,7 @@ pub(super) fn build(
             let sort = of.next().expect("checked above");
             let path = path.as_ref().and_then(|_| of.next());
             let rest = of.next().map(|rest| (rest, below.clone()));
-            let of = (index.clone(), query.clone());
+            let of = (index.clone(), query.clone(), beside.clone());
             Box::new(Nearest::new((sort, path, rest), of, budget, shared))
         }
         PhysicalPlan::Matching {

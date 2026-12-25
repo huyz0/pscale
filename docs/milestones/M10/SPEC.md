@@ -9,7 +9,7 @@ needs only layers 0 to 2. What changes the commit path waited until M3's writes 
 databases, which change the same code, had merged. Each part has its own spec, with every section and
 the size caps of a milestone spec, and owns an AC range so ids never collide: **Storage** AC-1..29,
 **Paged reads** AC-30..49, **Commits** (the applier, folds, leaders and replicas) AC-50..79, **Vectors in
-SQL** AC-80..99, **Text in SQL** (types, dictionaries, `gin`, `bm25`) AC-100..119, **Aggregates and highlighting** from AC-120. A part adds its row below when
+SQL** AC-80..99, **Text in SQL** (types, dictionaries, `gin`, `bm25`) AC-100..119, **Columns in search indexes** (conditions, aggregates and sorting over a search) AC-120..139. A part adds its row below when
 its spec is written.
 
 **Paged reads** makes an index usable without all of it in memory. OQ-72 lists what it owes; nothing is stored
@@ -24,3 +24,4 @@ for good before the commits part, so it may still change the pack format.
 | [commits](commits/SPEC.md) | The store feeds the indexes: commits, folds, builds, leader changes (OQ-78) | `pscale-bucket`, `pscale-fold`, `pscale-txn`, `pscale-store`, `pscale-search` |
 | [vectors](vectors/SPEC.md) | `vector`, pgvector's operators, `CREATE INDEX ... USING hnsw`, nearest rows (OQ-82) | `pscale-exec`, `pscale-sql`, `pscale-catalog`, `pscale-gateway`, `pscale-node`, `pscale-search`, `pscale-fold`, `pscale-store`, lucene-rust |
 | [text](text/SPEC.md) | `tsvector`, `tsquery`, Postgres's parser and dictionaries, `USING gin`, `USING bm25` (OQ-93) | `pscale-text`, `pscale-exec`, `pscale-sql`, `pscale-catalog`, `pscale-gateway`, `pscale-search`, lucene-rust |
+| [columns](columns/SPEC.md) | `INCLUDE` on search indexes: conditions, counts, groups and sorts over a search without its rows (OQ-98) | `pscale-search`, `pscale-catalog`, `pscale-sql`, `pscale-exec`, `pscale-gateway` |

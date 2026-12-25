@@ -5,13 +5,13 @@ use std::sync::Arc;
 
 use super::crew::Shared;
 use super::few::{FEW, Few, First, Kept, table};
-use super::source::Matched;
+use super::source::{Matched, Sought};
 use super::{Again, BoxedOp, Context, Operator, Told, Wanted, Watch, build_shared};
 use crate::batch::Batch;
 use crate::error::Result;
 use crate::expr::Expr;
 use crate::memory::MemoryBudget;
-use crate::plan::{Match, PhysicalPlan, WordsRef};
+use crate::plan::{Match, PhysicalPlan};
 use crate::scalar::eval::{Env, eval_row};
 use crate::types::{Datum, Schema};
 
@@ -36,6 +36,8 @@ pub struct Matching {
     ended: bool,
     /// Whether the rows are those that the indexes over words found.
     by_words: bool,
+    /// Whether one of these gives what is read of them.
+    alone: bool,
 }
 
 impl Matching {
@@ -62,6 +64,7 @@ impl Matching {
             given: Kept::new(budget),
             ended: false,
             by_words: false,
+            alone: false,
         }
     }
 
@@ -114,7 +117,9 @@ impl Matching {
         let (Some(table), Some(any)) = (table(&all.plan), self.asked(&cx.env)) else {
             return Ok(None);
         };
-        let Some(found) = cx.source.matching(table, &any)? else {
+        // What is read of rows that are found exactly.
+        let reads = self.exact.as_ref().and_then(|p| reads(&p.plan));
+        let Some(found) = cx.source.matching(table, &any, reads.as_deref())? else {
             return Ok(None);
         };
         if self.path.is_some() && !self.bounded && is_soon_full(&all.plan, &found, &cx.env) {
@@ -129,24 +134,50 @@ impl Matching {
         };
         // The scan takes the rows before the first batch.
         self.ended = self.given.keep(&mut op, &cx)?.is_none();
-        self.by_words = true;
+        (self.by_words, self.alone) = (true, found.alone);
         Ok(Some(op))
     }
 
-    /// What the indexes are asked for. None if a query cannot be read: that is an error only once there
+    /// What the indexes are asked for. None if a value in it cannot be made: that is an error only once there
     /// is a row.
-    fn asked(&self, env: &Env<'_>) -> Option<Vec<(&WordsRef, Vec<Datum>)>> {
+    fn asked(&self, env: &Env<'_>) -> Option<Vec<Sought<'_>>> {
         let mut any = Vec::with_capacity(self.any.len());
         for m in &self.any {
             let queries = m.queries.iter().map(|q| eval_row(q, &[], env));
             let queries: Vec<Datum> = queries.collect::<Result<_>>().ok()?;
             // Null finds nothing.
             if !queries.contains(&Datum::Null) {
-                any.push((&m.index, queries));
+                let beside = m.beside.iter().map(|b| b.known(env));
+                any.push(Sought {
+                    index: &m.index,
+                    queries,
+                    beside: beside.collect::<Result<_>>().ok()?,
+                });
             }
         }
         Some(any)
     }
+}
+
+/// The columns that the scan below `plan` reads of its table, a flag each.
+pub fn reads(plan: &PhysicalPlan) -> Option<Vec<bool>> {
+    let PhysicalPlan::SeqScan {
+        table,
+        projection,
+        filter,
+    } = plan
+    else {
+        return plan.children().first().and_then(|p| reads(p));
+    };
+    let mut wanted = vec![false; table.columns.len()];
+    projection.iter().for_each(|&c| wanted[c] = true);
+    let mut read = |x: &Expr| {
+        if let Expr::Column(c) = x {
+            wanted[*c] = true;
+        }
+    };
+    filter.iter().for_each(|f| f.visit(&mut read));
+    Some(wanted)
 }
 
 /// Whether `plan` wants so few rows that a walk through all rows in the order it wants them, of which as
@@ -209,7 +240,8 @@ impl Operator for Matching {
         let mut op = self.build(&self.all, None)?;
         op.only(keys)?;
         self.given.clear()?;
-        (self.op, self.ended, self.by_words) = (Some(op), false, false);
+        (self.op, self.ended) = (Some(op), false);
+        (self.by_words, self.alone) = (false, false);
         Ok(())
     }
 
@@ -234,6 +266,7 @@ impl Operator for Matching {
     fn told(&self) -> Told {
         Told {
             by_words: self.by_words,
+            alone: self.alone,
             ..self.op.as_ref().map(|op| op.told()).unwrap_or_default()
         }
     }

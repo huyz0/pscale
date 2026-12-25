@@ -7,7 +7,7 @@ use crate::error::Result;
 use crate::expr::{BinaryOp, Expr};
 use crate::memory::MemoryBudget;
 use crate::ops::{Context, KeyEnd, Near, RowCursor, TableSource, build, collect};
-use crate::plan::{IndexRef, KeyBound, Measure, NearRef, PhysicalPlan, SortKey, TableRef};
+use crate::plan::{Beside, IndexRef, KeyBound, Measure, NearRef, PhysicalPlan, SortKey, TableRef};
 use crate::scalar::eval::Env;
 use crate::testgen::source::MemSource;
 use crate::types::{Datum, Field, SqlType};
@@ -47,7 +47,7 @@ impl TableSource for Known {
         &self,
         table: &TableRef,
         index: &NearRef,
-        query: &Datum,
+        (query, _): (&Datum, &[Beside<Vec<Datum>>]),
         rows: usize,
     ) -> Result<Option<Near>> {
         assert_eq!((index.id, query), (9, &Datum::Int8(3)));
@@ -136,9 +136,11 @@ fn run_by(
                 id: 9,
                 name: "near".into(),
                 column: 0,
+                included: Vec::new(),
                 measure: Measure::L2,
             },
             query,
+            beside: Vec::new(),
             rest: None,
             below: None,
         }),

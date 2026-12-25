@@ -34,6 +34,7 @@ struct Counts {
     shut: AtomicBool,
     by_key: AtomicBool,
     by_words: AtomicBool,
+    alone: AtomicBool,
     asks: [AtomicBool; 2],
 }
 
@@ -48,6 +49,8 @@ pub struct Told {
     pub by_key: bool,
     /// It reads the rows that search indexes over words found, not all.
     pub by_words: bool,
+    /// One of these gives all that is read of them.
+    pub alone: bool,
     /// It is a join that asked its left side for keys, or its right one.
     pub asks: [bool; 2],
 }
@@ -69,6 +72,8 @@ pub struct Seen {
     pub by_key: bool,
     /// Whether it read the rows that search indexes over words found.
     pub by_words: bool,
+    /// Whether one of these gave all that was read of them.
+    pub alone: bool,
     /// The columns that those are of, a bit each for the first 64.
     pub keys: u64,
     /// Whether it asked its left side for keys, or its right one.
@@ -115,6 +120,7 @@ impl Watch {
             total: c.total.load(Relaxed),
             by_key: c.by_key.load(Relaxed),
             by_words: c.by_words.load(Relaxed),
+            alone: c.alone.load(Relaxed),
             asks: c.asks.each_ref().map(|a| a.load(Relaxed)),
             keys: c.keys.load(Relaxed),
             shut: c.shut.load(Relaxed),
@@ -225,6 +231,7 @@ impl Operator for Watched {
         c.shut.store(told.shut, Relaxed);
         c.by_key.store(told.by_key, Relaxed);
         c.by_words.store(told.by_words, Relaxed);
+        c.alone.store(told.alone, Relaxed);
         for (to, asks) in c.asks.iter().zip(told.asks) {
             to.store(asks, Relaxed);
         }

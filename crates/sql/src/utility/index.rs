@@ -8,7 +8,7 @@ use pg_query::protobuf::{
 use super::Utility;
 use super::define::{MAX_KEYS, TableName, table_name, too_many_keys};
 use crate::bind::{inner, string};
-use crate::error::{SqlError, SqlResult};
+use crate::error::{SqlError, SqlResult, SqlState};
 use crate::search::using::Written;
 use crate::search::{KeyExpr, Using, no_default_class};
 use crate::types::{Oid, TSQUERY, TSVECTOR, element_type, is_ordered, type_name};
@@ -30,8 +30,19 @@ pub struct CreateIndex {
     pub columns: Vec<String>,
     /// The first of them, if that is an expression: only with `USING`.
     pub expr: Option<Box<KeyExpr>>,
+    /// Those of `INCLUDE`: only with `USING`.
+    pub included: Vec<Included>,
     /// `USING` and what goes with it, for any method but `btree`.
     pub using: Option<Box<Using>>,
+}
+
+/// A column of `INCLUDE`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Included {
+    /// Its name; empty for an expression.
+    pub name: String,
+    /// What is wrong with it, to be said once those before it are found to be there and in order.
+    pub refused: Option<SqlError>,
 }
 
 /// `DROP TABLE`, `DROP INDEX` or `DROP SEQUENCE`.
@@ -59,7 +70,7 @@ pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
     let mut refused = [
         (i.concurrent && !search, "CREATE INDEX CONCURRENTLY"),
         (i.where_clause.is_some(), "a partial index"),
-        (!i.index_including_params.is_empty(), "INCLUDE"),
+        (!i.index_including_params.is_empty() && !search, "INCLUDE"),
         (i.nulls_not_distinct, "NULLS NOT DISTINCT"),
         (!i.table_space.is_empty(), "TABLESPACE"),
         (!i.options.is_empty() && !search, "index storage parameters"),
@@ -119,7 +130,7 @@ pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
     if let Some(f) = refused {
         return Err(SqlError::unsupported(f));
     }
-    if columns.len() > MAX_KEYS {
+    if columns.len() + i.index_including_params.len() > MAX_KEYS {
         return Err(too_many_keys());
     }
     if search {
@@ -133,8 +144,47 @@ pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
         concurrently: i.concurrent,
         columns,
         expr,
+        included: i
+            .index_including_params
+            .iter()
+            .filter_map(included)
+            .collect(),
         using: search.then(|| Box::new(using)),
     })
+}
+
+/// A column of `INCLUDE` and what is wrong with it, in `ComputeIndexAttrs`'s order.
+fn included(p: &Node) -> Option<Included> {
+    let Some(N::IndexElem(e)) = inner(p) else {
+        return None;
+    };
+    let lacks = [
+        (!e.collation.is_empty(), "a collation"),
+        (!e.opclass.is_empty(), "an operator class"),
+        (
+            e.ordering != SortByDir::SortbyDefault as i32,
+            "ASC/DESC options",
+        ),
+        (
+            e.nulls_ordering != SortByNulls::SortbyNullsDefault as i32,
+            "NULLS FIRST/LAST options",
+        ),
+    ];
+    let lacks = lacks
+        .into_iter()
+        .find_map(|(has, what)| has.then_some(what));
+    let refused = match lacks {
+        _ if e.expr.is_some() => Some(SqlError::new(
+            SqlState::FEATURE_NOT_SUPPORTED,
+            "expressions are not supported in included columns",
+        )),
+        what => what.map(|what| {
+            let e = format!("including column does not support {what}");
+            SqlError::new(SqlState::INVALID_OBJECT_DEFINITION, e)
+        }),
+    };
+    let name = e.name.clone();
+    Some(Included { name, refused })
 }
 
 /// A storage parameter, its value as `defGetString` gives it.

@@ -37,7 +37,7 @@ fn object_name(name1: &str, name2: Option<&str>, label: &str) -> String {
 /// `ChooseRelationName`'s candidate number `pass` for `table`'s index with `label` (`pkey`,
 /// `key` or `idx`) over `columns` (none for a primary key).
 pub(crate) fn candidate(table: &str, columns: &[&str], label: &str, pass: u32) -> String {
-    named(table, &numbered(columns), label, pass)
+    named(table, &index_columns(columns), label, pass)
 }
 
 /// The same for a foreign key, whose columns are not numbered (`ChooseForeignKeyConstraintNameAddition`).
@@ -46,8 +46,8 @@ pub(crate) fn candidate_foreign(table: &str, columns: &[&str], pass: u32) -> Str
     named(table, &names, "fkey", pass)
 }
 
-fn numbered(columns: &[&str]) -> Vec<String> {
-    // ChooseIndexColumnNames numbers a column that comes again.
+/// `ChooseIndexColumnNames`: what an index over `columns` calls them, which numbers one that comes again.
+pub fn index_columns(columns: &[&str]) -> Vec<String> {
     let mut names: Vec<String> = Vec::with_capacity(columns.len());
     for c in columns {
         let mut name = clip(c, MAX).to_string();

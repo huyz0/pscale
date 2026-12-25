@@ -203,6 +203,7 @@ fn an_index_and_a_drop() {
             concurrently: false,
             columns: vec!["b".into(), "a".into()],
             expr: None,
+            included: Vec::new(),
             using: None,
         }))
     );
@@ -443,6 +444,22 @@ fn a_search_index_and_its_drop() {
     let given = [("", "m", "8"), ("x", "y", "on")];
     let given = given.map(|(a, b, c)| (a.into(), b.into(), c.into()));
     assert_eq!(using.options, given);
+    let included = "create index on t using bm25 (v) include (a, B, (a + 1), c desc)";
+    let Utility::CreateIndex(c) = ok(included) else {
+        panic!()
+    };
+    assert_eq!(c.columns, ["v"]);
+    let refused = |i: &super::index::Included| i.refused.as_ref().map(|e| e.message.clone());
+    let included: Vec<_> = c.included.iter().map(|i| (&*i.name, refused(i))).collect();
+    let no_expressions = "expressions are not supported in included columns";
+    let no_order = "including column does not support ASC/DESC options";
+    let all = [
+        ("a", None),
+        ("b", None),
+        ("", Some(no_expressions.into())),
+        ("c", Some(no_order.into())),
+    ];
+    assert_eq!(included, all);
     let Utility::DropIndex(d) = ok("drop index a, s.b") else {
         panic!()
     };
@@ -452,7 +469,6 @@ fn a_search_index_and_its_drop() {
         "create index on t using hnsw (v vector_l2_ops) where v is not null",
         "create index on t using hnsw (v collate \"C\" vector_l2_ops)",
         "create index on t using hnsw (v vector_l2_ops (m = 1))",
-        "create index on t using hnsw (v vector_l2_ops) include (n)",
     ] {
         assert_eq!(err(sql).0, "0A000", "{sql}");
     }

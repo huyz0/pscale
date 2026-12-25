@@ -1,5 +1,6 @@
 //! The planner: a bound statement to the executor's [`Query`].
 
+mod beside;
 mod build;
 mod estimate;
 mod every;
@@ -43,6 +44,8 @@ mod statement;
 mod subquery;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_beside;
 #[cfg(test)]
 mod tests_joined;
 #[cfg(test)]

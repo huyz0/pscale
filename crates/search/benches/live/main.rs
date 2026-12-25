@@ -2,7 +2,8 @@
 //! with an index over them, and without; and what the first search after a restart takes, with commits in
 //! memory that no segment has. `scripts/search-writes-vs-pg.sh` compares it with Postgres.
 //!
-//! `PSCALE_LIVE_ROWS` is how many rows, `PSCALE_LIVE_TSV` a file to write them to.
+//! `PSCALE_LIVE_ROWS` is how many rows, `PSCALE_LIVE_TSV` a file to write them to. With `PSCALE_LIVE_BESIDE`
+//! it has instead what an index as `USING gin` takes, and one that has a number and a short text beside.
 
 #[path = "../../../store/tests/common/files.rs"]
 #[allow(dead_code)]
@@ -16,8 +17,9 @@ use std::sync::Arc;
 use futures_util::future::BoxFuture;
 use lucene_codecs::field_infos::{FieldInfo, IndexOptions};
 use lucene_mvcc::{Change, Document, Schema};
+use pscale_search::columns::{Kind, Value};
 use pscale_search::service::{Handover, Meaning, Meanings, Service, Settings};
-use pscale_search::{Definition, Tasks};
+use pscale_search::{Definition, Tasks, words};
 use pscale_sim::Entropy;
 use pscale_sst::KeyRange;
 use pscale_store::{FileSettings, Keys, Store};
@@ -37,11 +39,36 @@ const ROWS: usize = 100;
 const ROUND: usize = 100;
 const FOLD: usize = 5 * ROUND;
 
-struct Words;
+/// What is indexed: texts with the places of their words, or which words a row has and beside them so many columns
+/// of [`KINDS`].
+#[derive(Clone, Copy, PartialEq)]
+enum Of {
+    Nothing,
+    Texts,
+    Words(usize),
+}
+
+const KINDS: [Kind; 2] = [Kind::Ordered, Kind::Equal];
+
+struct Words(Of);
 
 impl Meanings for Words {
     fn of(&self, _: (u64, u64), _: &[u8]) -> Option<Meaning> {
-        let read = |key: &[u8], value: Option<&[u8]>| {
+        let of = self.0;
+        let read = move |key: &[u8], value: Option<&[u8]>| {
+            if let Of::Words(beside) = of {
+                let kinds = &KINDS[..beside];
+                let Some(value) = value else {
+                    return Ok(words::change(key, None, (kinds, &[])));
+                };
+                let mut all: Vec<&[u8]> = value.split(|&b| b == b' ').collect();
+                let (number, tag) = (all.len() + value.len(), &value[..value.len().min(8)]);
+                let values = [Value::Number(number as i64), Value::Bytes(tag)];
+                all.sort_unstable();
+                all.dedup();
+                let row = Some(words::Words::Of(all));
+                return Ok(words::change(key, row, (kinds, &values[..beside])));
+            }
             let Some(value) = value else {
                 return Ok(Change::delete(key));
             };
@@ -53,7 +80,7 @@ impl Meanings for Words {
             ))
         };
         Some(Meaning {
-            definition: definition(),
+            definition: definition(of),
             range: range(),
             read: Arc::new(read),
         })
@@ -76,7 +103,10 @@ fn range() -> KeyRange {
     }
 }
 
-fn definition() -> Definition {
+fn definition(of: Of) -> Definition {
+    if let Of::Words(beside) = of {
+        return words::definition(&KINDS[..beside]).unwrap();
+    }
     let body = FieldInfo::new("body", 0);
     let body = body.with_index_options(IndexOptions::DocsAndFreqsAndPositions);
     Definition::new(Schema::new(vec![body]).unwrap())
@@ -105,10 +135,10 @@ struct World {
     cell: Cell,
     store: Store,
     service: Service,
-    indexed: bool,
+    of: Of,
 }
 
-fn start(cell: &mut Cell, indexed: bool) -> (Store, Service) {
+fn start(cell: &mut Cell, what: Of) -> (Store, Service) {
     let mut shared = cell.shared(1);
     let of = &shared.storage;
     let service = Service::new(
@@ -116,7 +146,7 @@ fn start(cell: &mut Cell, indexed: bool) -> (Store, Service) {
         of.keys.clone(),
         shared.mac.clone(),
         Arc::new(NoPages),
-        Arc::new(Words),
+        Arc::new(Words(what)),
         Settings {
             pages: None,
             ..Settings::default()
@@ -140,24 +170,27 @@ fn start(cell: &mut Cell, indexed: bool) -> (Store, Service) {
     let handover = Handover {
         term,
         version: 1,
-        indexes: indexed.then(|| (INDEX.1, [].into())).into_iter().collect(),
+        indexes: (what != Of::Nothing)
+            .then(|| (INDEX.1, [].into()))
+            .into_iter()
+            .collect(),
     };
     service.hand_over(BUCKET, INDEX.0, handover);
     (store, service)
 }
 
 impl World {
-    fn new(indexed: bool) -> Self {
+    fn new(of: Of) -> Self {
         let mut cell = Cell::default();
         cell.fold = pscale_fold::Settings::default();
         cell.cache_bytes = 256 << 20;
         cell.span_bytes = 1 << 30;
-        let (store, service) = start(&mut cell, indexed);
+        let (store, service) = start(&mut cell, of);
         World {
             cell,
             store,
             service,
-            indexed,
+            of,
         }
     }
 
@@ -183,7 +216,7 @@ impl World {
             if fold && (end || i % FOLD == FOLD - 1) {
                 self.store.maintain().await.unwrap();
             }
-            if self.indexed && (end || i % ROUND == ROUND - 1) {
+            if self.of != Of::Nothing && (end || i % ROUND == ROUND - 1) {
                 self.search().await;
             }
         }
@@ -202,14 +235,18 @@ fn main() {
     }
     let each = |s: f64| s * 1e6 / rows as f64;
     run(async {
-        for indexed in [false, true] {
-            let mut w = World::new(indexed);
+        let all = match std::env::var_os("PSCALE_LIVE_BESIDE") {
+            None => &[Of::Nothing, Of::Texts][..],
+            Some(_) => &[Of::Words(0), Of::Words(2), Of::Words(0), Of::Words(2)],
+        };
+        for &of in all {
+            let mut w = World::new(of);
             // The index is there from the start, over an empty table.
             w.store.maintain().await.unwrap();
             let from = cpu();
             w.write(0, &texts, true).await;
             let took = each(cpu() - from);
-            if !indexed {
+            if of == Of::Nothing {
                 println!("pscale    commits without an index {took:8.1} us a row");
                 let from = cpu();
                 w.write(rows, &texts, false).await;
@@ -218,8 +255,12 @@ fn main() {
                 continue;
             }
             println!("pscale    commits with an index    {took:8.1} us a row");
+            if let Of::Words(beside) = of {
+                println!("pscale    of words, with {beside} columns beside");
+                continue;
+            }
             // A leader after this one opens the segments, and with commits that are not folded indexes those again.
-            (w.store, w.service) = start(&mut w.cell, true);
+            (w.store, w.service) = start(&mut w.cell, of);
             let from = cpu();
             w.search().await;
             let alone = each(cpu() - from);
@@ -227,7 +268,7 @@ fn main() {
             let from = cpu();
             w.write(rows, &texts, false).await;
             let live = each(cpu() - from);
-            (w.store, w.service) = start(&mut w.cell, true);
+            (w.store, w.service) = start(&mut w.cell, of);
             let from = cpu();
             w.search().await;
             let opens = each(cpu() - from);

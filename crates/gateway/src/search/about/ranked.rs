@@ -8,7 +8,7 @@ use pscale_search::Definition;
 use pscale_search::ranked::{Change, change, definition};
 use pscale_sql::types::Oid;
 
-use super::{Unread, place};
+use super::{Included, Unread, place};
 
 /// The first byte: how the rest is laid out. The configuration's number follows in four bytes. A
 /// configuration that comes to read texts in another way needs another first byte, so that its
@@ -49,17 +49,22 @@ impl Texts {
         &self.place
     }
 
-    pub(super) fn definition(&self) -> Option<Definition> {
-        definition().ok()
+    pub(super) fn definition(&self, beside: &Included) -> Option<Definition> {
+        definition(beside.kinds()).ok()
     }
 
-    /// What the row under `key`, or that there is none, is to the index.
-    pub(crate) fn read(&self, key: &[u8], row: Option<&[u8]>) -> Result<Change, Unread> {
-        let text = match row {
-            Some(row) => self.place.find(row)?,
-            None => None,
+    /// What the row under `key`, or that there is none, is to an index with these columns `beside`.
+    pub(crate) fn read(
+        &self,
+        key: &[u8],
+        row: Option<&[u8]>,
+        beside: &Included,
+    ) -> Result<Change, Unread> {
+        let Some(row) = row else {
+            return Ok(Change::delete(key));
         };
-        let text = text.map(std::str::from_utf8).transpose()?;
-        Ok(change(key, self.config, text))
+        let text = self.place.find(row)?.map(std::str::from_utf8).transpose()?;
+        let values = beside.values(row)?;
+        Ok(change(key, self.config, text, (beside.kinds(), &values)))
     }
 }

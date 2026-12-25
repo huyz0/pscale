@@ -7,6 +7,8 @@ use pscale_exec::scalar::eval::{Env, eval_row};
 use pscale_exec::scalar::search::{Configuration, Language, config_oid};
 use pscale_exec::scalar::vector::Vector;
 use pscale_exec::types::{Datum, Field, SqlType, TypeKind};
+use pscale_search::columns::{Kind, NONE, Value};
+use pscale_search::ranked as ranking;
 use pscale_search::vectors::{Change, change};
 use pscale_search::words::{self, Words};
 use pscale_sql::search::{Method, Metric, Options};
@@ -84,8 +86,8 @@ fn read(metric: Metric, v: Option<Datum>) -> String {
 
 #[test]
 fn an_index_gets_the_vectors_that_have_a_place_in_it() {
-    let has = |v: [f32; 2]| format!("{:?}", change(KEY, Some(v.to_vec())));
-    let none = format!("{:?}", change(KEY, None));
+    let has = |v: [f32; 2]| format!("{:?}", change(KEY, Some(v.to_vec()), NONE));
+    let none = format!("{:?}", change(KEY, None, NONE));
     for metric in [Metric::L2, Metric::InnerProduct, Metric::Cosine] {
         let cosine = metric == Metric::Cosine;
         let want = if cosine { [0.6, 0.8] } else { [3.0, 4.0] };
@@ -122,7 +124,7 @@ fn it_is_over_the_rows_of_its_table() {
         let v = (meaning.read)(KEY, Some(&row(vector(&[3.0, 4.0]), 2))).unwrap();
         assert_eq!(
             format!("{v:?}"),
-            format!("{:?}", change(KEY, Some(vec![3.0, 4.0])))
+            format!("{:?}", change(KEY, Some(vec![3.0, 4.0]), NONE))
         );
     }
 }
@@ -192,7 +194,7 @@ fn of(kind: TypeKind, text: &str) -> Datum {
 
 fn has(words: &[&str]) -> String {
     let words = words.iter().map(|w| w.as_bytes()).collect();
-    format!("{:?}", words::change(KEY, Some(Words::Of(words))))
+    format!("{:?}", words::change(KEY, Some(Words::Of(words)), NONE))
 }
 
 #[test]
@@ -230,7 +232,7 @@ fn an_index_gets_the_lexemes_of_a_text() {
 #[test]
 fn a_text_with_more_words_than_a_vector_has_is_found_by_every_search() {
     let long: String = (0..200_000).map(|n| format!("w{n} ")).collect();
-    let unknown = format!("{:?}", words::change(KEY, Some(Words::Unknown)));
+    let unknown = format!("{:?}", words::change(KEY, Some(Words::Unknown), NONE));
     let read = |d: &str| {
         let d = Datum::Text(d.into());
         format!("{:?}", words_of(TypeKind::Text, english(), Some(&d)))
@@ -332,4 +334,67 @@ fn a_row_from_before_the_column_was_added_has_the_words_of_its_default() {
             assert!(Definitions.of((5, 12), &about[..end]).is_none(), "{end}");
         }
     }
+}
+
+#[test]
+fn an_index_gets_the_columns_that_it_includes() {
+    let columns = columns(2);
+    let text = |s: &str| Datum::Text(s.into());
+    let encoded = |v: Datum, word: Datum| {
+        let mut out = Vec::new();
+        encode(&[Datum::Int4(5), word, v, text("cats")], &columns, &mut out).unwrap();
+        out
+    };
+    let kinds = [Kind::Equal, Kind::Ordered];
+    let beside = [Value::Bytes(b"tag"), Value::Number(5)];
+    let of = |holds, column| SearchIndex {
+        holds,
+        columns: vec![column, 1, 0],
+        ..index(Metric::L2)
+    };
+    let row = encoded(vector(&[3.0, 4.0]), text("tag"));
+    let without = encoded(Datum::Null, text("tag"));
+    let words = |w| words::change(KEY, Some(Words::Of(w)), (&kinds, &beside));
+    let ranked = |d| ranking::change(KEY, Configuration::Simple, d, (&kinds, &beside));
+    let simple = config_oid(Configuration::Simple);
+    let vectors = of(Holds::Vector(Metric::L2), 2);
+    let near = |v: Option<Vec<f32>>| change(KEY, v, (&kinds, &beside));
+    let kept = [
+        (vectors, near(Some(vec![3.0, 4.0]))),
+        (of(Holds::Lexemes(Some(simple)), 3), words(vec![b"cats"])),
+        (of(Holds::Ranked(simple), 3), ranked(Some("cats"))),
+    ];
+    for (heap, (index, want)) in [0, 7]
+        .iter()
+        .flat_map(|h| kept.iter().map(move |k| (*h, k)))
+    {
+        let about = write(&table(2, heap), index).unwrap();
+        let meaning = Definitions.of((5, 12), &about).unwrap();
+        assert_eq!(meaning.range, rows_of(5, (9, heap)));
+        let read = |row| format!("{:?}", (meaning.read)(KEY, row).unwrap());
+        assert_eq!(read(Some(&row)), format!("{want:?}"));
+        // Only a row that is gone is not there.
+        assert_eq!(read(None), format!("{:?}", Change::delete(KEY)));
+        if let Holds::Vector(_) = index.holds {
+            assert_eq!(read(Some(&without)), format!("{:?}", near(None)));
+        }
+        assert!((meaning.read)(KEY, Some(&row[..4])).is_err());
+        for end in 0..about.len() - 3 {
+            assert!(Definitions.of((5, 12), &about[..end]).is_none(), "{end}");
+        }
+    }
+    // One that says nothing in the column has its other columns.
+    let columns = with_text(TypeKind::Text);
+    let index = SearchIndex {
+        columns: vec![1, 0],
+        ..over_text(Some(simple))
+    };
+    let about = write(&of_columns(&columns), &index).unwrap();
+    let meaning = Definitions.of((5, 12), &about).unwrap();
+    let mut row = Vec::new();
+    encode(&[Datum::Int4(5), Datum::Null], &columns, &mut row).unwrap();
+    let beside = (&[Kind::Ordered][..], &[Value::Number(5)][..]);
+    let want = words::change(KEY, Some(Words::Of(Vec::new())), beside);
+    let got = (meaning.read)(KEY, Some(&row)).unwrap();
+    assert_eq!(format!("{got:?}"), format!("{want:?}"));
 }

@@ -12,7 +12,7 @@ use crate::batch::Batch;
 use crate::error::Result;
 use crate::expr::Expr;
 use crate::memory::MemoryBudget;
-use crate::plan::NearRef;
+use crate::plan::{Beside, NearRef};
 use crate::scalar::eval::eval_row;
 use crate::types::{Datum, Schema};
 
@@ -36,6 +36,7 @@ pub struct Nearest {
     others: Option<(Arc<Again>, Option<Expr>)>,
     index: NearRef,
     query: Expr,
+    beside: Vec<Beside>,
     budget: MemoryBudget,
     shared: Option<Arc<Shared>>,
     /// How many rows will be asked for.
@@ -48,7 +49,7 @@ pub struct Nearest {
 impl Nearest {
     pub(crate) fn new(
         (sort, path, others): Plans,
-        (index, query): (NearRef, Expr),
+        (index, query, beside): (NearRef, Expr, Vec<Beside>),
         budget: &MemoryBudget,
         shared: Option<&Arc<Shared>>,
     ) -> Nearest {
@@ -58,6 +59,7 @@ impl Nearest {
             others,
             index,
             query,
+            beside,
             budget: budget.clone(),
             shared: shared.cloned(),
             rows: u64::MAX,
@@ -106,10 +108,15 @@ impl Nearest {
         let Some(table) = table.filter(|_| query != Datum::Null) else {
             return Ok(None);
         };
+        // One whose value cannot be made is left to whoever tests a row by it.
+        let beside = self.beside.iter().filter_map(|b| b.known(&cx.env).ok());
+        let beside: Vec<_> = beside.collect();
         let mut look = wanted;
         loop {
             cx.check()?;
-            let found = cx.source.nearest(table, &self.index, &query, look)?;
+            let found = cx
+                .source
+                .nearest(table, &self.index, (&query, &beside), look)?;
             let Some(found) = found else {
                 return Ok(None);
             };

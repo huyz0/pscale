@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::ops::Seen;
-use pscale_exec::plan::{InitValue, Match, PhysicalPlan as P, Query, TableRef};
+use pscale_exec::plan::{Beside, InitValue, Match, PhysicalPlan as P, Query, TableRef};
 use pscale_exec::scalar::Style;
 use pscale_exec::types::Field;
 
@@ -72,6 +72,8 @@ pub(super) struct Nodes<'a> {
     pub kept: RefCell<BTreeMap<usize, Cost>>,
     /// The search indexes that find the rows of the next table that is read whole.
     pub words: Cell<&'a [Match]>,
+    /// What the next scan's index is asked of the columns that it has beside, if that orders its rows.
+    pub beside: Cell<&'a [Beside]>,
     /// What relations are called so far.
     pub names: RefCell<BTreeSet<String>>,
     /// What the subqueries that run for a row read of it, by their init values.
@@ -108,6 +110,7 @@ impl Tree<'_> {
             many: all > 1,
             kept: RefCell::default(),
             words: Cell::default(),
+            beside: Cell::default(),
             names: RefCell::default(),
             slots: RefCell::default(),
             told: RefCell::default(),
@@ -375,8 +378,16 @@ impl<'a> Nodes<'a> {
                 n.inputs.push(input);
                 n
             }
-            P::Nearest { input, index, .. } => match &**input {
-                P::Sort { input, keys } => self.nearest(input, keys, &index.name)?,
+            P::Nearest {
+                input,
+                index,
+                beside,
+                ..
+            } => match &**input {
+                P::Sort { input, keys } => {
+                    self.beside.set(beside);
+                    self.nearest(input, keys, &index.name)?
+                }
                 input => self.node(input)?,
             },
             P::Ranking { input, .. } => self.ranking(input)?,

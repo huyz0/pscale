@@ -7,7 +7,9 @@
 //!
 //! Of the words in the rows, w1, w2 and so on, each is as many times rarer than the first as its number says.
 //! It prints for queries that find more and more rows: how many these are, and the server's CPU time and the
-//! time of the answer in microseconds, by the index and by a scan.
+//! time of the answer in microseconds, by the index and by a scan. Then what is counted and grouped of the rows that
+//! an index finds, and ranked under a condition, where the indexes of this server include the column; with `beside`
+//! after the arguments nothing but that.
 //!
 //! This server runs in a process of its own with an object store in memory.
 
@@ -150,6 +152,51 @@ fn rank((c, pid): (&mut Client, u32), bm25: bool) {
     }
 }
 
+/// What is made of the rows with a word. The indexes of this server are made anew, with a column more.
+fn beside((c, pid): (&mut Client, u32), ours: bool, bm25: bool) {
+    if ours {
+        for (name, index) in [
+            ("docs_v", "gin (v) include (n)"),
+            (
+                "docs_bm25",
+                "bm25 (body) include (n) with (text_config = 'simple')",
+            ),
+        ] {
+            let _ = searching::ask(c, &format!("drop index if exists {name}"));
+            run(c, &format!("create index {name} on docs using {index}"));
+            searching::until(c, name, "ready");
+        }
+    }
+    println!(
+        "{:<44} {:>9} {:>9}",
+        "of the rows with", "cpu us", "time us"
+    );
+    let mut told = |what: &str, sql: &str| {
+        run(c, "deallocate all");
+        parse(c, &[sql]);
+        let (cpu, took) = cost((c, pid), 0);
+        println!("{what:<44} {cpu:>9.0} {took:>9.0}");
+    };
+    for word in ["w300", "w30", "w10"] {
+        for (what, tail) in [
+            ("count(*)", ""),
+            ("sum(n)", ""),
+            ("n, count(*)", "group by n"),
+            ("count(*)", "and n < 10"),
+        ] {
+            let sql = format!("select {what} from docs where v @@ '{word}' {tail}");
+            told(&format!("{word}: {what} {tail}"), &sql);
+        }
+    }
+    for words in ["w30", "w10 w30", "w1 w2 w3"].iter().filter(|_| bm25) {
+        for cond in ["", "where n < 50", "where n < 10", "where n = 7"] {
+            let order = format!("order by body <@> '{words}' limit 10");
+            let sql = format!("select id from docs {cond} {order}");
+            told(&format!("{words}: ten best {cond}"), &sql);
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args()
         .skip(1)
@@ -159,7 +206,11 @@ fn main() {
         return serve();
     }
     // `cargo test --benches` runs it without any.
-    let [rows, of @ ..] = &args[..] else {
+    let (args, only) = match args.split_last() {
+        Some((last, args)) if last == "beside" => (args, true),
+        _ => (&args[..], false),
+    };
+    let [rows, of @ ..] = args else {
         return;
     };
     let rows = rows.parse().expect("a number");
@@ -215,7 +266,20 @@ fn main() {
     if !ours {
         run(&mut c, "vacuum analyze docs");
     }
-    rank((&mut c, pid), bm25);
+    if !only {
+        rank((&mut c, pid), bm25);
+        find((&mut c, pid));
+    }
+    beside((&mut c, pid), ours, bm25);
+    drop(c);
+    if let Some(server) = &mut server {
+        drop(server.stdin.take());
+        server.wait().expect("ends");
+    }
+}
+
+/// The rows with some words, by the index and by a scan.
+fn find((c, pid): (&mut Client, u32)) {
     println!(
         "{:<44} {:>7} {:>9} {:>9} {:>10} {:>10}",
         "", "rows", "cpu us", "time us", "scan cpu", "scan time"
@@ -233,19 +297,19 @@ fn main() {
                 ),
                 all => format!("select {all} from docs where {found}"),
             };
-            let count = searching::ask(&mut c, &format!("select count(*) from docs where {found}"));
+            let count = searching::ask(c, &format!("select count(*) from docs where {found}"));
             let mut costs = Vec::new();
             for settings in [
                 "set enable_seqscan = on; set enable_indexscan = on; set enable_bitmapscan = on",
                 "set enable_seqscan = on; set enable_indexscan = off; set enable_bitmapscan = off",
             ] {
-                run(&mut c, "deallocate all");
+                run(c, "deallocate all");
                 for setting in settings.split("; ") {
                     // This server has no bitmaps to do without.
-                    let _ = searching::ask(&mut c, setting);
+                    let _ = searching::ask(c, setting);
                 }
-                parse(&mut c, &[&sql]);
-                costs.push(cost((&mut c, pid), 0));
+                parse(c, &[&sql]);
+                costs.push(cost((c, pid), 0));
             }
             println!(
                 "{:<44} {:>7} {:>9.0} {:>9.0} {:>10.0} {:>10.0}",
@@ -258,9 +322,6 @@ fn main() {
             );
         }
     }
-    drop(c);
-    if let Some(server) = &mut server {
-        drop(server.stdin.take());
-        server.wait().expect("ends");
-    }
+    run(c, "set enable_indexscan = on");
+    let _ = searching::ask(c, "set enable_bitmapscan = on");
 }

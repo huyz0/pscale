@@ -10,7 +10,7 @@ mod init;
 mod keys;
 mod parts;
 
-use keys::{check_key, check_part};
+use keys::{check_beside, check_key, check_part};
 
 impl PhysicalPlan {
     /// The output columns, type-checking every expression on the way: the
@@ -190,10 +190,12 @@ impl PhysicalPlan {
             PhysicalPlan::Nearest {
                 input,
                 query,
+                beside,
                 below,
                 ..
             } => {
                 query.ty(&[])?;
+                check_beside(input, beside)?;
                 if let Some(below) = below {
                     check_fits(below, &[], SqlType::FLOAT8)?;
                 }
@@ -207,6 +209,8 @@ impl PhysicalPlan {
                 for q in any.iter().flat_map(|m| &m.queries) {
                     check_fits(q, &[], SqlType::of(TypeKind::Tsquery))?;
                 }
+                any.iter()
+                    .try_for_each(|m| check_beside(input, &m.beside))?;
                 input.schema()
             }
             PhysicalPlan::Limit {

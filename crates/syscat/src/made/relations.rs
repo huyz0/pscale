@@ -1,7 +1,8 @@
 //! Tables, their columns, indexes, constraints and defaults.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
+use pscale_catalog::index_columns;
 use pscale_exec::Result;
 use pscale_exec::scalar::Style;
 use pscale_exec::types::{Datum, TypeKind};
@@ -182,6 +183,9 @@ enum Kind {
     View,
 }
 
+/// In place of an access method: such a column is stored as the table has it.
+const INCLUDED: u32 = 0;
+
 pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
     let mut attribute = |rel: u32, n: i16, c: &ColumnDef, of: Kind| {
         let method = match of {
@@ -190,11 +194,11 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
         };
         let of_index = method.is_some();
         // What an index keeps of a `name` (`opckeytype` of `name_ops`).
-        let is_name = of_index && c.ty.oid == NAME;
+        let is_name = method == Some(BTREE) && c.ty.oid == NAME;
         let mut s = storage(if is_name { CSTRING } else { c.ty.oid });
         if is_name {
             s.collation = C_COLLATION;
-        } else if method == Some(GIN) {
+        } else if method == Some(GIN) || method == Some(INCLUDED) {
             s.collation = 0;
         }
         // Those that are written, which none is of a view's.
@@ -253,15 +257,24 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
             }
         }
         for index in indexes_of(t).filter(|i| wanted.has(i.id)) {
-            for (i, &c) in index.columns.iter().enumerate() {
-                let column = &t.def.columns[c];
+            let names = index.columns.iter().enumerate().map(|(i, &c)| {
+                let made = index.config.filter(|_| i < index.keys);
+                made.map_or(&*t.def.columns[c].name, |_| "to_tsvector")
+            });
+            let names = index_columns(&names.collect::<Vec<_>>());
+            for (i, (&c, name)) in index.columns.iter().zip(names).enumerate() {
+                let column = &ColumnDef {
+                    name: name.into(),
+                    ..t.def.columns[c].clone()
+                };
                 let of = Kind::Index(index.method);
                 match index.method {
+                    _ if i >= index.keys => {
+                        attribute(index.id, number(i), column, Kind::Index(INCLUDED))?
+                    }
                     // It keeps words (`opckeytype` of `tsvector_ops`).
                     GIN => {
-                        let made = index.config.map(|_| "to_tsvector".into());
                         let word = ColumnDef {
-                            name: made.unwrap_or_else(|| Arc::clone(&column.name)),
                             ty: SqlType::new(TEXT),
                             ..column.clone()
                         };
@@ -292,9 +305,9 @@ pub(super) fn indexes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
     for t in wanted.tables(of.catalog) {
         for i in indexes_of(t).filter(|i| wanted.has(i.id)) {
             let types = || i.types(t);
-            let keys = i.columns.iter().map(|c| match i.config {
-                Some(_) => Int2(0),
-                None => Int2(t.attnum(*c)),
+            let keys = i.columns.iter().enumerate().map(|(n, c)| match i.config {
+                Some(_) if n < i.keys => Int2(0),
+                _ => Int2(t.attnum(*c)),
             });
             let expression = i.config.map(|_| Tree::Key(t.def.id, i.id));
             let width = i.columns.len() as i16;
@@ -302,7 +315,7 @@ pub(super) fn indexes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
                 Oid(i.id),
                 Oid(t.def.id),
                 Int2(width),
-                Int2(width),
+                Int2(i.keys as i16),
                 Bool(i.unique),
                 Bool(false),
                 Bool(i.primary),
@@ -323,7 +336,7 @@ pub(super) fn indexes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
                     TypeKind::OidVector,
                     types().map(|ty| Oid(class(i.method, ty, i.class))),
                 )?,
-                numbers(TypeKind::Int2Vector, i.columns.iter().map(|_| Int2(0)))?,
+                numbers(TypeKind::Int2Vector, types().map(|_| Int2(0)))?,
                 expression.map_or(Null, |e| text(&e.to_string())),
                 Null,
             ])?;

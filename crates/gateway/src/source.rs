@@ -10,8 +10,8 @@ use std::time::Duration;
 use pscale_catalog::{Snapshot, key};
 use pscale_exec::interrupt::Reason;
 use pscale_exec::memory::MemoryBudget;
-use pscale_exec::ops::{KeyEnd, Matched, Near, RowCursor, TableSource, ToLock};
-use pscale_exec::plan::{IndexRef, Measure, NearRef, RowLock, TableRef, WordsRef};
+use pscale_exec::ops::{KeyEnd, Matched, Near, RowCursor, Sought, TableSource, ToLock};
+use pscale_exec::plan::{Beside, IndexRef, NearRef, RowLock, TableRef};
 use pscale_exec::scalar::search::Configuration;
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
@@ -34,6 +34,7 @@ mod found;
 mod group;
 mod keys;
 mod lock;
+mod made;
 mod matching;
 mod near;
 mod only;
@@ -282,14 +283,13 @@ impl TableSource for Reader {
         &self,
         table: &TableRef,
         index: &NearRef,
-        query: &Datum,
+        (query, beside): (&Datum, &[Beside<Vec<Datum>>]),
         rows: usize,
     ) -> Result<Option<Near>> {
-        let Some((keys, held)) = near::nearest(self, table, index, (query, rows))? else {
+        let found = near::nearest(self, (table, index), (query, beside, rows))?;
+        let Some((keys, all, held)) = found else {
             return Ok(None);
         };
-        // An index that ranks has all rows with a word that is asked for; of vectors it may miss some.
-        let all = index.measure == Measure::Bm25 && keys.left().len() < rows;
         let found = Found::known(self.rows_of(table)?, self.view, self.budget.reservation());
         let rows = Gets::new(keys, found).holding(held);
         let rows = self.completed(table, Box::new(rows));
@@ -308,21 +308,36 @@ impl TableSource for Reader {
     fn matching(
         &self,
         table: &TableRef,
-        any: &[(&WordsRef, Vec<Datum>)],
+        any: &[Sought<'_>],
+        wanted: Option<&[bool]>,
     ) -> Result<Option<Matched>> {
-        let Some((keys, of, exact, held)) = matching::matching(self, table, any)? else {
+        let Some((found, of)) = matching::matching(self, table, any, wanted)? else {
             return Ok(None);
+        };
+        let (keys, exact, held) = match found {
+            matching::Rows::Keys(keys, exact, held) => (keys, exact, held),
+            matching::Rows::Made(made) => {
+                return Ok(Some(Matched {
+                    count: made.count(),
+                    rows: made,
+                    of,
+                    exact: true,
+                    alone: true,
+                }));
+            }
         };
         let count = keys.left().len();
         let found = Found::known(self.rows_of(table)?, self.view, self.budget.reservation());
-        let rows = Gets::new(keys, found)
+        let mut rows = Gets::new(keys, found)
             .holding(held)
             .sure(exact && self.may_leave_rows());
+        let alone = wanted.is_some_and(|wanted| rows.knows(table, wanted));
         Ok(Some(Matched {
             rows: self.completed(table, Box::new(rows)),
             count,
             of,
             exact,
+            alone,
         }))
     }
 }

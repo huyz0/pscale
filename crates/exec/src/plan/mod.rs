@@ -6,6 +6,7 @@
 //! for semi and anti joins), and its key and residual expressions refer to
 //! that concatenation.
 
+mod beside;
 mod init;
 mod joined;
 mod locks;
@@ -14,6 +15,7 @@ mod schema;
 mod table;
 mod test;
 
+pub use beside::{Beside, Test};
 pub use init::{Gives, InitValue, Known, Query, Recursion, Subplan};
 pub use joined::{Joined, OnConflict};
 pub use locks::{IfHeld, Leaf, LookAgain, RowLock, Strength};
@@ -325,6 +327,9 @@ pub enum PhysicalPlan {
         index: NearRef,
         /// The value, over no columns.
         query: Expr,
+        /// What the conditions ask of the columns that the index has beside: none but the rows for which all
+        /// of these hold can meet them.
+        beside: Vec<Beside>,
         /// With [`Measure::Bm25`], the rows of `input`'s input that the index has none of, in no order
         /// but nulls last: they come once those it has are given.
         rest: Option<Box<PhysicalPlan>>,
