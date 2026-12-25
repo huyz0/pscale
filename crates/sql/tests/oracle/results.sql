@@ -4793,3 +4793,228 @@ update t set b = 1/(u.x - 1) from u where t.a = u.x and u.x = 1
 update s set k = null from t where t.a = s.k and t.a = 1
 --# rows after=t
 update t set a = 5 from u where t.a = u.x and u.x = 1
+
+--# rows
+select a, (select max(z) from u where x = t.a) from t
+--# rows
+select a, (select count(*) from u where u.x < t.a and u.z > t.b) as n from t
+--# rows
+select a, (select y from u where x = t.a) from t
+--# rows
+select a, (select y from u where x = t.a order by y limit 1) from t
+--# rows
+select a, (select b from t i where i.a = t.a + 1) from t order by (select c from t i where i.a = t.b / 10), a
+--# rows
+select a, exists (select 1 from u where x = a), not exists (select from u where x = a and z > 10) from t
+--# rows
+select a, exists (select sum(z) from u where x = a), exists (select sum(z) from u where x = a having count(*) > 0) from t
+--# rows
+select a, exists (select 1 from u where x = a limit 0), exists (select 1 from u where x = a offset 1) from t
+--# rows
+select a, a in (select x from u), a not in (select x from u), a in (select x from u where x is not null) from t
+--# rows
+select a, b in (select z from u where x = a), b not in (select z from u where x = a) from t
+--# rows
+select a, a in (select x from u where false), null in (select x from u where false), null::int4 in (select x from u) from t
+--# rows
+select a, h in (select x from u), a::int8 in (select z from u), d in (select x from u), e in (select z from u) from t
+--# rows
+select c, c in (select y from u), c::varchar(3) in (select y from u), c in (select v from s) from t
+--# rows
+select a, b > any (select z from u where x = a), b < all (select z from u where x <> a), b = all (select z from u where x = a) from t
+--# rows
+select a, b >= all (select z from u where z is not null), b <> all (select z from u) from t
+--# rows
+select a, b > some (select null::int4), b > all (select null::int4), b > all (select 1 where false) from t
+--# rows
+select a, c like any (select y || '%' from u where y is not null), c ~ all (select 'a') from t
+--# rows
+select a from t where b > all (select z from u where z < 20) order by 1
+--# rows
+select a from t where not b > all (select z from u where z < 20) order by 1
+--# rows
+select a from t where a <> all (select x from u where x is not null) order by 1
+--# rows
+select a from t where a <> all (select x from u) order by 1
+--# rows
+select a from t where not (a = all (select x from u where x = t.a)) order by 1
+--# rows
+select a, (a, b) in (select x, z from u), (a, b) not in (select x, z from u) from t
+--# rows
+select a from t where (a, b) in (select x, z from u) order by 1
+--# rows
+select a from t where (a, b) not in (select x, z from u) order by 1
+--# rows
+select a from t where (a, b) not in (select x, z from u where x is not null and z is not null) order by 1
+--# rows
+select a, (a, b) = any (select x, z from u where x < t.b), (a, b) <> any (select x, z from u), (a, b) <> all (select x, z from u), (a, b) = all (select x, z from u where x = a) from t
+--# rows
+select a, row(a, c) in (select x, y from u) from t
+--# rows
+select a, array(select z from u where x = t.a order by z) from t
+--# rows
+select a, array(select a + g from generate_series(1, 3) g) from t where a < 4
+--# rows
+select a, array(select y from u where x = t.a and false) from t where a < 3
+--# rows
+select a from t where exists (select 1 from u where x = a) or b = 20 order by 1
+--# rows
+select a from t where not (exists (select 1 from u where x = a) and b = 20) order by 1
+--# rows
+select a from t where (exists (select 1 from u where x = a)) is not false and a < 5 order by 1
+--# rows
+select a, case when exists (select 1 from u where x = a) then 'yes' else (select min(y) from u where x > a) end from t
+--# rows
+select a, coalesce((select max(z) from u where x = a), (select min(x) from u where z > t.b), -1) from t
+--# rows
+select a, (select (select max(u2.z) from u u2 where u2.x = u1.x and u2.z > t.b) from u u1 where u1.x = t.a limit 1) from t
+--# rows
+select a, (select count(*) from u where u.x in (select i.a from t i where i.b = t.b)) from t
+--# rows
+select a, (select count(*) from u where exists (select 1 from t i where i.a = u.x and i.b < t.b)) from t
+--# rows
+select a, (select string_agg(y, ',' order by y) from u join s on s.k = u.x where u.x >= t.a) from t
+--# rows
+select a, (select max(q.n) from (select x, count(*) as n from u where z > t.b group by x) q) from t
+--# rows
+select a, (select sum(x) from (select x from u where x < t.a union all select z from u where z = t.b) q) from t
+--# rows
+select a, (select x from u where x > t.a order by x limit 1 offset (select count(*) from s where k = t.a)) from t
+--# rows
+select a, (select count(*) from u where x = t.a limit t.a - 1) from t
+--# rows
+select a, (select x from u where x is not null order by x limit greatest(t.a - 9, 0) offset t.a) from t
+--# rows
+select b, count(*), (select max(y) from u where z = t.b) from t group by b
+--# rows
+select b, sum(a), sum((select count(*) from u where x = t.a)) from t group by b
+--# rows
+select b, sum(a) from t group by b having sum(a) in (select x from u) or b > (select avg(z) from u where z < t.b) order by 1
+--# rows
+select b, max((select max(y) from u where x = t.a)) filter (where exists (select 1 from u where x = a)) from t group by b
+--# rows
+select (select count(*) from u where x = t.a) as n, count(*) from t group by 1 order by 1
+--# rows
+select a from t order by (select count(*) from u where x = t.a) desc, a
+--# rows
+select distinct (select count(*) from u where x = t.a) from t
+--# rows
+select t.a, l.y from t, lateral (select y from u where x = t.a) l
+--# rows
+select t.a, l.y, l.n from t left join lateral (select y, z + t.a as n from u where x = t.a) l on true
+--# rows
+select t.a, l.y from t left join lateral (select y from u where x = t.a order by y limit 1) l on true
+--# rows
+select t.a, l.y from t left join lateral (select y from u where x = t.a order by y limit 1) l on l.y > 'p' and t.a > 1
+--# rows
+select t.a, l.* from t cross join lateral (select count(*) as n, max(z) as m from u where x <= t.a) l
+--# rows
+select t.a, l.* from t join lateral (select count(*) as n, max(z) as m from u where x <= t.a) l on l.n = t.a or l.m = t.b
+--# rows
+select t.a, l.* from t join lateral (select count(*) as n from u where x <= t.a) l on l.n > 1 where t.b = 20 and l.n < 6
+--# rows
+select t.a, v.* from t, lateral (values (t.a), (t.b), (null)) v(q) where a < 4
+--# rows
+select t.a, q from t, lateral (select t.a + 1 as q union all select t.b union all select x from u where x = t.a) l where t.a < 5
+--# rows
+select t.a, l.k, m.x from t, lateral (select k from s where k = t.a) l, lateral (select x from u where x = l.k + 1 limit 1) m
+--# rows
+select t.a, m.* from t, lateral (select l.x, l.g from (select x, generate_series(1, t.a) as g from u where x = t.a) l) m
+--# rows
+select t.a, l.* from t left join lateral (select u.x, w.z from u left join lateral (select z from u i where i.x = u.x and i.z > t.b limit 1) w on true where u.x = t.a) l on true
+--# rows
+select t.a, l.x from t left join (u join lateral (select u.x + 1 as p) j on true) l on l.p = t.a
+--# rows
+select t.a, l.c from t, lateral (select distinct on_.x as c from u on_ where on_.x > t.a) l where t.a > 4
+--# rows
+select t.a, l.* from t, lateral (select x, count(*) from u where z > t.b group by x having count(*) > 1) l
+--# rows
+select l.* from t, lateral (select t.*) l where l.a < 3
+--# rows
+select t.a, l.q from t, lateral (select (select max(z) from u where x = t.a) as q) l
+--# rows
+select x.a, z.b from t x, lateral (select y.a from t y where y.a = x.a + 1) y, lateral (select b from t w where w.a = y.a and w.a <> x.a) z
+--# rows
+select a, (with q as (select x, z from u where x = t.a) select count(*) from q i, q j) from t
+--# rows
+select a, (with recursive n(i) as (select t.a union all select i + 1 from n where i < t.a + (select count(*) from u where x = t.a)) select sum(i) from n) from t
+--# rows
+with q as (select x, count(*) as n from u group by x) select a, (select n from q where q.x = t.a), a in (select x from q where n > 1) from t
+--# rows
+select a, (select l.v from s, lateral (select s.v || t.c as v) l where s.k = t.a) from t
+--# rows
+select a, (select count(*) from t i where i.a > t.a and not exists (select 1 from u where x = i.a)) from t
+--# rows
+select k, (select max(e) from unnest(r.a) e), array(select e * 2 from unnest(r.a) e where e is not null) from r
+--# rows
+select k, 2 = any (select unnest(a)) from r
+--# rows
+select a, (select x from u where x = t.a and z = 30 group by x) from t
+--# rows
+select a, (select 1 / (t.a - 11 - (select count(*) from u where x = 99))) from t
+--# rows
+select a, case when a > 0 then 1 else (select 1 / 0 from u where x = t.a) end from t
+--# rows
+select (select x from u where x = t.a) from t where a = 2
+--# rows
+select 1 from t, lateral (select x from u where z = (select y.z from u y where y.x = t.a)) l where t.a = 2
+--# rows after=t
+update t set b = (select max(z) from u where x = t.a) returning a, b
+--# rows after=t
+update t set b = b + 1, c = (select y from u where x = t.a order by y limit 1) where exists (select 1 from u where x = t.a) or a = 9 returning a, b, c, (select count(*) from u where z = t.b)
+--# rows after=t
+delete from t where (select count(*) from u where x = t.a) > 1 or b in (select z from u where x = t.a) returning a, exists (select 1 from u where x = t.a)
+--# rows after=t
+insert into t (a, b) select x + 100, (select max(b) from t where t.a = u.x) from u where y is not null and x not in (2, 6) returning a, b, (select max(a) from t i where i.a < t.a)
+--# rows after=u
+insert into u select t.a, l.y, 7 from t left join lateral (select y from u where x = t.a limit 1) l on true where t.a in (3, 4, 11)
+--# rows
+with recursive r(n) as (select 1 union all select l.n from (values (1)) v(x), lateral (select a.n + v.x as n from (select distinct n from r) a where a.n < 5 offset 0) l) select n from r
+--# rows
+with recursive r(n) as (select 1 union select l.n from (values (1), (2)) v(x), lateral (select i.x + 1 as n from u i, r where i.x = r.n and i.x + v.x > 0 offset 0) l) select n from r
+--# rows
+with recursive r(n) as (select 1 union all select (select max(n) from r) + 1 from t where a = 2 and (select count(*) from r i where i.n > t.a) < 1) select n from r
+--# rows
+with recursive r(n) as (select 4 union select l.n from (values (1), (2)) s(d), lateral (select r.n + s.d as n from r where r.n < 6 offset 0) l) select n from r
+--# rows
+with recursive r(n) as (select 0 union all select l.n from (values (1), (2)) s(d), lateral (with q as materialized (select n from r) select max(q.n) + s.d as n from q, generate_series(1, 2) having max(q.n) < 4) l) select n from r
+--# rows
+select t.a, l.v, l.w, l.y from t left join lateral (select t.b + u.x as v, t.a as w, u.y, coalesce(t.c, 'none') || 'x' as z from u) l on t.a = length(l.y) or l.w = 2
+--# rows
+select t.a, l.v, l.w from t left join lateral (select t.a + u.x as v, t.a as w, u.x as k from u where u.z > t.a) l on t.a = l.k
+--# rows
+select t.a, l.v, l.w from t left join lateral (select t.a + u.x as v, t.a as w, u.x as k from u) l on t.a = l.k and l.v < 5
+--# rows
+select t.a, l.v from t left join lateral (select 1 / (t.a - 1) as v, u.x as k from u) l on t.a = l.k
+--# rows
+select t.a, l.v is null, l.w from t left join lateral (select t.b as v, 7 as w, u.x as k from u) l on t.a = l.k where l.v is null
+--# rows
+select t.a, i.a from t join t i on t.b = i.b where exists (select 1 from u where u.x = i.a and not exists (select 1 from s where s.k = t.a))
+--# rows
+select a from t where exists (select 1 from u where u.x = t.a and t.b > 0 and t.a in (select k from s))
+--# rows
+select a from t where a in (select x from u where t.b is not null and exists (select 1 from s where k = t.a or k = u.x))
+--# rows
+select t.a, (select sum(w) from (select sum(u.x) over (order by u.x, u.y) + t.a as w from u) q) from t
+--# rows
+select t.a, (select string_agg(q.r::text, ',' order by q.x, q.r) from (select u.x, rank() over (partition by u.x > t.a order by u.x + t.b) as r from u) q) from t
+--# rows
+select t.a, l.x, l.n from t, lateral (select u.x, row_number() over (order by u.x, u.y, t.a) as n from u where u.x >= t.a) l
+--# rows
+select t.a, l.x, l.n from t left join lateral (select u.x, count(*) over () as n from u where u.x = t.a) l on true
+--# rows
+select a from t where exists (select 1 from (select u.x, row_number() over (order by u.x, u.y) as n from u) q where q.x = t.a and q.n < 3)
+--# rows
+select a from t where a not in (select row_number() over (order by u.x) from u where u.y is not null)
+--# rows
+select a from t where a in (select lag(u.x) over (order by u.x, u.y) from u)
+--# rows
+select a from t where a not in (select lag(u.x) over (order by u.x, u.y) from u)
+--# rows
+select a, row_number() over (order by (select max(x) from u where u.x <= t.a), a, b) from t
+--# rows
+select a, sum((select count(*) from u where u.x = t.a)) over (partition by exists (select 1 from s where s.k = t.a) order by a, b) from t
+--# rows
+select t.a, l.v from t, lateral (select max(t.a) over (order by u.x rows between 1 preceding and current row) + u.x as v from u offset 0) l
+--# rows
+select t.a, (select first_value(u.x + t.a) over (order by u.x desc nulls last, u.y) from u limit 1) from t

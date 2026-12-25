@@ -11,6 +11,7 @@ use super::build::{Builder, Built};
 use super::compose_over;
 use super::inits::fields;
 use super::program::{BESIDE_ROW, CHANGED_ROW};
+use super::subquery::{self, Inits};
 use crate::bind::Statement;
 use crate::catalog::{ColumnDef, TableDef};
 use crate::error::{SqlError, SqlResult};
@@ -27,8 +28,28 @@ pub(super) struct Beside {
 }
 
 impl Beside {
-    /// That of `stmt`, whose subqueries are hoisted: both then read the same init values.
-    pub fn of(stmt: &Statement) -> Option<Beside> {
+    /// That of `stmt` as it was written, before its subqueries are hoisted. Those in its condition
+    /// that are values are hoisted here, so that both read the same; the tests that become joins
+    /// are the condition's of each.
+    pub fn of(stmt: &mut Statement, init: &mut Inits) -> Option<Beside> {
+        let source = match stmt {
+            Statement::Update { source, .. } | Statement::Delete { source, .. } => source,
+            _ => return None,
+        };
+        while matches!(source, Rel::With { .. }) {
+            subquery::hoist_with(source, init);
+        }
+        if let Rel::Filter { input, pred } = source
+            && matches!(**input, Rel::Join { .. })
+        {
+            subquery::hoist_values(pred, input, init);
+        }
+        let mut beside = Self::written(stmt)?;
+        subquery::hoist_rel(&mut beside.recheck, init);
+        Some(beside)
+    }
+
+    fn written(stmt: &Statement) -> Option<Beside> {
         let (table, source, cols, returning) = match stmt {
             Statement::Update {
                 table,

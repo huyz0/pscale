@@ -115,6 +115,7 @@ impl Expr {
     fn lower_in_place(&mut self) {
         match self {
             Expr::Column(_) | Expr::Literal { .. } | Expr::Param { .. } | Expr::InitRef { .. } => {}
+            Expr::Subplan { args, .. } => args.iter_mut().for_each(|(a, _)| a.lower_in_place()),
             Expr::Unary { arg, .. } | Expr::Cast { arg, .. } | Expr::AssignCast { arg, .. } => {
                 arg.lower_in_place()
             }

@@ -5,7 +5,7 @@ Part of [M3](../SPEC.md); owns AC-400..449.
 ## Serves
 
 FR-O1 (`pg_catalog` and `information_schema`), FR-Q4 (`COPY`), FR-Q6 (cursors), FR-Q7 (`EXPLAIN`), FR-O4 (`VACUUM` and `ANALYZE` accepted), the first step to FR-D9 and FR-R1, NFR-L3 (first-contact traffic), NFR-E1 (an idle
-database holds nothing), NFR-L7, OQ-5, OQ-90.
+database holds nothing), NFR-L7, OQ-5, OQ-90; FR-Q1 (`LATERAL` and subqueries as values, which psql and every ORM send), OQ-97.
 
 ## Delta
 
@@ -18,6 +18,7 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - **`COPY`** from and to the client, in text, CSV and binary, streamed; rows go in through the path of `INSERT`.
 - **Cursors:** `DECLARE`, `FETCH`, `MOVE`, `CLOSE`, `SCROLL`, `WITH HOLD`; also `PREPARE`, `EXECUTE` and `DEALLOCATE` in SQL, which tools use beside them.
 - **`EXPLAIN`** of the plan that runs, in text, JSON, YAML and XML with Postgres's keys; `ANALYZE` with times and rows.
+- **Subqueries that read the row around them,** as values (`(SELECT ..)`, `ARRAY(..)`, `EXISTS`, `IN`, `ANY`, `ALL`) and in `FROM` (`LATERAL`): joins where they can be, else run for each row (OQ-97).
 - Not here: files and programs in `COPY` (they need a server's file system: refused as for a user without the privilege), statistics views (FR-O2), large objects, writes to system tables.
   Queries of tools that need SQL still missing wait for the parts that add it.
 
@@ -36,6 +37,7 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - AC-412: `COPY` of 1 GiB out, and of as much in as one transaction may write (FR-X7), holds under 64 MiB beyond the rows; so does a line that never ends, which is refused. A client that stops sending, fails or cancels leaves the session usable.
 - AC-420: cursors and `PREPARE` answer as Postgres's `portals.sql` and `prepare.sql` for all that the server supports, the rest refused with `0A000`; a holdable cursor outlives its transaction.
 - AC-430: `EXPLAIN` in text and JSON parses with the readers of pgAdmin, pganalyze and `auto_explain`'s viewers; its nodes are those that run, and `ANALYZE`'s row counts are the true ones.
+- AC-435: a subquery that reads the row around it, at any depth and in any clause, and `LATERAL`, give Postgres's rows and errors, over a recorded corpus and random queries; `EXPLAIN` names them as Postgres does.
 - AC-440: each recorded tool runs its introspection, a migration and a round of reads and writes against the server; each step that fails is listed with the feature it needs, and the list only shrinks.
 - AC-441: `pg_dump` of the common schema restores into Postgres 17.12 and into the server; the two dumps are equal.
 - AC-445: performance, below. AC-446: at least 95% of lines of each new crate; `cargo mutants` leaves every survivor with its reason in VERIFIED.md.
@@ -46,6 +48,7 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - AC-402, AC-406: one schema defined in both servers, then `select *` of every system table and view; ids are replaced by the names of what they stand for.
 - AC-410, AC-411, AC-420: oracle transcripts, and Postgres's `copy.sql`, `copy2.sql`, `copyselect.sql`, `portals.sql` and `prepare.sql` in the regress harness. AC-412: `crates/gateway/tests/stream.rs`, as AC-106's.
 - AC-430: plans parsed by a test that knows the keys Postgres writes, and by the readers' own parsers where those can be had.
+- AC-435: `crates/sql/tests/oracle/{describe,results}.sql`, each also run by the reference evaluator; `scripts/subqueries-vs-pg.py`, by hand, random queries with a seed; `crates/exec/src/tests/each.rs` for what is kept from run to run, its memory and errors; `explains.txt` of the gateway.
 - AC-440, AC-441: a script (M3.146) that runs the real tools, each at a pinned version, and the queries recorded from them as an oracle corpus in the gate.
 
 ## Request budget
@@ -60,6 +63,7 @@ A catalog read asks the object store for nothing beyond the database's own catal
 | drivers' and ORMs' introspection | the same | ≤ 1.0, and ≤ 1 ms each when warm (OQ-5) |
 | `COPY FROM`, 10⁶ rows of 5 columns | the same | ≤ 1.0 of its CPU, goal 0.5 |
 | cursors, `PREPARE`, `EXECUTE` | `scripts/cursors-vs-pg.sh` | ≤ 1.0 of its CPU |
+| subqueries that run for each row, `LATERAL` | `PSCALE_SHAPES=subqueries scripts/lookups-vs-pg.sh`, `scripts/shapes-vs-pg.sh` | ≤ 1.0 of its CPU, goal 0.5 |
 | `COPY TO`, the same rows | the same | ≤ 1.0 of its CPU, goal 0.5 |
 | `select_pk`, `insert_one` of the server part | `crates/gateway/benches/session.rs` | as before |
 
@@ -74,3 +78,4 @@ A catalog read asks the object store for nothing beyond the database's own catal
 - M3.140: this spec, OQ-90, the types (AC-401). M3.141: `pscale-syscat`, system tables and the functions for psql (AC-400, AC-402 to AC-405, AC-407).
 - M3.142: `COPY` (AC-410 to AC-412). M3.143: cursors and `PREPARE` (AC-420). M3.144: `EXPLAIN` (AC-430).
 - M3.145: `information_schema` and the other views (AC-406). M3.146: the real tools and `pg_dump` (AC-440, AC-441). M3.147: speed, mutants, VERIFIED.md (AC-445, AC-446).
+- M3.148: subqueries as values and `LATERAL` (AC-435).

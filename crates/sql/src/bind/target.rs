@@ -240,9 +240,9 @@ impl Binder<'_> {
             return Ok(None);
         }
         let qual: Vec<&str> = c.fields.iter().filter_map(string).collect();
-        let scope = self.scope();
         let cols: Vec<super::ScopeCol> = match qual.last() {
             None => {
+                let scope = self.scope();
                 if scope.items.is_empty() {
                     return Err(self.err_at(
                         SqlState::SYNTAX_ERROR,
@@ -257,11 +257,7 @@ impl Binder<'_> {
                     .flat_map(|i| i.cols.iter().cloned())
                     .collect()
             }
-            Some(t) => match scope
-                .items
-                .iter()
-                .find(|i| i.rel_visible && i.name.as_deref() == Some(*t))
-            {
+            Some(t) => match self.named(t, c.location)? {
                 Some(i) => i.cols.clone(),
                 None => {
                     return Err(self.unresolved(None, Some(t), "", c.location));

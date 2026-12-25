@@ -1,7 +1,7 @@
 # How many statements of each file match Postgres 17, and how many could not be compared since they
 # depend on one refused. The first only rises, the second only falls, but for a statement that was
 # refused itself and now runs over what an earlier one left: note it when they do.
-aggregates	296	107
+aggregates	304	106
 arrays	329	110
 bit	122	0
 boolean	93	0
@@ -27,17 +27,17 @@ int2	69	0
 int4	97	0
 int8	163	0
 interval	420	15
-join	250	246
+join	303	246
 json	267	134
 jsonb	733	266
 jsonb_jsonpath	817	0
 jsonpath	223	0
-limit	51	8
+limit	52	8
 macaddr	30	0
 macaddr8	66	0
 money	109	0
 name	39	0
-numeric	428	513
+numeric	429	513
 oid	27	0
 pgvector_cast	23	0
 pgvector_copy	7	10
@@ -50,14 +50,14 @@ random	38	5
 regex	97	0
 regproc	75	0
 returning	0	58
-select	38	27
+select	39	27
 select_distinct	43	16
 select_distinct_on	4	0
 select_having	23	0
 select_implicit	38	4
 sequence	204	19
 strings	447	0
-subselect	73	79
+subselect	103	76
 text	74	0
 time	39	0
 timestamp	143	22
@@ -65,10 +65,10 @@ timestamptz	342	30
 timetz	48	3
 transactions	387	25
 tsearch	352	38
-tsrf	43	5
+tsrf	47	5
 tstypes	228	0
-union	123	14
+union	124	14
 update	72	87
 uuid	38	1
 varchar	8	10
-window	267	27
+window	268	27

@@ -64,6 +64,7 @@ fn numbers(rel: &mut Rel, made: &mut dyn FnMut(Of, &mut u32), read: &mut dyn FnM
             from.iter_mut().for_each(|id| read(Of::Column, id));
             read(Of::Query, id);
         }
+        Rel::Lateral { cols, .. } => cols.iter_mut().for_each(|(id, _)| col(id)),
         Rel::With { queries, .. } => {
             for (id, work) in queries {
                 made(Of::Query, id);

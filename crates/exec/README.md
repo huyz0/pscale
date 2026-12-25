@@ -46,6 +46,8 @@ The vectorized executor (OQ-53): what a planned query runs on.
 - `ops::window`: window functions over sorted rows, of which it keeps those that a frame still reads: `marks` has
   where partitions and groups of peers end, `frame` each row's frame, `calls` the functions, `ops::agg::framed`
   the aggregates over frames that grow or slide.
+- `ops::each`, `ops::lateral`: subqueries that read the row around them (OQ-97): run for each row that asks, with their operators
+  kept; `ops::memo` has what they gave for the same values, `ops::members` the values that `x IN (SELECT ..)` looks `x` up in.
 - `ops::crew`: one query on several cores (OQ-70): a scan cut into parts, helpers that come and leave after any
   batch, rows gathered in order, and the node's `Pool` of helper threads. `tests/helpers.rs` compares it with
   one thread.

@@ -26,7 +26,7 @@ fn table() -> TableRef {
     }
 }
 
-fn scan(filter: Option<Expr>) -> PhysicalPlan {
+pub(super) fn scan(filter: Option<Expr>) -> PhysicalPlan {
     PhysicalPlan::SeqScan {
         table: table(),
         projection: vec![0],
@@ -34,12 +34,12 @@ fn scan(filter: Option<Expr>) -> PhysicalPlan {
     }
 }
 
-struct Session {
+pub(super) struct Session {
     interrupt: Arc<Interrupt>,
     budget: MemoryBudget,
 }
 
-fn run(init: Vec<InitValue>, root: PhysicalPlan, params: &[Datum]) -> (Run, Session) {
+pub(super) fn run(init: Vec<InitValue>, root: PhysicalPlan, params: &[Datum]) -> (Run, Session) {
     let mut src = MemSource::new();
     let rows: Vec<_> = (0..ROWS).map(|i| vec![Datum::Int8(i)]).collect();
     src.insert(&table(), &rows).unwrap();

@@ -252,15 +252,6 @@ why = '''text goes to and from the client in UTF-8 only'''
 
 [[difference]]
 file = '''draws'''
-line = '''select id from d where random(id, id) in (select id from d where id < 3)'''
-ours = '''
-error | S ERROR | C 0A000 | M IN (SELECT ...) of a volatile function is not supported
-ready I
-'''
-why = '''the join would draw again for every row it compares; refused as such'''
-
-[[difference]]
-file = '''draws'''
 line = '''select case random(1, 1) when 1 then 'a' when 1.5 then 'b' end'''
 ours = '''
 error | S ERROR | C 0A000 | M CASE of a volatile function compared with several types is not supported
@@ -698,39 +689,12 @@ why = '''no column has a domain'''
 
 [[difference]]
 file = '''standard'''
-line = '''select * from information_schema.table_constraints where table_schema = 'public' order by constraint_name'''
-ours = '''
-error | S ERROR | C 0A000 | M this subquery in the executor is not supported
-ready I
-'''
-why = '''a subquery as a value comes with those of psql's \d'''
-
-[[difference]]
-file = '''standard'''
-line = '''select * from information_schema.views where table_schema = 'public''''
-ours = '''
-error | S ERROR | C 0A000 | M this subquery in the executor is not supported
-ready I
-'''
-why = '''likewise'''
-
-[[difference]]
-file = '''standard'''
 line = '''insert into information_schema.tables values (1)'''
 ours = '''
 error | S ERROR | C 0A000 | M writing to a view is not supported
 ready I
 '''
 why = '''no view is written to'''
-
-[[difference]]
-file = '''standard'''
-line = '''select count(*), md5(string_agg(concat_ws('|', object_name, object_type, collection_type_identifier, data_type, udt_name), ',' order by object_schema, object_name, object_type, collection_type_identifier)) from information_schema.element_types where object_schema <> 'public''''
-ours = '''
-error | S ERROR | C 0A000 | M row constructors is not supported
-ready I
-'''
-why = '''they come with subqueries as values'''
 
 [[difference]]
 file = '''rights'''

@@ -98,6 +98,14 @@ impl Expr {
                 )
             }
             Expr::Column(_) | Expr::Literal { .. } | Expr::InitRef { .. } => self.clone(),
+            Expr::Subplan { index, args, ty } => {
+                let args = args.iter().map(|(a, ty)| Ok((f(a)?, *ty)));
+                Expr::Subplan {
+                    index: *index,
+                    args: args.collect::<Result<_>>()?,
+                    ty: *ty,
+                }
+            }
             Expr::Unary { op, arg } => {
                 let a = f(arg)?;
                 let strict = matches!(op, UnaryOp::Neg | UnaryOp::Not);

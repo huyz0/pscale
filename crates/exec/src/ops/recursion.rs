@@ -12,7 +12,7 @@ use crate::error::{ExecError, Result};
 use crate::memory::Reservation;
 use crate::plan::{InitValue, Recursion};
 
-/// Rows that a step added, for the next to read once. The buffers go from step to step.
+/// Rows that a step added, for the next to read. The buffers go from step to step.
 #[derive(Default)]
 pub(super) struct Work {
     /// The rows, and after them buffers without any.
@@ -26,7 +26,7 @@ pub(super) struct Work {
 }
 
 impl Work {
-    /// The next batch; false after the last.
+    /// The next batch, for the only one who reads it; false after the last.
     pub(super) fn give(&mut self, out: &mut Batch) -> bool {
         if self.read == self.filled {
             return false;
@@ -34,6 +34,14 @@ impl Work {
         std::mem::swap(out, &mut self.batches[self.read]);
         self.read += 1;
         true
+    }
+
+    /// Batch `at`, for one of several who read it.
+    pub(super) fn show(&self, at: usize, out: &mut Batch) -> Result<bool> {
+        match self.batches[..self.filled].get(at) {
+            Some(b) => copy(b, out).map(|()| true),
+            None => Ok(false),
+        }
     }
 
     /// Adds a copy of the live rows of `b`.

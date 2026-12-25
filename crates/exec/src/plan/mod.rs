@@ -6,16 +6,18 @@
 //! for semi and anti joins), and its key and residual expressions refer to
 //! that concatenation.
 
+mod init;
 mod joined;
 mod schema;
 mod test;
 
+pub use init::{Gives, InitValue, Known, Query, Recursion, Subplan};
 pub use joined::Joined;
 pub use test::range_tests;
 
 use crate::expr::{AggExpr, Expr, Frame, WindowFunc};
 use crate::sets::SetFunc;
-use crate::types::{Field, Schema};
+use crate::types::{Field, Schema, SqlType};
 
 /// A table's identity and columns, as the catalog resolved them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -308,6 +310,20 @@ pub enum PhysicalPlan {
         /// The name of the `WITH` query and its alias here, for messages.
         called: Option<Box<[String; 2]>>,
     },
+    /// Each input row beside each row that a subquery that reads it gives, an
+    /// [`InitValue::Subplan`] of [`Gives::Rows`].
+    Lateral {
+        /// The left side.
+        input: Box<PhysicalPlan>,
+        /// Which init value the subquery is.
+        index: usize,
+        /// What it reads of the row, with their types.
+        args: Vec<(Expr, SqlType)>,
+        /// `LEFT JOIN`: a row for which it gives none stands beside nulls.
+        outer: bool,
+        /// The subquery's columns.
+        schema: Schema,
+    },
     /// Groups and aggregates: output is the group columns then the
     /// aggregates. No group keys is a plain aggregate: one row, even over
     /// no input. No aggregates is `DISTINCT`.
@@ -428,73 +444,4 @@ pub enum PhysicalPlan {
         /// With `USING`.
         joined: Option<Box<Joined>>,
     },
-}
-
-/// One value computed once at execution start, before any row is read, in
-/// order: an uncorrelated scalar subquery, or an expression over parameters
-/// and constants that Postgres folds at plan time (so its error, such as
-/// `22012` from `$1 / 0`, is raised even over an empty table). An expression
-/// that is [stable](Expr::is_stable) is computed on its first read, because
-/// Postgres computes it when a row does.
-#[derive(Clone, Debug, PartialEq)]
-pub enum InitValue {
-    /// An expression over no columns; it may read earlier init values.
-    Expr(Expr),
-    /// A plan of one column: its single row's value, null for no row,
-    /// `21000` for more than one.
-    Subquery(Box<PhysicalPlan>),
-    /// Rows that every [`PhysicalPlan::Common`] of it reads, computed once, as far as one of them
-    /// has read (a `WITH` query).
-    Rows(Box<PhysicalPlan>),
-    /// What the step of the recursion after it reads: the rows the step before added.
-    Work(Schema),
-    /// The rows of a recursion, read like [`InitValue::Rows`].
-    Recursion(Box<Recursion>),
-}
-
-/// `WITH RECURSIVE`: the rows of `start`, then those that `step` makes of them, then those it
-/// makes of these, until it makes none.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Recursion {
-    /// The first rows.
-    pub start: PhysicalPlan,
-    /// The next ones.
-    pub step: PhysicalPlan,
-    /// `UNION`: a row equal to an earlier one is dropped.
-    pub distinct: bool,
-    /// The [`InitValue::Work`] that `step` reads. The init values between it and this one are
-    /// of the step too: those that read it are computed anew for each.
-    pub work: usize,
-}
-
-impl InitValue {
-    /// Its plans.
-    pub fn plans(&self) -> impl Iterator<Item = &PhysicalPlan> {
-        let (one, two) = match self {
-            InitValue::Expr(_) | InitValue::Work(_) => (None, None),
-            InitValue::Subquery(p) | InitValue::Rows(p) => (Some(&**p), None),
-            InitValue::Recursion(r) => (Some(&r.start), Some(&r.step)),
-        };
-        one.into_iter().chain(two)
-    }
-
-    /// Its plans, to be changed.
-    pub fn plans_mut(&mut self) -> impl Iterator<Item = &mut PhysicalPlan> {
-        let (one, two) = match self {
-            InitValue::Expr(_) | InitValue::Work(_) => (None, None),
-            InitValue::Subquery(p) | InitValue::Rows(p) => (Some(&mut **p), None),
-            InitValue::Recursion(r) => (Some(&mut r.start), Some(&mut r.step)),
-        };
-        one.into_iter().chain(two)
-    }
-}
-
-/// A statement's plan: init values, then the tree that reads them through
-/// [`Expr::InitRef`].
-#[derive(Clone, Debug, PartialEq)]
-pub struct Query {
-    /// Values computed first, in order.
-    pub init: Vec<InitValue>,
-    /// The plan.
-    pub root: PhysicalPlan,
 }

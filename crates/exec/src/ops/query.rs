@@ -11,21 +11,25 @@ use std::sync::{Arc, OnceLock};
 
 use super::common::{self, Rows};
 use super::crew::{Helpers, Shared};
+use super::each::{Kept, more_than_one};
 use super::{BoxedOp, Context, Node, Operator, TableSource, Watch, build, build_shared, check};
-use crate::batch::Batch;
+use crate::batch::{Batch, Sel};
 use crate::error::{ExecError, Result, SqlState};
+use crate::eval::Val;
 use crate::interrupt::Interrupt;
 use crate::memory::{MemoryBudget, Reservation};
 use crate::plan::{InitValue, Query};
 use crate::scalar::Style;
 use crate::scalar::eval::{Env, Init, LazyValues, Patterns, eval_row};
 use crate::scalar::session::Session;
-use crate::types::{Datum, Schema};
+use crate::types::{Datum, Schema, SqlType};
 
 /// The init values of one run, each computed once: its value or its
 /// error, so a failing subquery is not run again by a later read.
 pub(super) struct Values {
     values: Vec<RefCell<Option<Result<Datum>>>>,
+    /// What is kept of subqueries that run for each row, if any does.
+    pub(super) runs: Vec<RefCell<Option<Kept>>>,
     /// Those that are rows, if any is.
     pub(super) rows: Vec<RefCell<Rows>>,
     /// The kept values' heap bytes.
@@ -42,7 +46,14 @@ impl Values {
         interrupt: Option<Arc<Interrupt>>,
     ) -> Values {
         let rows = |n: &usize| RefCell::new(Rows::new(*n, budget));
+        let each = |v: &InitValue| matches!(v, InitValue::Subplan(_) | InitValue::Set(_));
+        let runs = if q.init.iter().any(each) {
+            q.init.len()
+        } else {
+            0
+        };
         Values {
+            runs: (0..runs).map(|_| RefCell::default()).collect(),
             values: q.init.iter().map(|_| RefCell::default()).collect(),
             rows: readers.iter().map(rows).collect(),
             held: RefCell::new(budget.reservation()),
@@ -58,7 +69,19 @@ impl Values {
             // It never grows.
             let _ = held.resize(less);
         }
-        self.rows[index].borrow_mut().forget();
+        if let Some(rows) = self.rows.get(index) {
+            rows.borrow_mut().forget();
+        }
+        if let Some(kept) = self.runs.get(index) {
+            Kept::forget(&mut kept.borrow_mut());
+        }
+    }
+
+    /// Sets the init values from `first` on, which are of the row around a subquery.
+    pub(super) fn set(&self, first: usize, to: impl Iterator<Item = Datum>) {
+        for (v, d) in self.values[first..].iter().zip(to) {
+            v.replace(Some(Ok(d)));
+        }
     }
 }
 
@@ -112,10 +135,7 @@ impl Lazy<'_> {
                 while op.next(&cx, &mut b)? {
                     for i in 0..b.rows() {
                         if value.is_some() {
-                            return Err(ExecError::new(
-                                SqlState::CardinalityViolation,
-                                "more than one row returned by a subquery used as an expression",
-                            ));
+                            return Err(more_than_one());
                         }
                         value = b.row(i).into_iter().next();
                     }
@@ -150,6 +170,24 @@ impl LazyValues for Lazy<'_> {
 
     fn rows(&self, index: usize, at: usize, out: &mut Batch) -> Result<bool> {
         self.read_rows(index, at, out)
+    }
+
+    fn subplan(
+        &self,
+        index: usize,
+        args: &[Val<'_>],
+        ty: SqlType,
+        of: (usize, Sel<'_>),
+    ) -> Result<Val<'static>> {
+        self.run_subplan(index, args, ty, of)
+    }
+
+    fn open(&self, index: usize, args: &[Val<'_>], i: usize) -> Result<()> {
+        self.open_rows(index, args, i)
+    }
+
+    fn pull(&self, index: usize, out: &mut Batch) -> Result<bool> {
+        self.next_rows(index, out)
     }
 }
 
@@ -366,6 +404,11 @@ impl Run {
         self.op.rest();
         for rows in &self.kept.rows {
             rows.borrow_mut().rest();
+        }
+        for kept in &self.kept.runs {
+            if let Some(kept) = &mut *kept.borrow_mut() {
+                kept.rest();
+            }
         }
     }
 }

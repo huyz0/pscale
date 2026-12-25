@@ -8,6 +8,7 @@ mod batches;
 mod broad;
 mod clock;
 mod common;
+mod each;
 mod expand;
 mod expr;
 mod fields;

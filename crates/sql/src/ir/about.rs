@@ -74,6 +74,7 @@ impl Expr {
                     | Expr::Window { .. }
                     | Expr::Set { .. }
                     | Expr::Subquery { .. }
+                    | Expr::Subplan { .. }
             ) {
                 c = false;
             }

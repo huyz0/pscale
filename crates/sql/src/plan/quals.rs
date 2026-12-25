@@ -62,6 +62,7 @@ fn cost(e: &X) -> u64 {
             ..
         } => 2,
         X::Extreme { .. } => 1,
+        X::Subplan { .. } => SUBPLAN,
         X::Case {
             operand: Some(_),
             whens,
@@ -73,6 +74,9 @@ fn cost(e: &X) -> u64 {
     children(e, &mut |c| sum += cost(c));
     sum
 }
+
+/// What a subquery's run for a row is taken to cost: more than whatever is computed of the row alone.
+const SUBPLAN: u64 = 10_000;
 
 /// What comparing with each of `n` elements costs, or, from `MIN_ARRAY_SIZE_FOR_HASHED_SAOP`
 /// elements on, looking a value up among those that can be `hashed`.
@@ -116,6 +120,7 @@ fn children(e: &X, f: &mut impl FnMut(&X)) {
         | X::Extreme { args: es, .. }
         | X::Func { args: es, .. }
         | X::Array { args: es, .. } => es.iter().for_each(f),
+        X::Subplan { args, .. } => args.iter().for_each(|(a, _)| f(a)),
         X::InList { arg, list, .. } => {
             f(arg);
             list.iter().for_each(f);
@@ -213,6 +218,7 @@ pub(crate) fn order_quals(p: &mut P) {
         }
         P::Project { input, .. }
         | P::Expand { input, .. }
+        | P::Lateral { input, .. }
         | P::HashAggregate { input, .. }
         | P::Window { input, .. }
         | P::Sort { input, .. }
@@ -414,6 +420,7 @@ mod tests {
             P::Keyed { input, .. }
             | P::Project { input, .. }
             | P::Expand { input, .. }
+            | P::Lateral { input, .. }
             | P::HashAggregate { input, .. }
             | P::Window { input, .. }
             | P::Sort { input, .. }

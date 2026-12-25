@@ -216,13 +216,36 @@ impl Builder<'_> {
                     plan: P::Common {
                         index: c.id as usize,
                         schema: super::inits::fields(&cols)?,
-                        called: first.map(|(names, (id, _))| {
-                            let alias = names.get(*id).0.to_string();
-                            let name = names.common(*id).unwrap_or(&alias).to_string();
-                            Box::new([name, alias])
+                        called: first.and_then(|(names, (id, _))| {
+                            let name = names.common(*id)?.to_string();
+                            Some(Box::new([name, names.get(*id).0.to_string()]))
                         }),
                     },
                     layout: cols.iter().map(|(id, _)| *id).collect(),
+                }
+            }
+            Rel::Lateral {
+                input,
+                index,
+                args,
+                outer,
+                cols,
+                from,
+                ..
+            } => {
+                let b = self.rel(input)?;
+                let read = cols.iter().zip(from);
+                let read = read.filter(|(_, from)| self.reads(**from));
+                let cols: Vec<_> = read.map(|(c, _)| *c).collect();
+                Built {
+                    layout: [&b.layout[..], &cols.iter().map(|c| c.0).collect::<Vec<_>>()].concat(),
+                    plan: P::Lateral {
+                        args: Lowerer { layout: &b.layout }.asked(args)?,
+                        input: Box::new(b.plan),
+                        index: *index,
+                        outer: *outer,
+                        schema: super::inits::fields(&cols)?,
+                    },
                 }
             }
             Rel::With { .. } => {

@@ -46,6 +46,8 @@ pub(super) struct Node {
     pub props: Vec<(&'static str, Value)>,
     /// The plans of the query's subqueries, below its first node, and what each is called.
     pub before: Vec<(String, Node)>,
+    /// Those of the subqueries that its own expressions ask, below its inputs.
+    pub after: Vec<(String, Node)>,
     /// Its inputs, the outer first.
     pub inputs: Vec<Node>,
     /// The index by which a join's keys may find its rows.
@@ -83,7 +85,8 @@ impl Node {
         for o in &mut self.out {
             o.full.clone_from(&o.plain);
         }
-        let before = self.before.iter_mut().map(|(_, n)| n);
+        let before = self.before.iter_mut().chain(&mut self.after);
+        let before = before.map(|(_, n)| n);
         for n in self.inputs.iter_mut().chain(before) {
             n.plain();
         }

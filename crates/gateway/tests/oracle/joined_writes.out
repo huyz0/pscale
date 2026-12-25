@@ -537,3 +537,94 @@ columns count:20:8:-1:0 sum:20:8:-1:0
 row 2971 | 4481911
 done SELECT 1
 ready I
+> create table lt (id int primary key, n int)
+done CREATE TABLE
+ready I
+> create table lu (t_id int, v int)
+done CREATE TABLE
+ready I
+> insert into lt select g, g from generate_series(1, 6) g
+done INSERT 0 6
+ready I
+> insert into lu select g % 6 + 1, g from generate_series(1, 18) g
+done INSERT 0 18
+ready I
+> update lt set n = x.m from lu u, lateral (select max(v) as m from lu where t_id = u.t_id) x where lt.id = u.t_id and u.v < 4 returning lt.id, n, u.v, m
+columns id:23:4:-1:0 n:23:4:-1:0 v:23:4:-1:0 m:23:4:-1:0
+row 2 | 13 | 1 | 13
+row 3 | 14 | 2 | 14
+row 4 | 15 | 3 | 15
+done UPDATE 3
+ready I
+> update lt set n = n + 1 from lu u where lt.id = u.t_id and u.v = (select min(v) from lu where t_id = lt.id)
+done UPDATE 6
+ready I
+> select * from lt order by id
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | 2
+row 2 | 14
+row 3 | 15
+row 4 | 16
+row 5 | 6
+row 6 | 7
+done SELECT 6
+ready I
+> update lt set n = n + 1 from lu u where lt.id = u.t_id and u.v = (select min(v) from lu where t_id = lt.id) and lt.id = 4 returning id, n, v, (select count(*) from lu where v < lt.n)
+columns id:23:4:-1:0 n:23:4:-1:0 v:23:4:-1:0 count:20:8:-1:0
+row 4 | 17 | 3 | 16
+done UPDATE 1
+ready I
+> delete from lt using lu u, lateral generate_series(u.v, u.v + 1) g where lt.id = g and u.v = 1 and exists (select from lu where t_id = lt.id) returning id, g
+columns id:23:4:-1:0 g:23:4:-1:0
+row 1 | 1
+row 2 | 2
+done DELETE 2
+ready I
+> update lt set n = x.v from lateral (select v from lu where t_id = lt.id) x
+error | S ERROR | C 42P10 | M invalid reference to FROM-clause entry for table "lt" | H There is an entry for table "lt", but it cannot be referenced from this part of the query. | P 67
+ready I
+> begin
+done BEGIN
+ready T
+> update lt set n = n + 100 where id > 2
+done UPDATE 4
+ready T
+> @B & update lt set n = x.m + lt.n from lu u, lateral (select max(v) as m from lu where t_id = u.t_id) x where lt.id = u.t_id and u.v = 9 and lt.n > (select count(*) from lu where t_id = lt.id) returning lt.id, n, u.v, m, (select sum(v) from lu where t_id = lt.id)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 v:23:4:-1:0 m:23:4:-1:0 sum:20:8:-1:0
+row 4 | 132 | 9 | 15 | 27
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update lt set n = 0 where id in (3, 5)
+done UPDATE 2
+ready T
+> @B & delete from lt using lu u, lateral (select u.v + g as w from generate_series(1, 2) g) x where lt.id = u.t_id and w = u.v + 1 and lt.n > (select min(v) from lu where t_id = lt.id) and u.v > 12 returning id, n, v, w
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 v:23:4:-1:0 w:23:4:-1:0
+row 4 | 132 | 15 | 16
+row 6 | 107 | 17 | 18
+done DELETE 2
+ready I
+> select * from lt order by id
+columns id:23:4:-1:0 n:23:4:-1:0
+row 3 | 0
+row 5 | 0
+done SELECT 2
+ready I
+> drop table lt
+done DROP TABLE
+ready I
+> drop table lu
+done DROP TABLE
+ready I

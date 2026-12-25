@@ -1,0 +1,176 @@
+//! The expressions that a plan holds.
+
+use pscale_exec::expr::Expr as X;
+use pscale_exec::plan::{KeyPart, PhysicalPlan as P};
+
+/// Calls `f` on every expression of `p` and its inputs, and on the reference to an init value that
+/// a `Common` or a `Lateral` has.
+pub(super) fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
+    let opt = |e: &mut Option<X>, f: &mut dyn FnMut(&mut X)| {
+        if let Some(e) = e {
+            f(e);
+        }
+    };
+    match p {
+        P::Values { rows, .. } => rows.iter_mut().flatten().for_each(&mut *f),
+        P::Common { index, .. } => as_expr(index, f),
+        P::Lateral {
+            input, index, args, ..
+        } => {
+            as_expr(index, f);
+            args.iter_mut().for_each(|(e, _)| f(e));
+            each_expr(input, f);
+        }
+        P::SeqScan { filter, .. } => opt(filter, f),
+        P::IndexScan { lo, hi, filter, .. } => {
+            for b in lo.iter_mut().chain(hi.iter_mut()) {
+                b.values.iter_mut().for_each(&mut *f);
+            }
+            opt(filter, f);
+        }
+        P::IndexProbe { key, filter, .. } => {
+            key.iter_mut()
+                .flat_map(KeyPart::exprs_mut)
+                .for_each(&mut *f);
+            opt(filter, f);
+        }
+        P::PkGet { key, filter, .. } => {
+            key.iter_mut().for_each(&mut *f);
+            opt(filter, f);
+        }
+        P::Keyed { input, .. } => each_expr(input, f),
+        P::Filter { input, predicate } => {
+            f(predicate);
+            each_expr(input, f);
+        }
+        P::Project { input, exprs } => {
+            exprs.iter_mut().for_each(|(e, _)| f(e));
+            each_expr(input, f);
+        }
+        P::Expand {
+            input, sets, on, ..
+        } => {
+            sets.iter_mut().flat_map(|s| &mut s.args).for_each(&mut *f);
+            opt(on, f);
+            each_expr(input, f);
+        }
+        P::HashAggregate {
+            input,
+            group_by,
+            aggs,
+        } => {
+            group_by.iter_mut().for_each(|(e, _)| f(e));
+            for (a, _) in aggs {
+                a.exprs_mut().for_each(&mut *f);
+                a.direct.iter_mut().for_each(&mut *f);
+            }
+            each_expr(input, f);
+        }
+        P::Window {
+            input,
+            frame,
+            calls,
+            ..
+        } => {
+            frame.exprs_mut().for_each(&mut *f);
+            let calls = calls.iter_mut();
+            calls.flat_map(|(c, _)| c.exprs_mut()).for_each(&mut *f);
+            each_expr(input, f);
+        }
+        P::Sort { input, keys } => {
+            keys.iter_mut().for_each(|k| f(&mut k.expr));
+            each_expr(input, f);
+        }
+        P::Nearest {
+            input, path, query, ..
+        } => {
+            f(query);
+            each_expr(input, f);
+            path.iter_mut().for_each(|p| each_expr(p, f));
+        }
+        P::Limit {
+            input,
+            limit,
+            offset,
+        } => {
+            opt(limit, f);
+            opt(offset, f);
+            each_expr(input, f);
+        }
+        P::Append { inputs, .. } => inputs.iter_mut().for_each(|i| each_expr(i, f)),
+        P::HashJoin {
+            left,
+            right,
+            keys,
+            residual,
+            ..
+        } => {
+            for (l, r) in keys {
+                f(l);
+                f(r);
+            }
+            opt(residual, f);
+            each_expr(left, f);
+            each_expr(right, f);
+        }
+        P::NestedLoopJoin {
+            left,
+            right,
+            predicate,
+            ..
+        } => {
+            opt(predicate, f);
+            each_expr(left, f);
+            each_expr(right, f);
+        }
+        P::Insert {
+            source,
+            returning,
+            check,
+            ..
+        } => {
+            returning.iter_mut().for_each(|(e, _)| f(e));
+            opt(check, f);
+            each_expr(source, f);
+        }
+        P::Delete {
+            source,
+            returning,
+            joined,
+            ..
+        } => {
+            returning.iter_mut().for_each(|(e, _)| f(e));
+            each_expr(source, f);
+            super::joined::recheck(joined)
+                .into_iter()
+                .for_each(|p| each_expr(p, f));
+        }
+        P::Update {
+            source,
+            assignments,
+            returning,
+            check,
+            joined,
+            ..
+        } => {
+            super::joined::recheck(joined)
+                .into_iter()
+                .for_each(|p| each_expr(p, f));
+            assignments.iter_mut().for_each(|(_, e)| f(e));
+            returning.iter_mut().for_each(|(e, _)| f(e));
+            opt(check, f);
+            each_expr(source, f);
+        }
+        _ => {}
+    }
+}
+
+/// Calls `f` on a reference to init value `index`, which it may change.
+fn as_expr(index: &mut usize, f: &mut impl FnMut(&mut X)) {
+    let ty = pscale_exec::types::SqlType::BOOL;
+    let mut e = X::InitRef { index: *index, ty };
+    f(&mut e);
+    if let X::InitRef { index: now, .. } = e {
+        *index = now;
+    }
+}

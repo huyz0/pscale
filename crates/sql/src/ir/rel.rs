@@ -159,6 +159,24 @@ pub enum Rel {
     },
     /// The rows of a query of a `WITH`.
     Common(Common),
+    /// Each row of the input beside each that a subquery which reads it gives. Only the planner makes
+    /// these, of a [`Rel::Join`] whose right side reads the left.
+    Lateral {
+        /// The left side.
+        input: Box<Rel>,
+        /// The subquery's init value.
+        index: usize,
+        /// What it reads of the row.
+        args: Vec<Expr>,
+        /// `LEFT JOIN`: a row for which it gives none stands beside nulls.
+        outer: bool,
+        /// The subquery's columns.
+        cols: Vec<(ColId, SqlType)>,
+        /// The column of the subquery that each of them is.
+        from: Vec<ColId>,
+        /// How many rows it is taken to give, once the planner knows.
+        rows: f64,
+    },
     /// `OFFSET` then `LIMIT`.
     Limit {
         /// The input.
@@ -195,6 +213,11 @@ impl Rel {
                 }
                 o
             }
+            Rel::Lateral { input, cols, .. } => {
+                let mut o = input.output();
+                o.extend(cols);
+                o
+            }
             Rel::Expand {
                 input,
                 sets,
@@ -228,6 +251,7 @@ impl Rel {
             Rel::Filter { input, .. }
             | Rel::Project { input, .. }
             | Rel::Expand { input, .. }
+            | Rel::Lateral { input, .. }
             | Rel::Aggregate { input, .. }
             | Rel::Window { input, .. }
             | Rel::Sort { input, .. }
@@ -259,6 +283,7 @@ impl Rel {
             Rel::Expand { sets, on, .. } => {
                 sets.iter().flat_map(|s| &s.args).chain(on).for_each(f);
             }
+            Rel::Lateral { args, .. } => args.iter().for_each(f),
             Rel::Join { on, .. } => on.iter().for_each(f),
             Rel::Aggregate { groups, aggs, .. } => {
                 groups.iter().for_each(|(_, e)| f(e));
@@ -291,6 +316,7 @@ impl Rel {
             Rel::Filter { input, .. }
             | Rel::Project { input, .. }
             | Rel::Expand { input, .. }
+            | Rel::Lateral { input, .. }
             | Rel::Aggregate { input, .. }
             | Rel::Window { input, .. }
             | Rel::Sort { input, .. }
@@ -311,6 +337,7 @@ impl Rel {
                 let args = sets.iter_mut().flat_map(|s| &mut s.args);
                 args.chain(on).for_each(f);
             }
+            Rel::Lateral { args, .. } => args.iter_mut().for_each(f),
             Rel::Join { on, .. } => on.iter_mut().for_each(f),
             Rel::Aggregate { groups, aggs, .. } => {
                 groups.iter_mut().for_each(|(_, e)| f(e));

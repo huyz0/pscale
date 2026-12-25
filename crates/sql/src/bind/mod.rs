@@ -12,6 +12,7 @@ pub use check::check_columns;
 pub(crate) use check::{bind_check, stored};
 mod clause;
 mod coerce;
+mod column;
 mod common;
 pub(crate) mod copy;
 pub use common::location;

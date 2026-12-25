@@ -5,30 +5,30 @@
 
 /// Groups found by hash, key equality decided by the caller.
 #[derive(Default)]
-pub(super) struct GroupTable {
+pub(in crate::ops) struct GroupTable {
     slots: Vec<u32>,
     hashes: Vec<u64>,
 }
 
 impl GroupTable {
     /// The number of groups.
-    pub(super) fn len(&self) -> usize {
+    pub(in crate::ops) fn len(&self) -> usize {
         self.hashes.len()
     }
 
     /// The hash of group `g`'s key.
-    pub(super) fn hash(&self, g: usize) -> u64 {
+    pub(in crate::ops) fn hash(&self, g: usize) -> u64 {
         self.hashes[g]
     }
 
     /// Bytes held: slots and hashes.
-    pub(super) fn bytes(&self) -> usize {
+    pub(in crate::ops) fn bytes(&self) -> usize {
         self.slots.capacity() * 4 + self.hashes.capacity() * 8
     }
 
     /// Makes room for `groups` groups without growing during inserts,
     /// telling `charge` the bytes first so a budget can refuse them.
-    pub(super) fn reserve(
+    pub(in crate::ops) fn reserve(
         &mut self,
         groups: usize,
         charge: impl FnOnce(usize) -> crate::error::Result<()>,
@@ -57,7 +57,7 @@ impl GroupTable {
     /// The group whose key hashes to `h` and satisfies `eq`, or a new
     /// group numbered `len()`; true when new.
     #[inline]
-    pub(super) fn find_or_insert(
+    pub(in crate::ops) fn find_or_insert(
         &mut self,
         h: u64,
         mut eq: impl FnMut(u32) -> bool,
@@ -81,6 +81,20 @@ impl GroupTable {
                         return (g, false);
                     }
                 }
+            }
+            at = (at + 1) & mask;
+        }
+    }
+
+    /// The group whose key hashes to `h` and satisfies `eq`, if there is one.
+    #[inline]
+    pub(in crate::ops) fn find(&self, h: u64, mut eq: impl FnMut(u32) -> bool) -> Option<u32> {
+        let mask = self.slots.len().checked_sub(1)?;
+        let mut at = (h as usize) & mask;
+        loop {
+            let g = self.slots[at].checked_sub(1)?;
+            if self.hashes[g as usize] == h && eq(g) {
+                return Some(g);
             }
             at = (at + 1) & mask;
         }

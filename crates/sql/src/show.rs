@@ -236,6 +236,7 @@ impl<'a> Printer<'a> {
             | Expr::Window { .. }
             | Expr::Set { .. }
             | Expr::Init { .. }
+            | Expr::Subplan { .. }
             | Expr::Subquery { .. } => {
                 return Err(crate::error::SqlError::internal(
                     "not an expression of the catalog",

@@ -142,3 +142,27 @@ explain (costs off) update p set v = (select max(v) from q) from q where p.v = q
 update p set v = q.v from q where p.v = q.id
 delete from p using q where p.v = q.id and q.v = 3
 select count(*), sum(v) from p
+# With subqueries of the row and with LATERAL, also where the row has changed meanwhile.
+create table lt (id int primary key, n int)
+create table lu (t_id int, v int)
+insert into lt select g, g from generate_series(1, 6) g
+insert into lu select g % 6 + 1, g from generate_series(1, 18) g
+update lt set n = x.m from lu u, lateral (select max(v) as m from lu where t_id = u.t_id) x where lt.id = u.t_id and u.v < 4 returning lt.id, n, u.v, m
+update lt set n = n + 1 from lu u where lt.id = u.t_id and u.v = (select min(v) from lu where t_id = lt.id)
+select * from lt order by id
+update lt set n = n + 1 from lu u where lt.id = u.t_id and u.v = (select min(v) from lu where t_id = lt.id) and lt.id = 4 returning id, n, v, (select count(*) from lu where v < lt.n)
+delete from lt using lu u, lateral generate_series(u.v, u.v + 1) g where lt.id = g and u.v = 1 and exists (select from lu where t_id = lt.id) returning id, g
+update lt set n = x.v from lateral (select v from lu where t_id = lt.id) x
+begin
+update lt set n = n + 100 where id > 2
+@B & update lt set n = x.m + lt.n from lu u, lateral (select max(v) as m from lu where t_id = u.t_id) x where lt.id = u.t_id and u.v = 9 and lt.n > (select count(*) from lu where t_id = lt.id) returning lt.id, n, u.v, m, (select sum(v) from lu where t_id = lt.id)
+commit
+@B ?
+begin
+update lt set n = 0 where id in (3, 5)
+@B & delete from lt using lu u, lateral (select u.v + g as w from generate_series(1, 2) g) x where lt.id = u.t_id and w = u.v + 1 and lt.n > (select min(v) from lu where t_id = lt.id) and u.v > 12 returning id, n, v, w
+commit
+@B ?
+select * from lt order by id
+drop table lt
+drop table lu

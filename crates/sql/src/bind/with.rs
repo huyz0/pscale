@@ -297,12 +297,9 @@ impl Binder<'_> {
             let inline = match item.asked {
                 _ if item.once || itself => false,
                 CteMaterialize::Never => true,
-                _ => item.refs == 1 || item.outside,
+                _ => item.refs == 1,
             };
             if !inline {
-                if item.outside {
-                    self.refuse_later("a WITH query kept for all that reads the outer query");
-                }
                 kept.push(item);
                 continue;
             }

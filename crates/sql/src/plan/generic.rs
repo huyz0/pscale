@@ -11,11 +11,12 @@ use std::sync::Arc;
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::ops::Ready;
-use pscale_exec::plan::{InitValue, KeyPart, PhysicalPlan as P, Query};
+use pscale_exec::plan::{InitValue, PhysicalPlan as P, Query};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::{Datum, Field};
 
 use super::PlanSettings;
+use super::exprs::each_expr;
 use super::program::Program;
 use super::slot::{Slot, slot_to_param};
 use crate::bind::{Bound, Statement};
@@ -126,7 +127,7 @@ fn over_slots(e: &X, first: u32) -> Option<bool> {
     match e {
         X::Literal { .. } => Some(false),
         X::Param { index, .. } if *index > first => Some(true),
-        X::Column(_) | X::Param { .. } | X::InitRef { .. } => None,
+        X::Column(_) | X::Param { .. } | X::InitRef { .. } | X::Subplan { .. } => None,
         // Every row computes its own.
         X::Func { func, .. } if func.is_volatile() => None,
         X::Array { op, .. } if op.is_volatile() => None,
@@ -155,6 +156,7 @@ fn children(e: &X, f: &mut impl FnMut(&X)) {
         | X::Extreme { args: es, .. }
         | X::Func { args: es, .. }
         | X::Array { args: es, .. } => es.iter().for_each(f),
+        X::Subplan { args, .. } => args.iter().for_each(|(a, _)| f(a)),
         X::InList { arg, list, .. } => {
             f(arg);
             list.iter().for_each(f);
@@ -175,7 +177,7 @@ fn children(e: &X, f: &mut impl FnMut(&X)) {
     }
 }
 
-pub(super) fn children_mut(e: &mut X, f: &mut impl FnMut(&mut X)) {
+pub(crate) fn children_mut(e: &mut X, f: &mut impl FnMut(&mut X)) {
     match e {
         X::Unary { arg, .. } | X::Cast { arg, .. } | X::AssignCast { arg, .. } => f(arg),
         X::Binary { left, right, .. } | X::NullIf { left, right } => {
@@ -188,6 +190,7 @@ pub(super) fn children_mut(e: &mut X, f: &mut impl FnMut(&mut X)) {
         | X::Extreme { args: es, .. }
         | X::Func { args: es, .. }
         | X::Array { args: es, .. } => es.iter_mut().for_each(f),
+        X::Subplan { args, .. } => args.iter_mut().for_each(|(a, _)| f(a)),
         X::InList { arg, list, .. } => {
             f(arg);
             list.iter_mut().for_each(f);
@@ -297,8 +300,13 @@ fn hoist(q: &mut Query, first: u32) {
     let mut renumber = |e: &mut X| shift_inits(e, own, moved);
     every_expr(q, &mut renumber);
     for v in &mut q.init {
-        if let InitValue::Recursion(r) = v {
-            r.work += moved;
+        match v {
+            InitValue::Recursion(r) => r.work += moved,
+            InitValue::Subplan(s) => {
+                s.first += moved;
+                s.known.iter_mut().for_each(|k| k.set += moved);
+            }
+            _ => {}
         }
     }
     q.init.splice(0..0, extra);
@@ -306,13 +314,12 @@ fn hoist(q: &mut Query, first: u32) {
 
 /// Renumbers init references for `moved` hoisted values placed before the `own` there were.
 fn shift_inits(e: &mut X, own: usize, moved: usize) {
-    if let X::InitRef { index, .. } = e {
+    if let X::InitRef { index, .. } | X::Subplan { index, .. } = e {
         *index = if *index < own {
             *index + moved
         } else {
             *index - own
         };
-        return;
     }
     children_mut(e, &mut |c| shift_inits(c, own, moved));
 }
@@ -326,168 +333,6 @@ fn every_expr(q: &mut Query, f: &mut impl FnMut(&mut X)) {
         v.plans_mut().for_each(|p| each_expr(p, f));
     }
     each_expr(&mut q.root, f);
-}
-
-/// Calls `f` on every expression of `p` and its inputs, and on the reference to an init value that
-/// a `Common` is.
-fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
-    let opt = |e: &mut Option<X>, f: &mut dyn FnMut(&mut X)| {
-        if let Some(e) = e {
-            f(e);
-        }
-    };
-    match p {
-        P::Values { rows, .. } => rows.iter_mut().flatten().for_each(&mut *f),
-        P::Common { index, .. } => {
-            let ty = pscale_exec::types::SqlType::BOOL;
-            let mut e = X::InitRef { index: *index, ty };
-            f(&mut e);
-            if let X::InitRef { index: now, .. } = e {
-                *index = now;
-            }
-        }
-        P::SeqScan { filter, .. } => opt(filter, f),
-        P::IndexScan { lo, hi, filter, .. } => {
-            for b in lo.iter_mut().chain(hi.iter_mut()) {
-                b.values.iter_mut().for_each(&mut *f);
-            }
-            opt(filter, f);
-        }
-        P::IndexProbe { key, filter, .. } => {
-            key.iter_mut()
-                .flat_map(KeyPart::exprs_mut)
-                .for_each(&mut *f);
-            opt(filter, f);
-        }
-        P::PkGet { key, filter, .. } => {
-            key.iter_mut().for_each(&mut *f);
-            opt(filter, f);
-        }
-        P::Keyed { input, .. } => each_expr(input, f),
-        P::Filter { input, predicate } => {
-            f(predicate);
-            each_expr(input, f);
-        }
-        P::Project { input, exprs } => {
-            exprs.iter_mut().for_each(|(e, _)| f(e));
-            each_expr(input, f);
-        }
-        P::Expand {
-            input, sets, on, ..
-        } => {
-            sets.iter_mut().flat_map(|s| &mut s.args).for_each(&mut *f);
-            opt(on, f);
-            each_expr(input, f);
-        }
-        P::HashAggregate {
-            input,
-            group_by,
-            aggs,
-        } => {
-            group_by.iter_mut().for_each(|(e, _)| f(e));
-            for (a, _) in aggs {
-                a.exprs_mut().for_each(&mut *f);
-                a.direct.iter_mut().for_each(&mut *f);
-            }
-            each_expr(input, f);
-        }
-        P::Window {
-            input,
-            frame,
-            calls,
-            ..
-        } => {
-            frame.exprs_mut().for_each(&mut *f);
-            let calls = calls.iter_mut();
-            calls.flat_map(|(c, _)| c.exprs_mut()).for_each(&mut *f);
-            each_expr(input, f);
-        }
-        P::Sort { input, keys } => {
-            keys.iter_mut().for_each(|k| f(&mut k.expr));
-            each_expr(input, f);
-        }
-        P::Nearest {
-            input, path, query, ..
-        } => {
-            f(query);
-            each_expr(input, f);
-            path.iter_mut().for_each(|p| each_expr(p, f));
-        }
-        P::Limit {
-            input,
-            limit,
-            offset,
-        } => {
-            opt(limit, f);
-            opt(offset, f);
-            each_expr(input, f);
-        }
-        P::Append { inputs, .. } => inputs.iter_mut().for_each(|i| each_expr(i, f)),
-        P::HashJoin {
-            left,
-            right,
-            keys,
-            residual,
-            ..
-        } => {
-            for (l, r) in keys {
-                f(l);
-                f(r);
-            }
-            opt(residual, f);
-            each_expr(left, f);
-            each_expr(right, f);
-        }
-        P::NestedLoopJoin {
-            left,
-            right,
-            predicate,
-            ..
-        } => {
-            opt(predicate, f);
-            each_expr(left, f);
-            each_expr(right, f);
-        }
-        P::Insert {
-            source,
-            returning,
-            check,
-            ..
-        } => {
-            returning.iter_mut().for_each(|(e, _)| f(e));
-            opt(check, f);
-            each_expr(source, f);
-        }
-        P::Delete {
-            source,
-            returning,
-            joined,
-            ..
-        } => {
-            returning.iter_mut().for_each(|(e, _)| f(e));
-            each_expr(source, f);
-            super::joined::recheck(joined)
-                .into_iter()
-                .for_each(|p| each_expr(p, f));
-        }
-        P::Update {
-            source,
-            assignments,
-            returning,
-            check,
-            joined,
-            ..
-        } => {
-            super::joined::recheck(joined)
-                .into_iter()
-                .for_each(|p| each_expr(p, f));
-            assignments.iter_mut().for_each(|(_, e)| f(e));
-            returning.iter_mut().for_each(|(e, _)| f(e));
-            opt(check, f);
-            each_expr(source, f);
-        }
-        _ => {}
-    }
 }
 
 #[cfg(test)]
