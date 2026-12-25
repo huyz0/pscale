@@ -17,6 +17,7 @@ memory as pure cache, and **one multi-threaded process per node**.
 - [docs/design/routing-and-scale-out.md](docs/design/routing-and-scale-out.md): v0.8, statements forwarded to the leader, multi-node writes, distributed transactions and queries for very large databases.
 - [docs/design/security.md](docs/design/security.md): v1.1, threat model, key hierarchy and nonces, node identity, tenant isolation in one process.
 - [docs/design/test-strategy.md](docs/design/test-strategy.md): v1.1, simulation seams, the fault matrix and an oracle per layer.
+- [docs/design/auto-tuning.md](docs/design/auto-tuning.md): v0.1, what tunes itself: merging, memory, index suggestions, and where machine learning is worth it.
 - [docs/decisions.md](docs/decisions.md): v0.7, every open question decided, with evidence and what would reopen it.
 - [docs/research/](docs/research/README.md): the evidence: TiDB, CockroachDB, Aurora, Aurora DSQL,
   Neon, FoundationDB/CloudKit, DynamoDB, Spanner, SlateDB, Turso and more.
