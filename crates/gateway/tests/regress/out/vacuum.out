@@ -1,0 +1,987 @@
+> 0 CREATE TABLE vactst (i INT)
+done CREATE TABLE
+ready I
+> 1 INSERT INTO vactst VALUES (1)
+done INSERT 0 1
+ready I
+> 2 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 1
+ready I
+> 3 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 2
+ready I
+> 4 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 4
+ready I
+> 5 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 8
+ready I
+> 6 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 16
+ready I
+> 7 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 32
+ready I
+> 8 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 64
+ready I
+> 9 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 128
+ready I
+> 10 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 256
+ready I
+> 11 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 512
+ready I
+> 12 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 1024
+ready I
+> 13 INSERT INTO vactst VALUES (0)
+done INSERT 0 1
+ready I
+> 14 SELECT count(*) FROM vactst
+columns count:20:8:-1:0
+row 2049
+done SELECT 1
+ready I
+> 15 DELETE FROM vactst WHERE i != 0
+done DELETE 2048
+ready I
+> 16 SELECT * FROM vactst
+columns i:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 17 VACUUM FULL vactst
+done VACUUM
+ready I
+> 18 UPDATE vactst SET i = i + 1
+done UPDATE 1
+ready I
+> 19 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 1
+ready I
+> 20 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 2
+ready I
+> 21 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 4
+ready I
+> 22 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 8
+ready I
+> 23 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 16
+ready I
+> 24 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 32
+ready I
+> 25 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 64
+ready I
+> 26 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 128
+ready I
+> 27 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 256
+ready I
+> 28 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 512
+ready I
+> 29 INSERT INTO vactst SELECT * FROM vactst
+done INSERT 0 1024
+ready I
+> 30 INSERT INTO vactst VALUES (0)
+done INSERT 0 1
+ready I
+> 31 SELECT count(*) FROM vactst
+columns count:20:8:-1:0
+row 2049
+done SELECT 1
+ready I
+> 32 DELETE FROM vactst WHERE i != 0
+done DELETE 2048
+ready I
+> 33 VACUUM (FULL) vactst
+done VACUUM
+ready I
+> 34 DELETE FROM vactst
+done DELETE 1
+ready I
+> 35 SELECT * FROM vactst
+columns i:23:4:-1:0
+done SELECT 0
+ready I
+> 36 VACUUM (FULL, FREEZE) vactst
+done VACUUM
+ready I
+> 37 VACUUM (ANALYZE, FULL) vactst
+done VACUUM
+ready I
+> 38 CREATE TABLE vaccluster (i INT PRIMARY KEY)
+done CREATE TABLE
+ready I
+> 39 ALTER TABLE vaccluster CLUSTER ON vaccluster_pkey
+done ALTER TABLE
+ready I
+> 40 CLUSTER vaccluster
+done CLUSTER
+ready I
+> 41 CREATE FUNCTION do_analyze() RETURNS VOID VOLATILE LANGUAGE SQL
+done CREATE FUNCTION
+ready I
+> 42 CREATE FUNCTION wrap_do_analyze(c INT) RETURNS INT IMMUTABLE LANGUAGE SQL
+done CREATE FUNCTION
+ready I
+> 43 CREATE INDEX ON vaccluster(wrap_do_analyze(i))
+done CREATE INDEX
+ready I
+> 44 INSERT INTO vaccluster VALUES (1), (2)
+done INSERT 0 2
+ready I
+> 45 ANALYZE vaccluster
+error | S ERROR | C 0A000 | M ANALYZE cannot be executed from VACUUM or ANALYZE | W SQL function "do_analyze" statement 1\nSQL function "wrap_do_analyze" statement 1
+ready I
+> 46 INSERT INTO vactst SELECT generate_series(1, 300)
+done INSERT 0 300
+ready I
+> 47 DELETE FROM vactst WHERE i % 7 = 0
+done DELETE 42
+ready I
+> 48 BEGIN
+done BEGIN
+ready T
+> 49 INSERT INTO vactst SELECT generate_series(301, 400)
+done INSERT 0 100
+ready T
+> 50 DELETE FROM vactst WHERE i % 5 <> 0
+done DELETE 286
+ready T
+> 51 ANALYZE vactst
+done ANALYZE
+ready T
+> 52 COMMIT
+done COMMIT
+ready I
+> 53 BEGIN
+done BEGIN
+ready T
+> 54 CREATE TABLE past_inh_parent ()
+done CREATE TABLE
+ready T
+> 55 CREATE TABLE past_inh_child () INHERITS (past_inh_parent)
+done CREATE TABLE
+ready T
+> 56 INSERT INTO past_inh_child DEFAULT VALUES
+done INSERT 0 1
+ready T
+> 57 INSERT INTO past_inh_child DEFAULT VALUES
+done INSERT 0 1
+ready T
+> 58 ANALYZE past_inh_parent
+done ANALYZE
+ready T
+> 59 SELECT reltuples, relhassubclass
+columns reltuples:700:4:-1:0 relhassubclass:16:1:-1:0
+row 0 | t
+done SELECT 1
+ready T
+> 60 DROP TABLE past_inh_child
+done DROP TABLE
+ready T
+> 61 ANALYZE past_inh_parent
+done ANALYZE
+ready T
+> 62 SELECT reltuples, relhassubclass
+columns reltuples:700:4:-1:0 relhassubclass:16:1:-1:0
+row 0 | f
+done SELECT 1
+ready T
+> 63 COMMIT
+done COMMIT
+ready I
+> 64 BEGIN
+done BEGIN
+ready T
+> 65 CREATE TABLE past_parted (i int) PARTITION BY LIST(i)
+done CREATE TABLE
+ready T
+> 66 CREATE TABLE past_part PARTITION OF past_parted FOR VALUES IN (1)
+done CREATE TABLE
+ready T
+> 67 INSERT INTO past_parted VALUES (1),(1)
+done INSERT 0 2
+ready T
+> 68 ANALYZE past_parted
+done ANALYZE
+ready T
+> 69 DROP TABLE past_part
+done DROP TABLE
+ready T
+> 70 SELECT reltuples, relhassubclass
+columns reltuples:700:4:-1:0 relhassubclass:16:1:-1:0
+row 2 | t
+done SELECT 1
+ready T
+> 71 ANALYZE past_parted
+done ANALYZE
+ready T
+> 72 SELECT reltuples, relhassubclass
+columns reltuples:700:4:-1:0 relhassubclass:16:1:-1:0
+row 0 | f
+done SELECT 1
+ready T
+> 73 COMMIT
+done COMMIT
+ready I
+> 74 VACUUM FULL pg_am
+done VACUUM
+ready I
+> 75 VACUUM FULL pg_class
+done VACUUM
+ready I
+> 76 VACUUM FULL pg_database
+done VACUUM
+ready I
+> 77 VACUUM FULL vaccluster
+error | S ERROR | C 0A000 | M ANALYZE cannot be executed from VACUUM or ANALYZE | W SQL function "do_analyze" statement 1\nSQL function "wrap_do_analyze" statement 1
+ready I
+> 78 VACUUM FULL vactst
+done VACUUM
+ready I
+> 79 VACUUM (DISABLE_PAGE_SKIPPING) vaccluster
+done VACUUM
+ready I
+> 80 CREATE TABLE pvactst (i INT, a INT[], p POINT) with (autovacuum_enabled = off)
+done CREATE TABLE
+ready I
+> 81 INSERT INTO pvactst SELECT i, array[1,2,3], point(i, i+1) FROM generate_series(1,1000) i
+done INSERT 0 1000
+ready I
+> 82 CREATE INDEX btree_pvactst ON pvactst USING btree (i)
+done CREATE INDEX
+ready I
+> 83 CREATE INDEX hash_pvactst ON pvactst USING hash (i)
+done CREATE INDEX
+ready I
+> 84 CREATE INDEX brin_pvactst ON pvactst USING brin (i)
+done CREATE INDEX
+ready I
+> 85 CREATE INDEX gin_pvactst ON pvactst USING gin (a)
+done CREATE INDEX
+ready I
+> 86 CREATE INDEX gist_pvactst ON pvactst USING gist (p)
+done CREATE INDEX
+ready I
+> 87 CREATE INDEX spgist_pvactst ON pvactst USING spgist (p)
+done CREATE INDEX
+ready I
+> 88 CREATE TABLE pvactst2 (i INT) WITH (autovacuum_enabled = off)
+done CREATE TABLE
+ready I
+> 89 INSERT INTO pvactst2 SELECT generate_series(1, 1000)
+done INSERT 0 1000
+ready I
+> 90 CREATE INDEX ON pvactst2 (i)
+done CREATE INDEX
+ready I
+> 91 CREATE INDEX ON pvactst2 (i)
+done CREATE INDEX
+ready I
+> 92 SET min_parallel_index_scan_size to 0
+done SET
+ready I
+> 93 VACUUM (PARALLEL 2) pvactst
+done VACUUM
+ready I
+> 94 UPDATE pvactst SET i = i WHERE i < 1000
+done UPDATE 999
+ready I
+> 95 VACUUM (PARALLEL 2) pvactst
+done VACUUM
+ready I
+> 96 UPDATE pvactst SET i = i WHERE i < 1000
+done UPDATE 999
+ready I
+> 97 VACUUM (PARALLEL 0) pvactst
+done VACUUM
+ready I
+> 98 VACUUM (PARALLEL -1) pvactst
+error | S ERROR | C 42601 | M parallel workers for vacuum must be between 0 and 1024 | P 9
+ready I
+> 99 VACUUM (PARALLEL 2, INDEX_CLEANUP FALSE) pvactst
+done VACUUM
+ready I
+> 100 VACUUM (PARALLEL 2, FULL TRUE) pvactst
+error | S ERROR | C 0A000 | M VACUUM FULL cannot be performed in parallel
+ready I
+> 101 VACUUM (PARALLEL) pvactst
+error | S ERROR | C 42601 | M parallel option requires a value between 0 and 1024 | P 9
+ready I
+> 102 SET maintenance_work_mem TO 64
+done SET
+ready I
+> 103 VACUUM (PARALLEL 2) pvactst2
+done VACUUM
+ready I
+> 104 DELETE FROM pvactst2 WHERE i < 1000
+done DELETE 999
+ready I
+> 105 VACUUM (PARALLEL 2) pvactst2
+done VACUUM
+ready I
+> 106 RESET maintenance_work_mem
+done RESET
+ready I
+> 107 CREATE TEMPORARY TABLE tmp (a int PRIMARY KEY)
+done CREATE TABLE
+ready I
+> 108 CREATE INDEX tmp_idx1 ON tmp (a)
+done CREATE INDEX
+ready I
+> 109 VACUUM (PARALLEL 1, FULL FALSE) tmp
+notice | S WARNING | C 01000 | M disabling parallel option of vacuum on "tmp" --- cannot vacuum temporary tables in parallel
+done VACUUM
+ready I
+> 110 VACUUM (PARALLEL 0, FULL TRUE) tmp
+done VACUUM
+ready I
+> 111 RESET min_parallel_index_scan_size
+done RESET
+ready I
+> 112 DROP TABLE pvactst
+done DROP TABLE
+ready I
+> 113 DROP TABLE pvactst2
+done DROP TABLE
+ready I
+> 114 CREATE TABLE no_index_cleanup (i INT PRIMARY KEY, t TEXT)
+done CREATE TABLE
+ready I
+> 115 CREATE INDEX no_index_cleanup_idx ON no_index_cleanup(t)
+done CREATE INDEX
+ready I
+> 116 ALTER TABLE no_index_cleanup ALTER COLUMN t SET STORAGE EXTERNAL
+done ALTER TABLE
+ready I
+> 117 INSERT INTO no_index_cleanup(i, t) VALUES (generate_series(1,30),
+done INSERT 0 30
+ready I
+> 118 VACUUM (INDEX_CLEANUP TRUE, FULL TRUE) no_index_cleanup
+done VACUUM
+ready I
+> 119 VACUUM (FULL TRUE) no_index_cleanup
+done VACUUM
+ready I
+> 120 ALTER TABLE no_index_cleanup SET (vacuum_index_cleanup = false)
+done ALTER TABLE
+ready I
+> 121 DELETE FROM no_index_cleanup WHERE i < 15
+done DELETE 14
+ready I
+> 122 VACUUM no_index_cleanup
+done VACUUM
+ready I
+> 123 ALTER TABLE no_index_cleanup SET (vacuum_index_cleanup = true)
+done ALTER TABLE
+ready I
+> 124 VACUUM no_index_cleanup
+done VACUUM
+ready I
+> 125 ALTER TABLE no_index_cleanup SET (vacuum_index_cleanup = auto)
+done ALTER TABLE
+ready I
+> 126 VACUUM no_index_cleanup
+done VACUUM
+ready I
+> 127 INSERT INTO no_index_cleanup(i, t) VALUES (generate_series(31,60),
+done INSERT 0 30
+ready I
+> 128 DELETE FROM no_index_cleanup WHERE i < 45
+done DELETE 30
+ready I
+> 129 ALTER TABLE no_index_cleanup SET (vacuum_index_cleanup = off,
+done ALTER TABLE
+ready I
+> 130 VACUUM no_index_cleanup
+done VACUUM
+ready I
+> 131 ALTER TABLE no_index_cleanup SET (vacuum_index_cleanup = true,
+done ALTER TABLE
+ready I
+> 132 VACUUM no_index_cleanup
+done VACUUM
+ready I
+> 133 VACUUM (INDEX_CLEANUP FALSE) vaccluster
+done VACUUM
+ready I
+> 134 VACUUM (INDEX_CLEANUP AUTO) vactst
+done VACUUM
+ready I
+> 135 VACUUM (INDEX_CLEANUP FALSE, FREEZE TRUE) vaccluster
+done VACUUM
+ready I
+> 136 CREATE TEMP TABLE vac_truncate_test(i INT NOT NULL, j text)
+done CREATE TABLE
+ready I
+> 137 INSERT INTO vac_truncate_test VALUES (1, NULL), (NULL, NULL)
+error | S ERROR | C 23502 | M null value in column "i" of relation "vac_truncate_test" violates not-null constraint | D Failing row contains (null, null). | s pg_temp_47 | t vac_truncate_test | c i
+ready I
+> 138 VACUUM (TRUNCATE FALSE, DISABLE_PAGE_SKIPPING) vac_truncate_test
+done VACUUM
+ready I
+> 139 SELECT pg_relation_size('vac_truncate_test') > 0
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 140 VACUUM (DISABLE_PAGE_SKIPPING) vac_truncate_test
+done VACUUM
+ready I
+> 141 SELECT pg_relation_size('vac_truncate_test') = 0
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 142 VACUUM (TRUNCATE FALSE, FULL TRUE) vac_truncate_test
+done VACUUM
+ready I
+> 143 DROP TABLE vac_truncate_test
+done DROP TABLE
+ready I
+> 144 CREATE TABLE vacparted (a int, b char) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 145 CREATE TABLE vacparted1 PARTITION OF vacparted FOR VALUES IN (1)
+done CREATE TABLE
+ready I
+> 146 INSERT INTO vacparted VALUES (1, 'a')
+done INSERT 0 1
+ready I
+> 147 UPDATE vacparted SET b = 'b'
+done UPDATE 1
+ready I
+> 148 VACUUM (ANALYZE) vacparted
+done VACUUM
+ready I
+> 149 VACUUM (FULL) vacparted
+done VACUUM
+ready I
+> 150 VACUUM (FREEZE) vacparted
+done VACUUM
+ready I
+> 151 VACUUM ANALYZE vacparted(a,b,a)
+error | S ERROR | C 42701 | M column "a" of relation "vacparted" appears more than once
+ready I
+> 152 ANALYZE vacparted(a,b,b)
+error | S ERROR | C 42701 | M column "b" of relation "vacparted" appears more than once
+ready I
+> 153 CREATE TABLE vacparted_i (a int primary key, b varchar(100))
+done CREATE TABLE
+ready I
+> 154 CREATE TABLE vacparted_i1 PARTITION OF vacparted_i
+done CREATE TABLE
+ready I
+> 155 CREATE TABLE vacparted_i2 PARTITION OF vacparted_i
+done CREATE TABLE
+ready I
+> 156 INSERT INTO vacparted_i SELECT i, 'test_'|| i from generate_series(1,10) i
+done INSERT 0 10
+ready I
+> 157 VACUUM (ANALYZE) vacparted_i
+done VACUUM
+ready I
+> 158 VACUUM (FULL) vacparted_i
+done VACUUM
+ready I
+> 159 VACUUM (FREEZE) vacparted_i
+done VACUUM
+ready I
+> 160 SELECT relname, relhasindex FROM pg_class
+columns relname:19:64:-1:0 relhasindex:16:1:-1:0
+row vacparted_i | t
+row vacparted_i1 | t
+row vacparted_i2 | t
+done SELECT 3
+ready I
+> 161 DROP TABLE vacparted_i
+done DROP TABLE
+ready I
+> 162 VACUUM vaccluster, vactst
+done VACUUM
+ready I
+> 163 VACUUM vacparted, does_not_exist
+error | S ERROR | C 42P01 | M relation "does_not_exist" does not exist
+ready I
+> 164 VACUUM (FREEZE) vacparted, vaccluster, vactst
+done VACUUM
+ready I
+> 165 VACUUM (FREEZE) does_not_exist, vaccluster
+error | S ERROR | C 42P01 | M relation "does_not_exist" does not exist
+ready I
+> 166 VACUUM ANALYZE vactst, vacparted (a)
+done VACUUM
+ready I
+> 167 VACUUM ANALYZE vactst (does_not_exist), vacparted (b)
+error | S ERROR | C 42703 | M column "does_not_exist" of relation "vactst" does not exist
+ready I
+> 168 VACUUM FULL vacparted, vactst
+done VACUUM
+ready I
+> 169 VACUUM FULL vactst, vacparted (a, b), vaccluster (i)
+error | S ERROR | C 0A000 | M ANALYZE option must be specified when a column list is provided
+ready I
+> 170 ANALYZE vactst, vacparted
+done ANALYZE
+ready I
+> 171 ANALYZE vacparted (b), vactst
+done ANALYZE
+ready I
+> 172 ANALYZE vactst, does_not_exist, vacparted
+error | S ERROR | C 42P01 | M relation "does_not_exist" does not exist
+ready I
+> 173 ANALYZE vactst (i), vacparted (does_not_exist)
+error | S ERROR | C 42703 | M column "does_not_exist" of relation "vacparted" does not exist
+ready I
+> 174 ANALYZE vactst, vactst
+done ANALYZE
+ready I
+> 175 BEGIN
+done BEGIN
+ready T
+> 176 ANALYZE vactst, vactst
+done ANALYZE
+ready T
+> 177 COMMIT
+done COMMIT
+ready I
+> 178 ANALYZE (VERBOSE) does_not_exist
+error | S ERROR | C 42P01 | M relation "does_not_exist" does not exist
+ready I
+> 179 ANALYZE (nonexistent-arg) does_not_exist
+error | S ERROR | C 42601 | M syntax error at or near "arg" | P 22
+ready I
+> 180 ANALYZE (nonexistentarg) does_not_exit
+error | S ERROR | C 42601 | M unrecognized ANALYZE option "nonexistentarg" | P 10
+ready I
+> 181 SET client_min_messages TO 'ERROR'
+done SET
+ready I
+> 182 ANALYZE (SKIP_LOCKED, VERBOSE) does_not_exist
+error | S ERROR | C 42P01 | M relation "does_not_exist" does not exist
+ready I
+> 183 ANALYZE (VERBOSE, SKIP_LOCKED) does_not_exist
+error | S ERROR | C 42P01 | M relation "does_not_exist" does not exist
+ready I
+> 184 VACUUM (SKIP_LOCKED) vactst
+done VACUUM
+ready I
+> 185 VACUUM (SKIP_LOCKED, FULL) vactst
+done VACUUM
+ready I
+> 186 ANALYZE (SKIP_LOCKED) vactst
+done ANALYZE
+ready I
+> 187 RESET client_min_messages
+done RESET
+ready I
+> 188 SET default_transaction_isolation = serializable
+done SET
+ready I
+> 189 VACUUM vactst
+done VACUUM
+ready I
+> 190 ANALYZE vactst
+done ANALYZE
+ready I
+> 191 RESET default_transaction_isolation
+done RESET
+ready I
+> 192 BEGIN TRANSACTION ISOLATION LEVEL SERIALIZABLE
+done BEGIN
+ready T
+> 193 ANALYZE vactst
+done ANALYZE
+ready T
+> 194 COMMIT
+done COMMIT
+ready I
+> 195 CREATE TABLE vac_option_tab (a INT, t TEXT)
+done CREATE TABLE
+ready I
+> 196 INSERT INTO vac_option_tab SELECT a, 't' || a FROM generate_series(1, 10) AS a
+done INSERT 0 10
+ready I
+> 197 ALTER TABLE vac_option_tab ALTER COLUMN t SET STORAGE EXTERNAL
+done ALTER TABLE
+ready I
+> 198 CREATE VIEW vac_option_tab_counts AS
+done CREATE VIEW
+ready I
+> 199 VACUUM (PROCESS_TOAST TRUE) vac_option_tab
+done VACUUM
+ready I
+> 200 SELECT * FROM vac_option_tab_counts
+columns rel:25:-1:-1:0 vacuum_count:20:8:-1:0
+row main | 1
+row toast | 1
+done SELECT 2
+ready I
+> 201 VACUUM (PROCESS_TOAST FALSE) vac_option_tab
+done VACUUM
+ready I
+> 202 SELECT * FROM vac_option_tab_counts
+columns rel:25:-1:-1:0 vacuum_count:20:8:-1:0
+row main | 2
+row toast | 1
+done SELECT 2
+ready I
+> 203 VACUUM (PROCESS_TOAST FALSE, FULL) vac_option_tab
+error | S ERROR | C 0A000 | M PROCESS_TOAST required with VACUUM FULL
+ready I
+> 204 VACUUM (PROCESS_MAIN FALSE) vac_option_tab
+done VACUUM
+ready I
+> 205 SELECT * FROM vac_option_tab_counts
+columns rel:25:-1:-1:0 vacuum_count:20:8:-1:0
+row main | 2
+row toast | 2
+done SELECT 2
+ready I
+> 206 VACUUM (PROCESS_MAIN FALSE, PROCESS_TOAST FALSE) vac_option_tab
+done VACUUM
+ready I
+> 207 SELECT * FROM vac_option_tab_counts
+columns rel:25:-1:-1:0 vacuum_count:20:8:-1:0
+row main | 2
+row toast | 2
+done SELECT 2
+ready I
+> 208 SELECT relfilenode AS main_filenode FROM pg_class
+columns main_filenode:26:4:-1:0
+row 245420
+done SELECT 1
+ready I
+> 209 SELECT t.relfilenode AS toast_filenode FROM pg_class c, pg_class t
+columns toast_filenode:26:4:-1:0
+row 245423
+done SELECT 1
+ready I
+> 210 VACUUM (PROCESS_MAIN FALSE, FULL) vac_option_tab
+done VACUUM
+ready I
+> 211 SELECT relfilenode = :main_filenode AS is_same_main_filenode
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 22
+ready I
+> 212 SELECT t.relfilenode = :toast_filenode AS is_same_toast_filenode
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 24
+ready I
+> 213 VACUUM (BUFFER_USAGE_LIMIT '512 kB') vac_option_tab
+done VACUUM
+ready I
+> 214 ANALYZE (BUFFER_USAGE_LIMIT '512 kB') vac_option_tab
+done ANALYZE
+ready I
+> 215 VACUUM (BUFFER_USAGE_LIMIT 0) vac_option_tab
+done VACUUM
+ready I
+> 216 ANALYZE (BUFFER_USAGE_LIMIT 0) vac_option_tab
+done ANALYZE
+ready I
+> 217 VACUUM (BUFFER_USAGE_LIMIT 16777220) vac_option_tab
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB
+ready I
+> 218 VACUUM (BUFFER_USAGE_LIMIT 120) vac_option_tab
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB
+ready I
+> 219 VACUUM (BUFFER_USAGE_LIMIT 10000000000) vac_option_tab
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB | H Value exceeds integer range.
+ready I
+> 220 VACUUM (BUFFER_USAGE_LIMIT '512 kB', FULL) vac_option_tab
+error | S ERROR | C 0A000 | M BUFFER_USAGE_LIMIT cannot be specified for VACUUM FULL
+ready I
+> 221 VACUUM (SKIP_DATABASE_STATS) vactst
+done VACUUM
+ready I
+> 222 VACUUM (ONLY_DATABASE_STATS)
+done VACUUM
+ready I
+> 223 VACUUM (ONLY_DATABASE_STATS) vactst
+error | S ERROR | C 0A000 | M ONLY_DATABASE_STATS cannot be specified with a list of tables
+ready I
+> 224 DROP VIEW vac_option_tab_counts
+done DROP VIEW
+ready I
+> 225 DROP TABLE vac_option_tab
+done DROP TABLE
+ready I
+> 226 DROP TABLE vaccluster
+done DROP TABLE
+ready I
+> 227 DROP TABLE vactst
+done DROP TABLE
+ready I
+> 228 DROP TABLE vacparted
+done DROP TABLE
+ready I
+> 229 DROP TABLE no_index_cleanup
+done DROP TABLE
+ready I
+> 230 CREATE TABLE vacowned (a int)
+done CREATE TABLE
+ready I
+> 231 CREATE TABLE vacowned_parted (a int) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 232 CREATE TABLE vacowned_part1 PARTITION OF vacowned_parted FOR VALUES IN (1)
+done CREATE TABLE
+ready I
+> 233 CREATE TABLE vacowned_part2 PARTITION OF vacowned_parted FOR VALUES IN (2)
+done CREATE TABLE
+ready I
+> 234 CREATE ROLE regress_vacuum
+done CREATE ROLE
+ready I
+> 235 SET ROLE regress_vacuum
+done SET
+parameter is_superuser=off
+ready I
+> 236 VACUUM vacowned
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned", skipping it
+done VACUUM
+ready I
+> 237 ANALYZE vacowned
+notice | S WARNING | C 01000 | M permission denied to analyze "vacowned", skipping it
+done ANALYZE
+ready I
+> 238 VACUUM (ANALYZE) vacowned
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned", skipping it
+done VACUUM
+ready I
+> 239 VACUUM pg_catalog.pg_class
+notice | S WARNING | C 01000 | M permission denied to vacuum "pg_class", skipping it
+done VACUUM
+ready I
+> 240 ANALYZE pg_catalog.pg_class
+notice | S WARNING | C 01000 | M permission denied to analyze "pg_class", skipping it
+done ANALYZE
+ready I
+> 241 VACUUM (ANALYZE) pg_catalog.pg_class
+notice | S WARNING | C 01000 | M permission denied to vacuum "pg_class", skipping it
+done VACUUM
+ready I
+> 242 VACUUM pg_catalog.pg_authid
+notice | S WARNING | C 01000 | M permission denied to vacuum "pg_authid", skipping it
+done VACUUM
+ready I
+> 243 ANALYZE pg_catalog.pg_authid
+notice | S WARNING | C 01000 | M permission denied to analyze "pg_authid", skipping it
+done ANALYZE
+ready I
+> 244 VACUUM (ANALYZE) pg_catalog.pg_authid
+notice | S WARNING | C 01000 | M permission denied to vacuum "pg_authid", skipping it
+done VACUUM
+ready I
+> 245 VACUUM vacowned_parted
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_parted", skipping it
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part1", skipping it
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part2", skipping it
+done VACUUM
+ready I
+> 246 VACUUM vacowned_part1
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part1", skipping it
+done VACUUM
+ready I
+> 247 VACUUM vacowned_part2
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part2", skipping it
+done VACUUM
+ready I
+> 248 ANALYZE vacowned_parted
+notice | S WARNING | C 01000 | M permission denied to analyze "vacowned_parted", skipping it
+notice | S WARNING | C 01000 | M permission denied to analyze "vacowned_part1", skipping it
+notice | S WARNING | C 01000 | M permission denied to analyze "vacowned_part2", skipping it
+done ANALYZE
+ready I
+> 249 ANALYZE vacowned_part1
+notice | S WARNING | C 01000 | M permission denied to analyze "vacowned_part1", skipping it
+done ANALYZE
+ready I
+> 250 ANALYZE vacowned_part2
+notice | S WARNING | C 01000 | M permission denied to analyze "vacowned_part2", skipping it
+done ANALYZE
+ready I
+> 251 VACUUM (ANALYZE) vacowned_parted
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_parted", skipping it
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part1", skipping it
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part2", skipping it
+done VACUUM
+ready I
+> 252 VACUUM (ANALYZE) vacowned_part1
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part1", skipping it
+done VACUUM
+ready I
+> 253 VACUUM (ANALYZE) vacowned_part2
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part2", skipping it
+done VACUUM
+ready I
+> 254 RESET ROLE
+done RESET
+parameter is_superuser=on
+ready I
+> 255 ALTER TABLE vacowned_parted OWNER TO regress_vacuum
+done ALTER TABLE
+ready I
+> 256 ALTER TABLE vacowned_part1 OWNER TO regress_vacuum
+done ALTER TABLE
+ready I
+> 257 SET ROLE regress_vacuum
+done SET
+parameter is_superuser=off
+ready I
+> 258 VACUUM vacowned_parted
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part2", skipping it
+done VACUUM
+ready I
+> 259 VACUUM vacowned_part1
+done VACUUM
+ready I
+> 260 VACUUM vacowned_part2
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part2", skipping it
+done VACUUM
+ready I
+> 261 ANALYZE vacowned_parted
+notice | S WARNING | C 01000 | M permission denied to analyze "vacowned_part2", skipping it
+done ANALYZE
+ready I
+> 262 ANALYZE vacowned_part1
+done ANALYZE
+ready I
+> 263 ANALYZE vacowned_part2
+notice | S WARNING | C 01000 | M permission denied to analyze "vacowned_part2", skipping it
+done ANALYZE
+ready I
+> 264 VACUUM (ANALYZE) vacowned_parted
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part2", skipping it
+done VACUUM
+ready I
+> 265 VACUUM (ANALYZE) vacowned_part1
+done VACUUM
+ready I
+> 266 VACUUM (ANALYZE) vacowned_part2
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part2", skipping it
+done VACUUM
+ready I
+> 267 RESET ROLE
+done RESET
+parameter is_superuser=on
+ready I
+> 268 ALTER TABLE vacowned_parted OWNER TO CURRENT_USER
+done ALTER TABLE
+ready I
+> 269 SET ROLE regress_vacuum
+done SET
+parameter is_superuser=off
+ready I
+> 270 VACUUM vacowned_parted
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_parted", skipping it
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part2", skipping it
+done VACUUM
+ready I
+> 271 VACUUM vacowned_part1
+done VACUUM
+ready I
+> 272 VACUUM vacowned_part2
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part2", skipping it
+done VACUUM
+ready I
+> 273 ANALYZE vacowned_parted
+notice | S WARNING | C 01000 | M permission denied to analyze "vacowned_parted", skipping it
+notice | S WARNING | C 01000 | M permission denied to analyze "vacowned_part2", skipping it
+done ANALYZE
+ready I
+> 274 ANALYZE vacowned_part1
+done ANALYZE
+ready I
+> 275 ANALYZE vacowned_part2
+notice | S WARNING | C 01000 | M permission denied to analyze "vacowned_part2", skipping it
+done ANALYZE
+ready I
+> 276 VACUUM (ANALYZE) vacowned_parted
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_parted", skipping it
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part2", skipping it
+done VACUUM
+ready I
+> 277 VACUUM (ANALYZE) vacowned_part1
+done VACUUM
+ready I
+> 278 VACUUM (ANALYZE) vacowned_part2
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part2", skipping it
+done VACUUM
+ready I
+> 279 RESET ROLE
+done RESET
+parameter is_superuser=on
+ready I
+> 280 ALTER TABLE vacowned_parted OWNER TO regress_vacuum
+done ALTER TABLE
+ready I
+> 281 ALTER TABLE vacowned_part1 OWNER TO CURRENT_USER
+done ALTER TABLE
+ready I
+> 282 SET ROLE regress_vacuum
+done SET
+parameter is_superuser=off
+ready I
+> 283 VACUUM vacowned_parted
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part1", skipping it
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part2", skipping it
+done VACUUM
+ready I
+> 284 VACUUM vacowned_part1
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part1", skipping it
+done VACUUM
+ready I
+> 285 VACUUM vacowned_part2
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part2", skipping it
+done VACUUM
+ready I
+> 286 ANALYZE vacowned_parted
+notice | S WARNING | C 01000 | M permission denied to analyze "vacowned_part1", skipping it
+notice | S WARNING | C 01000 | M permission denied to analyze "vacowned_part2", skipping it
+done ANALYZE
+ready I
+> 287 ANALYZE vacowned_part1
+notice | S WARNING | C 01000 | M permission denied to analyze "vacowned_part1", skipping it
+done ANALYZE
+ready I
+> 288 ANALYZE vacowned_part2
+notice | S WARNING | C 01000 | M permission denied to analyze "vacowned_part2", skipping it
+done ANALYZE
+ready I
+> 289 VACUUM (ANALYZE) vacowned_parted
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part1", skipping it
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part2", skipping it
+done VACUUM
+ready I
+> 290 VACUUM (ANALYZE) vacowned_part1
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part1", skipping it
+done VACUUM
+ready I
+> 291 VACUUM (ANALYZE) vacowned_part2
+notice | S WARNING | C 01000 | M permission denied to vacuum "vacowned_part2", skipping it
+done VACUUM
+ready I
+> 292 RESET ROLE
+done RESET
+parameter is_superuser=on
+ready I
+> 293 DROP TABLE vacowned
+done DROP TABLE
+ready I
+> 294 DROP TABLE vacowned_parted
+done DROP TABLE
+ready I
+> 295 DROP ROLE regress_vacuum
+done DROP ROLE
+ready I

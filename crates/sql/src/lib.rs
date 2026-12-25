@@ -117,8 +117,6 @@ mod api_tests {
             ("deallocate p", "DEALLOCATE"),
             ("call f()", "CALL"),
             ("do 'begin end'", "DO"),
-            ("lock t", "LOCK TABLE"),
-            ("vacuum", "VACUUM"),
             ("listen x", "this statement"),
         ] {
             let e = bind_sql(&c, &s, sql, &[]).expect_err(sql);

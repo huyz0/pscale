@@ -43,6 +43,7 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - AC-436: `SELECT DISTINCT ON`, and `ORDER BY` with `USING <` or `>`, give Postgres's rows, columns and errors; where a condition on the columns gives them one value, one row is read.
 - AC-440: each recorded tool runs its introspection, a migration and a round of reads and writes against the server; each step that fails is listed with the feature it needs, and the list only shrinks.
 - AC-441: `pg_dump` of the common schema restores into Postgres 17.12 and into the server; the two dumps are equal.
+- AC-442: `VACUUM` and `ANALYZE` take the options and names that Postgres takes and refuse the others as it does; `VACUUM` says in a notice that it does nothing. `LOCK TABLE` keeps out what Postgres's would, waits, times out and is given back as there, but that plain reads and it do not see each other (OQ-90) and that `VACUUM` and `ANALYZE` do not wait; in a block at REPEATABLE READ it comes before the snapshot.
 - AC-445: performance, below. AC-446: at least 95% of lines of each new crate; `cargo mutants` leaves every survivor with its reason in VERIFIED.md.
 
 ## Test plan
@@ -56,6 +57,8 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - AC-435: `crates/sql/tests/oracle/{describe,results}.sql`, each also run by the reference evaluator; `scripts/subqueries-vs-pg.py`, by hand, random queries with a seed; `crates/exec/src/tests/each.rs` for what is kept from run to run, its memory and errors; `explains.txt` of the gateway.
 - AC-436: `crates/sql/tests/oracle/{describe,errors,results}.sql`, the results also run by the reference evaluator; `crates/exec/tests/plan_fuzz.rs`, random plans; `on_*` of `scripts/shapes-vs-pg.sh`.
 - AC-440, AC-441: a script (M3.146) that runs the real tools, each at a pinned version, and the queries recorded from them as an oracle corpus in the gate.
+- AC-441: `scripts/dump-vs-pg.sh`, by hand: one schema dumped from both, in every format and with the options that change its queries, is the same text. Restoring needs `ALTER TABLE` (OQ-91), a dump by several connections `pg_export_snapshot`, one with `--quote-all-identifiers` the setting `quote_all_identifiers`: all are open.
+- AC-442: `crates/gateway/tests/oracle/upkeep.txt`, two sessions; `lock-table.spec` in `tests/isolation`, timeouts; Postgres's `vacuum.sql`.
 
 ## Request budget
 
@@ -83,5 +86,5 @@ A catalog read asks the object store for nothing beyond the database's own catal
 
 - M3.140: this spec, OQ-90, the types (AC-401). M3.141: `pscale-syscat`, system tables and the functions for psql (AC-400, AC-402 to AC-405, AC-407).
 - M3.142: `COPY` (AC-410 to AC-412). M3.143: cursors and `PREPARE` (AC-420). M3.144: `EXPLAIN` (AC-430).
-- M3.145: `information_schema` and the other views (AC-406). M3.146: the real tools and `pg_dump` (AC-440, AC-441). M3.147: speed, mutants, VERIFIED.md (AC-445, AC-446).
+- M3.145: `information_schema` and the other views (AC-406). M3.146: the real tools, `pg_dump`, `VACUUM`, `ANALYZE` and `LOCK TABLE` (AC-440 to AC-442). M3.147: speed, mutants, VERIFIED.md (AC-445, AC-446).
 - M3.148: subqueries as values and `LATERAL` (AC-435). M3.149: settings, statistics and extensions as rows (AC-408). M3.150: `DISTINCT ON` (AC-436). M3.151: sizes in bytes and the last functions tools ask for (AC-409).

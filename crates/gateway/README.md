@@ -39,10 +39,19 @@ is a node's `Service`, `Session` one client's.
 
 Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse
 (temporary tables and others), schemas but `public`, two-phase commit, settings that would
-have to act and do not (`idle_in_transaction_session_timeout`), client encodings but UTF8.
+have to act and do not (`idle_in_transaction_session_timeout`, `idle_session_timeout` and `transaction_timeout` but `0`), client encodings but UTF8.
 
 Answered otherwise:
 
+- `VACUUM` does nothing but check its options and names, and says so in a notice; `ANALYZE` the same without one. Dead rows go with
+  the merges of files, and sizes are asked of storage.
+- `pg_dump` writes no `CREATE EXTENSION` for `vector` and `pg_textsearch`, as every database has them: elsewhere they come first, by hand.
+- `LOCK TABLE` in any mode keeps out what Postgres's would of writes, schema changes and other `LOCK TABLE`s, sometimes more
+  (`SHARE UPDATE EXCLUSIVE` keeps writes out, `SHARE` itself, `EXCLUSIVE` and `ACCESS SHARE` each other); a plain `SELECT` waits for none,
+  and none waits for a transaction that has only read the table. What such a transaction writes after the lock is gone, from what it read
+  before, overwrites what was written under the lock, as with two updates that read first: `SELECT ... FOR UPDATE` or REPEATABLE READ prevents it.
+  `VACUUM` and `ANALYZE` do not wait for a locked table.
+- `quote_all_identifiers` is taken and does nothing.
 - Rows without an `ORDER BY` come in key order, not in the heap's.
 - A `CHECK` with a constant part that cannot be computed, as `1 / 0`, fails for the rows that get to that part, not for every row.
 - A name made up for a key's constraint avoids those of the same table's `CHECK`s, not of other tables'.

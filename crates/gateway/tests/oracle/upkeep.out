@@ -1,0 +1,786 @@
+> create table vt (a int primary key, b int)
+done CREATE TABLE
+ready I
+> create sequence vs
+done CREATE SEQUENCE
+ready I
+> create index vi on vt (b)
+done CREATE INDEX
+ready I
+> vacuum
+done VACUUM
+ready I
+> set client_min_messages = warning
+done SET
+ready I
+> vacuum vt
+done VACUUM
+ready I
+> analyze
+done ANALYZE
+ready I
+> analyze vt
+done ANALYZE
+ready I
+> vacuum nope
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready I
+> analyze nosch.x
+error | S ERROR | C 3F000 | M schema "nosch" does not exist
+ready I
+> vacuum vt (a)
+error | S ERROR | C 0A000 | M ANALYZE option must be specified when a column list is provided
+ready I
+> vacuum (analyze) vt (a, zz)
+error | S ERROR | C 42703 | M column "zz" of relation "vt" does not exist
+ready I
+> analyze vt (a, a)
+error | S ERROR | C 42701 | M column "a" of relation "vt" appears more than once
+ready I
+> analyze vt (zz, zz)
+error | S ERROR | C 42703 | M column "zz" of relation "vt" does not exist
+ready I
+> analyze vt (a), nope
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready I
+> vacuum (foo) vt
+error | S ERROR | C 42601 | M unrecognized VACUUM option "foo" | P 9
+ready I
+> analyze (full) vt
+error | S ERROR | C 42601 | M unrecognized ANALYZE option "full" | P 10
+ready I
+> vacuum (full 3) vt
+error | S ERROR | C 42601 | M full requires a Boolean value
+ready I
+> vacuum (full maybe) vt
+error | S ERROR | C 42601 | M full requires a Boolean value
+ready I
+> vacuum vs
+notice | S WARNING | C 01000 | M skipping "vs" --- cannot vacuum non-tables or special system tables
+done VACUUM
+ready I
+> vacuum full vi
+notice | S WARNING | C 01000 | M skipping "vi" --- cannot vacuum non-tables or special system tables
+done VACUUM
+ready I
+> analyze vi
+notice | S WARNING | C 01000 | M skipping "vi" --- cannot analyze non-tables or special system tables
+done ANALYZE
+ready I
+> analyze vs, vt
+notice | S WARNING | C 01000 | M skipping "vs" --- cannot analyze non-tables or special system tables
+done ANALYZE
+ready I
+> vacuum (analyze false) vt (a)
+error | S ERROR | C 0A000 | M ANALYZE option must be specified when a column list is provided
+ready I
+> vacuum (parallel -1)
+error | S ERROR | C 42601 | M parallel workers for vacuum must be between 0 and 1024 | P 9
+ready I
+> vacuum (parallel 1025) vt
+error | S ERROR | C 42601 | M parallel workers for vacuum must be between 0 and 1024 | P 9
+ready I
+> vacuum (parallel) vt
+error | S ERROR | C 42601 | M parallel option requires a value between 0 and 1024 | P 9
+ready I
+> vacuum (parallel 'x') vt
+error | S ERROR | C 42601 | M parallel requires an integer value
+ready I
+> vacuum (full, parallel 2) vt
+error | S ERROR | C 0A000 | M VACUUM FULL cannot be performed in parallel
+ready I
+> vacuum (parallel 2) vt
+done VACUUM
+ready I
+> analyze (verbose false, skip_locked) vt
+done ANALYZE
+ready I
+> vacuum full analyze vt
+done VACUUM
+ready I
+> vacuum freeze vt
+done VACUUM
+ready I
+> vacuum (disable_page_skipping, full) vt
+error | S ERROR | C 0A000 | M VACUUM option DISABLE_PAGE_SKIPPING cannot be used with FULL
+ready I
+> vacuum (index_cleanup maybe) vt
+error | S ERROR | C 42601 | M index_cleanup requires a Boolean value
+ready I
+> vacuum (index_cleanup auto) vt
+done VACUUM
+ready I
+> vacuum (index_cleanup off) vt
+done VACUUM
+ready I
+> vacuum (buffer_usage_limit 'x') vt
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB
+ready I
+> vacuum (buffer_usage_limit '1 kB') vt
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB
+ready I
+> vacuum (buffer_usage_limit '256 kB') vt
+done VACUUM
+ready I
+> vacuum (buffer_usage_limit '0.5MB') vt
+done VACUUM
+ready I
+> vacuum (buffer_usage_limit '1024B') vt
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB
+ready I
+> vacuum (buffer_usage_limit '200000B') vt
+done VACUUM
+ready I
+> vacuum (buffer_usage_limit '16GB') vt
+done VACUUM
+ready I
+> vacuum (buffer_usage_limit '1TB') vt
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB
+ready I
+> vacuum (buffer_usage_limit '1e3') vt
+done VACUUM
+ready I
+> vacuum (buffer_usage_limit '1.0E3 kB') vt
+done VACUUM
+ready I
+> vacuum (buffer_usage_limit '1e') vt
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB | H Valid units for this parameter are "B", "kB", "MB", "GB", and "TB".
+ready I
+> vacuum (buffer_usage_limit '0x100') vt
+done VACUUM
+ready I
+> vacuum (buffer_usage_limit '0x10') vt
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB
+ready I
+> vacuum (buffer_usage_limit '.') vt
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB
+ready I
+> vacuum (buffer_usage_limit '100000TB') vt
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB | H Value exceeds integer range.
+ready I
+> vacuum (buffer_usage_limit '256 KB') vt
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB | H Valid units for this parameter are "B", "kB", "MB", "GB", and "TB".
+ready I
+> vacuum (buffer_usage_limit -1) vt
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB
+ready I
+> vacuum (buffer_usage_limit 0) vt
+done VACUUM
+ready I
+> vacuum (buffer_usage_limit) vt
+error | S ERROR | C 42601 | M buffer_usage_limit requires a parameter
+ready I
+> vacuum (buffer_usage_limit 512, full) vt
+error | S ERROR | C 0A000 | M BUFFER_USAGE_LIMIT cannot be specified for VACUUM FULL
+ready I
+> vacuum (buffer_usage_limit 512, full, analyze) vt
+done VACUUM
+ready I
+> analyze (buffer_usage_limit 1) vt
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB
+ready I
+> vacuum (only_database_stats) vt
+error | S ERROR | C 0A000 | M ONLY_DATABASE_STATS cannot be specified with a list of tables
+ready I
+> vacuum (only_database_stats, full)
+error | S ERROR | C 0A000 | M ONLY_DATABASE_STATS cannot be specified with other VACUUM options
+ready I
+> vacuum (process_main false, truncate) vt
+done VACUUM
+ready I
+> vacuum (process_toast false, full) vt
+error | S ERROR | C 0A000 | M PROCESS_TOAST required with VACUUM FULL
+ready I
+> begin; vacuum; rollback
+done BEGIN
+error | S ERROR | C 25001 | M VACUUM cannot run inside a transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> vacuum vt
+error | S ERROR | C 25001 | M VACUUM cannot run inside a transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> analyze
+done ANALYZE
+ready T
+> analyze vt
+done ANALYZE
+ready T
+> commit
+done COMMIT
+ready I
+> vacuum; select 1
+error | S ERROR | C 25001 | M VACUUM cannot run inside a transaction block
+ready I
+> vacuum $1
+error | S ERROR | C 42601 | M syntax error at or near "$1" | P 8
+ready I
+> set default_transaction_read_only = on
+done SET
+parameter default_transaction_read_only=on
+ready I
+> vacuum vt
+done VACUUM
+ready I
+> analyze vt
+done ANALYZE
+ready I
+> reset default_transaction_read_only
+done RESET
+parameter default_transaction_read_only=off
+ready I
+> \parse v vacuum vt
+> \describe s v
+> \bind - v
+> \execute - 0
+> \sync
+parsed
+parameters 
+no data
+bound
+done VACUUM
+ready I
+> lock table vt
+error | S ERROR | C 25P01 | M LOCK TABLE can only be used in transaction blocks
+ready I
+> lock table vt; select 1
+done LOCK TABLE
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> lock vt
+done LOCK TABLE
+ready T
+> lock table vt, vt in access share mode nowait
+done LOCK TABLE
+ready T
+> lock table only vt in row exclusive mode
+done LOCK TABLE
+ready T
+> lock table pg_class in access share mode
+done LOCK TABLE
+ready T
+> lock pg_catalog.pg_class, pg_views in access share mode
+done LOCK TABLE
+ready T
+> lock information_schema.tables in access share mode
+done LOCK TABLE
+ready T
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> lock table nope
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> lock nosch.x
+error | S ERROR | C 3F000 | M schema "nosch" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> lock vs
+error | S ERROR | C 42809 | M cannot lock relation "vs" | D This operation is not supported for sequences.
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> lock vi in share mode
+error | S ERROR | C 42809 | M cannot lock relation "vi" | D This operation is not supported for indexes.
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> lock vt in access share mode
+done LOCK TABLE
+ready T
+> lock vt in row share mode
+done LOCK TABLE
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> lock vt in row exclusive mode
+done LOCK TABLE
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> lock vt
+done LOCK TABLE
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> \parse l lock vt in share mode
+> \bind - l
+> \execute - 0
+> \sync
+parsed
+bound
+done LOCK TABLE
+ready T
+> rollback
+done ROLLBACK
+ready I
+> insert into vt values (1, 1)
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> lock table vt in share row exclusive mode
+done LOCK TABLE
+ready T
+> @B select * from vt
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+done SELECT 1
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B lock table vt in access share mode
+done LOCK TABLE
+ready T
+> @B commit
+done COMMIT
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B lock table vt in row exclusive mode nowait
+error | S ERROR | C 55P03 | M could not obtain lock on relation "vt"
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> @B & insert into vt values (2, 2)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> lock vt
+done LOCK TABLE
+ready T
+> @B & update vt set b = 3 where a = 1
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> insert into vt values (4, 4)
+done INSERT 0 1
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B lock vt in row share mode nowait
+done LOCK TABLE
+ready T
+> @B lock vt in row exclusive mode nowait
+done LOCK TABLE
+ready T
+> @B lock vt in exclusive mode nowait
+error | S ERROR | C 55P03 | M could not obtain lock on relation "vt"
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> @B begin isolation level repeatable read
+done BEGIN
+ready T
+> @B & lock vt in share mode
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done LOCK TABLE
+ready T
+> @B select * from vt order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 3
+row 2 | 2
+row 4 | 4
+done SELECT 3
+ready T
+> @B commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> lock vt in share update exclusive mode
+done LOCK TABLE
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B savepoint s
+done SAVEPOINT
+ready T
+> @B lock vt in access share mode nowait
+done LOCK TABLE
+ready T
+> @B lock vt in row share mode nowait
+done LOCK TABLE
+ready T
+> @B lock vt in share update exclusive mode nowait
+error | S ERROR | C 55P03 | M could not obtain lock on relation "vt"
+ready E
+> @B rollback to s
+done ROLLBACK
+ready T
+> @B lock vt in share mode nowait
+error | S ERROR | C 55P03 | M could not obtain lock on relation "vt"
+ready E
+> @B rollback to s
+done ROLLBACK
+ready T
+> @B lock vt in access exclusive mode nowait
+error | S ERROR | C 55P03 | M could not obtain lock on relation "vt"
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> lock vt in exclusive mode
+done LOCK TABLE
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B savepoint s
+done SAVEPOINT
+ready T
+> @B lock vt in row share mode nowait
+error | S ERROR | C 55P03 | M could not obtain lock on relation "vt"
+ready E
+> @B rollback to s
+done ROLLBACK
+ready T
+> @B lock vt in row exclusive mode nowait
+error | S ERROR | C 55P03 | M could not obtain lock on relation "vt"
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> lock vt in row share mode
+done LOCK TABLE
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B lock vt in share row exclusive mode nowait
+done LOCK TABLE
+ready T
+> @B lock vt in exclusive mode nowait
+error | S ERROR | C 55P03 | M could not obtain lock on relation "vt"
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> commit
+done COMMIT
+ready I
+> create table public.pg_class (a int)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> lock pg_class in access share mode
+done LOCK TABLE
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B lock public.pg_class nowait
+done LOCK TABLE
+ready T
+> @B commit
+done COMMIT
+ready I
+> commit
+done COMMIT
+ready I
+> set search_path = public, pg_catalog
+done SET
+ready I
+> begin
+done BEGIN
+ready T
+> lock pg_class in access share mode
+done LOCK TABLE
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B lock public.pg_class nowait
+error | S ERROR | C 55P03 | M could not obtain lock on relation "public.pg_class"
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> lock pg_type in access share mode
+done LOCK TABLE
+ready T
+> commit
+done COMMIT
+ready I
+> reset search_path
+done RESET
+ready I
+> drop table public.pg_class
+done DROP TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> lock vt
+done LOCK TABLE
+ready T
+> rollback to s
+done ROLLBACK
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B lock vt nowait
+done LOCK TABLE
+ready T
+> @B commit
+done COMMIT
+ready I
+> commit
+done COMMIT
+ready I
+> @B set lock_timeout = '50ms'
+done SET
+ready I
+> begin
+done BEGIN
+ready T
+> lock vt
+done LOCK TABLE
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B lock vt
+error | S ERROR | C 55P03 | M canceling statement due to lock timeout
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B savepoint s
+done SAVEPOINT
+ready T
+> @B lock vt nowait
+error | S ERROR | C 55P03 | M could not obtain lock on relation "vt"
+ready E
+> @B rollback to s
+done ROLLBACK
+ready T
+> @B lock vt
+error | S ERROR | C 55P03 | M canceling statement due to lock timeout
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> commit
+done COMMIT
+ready I
+> @B reset lock_timeout
+done RESET
+ready I
+> begin
+done BEGIN
+ready T
+> drop table vt
+done DROP TABLE
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B & lock vt in access share mode
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done LOCK TABLE
+ready T
+> @B commit
+done COMMIT
+ready I
+> set transaction_timeout = 0
+done SET
+ready I
+> show transaction_timeout
+columns transaction_timeout:25:-1:-1:0
+row 0
+done SHOW
+ready I
+> set transaction_timeout = -1
+error | S ERROR | C 22023 | M -1 ms is outside the valid range for parameter "transaction_timeout" (0 ms .. 2147483647 ms)
+ready I
+> set transaction_timeout = 'x'
+error | S ERROR | C 22023 | M invalid value for parameter "transaction_timeout": "x"
+ready I
+> set idle_session_timeout = 0
+done SET
+ready I
+> show idle_session_timeout
+columns idle_session_timeout:25:-1:-1:0
+row 0
+done SHOW
+ready I
+> set xmloption = content
+done SET
+ready I
+> show xmloption
+columns xmloption:25:-1:-1:0
+row content
+done SHOW
+ready I
+> set xmloption = 'DOCUMENT'
+done SET
+ready I
+> show xmloption
+columns xmloption:25:-1:-1:0
+row document
+done SHOW
+ready I
+> set xmloption = x
+error | S ERROR | C 22023 | M invalid value for parameter "xmloption": "x" | H Available values: content, document.
+ready I
+> set default_tablespace = ''
+done SET
+ready I
+> show default_tablespace
+columns default_tablespace:25:-1:-1:0
+row 
+done SHOW
+ready I
+> set default_tablespace = pg_default
+done SET
+ready I
+> show default_tablespace
+columns default_tablespace:25:-1:-1:0
+row pg_default
+done SHOW
+ready I
+> set default_tablespace = nope
+error | S ERROR | C 22023 | M invalid value for parameter "default_tablespace": "nope" | D Tablespace "nope" does not exist.
+ready I
+> select name, setting, unit, category, short_desc, extra_desc, context, vartype, min_val, max_val, enumvals, boot_val, pending_restart from pg_settings where name in ('transaction_timeout', 'idle_session_timeout', 'xmloption', 'default_tablespace') order by name
+columns name:25:-1:-1:0 setting:25:-1:-1:0 unit:25:-1:-1:0 category:25:-1:-1:0 short_desc:25:-1:-1:0 extra_desc:25:-1:-1:0 context:25:-1:-1:0 vartype:25:-1:-1:0 min_val:25:-1:-1:0 max_val:25:-1:-1:0 enumvals:1009:-1:-1:0 boot_val:25:-1:-1:0 pending_restart:16:1:-1:0
+row default_tablespace | pg_default | null | Client Connection Defaults / Statement Behavior | Sets the default tablespace to create tables and indexes in. | An empty string selects the database's default tablespace. | user | string | null | null | null |  | f
+row idle_session_timeout | 0 | ms | Client Connection Defaults / Statement Behavior | Sets the maximum allowed idle time between queries, when not in a transaction. | A value of 0 turns off the timeout. | user | integer | 0 | 2147483647 | null | 0 | f
+row transaction_timeout | 0 | ms | Client Connection Defaults / Statement Behavior | Sets the maximum allowed duration of any transaction within a session (not a prepared transaction). | A value of 0 turns off the timeout. | user | integer | 0 | 2147483647 | null | 0 | f
+row xmloption | document | null | Client Connection Defaults / Statement Behavior | Sets whether XML data in implicit parsing and serialization operations is to be considered as documents or content fragments. | null | user | enum | null | null | {content,document} | content | f
+done SELECT 4
+ready I
+> select nspname, nspacl from pg_namespace where nspname = 'public'
+columns nspname:19:64:-1:0 nspacl:1034:-1:-1:0
+row public | {pg_database_owner=UC/pg_database_owner,=U/pg_database_owner}
+done SELECT 1
+ready I
+> select typname from pg_type t where typnamespace = 2200 and typarray <> 0 and typrelid = 0 and not exists (select from pg_depend d where d.classid = 'pg_type'::regclass and objid = t.oid and deptype = 'e')
+columns typname:19:64:-1:0
+done SELECT 0
+ready I
+> select opcname from pg_opclass o where opcnamespace = 2200 and not exists (select from pg_depend d where d.classid = 'pg_opclass'::regclass and objid = o.oid and deptype = 'e')
+columns opcname:19:64:-1:0
+done SELECT 0
+ready I
+> select opfname from pg_opfamily o where opfnamespace = 2200 and not exists (select from pg_depend d where d.classid = 'pg_opfamily'::regclass and objid = o.oid and deptype = 'e')
+columns opfname:19:64:-1:0
+done SELECT 0
+ready I
+> select amname from pg_am a where oid > 5000 and not exists (select from pg_depend d where d.classid = 'pg_am'::regclass and objid = a.oid and deptype = 'e')
+columns amname:19:64:-1:0
+done SELECT 0
+ready I
+> drop table vt
+done DROP TABLE
+ready I
+> drop sequence vs
+done DROP SEQUENCE
+ready I

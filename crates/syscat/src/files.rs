@@ -33,5 +33,5 @@ files! {
     pg_ts_dict pg_ts_parser pg_ts_template pg_type rules sql_features sql_implementation_info sql_parts
     sql_sizing views;
     /// What was written by hand in the same form.
-    written "own": pg_am pg_extension pg_opclass pg_opfamily pg_type;
+    written "own": pg_am pg_depend pg_extension pg_opclass pg_opfamily pg_type;
 }

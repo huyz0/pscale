@@ -206,6 +206,8 @@ impl Session {
                 }
             }
             Utility::CreateExtension => {}
+            Utility::Vacuum(v) => Box::pin(self.vacuum(v, notices)).await?,
+            Utility::Lock(l) => Box::pin(self.lock(l)).await?,
             Utility::CreateTable(c) => {
                 self.check_writable(tag)?;
                 if c.may_name_objects() {
@@ -402,7 +404,7 @@ impl Session {
     }
 
     /// `PreventInTransactionBlock`.
-    fn alone(&self, what: &str) -> Result<()> {
+    pub(crate) fn alone(&self, what: &str) -> Result<()> {
         if !self.block.is_shared() {
             return Ok(());
         }

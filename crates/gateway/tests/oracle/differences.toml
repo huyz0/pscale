@@ -130,19 +130,11 @@ why = '''not supported yet, and refused as such'''
 file = '''statements'''
 line = '''vacuum'''
 ours = '''
-error | S ERROR | C 0A000 | M VACUUM is not supported
+notice | S NOTICE | C 00000 | M VACUUM does nothing here: the space of dead rows is reclaimed by itself
+done VACUUM
 ready I
 '''
-why = '''not supported yet, and refused as such'''
-
-[[difference]]
-file = '''statements'''
-line = '''analyze'''
-ours = '''
-error | S ERROR | C 0A000 | M ANALYZE is not supported
-ready I
-'''
-why = '''not supported yet, and refused as such'''
+why = '''it is a no-op with a notice (FR-O4)'''
 
 [[difference]]
 file = '''statements'''
@@ -167,15 +159,6 @@ file = '''statements'''
 line = '''grant select on w to postgres'''
 ours = '''
 error | S ERROR | C 0A000 | M this statement is not supported
-ready I
-'''
-why = '''not supported yet, and refused as such'''
-
-[[difference]]
-file = '''statements'''
-line = '''lock table w'''
-ours = '''
-error | S ERROR | C 0A000 | M LOCK TABLE is not supported
 ready I
 '''
 why = '''not supported yet, and refused as such'''
@@ -935,3 +918,14 @@ done SELECT 3
 ready I
 '''
 why = '''words in double quotes are a phrase (FR-I6), of which pg_textsearch takes each word'''
+
+[[difference]]
+file = '''upkeep'''
+line = '''vacuum'''
+step = 4
+ours = '''
+notice | S NOTICE | C 00000 | M VACUUM does nothing here: the space of dead rows is reclaimed by itself
+done VACUUM
+ready I
+'''
+why = '''it is a no-op with a notice (FR-O4)'''

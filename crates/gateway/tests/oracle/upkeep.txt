@@ -1,0 +1,265 @@
+# VACUUM, ANALYZE, LOCK TABLE and the settings that pg_dump sends.
+create table vt (a int primary key, b int)
+create sequence vs
+create index vi on vt (b)
+vacuum
+# Not the notice that it does nothing.
+set client_min_messages = warning
+vacuum vt
+analyze
+analyze vt
+vacuum nope
+analyze nosch.x
+vacuum vt (a)
+vacuum (analyze) vt (a, zz)
+analyze vt (a, a)
+analyze vt (zz, zz)
+analyze vt (a), nope
+vacuum (foo) vt
+analyze (full) vt
+vacuum (full 3) vt
+vacuum (full maybe) vt
+vacuum vs
+vacuum full vi
+analyze vi
+analyze vs, vt
+vacuum (analyze false) vt (a)
+vacuum (parallel -1)
+vacuum (parallel 1025) vt
+vacuum (parallel) vt
+vacuum (parallel 'x') vt
+vacuum (full, parallel 2) vt
+vacuum (parallel 2) vt
+analyze (verbose false, skip_locked) vt
+vacuum full analyze vt
+vacuum freeze vt
+vacuum (disable_page_skipping, full) vt
+vacuum (index_cleanup maybe) vt
+vacuum (index_cleanup auto) vt
+vacuum (index_cleanup off) vt
+vacuum (buffer_usage_limit 'x') vt
+vacuum (buffer_usage_limit '1 kB') vt
+vacuum (buffer_usage_limit '256 kB') vt
+vacuum (buffer_usage_limit '0.5MB') vt
+vacuum (buffer_usage_limit '1024B') vt
+vacuum (buffer_usage_limit '200000B') vt
+vacuum (buffer_usage_limit '16GB') vt
+vacuum (buffer_usage_limit '1TB') vt
+vacuum (buffer_usage_limit '1e3') vt
+vacuum (buffer_usage_limit '1.0E3 kB') vt
+vacuum (buffer_usage_limit '1e') vt
+vacuum (buffer_usage_limit '0x100') vt
+vacuum (buffer_usage_limit '0x10') vt
+vacuum (buffer_usage_limit '.') vt
+vacuum (buffer_usage_limit '100000TB') vt
+vacuum (buffer_usage_limit '256 KB') vt
+vacuum (buffer_usage_limit -1) vt
+vacuum (buffer_usage_limit 0) vt
+vacuum (buffer_usage_limit) vt
+vacuum (buffer_usage_limit 512, full) vt
+vacuum (buffer_usage_limit 512, full, analyze) vt
+analyze (buffer_usage_limit 1) vt
+vacuum (only_database_stats) vt
+vacuum (only_database_stats, full)
+vacuum (process_main false, truncate) vt
+vacuum (process_toast false, full) vt
+begin; vacuum; rollback
+rollback
+begin
+vacuum vt
+rollback
+begin
+analyze
+analyze vt
+commit
+vacuum; select 1
+vacuum $1
+set default_transaction_read_only = on
+vacuum vt
+analyze vt
+reset default_transaction_read_only
+\parse v vacuum vt
+\describe s v
+\bind - v
+\execute - 0
+\sync
+# LOCK TABLE.
+lock table vt
+lock table vt; select 1
+begin
+lock vt
+lock table vt, vt in access share mode nowait
+lock table only vt in row exclusive mode
+lock table pg_class in access share mode
+lock pg_catalog.pg_class, pg_views in access share mode
+lock information_schema.tables in access share mode
+commit
+begin
+lock table nope
+rollback
+begin
+lock nosch.x
+rollback
+begin
+lock vs
+rollback
+begin
+lock vi in share mode
+rollback
+begin read only
+lock vt in access share mode
+lock vt in row share mode
+rollback
+begin read only
+lock vt in row exclusive mode
+rollback
+begin read only
+lock vt
+rollback
+begin
+\parse l lock vt in share mode
+\bind - l
+\execute - 0
+\sync
+rollback
+# Who waits for whom.
+insert into vt values (1, 1)
+begin
+lock table vt in share row exclusive mode
+@B select * from vt
+@B begin
+@B lock table vt in access share mode
+@B commit
+@B begin
+@B lock table vt in row exclusive mode nowait
+@B rollback
+@B & insert into vt values (2, 2)
+commit
+@B ?
+begin
+lock vt
+@B & update vt set b = 3 where a = 1
+rollback
+@B ?
+begin
+insert into vt values (4, 4)
+@B begin
+@B lock vt in row share mode nowait
+@B lock vt in row exclusive mode nowait
+@B lock vt in exclusive mode nowait
+@B rollback
+@B begin isolation level repeatable read
+@B & lock vt in share mode
+commit
+@B ?
+@B select * from vt order by a
+@B commit
+# What each mode keeps out.
+begin
+lock vt in share update exclusive mode
+@B begin
+@B savepoint s
+@B lock vt in access share mode nowait
+@B lock vt in row share mode nowait
+@B lock vt in share update exclusive mode nowait
+@B rollback to s
+@B lock vt in share mode nowait
+@B rollback to s
+@B lock vt in access exclusive mode nowait
+@B rollback
+commit
+begin
+lock vt in exclusive mode
+@B begin
+@B savepoint s
+@B lock vt in row share mode nowait
+@B rollback to s
+@B lock vt in row exclusive mode nowait
+@B rollback
+commit
+begin
+lock vt in row share mode
+@B begin
+@B lock vt in share row exclusive mode nowait
+@B lock vt in exclusive mode nowait
+@B rollback
+commit
+# A name without a schema is a system table's first.
+create table public.pg_class (a int)
+begin
+lock pg_class in access share mode
+@B begin
+@B lock public.pg_class nowait
+@B commit
+commit
+# Unless the schema of the user's table comes first.
+set search_path = public, pg_catalog
+begin
+lock pg_class in access share mode
+@B begin
+@B lock public.pg_class nowait
+@B rollback
+commit
+begin
+lock pg_type in access share mode
+commit
+reset search_path
+drop table public.pg_class
+# A lock goes with the savepoint it was taken under.
+begin
+savepoint s
+lock vt
+rollback to s
+@B begin
+@B lock vt nowait
+@B commit
+commit
+# A lock timeout, and NOWAIT after which it holds again.
+@B set lock_timeout = '50ms'
+begin
+lock vt
+@B begin
+@B lock vt
+@B rollback
+@B begin
+@B savepoint s
+@B lock vt nowait
+@B rollback to s
+@B lock vt
+@B rollback
+commit
+@B reset lock_timeout
+# The table that a name means once the wait is over.
+begin
+drop table vt
+@B begin
+@B & lock vt in access share mode
+rollback
+@B ?
+@B commit
+# Settings.
+set transaction_timeout = 0
+show transaction_timeout
+set transaction_timeout = -1
+set transaction_timeout = 'x'
+set idle_session_timeout = 0
+show idle_session_timeout
+set xmloption = content
+show xmloption
+set xmloption = 'DOCUMENT'
+show xmloption
+set xmloption = x
+set default_tablespace = ''
+show default_tablespace
+set default_tablespace = pg_default
+show default_tablespace
+set default_tablespace = nope
+select name, setting, unit, category, short_desc, extra_desc, context, vartype, min_val, max_val, enumvals, boot_val, pending_restart from pg_settings where name in ('transaction_timeout', 'idle_session_timeout', 'xmloption', 'default_tablespace') order by name
+# What pg_dump leaves out: what an extension brought, and the rights that the schema public begins with.
+select nspname, nspacl from pg_namespace where nspname = 'public'
+select typname from pg_type t where typnamespace = 2200 and typarray <> 0 and typrelid = 0 and not exists (select from pg_depend d where d.classid = 'pg_type'::regclass and objid = t.oid and deptype = 'e')
+select opcname from pg_opclass o where opcnamespace = 2200 and not exists (select from pg_depend d where d.classid = 'pg_opclass'::regclass and objid = o.oid and deptype = 'e')
+select opfname from pg_opfamily o where opfnamespace = 2200 and not exists (select from pg_depend d where d.classid = 'pg_opfamily'::regclass and objid = o.oid and deptype = 'e')
+select amname from pg_am a where oid > 5000 and not exists (select from pg_depend d where d.classid = 'pg_am'::regclass and objid = a.oid and deptype = 'e')
+drop table vt
+drop sequence vs

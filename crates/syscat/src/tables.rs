@@ -7,6 +7,7 @@ use std::sync::{Arc, OnceLock};
 use pscale_exec::plan::TableRef;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::ops::cast;
+use pscale_exec::types::array::{self, Dim};
 use pscale_exec::types::{Datum, SqlType as ExecType, TypeKind};
 use pscale_exec::{ExecError, Result, SqlState};
 use pscale_sql::plan::table_ref;
@@ -141,12 +142,27 @@ pub(crate) fn by_id(id: u64) -> Option<&'static Table> {
     all().all.get(&u32::try_from(id).ok()?)
 }
 
+/// A list of `aclitem`, which no cast reads. One that names Postgres's first user is not shown, as
+/// each database has an owner of its own name instead.
+fn rights(list: &str) -> Result<Datum> {
+    if list.contains("postgres") {
+        return Ok(Datum::Null);
+    }
+    let mut items = list.trim_matches(['{', '}']).split(',');
+    let len = items.clone().count() as i32;
+    let each = |_| {
+        let item = items.next().map(|s| Datum::Text(s.into()));
+        Ok::<_, ExecError>(item.unwrap_or(Datum::Null))
+    };
+    let dims = [Dim { len, lower: 1 }];
+    Ok(Datum::Array(array::build(TypeKind::AclItem, &dims, each)?))
+}
+
 /// The value of a column of `ty` that a file has as `text`.
 pub(crate) fn value(text: Option<&str>, ty: ExecType) -> Result<Datum> {
     match text {
-        // Nobody is granted anything here, so no privilege is shown.
         None => Ok(Datum::Null),
-        Some(_) if ty.kind.element().unwrap_or(ty.kind) == TypeKind::AclItem => Ok(Datum::Null),
+        Some(s) if ty.kind.element() == Some(TypeKind::AclItem) => rights(s),
         Some(s) if ty.kind == TypeKind::PgNodeTree => Ok(Datum::Text(s.into())),
         Some(s) => cast(
             &Datum::Text(s.into()),

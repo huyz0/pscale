@@ -261,3 +261,21 @@ updatable_views:979	ON CONFLICT was refused
 create_view:305	the setting restrict_nonsystem_relation_kind was refused
 alter_table:638	CREATE RULE was refused
 create_view:289	pg_rewrite has no rows of a user's views
+vacuum:139	the temporary table was refused
+vacuum:141	the temporary table was refused
+vacuum:160	the partitions were refused (PARTITION)
+vacuum:208	a table's file is numbered as the table is
+vacuum:209	no table has a TOAST table
+vacuum:236	the role was refused (SET ROLE), and the owner may
+vacuum:237	the role was refused (SET ROLE), and the owner may
+vacuum:238	the role was refused (SET ROLE), and the owner may
+vacuum:239	the role was refused (SET ROLE), and the owner may
+vacuum:240	the role was refused (SET ROLE), and the owner may
+vacuum:241	the role was refused (SET ROLE), and the owner may
+vacuum:242	the role was refused (SET ROLE), and the owner may
+vacuum:243	the role was refused (SET ROLE), and the owner may
+vacuum:244	the role was refused (SET ROLE), and the owner may
+vacuum:200	VACUUM does nothing here, and counts nothing
+vacuum:202	VACUUM does nothing here, and counts nothing
+vacuum:205	VACUUM does nothing here, and counts nothing
+vacuum:207	VACUUM does nothing here, and counts nothing

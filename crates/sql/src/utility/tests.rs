@@ -325,7 +325,7 @@ fn what_is_not_supported_says_so() {
         assert_eq!(err(sql).0, "0A000", "{sql}");
     }
     assert_eq!(one("select 1"), Ok(None));
-    assert_eq!(one("vacuum"), Ok(None));
+    assert_eq!(one("listen a"), Ok(None));
 }
 
 #[test]

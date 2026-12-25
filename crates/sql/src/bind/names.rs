@@ -95,9 +95,6 @@ pub(super) fn statement(node: &N) -> &'static str {
         N::DeallocateStmt(_) => "DEALLOCATE",
         N::CallStmt(_) => "CALL",
         N::DoStmt(_) => "DO",
-        N::LockStmt(_) => "LOCK TABLE",
-        N::VacuumStmt(v) if v.is_vacuumcmd => "VACUUM",
-        N::VacuumStmt(_) => "ANALYZE",
         _ => "this statement",
     }
 }

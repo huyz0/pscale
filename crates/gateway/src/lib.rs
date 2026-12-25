@@ -23,6 +23,7 @@ mod foreign;
 mod guc;
 mod host;
 mod locks;
+mod maintain;
 mod named;
 mod nets;
 mod options;
