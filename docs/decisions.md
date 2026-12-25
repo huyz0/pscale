@@ -4094,10 +4094,14 @@ clients that cannot list nodes.
 - **Rows of the user's objects are made from the catalog snapshot that the statement has already,** sorted by key after the fixed ones, as user ids are higher. So they show the transaction's own definitions and are as old as its
   view. They are made when a statement reads them and charged to its budget. Nothing is kept for a database: with 10 million of them, what is kept for each is what costs.
 - **System views are SQL text,** bound as a subquery where they stand (`Catalog::view`), as Postgres's rewriter does; stored views use the same.
+- **`information_schema` is the text of Postgres's own views** over the same tables, so its rows are right where those of `pg_catalog` are. The recorder changes a text only in what the binder would resolve otherwise.
+  Its helper functions, which are SQL in Postgres (`_pg_char_max_length`), are native here: a query calls them for each column of the database. Its domains are known by name, and count as their base types.
+- **The roles are Postgres's own and the one that owns everything:** the questions of `has_table_privilege` and its kin are answered from the defaults that Postgres gives an object nobody was granted. Roles of the
+  user's own come with FR-S2, which then changes the answers in one place (`Path::may`).
 - **`regclass` and its kin are 32-bit numbers** that are printed by name where a value meets text: a cast, or a result in text format, in arrays and documents too. A column's
   `DEFAULT` keeps the number, as Postgres does, so that it does not depend on `search_path`. Indexes are found by a map that each version of a loaded catalog makes at the first name asked for; a session keeps no catalog between
   transactions.
-- **`aclitem` has no values yet,** only nulls: there are no roles to grant to.
+- **`aclitem` has no values yet,** only nulls: nobody is granted anything.
 - **Answers to known queries are not computed ahead** as OQ-5 planned: that ties the server to each driver's text of a query, and measured first (AC-445) a plan from the cache over rows in memory should do.
   OQ-5's bound, 1 ms when warm, still decides.
 - **`COPY FROM` writes each value from the client's bytes straight into the encoded row,** and makes values of the key's columns only. Rows whose columns come in the table's order, with no

@@ -13,7 +13,7 @@ use pscale_sql::qualified::qualified;
 use pscale_sql::types::{resolve_type_name, written};
 
 use crate::directory::{Directory, schema};
-use crate::objects::{self, OWNER, Object, Objects, PG_CATALOG};
+use crate::objects::{self, Object, Objects, PG_CATALOG};
 use crate::split::{arguments, before_arguments};
 
 /// `FUNC_MAX_ARGS`.
@@ -165,7 +165,7 @@ impl Path {
     }
 
     /// `regprocedurein` and `regoperatorin`.
-    fn with_arguments(&self, kind: TypeKind, s: &str) -> Result<u32> {
+    pub(crate) fn with_arguments(&self, kind: TypeKind, s: &str) -> Result<u32> {
         let bad = |e: &str| ExecError::new(SqlState::InvalidTextRepresentation, e);
         let is_operator = kind == TypeKind::Regoperator;
         let split = before_arguments(s);
@@ -376,10 +376,9 @@ impl Names for Path {
             }
             TypeKind::Regtype => return self.push_type(oid, out),
             TypeKind::Regrole => {
-                if oid == OWNER {
-                    out.push_str(&quote_ident(&self.directory.user));
-                }
-                return oid == OWNER;
+                let name = self.role_name(oid);
+                out.push_str(&name.map(quote_ident).unwrap_or_default());
+                return name.is_some();
             }
             TypeKind::Regnamespace => {
                 let found = objects::schemas().get(oid);
@@ -443,14 +442,7 @@ impl Names for Path {
             TypeKind::Regtype => self.named_type(s),
             TypeKind::Regproc | TypeKind::Regoper => self.only(kind, s),
             TypeKind::Regprocedure | TypeKind::Regoperator => self.with_arguments(kind, s),
-            TypeKind::Regrole => {
-                let name = alone(s)?;
-                if name == self.directory.user {
-                    return Ok(OWNER);
-                }
-                let e = format!("role \"{name}\" does not exist");
-                Err(ExecError::new(SqlState::UndefinedObject, e))
-            }
+            TypeKind::Regrole => self.role(&alone(s)?),
             TypeKind::Regnamespace => {
                 let name = alone(s)?;
                 schema(&name).ok_or_else(|| no_schema(&name))

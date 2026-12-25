@@ -1,6 +1,7 @@
 //! What is not in `regs.txt` of pscale-gateway, which compares names with Postgres's.
 
 use super::*;
+use crate::objects::OWNER;
 
 fn path(search_path: &[&str]) -> Path {
     let directory = Arc::new(Directory::new("db", "Ann"));

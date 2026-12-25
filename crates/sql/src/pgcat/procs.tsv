@@ -1,5 +1,6 @@
 # Postgres 17.12 pg_catalog, by scripts/pg-oracle.py catalog. Do not edit.
 89	version		25	f	s	t	0	f		
+266	nameconcatoid	19,26	19	f	i	t	0	f		
 274	timeofday		25	f	v	t	0	f		
 320	width_bucket	701,701,701,23	23	f	i	t	0	f		
 376	string_to_array	25,25,25	1009	f	i	f	0	f		
@@ -291,6 +292,12 @@
 1907	int8not	20	20	f	i	t	0	f		
 1908	int8shl	20,23	20	f	i	t	0	f		
 1909	int8shr	20,23	20	f	i	t	0	f		
+1922	has_table_privilege	19,25,25	16	f	s	t	0	f		
+1923	has_table_privilege	19,26,25	16	f	s	t	0	f		
+1924	has_table_privilege	26,25,25	16	f	s	t	0	f		
+1925	has_table_privilege	26,26,25	16	f	s	t	0	f		
+1926	has_table_privilege	25,25	16	f	s	t	0	f		
+1927	has_table_privilege	26,25	16	f	s	t	0	f		
 1936	pg_stat_get_backend_idset		23	f	s	t	0	t		
 1946	encode	17,25	25	f	i	t	0	f		
 1947	decode	25,25	17	f	i	t	0	f		
@@ -421,6 +428,12 @@
 2169	power	1700,1700	1700	f	i	t	0	f		
 2170	width_bucket	1700,1700,1700,23	23	f	i	t	0	f		
 2176	array_length	2277,23	23	f	i	t	0	f		
+2181	has_sequence_privilege	19,25,25	16	f	s	t	0	f		
+2182	has_sequence_privilege	19,26,25	16	f	s	t	0	f		
+2183	has_sequence_privilege	26,25,25	16	f	s	t	0	f		
+2184	has_sequence_privilege	26,26,25	16	f	s	t	0	f		
+2185	has_sequence_privilege	25,25	16	f	s	t	0	f		
+2186	has_sequence_privilege	26,25	16	f	s	t	0	f		
 2232	pg_get_function_identity_arguments	26	25	f	s	t	0	f		
 2236	bit_and	21	21	a	i	f	0	f		
 2237	bit_or	21	21	a	i	f	0	f		
@@ -432,6 +445,30 @@
 2243	bit_or	1560	1560	a	i	f	0	f		
 2244	max	1042	1042	a	i	f	0	f		
 2245	min	1042	1042	a	i	f	0	f		
+2250	has_database_privilege	19,25,25	16	f	s	t	0	f		
+2251	has_database_privilege	19,26,25	16	f	s	t	0	f		
+2252	has_database_privilege	26,25,25	16	f	s	t	0	f		
+2253	has_database_privilege	26,26,25	16	f	s	t	0	f		
+2254	has_database_privilege	25,25	16	f	s	t	0	f		
+2255	has_database_privilege	26,25	16	f	s	t	0	f		
+2256	has_function_privilege	19,25,25	16	f	s	t	0	f		
+2257	has_function_privilege	19,26,25	16	f	s	t	0	f		
+2258	has_function_privilege	26,25,25	16	f	s	t	0	f		
+2259	has_function_privilege	26,26,25	16	f	s	t	0	f		
+2260	has_function_privilege	25,25	16	f	s	t	0	f		
+2261	has_function_privilege	26,25	16	f	s	t	0	f		
+2262	has_language_privilege	19,25,25	16	f	s	t	0	f		
+2263	has_language_privilege	19,26,25	16	f	s	t	0	f		
+2264	has_language_privilege	26,25,25	16	f	s	t	0	f		
+2265	has_language_privilege	26,26,25	16	f	s	t	0	f		
+2266	has_language_privilege	25,25	16	f	s	t	0	f		
+2267	has_language_privilege	26,25	16	f	s	t	0	f		
+2268	has_schema_privilege	19,25,25	16	f	s	t	0	f		
+2269	has_schema_privilege	19,26,25	16	f	s	t	0	f		
+2270	has_schema_privilege	26,25,25	16	f	s	t	0	f		
+2271	has_schema_privilege	26,26,25	16	f	s	t	0	f		
+2272	has_schema_privilege	25,25	16	f	s	t	0	f		
+2273	has_schema_privilege	26,25	16	f	s	t	0	f		
 2282	pg_get_backend_memory_contexts		2249	f	v	t	0	t		
 2284	regexp_replace	25,25,25	25	f	i	t	0	f		
 2285	regexp_replace	25,25,25,25	25	f	i	t	0	f		
@@ -442,10 +479,17 @@
 2309	floor	701	701	f	i	t	0	f		
 2310	sign	701	701	f	i	t	0	f		
 2311	md5	25	25	f	i	t	0	f		
+2319	pg_encoding_max_length	23	23	f	i	t	0	f		
 2320	ceiling	701	701	f	i	t	0	f		
 2321	md5	17	25	f	i	t	0	f		
 2331	unnest	2277	2283	f	i	t	0	t		
 2335	array_agg	2776	2277	a	i	f	0	f		
+2390	has_tablespace_privilege	19,25,25	16	f	s	t	0	f		
+2391	has_tablespace_privilege	19,26,25	16	f	s	t	0	f		
+2392	has_tablespace_privilege	26,25,25	16	f	s	t	0	f		
+2393	has_tablespace_privilege	26,26,25	16	f	s	t	0	f		
+2394	has_tablespace_privilege	25,25	16	f	s	t	0	f		
+2395	has_tablespace_privilege	26,25	16	f	s	t	0	f		
 2425	float4send	700	17	f	i	t	0	f		
 2427	float8send	701	17	f	i	t	0	f		
 2462	sinh	701	701	f	i	t	0	f		
@@ -485,6 +529,12 @@
 2647	transaction_timestamp		1184	f	s	t	0	f		
 2648	statement_timestamp		1184	f	s	t	0	f		
 2649	clock_timestamp		1184	f	v	t	0	f		
+2705	pg_has_role	19,19,25	16	f	s	t	0	f		
+2706	pg_has_role	19,26,25	16	f	s	t	0	f		
+2707	pg_has_role	26,19,25	16	f	s	t	0	f		
+2708	pg_has_role	26,26,25	16	f	s	t	0	f		
+2709	pg_has_role	19,25	16	f	s	t	0	f		
+2710	pg_has_role	26,25	16	f	s	t	0	f		
 2711	justify_interval	1186	1186	f	i	t	0	f		
 2712	stddev_samp	20	1700	a	i	f	0	f		
 2713	stddev_samp	23	1700	a	i	f	0	f		
@@ -537,10 +587,42 @@
 2827	covar_pop	701,701	701	a	i	f	0	f		
 2828	covar_samp	701,701	701	a	i	f	0	f		
 2829	corr	701,701	701	a	i	f	0	f		
+2854	pg_my_temp_schema		26	f	s	t	0	f		
+2855	pg_is_other_temp_schema	26	16	f	s	t	0	f		
 2856	pg_timezone_names		2249	f	s	t	0	t		
 2922	text	142	25	f	i	t	0	f		
 2947	txid_snapshot_xip	2970	20	f	i	t	0	t		
 2971	text	16	25	f	i	t	0	f		
+3000	has_foreign_data_wrapper_privilege	19,25,25	16	f	s	t	0	f		
+3001	has_foreign_data_wrapper_privilege	19,26,25	16	f	s	t	0	f		
+3002	has_foreign_data_wrapper_privilege	26,25,25	16	f	s	t	0	f		
+3003	has_foreign_data_wrapper_privilege	26,26,25	16	f	s	t	0	f		
+3004	has_foreign_data_wrapper_privilege	25,25	16	f	s	t	0	f		
+3005	has_foreign_data_wrapper_privilege	26,25	16	f	s	t	0	f		
+3006	has_server_privilege	19,25,25	16	f	s	t	0	f		
+3007	has_server_privilege	19,26,25	16	f	s	t	0	f		
+3008	has_server_privilege	26,25,25	16	f	s	t	0	f		
+3009	has_server_privilege	26,26,25	16	f	s	t	0	f		
+3010	has_server_privilege	25,25	16	f	s	t	0	f		
+3011	has_server_privilege	26,25	16	f	s	t	0	f		
+3012	has_column_privilege	19,25,25,25	16	f	s	t	0	f		
+3013	has_column_privilege	19,25,21,25	16	f	s	t	0	f		
+3014	has_column_privilege	19,26,25,25	16	f	s	t	0	f		
+3015	has_column_privilege	19,26,21,25	16	f	s	t	0	f		
+3016	has_column_privilege	26,25,25,25	16	f	s	t	0	f		
+3017	has_column_privilege	26,25,21,25	16	f	s	t	0	f		
+3018	has_column_privilege	26,26,25,25	16	f	s	t	0	f		
+3019	has_column_privilege	26,26,21,25	16	f	s	t	0	f		
+3020	has_column_privilege	25,25,25	16	f	s	t	0	f		
+3021	has_column_privilege	25,21,25	16	f	s	t	0	f		
+3022	has_column_privilege	26,25,25	16	f	s	t	0	f		
+3023	has_column_privilege	26,21,25	16	f	s	t	0	f		
+3024	has_any_column_privilege	19,25,25	16	f	s	t	0	f		
+3025	has_any_column_privilege	19,26,25	16	f	s	t	0	f		
+3026	has_any_column_privilege	26,25,25	16	f	s	t	0	f		
+3027	has_any_column_privilege	26,26,25	16	f	s	t	0	f		
+3028	has_any_column_privilege	25,25	16	f	s	t	0	f		
+3029	has_any_column_privilege	26,25	16	f	s	t	0	f		
 3030	overlay	1560,1560,23,23	1560	f	i	t	0	f		
 3031	overlay	1560,1560,23	1560	f	i	t	0	f		
 3032	get_bit	1560,23	23	f	i	t	0	f		
@@ -570,6 +652,12 @@
 3112	first_value	2283	2283	w	i	t	0	f		
 3113	last_value	2283	2283	w	i	t	0	f		
 3114	nth_value	2283,23	2283	w	i	t	0	f		
+3138	has_type_privilege	19,25,25	16	f	s	t	0	f		
+3139	has_type_privilege	19,26,25	16	f	s	t	0	f		
+3140	has_type_privilege	26,25,25	16	f	s	t	0	f		
+3141	has_type_privilege	26,26,25	16	f	s	t	0	f		
+3142	has_type_privilege	25,25	16	f	s	t	0	f		
+3143	has_type_privilege	26,25	16	f	s	t	0	f		
 3144	macaddr_not	829	829	f	i	t	0	f		
 3145	macaddr_and	829,829	829	f	i	t	0	f		
 3146	macaddr_or	829,829	829	f	i	t	0	f		
@@ -618,6 +706,8 @@
 3281	scale	1700	23	f	i	t	0	f		
 3294	current_setting	25,16	25	f	s	t	0	f		
 3297	pg_ls_dir	25,16,16	25	f	v	t	0	t		
+3298	row_security_active	26	16	f	s	t	0	f		
+3299	row_security_active	25	16	f	s	t	0	f		
 3301	jsonb_concat	3802,3802	3802	f	i	t	0	f		
 3302	jsonb_delete	3802,25	3802	f	i	t	0	f		
 3303	jsonb_delete	3802,23	3802	f	i	t	0	f		
@@ -753,6 +843,7 @@
 3784	pg_logical_slot_peek_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
 3785	pg_logical_slot_peek_binary_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
 3787	to_jsonb	2283	3802	f	s	t	0	f		
+3808	pg_get_function_arg_default	26,23	25	f	s	t	0	f		
 3810	pg_is_in_recovery		16	f	v	t	0	f		
 3811	money	23	790	f	s	t	0	f		
 3812	money	20	790	f	s	t	0	f		
@@ -761,6 +852,8 @@
 3822	cash_div_cash	790,790	701	f	i	t	0	f		
 3824	money	1700	790	f	s	t	0	f		
 3829	pg_opfamily_is_visible	26	16	f	s	t	0	f		
+3842	pg_relation_is_updatable	2205,16	23	f	s	t	0	f		
+3843	pg_column_is_updatable	2205,21,16	16	f	s	t	0	f		
 3846	make_date	23,23,23	1082	f	i	t	0	f	year,month,day	
 3847	make_time	23,23,701	1083	f	i	t	0	f	hour,min,sec	
 3848	lower	3831	2283	f	i	t	0	f		
@@ -895,6 +988,9 @@
 6202	extract	25,1114	1700	f	i	t	0	f		
 6203	extract	25,1184	1700	f	s	t	0	f		
 6204	extract	25,1186	1700	f	i	t	0	f		
+6205	has_parameter_privilege	19,25,25	16	f	s	t	0	f		
+6206	has_parameter_privilege	26,25,25	16	f	s	t	0	f		
+6207	has_parameter_privilege	25,25	16	f	s	t	0	f		
 6212	random_normal	701,701	701	f	v	t	0	f	mean,stddev	0, 1
 6214	pg_stat_get_io		2249	f	v	t	0	t		
 6215	array_shuffle	2277	2277	f	v	t	0	f		
@@ -955,3 +1051,12 @@
 6341	random	1700,1700	1700	f	v	t	0	f	min,max	
 6342	uuid_extract_timestamp	2950	1184	f	i	t	0	f		
 6343	uuid_extract_version	2950	21	f	i	t	0	f		
+12412	_pg_expandarray	2277	2249	f	i	t	0	t		
+12413	_pg_index_position	26,21	23	f	s	t	0	f		
+12416	_pg_char_max_length	26,23	23	f	i	t	0	f	typid,typmod	
+12417	_pg_char_octet_length	26,23	23	f	i	t	0	f	typid,typmod	
+12419	_pg_numeric_precision	26,23	23	f	i	t	0	f	typid,typmod	
+12420	_pg_numeric_precision_radix	26,23	23	f	i	t	0	f	typid,typmod	
+12421	_pg_numeric_scale	26,23	23	f	i	t	0	f	typid,typmod	
+12422	_pg_datetime_precision	26,23	23	f	i	t	0	f	typid,typmod	
+12423	_pg_interval_type	26,23	25	f	i	t	0	f	typid,mod	

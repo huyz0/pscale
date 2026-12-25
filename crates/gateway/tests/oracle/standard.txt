@@ -1,0 +1,41 @@
+# information_schema: a user's own objects in it, and every row of Postgres's own.
+create table shop (id int primary key, name varchar(20) not null default 'none', price numeric(10,2) default 1.5 check (price > 0), tags text[], at timestamptz(3) default now(), code char(3), b bit(4), i interval(2), d date, r real, unique (name, code))
+create table "Odd Name" ("Key 1" bigint, "Key 2" text, primary key ("Key 1", "Key 2"))
+select * from information_schema.information_schema_catalog_name
+select * from information_schema.schemata order by schema_name
+select * from information_schema.tables where table_schema = 'public' order by table_name
+select table_name, column_name, ordinal_position, column_default, is_nullable, data_type, character_maximum_length, character_octet_length, numeric_precision, numeric_precision_radix, numeric_scale, datetime_precision, interval_type, interval_precision from information_schema.columns where table_schema = 'public' order by 1, 3
+select * from information_schema.columns where table_name = 'shop' and column_name in ('id', 'tags', 'name') order by ordinal_position
+select * from information_schema.key_column_usage where table_schema = 'public' order by constraint_name, ordinal_position
+select * from information_schema.table_constraints where table_schema = 'public' order by constraint_name
+select * from information_schema.constraint_column_usage where table_schema = 'public' order by constraint_name, column_name
+select * from information_schema.constraint_table_usage where table_schema = 'public' order by constraint_name
+select constraint_name, check_clause from information_schema.check_constraints where constraint_schema = 'public' and constraint_name not like '%not_null' order by 1
+select * from information_schema.check_constraints where constraint_schema = 'information_schema' and constraint_name like '%check' order by constraint_name
+select * from information_schema.referential_constraints
+select * from information_schema.enabled_roles where role_name = current_user
+select * from information_schema.table_privileges where table_schema = 'public' order by table_name, privilege_type
+select * from information_schema.column_privileges where table_schema = 'public' and table_name <> 'shop' order by column_name, privilege_type
+select * from information_schema.views where table_schema = 'public'
+select * from information_schema.sequences
+select * from information_schema.triggers
+select * from information_schema.domains order by domain_name
+select * from information_schema.character_sets
+select count(*), md5(string_agg(concat_ws('|', table_schema, table_name, table_type, is_insertable_into), ',' order by table_schema, table_name)) from information_schema.tables where table_schema <> 'public'
+select count(*), md5(string_agg(concat_ws('|', table_schema, table_name, column_name, ordinal_position, is_nullable, data_type, character_maximum_length, character_octet_length, numeric_precision, numeric_precision_radix, numeric_scale, datetime_precision, interval_type, collation_name, domain_schema, domain_name, udt_schema, udt_name, dtd_identifier, is_updatable), ',' order by table_schema, table_name, ordinal_position)) from information_schema.columns where table_schema <> 'public'
+select count(*), md5(string_agg(concat_ws('|', specific_name, routine_name, routine_type, data_type, type_udt_name, routine_body, routine_definition, external_name, external_language, is_deterministic, is_null_call, security_type), ',' order by specific_name)) from information_schema.routines
+select count(*), md5(string_agg(concat_ws('|', specific_name, ordinal_position, parameter_mode, is_result, parameter_name, data_type, udt_name, dtd_identifier, parameter_default), ',' order by specific_name, ordinal_position)) from information_schema.parameters
+select count(*), md5(string_agg(concat_ws('|', feature_id, feature_name, sub_feature_id, is_supported), ',' order by feature_id, sub_feature_id)) from information_schema.sql_features
+select count(*), md5(string_agg(concat_ws('|', object_name, object_type, collection_type_identifier, data_type, udt_name), ',' order by object_schema, object_name, object_type, collection_type_identifier)) from information_schema.element_types where object_schema <> 'public'
+select c.column_name, c.data_type, k.constraint_name from information_schema.columns c left join information_schema.key_column_usage k on k.table_name = c.table_name and k.column_name = c.column_name and k.table_schema = c.table_schema where c.table_name = 'shop' order by c.ordinal_position
+select table_name from information_schema.tables where table_schema not in ('pg_catalog', 'information_schema') and table_type = 'BASE TABLE' order by 1
+select tc.constraint_name, kcu.column_name from information_schema.table_constraints tc join information_schema.key_column_usage kcu on tc.constraint_name = kcu.constraint_name and tc.table_schema = kcu.table_schema where tc.constraint_type = 'PRIMARY KEY' and tc.table_name = 'Odd Name' order by kcu.ordinal_position
+select exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'shop')
+insert into information_schema.tables values (1)
+create sequence steps as smallint increment 5 maxvalue 90 cycle
+create table numbered (id int generated always as identity (start 3 increment 2), s bigserial, d int generated by default as identity)
+select * from information_schema.sequences order by sequence_name
+select column_name, column_default, is_nullable, is_identity, identity_generation, identity_start, identity_increment, identity_maximum, identity_minimum, identity_cycle from information_schema.columns where table_name = 'numbered' order by ordinal_position
+select * from information_schema.usage_privileges where object_type = 'SEQUENCE' order by object_name, grantee
+select table_name from information_schema.tables where table_name = 'steps'
+select * from information_schema.columns where table_name = 'steps'

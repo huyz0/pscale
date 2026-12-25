@@ -1,12 +1,14 @@
 //! `pg_get_expr`, and what `pg_attrdef` and `pg_constraint` keep for it.
 
 use std::fmt;
+use std::sync::OnceLock;
 
 use pscale_catalog::{Snapshot, Table};
 use pscale_exec::error::{ExecError, Result, SqlState};
 use pscale_exec::scalar::Style;
 use pscale_sql::{CheckDef, SqlError, check_columns, shown_check, shown_default};
 
+use super::{Texts, recorded};
 use crate::names::Path;
 
 /// What a `pg_node_tree` of a database's own tells: which expression it is, as Postgres's is no text
@@ -15,7 +17,8 @@ use crate::names::Path;
 pub(crate) enum Tree {
     /// The default of a column, by its table and its number.
     Default(u32, i16),
-    /// The condition of a `CHECK`, by its table and its own number.
+    /// The condition of a `CHECK`, by its table and its own number; no table for one that every
+    /// database has.
     Check(u32, u32),
 }
 
@@ -82,6 +85,11 @@ impl Path {
                     Some(c) => shown_default(c, style, pretty).map_err(inner),
                     None => Ok(None),
                 }
+            }
+            Tree::Check(0, id) => {
+                static ALL: OnceLock<Texts> = OnceLock::new();
+                let found = recorded(("checks", "expression"), &ALL, id);
+                Ok(found.map(str::to_string))
             }
             Tree::Check(table, id) => {
                 let found = seen.by_id(table);

@@ -6047,6 +6047,54 @@ SELECT CAST(acldefault(CAST(' '::text AS "char"), CAST('4294967295'::text AS oid
 SELECT CAST(acldefault(CAST('l'::text AS "char"), CAST('1663'::text AS oid)) AS text)	{=U/1663,1663=U/1663}
 SELECT CAST(acldefault(CAST('d'::text AS "char"), CAST('4294967295'::text AS oid)) AS text)	{=Tc/4294967295,4294967295=CTc/4294967295}
 SELECT CAST(acldefault(CAST('F'::text AS "char"), CAST('4294967295'::text AS oid)) AS text)	{4294967295=U/4294967295}
+SELECT CAST(nameconcatoid(CAST('A b'::text AS name), CAST('0'::text AS oid)) AS text)	A b_0
+SELECT CAST(nameconcatoid(CAST('a'::text AS name), CAST('4294967295'::text AS oid)) AS text)	a_4294967295
+SELECT CAST(nameconcatoid(CAST('A b'::text AS name), CAST('4294967295'::text AS oid)) AS text)	A b_4294967295
+SELECT CAST(nameconcatoid(CAST('a'::text AS name), CAST('0'::text AS oid)) AS text)	a_0
+SELECT CAST(nameconcatoid(CAST('A b'::text AS name), CAST('1663'::text AS oid)) AS text)	A b_1663
+SELECT CAST(nameconcatoid(CAST(''::text AS name), CAST('4294967295'::text AS oid)) AS text)	_4294967295
+SELECT CAST(nameconcatoid(CAST('b'::text AS name), CAST('4294967295'::text AS oid)) AS text)	b_4294967295
+SELECT CAST(nameconcatoid(CAST('A b'::text AS name), CAST('4294967295'::text AS oid)) AS text)	A b_4294967295
+SELECT CAST(nameconcatoid(CAST('é'::text AS name), CAST('4294967295'::text AS oid)) AS text)	é_4294967295
+SELECT CAST(nameconcatoid(CAST('a'::text AS name), CAST('0'::text AS oid)) AS text)	a_0
+SELECT CAST(nameconcatoid(CAST('a'::text AS name), CAST('1663'::text AS oid)) AS text)	a_1663
+SELECT CAST(nameconcatoid(CAST('a'::text AS name), CAST('4294967295'::text AS oid)) AS text)	a_4294967295
+SELECT CAST(nameconcatoid(CAST('é'::text AS name), CAST('0'::text AS oid)) AS text)	é_0
+SELECT CAST(nameconcatoid(CAST(''::text AS name), CAST('0'::text AS oid)) AS text)	_0
+SELECT CAST(nameconcatoid(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name), CAST('0'::text AS oid)) AS text)	1234567890123456789012345678901234567890123456789012345678901_0
+SELECT CAST(nameconcatoid(CAST('é'::text AS name), CAST('4294967295'::text AS oid)) AS text)	é_4294967295
+SELECT CAST(nameconcatoid(CAST('A b'::text AS name), CAST('1663'::text AS oid)) AS text)	A b_1663
+SELECT CAST(nameconcatoid(CAST(''::text AS name), CAST('4294967295'::text AS oid)) AS text)	_4294967295
+SELECT CAST(nameconcatoid(CAST('é'::text AS name), CAST('4294967295'::text AS oid)) AS text)	é_4294967295
+SELECT CAST(nameconcatoid(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name), CAST('4294967295'::text AS oid)) AS text)	1234567890123456789012345678901234567890123456789012_4294967295
+SELECT CAST(nameconcatoid(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name), CAST('4294967295'::text AS oid)) AS text)	1234567890123456789012345678901234567890123456789012_4294967295
+SELECT CAST(nameconcatoid(CAST('A b'::text AS name), CAST('0'::text AS oid)) AS text)	A b_0
+SELECT CAST(nameconcatoid(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name), CAST('1663'::text AS oid)) AS text)	1234567890123456789012345678901234567890123456789012345678_1663
+SELECT CAST(nameconcatoid(CAST('é'::text AS name), CAST('4294967295'::text AS oid)) AS text)	é_4294967295
+SELECT CAST(pg_encoding_max_length(CAST('-74155'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('4'::text AS integer)) AS text)	4
+SELECT CAST(pg_encoding_max_length(CAST('-11405634'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('26907'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('-298048383'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('458'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('706'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('64717'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('-22791'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('1944023'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('2339125'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('3'::text AS integer)) AS text)	3
+SELECT CAST(pg_encoding_max_length(CAST('61001445'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('455273'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('676730'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('-200'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('-1911'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('12830501'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('63925'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('-61896'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('8'::text AS integer)) AS text)	1
+SELECT CAST(pg_encoding_max_length(CAST('4'::text AS integer)) AS text)	4
+SELECT CAST(pg_encoding_max_length(CAST('-1491'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('-1012675'::text AS integer)) AS text)	\\N
 SELECT CAST(pg_encoding_to_char(CAST('-13874'::text AS integer)) AS text)	
 SELECT CAST(pg_encoding_to_char(CAST('2036572'::text AS integer)) AS text)	
 SELECT CAST(pg_encoding_to_char(CAST('46'::text AS integer)) AS text)	
@@ -6095,6 +6143,30 @@ SELECT CAST(pg_char_to_encoding(CAST('123456789012345678901234567890123456789012
 SELECT CAST(pg_char_to_encoding(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name)) AS text)	-1
 SELECT CAST(pg_char_to_encoding(CAST('é'::text AS name)) AS text)	-1
 SELECT CAST(pg_char_to_encoding(CAST('A b'::text AS name)) AS text)	-1
+SELECT CAST(pg_is_other_temp_schema(CAST('1663'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('1663'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('4294967295'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('4294967295'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('4294967295'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('1663'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('0'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('0'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('4294967295'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('1663'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('4294967295'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('0'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('1663'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('1663'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('4294967295'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('4294967295'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('0'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('1663'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('1663'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('4294967295'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('4294967295'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('4294967295'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('1663'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('1663'::text AS oid)) AS text)	false
 SELECT CAST(convert(CAST('\\xd7b73ba0'::text AS bytea), CAST(',  '::text AS text), CAST('B1_日日a'::text AS text)) AS text)	ERROR 22023 invalid source encoding name ",  "
 SELECT CAST(convert(CAST('\\xaf6d0544'::text AS bytea), CAST(' _éB😀ab,'::text AS text), CAST(',bÜbxB'::text AS text)) AS text)	ERROR 22023 invalid source encoding name " _éB😀ab,"
 SELECT CAST(convert(CAST('\\x'::text AS bytea), CAST(' b,x_aé'::text AS text), CAST(' axa_'::text AS text)) AS text)	ERROR 22023 invalid source encoding name " b,x_aé"

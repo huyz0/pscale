@@ -59,7 +59,9 @@ fn functions_are_as_stable_as_postgres_s() {
     let age = "age(timestamp with time zone, timestamp with time zone) true";
     // It names the role that the session knows.
     let acldefault = "acldefault(\"char\", oid) true";
-    assert_eq!(more, [age, acldefault]);
+    // It names the type as `format_type` does.
+    let interval = "_pg_interval_type(oid, integer) true";
+    assert_eq!(more, [age, acldefault, interval]);
 }
 
 /// The executor's functions on arrays are the catalog's, by the same names.

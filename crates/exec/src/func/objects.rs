@@ -81,19 +81,20 @@ zoned! { TABLE;
 /// result of each. A null argument makes the result null.
 macro_rules! asked {
     ($($oid:literal $name:literal ($($arg:ident),*) -> $ret:ident;)*) => {
-        &[$(asked!(@one Row $oid $name ($($arg),*) -> $ret)),*]
+        &[$($crate::func::objects::asked!(@one Row $oid $name ($($arg),*) -> $ret)),*]
     };
     (@one $run:ident $oid:literal $name:literal ($($arg:ident),*) -> $ret:ident) => {
         Entry {
             oid: $oid,
             name: $name,
-            args: &[$(TypeKind::$arg),*],
-            ret: TypeKind::$ret,
+            args: &[$($crate::types::TypeKind::$arg),*],
+            ret: $crate::types::TypeKind::$ret,
             stable: true,
-            run: Run::$run(|args, env| env.style.names.call($oid, args, env.style)),
+            run: $crate::func::Run::$run(|args, env| env.style.names.call($oid, args, env.style)),
         }
     };
 }
+pub(super) use asked;
 
 /// `format_type(null, null)` is null, `format_type(23, null)` is not.
 pub(super) static FORMAT_TYPE: &[Entry] =
@@ -123,6 +124,7 @@ pub(super) static ASKED: &[Entry] = asked! {
     2509 "pg_get_expr" (PgNodeTree, Oid, Bool) -> Text;
     2162 "pg_get_function_arguments" (Oid) -> Text;
     2232 "pg_get_function_identity_arguments" (Oid) -> Text;
+    3808 "pg_get_function_arg_default" (Oid, Int4) -> Text;
     2165 "pg_get_function_result" (Oid) -> Text;
     1643 "pg_get_indexdef" (Oid) -> Text;
     2507 "pg_get_indexdef" (Oid, Int4, Bool) -> Text;
@@ -138,6 +140,8 @@ pub(super) static ASKED: &[Entry] = asked! {
     3159 "pg_get_viewdef" (Oid, Int4) -> Text;
     1640 "pg_get_viewdef" (Text) -> Text;
     2505 "pg_get_viewdef" (Text, Bool) -> Text;
+    3843 "pg_column_is_updatable" (Regclass, Int2, Bool) -> Bool;
+    3842 "pg_relation_is_updatable" (Regclass, Bool) -> Int4;
     6121 "pg_relation_is_publishable" (Regclass) -> Bool;
 };
 

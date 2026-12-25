@@ -76,13 +76,35 @@ impl Function {
     }
 }
 
+/// The defaults of a function's last arguments.
+fn last_defaults(oid: u32) -> Vec<&'static str> {
+    static ALL: OnceLock<Texts> = OnceLock::new();
+    let all = recorded(("defaults", "definition"), &ALL, oid).unwrap_or_default();
+    // None of them has a comma in it.
+    all.split(", ").filter(|s| !s.is_empty()).collect()
+}
+
+/// `pg_get_function_arg_default`: that of argument `n`, counted with those that only come out.
+pub(super) fn default_of(oid: u32, n: i32) -> Option<&'static str> {
+    let f = function(oid)?;
+    let n = usize::try_from(n).ok()?;
+    let is_input = |i: usize| {
+        let mode = f.modes.get(i).map(String::as_str);
+        matches!(mode, None | Some("i" | "b" | "v"))
+    };
+    if n == 0 || n > f.types.len() || !is_input(n - 1) {
+        return None;
+    }
+    let of_last = last_defaults(oid);
+    let before = (0..n - 1).filter(|i| is_input(*i)).count();
+    let without = (f.number("pronargs") as usize).checked_sub(of_last.len())?;
+    of_last.get(before.checked_sub(without)?).copied()
+}
+
 impl Path {
     /// `print_function_arguments`: the columns of the table it returns, or its arguments.
     fn arguments(&self, f: &Function, table: bool, mut defaults: bool) -> Vec<String> {
-        static DEFAULTS: OnceLock<Texts> = OnceLock::new();
-        let of_last = recorded(("defaults", "definition"), &DEFAULTS, f.oid).unwrap_or_default();
-        // None of them has a comma in it.
-        let of_last: Vec<&str> = of_last.split(", ").filter(|s| !s.is_empty()).collect();
+        let of_last = last_defaults(f.oid);
         let without = f.number("pronargs") as usize - of_last.len();
         let (mut out, mut inputs) = (Vec::new(), 0);
         let mut one = |i: usize, defaults: bool, inputs: &mut usize| {

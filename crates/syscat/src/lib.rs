@@ -8,6 +8,7 @@ mod made;
 mod names;
 mod objects;
 mod reader;
+mod rights;
 mod rows;
 mod split;
 mod tables;

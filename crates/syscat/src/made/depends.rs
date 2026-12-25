@@ -1,0 +1,113 @@
+//! The rows of `pg_depend` that a database's own tables and sequences make.
+
+use std::collections::BTreeSet;
+
+use pscale_exec::Result;
+use pscale_exec::types::Datum::{Int4, Oid};
+use pscale_sql::{check_columns, uses};
+
+use super::relations::{To, default_numbers, has_default};
+use super::{Index, Of, char, indexes};
+use crate::describe::inner;
+use crate::directory::schema;
+
+// The system tables that the objects are in.
+const CLASS: u32 = 1259;
+const ATTRDEF: u32 = 2604;
+const CONSTRAINT: u32 = 2606;
+const NAMESPACE: u32 = 2615;
+
+/// An object by its table, its number and its column's.
+type Address = (u32, u32, i32);
+
+fn number(column: usize) -> i32 {
+    column as i32 + 1
+}
+
+/// Those of each table: on its schema, and of its indexes, keys, defaults and `CHECK`s on its
+/// columns, and of the last two on the relations that they name; and those of each sequence, on its
+/// schema and the column that it is of.
+pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
+    let mut one = |(class, object, _): Address, on: Address, kind: u8| {
+        to(&[
+            Oid(class),
+            Oid(object),
+            Int4(0),
+            Oid(on.0),
+            Oid(on.1),
+            Int4(on.2),
+            char(kind),
+        ])
+    };
+    // A table, the default or the `CHECK` of it, and a relation which that names.
+    let mut named = BTreeSet::new();
+    let of_part = |named: &BTreeSet<_>, table, part| {
+        let these = named.range((table, part, 0)..=(table, part, u32::MAX));
+        these.map(|n: &(_, _, u32)| n.2).collect::<Vec<_>>()
+    };
+    for t in of.catalog.tables() {
+        let table = t.def.id;
+        named.extend(
+            { uses(&t.def).map_err(inner)? }
+                .iter()
+                .map(|u| (table, u.part, u.of)),
+        );
+        let namespace = schema(&t.def.schema).unwrap_or_default();
+        one((CLASS, table, 0), (NAMESPACE, namespace, 0), b'n')?;
+        for Index {
+            id,
+            columns,
+            constraint,
+            ..
+        } in indexes(t)
+        {
+            let owner = match constraint {
+                true => (CONSTRAINT, id, 0),
+                false => (CLASS, id, 0),
+            };
+            if constraint {
+                one((CLASS, id, 0), owner, b'i')?;
+            }
+            for (i, c) in columns.iter().enumerate() {
+                if !columns[..i].contains(c) {
+                    one(owner, (CLASS, table, number(*c)), b'a')?;
+                }
+            }
+        }
+        for c in &t.def.checks {
+            let columns = check_columns(&t.def, c).map_err(inner)?;
+            let check = (CONSTRAINT, c.id, 0);
+            if columns.is_empty() {
+                one(check, (CLASS, table, 0), b'a')?;
+            }
+            // A column of a table stands for the table too.
+            let whole = columns.is_empty();
+            let others = of_part(&named, table, c.id);
+            for on in others.into_iter().filter(|on| whole || *on != table) {
+                one(check, (CLASS, on, 0), b'n')?;
+            }
+            for column in columns {
+                for kind in *b"an" {
+                    one(check, (CLASS, table, number(column)), kind)?;
+                }
+            }
+        }
+    }
+    for (oid, t, i, c) in default_numbers(of.catalog) {
+        if has_default(c)? {
+            for on in of_part(&named, t.def.id, i as u32) {
+                one((ATTRDEF, oid, 0), (CLASS, on, 0), b'n')?;
+            }
+            one((ATTRDEF, oid, 0), (CLASS, t.def.id, number(i)), b'a')?;
+        }
+    }
+    for s in of.catalog.sequences() {
+        let namespace = schema(&s.schema).unwrap_or_default();
+        one((CLASS, s.id, 0), (NAMESPACE, namespace, 0), b'n')?;
+        if let Some(o) = s.owner {
+            let kind = if o.identity.is_some() { b'i' } else { b'a' };
+            one((CLASS, s.id, 0), (CLASS, o.table, number(o.column)), kind)?;
+        }
+    }
+    Ok(())
+}

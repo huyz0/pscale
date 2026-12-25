@@ -32,6 +32,8 @@ struct Index {
 }
 
 struct Key {
+    /// The number of its column in the table.
+    number: i16,
     column: String,
     /// The operator class, if it is not the type's own.
     class: Option<u32>,
@@ -74,6 +76,7 @@ fn built_in(oid: u32) -> Option<Index> {
     let keys = keys.filter_map(|((n, given), order)| {
         let c = columns.get(n as usize - 1)?;
         Some(Key {
+            number: n as i16,
             column: c.name.to_string(),
             class: Some(given).filter(|g| *g != class(btree, c.ty.oid, None)),
             order: order as u8,
@@ -93,6 +96,13 @@ fn built_in(oid: u32) -> Option<Index> {
 }
 
 impl Path {
+    /// `_pg_index_position`: where column `number` of its table is in the index `oid`.
+    pub(super) fn index_position(&self, oid: u32, number: i16) -> Option<i32> {
+        let keys = self.found_index(oid)?.keys;
+        let at = keys.iter().position(|k| k.number == number)?;
+        Some(at as i32 + 1)
+    }
+
     /// The index `oid`.
     fn found_index(&self, oid: u32) -> Option<Index> {
         if oid < tables::FIRST_OWN {
@@ -101,10 +111,11 @@ impl Path {
         let seen = self.directory.seen()?;
         let t = seen.table_of(oid)?;
         let i = made::indexes(t).find(|i| i.id == oid)?;
-        let key = |&c: &usize| {
-            let c = &t.def.columns[c];
+        let key = |&at: &usize| {
+            let c = &t.def.columns[at];
             let given = class(i.method, c.ty.oid, i.class);
             Key {
+                number: at as i16 + 1,
                 column: c.name.to_string(),
                 class: Some(given).filter(|g| *g != class(i.method, c.ty.oid, None)),
                 order: 0,

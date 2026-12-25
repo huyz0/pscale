@@ -209,7 +209,8 @@ impl Catalog for MemCatalog {
     }
 
     fn schema_exists(&self, schema: &str) -> bool {
-        matches!(schema, "public" | "pg_catalog") || self.tables.contains_key(schema)
+        matches!(schema, "public" | "pg_catalog" | "information_schema")
+            || self.tables.contains_key(schema)
     }
 }
 

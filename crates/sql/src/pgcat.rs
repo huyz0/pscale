@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-use crate::types::{ANY, Oid, sql_name};
+use crate::types::{ANY, INT4, NAME, Oid, SqlType, TIMESTAMPTZ, VARCHAR, sql_name};
 
 /// A `pg_type` row.
 #[derive(Debug)]
@@ -104,25 +104,47 @@ pub(crate) struct PgCatalog {
 /// The first OID of the extension `vector`, whose types and functions are in the schema `public`.
 pub(crate) const EXTENSION: Oid = 9000;
 
+/// The first OID of what `information_schema` has.
+const INFORMATION_SCHEMA: Oid = 12_000;
+
 /// Whether the function or operator `oid` is in the schema.
 fn is_in(schema: &str, oid: Oid) -> bool {
     match schema {
         "pg_catalog" => oid < EXTENSION,
-        "public" => oid >= EXTENSION,
+        "public" => (EXTENSION..INFORMATION_SCHEMA).contains(&oid),
+        "information_schema" => oid >= INFORMATION_SCHEMA,
         _ => false,
     }
 }
 
 /// A name of a function or an operator without the schema before it, and whether one with this OID is
-/// in that schema, or in any if there is none.
+/// in that schema, or in one that needs no name if there is none.
 pub(crate) fn split_schema(name: &str) -> (&str, impl Fn(Oid) -> bool + Copy + use<>) {
     let of = |schema: &'static str| {
         let name = name.strip_prefix(schema)?.strip_prefix('.')?;
         Some((name, Some(schema)))
     };
-    let split = of("pg_catalog").or_else(|| of("public"));
-    let (name, schema) = split.unwrap_or((name, None));
-    (name, move |oid| schema.is_none_or(|s| is_in(s, oid)))
+    let schemas = ["pg_catalog", "public", "information_schema"];
+    let (name, schema) = schemas.into_iter().find_map(of).unwrap_or((name, None));
+    // No search path has `information_schema` but one that a session sets.
+    let on_path = |oid| oid < INFORMATION_SCHEMA;
+    (name, move |oid| {
+        schema.map_or(on_path(oid), |s| is_in(s, oid))
+    })
+}
+
+/// The type under a domain of `information_schema`. A value of one has that type here, and the
+/// checks of `cardinal_number` and `yes_or_no` are not made.
+pub(crate) fn domain(name: &str) -> Option<SqlType> {
+    Some(match name {
+        "cardinal_number" => SqlType::new(INT4),
+        "character_data" => SqlType::new(VARCHAR),
+        "sql_identifier" => SqlType::new(NAME),
+        "time_stamp" => SqlType::with_typmod(TIMESTAMPTZ, 2),
+        // Three characters and the four bytes that a length counts too.
+        "yes_or_no" => SqlType::with_typmod(VARCHAR, 7),
+        _ => return None,
+    })
 }
 
 /// Whether pgvector has a type `name` that is missing here.

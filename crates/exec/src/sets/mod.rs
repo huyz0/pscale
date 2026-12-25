@@ -5,10 +5,12 @@
 //! fills columns some rows at a time, so a set of any length
 //! takes no memory beyond a batch.
 
+mod acl;
 mod documents;
 mod items;
 mod matches;
 mod members;
+mod options;
 mod populate;
 mod records;
 mod search;
@@ -41,6 +43,8 @@ pub enum SetFunc {
     Subscripts,
     /// `unnest`.
     Unnest,
+    /// `information_schema._pg_expandarray`: `unnest` with a number beside each element.
+    Numbered,
     /// `regexp_matches`.
     Matches,
     /// `regexp_split_to_table`.
@@ -57,6 +61,10 @@ pub enum SetFunc {
     Records(Records),
     /// `ts_parse` and its kin, and `unnest` of a `tsvector`.
     Search(Search),
+    /// `aclexplode`.
+    Rights,
+    /// `pg_options_to_table`.
+    Options,
     /// `pg_timezone_names`.
     ZoneNames,
     /// `pg_timezone_abbrevs`.
@@ -89,10 +97,13 @@ impl SetFunc {
             939 | 6274 => SetFunc::Series(TypeKind::TimestampTz),
             1191 | 1192 => SetFunc::Subscripts,
             2331 => SetFunc::Unnest,
+            12412 => SetFunc::Numbered,
             2763 | 2764 => SetFunc::Matches,
             2765 | 2766 => SetFunc::Split,
             4006 => SetFunc::PathQuery { zoned: false },
             1179 => SetFunc::PathQuery { zoned: true },
+            2289 => SetFunc::Options,
+            1689 => SetFunc::Rights,
             2856 => SetFunc::ZoneNames,
             2599 => SetFunc::ZoneAbbrevs,
             _ => {
@@ -105,9 +116,13 @@ impl SetFunc {
     }
 
     /// The columns that the function gives names, which it does if they are
-    /// more than one.
+    /// more than one. The first of [`SetFunc::Numbered`] has the type of the array's elements,
+    /// whatever is said here.
     pub fn columns(self) -> &'static [(&'static str, SqlType)] {
         match self {
+            SetFunc::Options => &options::COLUMNS,
+            SetFunc::Numbered => &items::NUMBERED,
+            SetFunc::Rights => &acl::COLUMNS,
             SetFunc::ZoneNames => &zones::NAMES,
             SetFunc::ZoneAbbrevs => &zones::ABBREVS,
             SetFunc::Members(m) => m.columns(),
@@ -149,6 +164,13 @@ impl SetFunc {
                     && cols.len() == 1
                     && element.is_some_and(|e| same(&SqlType::of(e), &cols[0]))
             }
+            SetFunc::Numbered => {
+                let element = kinds.first().and_then(|k| k.element());
+                kinds.len() == 1
+                    && cols.len() == 2
+                    && element.is_some_and(|e| same(&SqlType::of(e), &cols[0]))
+                    && cols[1].kind == TypeKind::Int4
+            }
             SetFunc::Matches | SetFunc::Split => {
                 let text = kinds
                     .iter()
@@ -168,11 +190,20 @@ impl SetFunc {
                 m.takes(&kinds, &cols)
             }
             SetFunc::Records(r) => r.takes(&kinds) && !cols.is_empty(),
-            SetFunc::ZoneNames | SetFunc::ZoneAbbrevs | SetFunc::Search(_) => {
+            SetFunc::Options
+            | SetFunc::Rights
+            | SetFunc::ZoneNames
+            | SetFunc::ZoneAbbrevs
+            | SetFunc::Search(_) => {
                 let own = self.columns();
+                let given = match self {
+                    SetFunc::Options => TypeKind::Text.array(),
+                    SetFunc::Rights => TypeKind::AclItem.array(),
+                    _ => None,
+                };
                 let takes = match self {
                     SetFunc::Search(s) => s.takes(&kinds),
-                    _ => args.is_empty(),
+                    _ => kinds.iter().copied().eq(given),
                 };
                 takes
                     && own.len() == cols.len()
@@ -200,7 +231,7 @@ impl SetFunc {
             }
             SetFunc::Series(_) => Gen::Ints(Ints::new(args)?),
             SetFunc::Subscripts => items::subscripts(args),
-            SetFunc::Unnest => {
+            SetFunc::Unnest | SetFunc::Numbered => {
                 let array = ArrayRef::of(args.columns[0].values.bytes(args.row));
                 match array.len() {
                     0 => Gen::Done,
@@ -216,6 +247,8 @@ impl SetFunc {
             SetFunc::Members(m) => Gen::Members(m, m.start(args)?),
             SetFunc::Records(r) => Gen::Records(r, r.start(args)?),
             SetFunc::Search(s) => s.start(args, env)?.map_or(Gen::Done, Gen::Search),
+            SetFunc::Options => Gen::Options(0),
+            SetFunc::Rights => Gen::Rights(acl::At::default()),
             SetFunc::ZoneNames => Gen::ZoneNames(0),
             SetFunc::ZoneAbbrevs => Gen::ZoneAbbrevs(0),
         })
@@ -253,6 +286,8 @@ pub(crate) enum Gen {
     /// The one of nulls.
     NoRecord,
     Search(search::Rest),
+    Options(usize),
+    Rights(acl::At),
     ZoneNames(usize),
     ZoneAbbrevs(usize),
 }
@@ -288,6 +323,10 @@ impl Gen {
                 let n = room.min(*end - *at);
                 let array = ArrayRef::of(args.columns[0].values.bytes(args.row));
                 items::extend(&mut out[0], &array, *at..*at + n)?;
+                if let Some(numbers) = out.get_mut(1) {
+                    let mut all = *at..*at + n;
+                    all.try_for_each(|i| numbers.push(&Datum::Int4(i as i32 + 1)))?;
+                }
                 *at += n;
                 n
             }
@@ -318,6 +357,8 @@ impl Gen {
                 return Ok(1);
             }
             Gen::Search(rest) => rest.fill(args, out, room, env)?,
+            Gen::Options(at) => options::fill(at, args, out, room)?,
+            Gen::Rights(at) => acl::fill(at, args, out, room, env)?,
             Gen::ZoneNames(at) => zones::names(at, out, room, env)?,
             Gen::ZoneAbbrevs(at) => zones::abbrevs(at, out, room, env)?,
         };

@@ -10,7 +10,10 @@ use super::{Binder, Clause, Item, ScopeCol, inner, last_name, location};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{Expr, Form, Rel, SetCall, SortKey};
 use crate::pgcat::ProcRow;
-use crate::types::{INT8, SqlType};
+use crate::types::{INT8, SqlType, subscript_type};
+
+/// `record`.
+const RECORD: u32 = 2249;
 
 const LATERAL_HINT: &str =
     "You might be able to move the set-returning function into a LATERAL FROM item.";
@@ -25,11 +28,35 @@ fn split_to_array(oid: u32) -> Option<u32> {
 }
 
 /// Whether the function that gives rows with this OID can run: one of several columns only as
-/// an item of `FROM`.
-pub(super) fn is_known(oid: u32, clause: Clause) -> bool {
-    let one = |f: SetFunc| f.columns().len() < 2 && !matches!(f, SetFunc::Records(_));
+/// an item of `FROM`, or where a `field` of its rows is read.
+pub(super) fn is_known(oid: u32, clause: Clause, field: bool) -> bool {
+    let one = |f: SetFunc| (field || f.columns().len() < 2) && !matches!(f, SetFunc::Records(_));
     split_to_array(oid).is_some()
         || SetFunc::by_oid(oid).is_some_and(|f| clause == Clause::FromFunction || one(f))
+}
+
+/// The columns that `func` names in the rows it makes of `args`.
+fn columns(func: SetFunc, args: &[Expr]) -> Vec<(&'static str, SqlType)> {
+    let own = func.columns().iter();
+    let mut all: Vec<_> = own.map(|(n, t)| (*n, SqlType::new(t.kind.oid()))).collect();
+    let element = args.first().and_then(|a| subscript_type(a.ty().oid));
+    if func == SetFunc::Numbered
+        && let Some(element) = element
+    {
+        all[0].1 = SqlType::new(element);
+    }
+    all
+}
+
+/// The columns of the rows that `e` gives, if it is a call that gives rows of several and no field
+/// of them is chosen yet.
+pub(super) fn fields(e: &Expr) -> Vec<(&'static str, SqlType)> {
+    match e {
+        Expr::Set { oid, args, ty, .. } if ty.oid == RECORD => {
+            SetFunc::by_oid(*oid).map_or(Vec::new(), |f| columns(f, args))
+        }
+        _ => Vec::new(),
+    }
 }
 
 /// Whether the function with this OID returns `record`, whose columns the query says.
@@ -97,12 +124,14 @@ impl Binder<'_> {
             return Ok(Expr::Set {
                 oid: UNNEST,
                 args: vec![array],
+                column: 0,
                 ty,
             });
         }
         Ok(Expr::Set {
             oid: p.oid,
             args,
+            column: 0,
             ty,
         })
     }
@@ -193,16 +222,37 @@ impl Binder<'_> {
         if found {
             return true;
         }
-        let Expr::Set { oid, args, ty } = e else {
+        let Expr::Set {
+            oid,
+            args,
+            column,
+            ty,
+        } = e
+        else {
             return false;
         };
-        let (oid, args, ty) = (*oid, std::mem::take(args), *ty);
-        let id = self.new_col("", "?column?");
-        out.push(SetCall {
-            func: SetFunc::by_oid(oid).unwrap_or(SetFunc::Row),
-            args,
-            cols: vec![(id, ty)],
-        });
+        let func = SetFunc::by_oid(*oid).unwrap_or(SetFunc::Row);
+        let (at, args, ty) = (usize::from(*column), std::mem::take(args), *ty);
+        // Calls of which each reads another field of the same rows are one.
+        let shared = !args.iter().any(Expr::draws);
+        let same = |c: &&SetCall| {
+            let all = c.args.iter().zip(&args);
+            c.func == func && all.into_iter().all(|(a, b)| super::target::same(a, b))
+        };
+        let had = out.iter().filter(|_| func.columns().len() > 1 && shared);
+        let id = match had.into_iter().find(same) {
+            Some(c) => c.cols[at].0,
+            None => {
+                let own = columns(func, &args).into_iter();
+                let mut cols: Vec<_> = own.map(|c| (self.new_col("", c.0), c.1)).collect();
+                if cols.is_empty() {
+                    cols.push((self.new_col("", "?column?"), ty));
+                }
+                let id = cols[at].0;
+                out.push(SetCall { func, args, cols });
+                id
+            }
+        };
         *e = Expr::Col { id, ty };
         true
     }
@@ -223,10 +273,8 @@ impl Binder<'_> {
                 (SetFunc::Row, vec![e])
             }
         };
-        let own = func.columns().iter();
-        let mut cols: Names = own
-            .map(|(n, t)| (Arc::from(*n), SqlType::new(t.kind.oid())))
-            .collect();
+        let own = columns(func, &args).into_iter();
+        let mut cols: Names = own.map(|(n, t)| (Arc::from(n), t)).collect();
         if cols.is_empty() {
             cols.push((name.into(), ty));
         }

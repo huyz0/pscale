@@ -20,6 +20,7 @@ create_index:432	COMMENT ON was refused
 create_index:434	COMMENT ON was refused
 create_index:503	a refused function creates the table
 create_index:544	the REINDEX CONCURRENTLY that was to leave the index was refused
+create_index:590	there are no temporary tables, so no schema of theirs
 create_index:597	the schema that search_path names was refused
 create_index:599	the schema on its search path was refused
 float4:98	its type was refused (CREATE TYPE)
@@ -82,14 +83,10 @@ numeric:947	a numeric has at most 38 digits (OQ-53)
 numeric:969	a numeric has at most 38 digits (OQ-53)
 numeric:979	a numeric has at most 38 digits (OQ-53)
 numeric:986	a numeric has at most 38 digits (OQ-53)
-identity:5	information_schema is not there yet
-identity:6	information_schema is not there yet
-identity:122	information_schema is not there yet
-identity:137	information_schema is not there yet
-identity:106	sequences are not in the system tables yet
-identity:269	sequences are not in the system tables yet
-sequence:135	information_schema is not there yet
-sequence:252	information_schema is not there yet
+identity:106	the type of the column was not changed (ALTER TABLE was refused)
+identity:122	the identity was not changed (ALTER TABLE was refused)
+identity:137	INHERITS is refused
+identity:269	unlogged tables are refused
 sequence:7	the index of pg_class does not exist here
 sequence:79	the sequence was not renamed (ALTER TABLE was refused)
 sequence:80	the sequence was not renamed (ALTER TABLE was refused)
@@ -97,6 +94,8 @@ sequence:81	the sequence was not renamed (ALTER TABLE was refused)
 sequence:82	the sequence was not renamed (ALTER TABLE was refused)
 sequence:83	the sequence was not renamed (ALTER TABLE was refused)
 sequence:90	the temporary table was refused
+sequence:135	the sequence was not renamed (ALTER TABLE was refused)
+sequence:136	the sequence was not renamed (ALTER TABLE was refused)
 sequence:159	the temporary sequence was refused
 sequence:163	the temporary sequence was refused
 subselect:217	the temporary sequence was refused
@@ -126,7 +125,6 @@ strings:246	LIKE over bytea is not there yet
 strings:247	LIKE over bytea is not there yet
 strings:416	no escape_string_warning
 subselect:84	the view was refused
-subselect:247	information_schema is not there yet
 timestamptz:378	pg_proc calls age immutable though it reads the time zone: Postgres fails when it plans, before the columns
 timestamptz:381	pg_proc calls age immutable though it reads the time zone: Postgres fails when it plans, before the columns
 tsrf:65	the operator the file makes was refused (CREATE OPERATOR)

@@ -1,0 +1,17 @@
+# PostgreSQL 17.12, by scripts/pg-syscat.py. Do not edit.
+oid	rolname	rolsuper	rolinherit	rolcreaterole	rolcreatedb	rolcanlogin	rolreplication	rolbypassrls	rolconnlimit	rolpassword	rolvaliduntil
+3373	pg_monitor	false	true	false	false	false	false	false	-1	\N	\N
+3374	pg_read_all_settings	false	true	false	false	false	false	false	-1	\N	\N
+3375	pg_read_all_stats	false	true	false	false	false	false	false	-1	\N	\N
+3377	pg_stat_scan_tables	false	true	false	false	false	false	false	-1	\N	\N
+4200	pg_signal_backend	false	true	false	false	false	false	false	-1	\N	\N
+4544	pg_checkpoint	false	true	false	false	false	false	false	-1	\N	\N
+4550	pg_use_reserved_connections	false	true	false	false	false	false	false	-1	\N	\N
+4569	pg_read_server_files	false	true	false	false	false	false	false	-1	\N	\N
+4570	pg_write_server_files	false	true	false	false	false	false	false	-1	\N	\N
+4571	pg_execute_server_program	false	true	false	false	false	false	false	-1	\N	\N
+6171	pg_database_owner	false	true	false	false	false	false	false	-1	\N	\N
+6181	pg_read_all_data	false	true	false	false	false	false	false	-1	\N	\N
+6182	pg_write_all_data	false	true	false	false	false	false	false	-1	\N	\N
+6304	pg_create_subscription	false	true	false	false	false	false	false	-1	\N	\N
+6337	pg_maintain	false	true	false	false	false	false	false	-1	\N	\N

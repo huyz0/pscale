@@ -12757,6 +12757,37 @@ SELECT CAST(acldefault(CAST('a'::text AS "char"), CAST('4294967295'::text AS oid
 SELECT CAST(acldefault(CAST(' '::text AS "char"), CAST('4294967295'::text AS oid)) AS text)	ERROR XX000 unrecognized object type abbreviation:  
 SELECT CAST(acldefault(NULL::"char", CAST('0'::text AS oid)) AS text)	\\N
 SELECT CAST(acldefault(CAST('c'::text AS "char"), NULL::oid) AS text)	\\N
+SELECT CAST(nameconcatoid(CAST(''::text AS name), CAST('0'::text AS oid)) AS text)	_0
+SELECT CAST(nameconcatoid(CAST('a'::text AS name), CAST('0'::text AS oid)) AS text)	a_0
+SELECT CAST(nameconcatoid(CAST('b'::text AS name), CAST('0'::text AS oid)) AS text)	b_0
+SELECT CAST(nameconcatoid(CAST('A b'::text AS name), CAST('0'::text AS oid)) AS text)	A b_0
+SELECT CAST(nameconcatoid(CAST('é'::text AS name), CAST('0'::text AS oid)) AS text)	é_0
+SELECT CAST(nameconcatoid(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name), CAST('0'::text AS oid)) AS text)	1234567890123456789012345678901234567890123456789012345678901_0
+SELECT CAST(nameconcatoid(CAST(''::text AS name), CAST('1663'::text AS oid)) AS text)	_1663
+SELECT CAST(nameconcatoid(CAST('a'::text AS name), CAST('1663'::text AS oid)) AS text)	a_1663
+SELECT CAST(nameconcatoid(CAST('b'::text AS name), CAST('1663'::text AS oid)) AS text)	b_1663
+SELECT CAST(nameconcatoid(CAST('A b'::text AS name), CAST('1663'::text AS oid)) AS text)	A b_1663
+SELECT CAST(nameconcatoid(CAST('é'::text AS name), CAST('1663'::text AS oid)) AS text)	é_1663
+SELECT CAST(nameconcatoid(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name), CAST('1663'::text AS oid)) AS text)	1234567890123456789012345678901234567890123456789012345678_1663
+SELECT CAST(nameconcatoid(CAST(''::text AS name), CAST('4294967295'::text AS oid)) AS text)	_4294967295
+SELECT CAST(nameconcatoid(CAST('a'::text AS name), CAST('4294967295'::text AS oid)) AS text)	a_4294967295
+SELECT CAST(nameconcatoid(CAST('b'::text AS name), CAST('4294967295'::text AS oid)) AS text)	b_4294967295
+SELECT CAST(nameconcatoid(CAST('A b'::text AS name), CAST('4294967295'::text AS oid)) AS text)	A b_4294967295
+SELECT CAST(nameconcatoid(CAST('é'::text AS name), CAST('4294967295'::text AS oid)) AS text)	é_4294967295
+SELECT CAST(nameconcatoid(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name), CAST('4294967295'::text AS oid)) AS text)	1234567890123456789012345678901234567890123456789012_4294967295
+SELECT CAST(nameconcatoid(NULL::name, CAST('0'::text AS oid)) AS text)	\\N
+SELECT CAST(nameconcatoid(CAST(''::text AS name), NULL::oid) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('0'::text AS integer)) AS text)	1
+SELECT CAST(pg_encoding_max_length(CAST('1'::text AS integer)) AS text)	3
+SELECT CAST(pg_encoding_max_length(CAST('2'::text AS integer)) AS text)	3
+SELECT CAST(pg_encoding_max_length(CAST('3'::text AS integer)) AS text)	3
+SELECT CAST(pg_encoding_max_length(CAST('-1'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('-2'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('6'::text AS integer)) AS text)	4
+SELECT CAST(pg_encoding_max_length(CAST('10'::text AS integer)) AS text)	1
+SELECT CAST(pg_encoding_max_length(CAST('2147483647'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(CAST('-2147483648'::text AS integer)) AS text)	\\N
+SELECT CAST(pg_encoding_max_length(NULL::integer) AS text)	\\N
 SELECT CAST(pg_encoding_to_char(CAST('0'::text AS integer)) AS text)	SQL_ASCII
 SELECT CAST(pg_encoding_to_char(CAST('1'::text AS integer)) AS text)	EUC_JP
 SELECT CAST(pg_encoding_to_char(CAST('2'::text AS integer)) AS text)	EUC_CN
@@ -12775,6 +12806,10 @@ SELECT CAST(pg_char_to_encoding(CAST('A b'::text AS name)) AS text)	-1
 SELECT CAST(pg_char_to_encoding(CAST('é'::text AS name)) AS text)	-1
 SELECT CAST(pg_char_to_encoding(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name)) AS text)	-1
 SELECT CAST(pg_char_to_encoding(NULL::name) AS text)	\\N
+SELECT CAST(pg_is_other_temp_schema(CAST('0'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('1663'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(CAST('4294967295'::text AS oid)) AS text)	false
+SELECT CAST(pg_is_other_temp_schema(NULL::oid) AS text)	\\N
 SELECT CAST(pg_is_in_recovery() AS text)	false
 SELECT CAST(bool(CAST('null'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb null to type boolean
 SELECT CAST(bool(CAST('true'::text AS jsonb)) AS text)	true

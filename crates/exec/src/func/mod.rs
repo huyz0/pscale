@@ -33,6 +33,8 @@ pub(crate) mod out;
 mod overlaps;
 mod parts;
 pub(crate) mod regex;
+mod rights;
+mod schema;
 pub(crate) mod search;
 mod sequence;
 mod sizes;
@@ -145,6 +147,10 @@ static TABLES: &[&[Entry]] = &[
     objects::SCHEMAS,
     objects::FORMAT_TYPE,
     acl::TABLE,
+    rights::TABLE,
+    schema::TABLE,
+    schema::ASKED,
+    schema::NUMBERED,
     encodings::TABLE,
     sequence::TABLE,
     encoding::TABLE,
