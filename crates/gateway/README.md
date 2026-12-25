@@ -37,7 +37,7 @@ is a node's `Service`, `Session` one client's.
 
 Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse (`ON CONFLICT`,
 `FOR UPDATE`, `serial`,
-temporary tables and others), `DROP INDEX` of an index that keeps an order, schemas but `public`, two-phase commit, settings that would
+temporary tables and others), schemas but `public`, two-phase commit, settings that would
 have to act and do not (`idle_in_transaction_session_timeout`), client encodings but UTF8.
 
 Answered otherwise:
@@ -45,6 +45,8 @@ Answered otherwise:
 - Rows without an `ORDER BY` come in key order, not in the heap's.
 - A `CHECK` with a constant part that cannot be computed, as `1 / 0`, fails for the rows that get to that part, not for every row.
 - A name made up for a key's constraint avoids those of the same table's `CHECK`s, not of other tables'.
+- `DROP INDEX` waits for the table's writers, not for its readers. A SERIALIZABLE statement that still reads by the index once the drop has committed, as a cursor may, gets `40001`. In a database spread over groups the drop itself gets it
+  at `COMMIT` while a SERIALIZABLE transaction that read by the index is committing. `CONCURRENTLY` waits like the plain form.
 - `random()` after `setseed` begins anew when the session goes on at another node, as does what
   `now()` says in a block that has only begun.
 - A numeric has at most 38 digits.

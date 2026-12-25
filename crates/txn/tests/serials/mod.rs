@@ -82,7 +82,7 @@ impl Session {
     }
 
     /// `f` in group `g`. An error ends the transaction.
-    fn on<T>(
+    pub fn on<T>(
         &mut self,
         s: &mut Groups,
         g: usize,

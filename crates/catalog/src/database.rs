@@ -427,6 +427,11 @@ impl TxnCatalog {
         let snapshot = view.ts().as_u64();
         loop {
             let committed = if one_snapshot {
+                if sight.version.is_none() {
+                    // Else that waited for them: commits on their way that are in the snapshot. A
+                    // catalog without them may have an index that is gone.
+                    txn.version_at(view, &db.version_key).await?;
+                }
                 txn.newest_version(&db.version_key).await?.as_u64()
             } else {
                 txn.version_at(view, &db.version_key).await?.as_u64()

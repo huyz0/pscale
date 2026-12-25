@@ -2,6 +2,7 @@
 
 use pscale_clock::Timestamp;
 
+use super::serial::read_key;
 use super::{Engine, Memory, View};
 use crate::{Step, TxnError, TxnId};
 
@@ -58,7 +59,7 @@ impl Engine {
                 return Ok(self.wait_for_commit(id, w));
             }
             if self.remembers(id) {
-                self.remember(id, |r| r.point(key))?;
+                self.remember(id, |r| read_key(r, key))?;
             }
             if self.is_ssi(id) {
                 if self.ssi.read_point(id, key).is_err() {
@@ -67,6 +68,7 @@ impl Engine {
                 let mut pairs = Vec::new();
                 self.ssi_read_key(id, key, ts, &mut pairs);
                 self.edges(id, &pairs)?;
+                self.read_dropped(id, key)?;
             }
         }
         if let Some(own) = self.own_write(id, key, mark) {

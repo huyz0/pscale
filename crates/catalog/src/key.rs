@@ -34,7 +34,7 @@ use pscale_exec::types::{Datum, Interval, TimeTz, TypeKind};
 use pscale_exec::{ExecError, Result, SqlState};
 
 /// Bytes before a key's columns.
-pub const PREFIX: usize = 16;
+pub const PREFIX: usize = pscale_txn::INDEX_PREFIX;
 
 /// The longest key; a longer one is refused with `54000`, as Postgres refuses an index row past a
 /// third of a page. The storage format takes no longer one (`pscale-sst`).

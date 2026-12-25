@@ -1,0 +1,271 @@
+> create table t (a int primary key, b int, c int, unique (c))
+done CREATE TABLE
+ready I
+> insert into t select g, g % 5, g from generate_series(1, 20) g
+done INSERT 0 20
+ready I
+> create index tb on t (b)
+done CREATE INDEX
+ready I
+> create index tbc on t (b, c)
+done CREATE INDEX
+ready I
+> create index "Odd" on t (c)
+done CREATE INDEX
+ready I
+> drop index nope
+error | S ERROR | C 42704 | M index "nope" does not exist
+ready I
+> drop index if exists nope
+notice | S NOTICE | C 00000 | M index "nope" does not exist, skipping
+done DROP INDEX
+ready I
+> drop index nope.tb
+error | S ERROR | C 3F000 | M schema "nope" does not exist
+ready I
+> drop index if exists nope.tb
+notice | S NOTICE | C 00000 | M schema "nope" does not exist, skipping
+done DROP INDEX
+ready I
+> drop index t
+error | S ERROR | C 42809 | M "t" is not an index | H Use DROP TABLE to remove a table.
+ready I
+> drop index t_pkey
+error | S ERROR | C 2BP01 | M cannot drop index t_pkey because constraint t_pkey on table t requires it | H You can drop constraint t_pkey on table t instead.
+ready I
+> drop index t_c_key
+error | S ERROR | C 2BP01 | M cannot drop index t_c_key because constraint t_c_key on table t requires it | H You can drop constraint t_c_key on table t instead.
+ready I
+> drop index t_c_key cascade
+error | S ERROR | C 2BP01 | M cannot drop index t_c_key because constraint t_c_key on table t requires it | H You can drop constraint t_c_key on table t instead.
+ready I
+> drop index tb, nope
+error | S ERROR | C 42704 | M index "nope" does not exist
+ready I
+> select count(*) from t where b = 3
+columns count:20:8:-1:0
+row 4
+done SELECT 1
+ready I
+> drop index tb, tb
+done DROP INDEX
+ready I
+> select count(*) from t where b = 3
+columns count:20:8:-1:0
+row 4
+done SELECT 1
+ready I
+> drop index tb
+error | S ERROR | C 42704 | M index "tb" does not exist
+ready I
+> drop index if exists tb, "Odd"
+notice | S NOTICE | C 00000 | M index "tb" does not exist, skipping
+done DROP INDEX
+ready I
+> create index tb on t (c)
+done CREATE INDEX
+ready I
+> select a from t where c = 7
+columns a:23:4:-1:0
+row 7
+done SELECT 1
+ready I
+> drop index tb restrict
+done DROP INDEX
+ready I
+> create unique index u on t (b, c)
+done CREATE INDEX
+ready I
+> insert into t values (30, 1, 1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_c_key" | D Key (c)=(1) already exists. | s public | t t | n t_c_key
+ready I
+> drop index u
+done DROP INDEX
+ready I
+> insert into t values (30, 1, 31), (31, 1, 32)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> drop index tbc
+done DROP INDEX
+ready T
+> select count(*) from t where b = 1
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready T
+> insert into t values (32, 1, 33)
+done INSERT 0 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select count(*) from t where b = 1
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> insert into t values (32, 1, 33)
+done INSERT 0 1
+ready I
+> select count(*) from t where b = 1
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> create index tb on t (b)
+done CREATE INDEX
+ready T
+> drop index tb
+done DROP INDEX
+ready T
+> create index tb on t (b)
+done CREATE INDEX
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> drop index tb
+done DROP INDEX
+ready T
+> rollback to s
+done ROLLBACK
+ready T
+> update t set b = 9 where a = 1
+done UPDATE 1
+ready T
+> select a from t where b = 9
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> select a from t where b = 9
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> drop index concurrently tb, tbc
+error | S ERROR | C 0A000 | M DROP INDEX CONCURRENTLY does not support dropping multiple objects
+ready I
+> drop index concurrently tb cascade
+error | S ERROR | C 0A000 | M DROP INDEX CONCURRENTLY does not support CASCADE
+ready I
+> begin
+done BEGIN
+ready T
+> drop index concurrently tb
+error | S ERROR | C 25001 | M DROP INDEX CONCURRENTLY cannot run inside a transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> drop index concurrently nope
+error | S ERROR | C 42704 | M index "nope" does not exist
+ready I
+> drop index concurrently if exists nope
+notice | S NOTICE | C 00000 | M index "nope" does not exist, skipping
+done DROP INDEX
+ready I
+> drop index concurrently tb
+done DROP INDEX
+ready I
+> select a from t where b = 9
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (40, 4, 40)
+done INSERT 0 1
+ready T
+> @B & drop index tbc
+waits
+> select count(*) from t where b = 4
+columns count:20:8:-1:0
+row 5
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> @B ?
+done DROP INDEX
+ready I
+> create index tbc on t (b, c)
+done CREATE INDEX
+ready I
+> begin
+done BEGIN
+ready T
+> drop index tbc
+done DROP INDEX
+ready T
+> @B & insert into t values (41, 4, 41)
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done INSERT 0 1
+ready I
+> select a from t where b = 4 order by c
+columns a:23:4:-1:0
+row 4
+row 9
+row 14
+row 19
+row 40
+row 41
+done SELECT 6
+ready I
+> begin read only
+done BEGIN
+ready T
+> drop index tbc
+error | S ERROR | C 25006 | M cannot execute DROP INDEX in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> \parse q select a from t where b = $1 and c < $2 order by c
+> \bind - q ['4' '40'] []
+> \execute - 0
+> \sync
+parsed
+bound
+row 4
+row 9
+row 14
+row 19
+done SELECT 4
+ready I
+> drop index tbc
+done DROP INDEX
+ready I
+> \bind - q ['4' '41'] []
+> \execute - 0
+> \sync
+bound
+row 4
+row 9
+row 14
+row 19
+row 40
+done SELECT 5
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create index tb on t (b)
+error | S ERROR | C 42P01 | M relation "t" does not exist
+ready I

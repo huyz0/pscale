@@ -1,0 +1,119 @@
+//! Indexes that are dropped while SERIALIZABLE transactions may have read them. What one read of an
+//! index says which writes it missed, and later writes of the table no longer meet it: its SIREAD
+//! locks go to the table's rows, as Postgres's `TransferPredicateLocksToHeapRelation` has it.
+
+use std::collections::BTreeSet;
+use std::ops::Bound;
+
+use pscale_clock::Timestamp;
+
+use super::{OverBudget, Ssi};
+use crate::TxnId;
+
+/// A dropped index, for as long as a statement planned before may still read it.
+#[derive(Debug)]
+pub(crate) struct Dropped {
+    /// What the keys of its entries begin with, and those of its table's rows.
+    index: Box<[u8]>,
+    rows: Box<[u8]>,
+    pub(crate) by: TxnId,
+    /// How many writes `by` had made.
+    after: usize,
+    /// When that committed.
+    pub(crate) at: Option<Timestamp>,
+}
+
+impl Ssi {
+    /// `by` drops the index whose keys begin with `index`: who read of it has read all of the rows.
+    pub(crate) fn drop_index(
+        &mut self,
+        (by, after): (TxnId, usize),
+        index: &[u8],
+        rows: &[u8],
+    ) -> Result<(), OverBudget> {
+        let from = (Bound::Included(index), Bound::Unbounded);
+        let points = self.points.range::<[u8], _>(from);
+        let points = points.take_while(|(k, _)| k.starts_with(index));
+        let mut readers: BTreeSet<TxnId> = points.flat_map(|(_, ids)| ids).copied().collect();
+        for (id, start, _) in &self.ranges {
+            // A scan is of one index.
+            if matches!(start, Bound::Included(k) | Bound::Excluded(k) if k.starts_with(index)) {
+                readers.insert(*id);
+            }
+        }
+        for id in readers {
+            self.read_rows(id, rows)?;
+        }
+        self.dropped.push(Dropped {
+            index: index.into(),
+            rows: rows.into(),
+            by,
+            after,
+            at: None,
+        });
+        Ok(())
+    }
+
+    /// The dropped index that `key` is of, if one is.
+    #[inline]
+    pub(crate) fn dropped(&self, key: &[u8]) -> Option<&Dropped> {
+        self.dropped.iter().find(|d| key.starts_with(&d.index))
+    }
+
+    /// Has `id`, which read `key` of an index whose drop is not committed yet, read all of the rows.
+    pub(crate) fn read_dropped(&mut self, id: TxnId, key: &[u8]) -> Result<(), OverBudget> {
+        match self.dropped(key).map(|d| d.rows.clone()) {
+            Some(rows) => self.read_rows(id, &rows),
+            None => Ok(()),
+        }
+    }
+
+    /// A SIREAD lock on every key that begins with `rows`, once for each transaction.
+    fn read_rows(&mut self, id: TxnId, rows: &[u8]) -> Result<(), OverBudget> {
+        let end = past(rows);
+        let has = |r: &super::Range| {
+            r.0 == id
+                && matches!(&r.1, Bound::Included(k) if **k == *rows)
+                && matches!(&r.2, Bound::Excluded(k) if **k == *end)
+        };
+        if self.ranges.iter().any(has) {
+            return Ok(());
+        }
+        self.read_range(id, Bound::Included(rows), Bound::Excluded(&end))
+    }
+
+    /// `by` undid all but its first `writes`.
+    pub(crate) fn undo_drops(&mut self, by: TxnId, writes: usize) {
+        self.dropped.retain(|d| d.by != by || d.after <= writes);
+    }
+
+    /// `by` ended: its drops stand from `at` on, or are undone.
+    pub(super) fn end_drops(&mut self, by: TxnId, at: Option<Timestamp>) {
+        if self.dropped.is_empty() {
+            return;
+        }
+        match at {
+            None => self.dropped.retain(|d| d.by != by || d.at.is_some()),
+            Some(_) => {
+                let own = self.dropped.iter_mut().filter(|d| d.by == by);
+                own.for_each(|d| d.at = at);
+            }
+        }
+    }
+
+    /// Forgets the drops that every open transaction sees.
+    pub(super) fn forget_drops(&mut self, oldest_open: Option<Timestamp>) {
+        let matters = |at| oldest_open.is_some_and(|s| at > s);
+        self.dropped.retain(|d| d.at.is_none_or(matters));
+    }
+}
+
+/// The first key after all that begin with `prefix`.
+fn past(prefix: &[u8]) -> Vec<u8> {
+    let mut end = prefix.to_vec();
+    while end.last() == Some(&u8::MAX) {
+        end.pop();
+    }
+    *end.last_mut().expect("a table's number is not all ones") += 1;
+    end
+}

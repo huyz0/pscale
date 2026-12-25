@@ -2050,9 +2050,8 @@ a statement run, and how is the catalog stored and kept consistent with concurre
 - **Ids** come from an in-memory counter per database, advanced under the group's lock, never
   returned on rollback, and seeded after replay from the highest live or dropped id. `DROP TABLE`
   replaces the table's row with a marker kept until the storage below has reclaimed its rows, and
-  the highest marker stays, so an id is never reused. `DROP INDEX` of an index that keeps an order is
-  refused for now: it must first carry the index's predicate locks to the table, as `index_drop` does. Search
-  indexes are dropped: a search registers its read on the table, not on them (OQ-82; M10's AC-87).
+  the highest marker stays, so an id is never reused. `DROP INDEX` of an index that keeps an order minds
+  what SERIALIZABLE transactions read of it (OQ-91). A search registers its read on the table, not on its index (OQ-82; M10's AC-87).
 - **DDL against writers:** a writing statement locks its table's key `SHARE`. A table gone reports
   `42P01`, indexes added are maintained; it never fails with `40001` for DDL. `CREATE INDEX` takes
   `NO KEY UPDATE` (so two on one table run one after the other, where Postgres runs both), `DROP
@@ -4153,6 +4152,12 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - **A write takes the numbers of a batch of rows together.** An `INSERT` that fails has taken those of rows after the one that failed, too, where Postgres stops at it. A `SELECT` takes them row by row, since a `LIMIT` or a cursor may stop.
   Calls in `RETURNING` are made once all rows are written, so `currval` there is the last row's.
 - **`ADD COLUMN` and `DROP COLUMN` change the catalog only.** A row says how many columns it has. The decoder gives those it lacks the default as it was computed when the column came. A dropped column keeps its place without a name.
+- **A dropped index's predicate locks go to its table's rows,** as `index_drop` has it. What a SERIALIZABLE transaction read of an index tells which writes it missed, and once the index is gone no write
+  meets that. Nobody waits for a reader, and a statement of a database that drops nothing pays one look at an empty list for each range it reads. A statement planned before the drop may read by the
+  index after it: until the drop commits it reads all of the rows too, later it gets `40001`. In a database spread over groups what was read is tested at the commit. There whoever reads any of an
+  index also remembers one key, made of the index's number alone, which the drop writes in the table's group. A drop at any level minds a
+  transaction in doubt that read the index, as only SERIALIZABLE writers do otherwise, and is refused rather than waiting where a wait could close a circle.
+  A statement at one snapshot waits for definitions on their way to the log that are in it, before it looks up the newest catalog: a plan by an index that is gone would miss rows.
 - **Foreign keys lock the row referred to for key share,** in the current version and not the snapshot's, by the batch at the end of the statement. Actions are writes of their own; deferred ones run at `COMMIT`.
 
 **Evidence**
@@ -4166,6 +4171,8 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - *The bound expression in the catalog's rows:* each change of the planner's types would need rows to be converted, and the text is needed anyway, to be shown.
 - *A sequence's numbers in the transaction that takes them:* every session that inserts would wait for the one before to commit.
 - *What a session took last, sent with each statement to the node that relays it* (OQ-69), so that `currval` works on after its database moved to another node: bytes on every insert for a call that is seldom made. It says `55000` there, as in a new session.
+- *Indexes kept until the SERIALIZABLE transactions that read them are over,* by a lock of the table that each such statement takes: every reader pays for a drop that seldom comes. The lock goes with a savepoint though the client has
+  seen what was read, and in a spread database it makes a part that only read one that has to prepare.
 - *A block of numbers for each node:* numbers out of order over sessions, which `serial` keys and their indexes would show. One node leads a database's catalog anyway.
 
 **Reopen if:** `scripts/server-vs-pg.sh` shows an insert with constraints or a `serial` key that takes more CPU than Postgres's, or a table in a spread database waits for numbers from its anchor for more than a tenth of its inserts' time.

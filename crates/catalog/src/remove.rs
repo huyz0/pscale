@@ -10,6 +10,7 @@ use pscale_txn::LockMode;
 
 use crate::define::{Notice, error, schema_known, undefined};
 use crate::depend::shown;
+use crate::key;
 use crate::numbers::OwnNumbers;
 use crate::relations::{Kind, Relation};
 use crate::sequence::called;
@@ -112,8 +113,8 @@ impl Database {
         Ok(())
     }
 
-    /// `DROP INDEX`, of search indexes only so far: the name and the definition go. A search index's files follow once the bucket
-    /// is told of the new catalog.
+    /// `DROP INDEX`: the name and the definition go, and the entries as a dropped table's rows do. A
+    /// search index's files follow once the bucket is told of the new catalog.
     pub async fn drop_index(
         &self,
         txn: &Txn,
@@ -121,6 +122,15 @@ impl Database {
         path: &[String],
         notices: &mut Vec<Notice>,
     ) -> Result<(), Error> {
+        let refused = match d.concurrently {
+            true if d.names.len() > 1 => Some("dropping multiple objects"),
+            true if d.cascade => Some("CASCADE"),
+            _ => None,
+        };
+        if let Some(what) = refused {
+            let e = format!("DROP INDEX CONCURRENTLY does not support {what}");
+            return Err(error(SqlState::FEATURE_NOT_SUPPORTED, e));
+        }
         let mut drop: Vec<(Relation, &str)> = Vec::new();
         for t in &d.names {
             match self.find_index_and_lock(txn, t, path).await? {
@@ -168,15 +178,48 @@ impl Database {
             .with_hint(format!("You can drop {on} instead."))
             .into());
         }
-        if !search {
-            // What serializable transactions read of it says which writes they missed, and later
-            // writers would no longer meet it: `index_drop` moves it to the table first.
-            return Err(SqlError::unsupported("DROP INDEX of an index that keeps an order").into());
+        match search {
+            true => {
+                self.release(txn, &found.schema, name).await?;
+                txn.write(&SEARCHES.key(self.id(), &key)?, None)?;
+                self.mark(txn, found.id)?;
+            }
+            false => {
+                self.forget_index(
+                    txn,
+                    (found.table, &found.schema, found.group),
+                    (found.id, name),
+                )
+                .await?
+            }
         }
-        self.release(txn, &found.schema, name).await?;
-        txn.write(&SEARCHES.key(self.id(), &key)?, None)?;
-        self.mark(txn, found.id)?;
         self.fence(txn, (found.table, found.group)).await
+    }
+
+    /// Drops an ordered index, given by its id and name, of a table (its id, schema and group) that
+    /// is locked against everybody. What SERIALIZABLE transactions read of it tells which writes they
+    /// missed, and later writes of the table no longer meet it: it counts as read of the table's rows
+    /// from now on, as `index_drop` has it. A spread database tests what was read at `COMMIT`: there
+    /// the key that is written has been read by all who read of the index.
+    pub(crate) async fn forget_index(
+        &self,
+        txn: &Txn,
+        (table, schema, group): (u32, &str, u64),
+        (id, name): (u32, &str),
+    ) -> Result<(), Error> {
+        self.release(txn, schema, name).await?;
+        let key = INDEXES.key(self.id(), &[id_datum(table), id_datum(id)])?;
+        txn.write(&key, None)?;
+        self.mark(txn, id)?;
+        let (mut index, mut rows) = (Vec::new(), Vec::new());
+        key::begin(&mut index, self.id(), table, id);
+        key::begin(&mut rows, self.id(), table, 0);
+        if self.is_spread() {
+            txn.at(group).await?.write(&index, Some(&[])).await?;
+        } else {
+            txn.drop_index(&index, &rows)?;
+        }
+        Ok(())
     }
 
     /// Marks an id as one that a dropped table or index had.

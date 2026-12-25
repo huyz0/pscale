@@ -286,6 +286,8 @@ pub(crate) struct Txn {
     pub(crate) moves: Vec<Move>,
     /// What it read, at SERIALIZABLE in a spread database, unless it is READ ONLY.
     pub(crate) reads: Option<Box<Reads>>,
+    /// It dropped an index of a spread database, if not undone ([`INDEX_PREFIX`](crate::INDEX_PREFIX)).
+    pub(crate) drops: bool,
 }
 
 /// The queue a transaction stands in.
@@ -293,8 +295,7 @@ pub(crate) struct Txn {
 pub(crate) struct Waiting {
     pub(crate) key: KeyId,
     pub(crate) mode: LockMode,
-    /// The same number later is the same wait, unbroken: no other of this transaction has it, short
-    /// of four billion waits of others between two of its own.
+    /// The same number later is the same wait, unbroken, short of four billion waits between two.
     pub(crate) number: u32,
 }
 
@@ -323,6 +324,7 @@ impl Txn {
             waiting: None,
             moves: Vec::new(),
             reads: None,
+            drops: false,
         }
     }
 }

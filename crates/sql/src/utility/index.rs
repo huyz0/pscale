@@ -40,6 +40,8 @@ pub struct Drop {
     pub if_exists: bool,
     /// `CASCADE`.
     pub cascade: bool,
+    /// `CONCURRENTLY`.
+    pub concurrently: bool,
 }
 
 pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
@@ -164,10 +166,7 @@ pub(super) fn drop(d: &DropStmt) -> SqlResult<Utility> {
     let command = match ObjectType::try_from(d.remove_type) {
         Ok(ObjectType::ObjectTable) => Utility::DropTable,
         Ok(ObjectType::ObjectSequence) => Utility::DropSequence,
-        Ok(ObjectType::ObjectIndex) if !d.concurrent => Utility::DropIndex,
-        Ok(ObjectType::ObjectIndex) => {
-            return Err(SqlError::unsupported("DROP INDEX CONCURRENTLY"));
-        }
+        Ok(ObjectType::ObjectIndex) => Utility::DropIndex,
         _ => return Err(SqlError::unsupported("this DROP")),
     };
     let names = d
@@ -194,5 +193,6 @@ pub(super) fn drop(d: &DropStmt) -> SqlResult<Utility> {
         names,
         if_exists: d.missing_ok,
         cascade: d.behavior == DropBehavior::DropCascade as i32,
+        concurrently: d.concurrent,
     }))
 }

@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use pscale_clock::Timestamp;
 
+use super::serial::read_key;
 use super::{Engine, Known, Memory, View};
 use crate::txn::Move;
 use crate::{Isolation, LockMode, Step, TxnError, TxnId};
@@ -165,7 +166,7 @@ impl Engine {
                 self.conflict_in(id, key)?;
             }
             if looks.is_some() {
-                self.remember(id, |r| r.point(key))?;
+                self.remember(id, |r| read_key(r, key))?;
             }
             self.cancel_wait(id);
             return Ok(Step::Done(Memory::Has(Insert::Exists)));

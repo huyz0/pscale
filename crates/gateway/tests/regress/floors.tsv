@@ -12,7 +12,7 @@ copy	30	30
 copy2	50	180
 copydml	16	3
 copyselect	29	3
-create_index	227	149
+create_index	230	156
 date	265	0
 delete	10	0
 float4	85	1
@@ -21,7 +21,7 @@ functional_deps	0	18
 guc	166	15
 horology	388	0
 identity	108	59
-inet	92	4
+inet	93	4
 insert	44	182
 int2	69	0
 int4	97	0
@@ -29,7 +29,7 @@ int8	163	0
 interval	420	15
 join	250	246
 json	267	134
-jsonb	732	265
+jsonb	733	266
 jsonb_jsonpath	817	0
 jsonpath	223	0
 limit	51	8
