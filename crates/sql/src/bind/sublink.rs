@@ -16,6 +16,8 @@ impl Binder<'_> {
             Clause::Check => Some("cannot use subquery in check constraint"),
             Clause::CopyWhere => Some("cannot use subquery in COPY FROM WHERE condition"),
             Clause::Execute => Some("cannot use subquery in EXECUTE parameter"),
+            Clause::IndexExpression => Some("cannot use subquery in index expression"),
+            Clause::IndexPredicate => Some("cannot use subquery in index predicate"),
             _ => None,
         };
         if let Some(e) = refused {

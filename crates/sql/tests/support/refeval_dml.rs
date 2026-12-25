@@ -2,8 +2,10 @@
 //! with the per-row constraint checks Postgres makes.
 
 use pscale_exec::expr::Expr;
-use pscale_exec::plan::{PhysicalPlan as P, TableRef};
+use pscale_exec::plan::{OnConflict, PhysicalPlan as P, TableRef};
 use pscale_exec::types::Datum;
+
+use pscale_sql::plan::program::MET_ROWS;
 
 use super::{Eval, Result, fail, same};
 
@@ -13,15 +15,72 @@ impl Eval<'_, '_> {
         table: &TableRef,
         source: &P,
         returning: &[(Expr, String)],
+        conflict: Option<&OnConflict>,
     ) -> Result<Vec<Vec<Datum>>> {
         let rows = self.node(source)?;
         let mut out = Vec::new();
+        // The rows inserted or changed by this statement.
+        let mut own: Vec<Vec<Datum>> = Vec::new();
         for r in rows {
+            if let Some(c) = conflict {
+                self.check_nulls(table, &r)?;
+                if let Some(at) = self.clash(table, &r, None) {
+                    let new = match &c.update {
+                        Some(p) => self.do_update(p, table, at, &r, &own)?,
+                        None => None,
+                    };
+                    if let Some(new) = new {
+                        out.extend(self.returned(returning, &new)?);
+                        own.push(new);
+                    }
+                    continue;
+                }
+                own.push(r.clone());
+            }
             self.check(table, &r, None)?;
             out.extend(self.returned(returning, &r)?);
             self.tables.entry(table.id).or_default().push(r);
         }
         Ok(out)
+    }
+
+    /// Updates the row at `at`, which is in the way of `row`, as `update` says; the row after it, if
+    /// it does.
+    fn do_update(
+        &mut self,
+        update: &P,
+        table: &TableRef,
+        at: usize,
+        row: &[Datum],
+        own: &[Vec<Datum>],
+    ) -> Result<Option<Vec<Datum>>> {
+        let P::Update {
+            assignments,
+            source,
+            ..
+        } = update
+        else {
+            panic!("no update: {update:?}");
+        };
+        let old = self.tables[&table.id][at].clone();
+        if own.iter().any(|r| same(r, &old)) {
+            let e = "ON CONFLICT DO UPDATE command cannot affect row a second time";
+            return Err(fail("21000", e));
+        }
+        let met = [&old[..], &[Datum::Int4(0)], row].concat();
+        self.tables.insert(u64::from(MET_ROWS), vec![met]);
+        let Some(source) = self.node(source)?.pop() else {
+            return Ok(None);
+        };
+        let mut new = old;
+        for (c, e) in assignments {
+            new[*c] = self.eval(e, &source)?;
+        }
+        self.check(table, &new, Some(at))?;
+        if let Some(t) = self.tables.get_mut(&table.id) {
+            t[at].clone_from(&new);
+        }
+        Ok(Some(new))
     }
 
     pub(super) fn update(
@@ -111,8 +170,7 @@ impl Eval<'_, '_> {
         Ok(at)
     }
 
-    /// `NOT NULL` and the primary key's uniqueness, as Postgres checks them per row.
-    fn check(&self, table: &TableRef, row: &[Datum], at: Option<usize>) -> Result<()> {
+    fn check_nulls(&self, table: &TableRef, row: &[Datum]) -> Result<()> {
         for (c, d) in table.columns.iter().zip(row) {
             if !c.nullable && d.is_null() {
                 return Err(fail(
@@ -124,12 +182,17 @@ impl Eval<'_, '_> {
                 ));
             }
         }
+        Ok(())
+    }
+
+    /// The row but the one at `at` that has the primary key of `row`.
+    fn clash(&self, table: &TableRef, row: &[Datum], at: Option<usize>) -> Option<usize> {
         if table.primary_key.is_empty() {
-            return Ok(());
+            return None;
         }
         let key: Vec<Datum> = table.primary_key.iter().map(|&i| row[i].clone()).collect();
         let rows = self.tables.get(&table.id).map_or(&[][..], Vec::as_slice);
-        let clash = rows.iter().enumerate().any(|(i, r)| {
+        rows.iter().enumerate().position(|(i, r)| {
             Some(i) != at
                 && same(
                     &table
@@ -139,8 +202,13 @@ impl Eval<'_, '_> {
                         .collect::<Vec<_>>(),
                     &key,
                 )
-        });
-        if clash {
+        })
+    }
+
+    /// `NOT NULL` and the primary key's uniqueness, as Postgres checks them per row.
+    fn check(&self, table: &TableRef, row: &[Datum], at: Option<usize>) -> Result<()> {
+        self.check_nulls(table, row)?;
+        if self.clash(table, row, at).is_some() {
             return Err(fail(
                 "23505",
                 format!(

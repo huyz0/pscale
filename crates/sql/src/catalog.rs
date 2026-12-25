@@ -124,6 +124,43 @@ pub struct ViewDef {
     pub search_path: Vec<String>,
 }
 
+impl TableDef {
+    /// The constraint called `name`, if `primary` is the primary key's and `made` tells which of the
+    /// unique indexes a constraint made.
+    pub fn constraint(
+        &self,
+        name: &str,
+        primary: &str,
+        made: impl Fn(&IndexDef) -> bool,
+    ) -> Option<Constraint> {
+        let key = |columns: &[usize]| {
+            let mut columns = columns.to_vec();
+            columns.sort_unstable();
+            Constraint::Key(columns)
+        };
+        if let Some(columns) = &self.primary_key
+            && name == primary
+        {
+            return Some(key(columns));
+        }
+        let unique = self.indexes.iter().find(|i| i.unique && i.name == name);
+        if let Some(i) = unique.filter(|i| made(i)) {
+            return Some(key(&i.columns));
+        }
+        let check = self.checks.iter().any(|c| c.name == name);
+        check.then_some(Constraint::Check)
+    }
+}
+
+/// A constraint, as `ON CONFLICT` may name one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Constraint {
+    /// `PRIMARY KEY` or `UNIQUE`, and its columns in the table's order.
+    Key(Vec<usize>),
+    /// `CHECK`.
+    Check,
+}
+
 /// The catalog as of one version: everything a plan built under it may rely on.
 pub trait Catalog {
     /// The catalog version; a plan built under one version is never used under another.
@@ -138,6 +175,8 @@ pub trait Catalog {
     fn sequence(&self, _schema: &str, _name: &str) -> Option<u32> {
         None
     }
+    /// What constraint of `table` is called `name`.
+    fn constraint(&self, table: &TableDef, name: &str) -> Option<Constraint>;
     /// Whether `schema` exists.
     fn schema_exists(&self, schema: &str) -> bool;
     /// About how many rows `table` has now, if that is known. Asked for the tables of a join when it is
@@ -206,6 +245,10 @@ impl Catalog for MemCatalog {
 
     fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>> {
         self.tables.get(schema)?.get(name).cloned()
+    }
+
+    fn constraint(&self, table: &TableDef, name: &str) -> Option<Constraint> {
+        table.constraint(name, &format!("{}_pkey", table.name), |_| true)
     }
 
     fn schema_exists(&self, schema: &str) -> bool {

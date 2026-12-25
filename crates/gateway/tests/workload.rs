@@ -260,3 +260,90 @@ fn a_weaker_level_is_found_out() {
     assert!(found("read committed", "repeatable read"));
     assert!(found("repeatable read", "serializable"));
 }
+
+/// One statement of [`upserts_lose_nothing`]: what it adds to the sum of all counts.
+fn upsert(c: &mut Client, table: &str, rng: &mut Rng) -> i64 {
+    let (a, b) = (rng.below(3), rng.below(3));
+    let update = "do update set n = t.n + excluded.n";
+    let sql = match rng.below(8) {
+        0 => format!("delete from {table} where a = {a} returning -n"),
+        // To another key, which may be taken.
+        1 => format!("update {table} set a = {b} where a = {a} returning 0"),
+        2 => format!("insert into {table} as t values ({a}, 1) on conflict do nothing returning 1"),
+        3 => format!(
+            "insert into {table} as t values ({a}, 1) on conflict (a) do update set n = t.n + 1, \
+             a = {b} returning 1"
+        ),
+        _ => {
+            format!("insert into {table} as t values ({a}, 1) on conflict (a) {update} returning 1")
+        }
+    };
+    let moves = sql.contains(&format!("a = {b} "));
+    let answer = c.query(&sql);
+    if let Some(e) = answer.iter().find(|l| l.starts_with("error")) {
+        assert!(moves && e.contains("23505"), "{sql}: {e}");
+        return 0;
+    }
+    let row = answer.iter().find_map(|l| l.strip_prefix("row "));
+    row.map_or(0, |n| n.parse().unwrap())
+}
+
+/// At READ COMMITTED no upsert of a key fails, whoever inserts, moves or deletes it meanwhile, and
+/// each counts once.
+#[test]
+fn upserts_lose_nothing() {
+    let server = server::start(pscale_gateway::Settings::default());
+    let login = || Client::login(&server.addr, &[("database", "o")]).unwrap();
+    let mut admin = login();
+    admin.query("create table keyed (a int primary key, n int)");
+    admin.query("create table entries (a int unique, n int)");
+    let mut sessions: Vec<Client> = (0..4).map(|_| login()).collect();
+    for seed in 0..200_u64 {
+        let table = ["keyed", "entries"][seed as usize % 2];
+        assert!(rows(&admin.query(&format!("delete from {table}"))).is_some());
+        let sum: i64 = std::thread::scope(|all| {
+            let mut running = Vec::new();
+            for (i, c) in (0..).zip(&mut sessions) {
+                let mut rng = Rng(seed * 100 + i);
+                running.push(all.spawn(move || {
+                    let one = |_| upsert(c, table, &mut rng);
+                    (0..12).map(one).sum::<i64>()
+                }));
+            }
+            running.into_iter().map(|r| r.join().unwrap()).sum()
+        });
+        let left = rows(&admin.query(&format!("select coalesce(sum(n), 0) from {table}")));
+        assert_eq!(left.unwrap(), [sum.to_string()], "{table}, {seed}");
+        let twice = format!("select a from {table} group by a having count(*) > 1");
+        assert_eq!(rows(&admin.query(&twice)).unwrap(), [""; 0]);
+    }
+}
+
+/// Rows that are not inserted leave no lock, so statements that meet the same ones in another order
+/// never wait for each other.
+#[test]
+fn rows_left_alone_hold_nothing() {
+    let server = server::start(pscale_gateway::Settings::default());
+    let login = || Client::login(&server.addr, &[("database", "o")]).unwrap();
+    let mut admin = login();
+    admin.query("create table people (id int primary key, mail int unique)");
+    admin.query("insert into people values (1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 6)");
+    std::thread::scope(|all| {
+        for i in 0..4 {
+            let mut c = login();
+            all.spawn(move || {
+                let mut rng = Rng(i);
+                for _ in 0..100 {
+                    // New ids, in any order, and no new mail.
+                    let row = |_| format!("({}, {})", 10 + rng.below(6), 1 + rng.below(6));
+                    let rows: Vec<String> = (0..6).map(row).collect();
+                    let sql = format!(
+                        "insert into people values {} on conflict do nothing",
+                        rows.join(", ")
+                    );
+                    assert_eq!(c.query(&sql), ["done INSERT 0 0", "ready I"]);
+                }
+            });
+        }
+    });
+}

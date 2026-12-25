@@ -32,6 +32,9 @@ pub(crate) enum Clause {
     Check,
     /// A value given to a prepared statement.
     Execute,
+    /// The columns of a unique index and its condition, as `ON CONFLICT` names it.
+    IndexExpression,
+    IndexPredicate,
     Other,
 }
 
@@ -65,6 +68,8 @@ impl Clause {
             Clause::Default => "aggregate functions are not allowed in DEFAULT expressions",
             Clause::Check => "aggregate functions are not allowed in check constraints",
             Clause::Execute => "aggregate functions are not allowed in EXECUTE parameters",
+            Clause::IndexExpression => "aggregate functions are not allowed in index expressions",
+            Clause::IndexPredicate => "aggregate functions are not allowed in index predicates",
             Clause::Select
             | Clause::Having
             | Clause::OrderBy
@@ -98,6 +103,8 @@ impl Clause {
             Clause::Default => "window functions are not allowed in DEFAULT expressions",
             Clause::Check => "window functions are not allowed in check constraints",
             Clause::Execute => "window functions are not allowed in EXECUTE parameters",
+            Clause::IndexExpression => "window functions are not allowed in index expressions",
+            Clause::IndexPredicate => "window functions are not allowed in index predicates",
             Clause::Select | Clause::OrderBy | Clause::Other => return None,
         })
     }
@@ -119,6 +126,8 @@ impl Clause {
             Clause::Default => "DEFAULT expressions",
             Clause::Check => "check constraints",
             Clause::Execute => "EXECUTE parameters",
+            Clause::IndexExpression => "index expressions",
+            Clause::IndexPredicate => "index predicates",
             Clause::Select
             | Clause::GroupBy
             | Clause::OrderBy

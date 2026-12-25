@@ -2,7 +2,8 @@
 
 `specs/` holds files copied unchanged from the PostgreSQL 17.12 source, directory
 `src/test/isolation/specs/`; `out/` what a Postgres 17.12 answered to them through
-`../support/spec.rs`. Our own are `net-key-update` and `several-keys-update`. `../isolation.rs` runs every permutation of them on the server.
+`../support/spec.rs`. Our own are `net-key-update`, `several-keys-update`,
+`upsert-free-key` and `upsert-unique-read`. `../isolation.rs` runs every permutation of them on the server.
 
 Not run, by the first thing the server refuses in each (`PSCALE_SPECS=<dir> cargo test -p
 pscale-gateway --test isolation sort -- --ignored --nocapture` tells it again):
@@ -37,8 +38,6 @@ pscale-gateway --test isolation sort -- --ignored --nocapture` tells it again):
   `lock-committed-keyupdate`, `lock-update-traversal`
 - function pg_advisory_lock: `lock-committed-update`, `lock-update-delete`, `nowait-4`,
   `skip-locked-4`
-- ON CONFLICT: `insert-conflict-do-nothing`, `insert-conflict-do-update`,
-  `insert-conflict-serializable`
 - function generate_series(integer, integer): `alter-table-1`, `alter-table-2`, `index-only-scan`
 - functions in FROM: `merge-join`, `multiple-row-versions`, `nowait-5`
 - ALTER TABLE: `inplace-inval`, `plpgsql-toast`
@@ -47,7 +46,7 @@ pscale-gateway --test isolation sort -- --ignored --nocapture` tells it again):
 - INHERITS: `alter-table-4`
 - LOCK TABLE: `timeouts`
 - MERGE: `merge-insert-update`
-- WITH: `insert-conflict-do-update-3`
+- data-modifying statements in WITH: `insert-conflict-do-update-3`
 - a generated column: `eval-plan-qual`
 - a partial index: `partial-index`
 - a temporary table: `inherit-temp`

@@ -7,9 +7,11 @@
 
 mod alone;
 mod beside;
+mod conflict;
 mod copied;
 mod entries;
 mod list;
+mod look;
 mod recheck;
 mod refused;
 mod row;
@@ -26,9 +28,11 @@ use pscale_txn::{LockMode, RowOp, RowOps};
 use std::pin::pin;
 
 use alone::Alone;
+use conflict::{Claimed, Met};
 pub(crate) use copied::Asked;
 use list::Row;
 pub(crate) use list::{List, Source};
+use look::{Ahead, InTheWay};
 use seen::{Seen, Stretch};
 
 use crate::error::{Failure, Result, concurrent_update};
@@ -51,6 +55,10 @@ pub(crate) struct Target<'a> {
     columns: Vec<Field>,
     /// The rows found, if they are joined to others.
     seen: Option<Seen>,
+    /// The rows in the way of those to insert, for `ON CONFLICT DO UPDATE`.
+    met: Met,
+    /// How many rows it wrote.
+    count: u64,
     /// The row that is being written, counted from the first of its list.
     pub(crate) now: usize,
     /// Whether that row broke a constraint that it alone can break.
@@ -68,35 +76,41 @@ pub(crate) async fn write(
     let mut t = Target::new(st, w, table).await?;
     let mut run = st.run(&w.source, Written::new(st))?;
     run.all();
-    let (mut batch, mut count) = (Batch::empty(), 0);
+    let mut batch = Batch::empty();
     let mut pace = Pace::new(&w.source, &st.node);
     let needs = t.needs();
     let mut stretch = Stretch::default();
     let mut row = Vec::new();
     while pace.step(&mut run, &mut batch)? {
         let mut i = 0;
+        // What `ON CONFLICT` sees in the way of the next rows.
+        let mut ahead = Ahead::default();
         while i < batch.rows() {
             batch.row_into(i, |c| needs.as_ref().is_none_or(|n| n[c]), &mut row);
-            let failed = t.add(list, i, &mut row);
+            if w.conflict.is_some() && ahead.rows.len() == 0 {
+                ahead = t.look(&batch, i).await?;
+            }
+            let failed = t.add(list, i, &mut row, ahead.rows.next().flatten());
             i += 1;
             // The last before the source goes on, which may fail.
-            let full = list.is_full() || stretch.is_full(list.rows.len());
+            let full = list.is_full() || t.waits_for(list) || stretch.is_full(list.rows.len());
             if failed || full || i == batch.rows() {
-                let (wrote, next) = t.run_some(list, Source::Batch(&batch, &mut run)).await?;
-                count += wrote;
+                let next = t.run_some(list, Source::Batch(&batch, &mut run)).await?;
+                t.update_met(&mut run).await?;
                 stretch.ran(next.is_some());
                 i = next.unwrap_or(i);
             }
         }
     }
-    Ok((count, t.written.map(|w| (w, run))))
+    Ok((t.count, t.written.map(|w| (w, run))))
 }
 
 impl<'a> Target<'a> {
     /// The target of `w`, which writes `table`.
     pub(crate) async fn new(st: &'a Statement, w: &'a Write, table: &'a Table) -> Result<Self> {
         let mut keyed = Vec::new();
-        if let WriteKind::Update(_) = w.kind {
+        let updates = w.conflict.as_ref().is_some_and(|c| c.update.is_some());
+        if updates || matches!(w.kind, WriteKind::Update(_)) {
             keyed.extend(&table.rows.primary_key);
             for i in table.indexes.iter().filter(|i| i.unique) {
                 keyed.extend(&i.columns);
@@ -114,6 +128,8 @@ impl<'a> Target<'a> {
                 false => [&table.rows.columns[..], &w.beside].concat(),
             },
             seen: w.joined.then(|| Seen::new(st.budget.reservation())),
+            met: Met::new(st),
+            count: 0,
             now: 0,
             refused: false,
         })
@@ -137,18 +153,30 @@ impl Target<'_> {
     }
 
     /// Adds the operations of `row`, the one at `at` in its batch, to `list`; true if it fails
-    /// after them.
-    pub(crate) fn add(&mut self, list: &mut List, at: usize, row: &mut Vec<Datum>) -> bool {
+    /// after them. `way` is the row that is in its way, if one was seen.
+    pub(crate) fn add(
+        &mut self,
+        list: &mut List,
+        at: usize,
+        row: &mut Vec<Datum>,
+        way: Option<InTheWay>,
+    ) -> bool {
         let from = list.ops.len();
         let beside = self.beside(row);
-        let mut seen = None;
+        let (mut seen, mut met) = (None, None);
         let added = match &self.write.kind {
             WriteKind::Insert => {
                 let broken = self.broken(row);
                 if self.table.has_row_id() {
                     self.put_row_id(row);
                 }
-                self.insert(list, row, broken).map(|()| false)
+                match way {
+                    None => self.insert(list, row, broken),
+                    Some(way) => {
+                        { self.check(row, &broken) }.map(|()| met = Some(self.leave(list, way)))
+                    }
+                }
+                .map(|()| false)
             }
             WriteKind::Update(columns) => {
                 let broken = self.broken(row);
@@ -182,6 +210,7 @@ impl Target<'_> {
         };
         let kept = match added {
             Ok(true) => return false,
+            Ok(false) if met.is_some() => Ok(None),
             Ok(false) => self.kept(list, std::mem::take(row), beside),
             Err(e) => Err(e),
         };
@@ -194,6 +223,7 @@ impl Target<'_> {
             at,
             ops: from..list.ops.len(),
             failure,
+            met,
             kept,
             seen,
         });
@@ -230,27 +260,35 @@ impl Target<'_> {
     /// Runs `list`, whose rows are of `source` and are not joined, and empties it; returns how many
     /// rows it wrote.
     pub(crate) async fn run(&mut self, list: &mut List, source: Source<'_>) -> Result<u64> {
-        Ok(self.run_some(list, source).await?.0)
+        let before = self.count;
+        self.run_some(list, source).await?;
+        Ok(self.count - before)
     }
 
-    /// Runs `list`, whose rows are of `source`, and empties it; returns how many rows it wrote. If a
-    /// joined row was not written, for it does not match any more, another match of it may be, which
-    /// the list left out: it stops there, and returns the row to go on with.
-    async fn run_some(
-        &mut self,
-        list: &mut List,
-        mut source: Source<'_>,
-    ) -> Result<(u64, Option<usize>)> {
-        let (mut from, mut count, mut next) = (0, 0, None);
+    /// Runs `list`, whose rows are of `source`, and empties it. If a joined row was not written, for it
+    /// does not match any more, another match of it may be, which the list left out: it stops there, and
+    /// returns the row to go on with.
+    async fn run_some(&mut self, list: &mut List, mut source: Source<'_>) -> Result<Option<usize>> {
+        let (mut from, mut next) = (0, None);
         let List { ops, rows, .. } = &mut *list;
         let mut rows = rows.drain(..).peekable();
         loop {
             let (done, r) = self.ask(ops, from).await?;
             while let Some(row) = rows.next_if(|r| r.ops.end <= done) {
-                count += 1;
+                if let Some(now) = row.met {
+                    let seen = ops.get(row.ops.start);
+                    let (batch, run) = source.batch();
+                    self.meet(seen.key(), now, (batch, row.at), run).await?;
+                    continue;
+                }
+                self.count += 1;
                 self.now = row.at;
                 if let Some(e) = row.failure {
                     self.refused = true;
+                    // An earlier row's update may fail first.
+                    if let Source::Batch(_, run) = &mut source {
+                        self.update_met(run).await?;
+                    }
                     return Err(e);
                 }
                 self.keep(row.kept)?;
@@ -260,11 +298,45 @@ impl Target<'_> {
             };
             self.now = row.at;
             r.map_err(|e| failed(ops, done, e))?;
+            if row.met.is_some() {
+                let end = row.ops.end;
+                let met = rows.next().map(|r| (r.at, r.met));
+                let (at, met) = met.expect("it was there");
+                let (batch, run) = source.batch();
+                self.look_again(ops.get(done), met, (batch, at), run)
+                    .await?;
+                from = end;
+                continue;
+            }
+            if let RowOp::Insert(key, value) = ops.get(done)
+                && self.is_arbiter(key)
+            {
+                let (batch, run) = source.batch();
+                let met = self.claim_or_meet((key, value), batch.row(row.at), run);
+                from = match met.await? {
+                    Claimed::Done => done + 1,
+                    Claimed::Not => {
+                        self.take_back((row.ops.start..done).map(|i| ops.get(i)))
+                            .await?;
+                        let end = row.ops.end;
+                        rows.next();
+                        end
+                    }
+                };
+                continue;
+            }
             let again = self.row(&source, row, ops)?;
-            from = match self.alone(ops.get(done), again, &mut source).await? {
+            let ended = self.alone(ops.get(done), again, &mut source).await;
+            if let Err(e) = &ended
+                && e.is_of_a_row()
+                && let Source::Batch(_, run) = &mut source
+            {
+                self.update_met(run).await?;
+            }
+            from = match ended? {
                 Alone::Done => done + 1,
                 Alone::Row(written) => {
-                    count += u64::from(written);
+                    self.count += u64::from(written);
                     let (end, at, seen) = (row.ops.end, row.at, row.seen);
                     rows.next();
                     if !written && self.not_written(seen, &mut rows) {
@@ -277,7 +349,7 @@ impl Target<'_> {
         }
         drop(rows);
         list.clear();
-        Ok((count, next))
+        Ok(next)
     }
 
     /// Runs `ops` from `from` on as far as they go at once ([`pscale_store::Txn::run_rows`]), which
@@ -299,14 +371,6 @@ impl Target<'_> {
             LockMode::Update
         } else {
             LockMode::NoKeyUpdate
-        }
-    }
-
-    /// Keeps a row it wrote for `RETURNING`.
-    fn keep(&mut self, value: Option<Vec<u8>>) -> Result<()> {
-        match (&mut self.written, value) {
-            (Some(all), Some(value)) => all.push(value),
-            _ => Ok(()),
         }
     }
 }

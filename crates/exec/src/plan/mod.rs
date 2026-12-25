@@ -12,7 +12,7 @@ mod schema;
 mod test;
 
 pub use init::{Gives, InitValue, Known, Query, Recursion, Subplan};
-pub use joined::Joined;
+pub use joined::{Joined, OnConflict};
 pub use test::range_tests;
 
 use crate::expr::{AggExpr, Expr, Frame, WindowFunc};
@@ -417,6 +417,8 @@ pub enum PhysicalPlan {
         returning: Vec<(Expr, String)>,
         /// An `int4` over the row as inserted: which `CHECK` it is the first to break, or null.
         check: Option<Expr>,
+        /// `ON CONFLICT`.
+        conflict: Option<Box<OnConflict>>,
     },
     /// `UPDATE`: the source yields whole rows of the table, as read, and then `joined`'s columns.
     Update {

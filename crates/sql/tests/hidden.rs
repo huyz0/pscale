@@ -4,7 +4,9 @@
 use std::sync::Arc;
 
 use pscale_sql::types::{INT8, SqlType};
-use pscale_sql::{Catalog, ColumnDef, MemCatalog, Settings, SqlError, TableDef, bind_sql};
+use pscale_sql::{
+    Catalog, ColumnDef, Constraint, MemCatalog, Settings, SqlError, TableDef, bind_sql,
+};
 
 /// The catalog with a hidden column after every table's own.
 struct Hidden(MemCatalog);
@@ -26,6 +28,10 @@ impl Catalog for Hidden {
         });
         t.primary_key = Some(vec![t.columns.len() - 1]);
         Some(Arc::new(t))
+    }
+
+    fn constraint(&self, table: &TableDef, name: &str) -> Option<Constraint> {
+        self.0.constraint(table, name)
     }
 
     fn schema_exists(&self, schema: &str) -> bool {

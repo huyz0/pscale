@@ -20,6 +20,11 @@ pub(crate) fn fail<T>(code: &[u8; 5], message: impl Into<String>) -> Result<T> {
 }
 
 impl Failure {
+    /// Whether a row broke a constraint, and not the store or the session.
+    pub(crate) fn is_of_a_row(&self) -> bool {
+        self.0.code.starts_with(b"23")
+    }
+
     /// The same, its position counted from the start of a text that `before` precedes.
     pub(crate) fn shifted(mut self, before: &str) -> Self {
         if let Some(p) = &mut self.0.position {
@@ -159,13 +164,18 @@ pub(crate) fn elsewhere(store: &Store, e: pscale_catalog::Error) -> Failure {
 /// `40001` for a row that a commit after the snapshot changed.
 pub(crate) fn concurrent_update(e: StoreError) -> Failure {
     match e {
-        StoreError::Txn(TxnError::SerializationFailure) => PgError::error(
-            *b"40001",
-            "could not serialize access due to concurrent update",
-        )
-        .into(),
+        StoreError::Txn(TxnError::SerializationFailure) => changed_since(),
         e => e.into(),
     }
+}
+
+/// The error itself.
+pub(crate) fn changed_since() -> Failure {
+    PgError::error(
+        *b"40001",
+        "could not serialize access due to concurrent update",
+    )
+    .into()
 }
 
 #[cfg(test)]

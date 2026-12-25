@@ -49,6 +49,7 @@ impl Rows<'_> {
                 RowOp::Delete(k) => (4, k),
                 RowOp::Moved(k, _) => (5, k),
                 RowOp::Fresh(k, _) => (6, k),
+                RowOp::Seen(k) => (7, k),
             };
             out.push(kind);
             put_bytes(key, out);
@@ -58,7 +59,7 @@ impl Rows<'_> {
                 | RowOp::Put(_, v)
                 | RowOp::Moved(_, v)
                 | RowOp::Fresh(_, v) => put_bytes(v, out),
-                RowOp::Delete(_) => {}
+                RowOp::Delete(_) | RowOp::Seen(_) => {}
             }
         }
     }
@@ -75,6 +76,7 @@ impl Rows<'_> {
                 4 => RowOp::Delete(key),
                 5 => RowOp::Moved(key, take_key(b)?),
                 6 => RowOp::Fresh(key, take_bytes(b)?),
+                7 => RowOp::Seen(key),
                 _ => return None,
             });
         }

@@ -251,7 +251,14 @@ pub fn run(addr: &str, text: &str, theirs: &[Step]) -> Vec<Step> {
             .entry(who.into())
             .or_insert_with(|| login(&[]).expect("logs in"));
         let answer = if act == "?" {
-            c.until_ready()
+            let none = theirs
+                .get(out.len())
+                .is_some_and(|s| s.answer == ["no answer"]);
+            if none && !c.answers(WAITS) {
+                vec!["no answer".into()]
+            } else {
+                c.until_ready()
+            }
         } else if act == "\\cancel" {
             c.cancel();
             vec![]

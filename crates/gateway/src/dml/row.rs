@@ -1,6 +1,7 @@
 //! What a row that is written asks of the store.
 
 use pscale_exec::types::Datum;
+use pscale_sql::IndexDef;
 use pscale_txn::{LockMode, RowOp};
 
 use super::Target;
@@ -13,8 +14,20 @@ impl Target<'_> {
         self.check(row, &broken)?;
         self.value(row, &mut list.value)?;
         self.key(row, &mut list.to)?;
-        list.ops.push(RowOp::Insert(&list.to, &list.value));
-        self.index(list, None, Some(row))
+        if self.write.conflict.is_none() {
+            list.ops.push(RowOp::Insert(&list.to, &list.value));
+            return self.index(list, None, Some(row), |_| true);
+        }
+        // The keys that another row may have come before all that would have to be undone.
+        let first = |i: &IndexDef| self.arbitrates(i, row);
+        if self.is_arbiter(&list.to) {
+            list.ops.push(RowOp::Insert(&list.to, &list.value));
+            self.index(list, None, Some(row), first)?;
+        } else {
+            self.index(list, None, Some(row), first)?;
+            list.ops.push(RowOp::Insert(&list.to, &list.value));
+        }
+        self.index(list, None, Some(row), |i| !first(i))
     }
 
     /// Makes `old`, locked in `mode` under `list.key`, `new`.
@@ -37,13 +50,13 @@ impl Target<'_> {
             list.ops.push(RowOp::Delete(key));
             list.ops.push(RowOp::Moved(key, to));
         }
-        self.index(list, Some(old), Some(new))
+        self.index(list, Some(old), Some(new), |_| true)
     }
 
     /// Deletes `row`, locked under `list.key`.
     pub(super) fn delete(&self, list: &mut List, row: &[Datum]) -> Result<()> {
         list.ops.push(RowOp::Delete(&list.key));
-        self.index(list, Some(row), None)?;
+        self.index(list, Some(row), None, |_| true)?;
         if self.written.is_some() {
             self.value(row, &mut list.value)?;
         }

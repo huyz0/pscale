@@ -7,7 +7,9 @@ use pscale_exec::plan::TableRef;
 use pscale_sql::plan::table_ref;
 use pscale_sql::search::{Method, Metric, Options, SearchIndex};
 use pscale_sql::types::SqlType;
-use pscale_sql::{Catalog, CheckDef, ColumnDef, Identity, IndexDef, SequenceDef, TableDef};
+use pscale_sql::{
+    Catalog, CheckDef, ColumnDef, Constraint, Identity, IndexDef, SequenceDef, TableDef,
+};
 use pscale_store::Txn;
 
 use crate::database::is_private;
@@ -357,6 +359,12 @@ impl Catalog for Snapshot {
 
     fn sequence(&self, schema: &str, name: &str) -> Option<u32> {
         self.find_sequence(schema, name).map(|s| s.id)
+    }
+
+    fn constraint(&self, table: &TableDef, name: &str) -> Option<Constraint> {
+        let of = self.ids.get(&table.id)?;
+        let primary = of.primary_key_name.as_deref().unwrap_or_default();
+        table.constraint(name, primary, |i| of.unique_constraints.contains(&i.name))
     }
 
     fn schema_exists(&self, schema: &str) -> bool {

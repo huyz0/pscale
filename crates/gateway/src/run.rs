@@ -63,6 +63,10 @@ pub(crate) struct Statement {
     pub(crate) stop: Arc<Stop>,
     pub(crate) txn: Arc<Txn>,
     pub(crate) view: View,
+    /// Whether all statements of its transaction have this view.
+    pub(crate) one_snapshot: bool,
+    /// Whether what it reads counts for others.
+    pub(crate) serializable: bool,
     ahead: Option<Arc<Ahead>>,
     pub(crate) db: u64,
     catalog: Arc<Snapshot>,
@@ -246,6 +250,8 @@ impl Session {
             stop: Arc::clone(&self.stop),
             txn: Arc::clone(&seen.txn),
             view: seen.view,
+            one_snapshot: self.block.one_snapshot(),
+            serializable: self.block.is_serializable(),
             ahead: seen.ahead.take().map(Arc::new),
             db: self.db.data.id(),
             catalog: Arc::clone(&seen.catalog),

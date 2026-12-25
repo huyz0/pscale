@@ -269,6 +269,20 @@ impl Engine {
         }))
     }
 
+    /// Whether the row under `key` is the version that `view` sees, and nobody is changing it.
+    pub fn is_as_seen(&self, id: TxnId, view: View, key: &[u8]) -> bool {
+        let slot = self.keys.find(key).map(|at| &self.keys[at]);
+        if slot.is_some_and(|s| s.writers().iter().any(|w| w.txn != id)) {
+            return false;
+        }
+        match slot.and_then(|s| s.write_of(id)) {
+            Some(own) if own as usize >= view.mark => false,
+            // Its lock has kept others from the key since.
+            Some(own) if self.txns[&id].writes.get_at(own, view.mark).is_some() => true,
+            _ => self.changed_after(key, view.ts, LockMode::Update).is_none(),
+        }
+    }
+
     /// Whether a commit that `view` does not see changed the row under `key`: from REPEATABLE READ on
     /// [`Engine::lock_current`] then fails the transaction, unless that wrote the row itself since.
     pub fn is_changed_since(&self, view: View, key: &[u8], mode: LockMode) -> bool {

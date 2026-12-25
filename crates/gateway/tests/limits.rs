@@ -84,7 +84,72 @@ fn returned_rows_past_the_querys_memory_fail_the_write() {
         assert!(end[0].contains("| C 53200 |"), "{sql}: {:.200}", end[0]);
         assert_eq!(c.query("select count(*) from t")[1], "row 1000");
     }
+    // Rows in the way of others are kept until they are updated together.
+    let upsert = "insert into t select a, b, c from t on conflict (a) do update set b = 1 \
+                  where t.b > 1000000";
+    let end = c.query(upsert);
+    assert_eq!(end[0], "done INSERT 0 0", "{:.200}", end[0]);
+    let end = c.query(&format!("{upsert} or true returning *"));
+    assert!(end[0].contains("| C 53200 |"), "{:.200}", end[0]);
     assert_eq!(c.query("delete from t")[0], "done DELETE 1000");
+}
+
+/// Long rows in the way of short ones are updated a few at a time, however many there are.
+#[test]
+fn long_rows_in_the_way_are_not_held_all_at_once() {
+    let settings = Settings {
+        query_memory: 4 << 20,
+        ..Settings::default()
+    };
+    let server = start(settings);
+    let mut c = login(&server);
+    thousand(&mut c, ", c text");
+    let long = "x".repeat(20_000);
+    let end = c.query(&format!("update t set c = '{long}'"));
+    assert_eq!(end[0], "done UPDATE 1000");
+    let upsert = "insert into t select a from t on conflict (a) do update set b = 7";
+    assert_eq!(c.query(upsert)[0], "done INSERT 0 1000");
+    let left = c.query("select count(*), min(b), max(b), min(length(c)) from t");
+    assert_eq!(left[1], "row 1000 | 7 | 7 | 20000");
+}
+
+/// So are short rows in the way of long ones.
+#[test]
+fn long_rows_that_others_are_in_the_way_of_are_not_held_all_at_once() {
+    let settings = Settings {
+        query_memory: 4 << 20,
+        ..Settings::default()
+    };
+    let server = start(settings);
+    let mut c = login(&server);
+    thousand(&mut c, ", c text");
+    let upsert = "insert into t select a, 1, repeat('x', 2000) from t \
+                  on conflict (a) do update set b = length(excluded.c)";
+    assert_eq!(c.query(upsert)[0], "done INSERT 0 1000");
+    let left = c.query("select count(*), min(b), max(b), count(c) from t");
+    assert_eq!(left[1], "row 1000 | 2000 | 2000 | 0");
+}
+
+/// A row in the way counts against the query's memory, and one that is left alone is not read.
+#[test]
+fn a_row_in_the_way_past_the_querys_memory_is_refused() {
+    let settings = Settings {
+        query_memory: 700 << 10,
+        ..Settings::default()
+    };
+    let server = start(settings);
+    let mut c = login(&server);
+    c.query("create table t (a int primary key, b int, c text)");
+    for a in 1..=4 {
+        let long = "x".repeat(400_000);
+        let end = c.query(&format!("insert into t values ({a}, 0, '{long}')"));
+        assert_eq!(end[0], "done INSERT 0 1");
+    }
+    let from = "insert into t select a from generate_series(1, 4) a on conflict (a)";
+    let end = c.query(&format!("{from} do update set b = 1"));
+    assert!(end[0].contains("| C 53200 |"), "{:.200}", end[0]);
+    let end = c.query(&format!("{from} do nothing"));
+    assert_eq!(end[0], "done INSERT 0 0");
 }
 
 #[test]

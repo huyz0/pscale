@@ -208,6 +208,10 @@ impl Block {
         isolation(self.modes.level) != Isolation::ReadCommitted
     }
 
+    pub(crate) fn is_serializable(&self) -> bool {
+        isolation(self.modes.level) == Isolation::Serializable
+    }
+
     /// A mark for a portal made now.
     pub(crate) fn mark(&mut self) -> Mark {
         self.clock += 1;

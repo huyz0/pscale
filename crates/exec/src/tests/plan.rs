@@ -336,6 +336,7 @@ fn writes_check_their_source_and_returning() {
         source: values(&[SqlType::INT8, SqlType::varchar(5)]),
         returning: vec![(Expr::col(0), "id".into())],
         check: None,
+        conflict: None,
     };
     assert_eq!(types_of(&insert), [SqlType::INT8]);
     let wrong = PhysicalPlan::Insert {
@@ -344,6 +345,7 @@ fn writes_check_their_source_and_returning() {
         source: values(&[SqlType::INT8, SqlType::INT4]),
         returning: vec![],
         check: None,
+        conflict: None,
     };
     assert_eq!(state(&wrong), SqlState::DatatypeMismatch);
     let count = PhysicalPlan::Insert {
@@ -352,6 +354,7 @@ fn writes_check_their_source_and_returning() {
         source: values(&[]),
         returning: vec![],
         check: None,
+        conflict: None,
     };
     assert_eq!(state(&count), SqlState::DatatypeMismatch);
     let update = PhysicalPlan::Update {

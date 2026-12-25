@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "bab92591e2e03b70736e42d785f872ce8fc0f28298dff9755c897a4329ba1914", "cases": [
+{"server_version": 170012, "corpus_sha256": "389dfabc4c686b46018f9ea6f491cb63338ad31f88fac44effc396f62a6ce432", "cases": [
 {"mode": "describe", "sql": "select * from t", "describe": {"columns": [["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1]], "params": []}},
 {"mode": "describe", "sql": "select a, b from t", "describe": {"columns": [["a", 23, -1], ["b", 25, -1]], "params": []}},
 {"mode": "describe", "sql": "select t.a, t.* from t", "describe": {"columns": [["a", 23, -1], ["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1]], "params": []}},
@@ -409,7 +409,7 @@
 {"mode": "describe", "sql": "select sum(rank(1) within group (order by a, b)) from t", "error": {"code": "42883", "message": "function rank(integer, integer, text) does not exist", "position": 12, "hint": "To use the hypothetical-set aggregate rank, the number of hypothetical direct arguments (here 1) must match the number of ordering columns (here 2)."}},
 {"mode": "describe", "sql": "select sum(sum(a) within group (order by a)) from t", "error": {"code": "42883", "message": "function sum(integer, integer) does not exist", "position": 12, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
 {"mode": "describe", "sql": "select x.* from u x", "describe": {"columns": [["x", 23, -1], ["y", 25, -1], ["z", 1700, -1]], "params": []}},
-{"mode": "describe", "sql": "select u from u", "describe": {"columns": [["u", 245999, -1]], "params": []}},
+{"mode": "describe", "sql": "select u from u", "describe": {"columns": [["u", 51754, -1]], "params": []}},
 {"mode": "describe", "sql": "select * from w where (a, b) = (1, 'x')", "describe": {"columns": [["a", 23, -1], ["b", 25, -1], ["c", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "select a from t where a = 1 and exists (select 1 from u where u.x = t.a and u.y = t.b)", "describe": {"columns": [["a", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "select x, count(*) from u group by x having count(*) > (select count(*) from v where v.a = u.x)", "describe": {"columns": [["x", 23, -1], ["count", 20, -1]], "params": []}},
@@ -548,11 +548,11 @@
 {"mode": "describe", "sql": "select array_agg(a order by 5) from t", "describe": {"columns": [["array_agg", 1007, -1]], "params": []}},
 {"mode": "describe", "sql": "select array_agg(a order by nope) from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 29}},
 {"mode": "describe", "sql": "select array(select a, b from t)", "error": {"code": "42601", "message": "subquery must return only one column", "position": 8}},
-{"mode": "describe", "sql": "select array(select t from t)", "describe": {"columns": [["array", 245991, -1]], "params": []}},
+{"mode": "describe", "sql": "select array(select t from t)", "describe": {"columns": [["array", 51746, -1]], "params": []}},
 {"mode": "describe", "sql": "select array(select null::void)", "error": {"code": "42704", "message": "could not find array type for data type void", "position": null}},
 {"mode": "describe", "sql": "select array(select array[a] from t), array(select b::varchar(3) from t)", "describe": {"columns": [["array", 1007, -1], ["array", 1015, 7]], "params": []}},
 {"mode": "describe", "sql": "select array_agg(a order by a) over () from t", "error": {"code": "0A000", "message": "aggregate ORDER BY is not implemented for window functions", "position": 8}},
-{"mode": "describe", "sql": "select array_agg(t) from t", "describe": {"columns": [["array_agg", 245991, -1]], "params": []}},
+{"mode": "describe", "sql": "select array_agg(t) from t", "describe": {"columns": [["array_agg", 51746, -1]], "params": []}},
 {"mode": "describe", "sql": "select array_agg(distinct a order by 1) from t", "error": {"code": "42P10", "message": "in an aggregate with DISTINCT, ORDER BY expressions must appear in argument list", "position": 38}},
 {"mode": "describe", "sql": "select a, array_agg(b order by a) from t", "error": {"code": "42803", "message": "column \"t.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}},
 {"mode": "describe", "sql": "select b from t group by b order by array_agg(a order by b, a)", "describe": {"columns": [["b", 25, -1]], "params": []}},
@@ -934,5 +934,10 @@
 {"mode": "describe", "sql": "select t.a from t where exists (select 1 from u where max(u.x) > t.a)", "error": {"code": "42803", "message": "aggregate functions are not allowed in WHERE", "position": 55}},
 {"mode": "describe", "sql": "select a from t where exists (select 1 from u where sum(nope) > 2)", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 57}},
 {"mode": "describe", "sql": "select a from t where sum(nope) > 2", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 27}},
-{"mode": "describe", "sql": "select a from t join u on max(t.nope) = 1", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 31}}
+{"mode": "describe", "sql": "select a from t join u on max(t.nope) = 1", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 31}},
+{"mode": "describe", "sql": "insert into u values ($1, $2, $3) on conflict (x, y) do update set z = excluded.z + $4 where u.z < $5 returning *", "describe": {"columns": [["x", 23, -1], ["y", 25, -1], ["z", 1700, -1]], "params": [23, 25, 1700, 1700, 1700]}},
+{"mode": "describe", "sql": "insert into u values ($1, $2) on conflict (y, x) do nothing returning x + $3", "describe": {"columns": [["?column?", 23, -1]], "params": [23, 25, 23]}},
+{"mode": "describe", "sql": "insert into u (x, y) values (1, 'a') on conflict on constraint u_pkey do update set z = $1, y = excluded.y || $2", "describe": {"columns": [], "params": [1700, 25]}},
+{"mode": "describe", "sql": "insert into u select a, b from t where a = $1 on conflict (x, y) do update set (z, y) = (default, 'q')", "describe": {"columns": [], "params": [23]}},
+{"mode": "describe", "sql": "insert into u (x, y) values (1, 'a') on conflict (x, y) where z > $1 do nothing", "describe": {"columns": [], "params": [1700]}}
 ]}

@@ -18,6 +18,9 @@ use crate::{Chunk, StoreError, Weight};
 const ROWS_AT_ONCE: usize = 1_024;
 const BYTES_AT_ONCE: usize = 256 << 10;
 
+/// How many go first behind one that had to be asked for alone.
+const ROWS_AFTER_STOP: usize = 32;
+
 /// A transaction's rows in one group ([`Txn::at`]).
 pub struct At<'a> {
     pub(super) txn: &'a Txn,
@@ -349,12 +352,19 @@ impl At<'_> {
             }
             Part::There(p) => p,
         };
-        if from == 0 && a.is_sure(view, ops) && some_of(ops, 0) == ops.len() {
+        if from == 0 && a.is_sure(view, ops) && some_of(ops, 0, ROWS_AT_ONCE) == ops.len() {
             p.post((now, view), Rows::Of(ops, 0..ops.len()));
             return (ops.len(), Ok(()));
         }
+        // After a stop there may soon be another, and what lies behind it is sent in vain.
+        let mut most = if from == 0 {
+            ROWS_AT_ONCE
+        } else {
+            ROWS_AFTER_STOP
+        };
         while from < ops.len() {
-            let to = some_of(ops, from);
+            let to = some_of(ops, from, most);
+            most = ROWS_AT_ONCE.min(most * 4);
             if to == from {
                 return (from, Err(TxnError::RowTooLarge.into()));
             }
@@ -383,18 +393,20 @@ fn check_size(key: &[u8], value: Option<&[u8]>) -> Result<(), StoreError> {
     }
 }
 
-/// Up to where the operations of `ops` from `from` on go in one message: before one that is too
-/// large.
-fn some_of(ops: &RowOps, from: usize) -> usize {
+/// Up to where the operations of `ops` from `from` on go in one message, `most` of them: before one
+/// that is too large.
+fn some_of(ops: &RowOps, from: usize, most: usize) -> usize {
     let mut bytes = 0;
     let mut to = from;
-    while to < ops.len().min(from + ROWS_AT_ONCE) && bytes < BYTES_AT_ONCE {
+    while to < ops.len().min(from + most) && bytes < BYTES_AT_ONCE {
         let (key, value) = match ops.get(to) {
             RowOp::Insert(k, v) | RowOp::Put(k, v) | RowOp::Fresh(k, v) => (k, Some(v)),
             // A new key is no longer than the one of the row's insert.
-            RowOp::Lock(k, _) | RowOp::Object(k, _) | RowOp::Delete(k) | RowOp::Moved(k, _) => {
-                (k, None)
-            }
+            RowOp::Lock(k, _)
+            | RowOp::Object(k, _)
+            | RowOp::Seen(k)
+            | RowOp::Delete(k)
+            | RowOp::Moved(k, _) => (k, None),
         };
         if !fits(key, value) {
             break;
@@ -419,7 +431,7 @@ mod tests {
         for i in 0..2_000_u64 {
             ops.push(RowOp::Put(&i.to_be_bytes(), &vec![1; len]));
         }
-        some_of(&ops, 0)
+        some_of(&ops, 0, ROWS_AT_ONCE)
     }
 
     #[test]

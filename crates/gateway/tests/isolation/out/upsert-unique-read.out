@@ -1,0 +1,81 @@
+permutation nothing read upd ins1 c1 c2
+step nothing: INSERT INTO p VALUES (10, 1, 5) ON CONFLICT (mail) DO NOTHING;
+answer nothing
+  done INSERT 0 0
+  ready T
+step read: SELECT count(*) FROM b;
+answer read
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step upd: UPDATE p SET n = 1 WHERE id = 1;
+answer upd
+  done UPDATE 1
+  ready T
+step ins1: INSERT INTO b VALUES (1);
+answer ins1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation several read upd ins1 c2 c1
+step several: INSERT INTO p VALUES (11, 1, 5), (12, 1, 5) ON CONFLICT (mail) DO NOTHING;
+answer several
+  done INSERT 0 0
+  ready T
+step read: SELECT count(*) FROM b;
+answer read
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step upd: UPDATE p SET n = 1 WHERE id = 1;
+answer upd
+  done UPDATE 1
+  ready T
+step ins1: INSERT INTO b VALUES (1);
+answer ins1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation read nothing ins1 upd c1 c2
+step read: SELECT count(*) FROM b;
+answer read
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step nothing: INSERT INTO p VALUES (10, 1, 5) ON CONFLICT (mail) DO NOTHING;
+answer nothing
+  done INSERT 0 0
+  ready T
+step ins1: INSERT INTO b VALUES (1);
+answer ins1
+  done INSERT 0 1
+  ready T
+step upd: UPDATE p SET n = 1 WHERE id = 1;
+answer upd
+  done UPDATE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I

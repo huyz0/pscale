@@ -171,6 +171,9 @@ pub(crate) fn hoist(stmt: &mut Statement, init: &mut Inits) {
     for e in exprs {
         hoist_expr(e, init);
     }
+    if let Some(update) = super::do_update(stmt) {
+        hoist(update, init);
+    }
 }
 
 /// Calls `f` on every column that `rel` reads, its subqueries' too.

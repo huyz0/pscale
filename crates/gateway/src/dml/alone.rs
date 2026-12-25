@@ -109,7 +109,13 @@ impl Target<'_> {
             self.put_row_id(&mut row);
             let added = self.insert(&mut list, &row, Datum::Null);
             if list.ops.is_empty() || self.claim(&list.to, &list.value).await? {
-                self.run_one(&list, 1, &row).await?;
+                if self.write.conflict.is_some() {
+                    // Those before the row's own insert were done for the id that was not free.
+                    let ops = (0..list.ops.len()).map(|i| list.ops.get(i));
+                    let before = ops.take_while(|op| op.key() != &list.to[..]);
+                    self.take_back(before).await?;
+                }
+                self.run_one(&list, 0, &row).await?;
                 added?;
                 return self.keep(self.written.is_some().then_some(list.value));
             }
@@ -117,6 +123,7 @@ impl Target<'_> {
     }
 
     /// Runs `list`, which is of one row, from the operation at `from` on; `row` is what it writes.
+    /// A row without a primary key is there already.
     pub(super) async fn run_one(&self, list: &List, mut from: usize, row: &[Datum]) -> Result<()> {
         loop {
             let (done, r) = self.ask(&list.ops, from).await?;
@@ -126,7 +133,8 @@ impl Target<'_> {
             }
             match list.ops.get(done) {
                 RowOp::Insert(key, value) => {
-                    if !self.claim(key, value).await? {
+                    let is_there = self.table.has_row_id() && is_row(key);
+                    if !is_there && !self.claim(key, value).await? {
                         return Err(self.key_taken(key, row));
                     }
                 }

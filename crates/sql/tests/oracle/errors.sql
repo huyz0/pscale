@@ -1515,3 +1515,75 @@ update t set b = 1 where none = 2 returning nope
 update t set b = nope from nowhere where none = 2
 --# describe
 update t set b = $1 where a = $2 returning $1 || 'x'
+--# describe
+insert into u values (1) on conflict do update set z = 1
+--# describe
+insert into u values (1) on conflict (nope) do nothing
+--# describe
+insert into u values (1) on conflict (x desc) do nothing
+--# describe
+insert into u values (1) on conflict (x nulls first) do nothing
+--# describe
+insert into u values (1) on conflict (excluded.x) do nothing
+--# describe
+insert into u values (1) on conflict ((excluded.x)) do nothing
+--# describe
+insert into u values (1) on conflict ((count(*))) do nothing
+--# describe
+insert into u values (1) on conflict ((count(*) over ())) do nothing
+--# describe
+insert into u values (1) on conflict (((select 1))) do nothing
+--# describe
+insert into u values (1) on conflict ((generate_series(1, 2))) do nothing
+--# describe
+insert into u values (1) on conflict (x) where count(*) > 1 do nothing
+--# describe
+insert into u values (1) on conflict (x) where (select true) do nothing
+--# describe
+insert into u values (1) on conflict (x) where nope do nothing
+--# describe
+insert into u values (1) on conflict on constraint nope do nothing
+--# describe
+insert into u values (1) on conflict on constraint nope do update set z = 1 returning q
+--# describe
+insert into u values (1) on conflict (x, y) do update set z = z + 1
+--# describe
+insert into u values (1) on conflict (x, y) do update set nope = 1
+--# describe
+insert into u values (1) on conflict (x, y) do update set z = nope
+--# describe
+insert into u values (1) on conflict (x, y) do update set z = excluded.nope
+--# describe
+insert into u values (1) on conflict (x, y) do update set z = 'a'
+--# describe
+insert into u values (1) on conflict (x, y) do update set z = excluded.y
+--# describe
+insert into u values (1) on conflict (x, y) do update set z = 1, z = 2
+--# describe
+insert into u values (1) on conflict (x, y) do update set excluded.z = 1
+--# describe
+insert into u values (1) on conflict (x, y) do update set u.z = 1
+--# describe
+insert into u values (1) on conflict (x, y) do update set z = 1 where z > 1
+--# describe
+insert into u values (1) on conflict (x, y) do update set z = 1 where u.x
+--# describe
+insert into u values (1) on conflict (x, y) do update set z = 1 where count(*) > 1
+--# describe
+insert into u values (1) on conflict (x, y) do update set z = count(*)
+--# describe
+insert into u values (1) on conflict (x, y) do update set z = generate_series(1, 2)
+--# describe
+insert into u values (1) on conflict (x, y) do update set z = 1 returning excluded.z
+--# describe
+insert into u select a from t on conflict (x, y) do update set z = t.a
+--# describe
+insert into u select a from t on conflict (x, y) do update set z = t.a where nope
+--# describe
+insert into u as q values (1) on conflict (x, y) do update set z = u.z
+--# describe
+insert into u as excluded values (1) on conflict (x, y) do update set z = excluded.z
+--# describe
+insert into u values (nope) on conflict (nope) do nothing
+--# describe
+insert into u values (1) on conflict (x) do nothing returning nope

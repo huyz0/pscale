@@ -5,16 +5,16 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use pscale_exec::expr::Expr as X;
-use pscale_exec::plan::{Joined, PhysicalPlan as P};
+use pscale_exec::plan::{Joined, OnConflict, PhysicalPlan as P};
 
 use super::build::{Builder, Built};
 use super::compose_over;
 use super::inits::fields;
 use super::program::{BESIDE_ROW, CHANGED_ROW};
 use super::subquery::{self, Inits};
-use crate::bind::Statement;
+use crate::bind::{Arbiters, DoUpdate, Statement};
 use crate::catalog::{ColumnDef, TableDef};
-use crate::error::{SqlError, SqlResult};
+use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, JoinKind, Rel};
 use crate::types::SqlType;
 
@@ -24,7 +24,7 @@ pub(super) struct Beside {
     pub cols: Vec<(ColId, SqlType)>,
     /// The condition over a row that changed and the values of `cols`, as the source has it. The
     /// others' rows stay those that the row was joined to (`EvalPlanQual`).
-    pub recheck: Rel,
+    pub recheck: Option<Rel>,
 }
 
 impl Beside {
@@ -45,7 +45,9 @@ impl Beside {
             subquery::hoist_values(pred, input, init);
         }
         let mut beside = Self::written(stmt)?;
-        subquery::hoist_rel(&mut beside.recheck, init);
+        if let Some(r) = &mut beside.recheck {
+            subquery::hoist_rel(r, init);
+        }
         Some(beside)
     }
 
@@ -97,16 +99,40 @@ impl Beside {
             ..changed.clone()
         };
         Some(Beside {
-            recheck: over(pred, scan(changed, cols.clone()), scan(others, ids)),
+            recheck: Some(over(pred, scan(changed, cols.clone()), scan(others, ids))),
             cols: beside,
         })
     }
 
+    /// That of the rows that `update` changes.
+    pub fn met(update: &DoUpdate) -> Beside {
+        let Statement::Update {
+            source,
+            assignments,
+            ..
+        } = &*update.update
+        else {
+            unreachable!("an update");
+        };
+        let mut read = Vec::new();
+        assignments.iter().for_each(|(_, e)| e.columns(&mut read));
+        let read: BTreeSet<ColId> = read.into_iter().chain([update.place]).collect();
+        let beside: BTreeSet<ColId> = update.beside().filter(|c| read.contains(c)).collect();
+        let mut cols = source.output();
+        cols.retain(|(id, _)| beside.contains(id));
+        Beside {
+            cols,
+            recheck: None,
+        }
+    }
+
     /// Its plan, over the table's columns `cols` and its own.
     pub fn build(&self, b: &mut Builder, cols: &[ColId]) -> SqlResult<Box<Joined>> {
+        let recheck = self.recheck.as_ref();
+        let recheck = recheck.map(|r| rows(b.rel(r)?, &layout(cols, Some(self))));
         Ok(Box::new(Joined {
             columns: fields(&self.cols)?,
-            recheck: rows(b.rel(&self.recheck)?, &layout(cols, Some(self)))?,
+            recheck: recheck.transpose()?,
         }))
     }
 }
@@ -171,5 +197,35 @@ fn column(ty: SqlType) -> ColumnDef {
 
 /// The plan in `joined`, if there is one.
 pub(super) fn recheck(joined: &mut Option<Box<Joined>>) -> Option<&mut P> {
-    joined.as_mut().map(|j| &mut j.recheck)
+    joined.as_mut().and_then(|j| j.recheck.as_mut())
+}
+
+/// The `UPDATE` in `conflict`, if there is one.
+pub(super) fn do_update(conflict: &mut Option<Box<OnConflict>>) -> Option<&mut P> {
+    conflict.as_mut().and_then(|c| c.update.as_mut())
+}
+
+/// `infer_arbiter_indexes`: the unique indexes of `table` that decide, 0 for its primary key.
+pub(super) fn arbiters(table: &TableDef, of: &Arbiters) -> SqlResult<Option<Vec<u32>>> {
+    let columns = match of {
+        Arbiters::All => return Ok(None),
+        Arbiters::NoIndex => {
+            let e = "constraint in ON CONFLICT clause has no associated index";
+            return Err(SqlError::new(SqlState::WRONG_OBJECT_TYPE, e));
+        }
+        Arbiters::Of(columns) => columns,
+    };
+    let is = |key: &[usize]| {
+        columns.iter().all(|c| key.contains(c)) && key.iter().all(|c| columns.contains(c))
+    };
+    let primary = table.primary_key.iter().filter(|k| is(k)).map(|_| 0);
+    let unique = table.indexes.iter().filter(|i| i.unique && is(&i.columns));
+    let found: Vec<u32> = primary.chain(unique.map(|i| i.id)).collect();
+    if found.is_empty() {
+        return Err(SqlError::new(
+            SqlState::INVALID_COLUMN_REFERENCE,
+            "there is no unique or exclusion constraint matching the ON CONFLICT specification",
+        ));
+    }
+    Ok(Some(found))
 }

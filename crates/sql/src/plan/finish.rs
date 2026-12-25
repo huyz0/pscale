@@ -42,7 +42,9 @@ fn finish_joined(
 ) -> SqlResult<Vec<Field>> {
     let mut columns = table.columns.clone();
     if let Some(j) = joined {
-        finish_in(&mut j.recheck, false, f)?;
+        if let Some(p) = &mut j.recheck {
+            finish_in(p, false, f)?;
+        }
         columns.extend_from_slice(&j.columns);
     }
     Ok(columns)
@@ -231,9 +233,13 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
             source,
             returning,
             check,
+            conflict,
             ..
         } => {
             finish_in(source, gated, folding)?;
+            if let Some(p) = super::joined::do_update(conflict) {
+                finish_in(p, false, folding)?;
+            }
             fold_named(returning, &table.columns, folding)?;
             fold_check(check, &table.columns, folding);
             Ok(())

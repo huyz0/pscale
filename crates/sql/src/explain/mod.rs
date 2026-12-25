@@ -6,6 +6,7 @@
 //! [`Watch`] saw if it ran.
 
 mod before;
+mod conflict;
 mod cost;
 mod expr;
 mod node;

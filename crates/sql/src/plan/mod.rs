@@ -56,7 +56,7 @@ mod tests_rewrite;
 mod tests_window;
 
 use pscale_exec::expr::Expr as X;
-use pscale_exec::plan::{PhysicalPlan as P, Query};
+use pscale_exec::plan::{OnConflict, PhysicalPlan as P, Query, TableRef};
 
 use crate::bind::names::Names;
 use crate::bind::{Bound, OutputColumn, Statement};
@@ -246,6 +246,55 @@ pub fn plan_with(bound: &Bound, settings: &PlanSettings) -> SqlResult<Query> {
     plan_statement(bound.stmt.clone(), bound.next_col, (&bound.sizes, settings))
 }
 
+/// The `UPDATE` of an `ON CONFLICT`.
+pub(crate) fn do_update(stmt: &mut Statement) -> Option<&mut Statement> {
+    match stmt {
+        Statement::Insert { conflict, .. } => {
+            let update = conflict.as_mut().and_then(|c| c.update.as_mut());
+            update.map(|u| &mut *u.update)
+        }
+        _ => None,
+    }
+}
+
+/// Plans `update`, whose rows are joined to those of `beside`, if any.
+fn plan_update(
+    b: &mut build::Builder,
+    update: Statement,
+    beside: Option<joined::Beside>,
+    written: impl Fn(&TableDef, &[ColId]) -> SqlResult<TableRef>,
+) -> SqlResult<P> {
+    let Statement::Update {
+        table,
+        source,
+        cols,
+        assignments,
+        returning: ret,
+        row,
+        check,
+    } = update
+    else {
+        unreachable!("an update");
+    };
+    let built = b.rel(&source)?;
+    let all = joined::layout(&cols, beside.as_ref());
+    let low = lower::Lowerer { layout: &all };
+    let assignments = (assignments.iter())
+        .map(|(c, e)| Ok((*c, low.expr(e)?)))
+        .collect::<SqlResult<_>>()?;
+    Ok(P::Update {
+        table: written(&table, &cols)?,
+        assignments,
+        source: Box::new(match beside {
+            Some(_) => joined::rows(built, &all)?,
+            None => reorder(built, &all)?,
+        }),
+        returning: returning(&ret, &joined::layout(&row, beside.as_ref()))?,
+        check: over(check.as_ref(), &row)?,
+        joined: beside.map(|j| j.build(b, &cols)).transpose()?,
+    })
+}
+
 /// The columns read above calls that give rows, or in no such call.
 fn beside_sets(
     stmt: &Statement,
@@ -259,8 +308,18 @@ fn beside_sets(
             out.extend(output.iter().map(|c| c.id));
             rel
         }
-        Statement::Insert { source, .. } => {
+        Statement::Insert {
+            source, conflict, ..
+        } => {
             out.extend(source.output().into_iter().map(|(id, _)| id));
+            // Its scan has all that is read of either row.
+            let met = conflict.iter().filter_map(|c| c.update.as_ref());
+            met.for_each(|u| {
+                if let Statement::Update { source, .. } = &*u.update {
+                    out.extend(source.output().into_iter().map(|(id, _)| id));
+                    prune::beside_sets(source, &mut out);
+                }
+            });
             source
         }
         Statement::Update { source, cols, .. } | Statement::Delete { source, cols, .. } => {
@@ -299,9 +358,9 @@ pub(crate) fn plan_named(
     subquery::hoist(&mut stmt, &mut inits);
     let mut inits = inits.all;
     inits::prepare_all(&mut inits, source(&mut stmt), by)?;
-    if let Some(b) = &mut beside {
-        let rel = std::mem::replace(&mut b.recheck, crate::bind::one_row());
-        b.recheck = prepare(rel, by)?;
+    let recheck = beside.as_mut().and_then(|b| b.recheck.as_mut());
+    for rel in recheck.into_iter().chain(do_update(&mut stmt).map(source)) {
+        *rel = prepare(std::mem::replace(rel, crate::bind::one_row()), by)?;
     }
     let mut b = build::Builder {
         names,
@@ -342,7 +401,19 @@ pub(crate) fn plan_named(
             returning: ret,
             row,
             check,
+            conflict,
         } => {
+            let conflict = conflict.map(|c| {
+                let update = c.update.map(|u| {
+                    let beside = joined::Beside::met(&u);
+                    plan_update(&mut b, *u.update, Some(beside), written)
+                });
+                let conflict = OnConflict {
+                    arbiters: joined::arbiters(&table, &c.arbiters)?,
+                    update: update.transpose()?,
+                };
+                SqlResult::Ok(Box::new(conflict))
+            });
             let built = b.rel(&source)?;
             let ids: Vec<ColId> = source.output().iter().map(|(id, _)| *id).collect();
             P::Insert {
@@ -351,36 +422,10 @@ pub(crate) fn plan_named(
                 source: Box::new(reorder(built, &ids)?),
                 returning: returning(&ret, &row)?,
                 check: over(check.as_ref(), &row)?,
+                conflict: conflict.transpose()?,
             }
         }
-        Statement::Update {
-            table,
-            source,
-            cols,
-            assignments,
-            returning: ret,
-            row,
-            check,
-        } => {
-            let built = b.rel(&source)?;
-            let all = joined::layout(&cols, beside.as_ref());
-            let low = lower::Lowerer { layout: &all };
-            let assignments = assignments
-                .iter()
-                .map(|(c, e)| Ok((*c, low.expr(e)?)))
-                .collect::<SqlResult<_>>()?;
-            P::Update {
-                table: written(&table, &cols)?,
-                assignments,
-                source: Box::new(match beside {
-                    Some(_) => joined::rows(built, &all)?,
-                    None => reorder(built, &all)?,
-                }),
-                returning: returning(&ret, &joined::layout(&row, beside.as_ref()))?,
-                check: over(check.as_ref(), &row)?,
-                joined: beside.map(|j| j.build(&mut b, &cols)).transpose()?,
-            }
-        }
+        update @ Statement::Update { .. } => plan_update(&mut b, update, beside, written)?,
         Statement::Delete {
             table,
             source,
@@ -414,10 +459,13 @@ pub(crate) fn plan_named(
     }
     finish::finish(&mut root, &folding)?;
     let mut root = paths::choose(root, &ways, by.1);
-    if let P::Update { joined, .. } | P::Delete { joined, .. } = &mut root
-        && let Some(j) = joined
-    {
-        j.recheck = paths::choose(j.recheck.clone(), &ways, by.1);
+    let looked_at = match &mut root {
+        P::Update { joined, .. } | P::Delete { joined, .. } => joined::recheck(joined),
+        P::Insert { conflict, .. } => joined::do_update(conflict),
+        _ => None,
+    };
+    if let Some(p) = looked_at {
+        *p = paths::choose(p.clone(), &ways, by.1);
     }
     quals::order_quals(&mut root);
     Ok(Query { init, root })

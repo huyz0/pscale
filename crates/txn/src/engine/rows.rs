@@ -8,6 +8,7 @@ use crate::{LockMode, Step, TxnError, TxnId};
 enum What {
     Lock(LockMode),
     Object(LockMode),
+    Seen,
     Insert,
     Put,
     Fresh,
@@ -30,6 +31,9 @@ pub enum RowOp<'a> {
     Lock(&'a [u8], LockMode),
     /// [`Engine::lock_object`].
     Object(&'a [u8], LockMode),
+    /// Nothing, done if the row is as the view saw it and nobody is changing it
+    /// ([`Engine::is_as_seen`]).
+    Seen(&'a [u8]),
     /// [`Engine::insert_unique`], done if the key was free.
     Insert(&'a [u8], &'a [u8]),
     /// [`Engine::write_derived`] of a value.
@@ -54,7 +58,7 @@ impl RowOp<'_> {
     /// Its key.
     pub fn key(&self) -> &[u8] {
         match self {
-            RowOp::Lock(k, _) | RowOp::Object(k, _) | RowOp::Delete(k) => k,
+            RowOp::Lock(k, _) | RowOp::Object(k, _) | RowOp::Seen(k) | RowOp::Delete(k) => k,
             RowOp::Insert(k, _) | RowOp::Put(k, _) | RowOp::Moved(k, _) | RowOp::Fresh(k, _) => k,
         }
     }
@@ -66,6 +70,7 @@ impl RowOps {
         let (what, key, value) = match op {
             RowOp::Lock(k, mode) => (What::Lock(mode), k, &[][..]),
             RowOp::Object(k, mode) => (What::Object(mode), k, &[][..]),
+            RowOp::Seen(k) => (What::Seen, k, &[][..]),
             RowOp::Insert(k, v) => (What::Insert, k, v),
             RowOp::Put(k, v) => (What::Put, k, v),
             RowOp::Fresh(k, v) => (What::Fresh, k, v),
@@ -95,6 +100,7 @@ impl RowOps {
         match op.what {
             What::Lock(mode) => RowOp::Lock(key, mode),
             What::Object(mode) => RowOp::Object(key, mode),
+            What::Seen => RowOp::Seen(key),
             What::Insert => RowOp::Insert(key, value),
             What::Put => RowOp::Put(key, value),
             What::Fresh => RowOp::Fresh(key, value),
@@ -181,6 +187,7 @@ impl Engine {
                 now == Step::Done(Current::Same)
             }
             RowOp::Object(key, mode) => self.lock_object(id, key, mode)? == Step::Done(()),
+            RowOp::Seen(key) => self.is_as_seen(id, view, key),
             RowOp::Insert(key, value) => match self.insert_unique(id, key, value, known)? {
                 Step::Done(Memory::Below(base)) => return Ok(RowsStop::Below(base)),
                 now => now == Step::Done(Memory::Has(Insert::Inserted)),

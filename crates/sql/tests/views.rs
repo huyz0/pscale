@@ -6,7 +6,9 @@ use std::sync::Arc;
 use pscale_exec::scalar::eval::Env;
 use pscale_sql::cache::Prepared;
 use pscale_sql::plan::PlanSettings;
-use pscale_sql::{Catalog, MemCatalog, Settings, SqlError, Statement, TableDef, ViewDef, bind_sql};
+use pscale_sql::{
+    Catalog, Constraint, MemCatalog, Settings, SqlError, Statement, TableDef, ViewDef, bind_sql,
+};
 
 struct Views {
     tables: MemCatalog,
@@ -57,6 +59,10 @@ impl Catalog for Views {
     fn view(&self, schema: &str, name: &str) -> Option<Arc<ViewDef>> {
         let mut all = self.views.iter();
         all.find(|v| v.schema == schema && v.name == name).cloned()
+    }
+
+    fn constraint(&self, table: &TableDef, name: &str) -> Option<Constraint> {
+        self.tables.constraint(table, name)
     }
 
     fn schema_exists(&self, schema: &str) -> bool {

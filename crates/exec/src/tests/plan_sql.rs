@@ -42,6 +42,7 @@ fn writes_are_refused() {
         source: Box::new(values(vec![])),
         returning: vec![],
         check: None,
+        conflict: None,
     };
     assert_eq!(
         plan(&insert).unwrap_err().state,

@@ -92,10 +92,6 @@ reason = "MERGE is outside the M3 statements"
 masks = ["42601"]
 
 [[refused]]
-feature = "ON CONFLICT"
-reason = "upsert arrives with the executor's unique-index probes; parse-only until then"
-
-[[refused]]
 feature = "function numeric_inc"
 reason = "an internal support function; never callable in pscale"
 

@@ -136,6 +136,45 @@ fn a_row_whose_id_is_taken_gets_the_next() {
     }
 }
 
+/// The same where the keys of `ON CONFLICT` come before the row: they lead to where the row is then.
+#[test]
+fn a_row_that_met_no_other_gets_the_next_id_too() {
+    let store = server::common::open(&server::common::Disk::default());
+    let start = || server::start_at(store.clone(), Settings::default(), 2, Still);
+    let server = start();
+    let mut c = login(&server);
+    ask(&mut c, "create table t (a int, b int)");
+    ask(&mut c, "create unique index on t (a)");
+    ask(&mut c, "create unique index on t (b)");
+    let first = "insert into t values (1, 1), (2, 2), (3, 3)";
+    assert_eq!(ask(&mut c, first), "");
+    drop((c, server));
+    let server = start();
+    let mut c = login(&server);
+    let sql = "insert into t values (4, 4), (2, 9), (5, 1), (6, 6) on conflict do nothing \
+               returning a, b";
+    assert_eq!(ask(&mut c, sql), "4 | 4; 6 | 6");
+    drop((c, server));
+    let server = start();
+    let mut c = login(&server);
+    let sql = "insert into t values (7, 7), (2, 0), (8, 8) on conflict (a) \
+               do update set b = t.b + 100 returning a, b";
+    assert_eq!(ask(&mut c, sql), "7 | 7; 2 | 102; 8 | 8");
+    let all = ask(&mut c, "select a from t where b + 0 > 0 order by a");
+    assert_eq!(all, "1; 2; 3; 4; 6; 7; 8");
+    for (a, b) in [(1, 1), (2, 102), (3, 3), (4, 4), (6, 6), (7, 7), (8, 8)] {
+        let row = format!("{a} | {b}");
+        for by in [format!("a = {a}"), format!("b = {b}")] {
+            let sql = format!("select a, b from t where {by}");
+            assert_eq!(ask(&mut c, &sql), row);
+        }
+    }
+    for free in ["a = 5", "b = 9", "b = 2"] {
+        let sql = format!("select a, b from t where {free}");
+        assert_eq!(ask(&mut c, &sql), "");
+    }
+}
+
 /// A prepared write is about the table its name means now: the one it meant before is not even
 /// locked, or this would wait for whoever drops it.
 #[test]

@@ -127,8 +127,11 @@ pub(super) fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             source,
             returning,
             check,
+            conflict,
             ..
         } => {
+            let update = super::joined::do_update(conflict);
+            update.into_iter().for_each(|p| each_expr(p, f));
             returning.iter_mut().for_each(|(e, _)| f(e));
             opt(check, f);
             each_expr(source, f);

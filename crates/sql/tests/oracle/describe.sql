@@ -1882,3 +1882,13 @@ select a from t where exists (select 1 from u where sum(nope) > 2)
 select a from t where sum(nope) > 2
 --# describe
 select a from t join u on max(t.nope) = 1
+--# describe
+insert into u values ($1, $2, $3) on conflict (x, y) do update set z = excluded.z + $4 where u.z < $5 returning *
+--# describe
+insert into u values ($1, $2) on conflict (y, x) do nothing returning x + $3
+--# describe
+insert into u (x, y) values (1, 'a') on conflict on constraint u_pkey do update set z = $1, y = excluded.y || $2
+--# describe
+insert into u select a, b from t where a = $1 on conflict (x, y) do update set (z, y) = (default, 'q')
+--# describe
+insert into u (x, y) values (1, 'a') on conflict (x, y) where z > $1 do nothing
