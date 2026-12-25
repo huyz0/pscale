@@ -168,6 +168,7 @@ cheap, and cuts the second.
 | FR-I6 | BM25 index (`USING bm25`, `<@>`): ranked top k with phrases and in-index filters, which also makes hybrid text and vector queries plain SQL (OQ-63) | v1.x | Neon, ParadeDB and pg_textsearch have one | M10: matching rows equal a sequential scan's under random histories; top 100 and scores equal a reference BM25 on a merged index; warm top 10 ≥ 1× Postgres 17's GIN plus `ts_rank` per core |
 | FR-I7 | A search on any index sees exactly its snapshot: every commit at or below it, the transaction's own writes, nothing rolled back. No asynchronous mode (OQ-63) | v1.x | seekdb's default is briefly stale | M10: random transactions (prepared ones included), seals, merges, crashes and handovers against a sequential scan at the same snapshot |
 | FR-I8 | A search can be sorted by a column, counted, grouped and highlighted (`ts_headline`), with the same answers as from the rows; the index gives sorting and aggregates itself where that is cheaper (OQ-64) | v1.x | OpenSearch and ParadeDB answer these from the index | After M10: random queries equal the same queries over a sequential scan; `ts_headline` equals Postgres 17's |
+| FR-I9 | `INCLUDE (columns)` on `gin`, `bm25`, `hnsw` and `ivfflat`: conditions on these columns are tested in the index, and rows are made of them. A difference from Postgres, whose `gin` refuses it (`0A000`), as pgvector's indexes do (OQ-98) | v1.x | OceanBase and ParadeDB filter in the index | M10 columns: AC-120 to AC-124 |
 
 ### 2.7 Transactions and concurrency (FR-X)
 

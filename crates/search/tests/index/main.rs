@@ -3,6 +3,7 @@
 mod alone;
 mod beside;
 mod builds;
+mod columns;
 #[path = "../common/mod.rs"]
 mod common;
 mod near;

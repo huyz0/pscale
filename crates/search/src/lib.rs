@@ -13,10 +13,12 @@
 //!   that the bucket's manifest carries.
 //! - [`service`]: a node's indexes: it opens them, hands them the commits, seals them with each fold,
 //!   and creates, builds, merges and drops them between folds.
+//! - [`columns`]: other columns beside, and conditions over them.
 //! - [`vectors`]: the index over a column of vectors.
 //! - [`ranked`]: the index that ranks texts by BM25.
 //! - [`words`]: the index over the lexemes of a text.
 
+pub mod columns;
 pub mod directory;
 pub mod index;
 pub mod memory;

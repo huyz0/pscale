@@ -1,5 +1,6 @@
 //! What a build of an index of vectors holds is enough for what it writes.
 
+use pscale_search::columns::NONE;
 use pscale_search::index::Build;
 use pscale_search::vectors::{Similarity, change, definition};
 use pscale_search::words::{self, Words};
@@ -20,12 +21,12 @@ fn a_build_that_took_all_its_memory_still_writes() {
     for (dims, limit) in [(16, 12 << 20), (128, 24 << 20), (512, 24 << 20)] {
         let memory = Memory::new(limit);
         let room = Room::new(&w.instances[0].cache, INDEXES[0].0, &memory);
-        let of = definition(dims, Similarity::Euclidean).unwrap();
+        let of = definition(dims, Similarity::Euclidean, &[]).unwrap();
         let mut build = Build::new(&room, &of, None).unwrap();
         let mut rows = 0_u32;
         loop {
             let vector = (0..dims).map(|_| number()).collect();
-            let row = change(&rows.to_be_bytes(), Some(vector));
+            let row = change(&rows.to_be_bytes(), Some(vector), NONE);
             match build.add(1, vec![row]) {
                 Ok(()) => rows += 1,
                 Err(IndexError::Memory) => break,
@@ -50,14 +51,14 @@ fn a_build_of_rows_with_long_keys_still_writes() {
     for (limit, words) in [(12 << 20, 1), (24 << 20, 1), (24 << 20, 40)] {
         let memory = Memory::new(limit);
         let room = Room::new(&w.instances[0].cache, INDEXES[0].0, &memory);
-        let of = words::definition().unwrap();
+        let of = words::definition(&[]).unwrap();
         let mut build = Build::new(&room, &of, None).unwrap();
         let mut rows = 0_u32;
         loop {
             let key = format!("{}{rows}", "k".repeat(1500));
             let all: Vec<_> = (0..words).map(|i| format!("w{i}x{}", rows % 97)).collect();
             let all = Words::Of(all.iter().map(String::as_bytes).collect());
-            match build.add(1, vec![words::change(key.as_bytes(), Some(all))]) {
+            match build.add(1, vec![words::change(key.as_bytes(), Some(all), NONE)]) {
                 Ok(()) => rows += 1,
                 Err(IndexError::Memory) => break,
                 Err(e) => panic!("{e:?}"),

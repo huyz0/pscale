@@ -37,6 +37,7 @@ pub use define::{Notice, key_text, schema_known};
 pub use directory::{Directory, Home};
 pub use error::{Error, Violation};
 pub use lock::no_relation;
+pub use names::index_columns;
 pub use numbers::{Mark, OwnNumbers};
 pub use sight::TxnCatalog;
 pub use snapshot::{Snapshot, Table};

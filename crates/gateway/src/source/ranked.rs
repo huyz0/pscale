@@ -5,16 +5,16 @@ use std::time::Duration;
 
 use pscale_exec::Result;
 use pscale_exec::memory::Reservation;
-use pscale_exec::plan::{NearRef, TableRef};
+use pscale_exec::plan::{Beside, NearRef, TableRef};
 use pscale_exec::scalar::search::{Configuration, config_oid};
 use pscale_exec::types::Datum;
 use pscale_search::ranked::{self, Asked as Words, Counts, Ranking};
 use pscale_search::{IndexError, SearchIndex};
 
 use super::Reader;
-use super::asked::{Asked, HIT, Hold, Own, ROW, ask, hold_keys, longest};
+use super::asked::{Asked, Hold, Own, ROW, ask, hold_keys, longest, room};
 use super::keys::Keys;
-use crate::search::about::{self, Texts};
+use crate::search::about::{self, Included, Texts};
 
 /// What it costs a scan to read a text's words, at the least.
 const READ: Duration = Duration::from_micros(1);
@@ -37,7 +37,7 @@ const WORD: usize = 8 << 10;
 /// without changing it.
 fn ask_of<T>(
     of: &Reader,
-    (table, index, texts): (&TableRef, &NearRef, &Texts),
+    (table, index, texts, included): (&TableRef, &NearRef, &Texts, &Included),
     held: &mut Hold<'_>,
     search: impl FnOnce(&SearchIndex, &mut Own<'_>) -> std::result::Result<Option<T>, IndexError>,
 ) -> Result<Option<T>> {
@@ -45,23 +45,24 @@ fn ask_of<T>(
     let asked = Asked {
         range: &range,
         index: index.id,
-        read: &|key, row| texts.read(key, row),
+        read: &|key, row| texts.read(key, row, included),
         row: ROW + READ,
         sought: None,
     };
     ask(of, &asked, held, |index, own, _| search(index, own))
 }
 
-/// The texts of the column of `index`; none if it cannot serve.
+/// The texts of the column of `index` and what it has beside; none if it cannot serve.
 fn texts(
     of: &Reader,
     (table, index): (&TableRef, &NearRef),
     by: Configuration,
-) -> Result<Option<Texts>> {
+) -> Result<Option<(Texts, Included)>> {
     if of.group_of(table)?.is_some() {
         return Ok(None);
     }
-    Ok(Texts::of(table, index.column, config_oid(by)))
+    let texts = Texts::of(table, index.column, config_oid(by));
+    Ok(texts.zip(Included::of(table, &index.included)))
 }
 
 /// How many texts have each of the words. None if the index does not serve.
@@ -73,26 +74,29 @@ pub(super) fn counts(
     if words.words().len() > WORDS {
         return Ok(None);
     }
-    let Some(texts) = texts(of, (table, index), by)? else {
+    let Some((texts, included)) = texts(of, (table, index), by)? else {
         return Ok(None);
     };
     let mut held = Hold::of(&of.budget);
-    ask_of(of, (table, index, &texts), &mut held, |index, own| {
-        ranked::counts(index, of.view.ts().as_u64(), words, own).map(Some)
-    })
+    ask_of(
+        of,
+        (table, index, &texts, &included),
+        &mut held,
+        |index, own| ranked::counts(index, of.view.ts().as_u64(), words, own).map(Some),
+    )
 }
 
-/// The keys of the `rows` rows of `table` that rank best by `ranking`, or of all that have something of
+/// The keys of the `rows` rows of `table` that rank best by `ranking` of those that meet `beside`, or of all that have something of
 /// what it asks for if they are fewer, and the memory they take. None if the index does not serve.
 pub(super) fn best(
     of: &Reader,
     (table, index): (&TableRef, &NearRef),
-    (ranking, rows): (&Datum, usize),
-) -> Result<Option<(Keys, Reservation)>> {
+    (ranking, beside, rows): (&Datum, &[Beside<Vec<Datum>>], usize),
+) -> Result<Option<(Keys, bool, Reservation)>> {
     let Some(ranking) = ranking.bytes().and_then(Ranking::of_bytes) else {
         return Ok(None);
     };
-    let Some(texts) = texts(of, (table, index), ranking.configuration)? else {
+    let Some((texts, included)) = texts(of, (table, index), ranking.configuration)? else {
         return Ok(None);
     };
     let phrases = ranking.asked.phrases().iter().map(|p| p.words().len());
@@ -103,14 +107,21 @@ pub(super) fn best(
         return Ok(None);
     }
     let mut held = Hold::of(&of.budget);
-    if !held.resize(rows * (HIT + longest(table)) + words * WORD)? {
+    if !held.resize(room(rows, longest(table)) + words * WORD + about::weight(beside))? {
         return Ok(None);
     }
-    let found = ask_of(of, (table, index, &texts), &mut held, |index, own| {
-        ranked::best(index, of.view.ts().as_u64(), (&ranking, rows), own).map(Some)
+    let conditions = included.conditions(&index.included, beside).0;
+    let texts = (table, index, &texts, &included);
+    let found = ask_of(of, texts, &mut held, |index, own| {
+        let ranking = (&ranking, &conditions[..], rows);
+        ranked::best(index, of.view.ts().as_u64(), ranking, own).map(Some)
     })?;
     match found {
-        Some(keys) => hold_keys(keys, held),
+        // It has all rows with a word that is asked for.
+        Some(keys) => {
+            let all = keys.len() < rows;
+            hold_keys(keys, held, all)
+        }
         None => Ok(None),
     }
 }

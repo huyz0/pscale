@@ -2,12 +2,14 @@
 //! a fixed value under a `LIMIT`, which is what pgvector's `hnsw` and `ivfflat` indexes serve, or
 //! what a text gets for some words, for a `bm25` index.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use pscale_exec::expr::{BinaryOp, Expr as X, UnaryOp};
-use pscale_exec::plan::{Measure, NearRef, PhysicalPlan as P, SortKey};
+use pscale_exec::plan::{Beside, Measure, NearRef, PhysicalPlan as P, SortKey};
 use pscale_exec::types::{Datum, SqlType};
 
+use super::beside;
 use super::order::{calls_volatile, is_few};
 use super::paths::{column, fixed};
 use crate::catalog::TableDef;
@@ -22,7 +24,8 @@ pub(super) fn of(table: &TableDef) -> Vec<NearRef> {
         Some(NearRef {
             id: u64::from(i.id),
             name: i.name.clone(),
-            column: *i.columns.first()?,
+            column: i.key()?,
+            included: i.included().to_vec(),
             measure: match i.holds {
                 Holds::Vector(Metric::L2) => Measure::L2,
                 Holds::Vector(Metric::InnerProduct) => Measure::InnerProduct,
@@ -62,7 +65,7 @@ pub(super) fn nearest(p: &P, near: &Near, path: impl FnOnce(P) -> P) -> Option<P
     if !is_few(limit.as_ref(), offset.as_ref()) {
         return None;
     }
-    let (index, query, below) = distance(rows, expr.clone(), near)?;
+    let (index, query, below, beside) = distance(rows, expr.clone(), near)?;
     let rest = (index.measure == Measure::Bm25).then(|| others(rows, expr));
     let path = path((**input).clone());
     let path = match leaf(&path) {
@@ -76,6 +79,7 @@ pub(super) fn nearest(p: &P, near: &Near, path: impl FnOnce(P) -> P) -> Option<P
             path,
             index,
             query,
+            beside,
             rest: rest.flatten().map(Box::new),
             below,
         }),
@@ -107,8 +111,9 @@ fn others(p: &P, key: &X) -> Option<P> {
 }
 
 /// The index that orders the table under `p` by `by`, which is over the rows of `p`, the value from
-/// which it is the distance, and below what the conditions want it, if one says so.
-fn distance(p: &P, by: X, near: &Near) -> Option<(NearRef, X, Option<X>)> {
+/// which it is the distance, below what the conditions want it, if one says so, and what they want of the
+/// columns that the index has beside.
+fn distance(p: &P, by: X, near: &Near) -> Option<(NearRef, X, Option<X>, Vec<Beside>)> {
     if calls_volatile(p) {
         return None;
     }
@@ -149,9 +154,11 @@ fn distance(p: &P, by: X, near: &Near) -> Option<(NearRef, X, Option<X>)> {
             let serves = |i: &&NearRef| {
                 i.column == column && i.measure == measure && by.is_none_or(|by| i.id == by)
             };
-            // Postgres takes the one that costs least, which of two alike is either.
+            // The one that can tell most conditions.
             let index = near.get(&table.id)?.iter().filter(serves);
-            Some((index.min_by_key(|i| i.id)?.clone(), query, below))
+            let told = |i: &NearRef| beside::all(filter.as_ref(), &i.included, &table.columns);
+            let index = index.max_by_key(|i| (told(i).len(), Reverse(i.id)))?;
+            Some((index.clone(), query, below, told(index)))
         }
         _ => None,
     }

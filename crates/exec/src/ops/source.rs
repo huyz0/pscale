@@ -4,7 +4,7 @@ use pscale_text::ranking::{Asked, Counts};
 
 use crate::batch::Column;
 use crate::error::{ExecError, Result};
-use crate::plan::{IndexRef, NearRef, RowLock, TableRef, WordsRef};
+use crate::plan::{Beside, IndexRef, NearRef, RowLock, TableRef, WordsRef};
 use crate::scalar::search::Configuration;
 use crate::types::Datum;
 
@@ -95,9 +95,19 @@ pub struct Near {
     pub all: bool,
 }
 
+/// What an index over words is asked for.
+pub struct Sought<'a> {
+    /// The index.
+    pub index: &'a WordsRef,
+    /// The rows that each of these finds, a `tsquery` that is not null.
+    pub queries: Vec<Datum>,
+    /// And for which all of these hold.
+    pub beside: Vec<Beside<Vec<Datum>>>,
+}
+
 /// Rows that indexes over words found.
 pub struct Matched {
-    /// They, in key order, each once.
+    /// They, each once, and in key order unless they are given alone.
     pub rows: Box<dyn RowCursor + Send>,
     /// How many they are, or were when the index was asked.
     pub count: usize,
@@ -105,6 +115,8 @@ pub struct Matched {
     pub of: usize,
     /// Whether they are those that the queries find, and no others.
     pub exact: bool,
+    /// Whether the index gives what is read of them, so that none is looked up.
+    pub alone: bool,
 }
 
 /// Rows of a table to lock: those whose primary keys are in some rows of a batch.
@@ -166,17 +178,18 @@ pub trait TableSource {
         Err(ExecError::unsupported("a scan by several keys"))
     }
 
-    /// The `rows` rows of `table` that `index` says are nearest to `query` (not null), or as many as it can
-    /// give. None if it does not serve now, has fewer rows and knows nothing of the others, or would
-    /// find so many that to scan the table costs less.
+    /// The `rows` rows of `table` that `index` says are nearest to `query` (not null) of those for
+    /// which all of `beside` hold, and maybe of others, or as many as it can give. None if it does not
+    /// serve now, has fewer rows and knows nothing of the others, or would find so many that to scan the
+    /// table costs less.
     fn nearest(
         &self,
         table: &TableRef,
         index: &NearRef,
-        query: &Datum,
+        (query, beside): (&Datum, &[Beside<Vec<Datum>>]),
         rows: usize,
     ) -> Result<Option<Near>> {
-        let _ = (table, index, query, rows);
+        let _ = (table, index, query, beside, rows);
         Ok(None)
     }
 
@@ -192,15 +205,17 @@ pub trait TableSource {
         Ok(None)
     }
 
-    /// The rows of `table` whose words each query (a `tsquery`, not null) of one of `any` may find, all that
-    /// it does find among them. None if an index does not serve now, or would find so many that to scan the
-    /// table costs less.
+    /// The rows of `table` that one of `any` may be after, all that are what it is after among them. If no
+    /// others are, the reader reads no columns but those of `wanted`, a flag each, if that is given: the
+    /// others may be null then, and the rows in any order. None if an index does not serve now, or would
+    /// find so many that to scan the table costs less.
     fn matching(
         &self,
         table: &TableRef,
-        any: &[(&WordsRef, Vec<Datum>)],
+        any: &[Sought<'_>],
+        wanted: Option<&[bool]>,
     ) -> Result<Option<Matched>> {
-        let _ = (table, any);
+        let _ = (table, any, wanted);
         Ok(None)
     }
 

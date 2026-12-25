@@ -7,7 +7,6 @@ use crate::ops::KeyEnd;
 use crate::plan::{KeyBound, KeyPart, PhysicalPlan, TableRef};
 use crate::scalar::eval::{Env, eval_row};
 use crate::types::Datum;
-use crate::types::array::ArrayRef;
 
 /// The values of a key prefix, `None` if one is null.
 pub(super) fn key_values(exprs: &[Expr], env: &Env<'_>) -> Result<Option<Vec<Datum>>> {
@@ -52,16 +51,7 @@ pub(super) fn all_keys(
 ) -> Result<Vec<Vec<Datum>>> {
     let mut keys = vec![Vec::with_capacity(parts.len())];
     for part in parts {
-        let mut values = Vec::new();
-        for e in part.exprs() {
-            match (part, eval_row(e, &[], env)?) {
-                (_, Datum::Null) => {}
-                (KeyPart::Array(_), Datum::Array(a)) => {
-                    values.extend(ArrayRef::of(&a).datums().filter(|v| !v.is_null()));
-                }
-                (_, v) => values.push(v),
-            }
-        }
+        let values = part.values(env)?;
         if let [value] = &values[..] {
             keys.iter_mut().for_each(|k| k.push(value.clone()));
             continue;

@@ -2,12 +2,14 @@
 //! pgvector. `scripts/nearest-vs-pg.sh` runs it.
 //!
 //!   nearest <rows> <dims> pscale
+//!   nearest <rows> <dims> pscale plain
 //!   nearest <rows> <dims> <address of Postgres> <pid of its postmaster>
 //!
 //! The rows are clustered: of each a thousandth lies about one centre. For conditions that every row
-//! meets, one in ten and one in a hundred it asks for the ten nearest rows of a hundred places, by the
-//! index and by a scan, and prints: the condition, `hnsw.ef_search`, the recall, and the server's CPU
-//! time and the time of the answer in microseconds, of the index and of the scan.
+//! meets, one in two, in ten, in a hundred and in a thousand it asks for the ten nearest rows of a hundred
+//! places, by the index and by a scan, and prints: the condition, `hnsw.ef_search`, the recall, and the
+//! server's CPU time and the time of the answer in microseconds, of the index and of the scan. The index
+//! of this server includes the column of the conditions, but for `plain`.
 //!
 //! This server runs in a process of its own with an object store in memory.
 
@@ -107,7 +109,7 @@ fn load(c: &mut Client, rows: usize, dims: usize, of: &mut Vectors) {
     for from in (0..rows).step_by(AT_ONCE) {
         let mut sql = String::from("insert into items values ");
         for i in from..rows.min(from + AT_ONCE) {
-            write!(sql, "({i},{},'{}'),", i % 100, of.next()).unwrap();
+            write!(sql, "({i},{},'{}'),", i % 1000, of.next()).unwrap();
         }
         sql.pop();
         run(c, &sql);
@@ -153,6 +155,13 @@ fn cost((c, pid): (&mut Client, u32), i: usize, places: &[String]) -> (f64, f64)
     ((ticks(pid) - before) as f64 * 10_000.0 / n as f64, took)
 }
 
+/// This server, where it listens and its process.
+fn started() -> (Option<Child>, String, u32) {
+    let (server, address) = child();
+    let pid = server.id();
+    (Some(server), address, pid)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args()
         .skip(1)
@@ -167,13 +176,11 @@ fn main() {
     };
     let number = |a: &String| a.parse::<usize>().expect("a number");
     let (rows, dims) = (number(rows), number(dims));
+    let plain = of.last().is_some_and(|a| a == "plain");
     let (mut server, address, pid) = match of {
+        [_, _] if plain => started(),
         [address, pid] => (None, address.clone(), number(pid) as u32),
-        _ => {
-            let (server, address) = child();
-            let pid = server.id();
-            (Some(server), address, pid)
-        }
+        _ => started(),
     };
     let mut c = support::login(&address, "postgres");
     let ours = server.is_some();
@@ -194,10 +201,9 @@ fn main() {
     load(&mut c, rows, dims, &mut vectors);
     let loaded = (begun.elapsed(), ticks(pid) - before);
     let (begun, before) = (Instant::now(), ticks(pid));
-    run(
-        &mut c,
-        "create index near on items using hnsw (v vector_l2_ops)",
-    );
+    let include = if ours && !plain { " include (n)" } else { "" };
+    let index = format!("create index near on items using hnsw (v vector_l2_ops){include}");
+    run(&mut c, &index);
     if ours {
         searching::until(&mut c, "near", "ready");
     } else {
@@ -212,7 +218,13 @@ fn main() {
         );
     }
     let places: Vec<_> = (0..PLACES).map(|_| vectors.next()).collect();
-    let conditions = ["", "where n < 10", "where n = 7"];
+    let conditions = [
+        "",
+        "where n < 500",
+        "where n < 100",
+        "where n < 10",
+        "where n = 7",
+    ];
     // With a second key to order by, no index of vectors is of use.
     let sqls: Vec<_> = ["", ", id"]
         .iter()

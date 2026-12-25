@@ -87,6 +87,11 @@ impl Short {
         r.take(len).map(Some)
     }
 
+    /// What a row that lacks column `at` has in it, as it would be stored; none if no row lacks it.
+    pub(super) fn stored(&self, at: usize) -> Option<&Lacked> {
+        self.lacked.get(at.checked_sub(self.first.into())?)
+    }
+
     /// Whether a row may lack column `at`.
     pub fn may_lack(&self, at: usize) -> bool {
         at >= usize::from(self.first)

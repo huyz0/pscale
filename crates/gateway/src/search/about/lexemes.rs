@@ -10,7 +10,7 @@ use pscale_search::Definition;
 use pscale_search::words::{Change, Words, change, definition};
 use pscale_sql::types::Oid;
 
-use super::{Unread, place};
+use super::{Included, Unread, place};
 
 /// The first byte: how the rest is laid out. The kind of the column and the configuration's number in four bytes, 0 for none, follow.
 /// A configuration that comes to read texts in another way needs another first byte, so that its
@@ -77,8 +77,8 @@ impl Lexemes {
         &self.place
     }
 
-    pub(super) fn definition(&self) -> Option<Definition> {
-        definition().ok()
+    pub(super) fn definition(&self, beside: &Included) -> Option<Definition> {
+        definition(beside.kinds()).ok()
     }
 
     /// Whether each of `queries` finds the words of this row; also where that is an error.
@@ -106,19 +106,25 @@ impl Lexemes {
         queries.iter().all(|q| finds(vector, Query::new(q)))
     }
 
-    /// What the row under `key`, or that there is none, is to the index.
-    pub(crate) fn read(&self, key: &[u8], row: Option<&[u8]>) -> Result<Change, Unread> {
-        let value = match row {
-            Some(row) => self.place.find(row)?,
-            None => None,
+    /// What the row under `key`, or that there is none, is to an index with these columns `beside`.
+    pub(crate) fn read(
+        &self,
+        key: &[u8],
+        row: Option<&[u8]>,
+        beside: &Included,
+    ) -> Result<Change, Unread> {
+        let Some(row) = row else {
+            return Ok(Change::delete(key));
         };
-        let Some(value) = value else {
-            return Ok(change(key, None));
+        let values = beside.values(row)?;
+        let beside = (beside.kinds(), &values[..]);
+        let Some(value) = self.place.find(row)? else {
+            return Ok(change(key, Some(Words::Of(Vec::new())), beside));
         };
         let of = |vector: &[u8]| {
             let vector = Vector::checked(vector).ok_or("a damaged tsvector")?;
             let words = vector.iter().map(|(lexeme, _)| lexeme).collect();
-            Ok(change(key, Some(Words::Of(words))))
+            Ok(change(key, Some(Words::Of(words)), beside))
         };
         let Some(config) = self.config else {
             return of(value);
@@ -127,7 +133,7 @@ impl Lexemes {
             Ok(Datum::Packed(_, vector)) => of(&vector),
             // It has more than a vector can hold. A statement that reads the row fails for it, by the
             // index as without.
-            _ => Ok(change(key, Some(Words::Unknown))),
+            _ => Ok(change(key, Some(Words::Unknown), beside)),
         }
     }
 }

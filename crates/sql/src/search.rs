@@ -69,6 +69,16 @@ pub struct SearchIndex {
 }
 
 impl SearchIndex {
+    /// The column that is searched.
+    pub fn key(&self) -> Option<usize> {
+        self.columns.first().copied()
+    }
+
+    /// Those of `INCLUDE`.
+    pub fn included(&self) -> &[usize] {
+        self.columns.get(1..).unwrap_or_default()
+    }
+
     /// Whether it can stay if its column becomes one of type `to` where it was one of `from`.
     pub fn takes(&self, from: SqlType, to: SqlType) -> SqlResult<()> {
         let name = type_name(to.oid);

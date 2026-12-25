@@ -1,6 +1,7 @@
 //! The rows with some words by a search index: a condition `tsvector @@ tsquery` on a column that `gin`
 //! has, or on `to_tsvector` of one, with the configuration that the index has.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use pscale_exec::expr::Expr as X;
@@ -8,6 +9,7 @@ use pscale_exec::plan::{Match, PhysicalPlan as P, WordsRef};
 use pscale_exec::scalar::search::config_oid;
 use pscale_exec::types::{Datum, Field, TypeKind};
 
+use super::beside::{all as all_beside, beside};
 use super::nearest::leaf;
 use super::paths::fixed;
 use crate::catalog::TableDef;
@@ -29,7 +31,8 @@ pub(super) fn of(table: &TableDef) -> Vec<WordsRef> {
         Some(WordsRef {
             id: u64::from(i.id),
             name: i.name.clone(),
-            column: *i.columns.first()?,
+            column: i.key()?,
+            included: i.included().to_vec(),
             config,
         })
     });
@@ -73,6 +76,7 @@ pub(super) fn matching(p: &P, words: &Words, path: impl FnOnce(P) -> P) -> Optio
     let exact = way.is_exact().then(|| {
         let mut exact = Box::new(p.clone());
         way.leave(&mut exact);
+        unread(&mut exact);
         exact
     });
     Some(P::Matching {
@@ -82,6 +86,26 @@ pub(super) fn matching(p: &P, words: &Words, path: impl FnOnce(P) -> P) -> Optio
         bounded,
         any: way.any,
     })
+}
+
+/// Takes out of the scan below `p` the column that it gives to rows that are only counted, so that an index is
+/// not asked for it.
+fn unread(p: &mut P) {
+    let mut reads = false;
+    let mut look = |x: &X| reads |= matches!(x, X::Column(_));
+    p.exprs().into_iter().for_each(|e| e.visit(&mut look));
+    match p {
+        P::HashAggregate { input, .. } => match &mut **input {
+            P::SeqScan { projection, .. } if !reads => projection.clear(),
+            input => unread(input),
+        },
+        P::Filter { input, .. }
+        | P::Project { input, .. }
+        | P::Expand { input, .. }
+        | P::Sort { input, .. }
+        | P::Limit { input, .. } => unread(input),
+        _ => {}
+    }
 }
 
 /// Whether `p` itself, not what is below it, calls a volatile function.
@@ -155,6 +179,7 @@ fn finds(e: &X, words: &[WordsRef], columns: &[Field]) -> Option<Way> {
                     })
                 {
                     same.queries.extend(m.queries.iter().cloned());
+                    same.beside.extend(m.beside.iter().cloned());
                     before.extend(said);
                 } else {
                     ways.push(Way {
@@ -164,7 +189,30 @@ fn finds(e: &X, words: &[WordsRef], columns: &[Field]) -> Option<Way> {
                     });
                 }
             }
-            ways.into_iter().min_by_key(|w| w.any.len())
+            let mut way = ways.into_iter().min_by_key(|w| w.any.len())?;
+            for m in &mut way.any {
+                let (column, config) = (m.index.column, m.index.config);
+                // Only one that can tell what the parts of an `OR` ask already.
+                let told = |i: &WordsRef| {
+                    let tells = m.beside.iter().all(|b| i.included.contains(&b.column));
+                    let more = all_beside(Some(e), &i.included, columns).len();
+                    if tells { 1 + more } else { 0 }
+                };
+                if let Some(index) = best(words, (column, config), told) {
+                    m.index = index.clone();
+                }
+            }
+            // What else the index can tell of a row it is asked in the same search.
+            for (at, e) in all.iter().enumerate() {
+                let mut tell_all = true;
+                for m in &mut way.any {
+                    let beside = beside(e, &m.index.included, columns);
+                    tell_all &= beside.is_some();
+                    m.beside.extend(beside);
+                }
+                way.said.extend(tell_all.then_some(at));
+            }
+            Some(way)
         }
         X::Or(any) => {
             let any = any.iter().map(|e| finds(e, words, columns));
@@ -182,13 +230,12 @@ fn finds(e: &X, words: &[WordsRef], columns: &[Field]) -> Option<Way> {
                 _ => return None,
             };
             let (column, config) = read(text, columns)?;
-            let serves = |i: &&WordsRef| i.column == column && i.config == config;
-            // Postgres takes the one that costs least, which of two alike is either.
-            let index = words.iter().filter(serves).min_by_key(|i| i.id)?;
+            let index = best(words, (column, config), |_| 0)?;
             fixed(query).then(|| {
                 let any = vec![Match {
                     index: index.clone(),
                     queries: vec![query.clone()],
+                    beside: Vec::new(),
                 }];
                 Way {
                     any,
@@ -199,6 +246,17 @@ fn finds(e: &X, words: &[WordsRef], columns: &[Field]) -> Option<Way> {
         }
         _ => None,
     }
+}
+
+/// Of the indexes over the words of a column the one that can tell most conditions, as `told` says, and has most
+/// beside, so that no row is read.
+fn best(
+    words: &[WordsRef],
+    of: (usize, Option<u32>),
+    told: impl Fn(&WordsRef) -> usize,
+) -> Option<&WordsRef> {
+    let serve = words.iter().filter(|i| (i.column, i.config) == of);
+    serve.max_by_key(|i| (told(i), i.included.len(), Reverse(i.id)))
 }
 
 /// The column whose words `e` has, and the configuration by which.

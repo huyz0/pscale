@@ -18,10 +18,21 @@ use crate::{Database, Error};
 
 /// The columns that an index names, by ordinal.
 fn columns_of(table: &Table, names: &[&str]) -> Result<Vec<usize>, Error> {
+    columns(table, names.iter().map(|n| (*n, None)))
+}
+
+/// The same with what else may be wrong with one, which is said if it is there.
+fn columns<'a>(
+    table: &Table,
+    names: impl Iterator<Item = (&'a str, Option<&'a SqlError>)>,
+) -> Result<Vec<usize>, Error> {
     let mut system = false;
-    let mut out = Vec::with_capacity(names.len());
-    for name in names {
-        let visible = |d: &ColumnDef| !d.is_hidden() && *d.name == **name;
+    let mut out = Vec::with_capacity(names.size_hint().0);
+    for (name, refused) in names {
+        if let Some(e) = refused.filter(|_| name.is_empty()) {
+            return Err(e.clone().into());
+        }
+        let visible = |d: &ColumnDef| !d.is_hidden() && *d.name == *name;
         match table.def.columns.iter().position(visible) {
             Some(at) => out.push(at),
             None if is_system_column(name) => system = true,
@@ -31,6 +42,9 @@ fn columns_of(table: &Table, names: &[&str]) -> Result<Vec<usize>, Error> {
                     format!("column \"{name}\" does not exist"),
                 ));
             }
+        }
+        if let Some(e) = refused {
+            return Err(e.clone().into());
         }
     }
     if system {
@@ -71,7 +85,8 @@ impl Database {
             .into());
         }
         let table = self.table(txn, found.id).await?;
-        let names: Vec<&str> = c.columns.iter().map(|n| &**n).collect();
+        let included = c.included.iter().map(|i| &i.name);
+        let names: Vec<&str> = c.columns.iter().chain(included).map(|n| &**n).collect();
         if c.using.is_some() {
             return self
                 .create_search(txn, c, (path, style), (&found, &table, &names))
@@ -134,15 +149,17 @@ impl Database {
             e.read(&table.def, &Env { style, ..env })
         });
         let expr = expr.transpose()?;
-        let (method, options) = using.read(c.unique, names.len())?;
+        let (method, options) = using.read(c.unique, c.columns.len())?;
         let key = match expr {
             Some(key) => key,
             None => {
-                let column = columns_of(table, names)?[0];
+                let column = columns_of(table, &names[..1])?[0];
                 Key::of_column(column, table.def.columns[column].ty)
             }
         };
         let holds = using.holds((method, &options), &key, path)?;
+        let included = c.included.iter().map(|i| (&*i.name, i.refused.as_ref()));
+        let included = columns(table, included)?;
         let (id, name) = match self.name_index(txn, c, (found, table, names)).await? {
             Ok(made) => made,
             Err(notice) => return Ok(Some(notice)),
@@ -157,7 +174,7 @@ impl Database {
             name,
             method,
             holds,
-            columns: key.column.into_iter().collect(),
+            columns: key.column.into_iter().chain(included).collect(),
             options,
         };
         self.put_search(txn, found.id, &index)?;

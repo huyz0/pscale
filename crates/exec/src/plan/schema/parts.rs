@@ -47,12 +47,18 @@ impl PhysicalPlan {
                 keys.chain(frame.exprs()).chain(calls).collect()
             }
             PhysicalPlan::Sort { keys, .. } => keys.iter().map(|k| &k.expr).collect(),
-            PhysicalPlan::Nearest { query, below, .. } => {
-                [query].into_iter().chain(below).collect()
+            PhysicalPlan::Nearest {
+                query,
+                beside,
+                below,
+                ..
+            } => {
+                let beside = beside.iter().flat_map(|b| b.exprs());
+                [query].into_iter().chain(beside).chain(below).collect()
             }
             PhysicalPlan::Ranking { query, .. } => vec![query],
             PhysicalPlan::Lateral { args, .. } => args.iter().map(|(e, _)| e).collect(),
-            PhysicalPlan::Matching { any, .. } => any.iter().flat_map(|m| &m.queries).collect(),
+            PhysicalPlan::Matching { any, .. } => any.iter().flat_map(|m| m.exprs()).collect(),
             PhysicalPlan::Limit { limit, offset, .. } => limit.iter().chain(offset).collect(),
             PhysicalPlan::HashJoin { keys, residual, .. } => keys
                 .iter()

@@ -27,6 +27,8 @@ struct Index {
     primary: bool,
     method: &'static str,
     keys: Vec<Key>,
+    /// Its included columns.
+    included: Vec<Key>,
     /// `name=value`, with commas between them.
     options: Option<String>,
 }
@@ -92,6 +94,7 @@ fn built_in(oid: u32) -> Option<Index> {
         primary: row.text(f.column("indisprimary")) == "true",
         method: method(btree),
         keys: keys.collect(),
+        included: Vec::new(),
         options: None,
     })
 }
@@ -99,8 +102,9 @@ fn built_in(oid: u32) -> Option<Index> {
 impl Path {
     /// `_pg_index_position`: where column `number` of its table is in the index `oid`.
     pub(super) fn index_position(&self, oid: u32, number: i16) -> Option<i32> {
-        let keys = self.found_index(oid, false)?.keys;
-        let at = keys.iter().position(|k| k.number == number)?;
+        let i = self.found_index(oid, false)?;
+        let mut all = i.keys.iter().chain(&i.included);
+        let at = all.position(|k| k.number == number)?;
         Some(at as i32 + 1)
     }
 
@@ -122,6 +126,12 @@ impl Path {
                 order: 0,
             }
         };
+        let included = |&c: &usize| Key {
+            number: t.attnum(c),
+            text: quote_ident(&t.def.columns[c].name),
+            class: None,
+            order: 0,
+        };
         Some(Index {
             name: i.name.to_string(),
             schema: schema(&t.def.schema)?,
@@ -131,6 +141,7 @@ impl Path {
             primary: i.primary,
             method: method(i.method),
             keys: i.columns.iter().zip(i.types(t)).map(key).collect(),
+            included: i.columns[i.keys..].iter().map(included).collect(),
             options: i.options.clone(),
         })
     }
@@ -139,7 +150,8 @@ impl Path {
     pub(super) fn index(&self, oid: u32, n: i32, pretty: bool) -> Option<String> {
         let i = self.found_index(oid, pretty)?;
         if n != 0 {
-            let key = usize::try_from(n - 1).ok().and_then(|n| i.keys.get(n));
+            let mut all = i.keys.iter().chain(&i.included);
+            let key = usize::try_from(n - 1).ok().and_then(|n| all.nth(n));
             return Some(key.map(|k| k.text.clone()).unwrap_or_default());
         }
         let unique = if i.unique { "UNIQUE " } else { "" };
@@ -169,6 +181,10 @@ impl Path {
             });
         }
         out.push(')');
+        if !i.included.is_empty() {
+            let included: Vec<&str> = i.included.iter().map(|k| &*k.text).collect();
+            out.push_str(&format!(" INCLUDE ({})", included.join(", ")));
+        }
         if let Some(options) = &i.options {
             let each = options.split(',').filter_map(|o| o.split_once('='));
             // `flatten_reloptions`.

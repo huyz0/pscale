@@ -13,10 +13,11 @@ use session::{Session, code, define, fresh};
 const TABLE: &str = "create table t (id int primary key, a vector(2), v vector(3))";
 const INDEX: &str = "create index s on t using hnsw (v vector_ip_ops) with (ef_construction=70)";
 /// Those over the words of a text.
-const TEXTS: [&str; 3] = [
+const TEXTS: [&str; 4] = [
     "create table d (id int primary key, v tsvector, body text)",
     "create index on d using gin (v)",
     "create index on d using gin (to_tsvector('3748', body))",
+    "create index on d using bm25 (body) include (id, v, id) with (text_config = simple)",
 ];
 
 /// The search indexes that a plan of `s` may use, and all of them.
@@ -70,12 +71,24 @@ fn a_search_index_is_read_back_as_defined_after_a_restart() {
             let holds = Holds::Lexemes(config);
             (name.to_string(), Method::Gin, holds, vec![column])
         };
+        let ranked = Holds::Ranked(3748);
+        let included = (
+            "d_body_id_v_id1_idx".into(),
+            Method::Bm25,
+            ranked,
+            vec![2, 0, 1, 0],
+        );
         let all = [
             index("d_v_idx", None, 1),
             index("d_to_tsvector_idx", Some(3748), 2),
+            included,
         ];
         assert_eq!(read, all);
-        let last = d.searches[1].id;
+        assert_eq!(
+            (d.searches[2].key(), d.searches[2].included()),
+            (Some(2), &[0, 1, 0][..])
+        );
+        let last = d.searches[2].id;
         // Its id is not given again.
         s.ddl("create table u (a int)").await.unwrap();
         let u = s.catalog().await;

@@ -5,6 +5,7 @@ mod agg_edges;
 mod append;
 mod batch;
 mod batches;
+mod beside;
 mod broad;
 mod clock;
 mod common;

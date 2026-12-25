@@ -18,6 +18,7 @@ use pscale_text::parser::Unwatched;
 pub use pscale_text::ranking::{Asked, Counts, Phrase, Ranking, Weighing};
 use pscale_text::ranking::{lexemes, norm};
 
+use crate::columns::{self, Beside, Condition, Kind};
 use crate::index::{IndexError, Refused, Result};
 use crate::vectors::laid_over;
 use crate::{Definition, SearchIndex};
@@ -26,11 +27,13 @@ use crate::{Definition, SearchIndex};
 const FIELD: &str = "text";
 const NUMBER: i32 = 0;
 
-/// An index of texts to be ranked.
-pub fn definition() -> Result<Definition> {
+/// An index of texts to be ranked, with columns of these kinds beside.
+pub fn definition(beside: &[Kind]) -> Result<Definition> {
     let field = FieldInfo::new(FIELD, NUMBER);
     let field = field.with_index_options(IndexOptions::DocsAndFreqsAndPositions);
-    Ok(Definition::new(Schema::new(vec![field])?))
+    let mut fields = vec![field];
+    fields.extend(columns::fields(beside, NUMBER + 1));
+    Ok(Definition::new(Schema::new(fields)?))
 }
 
 /// A lexeme where a text has it.
@@ -54,8 +57,14 @@ struct Texts {
 /// If more bytes than this are held after a text, they are given back.
 const KEPT: usize = 1 << 20;
 
-/// What becomes of the row with the key `key`: it has this text now, or none.
-pub fn change(key: &[u8], configuration: Configuration, text: Option<&str>) -> Change {
+/// What becomes of the row with the key `key`: it has this text now, or none, and these values in the columns
+/// beside. One that is gone is [`Change::delete`].
+pub fn change(
+    key: &[u8],
+    configuration: Configuration,
+    text: Option<&str>,
+    (kinds, values): Beside<'_>,
+) -> Change {
     thread_local!(static SPARE: Cell<Texts> = Cell::default());
     let mut texts = SPARE.take();
     let field = text.and_then(|t| texts.read(configuration, t));
@@ -63,12 +72,12 @@ pub fn change(key: &[u8], configuration: Configuration, text: Option<&str>) -> C
         SPARE.set(texts);
     }
     // One without a lexeme no search finds, and it does not count.
-    let Some(field) = field else {
+    if field.is_none() && kinds.is_empty() {
         return Change::delete(key);
-    };
+    }
     let mut doc = Document::default();
-    doc.inverted.push(field);
-    Change::upsert(key, doc)
+    doc.inverted.extend(field);
+    Change::upsert(key, columns::add(doc, NUMBER + 1, kinds, values))
 }
 
 impl Texts {
@@ -147,13 +156,13 @@ fn counted(seen: &Snapshot, asked: &Asked) -> lucene_mvcc::Result<Counts> {
     })
 }
 
-/// The keys of the rows whose texts rank best, the best first, `most` of them or all that have something of what
-/// `ranking` asks for. It ranks by the counts of `ranking`, whatever merges dropped since they were
+/// The keys of the rows whose texts rank best among those that `beside` holds for, the best first, `most` of them or
+/// all that have something of what `ranking` asks for. Of a row that lacks a long value here the row must tell. It ranks by the counts of `ranking`, whatever merges dropped since they were
 /// taken. The rest is as for [`counts`].
 pub fn best(
     index: &SearchIndex,
     ts: u64,
-    (ranking, most): (&Ranking, usize),
+    (ranking, beside, most): (&Ranking, &[Condition], usize),
     mut own: impl FnMut() -> Result<Vec<Change>>,
 ) -> Result<Vec<Vec<u8>>> {
     let Weighing { k1, b } = ranking.by;
@@ -167,6 +176,8 @@ pub fn best(
             .map(|p| clause(&ranking.asked, p))
             .collect::<lucene_search::Result<_>>()
             .map_err(lucene_mvcc::Error::from)?,
+        filter: columns::filter(beside),
+        minimum_should_match: 1,
         ..BooleanQuery::default()
     };
     index.search(ts, |committed| {

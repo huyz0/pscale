@@ -1,7 +1,8 @@
 //! The rows nearest to a vector, as `pscale_search::vectors` finds them.
 
 use pscale_blob::block_on;
-use pscale_search::vectors::{Change, Near, Similarity, change, definition, nearest};
+use pscale_search::columns::NONE;
+use pscale_search::vectors::{Change, Near, Nearest, Similarity, change, definition, nearest};
 use pscale_search::{Definition, Files, IndexSet, Memory, Room, SearchIndex};
 
 use crate::world::{INDEXES, World};
@@ -27,8 +28,8 @@ pub fn sealed(of: &Definition, rows: Vec<Change>) -> SearchIndex {
 
 /// An index of `rows`, whose keys are their numbers.
 fn numbered(dims: u16, rows: &[Vec<f32>]) -> SearchIndex {
-    let row = |(n, v): (u32, &Vec<f32>)| change(&n.to_be_bytes(), Some(v.clone()));
-    let of = definition(dims, Similarity::Euclidean).unwrap();
+    let row = |(n, v): (u32, &Vec<f32>)| change(&n.to_be_bytes(), Some(v.clone()), NONE);
+    let of = definition(dims, Similarity::Euclidean, &[]).unwrap();
     sealed(&of, (0..).zip(rows).map(row).collect())
 }
 
@@ -36,7 +37,7 @@ fn numbered(dims: u16, rows: &[Vec<f32>]) -> SearchIndex {
 fn line(gone: std::ops::Range<u32>) -> SearchIndex {
     let rows: Vec<_> = (0..1000).map(|n| vec![n as f32, 0.0]).collect();
     let index = numbered(2, &rows);
-    let gone = gone.map(|n| change(&n.to_be_bytes(), None));
+    let gone = gone.map(|n| change(&n.to_be_bytes(), None, NONE));
     index.apply(2, gone.collect()).unwrap();
     index.caught_up();
     index
@@ -55,8 +56,12 @@ fn look(
         rows,
         depth,
         share,
+        beside: Vec::new(),
     };
-    let found = nearest(index, 2, &near, || Ok(Vec::new())).unwrap()?;
+    let Nearest::First(found) = nearest(index, 2, &near, || Ok(Vec::new()), |_| Ok(())).unwrap()?
+    else {
+        unreachable!("there are no conditions")
+    };
     let number = |k: &Vec<u8>| u32::from_be_bytes(k[..].try_into().unwrap());
     Some(found.iter().map(number).collect())
 }

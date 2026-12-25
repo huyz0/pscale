@@ -32,7 +32,7 @@ const PIECE: usize = 1 << 20;
 pub(super) const ROW: Duration = Duration::from_nanos(200);
 
 /// What a row that is found takes besides its key, about.
-pub(super) const HIT: usize = 64;
+const HIT: usize = 64;
 
 /// What a row, or that there is none, is to an index.
 type Read<'a> =
@@ -151,11 +151,12 @@ pub(super) fn ask<T>(
     Ok(found.unwrap_or(None))
 }
 
-/// `keys` for the rows to be read by, with `held` for what they take; none if that is too much.
+/// `keys` for the rows to be read by, whether they are `all`, and `held` for what they take; none if that is too much.
 pub(super) fn hold_keys(
     keys: Vec<Vec<u8>>,
     mut held: Hold<'_>,
-) -> Result<Option<(Keys, Reservation)>> {
+    all: bool,
+) -> Result<Option<(Keys, bool, Reservation)>> {
     // Twice: as they were found, and one after the other.
     let bytes: usize = keys.iter().map(Vec::len).sum();
     if !held.resize(keys.len() * HIT + 2 * bytes)? {
@@ -163,7 +164,7 @@ pub(super) fn hold_keys(
     }
     let whole = Keys::whole(keys.iter().map(Vec::as_slice))?;
     held.resize(keys.len() * HIT + bytes)?;
-    Ok(Some((whole, held.into_inner())))
+    Ok(Some((whole, all, held.into_inner())))
 }
 
 /// How long a scan of the rows takes at the least, about, on one core and with all of them in memory, where
@@ -194,6 +195,11 @@ pub(super) fn longest(table: &TableRef) -> usize {
     };
     let columns: Option<usize> = table.primary_key.iter().map(one).sum();
     columns.map_or(key::MAX, |n| key::PREFIX + n)
+}
+
+/// About what `rows` rows take that are found, if none has a key longer than `key`.
+pub(super) fn room(rows: usize, key: usize) -> usize {
+    rows * (HIT + key)
 }
 
 /// The transaction's own writes to a table, on their way to a search.
@@ -294,5 +300,20 @@ mod tests {
             );
         }
         assert_eq!(longest(&table(&[TypeKind::Int4, TypeKind::Text])), key::MAX);
+    }
+
+    #[test]
+    fn the_keys_that_are_found_are_paid_for() {
+        assert_eq!(room(10, 16), 10 * (HIT + 16));
+        let keys = || vec![vec![7; 50]; 1000];
+        let hold = |limit| {
+            let budget = MemoryBudget::new(limit);
+            let held = hold_keys(keys(), Hold::of(&budget), true).unwrap();
+            held.map(|(_, all, held)| (all, held.bytes()))
+        };
+        // While they are made one after the other there are two of each.
+        let most = room(1000, 2 * 50);
+        assert_eq!(hold(most), Some((true, room(1000, 50))));
+        assert_eq!(hold(most - 1), None);
     }
 }

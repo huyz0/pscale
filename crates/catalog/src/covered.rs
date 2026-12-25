@@ -36,6 +36,8 @@ pub struct Covered {
     own: Vec<Part>,
     /// The wanted columns in the table's order, by ordinal, and where they lie.
     slots: Vec<(usize, TypeKind)>,
+    /// Which of the columns that the index has beside each is, if one.
+    beside: Vec<Option<usize>>,
     places: Vec<Place>,
 }
 
@@ -43,15 +45,28 @@ impl Covered {
     /// For the `wanted` columns of `table`, a flag each; `None` if an entry of `index` does not hold them
     /// all, each as exactly as the row does.
     pub fn of(table: &TableRef, index: &IndexRef, wanted: &[bool]) -> Option<Covered> {
+        Covered::beside(table, (&index.columns, &[]), wanted)
+    }
+
+    /// The same for an index over `columns` that has the values of `beside`, too, as rows have them:
+    /// [`Covered::push_with`] is told these.
+    pub fn beside(
+        table: &TableRef,
+        (columns, beside): (&[usize], &[usize]),
+        wanted: &[bool],
+    ) -> Option<Covered> {
         let slots: Vec<_> = (wanted.iter().zip(&table.columns).enumerate())
             .filter(|(_, (w, _))| **w)
             .map(|(i, (_, f))| (i, f.ty.kind))
             .collect();
-        let holds = |c| index.columns.contains(c) || table.primary_key.contains(c);
-        if !slots.iter().all(|(c, k)| holds(c) && exact::is_exact(*k)) {
+        let has = |(c, _): &(usize, TypeKind)| beside.iter().position(|b| b == c);
+        let beside: Vec<_> = slots.iter().map(has).collect();
+        let holds = |c| columns.contains(c) || table.primary_key.contains(c);
+        let mut each = slots.iter().zip(&beside);
+        if !each.all(|((c, k), b)| b.is_some() || holds(c) && exact::is_exact(*k)) {
             return None;
         }
-        let mut taken = vec![false; slots.len()];
+        let mut taken: Vec<_> = beside.iter().map(Option::is_some).collect();
         let mut parts = |columns: &[usize]| {
             let mut parts: Vec<_> = (columns.iter())
                 .map(|c| {
@@ -65,7 +80,7 @@ impl Covered {
             parts.truncate(read.map_or(0, |i| i + 1));
             parts
         };
-        let (index, own) = (parts(&index.columns), parts(&table.primary_key));
+        let (index, own) = (parts(columns), parts(&table.primary_key));
         let mut head = Vec::new();
         row::begin(wanted, &mut head).ok()?;
         Some(Covered {
@@ -74,7 +89,13 @@ impl Covered {
             own,
             places: vec![Place::default(); slots.len()],
             slots,
+            beside,
         })
+    }
+
+    /// Whether it reads an entry.
+    pub fn reads_entries(&self) -> bool {
+        !(self.index.is_empty() && self.own.is_empty())
     }
 
     /// The row of every entry, if no column is wanted.
@@ -85,12 +106,28 @@ impl Covered {
     /// Appends the row of an entry to `out`, which may hold a part of it after an error.
     #[inline]
     pub fn push(&mut self, entry: &[u8], value: &[u8], out: &mut Vec<u8>) -> Result<()> {
+        self.push_with(entry, value, out, |_, _| Ok(false))
+    }
+
+    /// The same for one of [`Covered::beside`]. `of` appends the value of the column with this number among
+    /// those beside as a row has it, or says that it is null. `entry` is not read if they are all wanted.
+    #[inline]
+    pub fn push_with(
+        &mut self,
+        entry: &[u8],
+        value: &[u8],
+        out: &mut Vec<u8>,
+        mut of: impl FnMut(usize, &mut Vec<u8>) -> Result<bool>,
+    ) -> Result<()> {
         let from = out.len();
         out.extend_from_slice(&self.head);
         if self.slots.is_empty() {
             return Ok(());
         }
-        let columns = entry.get(key::PREFIX..).ok_or_else(key::corrupt)?;
+        let columns = match self.index.is_empty() {
+            true => &[][..],
+            false => entry.get(key::PREFIX..).ok_or_else(key::corrupt)?,
+        };
         let own = match self.own.is_empty() {
             true => &[][..],
             false => own_columns(entry, value)?,
@@ -109,13 +146,20 @@ impl Covered {
                 rest = next;
             }
         }
-        for ((column, kind), place) in self.slots.iter().zip(&self.places) {
-            let Some((lo, hi)) = place.at else {
-                row::set_null(&mut out[from..], *column);
-                continue;
+        let slots = self.slots.iter().zip(&self.places).zip(&self.beside);
+        for (((column, kind), place), beside) in slots {
+            let is_there = match (beside, place.at) {
+                (Some(n), _) => of(*n, out)?,
+                (None, None) => false,
+                (None, Some((lo, hi))) => {
+                    let all = if place.own { own } else { columns };
+                    exact::push(*kind, &all[lo as usize..hi as usize], out)?;
+                    true
+                }
             };
-            let of = if place.own { own } else { columns };
-            exact::push(*kind, &of[lo as usize..hi as usize], out)?;
+            if !is_there {
+                row::set_null(&mut out[from..], *column);
+            }
         }
         Ok(())
     }

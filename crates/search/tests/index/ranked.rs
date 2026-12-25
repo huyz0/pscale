@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use pscale_search::columns::NONE;
 use pscale_search::ranked::{
     Asked, Change, Counts, Ranking, Weighing, best, change, counts, definition,
 };
@@ -25,7 +26,7 @@ fn asked(query: &str) -> Asked {
 }
 
 fn row((n, text): (&u32, &String)) -> Change {
-    change(&n.to_be_bytes(), ENGLISH, Some(text))
+    change(&n.to_be_bytes(), ENGLISH, Some(text), NONE)
 }
 
 fn found(asked: &Asked, text: &str) -> Found {
@@ -108,7 +109,7 @@ fn check(
             let mut want: Vec<f64> = texts.values().map(score).filter(|s| *s < 0.0).collect();
             want.sort_by(f64::total_cmp);
             for most in [3, 1000] {
-                let keys = best(index, ts, (&ranking, most), pieces(own())).unwrap();
+                let keys = best(index, ts, (&ranking, &[], most), pieces(own())).unwrap();
                 let number = |k: &Vec<u8>| u32::from_be_bytes(k[..].try_into().unwrap());
                 let numbers: Vec<u32> = keys.iter().map(number).collect();
                 let got: Vec<f64> = numbers.iter().map(|n| score(&texts[n])).collect();
@@ -127,14 +128,14 @@ fn the_best_rows_are_those_that_score_best() {
     for seed in 0..6 {
         let mut rng = Rng(seed * 2 + 1);
         let mut texts: Texts = (0..200).map(|n| (n, text(&mut rng))).collect();
-        let index = sealed(&definition().unwrap(), texts.iter().map(row).collect());
+        let index = sealed(&definition(&[]).unwrap(), texts.iter().map(row).collect());
         check(&index, 1, &texts, &Vec::new, true);
         // Some rows change, some go and some come: the ones before count still.
         let mut later = Vec::new();
         for n in (0..40).map(|n| n * 7) {
             if rng.one_in(3) {
                 texts.remove(&n);
-                later.push(change(&n.to_be_bytes(), ENGLISH, None));
+                later.push(change(&n.to_be_bytes(), ENGLISH, None, NONE));
             } else {
                 texts.insert(n, text(&mut rng));
                 later.push(row((&n, &texts[&n])));
@@ -149,7 +150,7 @@ fn the_best_rows_are_those_that_score_best() {
         mine.extend(own.clone());
         mine.remove(&5);
         let own = || {
-            let gone = change(&5u32.to_be_bytes(), ENGLISH, None);
+            let gone = change(&5u32.to_be_bytes(), ENGLISH, None, NONE);
             own.iter().map(row).chain([gone]).collect()
         };
         check(&index, 2, &mine, &own, false);
@@ -159,13 +160,13 @@ fn the_best_rows_are_those_that_score_best() {
 
 #[test]
 fn a_search_that_is_stopped_says_so() {
-    let index = sealed(&definition().unwrap(), vec![row((&1, &"cat".into()))]);
+    let index = sealed(&definition(&[]).unwrap(), vec![row((&1, &"cat".into()))]);
     let stop = || Err(IndexError::Stopped);
     let asked = asked("cat");
     let failed = counts(&index, 1, &asked, stop);
     assert!(matches!(failed, Err(IndexError::Stopped)));
     let ranking = Ranking::new(ENGLISH, Weighing::default(), asked, Counts::new(1));
-    let failed = best(&index, 1, (&ranking, 1), stop);
+    let failed = best(&index, 1, (&ranking, &[], 1), stop);
     assert!(matches!(failed, Err(IndexError::Stopped)));
 }
 
@@ -175,7 +176,7 @@ fn texts_are_read_one_by_one() {
     let long = "zebra ".repeat(100_000);
     let rows = [(1, long), (2, "cat".into()), (3, String::new())];
     let index = sealed(
-        &definition().unwrap(),
+        &definition(&[]).unwrap(),
         rows.iter().map(|(n, t)| row((n, t))).collect(),
     );
     let counts = counts(&index, 1, &asked("cat zebra"), pieces(Vec::new())).unwrap();

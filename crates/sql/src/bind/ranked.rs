@@ -3,6 +3,7 @@
 //! for a statement, or for each row whose words they are, so the operator becomes a function of the text
 //! and of a subquery that gives it.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -224,8 +225,12 @@ impl Ranks<'_> {
         };
         let index = match &named {
             Some(name) => Some(index_named(table, at, name)?),
-            // Postgres would take the one that costs least, which of two alike is either.
-            None => ranked(table, at).min_by_key(|i| i.id),
+            // The first says how texts are ranked. Of those that do so alike the one that has most beside.
+            None => ranked(table, at).min_by_key(|i| i.id).and_then(|first| {
+                let by = |i: &SearchIndex| (i.holds.config(), i.options.weighing());
+                let alike = ranked(table, at).filter(|i| by(i) == by(first));
+                alike.max_by_key(|i| (i.included().len(), Reverse(i.id)))
+            }),
         };
         let query = match is_query {
             true => Expr::Func {
@@ -255,6 +260,7 @@ impl Ranks<'_> {
                         id: i.id.into(),
                         name: i.name.clone(),
                         column: at,
+                        included: i.included().to_vec(),
                         measure: Measure::Bm25,
                     }),
                     config: index.and_then(|i| i.holds.config()),
@@ -287,7 +293,7 @@ fn constant(text: String) -> Expr {
 
 /// The bm25 indexes over a column.
 fn ranked(table: &TableDef, at: usize) -> impl Iterator<Item = &SearchIndex> {
-    let over = move |i: &&SearchIndex| matches!(i.holds, Holds::Ranked(_)) && i.columns == [at];
+    let over = move |i: &&SearchIndex| matches!(i.holds, Holds::Ranked(_)) && i.key() == Some(at);
     table.searches.iter().filter(over)
 }
 

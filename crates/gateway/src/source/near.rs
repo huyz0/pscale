@@ -4,17 +4,17 @@ use std::time::Duration;
 
 use pscale_exec::Result;
 use pscale_exec::memory::Reservation;
-use pscale_exec::plan::{Measure, NearRef, TableRef};
+use pscale_exec::plan::{Beside, Measure, NearRef, TableRef};
 use pscale_exec::scalar::vector::Vector;
 use pscale_exec::types::{Datum, TypeKind};
-use pscale_search::vectors::{self, Near, Similarity};
+use pscale_search::vectors::{self, Near, Nearest, Similarity};
 
 use super::Reader;
-use super::asked::{Asked, HIT, Hold, ROW, ask, hold_keys, longest};
+use super::asked::{Asked, Hold, ROW, ask, hold_keys, longest, room};
 use super::keys::Keys;
 use super::ranked;
 use crate::guc::Look;
-use crate::search::about::{self, Vectors};
+use crate::search::about::{self, Included, Vectors};
 
 /// How much of a vector goes through a core in a nanosecond.
 const BYTES_PER_NANO: u64 = 8;
@@ -34,19 +34,19 @@ const MOST_BYTES: usize = 64 << 20;
 /// itself and [`CHOICE`] more, with as much room again.
 const CANDIDATES: usize = 2 * (1 + CHOICE) * 16;
 
-/// The keys of the `rows` rows of `table` whose column is nearest to `query`, and the memory they take. None if the index does not
+/// The keys of the `rows` rows of `table` whose column is nearest to `query`, of those that meet `beside` as far as the
+/// index can tell; whether it has no others, and the memory the keys take. None if the index does not
 /// serve: whatever its reason, the statement does not fail for it, but where other queries have the memory.
 pub(super) fn nearest(
     of: &Reader,
-    table: &TableRef,
-    index: &NearRef,
-    (query, rows): (&Datum, usize),
-) -> Result<Option<(Keys, Reservation)>> {
+    (table, index): (&TableRef, &NearRef),
+    (query, beside, rows): (&Datum, &[Beside<Vec<Datum>>], usize),
+) -> Result<Option<(Keys, bool, Reservation)>> {
     let similarity = match index.measure {
         Measure::L2 => Similarity::Euclidean,
         Measure::InnerProduct => Similarity::InnerProduct,
         Measure::Cosine => Similarity::Angle,
-        Measure::Bm25 => return ranked::best(of, (table, index), (query, rows)),
+        Measure::Bm25 => return ranked::best(of, (table, index), (query, beside, rows)),
     };
     let Datum::Packed(TypeKind::Vector, query) = query else {
         return Ok(None);
@@ -54,7 +54,8 @@ pub(super) fn nearest(
     if of.group_of(table)?.is_some() {
         return Ok(None);
     }
-    let Some(vectors) = Vectors::of(table, index.column, similarity) else {
+    let vectors = Vectors::of(table, index.column, similarity);
+    let (Some(vectors), Some(included)) = (vectors, Included::of(table, &index.included)) else {
         return Ok(None);
     };
     let Some(target) = vectors.target(Vector::of(query)) else {
@@ -66,7 +67,7 @@ pub(super) fn nearest(
     // Before the search nobody knows how long the keys are, only how long they may be.
     let mut held = Hold::of(&of.budget);
     let key = longest(table);
-    if !held.resize(rows * (HIT + key))? {
+    if !held.resize(room(rows, key) + about::weight(beside))? {
         return Ok(None);
     }
     let near = Near {
@@ -74,23 +75,27 @@ pub(super) fn nearest(
         rows,
         depth,
         share: SHARE,
+        beside: included.conditions(&index.included, beside).0,
     };
     let range = about::rows_of(of.db, (table.id as u32, table.stored_under()?));
     let bytes = 4 * u64::from(vectors.dims);
     let asked = Asked {
         range: &range,
         index: index.id,
-        read: &|key, row| vectors.read(key, row),
+        read: &|key, row| vectors.read(key, row, &included),
         row: ROW + Duration::from_nanos(bytes / BYTES_PER_NANO),
         sought: None,
     };
     let found = ask(of, &asked, &mut held, |index, own, held| {
         let candidates = index.count_segments()? * depth * CANDIDATES;
         held.take(held.bytes() + candidates)?;
-        vectors::nearest(index, of.view.ts().as_u64(), &near, own)
+        // If few rows meet the conditions, it finds them all.
+        let few = |rows| held.take(held.bytes() + room(rows, key));
+        vectors::nearest(index, of.view.ts().as_u64(), &near, own, few)
     })?;
     match found {
-        Some(keys) => hold_keys(keys, held),
+        Some(Nearest::First(keys)) => hold_keys(keys, held, false),
+        Some(Nearest::All(keys)) => hold_keys(keys, held, true),
         None => Ok(None),
     }
 }

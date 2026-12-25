@@ -2,7 +2,7 @@
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::func::Func;
-use pscale_exec::ops::Seen;
+use pscale_exec::ops::{Seen, reads};
 use pscale_exec::plan::{Match, PhysicalPlan as P, TableRef};
 use pscale_exec::types::{Datum, SqlType, TypeKind};
 
@@ -68,7 +68,27 @@ fn tests(m: &Match, table: &TableRef) -> Vec<X> {
             args: vec![words.clone(), q.clone()],
         })
     };
-    m.queries.iter().filter_map(test).collect()
+    let beside = m.beside.iter().map(|b| b.test(table));
+    m.queries.iter().filter_map(test).chain(beside).collect()
+}
+
+/// Whether an index is asked that has all that `p` reads of the rows, so that none is looked up.
+fn is_alone(any: &[Match], p: &P) -> bool {
+    let (Some(table), Some(reads), [one]) = (scanned(p), reads(p), any) else {
+        return false;
+    };
+    let has = |c| one.index.included.contains(&c) || table.primary_key.contains(&c);
+    reads
+        .iter()
+        .enumerate()
+        .all(|(c, is_read)| !is_read || has(c))
+}
+
+fn scanned(p: &P) -> Option<&TableRef> {
+    match p {
+        P::SeqScan { table, .. } => Some(table),
+        _ => p.children().first().and_then(|p| scanned(p)),
+    }
 }
 
 impl<'a> Nodes<'a> {
@@ -91,11 +111,21 @@ impl<'a> Nodes<'a> {
             let watch = self.tree.ran.watch.filter(|_| seen.loops > 0);
             watch.is_none_or(|w| w.seen(p).loops > 0)
         };
+        let has_run = self.tree.ran.watch.is_some() && seen.loops > 0;
         let by_words = || {
             self.words.set(any);
-            self.node(exact.as_deref().filter(|p| ran(p)).unwrap_or(input))
+            let mut n = self.node(exact.as_deref().filter(|p| ran(p)).unwrap_or(input))?;
+            if seen.alone || !has_run && exact.as_ref().is_some_and(|p| is_alone(any, p)) {
+                let mut scan = &mut n;
+                while scan.target.is_none() && !scan.inputs.is_empty() {
+                    scan = &mut scan.inputs[0];
+                }
+                scan.kind = "Index Only Scan";
+                scan.title = scan.kind;
+            }
+            Ok(n)
         };
-        if self.tree.ran.watch.is_some() && seen.loops > 0 {
+        if has_run {
             return match seen {
                 Seen { by_words: true, .. } => by_words(),
                 // By a join's keys it reads as without any of these indexes.

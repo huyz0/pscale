@@ -214,6 +214,57 @@ fn a_covered_row_is_the_row_itself() {
     assert!(covered > 5_000 && refused > 5_000, "{covered} {refused}");
 }
 
+/// The same of a row's own key and columns that an index has beside, of any type, each of them as it is stored.
+#[test]
+fn a_row_made_of_its_key_and_columns_beside_is_the_row_itself() {
+    let (mut made, mut refused) = (0, 0);
+    for seed in 0..60_000 {
+        let r = &mut Entropy::new(seed);
+        let c = case(r);
+        let mut key = Vec::new();
+        row_key(&mut key, 3, &c.table, &c.row).unwrap();
+        let mut beside = some(r, c.row.len(), 6);
+        // One may be there twice.
+        beside.extend(beside.first().copied().filter(|_| r.below(4) == 0));
+        let wanted: Vec<bool> = (0..c.row.len()).map(|_| r.below(3) == 0).collect();
+        let own = |i: &usize| {
+            c.table.primary_key.contains(i) && EXACT.contains(&c.table.columns[*i].ty.kind)
+        };
+        let reads: Vec<usize> = (0..c.row.len()).filter(|i| wanted[*i]).collect();
+        let all = reads.iter().all(|i| beside.contains(i) || own(i));
+        let of = Covered::beside(&c.table, (&c.table.primary_key, &beside), &wanted);
+        let Some(mut of) = of else {
+            assert!(!all, "{seed}");
+            refused += 1;
+            continue;
+        };
+        assert!(all, "{seed}");
+        assert_eq!(
+            of.reads_entries(),
+            !reads.iter().all(|i| beside.contains(i)),
+            "{seed}"
+        );
+        made += usize::from(!reads.is_empty());
+        let want: Vec<_> = (c.row.iter().zip(&wanted))
+            .map(|(d, w)| if *w { d.clone() } else { Datum::Null })
+            .collect();
+        let (mut row, mut right) = (b"before".to_vec(), b"before".to_vec());
+        encode(&want, &c.table.columns, &mut right).unwrap();
+        // Unless it is read, nobody has it.
+        let key = if of.reads_entries() { &key[..] } else { &[] };
+        of.push_with(key, &[], &mut row, |n, out| {
+            let (column, mut one) = (beside[n], Vec::new());
+            let field = std::slice::from_ref(&c.table.columns[column]);
+            encode(&c.row[column..=column], field, &mut one).unwrap();
+            out.extend_from_slice(&one[3..]);
+            Ok(c.row[column] != Datum::Null)
+        })
+        .unwrap();
+        assert_eq!(row, right, "{seed}: {want:?}");
+    }
+    assert!(made > 5_000 && refused > 5_000, "{made} {refused}");
+}
+
 /// What a damaged entry gives is an error, or a row of what it holds then.
 #[test]
 fn a_damaged_entry_never_panics() {

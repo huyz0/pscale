@@ -30,7 +30,7 @@ fn who_takes_a_row_away_meets_the_search_that_found_it() {
     let sought = "from t where v @@ 'cat'";
     let explain = "explain (analyze, costs off, timing off, summary off) select count(*)";
     let ran = ask(c, &format!("{explain} {sought}")).unwrap().join("\n");
-    assert!(ran.contains("Index Scan using i"), "{ran}");
+    assert!(ran.contains("Index Only Scan using i"), "{ran}");
     for (level, both) in [("serializable", false), ("repeatable read", true)] {
         for what in ["count(*)", "id", "1"] {
             for take in [

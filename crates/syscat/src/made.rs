@@ -91,6 +91,8 @@ pub(crate) struct Index<'a> {
     pub(crate) name: &'a str,
     /// By ordinal.
     pub(crate) columns: &'a [usize],
+    /// How many of them are its key; the others are included.
+    pub(crate) keys: usize,
     /// The configuration under which its key is `to_tsvector` of its one column.
     pub(crate) config: Option<u32>,
     pub(crate) unique: bool,
@@ -110,6 +112,7 @@ pub(crate) fn indexes(t: &OwnTable) -> impl Iterator<Item = Index<'_>> {
         id,
         name,
         columns: t.def.primary_key.as_deref().unwrap_or_default(),
+        keys: t.def.primary_key.as_ref().map_or(0, Vec::len),
         config: None,
         unique: true,
         primary: true,
@@ -122,6 +125,7 @@ pub(crate) fn indexes(t: &OwnTable) -> impl Iterator<Item = Index<'_>> {
         id: i.id,
         name: &i.name,
         columns: &i.columns,
+        keys: i.columns.len(),
         config: None,
         unique: i.unique,
         primary: false,
@@ -134,6 +138,7 @@ pub(crate) fn indexes(t: &OwnTable) -> impl Iterator<Item = Index<'_>> {
         id: i.id,
         name: &i.name,
         columns: &i.columns,
+        keys: 1,
         config: match i.holds {
             Holds::Lexemes(config) => config,
             Holds::Vector(_) | Holds::Ranked(_) => None,
@@ -154,9 +159,10 @@ pub(crate) fn indexes(t: &OwnTable) -> impl Iterator<Item = Index<'_>> {
 }
 
 impl Index<'_> {
-    /// The types of its keys, of the columns `of`.
+    /// The types of its keys, which are columns of `of`.
     pub(crate) fn types(&self, of: &OwnTable) -> impl Iterator<Item = u32> {
-        self.columns.iter().map(|&c| match self.config {
+        let keys = &self.columns[..self.keys];
+        keys.iter().map(|&c| match self.config {
             Some(_) => TSVECTOR,
             None => of.def.columns[c].ty.oid,
         })

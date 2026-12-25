@@ -41,6 +41,12 @@ fn bound(sql: &str) -> SqlResult<crate::Bound> {
     ]
     .map(index)
     .into();
+    // It has more beside, but ranks by other weights: no text is ranked by it unless it is named.
+    t.searches.push(SearchIndex {
+        columns: vec![1, 3, 4],
+        options: Options::of_text(Method::Bm25, "k1=2,b=0").expect("known"),
+        ..index((104, "body_wide", "english", 1))
+    });
     c.put(t);
     crate::bind_sql(&c, &crate::Settings::default(), sql, &[])
 }
@@ -205,6 +211,11 @@ fn the_best_rows_come_from_the_index_that_ranks() {
             "insert into t (id, body) select id, plain from t returning body <@> 'cat'",
             "",
             "body",
+        ),
+        (
+            "select id from t order by body <@> to_bm25query('cat', 'body_wide') limit 5",
+            "body_wide",
+            "body_wide",
         ),
         ("select id from t order by plain <@> 'cat' limit 5", "", ""),
     ] {
