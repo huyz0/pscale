@@ -13,7 +13,7 @@ use crate::entry::{self, EntryRef, Kind, MAX_KEY, RangeTombstone};
 use crate::error::{Error, Result};
 use crate::heads::common_prefix;
 use crate::index::{BlockMeta, FLAG_CONTINUES, Handle, assemble};
-use crate::meta::{self, DB_LEN, MAX_PREFIXES, MAX_TOMBSTONE_BYTES, MAX_TOMBSTONES};
+use crate::meta::{self, Counts, DB_LEN, MAX_PREFIXES, MAX_TOMBSTONE_BYTES, MAX_TOMBSTONES};
 use crate::reader::successor;
 use crate::ribbon;
 use crate::zone::{MAX_ZONE_COLUMNS, Zone, ZoneExtractor};
@@ -80,6 +80,7 @@ struct Db {
     data_start: u64,
     data_end: u64,
     entries: u64,
+    counts: Counts,
     min_key: Vec<u8>,
     max_key: Vec<u8>,
     // (last key, last ts, plaintext partition payload)
@@ -117,6 +118,7 @@ pub struct SstWriter<'k, W: Write, Z: ZoneExtractor> {
     tombstones: Vec<RangeTombstone>,
     tombstone_bytes: usize,
     entries: u64,
+    last_kind: Kind,
     data_bytes: u64,
     min_ts: u64,
     max_ts: u64,
@@ -189,6 +191,7 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
             tombstones: Vec::new(),
             tombstone_bytes: 0,
             entries: 0,
+            last_kind: Kind::Put,
             data_bytes: 0,
             min_ts: u64::MAX,
             max_ts: 0,
@@ -199,6 +202,13 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
     /// record's content digest.
     pub fn with_digest(mut self, sink: DigestSink<'k>) -> Self {
         self.digest = Some(sink);
+        self
+    }
+
+    /// Counts the SST as no younger than `ts`, though it may hold nothing that old: what it was made
+    /// from did, and hid something in an older SST since then. Reads take `min_ts` for a bound only.
+    pub fn since(mut self, ts: u64) -> Self {
+        self.min_ts = self.min_ts.min(ts);
         self
     }
 
@@ -232,6 +242,7 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
             data_start: self.offset,
             data_end: self.offset,
             entries: 0,
+            counts: Counts::default(),
             min_key: Vec::new(),
             max_key: Vec::new(),
             index: Vec::new(),
@@ -286,6 +297,11 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
             d.min_key.extend_from_slice(e.key);
         }
         d.entries += 1;
+        // Most entries are the only one of their key, and are done with one look.
+        if !new_key || e.kind == Kind::Delete {
+            d.counts.dead(e.kind, new_key, self.last_kind);
+        }
+        self.last_kind = e.kind;
         let after = if self.block.is_empty() { 0 } else { common };
         self.block.add_after(&e, after);
         self.open.last_key.truncate(common);

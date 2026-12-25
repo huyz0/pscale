@@ -20,6 +20,7 @@ mod edit;
 mod fold;
 mod search;
 
+use crate::compact::dead::{self, Dead};
 use crate::compact::{self, Job, Options, l0_files, plan};
 use crate::error::FoldError;
 use crate::indexes::Indexes;
@@ -39,6 +40,8 @@ const SWEEP: usize = 1_024;
 /// How soon a sweep looks again at an object that was due and held.
 const SWEEP_AGAIN: Duration = Duration::from_secs(60);
 
+/// How soon a merge for dead rows that something holds back is looked at again.
+const HELD_AGAIN: Duration = Duration::from_secs(60);
 /// Times one edit is tried over manifests other leaders replaced meanwhile.
 const EDITS: usize = 8;
 
@@ -84,6 +87,12 @@ fn l0(m: &Manifest) -> Vec<u128> {
     l0.map(|e| e.id).collect()
 }
 
+/// The horizon of a merge of `m`'s files for reads at or above `oldest`.
+fn horizon(m: &Manifest, oldest: Option<Timestamp>) -> u64 {
+    let oldest = oldest.map_or(u64::MAX, Timestamp::as_u64);
+    oldest.min(m.folded_through)
+}
+
 /// A compaction worth doing, before its record is logged.
 #[derive(Clone, Debug)]
 pub struct Planned {
@@ -121,6 +130,8 @@ pub struct Folder<Z> {
     jobs_failed: Failed,
     /// L0 as a compaction that made it no smaller left it: another would do the same.
     stuck: Vec<u128>,
+    /// What is dead in the files of `base`.
+    dead: Dead,
 }
 
 impl<Z> std::fmt::Debug for Folder<Z> {
@@ -167,6 +178,7 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
             failed: Failed::default(),
             jobs_failed: Failed::default(),
             stuck: Vec::new(),
+            dead: Dead::default(),
         })
     }
 
@@ -246,6 +258,11 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
             self.held.add(&view);
             view
         });
+        // A database whose key is revoked now stays out until the next manifest.
+        self.dead = base.as_ref().map_or_else(Dead::default, |b| {
+            let prices = &self.settings.dead.prices;
+            Dead::of(&b.manifest.set, prices, &*self.storage.keys)
+        });
         (self.base, self.loaded) = (base, true);
     }
 
@@ -256,21 +273,24 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
         if now < self.failed.until {
             return None;
         }
-        self.wanted(oldest)
+        self.wanted(oldest, now)
     }
 
-    fn wanted(&self, oldest: Option<Timestamp>) -> Option<Planned> {
+    fn wanted(&self, oldest: Option<Timestamp>, now: Timestamp) -> Option<Planned> {
         let m = self.manifest()?;
         // Its claim covers packs as well.
         let packs = m.search.as_ref().map_or(0, |s| s.retired.len());
         if m.retired.len().max(packs) > MAX_RETIRED / 2 {
             return None;
         }
-        if !self.stuck.is_empty() && self.stuck == l0(m) {
-            return None;
-        }
-        let horizon = oldest.map_or(u64::MAX, Timestamp::as_u64);
-        let job = plan(&m.set, &self.settings.policy, horizon.min(m.folded_through))?;
+        let horizon = horizon(m, oldest);
+        let policy = &self.settings.policy;
+        let stuck = !self.stuck.is_empty() && self.stuck == l0(m);
+        let job = (!stuck).then(|| plan(&m.set, policy, horizon)).flatten();
+        let job = job.or_else(|| {
+            let due = self.dead.due(&self.settings.dead, horizon)?;
+            (due <= now.micros()).then(|| dead::whole(&m.set, policy.l0_files_max, horizon))?
+        })?;
         let read: u64 = job.inputs.iter().map(|e| e.meta.object_len).sum();
         // Outputs are cut past the target only, and zstd makes no output larger than its
         // inputs' share; twice that leaves room for cuts by tombstones and by keys.
@@ -284,6 +304,23 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
             options,
             outputs: outputs as u32,
         })
+    }
+
+    /// When to ask for a compaction again though nothing was committed: once dead rows are worth one.
+    /// If an open snapshot still needs them then, each minute from then on; that takes no request.
+    pub fn next_dead(&self, oldest: Option<Timestamp>, now: Timestamp) -> Option<Timestamp> {
+        let m = self.manifest()?;
+        let due = |horizon| self.dead.due(&self.settings.dead, horizon);
+        let free = due(m.folded_through)?;
+        let soon = later(now, HELD_AGAIN).micros();
+        let at = due(horizon(m, oldest)).unwrap_or(u64::MAX);
+        let at = at.min(free.max(soon));
+        // Due and not planned: something else is in its way.
+        let at = if at <= now.micros() { soon } else { at };
+        Some(Timestamp::from_parts(
+            at.min(later(Timestamp::ZERO, Duration::MAX).micros()),
+            0,
+        ))
     }
 
     /// Runs `planned`, whose record holds `base`, and puts its outputs in the place of its inputs.
@@ -356,8 +393,8 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
 
     /// When a compaction that failed may be tried again, if the files still call for one. They may
     /// not: a try whose answer was lost can have done its work.
-    pub fn retry(&mut self, oldest: Option<Timestamp>) -> Option<Timestamp> {
-        if self.wanted(oldest).is_none() {
+    pub fn retry(&mut self, oldest: Option<Timestamp>, now: Timestamp) -> Option<Timestamp> {
+        if self.wanted(oldest, now).is_none() {
             self.failed = Failed::default();
         }
         self.failed.next()

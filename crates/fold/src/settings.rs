@@ -7,7 +7,7 @@ use pscale_blob::Blob;
 use pscale_cache::Cache;
 use pscale_sst::{Keyring, WriterOptions};
 
-use crate::compact::{Options, Policy};
+use crate::compact::{DeadRows, Options, Policy};
 
 /// What a bucket's folds and compactions use.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -18,6 +18,8 @@ pub struct Settings {
     pub compact: Options,
     /// When to compact.
     pub policy: Policy,
+    /// When dead rows alone start a compaction.
+    pub dead: DeadRows,
     /// `storage.retire_after`: how long an object no manifest names is kept.
     pub retire_after: Duration,
 }
@@ -28,6 +30,7 @@ impl Default for Settings {
             flush: WriterOptions::default(),
             compact: Options::default(),
             policy: Policy::default(),
+            dead: DeadRows::default(),
             retire_after: Duration::from_secs(3600),
         }
     }

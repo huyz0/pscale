@@ -13,7 +13,11 @@ use pscale_clock::Timestamp;
 use pscale_fold::{Settings, maintain};
 
 fn led(want: &[u64]) -> Group {
-    let g = Group::new(Settings::default());
+    // When the folder wants to be asked again is not for dead rows here.
+    let mut settings = Settings::default();
+    settings.dead.within = Duration::MAX;
+    settings.dead.prices.gb_day = 0;
+    let g = Group::new(settings);
     g.elect(0);
     g.due(0, true);
     g.want(want);

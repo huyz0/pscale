@@ -88,7 +88,7 @@ them, as do object-storage systems (pstore segments, Quickwit splits, ClickHouse
 - The top index is ~64 entries × ~50 B ≈ 3 KB for a 256 MiB SST, and a bucket has a handful of
   SSTs. That fits well inside the manifest's 2 MB cap.
 - **Since format v2 (OQ-48)** the top index is split: a clear, MAC'd **directory** of ids and
-  handles (≈ 45 B per database), and per database a **section** (fences, filter bounds,
+  handles (≈ 40 B per database), and per database a **section** (fences, filter bounds,
   tombstones) sealed under its own key. The manifest carries the directory and the sections of
   large databases (metadata over 64 KiB in the SST), so for them the rounds below are unchanged;
   a small database's index partitions, filters and section are adjacent and one range read
@@ -153,7 +153,7 @@ them, as do object-storage systems (pstore segments, Quickwit splits, ClickHouse
   new term gets a new key.
 - **Metadata is encrypted too:** fence pointers, index partitions, Ribbon filters, zone maps,
   the footer's key range and dictionaries are encrypted under the database key; only ids,
-  lengths, timestamps and checksums stay clear. Block AEAD associated data binds (db_id,
+  lengths, timestamps, checksums and counts of entries stay clear. Block AEAD associated data binds (db_id,
   table_id, sst_id, offset, format, key version). See [security](security.md) §3.
 - Compression dictionaries are trained only for databases over 64 MiB, stored inside their SSTs,
   and never shared across tenants, so one tenant's data cannot shape another's compressed

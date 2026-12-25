@@ -1,6 +1,6 @@
 //! pscale's table file on S3: sorted, immutable SSTs read by byte range.
 //!
-//! The byte layout is [SST format](../../../docs/design/sst-format.md) v4; the reasons are
+//! The byte layout is [SST format](../../../docs/design/sst-format.md) v5; the reasons are
 //! [storage format](../../../docs/design/storage-format.md) and decisions OQ-43 and OQ-48.
 //!
 //! - [`writer::SstWriter`] streams sorted entries into an object, sealing every section under
@@ -36,6 +36,7 @@ pub mod read;
 pub mod reader;
 pub mod region;
 pub mod ribbon;
+mod row;
 pub mod scan;
 pub mod section;
 pub mod source;

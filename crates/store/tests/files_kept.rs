@@ -285,3 +285,47 @@ fn a_scan_over_many_deleted_rows_lets_others_look() {
         }
     });
 }
+
+/// AC-478: rows deleted by the last writer a store ever had leave the object store within the week:
+/// also if a snapshot was open meanwhile, and if the store started anew, while the log still tells of
+/// the bucket. Until then nothing is asked for them.
+#[test]
+fn deleted_rows_leave_a_store_nobody_writes_to() {
+    for restarted in [false, true] {
+        run(async {
+            let mut cell = Cell::default();
+            cell.fold = pscale_fold::Settings::default();
+            let mut s = cell.open(small());
+            put(&cell, &s, 500, 1).await;
+            let read = begin(&s, RepeatableRead);
+            let view = read.view().unwrap();
+            let t = begin(&s, ReadCommitted);
+            (0..500).for_each(|i| t.write(&row(i), None).unwrap());
+            t.commit().await.unwrap();
+            cell.clock.jump(16 * MINUTE);
+            s.maintain().await.unwrap();
+            assert_eq!(ssts(&cell).await, 2);
+            let clock = cell.clock.clone();
+            let hours = async |s: &Store, n: u32| {
+                for _ in 0..n {
+                    clock.jump(60 * MINUTE);
+                    s.maintain().await.unwrap();
+                }
+            };
+            hours(&s, 10 * 24).await;
+            let seen = read.read(view, &row(7), |v| v.map(<[u8]>::to_vec)).await;
+            assert_eq!(seen.unwrap(), Some(vec![1; 8]));
+            assert_eq!(ssts(&cell).await, 2, "an open snapshot reads them");
+            drop(read);
+            if restarted {
+                drop(s);
+                s = cell.open(small());
+            }
+            hours(&s, 3).await;
+            assert_eq!(ssts(&cell).await, 0, "restarted: {restarted}");
+            let before = cell.served();
+            hours(&s, 10 * 24).await;
+            assert_eq!(cell.served(), before);
+        });
+    }
+}

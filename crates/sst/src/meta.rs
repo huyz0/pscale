@@ -9,15 +9,15 @@ use crate::bound::Bound;
 use crate::codec::{Codec, Cursor, crc32c, put_bytes, put_varint};
 use crate::crypt::{Keyring, MAC_LEN};
 use crate::error::{Error, Result};
-use crate::index::Handle;
 use crate::zone::MAX_ZONE_COLUMNS;
 
 pub use crate::footer::{footer, header, parse_footer};
+pub use crate::row::{Counts, DbRow, Large, ROW_LEN, ROW_TOMBSTONES};
 pub use crate::section::{DbSection, FilterPart, IndexPart};
 
 /// The format version this crate writes and reads; no bucket that is kept holds an earlier one, and they
 /// are refused.
-pub const FORMAT_VERSION: u32 = 4;
+pub const FORMAT_VERSION: u32 = 5;
 /// The magic at both ends of an SST.
 pub const MAGIC: &[u8; 8] = b"PSCALSST";
 /// Header bytes.
@@ -38,97 +38,6 @@ pub const MAX_TOP_INDEX: usize = 2 * 1024 * 1024;
 pub const DB_LEN: u8 = 8;
 /// A database whose metadata region is at most this many bytes is small: one read fetches it.
 pub const SMALL_REGION: u32 = 64 * 1024;
-/// Bytes of one directory row.
-pub const ROW_LEN: usize = 8 + 4 + 8 + 8 + 8 + 4 + 4 + 1;
-/// Row flag: the database has range tombstones in this SST.
-pub const ROW_TOMBSTONES: u8 = 1;
-
-/// A large database's extras that the manifest carries: its key range and its sealed section.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Large {
-    /// The database's first key in the SST (role `SstStart`).
-    pub start: Bound,
-    /// The database's last key in the SST (role `SstEnd`).
-    pub end: Bound,
-    /// The sealed section, as stored in the object.
-    pub section: Vec<u8>,
-}
-
-/// One database's row of the directory.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DbRow {
-    /// The database.
-    pub db_id: u64,
-    /// The key version its sections are sealed under.
-    pub key_version: u32,
-    /// Its first data byte.
-    pub data_start: u64,
-    /// The first byte after its data.
-    pub data_end: u64,
-    /// Its metadata region: index partitions, filter partitions, then its section.
-    pub meta_start: u64,
-    /// The region's length.
-    pub meta_len: u32,
-    /// The section's length, the region's last bytes.
-    pub section_len: u32,
-    /// [`ROW_TOMBSTONES`] or 0.
-    pub flags: u8,
-    /// For a large database, what the manifest carries; never in the object's directory.
-    pub large: Option<Large>,
-}
-
-impl DbRow {
-    /// The whole metadata region.
-    pub fn region(&self) -> Handle {
-        Handle {
-            offset: self.meta_start,
-            len: self.meta_len,
-        }
-    }
-
-    /// The database section.
-    pub fn section(&self) -> Handle {
-        Handle {
-            offset: self.meta_start + u64::from(self.meta_len - self.section_len),
-            len: self.section_len,
-        }
-    }
-
-    /// True when one read fetches the region.
-    pub fn is_small(&self) -> bool {
-        self.meta_len <= SMALL_REGION
-    }
-
-    /// True when the database has range tombstones here.
-    pub fn has_tombstones(&self) -> bool {
-        self.flags & ROW_TOMBSTONES != 0
-    }
-
-    fn encode(&self, out: &mut Vec<u8>) {
-        out.extend_from_slice(&self.db_id.to_be_bytes());
-        out.extend_from_slice(&self.key_version.to_le_bytes());
-        out.extend_from_slice(&self.data_start.to_le_bytes());
-        out.extend_from_slice(&self.data_end.to_le_bytes());
-        out.extend_from_slice(&self.meta_start.to_le_bytes());
-        out.extend_from_slice(&self.meta_len.to_le_bytes());
-        out.extend_from_slice(&self.section_len.to_le_bytes());
-        out.push(self.flags);
-    }
-
-    fn decode(c: &mut Cursor<'_>) -> Result<Self> {
-        Ok(DbRow {
-            db_id: c.u64_be()?,
-            key_version: c.u32()?,
-            data_start: c.u64()?,
-            data_end: c.u64()?,
-            meta_start: c.u64()?,
-            meta_len: c.u32()?,
-            section_len: c.u32()?,
-            flags: c.u8()?,
-            large: None,
-        })
-    }
-}
 
 /// An SST's directory and what the manifest keeps with it: everything needed to find a
 /// database's sections without reading the object. The writer returns it.
@@ -389,6 +298,11 @@ mod tests {
                     meta_len: 200,
                     section_len: 60,
                     flags: 0,
+                    counts: Counts {
+                        entries: 200,
+                        dead: 130,
+                        hides: 1,
+                    },
                     large: None,
                 },
                 DbRow {
@@ -400,6 +314,7 @@ mod tests {
                     meta_len: 300,
                     section_len: 3,
                     flags: ROW_TOMBSTONES,
+                    counts: Counts::default(),
                     large: None,
                 },
             ],
@@ -447,13 +362,15 @@ mod tests {
     #[test]
     fn rows_out_of_order_or_bounds_are_refused() {
         let base = sample();
-        let cases: [fn(&mut SstMeta); 6] = [
+        let cases: [fn(&mut SstMeta); 8] = [
             |m| m.dbs[1].db_id = 3,
             |m| m.dbs[1].data_start = 100,
             |m| m.dbs[1].data_end = 600,
             |m| m.dbs[1].meta_start = 600,
             |m| m.dbs[1].meta_len = 2000,
             |m| m.dbs[1].section_len = 0,
+            |m| m.dbs[0].counts.dead = 201,
+            |m| m.dbs[0].counts.hides = 131,
         ];
         for (i, f) in cases.iter().enumerate() {
             let mut m = base.clone();

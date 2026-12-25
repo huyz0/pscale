@@ -2,7 +2,7 @@
 
 - An on-S3 format: an encoding change needs a new format version, a reader for the old one, and
   golden fixtures that keep decoding (`tests/fixtures.rs`). No bucket that is kept holds
-  v1 to v3, so v4 reads none of them.
+  v1 to v4, so v5 reads none of them.
 - Sections are sealed through a `Keyring`; no cipher lives here. Tests and benches use the
   seeded one in `src/testkit.rs`.
 - Plaintext is deterministic (the content digest, OQ-21); sealed bytes are not. No hash map,

@@ -560,7 +560,7 @@ The full design is in [design/security.md](design/security.md). This is its summ
   nonce stored in the record (OQ-31, OQ-42 rule 5). A Raft overwrite of index *i* in a new term
   gets a new key.
 - AEAD associated data binds (format, sst_id, db_id, key version, section kind, offset) (OQ-48).
-- Metadata in clear is limited to ids, lengths, timestamps and checksums. Fence pointers, top
+- Metadata in clear is limited to ids, lengths, timestamps, checksums and counts of entries (OQ-95). Fence pointers, top
   indexes, zone maps, filters, footers' key ranges and dictionaries are encrypted under the DEK
   of their database; the manifest carries key bounds only encrypted.
 - Manifests, directory entries, project records, config records and the membership record carry
