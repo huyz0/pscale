@@ -1,6 +1,6 @@
 # pscale: requirements
 
-**Status:** v1.8, 2026-12-22 (FR-X2 and NFR-O8, OQ-65). v1.7, 2026-12-22 (FR-I8, OQ-64). v1.6, 2026-12-22 (FR-I6 and FR-I7, OQ-63). v1.5, 2026-12-22 (FR-V5 and FR-V6). v1.4, 2026-12-21 (§2.14 and §3.10, volume mode, OQ-59 to OQ-62). v1.3, 2026-12-20 (NFR-X8 added and NFR-X4 made concrete, OQ-42). This is the full list of what pscale must do (functional) and how
+**Status:** v1.9, 2026-12-25 (FR-O7, FR-O8, NFR-O10 and NFR-O11, OQ-94 to OQ-96). v1.8, 2026-12-22 (FR-X2 and NFR-O8, OQ-65). v1.7, 2026-12-22 (FR-I8, OQ-64). v1.6, 2026-12-22 (FR-I6 and FR-I7, OQ-63). v1.5, 2026-12-22 (FR-V5 and FR-V6). v1.4, 2026-12-21 (§2.14 and §3.10, volume mode, OQ-59 to OQ-62). v1.3, 2026-12-20 (NFR-X8 added and NFR-X4 made concrete, OQ-42). This is the full list of what pscale must do (functional) and how
 well it must do it (non-functional). Each requirement has a priority, a comparison with the
 field, and the check that proves it. v1.0 was reviewed by two independent reviewers, one on
 Postgres compatibility and one on systems feasibility. Their 58 findings were decided and folded
@@ -236,6 +236,8 @@ cheap, and cuts the second.
 | FR-O4 | `VACUUM` and `ANALYZE` are accepted; statistics are kept automatically; `VACUUM` is a no-op with a notice | v1 | — | `vacuum.sql` (accepted forms) |
 | FR-O5 | Operator API: drain a node, move a bucket, pin or unpin a dedicated database, show cell status. All in one binary, with no control plane | v1 | — | M7 game days |
 | FR-O6 | Per-database statement and error log, with slow-query plans above a per-database threshold (`log_min_duration_statement` and `auto_explain`-style), exported to the customer's sink. Log volume is metered, and an idle database writes none | v1 | managed services offer it | log tests |
+| FR-O7 | **Index suggestions** for each database: the `CREATE INDEX`, the work it would have saved, its size and its cost for writes, from what statements really read; and a person's indexes that nothing uses. On by default (OQ-96) | v1.x | Azure, AlloyDB, CRDB, TiDB, PlanetScale | M11: on TPC-H and the shapes benchmark without secondary indexes, the suggestions give ≥ 80% of the gain of hand-made ones |
+| FR-O8 | **Automatic indexes,** a setting per database, off by default: built online, tried on half of the statements they are for, dropped if they don't pay. They change no answer and no error, and don't appear in `pg_index` or a dump (OQ-96) | v1.x | Oracle and Azure | M11: no planted bad candidate is kept; no statement gets > 10% dearer; answers equal those without, under fuzzing |
 
 ### 2.13 Scale-out within one database (FR-L)
 
@@ -372,6 +374,8 @@ group-commit window is ≤ 0.5 ms.
 | NFR-O7 | **Overload.** At 2× the saturating offered load, goodput stays ≥ 90% of peak. Rejections carry `53300` or `53400`, never a timeout | v1 | — | M3 load test |
 | NFR-O8 | **Clock skew.** No anomaly with skew up to 80% of `max_offset` (10 ms with ClockBound, 250 ms elsewhere). Beyond that, a node fences itself within 1 s. A spread database's commits wait out the clock's error (OQ-7, OQ-65) | v1 | — | simulator; M7 clock-skew game day |
 | NFR-O9 | **Compaction and caches.** ≤ 20 L0 files per bucket before writes are throttled. Space amplification ≤ 1.3× beyond retention. Point-read p99 at 7-day retention ≤ 1.5× of its value with no history. After a failover, p99 ≤ 2× steady state within 60 s (OQ-19). After a full-cluster restart with the NVMe cache kept, p99 ≤ 2× within 5 min. With the NVMe cache lost, S3 GETs are rate-limited cluster-wide | v1 | — | M5, M7 |
+| NFR-O10 | **Self-tuning is never worse than leaving it off:** on each workload of M11, work per operation ≤ 1.05× that of the fixed defaults, and ≤ 1.05× that of the best fixed split of memory, reached within 45 min of a change of workload (OQ-94, OQ-95) | v1.x | DB2 within 1.4% of hand-tuned | M11 |
+| NFR-O11 | **Dead rows cost no reader for long and go without being asked:** reading the first row of a queue table stays ≤ 1.5× a fresh table's cost over 10⁶ deletes. Dead bytes that no snapshot and no retention holds are gone within 7 days in a bucket that is in use, once they are 10% of its bytes (OQ-95) | v1 | Postgres needs autovacuum tuned | M5 |
 
 ### 3.9 Correctness evidence (NFR-C)
 

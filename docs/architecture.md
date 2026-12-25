@@ -678,5 +678,5 @@ key broker (OQ-32's reopen), a pure-Rust parser.
 [security](design/security.md) · [test strategy](design/test-strategy.md) ·
 [txlog and buckets](design/txlog-and-buckets.md) · [AZ safety](design/az-safety-and-reliability.md) ·
 [ACID](design/acid.md) · [storage format](design/storage-format.md) ·
-[zone replicas](design/zone-replicas.md) · [volume mode](design/volume-mode.md) · [search](design/search.md) ·
+[zone replicas](design/zone-replicas.md) · [volume mode](design/volume-mode.md) · [search](design/search.md) · [auto-tuning](design/auto-tuning.md) ·
 [routing and scale-out](design/routing-and-scale-out.md)
