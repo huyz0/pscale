@@ -1,0 +1,345 @@
+> create table c (id int primary key, i int, l bigint, r real, f float8, n numeric(10,2), t text, v varchar(9), h char(3), b bool, d date, ts timestamp, tz timestamptz, iv interval, a int[], ta text[], j jsonb, js json, u uuid, y bytea, o oid)
+done CREATE TABLE
+ready I
+> explain (costs off) select 1 from c where i + 1 * 2 = 3 - i
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((i + 2) = (3 - i))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where i % 2 = 0 and i / 3 > 1
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: (((i / 3) > 1) AND ((i % 2) = 0))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where l = 3 or l > 30000000000
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((l = 3) OR (l > '30000000000'::bigint))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where r = r or f = 1e100
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((r = r) OR (f = '1e+100'::double precision))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where n = 1.50 or n = 2 or n > -1.5
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((n = 1.50) OR (n = '2'::numeric) OR (n > '-1.5'::numeric))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where t = 'it''s' or t = 'back\slash' or t is null
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((t = 'it''s'::text) OR (t = 'back\slash'::text) OR (t IS NULL))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where v = 'a' or h = 'b'
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: (((v)::text = 'a'::text) OR (h = 'b'::bpchar))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where b
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: b
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where not b
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: (NOT b)
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where b is true or b is not false or b is not true or b is false
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((b IS TRUE) OR (b IS NOT FALSE) OR (b IS NOT TRUE) OR (b IS FALSE))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where t like 'a%' or t not like 'b' or t ilike 'c' or t not ilike 'd'
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((t ~~ 'a%'::text) OR (t !~~ 'b'::text) OR (t ~~* 'c'::text) OR (t !~~* 'd'::text))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where t ~ 'a' or t !~ 'b' or t ~* 'c' or t !~* 'd'
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((t ~ 'a'::text) OR (t !~ 'b'::text) OR (t ~* 'c'::text) OR (t !~* 'd'::text))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where t similar to 'a|b'
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: (t ~ '^(?:a|b)$'::text)
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where i between 1 and 3 or i not between 5 and 6
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: (((i >= 1) AND (i <= 3)) OR (i < 5) OR (i > 6))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where i not in (1, 2)
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: (i <> ALL ('{1,2}'::integer[]))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where i in (1, id)
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((i = 1) OR (i = id))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where i = any (a) or i <> all (a) or 3 > any (a)
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((i = ANY (a)) OR (i <> ALL (a)) OR (3 > ANY (a)))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where a[1] = 3 or a[1:2] = '{1,2}' or a[:2] = a[2:]
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((a[1] = 3) OR (a[1:2] = '{1,2}'::integer[]) OR (a[:2] = a[2:]))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where a @> '{1}' or a && array[1, i] or a || 3 = a
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((a @> '{1}'::integer[]) OR (a && ARRAY[1, i]) OR ((a || 3) = a))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where array_length(a, 1) = 2 or cardinality(ta) = 1
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((array_length(a, 1) = 2) OR (cardinality(ta) = 1))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where case when i = 1 then 'a' when i = 2 then t else 'q' end = 'x'
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: (CASE WHEN (i = 1) THEN 'a'::text WHEN (i = 2) THEN t ELSE 'q'::text END = 'x'::text)
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where case when i = 1 then b else true end
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: CASE WHEN (i = 1) THEN b ELSE true END
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where coalesce(i, id, 3) = 1 or nullif(i, 3) = 2
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((COALESCE(i, id, 3) = 1) OR (NULLIF(i, 3) = 2))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where greatest(i, id, 3) = 1 or least(t, v) = 'a'
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((GREATEST(i, id, 3) = 1) OR (LEAST(t, (v)::text) = 'a'::text))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where i is distinct from id or i is not distinct from 3
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((i IS DISTINCT FROM id) OR (NOT (i IS DISTINCT FROM 3)))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where j -> 'a' = '1' or j ->> 'a' = 'b' or j #> '{a,b}' is null or j @> '{"a": 1}' or j ? 'k'
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: (((j -> 'a'::text) = '1'::jsonb) OR ((j ->> 'a'::text) = 'b'::text) OR ((j #> '{a,b}'::text[]) IS NULL) OR (j @> '{"a": 1}'::jsonb) OR (j ? 'k'::text))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where js -> 1 is null or js ->> 'x' = 'b'
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: (((js -> 1) IS NULL) OR ((js ->> 'x'::text) = 'b'::text))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where d = '2020-01-01' or d - 3 > date '2020-01-01' or d - d = 3
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((d = '2020-01-01'::date) OR ((d - 3) > '2020-01-01'::date) OR ((d - d) = 3))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where ts > '2020-01-01 10:00' or ts + interval '1 day' < ts
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((ts > '2020-01-01 10:00:00'::timestamp without time zone) OR ((ts + '1 day'::interval) < ts))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where tz > '2020-01-01 10:00+00'
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: (tz > '2020-01-01 10:00:00+00'::timestamp with time zone)
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where iv = interval '1 day 2 hours' or iv * 2 > iv
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((iv = '1 day 02:00:00'::interval) OR ((iv * '2'::double precision) > iv))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where u = '00000000-0000-0000-0000-000000000001' or y = '\x01'
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((u = '00000000-0000-0000-0000-000000000001'::uuid) OR (y = '\x01'::bytea))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where o = 3 or o = 16384::oid
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((o = '3'::oid) OR (o = '16384'::oid))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where i::text = '3' or t::int = 4 or i::bigint = l
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: (((i)::text = '3'::text) OR ((t)::integer = 4) OR ((i)::bigint = l))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where f::numeric = 3 or i::float8 = f
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: (((f)::numeric = '3'::numeric) OR ((i)::double precision = f))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where t::varchar(3) = 'abc' or n::numeric(5,1) = 3
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((((t)::character varying(3))::text = 'abc'::text) OR ((n)::numeric(5,1) = '3'::numeric))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where substr(t, 2, 3) = 'b' or strpos(t, 'a') = 1
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((substr(t, 2, 3) = 'b'::text) OR (strpos(t, 'a'::text) = 1))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where btrim(t) = 'b' or ltrim(t, 'x') = 'b' or upper(lower(t)) = 'B'
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((btrim(t) = 'b'::text) OR (ltrim(t, 'x'::text) = 'b'::text) OR (upper(lower(t)) = 'B'::text))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where extract(year from d) = 2020 or date_trunc('month', ts) = ts
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((EXTRACT(year FROM d) = '2020'::numeric) OR (date_trunc('month'::text, ts) = ts))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where abs(-i) = 3 or -f = 1 or ~i = 5
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((abs((- i)) = 3) OR ((- f) = '1'::double precision) OR ((~ i) = 5))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where i & 1 = 1 or i | 2 = 3 or i # 1 = 1 or i << 2 = 4
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: (((i & 1) = 1) OR ((i | 2) = 3) OR ((i # 1) = 1) OR ((i << 2) = 4))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where length(t || 'x' || v) = 4
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: (length(((t || 'x'::text) || (v)::text)) = 4)
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where i = 1 and (l = 2 or (b and f = 3))
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: ((i = 1) AND ((l = 2) OR (b AND (f = '3'::double precision))))
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where random() < 0.5
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: (random() < '0.5'::double precision)
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c where now() > d
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on c
+row   Filter: (now() > d)
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c order by i desc nulls last, t, f + 1, l nulls first
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: i DESC NULLS LAST, t, ((f + '1'::double precision)), l NULLS FIRST
+row   ->  Seq Scan on c
+done EXPLAIN
+ready I
+> explain (costs off) select i + 1, count(*) from c group by i + 1 having sum(f) > 3 order by count(*) desc, 1
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: (count(*)) DESC, ((i + 1))
+row   ->  HashAggregate
+row         Group Key: (i + 1)
+row         Filter: (sum(f) > '3'::double precision)
+row         ->  Seq Scan on c
+done EXPLAIN
+ready I
+> explain (costs off) select count(*) filter (where b), avg(n), string_agg(t, ',' ), array_agg(i), bool_and(b), min(d) from c having string_agg(t, ',') = 'a' or count(*) filter (where b) = 2 or avg(n) > 3 or stddev_samp(f) = 1
+columns QUERY PLAN:25:-1:-1:0
+row Aggregate
+row   Filter: ((string_agg(t, ','::text) = 'a'::text) OR (count(*) FILTER (WHERE b) = 2) OR (avg(n) > '3'::numeric) OR (stddev_samp(f) = '1'::double precision))
+row   ->  Seq Scan on c
+done EXPLAIN
+ready I
+> explain (costs off) select 1 from c having percentile_cont(0.5) within group (order by f) > 1 or mode() within group (order by i desc) = 3
+columns QUERY PLAN:25:-1:-1:0
+row Aggregate
+row   Filter: ((percentile_cont('0.5'::double precision) WITHIN GROUP (ORDER BY f) > '1'::double precision) OR (mode() WITHIN GROUP (ORDER BY i DESC) = 3))
+row   ->  Seq Scan on c
+done EXPLAIN
+ready I
+> explain (verbose, costs off) values (1, 'a', null), (2, 'b', 3.5)
+columns QUERY PLAN:25:-1:-1:0
+row Values Scan on "*VALUES*"
+row   Output: column1, column2, column3
+done EXPLAIN
+ready I
+> explain (verbose, costs off) select 1, 'a', null, true, 1.5, -1, '2020-01-01'::date, array[1, 2], now() is null
+columns QUERY PLAN:25:-1:-1:0
+row Result
+row   Output: 1, 'a'::text, NULL::text, true, 1.5, '-1'::integer, '2020-01-01'::date, '{1,2}'::integer[], (now() IS NULL)
+done EXPLAIN
+ready I
+> explain (verbose, costs off) select * from generate_series(1, 3) with ordinality as g (n, o)
+columns QUERY PLAN:25:-1:-1:0
+row Function Scan on pg_catalog.generate_series g
+row   Output: n, o
+row   Function Call: generate_series(1, 3)
+done EXPLAIN
+ready I
+> explain (verbose, costs off) select x.g from generate_series(1, 3) as x (g) where x.g > 1
+columns QUERY PLAN:25:-1:-1:0
+row Function Scan on pg_catalog.generate_series x
+row   Output: g
+row   Function Call: generate_series(1, 3)
+row   Filter: (x.g > 1)
+done EXPLAIN
+ready I
+> explain (verbose, costs off) select * from unnest(array[1, 2], array['a']) as z (p, q)
+columns QUERY PLAN:25:-1:-1:0
+row Function Scan on z
+row   Output: p, q
+row   Function Call: unnest('{1,2}'::integer[]), unnest('{a}'::text[])
+done EXPLAIN
+ready I
+> explain (costs off, verbose) select * from jsonb_each('{"a": 1}')
+columns QUERY PLAN:25:-1:-1:0
+row Function Scan on pg_catalog.jsonb_each
+row   Output: key, value
+row   Function Call: jsonb_each('{"a": 1}'::jsonb)
+done EXPLAIN
+ready I

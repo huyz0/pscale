@@ -16,6 +16,7 @@ use crate::types::{Datum, Field, SqlType};
 
 fn tab(id: u64, name: &str) -> TableRef {
     TableRef {
+        alias: None,
         id,
         name: name.into(),
         columns: vec![Field::new("a", SqlType::INT8, true)],
@@ -404,6 +405,7 @@ fn a_run_starts_its_init_values_before_the_first_batch() {
         budget: MemoryBudget::new(1 << 20),
         interrupt: None,
         helpers: None,
+        watch: None,
     };
     let p1 = Expr::Param {
         index: 1,

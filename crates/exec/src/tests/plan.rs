@@ -7,6 +7,7 @@ use crate::types::{Datum, Field, SqlType, TypeKind};
 
 pub(super) fn t() -> TableRef {
     TableRef {
+        alias: None,
         id: 7,
         name: "t".into(),
         columns: vec![
@@ -396,6 +397,7 @@ fn writes_check_their_source_and_returning() {
 #[test]
 fn min_and_max_resolve_as_postgres_does() {
     let table = TableRef {
+        alias: None,
         id: 8,
         name: "u".into(),
         columns: [

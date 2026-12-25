@@ -60,6 +60,7 @@ fn define(id: u32, t: &tables::Table) -> (TableDef, TableRef) {
     };
     let fields = t.columns.iter().enumerate();
     let read = TableRef {
+        alias: None,
         id: id.into(),
         name: t.name.into(),
         columns: fields
@@ -106,6 +107,7 @@ fn main() {
         session: None,
         budget: MemoryBudget::new(4 << 30),
         interrupt: None,
+        watch: None,
     };
     let env = Env {
         now: settings.now,

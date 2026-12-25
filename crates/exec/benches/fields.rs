@@ -16,6 +16,7 @@ const ROWS: usize = 50_000;
 
 fn table() -> TableRef {
     TableRef {
+        alias: None,
         id: 1,
         name: "t".into(),
         columns: vec![Field::new("d", SqlType::JSONB, true)],

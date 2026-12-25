@@ -10,7 +10,7 @@ use crate::bind::{inner, string};
 use crate::error::{SqlError, SqlResult, SqlState, char_position};
 
 /// `defGetString`.
-fn text(d: &DefElem) -> SqlResult<String> {
+pub(in crate::utility) fn text(d: &DefElem) -> SqlResult<String> {
     let Some(arg) = d.arg.as_deref().and_then(inner) else {
         let e = format!("{} requires a parameter", d.defname);
         return Err(error(SqlState::SYNTAX_ERROR, e));
@@ -30,7 +30,7 @@ fn text(d: &DefElem) -> SqlResult<String> {
 }
 
 /// `defGetBoolean`.
-fn flag(d: &DefElem) -> SqlResult<bool> {
+pub(in crate::utility) fn flag(d: &DefElem) -> SqlResult<bool> {
     let found = d.arg.as_deref().map_or(Some(true), boolean);
     found.ok_or_else(|| {
         let e = format!("{} requires a Boolean value", d.defname);

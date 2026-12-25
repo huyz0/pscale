@@ -36,7 +36,7 @@ is a node's `Service`, `Session` one client's.
 ## Where it differs from Postgres 17
 
 Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse (`UPDATE ... FROM`,
-`FOR UPDATE`, `EXPLAIN`, `serial`,
+`FOR UPDATE`, `serial`,
 temporary tables and others), `DROP INDEX` of an index that keeps an order, schemas but `public`, two-phase commit, settings that would
 have to act and do not (`idle_in_transaction_session_timeout`), client encodings but UTF8.
 
@@ -59,6 +59,11 @@ Answered otherwise:
 - A cursor computes its rows under the settings (`DateStyle`, `TimeZone`) of its `DECLARE`, not of each `FETCH`.
 - The error of a prepared statement that is planned again at `EXECUTE` has its position in the statement's own text, not in
   that of the `PREPARE`.
+- `EXPLAIN` tells nothing of a sort's method or a hash table's size, buffers and WAL, and `Inner Unique` is always
+  false. A node over a subquery in `FROM` does not name it, `VERBOSE` does not list what `RETURNING` gives, and an expression is shown
+  as it is computed: `(x)::bigint = 5` where Postgres knows an operator of the two types, `power(a, b)` for `a ^ b`,
+  and with a parameter's value in it not computed: `(3 + 1)`. It does not fail as that would (`1 / 0`).
+- The rows of a `FETCH` that a client asks for a few at a time have to fit in `session_memory` (64 MiB).
 - `RowDescription` gives no table and column of origin.
 - `COPY` reads and writes the client only: a file or a program is refused with `42501`, as Postgres refuses it to
   a user without the privilege, and so is a system table as its target. `FREEZE` is accepted and changes
@@ -66,6 +71,10 @@ Answered otherwise:
   Postgres looks through the whole buffer that they came in before its first line.
   A line or a binary row of over 16 MiB is refused with `54000`: no row of over 1 MiB can be stored. What one transaction loads
   is limited as all that it writes (FR-X7, 256 MiB with what the store keeps of a row: 1.7 million rows of two short columns), so more goes in several `COPY`s.
+- `EXPLAIN` shows the plan that runs, so it is often another than Postgres would choose. Every table is read in the order of
+  its primary key, also by a `Seq Scan`. `EXECUTE` shows `$1` where Postgres may show the value, as plans are generic. `BUFFERS` and `WAL` are
+  accepted and add nothing; `MEMORY`, `SERIALIZE` and statements that define or call are refused. A search by a vector
+  index is an `Index Scan` as pgvector shows it, also where the run took a few rows by another index and sorted them.
 - A cursor declared neither `SCROLL` nor `NO SCROLL` goes back until it has read 1 MiB of rows, where Postgres
   goes by the plan. One that keeps more than the session's memory allows fails with `53200`: nothing goes to disk.
   `WHERE CURRENT OF` is refused. So is `EXECUTE` of a command, which only the protocol can prepare, and an

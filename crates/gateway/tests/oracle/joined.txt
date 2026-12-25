@@ -1,0 +1,19 @@
+# EXPLAIN of joins and of what VERBOSE adds.
+create table a (x int, y text, z int)
+create table "B b" (x int, "Y" text)
+insert into a select g, 'a' || g, g % 3 from generate_series(1, 5000) g
+insert into "B b" select g, 'b' || g from generate_series(6, 20) g
+set enable_mergejoin = off
+set enable_nestloop = off
+explain (costs off) select a.y, b."Y" from a left join "B b" b on a.x = b.x
+explain (costs off) select a.y, b."Y" from a left join "B b" b on a.x = b.x and a.y = b."Y" and a.z < b.x
+explain (costs off) select * from a where not exists (select from "B b" where a.x = "B b".x and a.z > "B b".x)
+explain (costs off, verbose) select * from a left join "B b" on a.x = "B b".x
+explain (costs off, verbose) select a.x + 1 as p, upper(a.y), a.y, a.z from a left join "B b" on a.x = "B b".x order by a.y desc
+explain (costs off, verbose) select x, y || 'z', x + z from a where x > 3
+explain (costs off, verbose) select x, y, z from a order by z
+explain (costs off, format json) select a.y from a left join "B b" b on a.x = b.x
+reset enable_nestloop
+explain (costs off) select * from a left join "B b" b on a.x < b.x
+explain (costs off) select (select max(x) from "B b"), (select 3), x from a where x > (select 4)
+explain (costs off, format yaml) select * from a where x > (select 4)

@@ -56,6 +56,7 @@ impl Case {
                 Field::new("v", SqlType::INT4, true),
             ],
             primary_key: Vec::new(),
+            alias: None,
         };
         let mut source = MemSource::new();
         let rows = rows.map(|(p, v)| vec![Datum::Int4(p), Datum::Int4(v)]);

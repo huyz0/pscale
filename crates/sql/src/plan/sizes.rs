@@ -37,11 +37,8 @@ pub(crate) fn tables(rel: &Rel, out: &mut Vec<Arc<TableDef>>) {
 impl Bound {
     /// Asks `catalog` for the rows of its tables, if they may be joined.
     pub(crate) fn measure(&mut self, catalog: &dyn Catalog) {
-        let (Statement::Select { rel, .. }
-        | Statement::Insert { source: rel, .. }
-        | Statement::Update { source: rel, .. }
-        | Statement::Delete { source: rel, .. }) = &self.stmt;
         let mut read = Vec::new();
+        let rel = self.stmt.rel();
         tables(rel, &mut read);
         if read.len() < 2 && !matches!(rel, Rel::With { .. }) {
             return;
@@ -81,5 +78,26 @@ impl Sizes {
     /// A rough size in bytes.
     pub(crate) fn bytes(&self) -> usize {
         size_of_val(&self.0[..])
+    }
+}
+
+impl Statement {
+    /// The relation that it reads.
+    pub(crate) fn rel(&self) -> &Rel {
+        let (Statement::Select { rel, .. }
+        | Statement::Insert { source: rel, .. }
+        | Statement::Update { source: rel, .. }
+        | Statement::Delete { source: rel, .. }) = self;
+        rel
+    }
+
+    /// The table that it writes.
+    pub(crate) fn target(&self) -> Option<&Arc<TableDef>> {
+        match self {
+            Statement::Select { .. } => None,
+            Statement::Insert { table, .. }
+            | Statement::Update { table, .. }
+            | Statement::Delete { table, .. } => Some(table),
+        }
     }
 }

@@ -194,9 +194,19 @@ fn is_refused(a: &[String]) -> bool {
         .any(|l| l.starts_with("error") && l.contains("| C 0A000"))
 }
 
+/// Whether both answered with a plan. Plans are each server's own, and no measure of the other's.
+fn are_plans(ours: &[String], theirs: &[String]) -> bool {
+    let is = |a: &[String]| {
+        a.first()
+            .is_some_and(|l| l.starts_with("columns QUERY PLAN:"))
+    };
+    is(ours) && is(theirs)
+}
+
 /// How a file's statements answered.
 #[derive(Default)]
 struct Counts {
+    plans: usize,
     matched: usize,
     refused: usize,
     depends: usize,
@@ -302,6 +312,9 @@ fn check(
             if known.contains_key(&id) {
                 let _ = writeln!(wrong, "{id} matches now: drop its row of known.tsv");
             }
+        } else if are_plans(ours, theirs) {
+            counts.plans += 1;
+            continue;
         } else if is_refused(ours) {
             if std::env::var("PSCALE_ORACLE_ONLY").is_ok() {
                 show(&format!("{id} refused: {sql} {ours:?}"));
@@ -350,8 +363,8 @@ pub fn all_answer_as_recorded<S>(floors: &[(&str, &str)], start: impl Fn() -> (S
             let floor = floors.get(name).map_or("0\t0", |f| f);
             let is = format!("{}\t{}", n.matched, n.depends);
             show(&format!(
-                "{name}\t{} matched, {} refused, {} depend on those, {} listed",
-                n.matched, n.refused, n.depends, n.known
+                "{name}\t{} matched, {} plans, {} refused, {} depend on those, {} listed",
+                n.matched, n.plans, n.refused, n.depends, n.known
             ));
             if is != floor {
                 let _ = writeln!(wrong, "{name}: {is} match and depend, floors.tsv: {floor}");

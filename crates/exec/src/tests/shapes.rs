@@ -9,6 +9,7 @@ use crate::types::{Datum, Field, SqlType, TypeKind};
 
 fn table() -> TableRef {
     TableRef {
+        alias: None,
         id: 1,
         name: "t".into(),
         columns: vec![

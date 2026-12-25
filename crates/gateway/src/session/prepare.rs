@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use pscale_sql::cache::{PlanCache, Prepared};
 use pscale_sql::parse::parse;
 use pscale_sql::types::SqlType;
-use pscale_sql::utility::{Given, Utility, utility};
+use pscale_sql::utility::{Explained, Given, Utility, utility};
 use pscale_sql::{Catalog, SqlError, SqlState};
 use pscale_wire::StatementDesc;
 
@@ -44,20 +44,32 @@ impl Session {
             self.block.check_failed()?;
         }
         if let Some(u) = command? {
-            if let Utility::Declare(d) = u {
-                let query = match self.prepare_again(&d.query.text, &types).await? {
+            let within = match &u {
+                Utility::Declare(d) => Some(&d.query),
+                Utility::Explain(e) => match &e.what {
+                    Explained::Query(q) => Some(q),
+                    Explained::Execute(_) => None,
+                },
+                _ => None,
+            };
+            if let Some(q) = within {
+                let (query, desc) = match self.prepare_again(&q.text, &types).await? {
                     Some(st) => st,
                     None => {
-                        let made = self.plan_query(&d.query.text, &types).await;
-                        made.map_err(|e| e.moved(d.query.before))?
+                        let made = self.plan_query(&q.text, &types).await;
+                        made.map_err(|e| e.moved(q.before))?
                     }
                 };
-                let (query, desc) = query;
                 let desc = StatementDesc {
                     params: desc.params,
-                    fields: None,
+                    fields: self.fields(&u),
                 };
-                return Ok((Statement::new(Kind::Declared(d, query)), desc));
+                let kind = match u {
+                    Utility::Declare(d) => Kind::Declared(d, query),
+                    Utility::Explain(e) => Kind::Explained(e, query),
+                    _ => return Err(SqlError::internal("a statement within none").into()),
+                };
+                return Ok((Statement::new(kind), desc));
             }
             let desc = StatementDesc {
                 params: types.iter().map(|t| t.oid).collect(),

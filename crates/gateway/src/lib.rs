@@ -16,6 +16,7 @@ mod cursor;
 mod databases;
 mod dml;
 mod error;
+mod explain;
 mod guc;
 mod host;
 mod named;

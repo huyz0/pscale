@@ -243,6 +243,7 @@ impl Db {
                 self.tainted.retain(|t| t != name);
                 let id = self.tables.len() as u64 + 1;
                 let t = TableRef {
+                    alias: None,
                     id,
                     name: name.clone(),
                     columns,

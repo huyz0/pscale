@@ -184,6 +184,7 @@ mod tests {
 
     fn table() -> TableRef {
         TableRef {
+            alias: None,
             id: 1,
             name: String::new(),
             columns: Vec::new(),

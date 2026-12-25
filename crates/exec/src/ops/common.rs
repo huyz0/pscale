@@ -272,9 +272,12 @@ impl Lazy<'_> {
     fn make(&self, index: usize, from: &mut From, out: &mut Batch) -> Result<bool> {
         if let From::New = from {
             *from = match &self.init[index] {
-                InitValue::Rows(p) => {
-                    From::Op(build_shared(p, &check(p)?, self.budget, self.shared)?)
-                }
+                InitValue::Rows(p) => From::Op(build_shared(
+                    p,
+                    &check(p)?,
+                    self.budget,
+                    (self.shared, self.watch),
+                )?),
                 InitValue::Recursion(r) => From::Loop(Box::new(Loop::new(self, index, r)?)),
                 _ => return Err(itself()),
             };

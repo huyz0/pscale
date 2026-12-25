@@ -11,7 +11,7 @@ use std::sync::{Arc, OnceLock};
 
 use super::common::{self, Rows};
 use super::crew::{Helpers, Shared};
-use super::{BoxedOp, Context, Node, TableSource, build, build_shared, check};
+use super::{BoxedOp, Context, Node, Operator, TableSource, Watch, build, build_shared, check};
 use crate::batch::Batch;
 use crate::error::{ExecError, Result, SqlState};
 use crate::interrupt::Interrupt;
@@ -71,6 +71,7 @@ pub(super) struct Lazy<'q> {
     interrupt: Option<&'q Interrupt>,
     pub(super) budget: &'q MemoryBudget,
     pub(super) shared: Option<&'q Arc<Shared>>,
+    pub(super) watch: Option<&'q Watch>,
 }
 
 impl Lazy<'_> {
@@ -105,7 +106,7 @@ impl Lazy<'_> {
         match &self.init[index] {
             InitValue::Expr(e) => eval_row(e, &[], &cx.env),
             InitValue::Subquery(p) => {
-                let mut op = build_shared(p, &check(p)?, self.budget, self.shared)?;
+                let mut op = build_shared(p, &check(p)?, self.budget, (self.shared, self.watch))?;
                 let mut b = Batch::empty();
                 let mut value = None;
                 while op.next(&cx, &mut b)? {
@@ -247,6 +248,8 @@ pub struct Settings {
     pub interrupt: Option<Arc<Interrupt>>,
     /// The threads that may help it when cores are idle.
     pub helpers: Option<Helpers>,
+    /// Who counts what its nodes do. No helper takes part then.
+    pub watch: Option<Arc<Watch>>,
 }
 
 /// A query being read a batch at a time. It owns everything it needs, so
@@ -285,6 +288,7 @@ fn lazy<'q>(
         interrupt: s.interrupt.as_deref(),
         budget: &s.budget,
         shared,
+        watch: s.watch.as_deref(),
     }
 }
 
@@ -296,9 +300,13 @@ impl Run {
         settings: Settings,
         source: Arc<dyn TableSource + Send + Sync>,
     ) -> Result<Run> {
-        let helpers = settings.helpers.clone().filter(|h| h.most > 0);
+        let helpers = settings
+            .helpers
+            .clone()
+            .filter(|h| h.most > 0 && settings.watch.is_none());
         let shared = helpers.map(|h| Arc::new(Shared::new(h, &settings, &source, &query)));
         let Checked { root, readers } = query.checked()?;
+        let with = (shared.as_ref(), settings.watch.as_deref());
         Ok(Run {
             kept: Values::new(
                 &query,
@@ -306,7 +314,7 @@ impl Run {
                 &settings.budget,
                 settings.interrupt.clone(),
             ),
-            op: build_shared(&query.root, root, &settings.budget, shared.as_ref())?,
+            op: build_shared(&query.root, root, &settings.budget, with)?,
             shared,
             query,
             settings,
@@ -315,7 +323,7 @@ impl Run {
         })
     }
 
-    /// Says, before the first batch, that every row will be asked for ([`Operator::all`](super::Operator::all)).
+    /// Says, before the first batch, that every row will be asked for ([`Operator::all`]).
     pub fn all(&mut self) {
         self.op.all();
     }
@@ -383,8 +391,22 @@ pub fn run_query(
         interrupt: None,
         budget,
         shared: None,
+        watch: None,
     };
     lazy.start()?;
     let mut op = build(&q.root, budget)?;
     super::collect(op.as_mut(), &lazy.context())
+}
+
+/// Runs `op` to the end and returns every live row, for tests and the
+/// oracle.
+pub fn collect(op: &mut dyn Operator, cx: &Context<'_>) -> Result<Vec<Vec<Datum>>> {
+    let mut rows = Vec::new();
+    let mut b = Batch::empty();
+    while op.next(cx, &mut b)? {
+        for i in 0..b.rows() {
+            rows.push(b.row(i));
+        }
+    }
+    Ok(rows)
 }

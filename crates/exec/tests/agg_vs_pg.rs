@@ -146,6 +146,7 @@ fn query_sql(keys: &[Expr], aggs: &[AggExpr], schema: &[Field]) -> String {
 /// error message.
 fn ours(t: &Table, keys: &[Expr], aggs: &[AggExpr]) -> (String, String) {
     let tr = TableRef {
+        alias: None,
         id: 1,
         name: "t".into(),
         columns: t.schema.clone(),

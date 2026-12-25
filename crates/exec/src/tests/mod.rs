@@ -35,6 +35,7 @@ mod scan;
 mod shapes;
 mod sort;
 mod unsupported;
+mod watch;
 
 use crate::types::{Numeric, SqlType, TypeKind, float8_cmp};
 use std::cmp::Ordering;

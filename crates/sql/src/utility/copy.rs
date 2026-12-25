@@ -9,7 +9,7 @@ use crate::bind::{inner, string};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ffi;
 
-mod options;
+pub(super) mod options;
 
 use options::options;
 

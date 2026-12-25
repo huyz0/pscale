@@ -16,6 +16,7 @@ use crate::answer::{Rows, Tag};
 use crate::block::{Modes, level_name};
 use crate::databases::Wanted;
 use crate::error::{Result, fail};
+use crate::explain;
 use crate::guc::{Gucs, boolean, level};
 use crate::rows::field;
 use crate::session::Session;
@@ -90,6 +91,7 @@ impl Session {
             Utility::Show(name) => Some(shown_fields(name)),
             Utility::Fetch(f) if !f.moves => self.cursors.fields(&f.name).map(<[_]>::to_vec),
             Utility::Execute(e) => self.statements.fields(&e.name),
+            Utility::Explain(e) => Some(explain::fields(e)),
             _ => None,
         }
     }
@@ -176,6 +178,7 @@ impl Session {
             Utility::Deallocate(name) => self.statements.drop_one(name)?,
             Utility::Prepare(p) => Box::pin(self.prepare_named(p)).await?,
             Utility::Execute(e) => return Box::pin(self.execute(e)).await,
+            Utility::Explain(e) => return Box::pin(self.explain(e, None)).await,
             Utility::Declare(d) => return Box::pin(self.declare(d, None)).await,
             Utility::Fetch(f) => {
                 if self.block.outdated {

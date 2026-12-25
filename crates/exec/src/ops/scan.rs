@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use super::basic::{filter_or_defer, place, reset};
 use super::{
-    BoxedOp, Context, Cut, KeyEnd, Known, OUT_ROWS, Operator, Part, RowCursor, Wanted, WantedKeys,
+    BoxedOp, Context, Cut, KeyEnd, Known, OUT_ROWS, Operator, Part, RowCursor, Told, Wanted,
+    WantedKeys,
 };
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
@@ -16,7 +17,7 @@ use crate::expr::Expr;
 use crate::memory::{MemoryBudget, Reservation};
 use crate::plan::{IndexRef, KeyBound, KeyPart, TableRef};
 use crate::row::{Decoder, Gathered, Late};
-use crate::types::{Datum, Schema};
+use crate::types::Schema;
 use fields::Read;
 pub use keys::sole_row;
 use keys::{all_keys, before_nulls, end_values, key_end, key_values};
@@ -122,6 +123,9 @@ pub struct Scan {
     /// It has its rows from [`Operator::feed`] only.
     copy: bool,
     read: Read,
+    dropped: u64,
+    /// It finds its rows by the keys that it is asked for.
+    by_key: bool,
 }
 
 impl Scan {
@@ -160,6 +164,8 @@ impl Scan {
             most: OUT_ROWS,
             copy: false,
             read: Read::default(),
+            dropped: 0,
+            by_key: false,
         };
         scan.reads_of_filter();
         scan
@@ -193,41 +199,15 @@ impl Scan {
         index.map_while(place).collect()
     }
 
-    /// The rows with the keys asked for, or all of a table that has few.
-    fn asked(&self, cx: &Context<'_>) -> Result<Rows> {
-        let (Some((index, only)), Some((keys, parts))) = (&self.index, &self.keys) else {
-            return self.begun(cx.source.scan(&self.table)?, false);
-        };
-        let keys = &keys.rows;
-        if keys.is_empty() {
-            return Ok(Rows::None);
-        }
-        if keys.len() > SURE {
-            let few = SCANNED * keys.len();
-            let mut all = cx.source.scan(&self.table)?;
-            all.expect(few);
-            for _ in 0..few {
-                if all.next_row()?.is_none() {
-                    return self.begun(cx.source.scan(&self.table)?, false);
-                }
-            }
-        }
-        let key = |k: &Vec<Datum>| parts.iter().map(|&p| k[p].clone()).collect();
-        let keys: Vec<Vec<Datum>> = keys.iter().map(key).collect();
-        let mut found = cx.source.probe(&self.table, index, &keys)?;
-        let covered = found.covers(&self.table, index, &self.wanted);
-        if *only {
-            return self.begun(found, false);
-        }
-        // Who asked for the keys tests them, whatever rows there are.
-        self.unless_broad(found, covered, cx).map(|(rows, _)| rows)
-    }
-
     /// Finds the rows and plans their decoding.
     fn open(&mut self, cx: &Context<'_>) -> Result<()> {
         let mut capacity = self.most;
         self.rows = match &self.access {
-            Access::All => self.asked(cx)?,
+            Access::All => {
+                let (rows, by_key) = self.asked(cx)?;
+                self.by_key = by_key;
+                rows
+            }
             Access::Range {
                 index,
                 lo,
@@ -382,6 +362,7 @@ impl Operator for Scan {
                 let all = self.filter.is_none();
                 cut.keep(&self.cols[cut.column], n, &mut self.sel, all);
             }
+            self.dropped += (n - self.sel.len()) as u64;
             if let Some(Reader::Many(late)) = &mut self.reader {
                 let kept = self.sel.len();
                 let few = kept * 4 < n * 3;
@@ -410,6 +391,14 @@ impl Operator for Scan {
             out.sel = None;
         }
         Ok(true)
+    }
+
+    fn told(&self) -> Told {
+        Told {
+            dropped: self.dropped,
+            by_key: self.by_key,
+            ..Told::default()
+        }
     }
 
     fn cut(&mut self, mut cut: Cut) {
@@ -481,6 +470,8 @@ impl Operator for Scan {
                 most: OUT_ROWS,
                 copy: true,
                 read: self.read.clone(),
+                dropped: 0,
+                by_key: false,
             }) as BoxedOp
         })
     }

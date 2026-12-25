@@ -8,7 +8,7 @@ use pscale_exec::memory::Reservation;
 use pscale_exec::types::Datum;
 use pscale_sql::SqlError;
 use pscale_sql::cache::Prepared;
-use pscale_sql::utility::{Declare, Utility};
+use pscale_sql::utility::{Declare, Explain, Utility};
 use pscale_wire::Format;
 
 use crate::answer::Rows;
@@ -37,6 +37,8 @@ pub(crate) enum Kind {
     Planned(Mutex<Plan>),
     /// A cursor's declaration, and its query, prepared: only so may that have parameters.
     Declared(Box<Declare>, Statement),
+    /// An `EXPLAIN`, and what it explains, prepared likewise.
+    Explained(Box<Explain>, Statement),
 }
 
 impl Kind {
@@ -44,7 +46,7 @@ impl Kind {
     pub(crate) fn plan(&self) -> Option<&Mutex<Plan>> {
         match self {
             Kind::Planned(plan) => Some(plan),
-            Kind::Declared(_, query) => query.kind().plan(),
+            Kind::Declared(_, query) | Kind::Explained(_, query) => query.kind().plan(),
             _ => None,
         }
     }

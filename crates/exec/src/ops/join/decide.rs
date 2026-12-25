@@ -17,6 +17,7 @@ impl Join {
         // Without one, no pair was made: a row's first match decided it.
         let f = self.residual.as_ref()?;
         if qual(f, b, b.live(), &cx.env, &mut self.sel).is_ok() {
+            self.dropped += (b.rows() - self.sel.len()) as u64;
             for &j in &self.sel {
                 self.matched[self.pl[j as usize] as usize] = true;
             }
@@ -31,7 +32,9 @@ impl Join {
                 // `rows` is in order and holds `l`.
                 return Some((self.rows.partition_point(|&r| (r as usize) < l), e));
             }
-            if !self.sel.is_empty() {
+            if self.sel.is_empty() {
+                self.dropped += 1;
+            } else {
                 self.matched[l] = true;
             }
         }

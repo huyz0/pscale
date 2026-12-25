@@ -109,6 +109,7 @@ fn common(index: usize, columns: usize) -> P {
     P::Common {
         index,
         schema: fields(columns),
+        called: None,
     }
 }
 

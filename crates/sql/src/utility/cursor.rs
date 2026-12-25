@@ -123,7 +123,7 @@ fn statement(name: &str) -> SqlResult<String> {
 
 /// What follows the first `token` that is in no parentheses within `text`, the statement that begins
 /// `before` characters into its query; `token` itself is of a word of the statement's own grammar.
-fn after(text: &str, before: usize, token: Token) -> SqlResult<Part> {
+pub(super) fn after(text: &str, before: usize, token: Token) -> SqlResult<Part> {
     let word = if token == Token::As { "as" } else { "for" };
     if let Some(from) = after_word(text, word) {
         return Ok(piece(text, before, from, text.len()));
@@ -169,7 +169,7 @@ fn after_word(text: &str, word: &str) -> Option<usize> {
     None
 }
 
-fn piece(text: &str, before: usize, from: usize, to: usize) -> Part {
+pub(super) fn piece(text: &str, before: usize, from: usize, to: usize) -> Part {
     Part {
         text: text[from..to].to_string(),
         before: (before + text[..from].chars().count()) as u32,
@@ -177,7 +177,7 @@ fn piece(text: &str, before: usize, from: usize, to: usize) -> Part {
 }
 
 /// The characters of `sql` before `text`, a part of it.
-fn before(sql: &str, text: &str) -> usize {
+pub(super) fn before(sql: &str, text: &str) -> usize {
     sql[..text.as_ptr() as usize - sql.as_ptr() as usize]
         .chars()
         .count()

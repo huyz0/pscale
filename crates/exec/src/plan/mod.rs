@@ -22,6 +22,8 @@ pub struct TableRef {
     pub id: u64,
     /// Its name, for errors and `EXPLAIN`.
     pub name: String,
+    /// What the query calls it instead, for `EXPLAIN`, whose plans alone have it.
+    pub alias: Option<String>,
     /// Every column, in attribute order.
     pub columns: Vec<Field>,
     /// The primary key's columns, by ordinal in `columns`.
@@ -301,6 +303,8 @@ pub enum PhysicalPlan {
         index: usize,
         /// Its columns.
         schema: Schema,
+        /// The name of the `WITH` query and its alias here, for messages.
+        called: Option<Box<[String; 2]>>,
     },
     /// Groups and aggregates: output is the group columns then the
     /// aggregates. No group keys is a plain aggregate: one row, even over

@@ -34,6 +34,8 @@ fn record() {
         for sql in [
             "drop database if exists o with (force)",
             "create database o template template0 encoding 'UTF8' locale 'C'",
+            // An EXPLAIN (VERBOSE) says it where pg_stat_statements is loaded.
+            "alter database o set compute_query_id = off",
         ] {
             let a = admin.query(sql);
             assert!(!a.iter().any(|l| l.starts_with("error")), "{a:?}");

@@ -109,6 +109,7 @@ fn every_aggregate_that_adds_up_does() {
     let int = SqlType::INT4;
     let col = |name, ty| Field::new(name, ty, true);
     let t = TableRef {
+        alias: None,
         id: 1,
         name: "t".into(),
         columns: vec![
@@ -386,6 +387,7 @@ fn a_query_given_up_halfway_gives_everything_back() {
                     budget: budget.clone(),
                     interrupt: Some(Arc::clone(&interrupt)),
                     helpers: Some(eager(Arc::clone(pool) as _)),
+                    watch: None,
                 };
                 let query = Query {
                     init: vec![],
@@ -420,6 +422,7 @@ fn a_query_given_up_halfway_gives_everything_back() {
 #[test]
 fn helpers_read_the_same_fields_of_documents() {
     let t = TableRef {
+        alias: None,
         id: 1,
         name: "t".into(),
         columns: vec![

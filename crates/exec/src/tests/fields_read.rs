@@ -17,6 +17,7 @@ const ROWS: i64 = 3_000;
 
 fn table() -> TableRef {
     TableRef {
+        alias: None,
         id: 1,
         name: "t".into(),
         columns: vec![

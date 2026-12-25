@@ -23,7 +23,7 @@ mod grouping;
 mod lateral;
 mod missing;
 mod named_cast;
-mod names;
+pub(crate) mod names;
 mod notation;
 mod ops;
 mod relation;
@@ -236,6 +236,17 @@ pub fn bind(
     raw: &RawStmt,
     param_types: Option<&[SqlType]>,
 ) -> SqlResult<Bound> {
+    bind_named(catalog, settings, sql, raw, param_types).map(|(bound, _)| bound)
+}
+
+/// [`bind`], and the names of the columns by their ids.
+pub(crate) fn bind_named(
+    catalog: &dyn Catalog,
+    settings: &Settings,
+    sql: &str,
+    raw: &RawStmt,
+    param_types: Option<&[SqlType]>,
+) -> SqlResult<(Bound, Names)> {
     let mut b = Binder::new(catalog, settings, sql);
     b.no_params = param_types.is_none();
     b.params = (param_types.unwrap_or_default().iter())
@@ -265,13 +276,14 @@ pub fn bind(
     if !pinned.is_empty() {
         crate::plan::generic::for_each_expr(&mut stmt, &mut |e| dml::unslot(e, &pinned));
     }
-    Ok(Bound {
+    let bound = Bound {
         stmt,
         params,
         next_col: b.next_col,
         sizes: Sizes::default(),
         views: b.views,
-    })
+    };
+    Ok((bound, b.names))
 }
 
 /// Binds the `DEFAULT` that `CREATE TABLE` gives `column`, where `sql` holds it, as

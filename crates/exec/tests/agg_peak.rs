@@ -266,6 +266,7 @@ fn kept_strings_never_take_memory_past_the_budget() {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let t = TableRef {
+        alias: None,
         id: 2,
         name: "w".into(),
         columns: vec![
@@ -369,6 +370,7 @@ fn a_hash_join_table_never_takes_memory_past_its_budget() {
     let t = suite::table();
     let mut src = suite::source(&t, 300_000);
     let l = TableRef {
+        alias: None,
         id: 2,
         name: "l".into(),
         columns: vec![Field::new("id", SqlType::INT8, false)],

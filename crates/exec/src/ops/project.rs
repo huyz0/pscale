@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::basic::{only_take_numbers, set};
 use super::prefix::{Stop, first_failure};
-use super::{BoxedOp, Context, Cut, Known, Operator, Part, Wanted};
+use super::{BoxedOp, Context, Cut, Known, Operator, Part, Told, Wanted};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::eval::{Val, eval, per_row};
@@ -220,6 +220,13 @@ impl Operator for Project {
         self.pending = None;
         self.rest.clear();
         self.input.again()
+    }
+
+    fn told(&self) -> Told {
+        Told {
+            by_key: self.input.told().by_key,
+            ..Told::default()
+        }
     }
 
     fn expect(&mut self, rows: usize) {

@@ -30,6 +30,7 @@ mod scan;
 mod sort;
 mod source;
 mod wanted;
+mod watch;
 mod window;
 
 use std::sync::Arc;
@@ -43,7 +44,7 @@ use crate::interrupt::Interrupt;
 use crate::memory::MemoryBudget;
 use crate::plan::{IndexRef, JoinKind, PhysicalPlan, SetCall};
 use crate::scalar::eval::Env;
-use crate::types::{Datum, Field, Schema};
+use crate::types::{Field, Schema};
 
 pub use agg::HashAggregate;
 pub use append::Append;
@@ -56,11 +57,12 @@ pub use join::Join;
 pub use limit::Limit;
 pub use nearest::Nearest;
 pub use project::Project;
-pub use query::{Ready, Run, Settings, run_query};
+pub use query::{Ready, Run, Settings, collect, run_query};
 pub use scan::{Access, Scan, sole_row};
 pub use sort::Sort;
 pub use source::{KeyEnd, RowCursor, TableSource};
 pub use wanted::{Wanted, WantedKeys};
+pub use watch::{Seen, Told, Watch};
 pub use window::Window;
 
 /// What every operator reads while running: parameters, init values, the
@@ -151,6 +153,11 @@ pub trait Operator {
     /// Says, before the first batch, that of the `jsonb` documents in output column `column` only the fields
     /// that `names` name are read (a key, or an object with those keys). The others may be left out.
     fn fields(&mut self, _column: usize, _names: Vec<Expr>) {}
+
+    /// What a watcher is told of what it has done.
+    fn told(&self) -> Told {
+        Told::default()
+    }
 }
 
 /// An operator tree ready to run.
@@ -158,22 +165,22 @@ pub type BoxedOp = Box<dyn Operator + Send>;
 
 /// Builds `plan` into operators that keep rows against `budget`.
 pub fn build(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp> {
-    build_shared(plan, &check(plan)?, budget, None)
+    build_shared(plan, &check(plan)?, budget, (None, None))
 }
 
 /// Builds `plan`, checked as `node`, for helpers to take part in if `shared`
-/// says so.
+/// says so, and watched by whom it says.
 pub(crate) fn build_shared(
     plan: &PhysicalPlan,
     node: &Node,
     budget: &MemoryBudget,
-    shared: Option<&Arc<Shared>>,
+    (shared, watch): (Option<&Arc<Shared>>, Option<&Watch>),
 ) -> Result<BoxedOp> {
-    let step = &[];
     Building {
         budget,
         shared,
-        step,
+        watch,
+        step: &[],
     }
     .whole(plan, node)
 }
@@ -185,6 +192,7 @@ struct Building<'a> {
     shared: Option<&'a Arc<Shared>>,
     /// The init values that differ from step to step of the recursion that this is a step of.
     step: &'a [usize],
+    watch: Option<&'a Watch>,
 }
 
 impl Building<'_> {
@@ -295,6 +303,14 @@ fn scan(
 
 /// Builds `plan`, checked as `node`.
 fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<BoxedOp> {
+    let op = build_op(plan, node, with)?;
+    Ok(match with.watch {
+        Some(w) => w.over(plan, op),
+        None => op,
+    })
+}
+
+fn build_op(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<BoxedOp> {
     let schema = Arc::clone(&node.schema);
     let budget = with.budget;
     let child = |i: usize, p: &PhysicalPlan| build_node(p, &node.children[i], with);
@@ -471,19 +487,6 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
         } => Box::new(Limit::new(whole(0, input)?, limit.clone(), offset.clone())),
         _ => unreachable!("checked above"),
     })
-}
-
-/// Runs `op` to the end and returns every live row, for tests and the
-/// oracle.
-pub fn collect(op: &mut dyn Operator, cx: &Context<'_>) -> Result<Vec<Vec<Datum>>> {
-    let mut rows = Vec::new();
-    let mut b = Batch::empty();
-    while op.next(cx, &mut b)? {
-        for i in 0..b.rows() {
-            rows.push(b.row(i));
-        }
-    }
-    Ok(rows)
 }
 
 /// Rows per output batch.

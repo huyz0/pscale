@@ -73,7 +73,10 @@ impl Join {
         };
         let keys = self.left_keys.iter().zip(&columns).map(key).collect();
         match wanted(keys, self.probe.live(), cx) {
-            Some(keys) => right.only(&Wanted { columns, keys }).map(|()| false),
+            Some(keys) => {
+                self.asks[1] = true;
+                right.only(&Wanted { columns, keys }).map(|()| false)
+            }
             None => Ok(true),
         }
     }
@@ -100,6 +103,7 @@ impl Join {
         let Some(keys) = wanted(keys, Sel::All(self.build.rows), cx) else {
             return Ok(false);
         };
+        self.asks[0] = true;
         self.left.only(&Wanted { columns, keys })?;
         self.ahead = None;
         Ok(true)

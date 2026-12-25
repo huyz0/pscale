@@ -123,7 +123,7 @@ fn work_first(rel: &mut Rel, work: u32) {
     rel.inputs_mut().for_each(|r| work_first(r, work));
 }
 
-impl Builder {
+impl Builder<'_> {
     /// Builds `init`, of which readers want the columns in `needed`.
     pub(super) fn init(&mut self, init: &Init) -> SqlResult<InitValue> {
         let mut plan = |rel: &Rel, ids: &[ColId]| reorder(self.rel(rel)?, ids);

@@ -8,6 +8,7 @@ mod ddl;
 #[cfg(test)]
 mod depth;
 mod error;
+pub mod explain;
 mod ffi;
 pub mod parse;
 mod pgcat;

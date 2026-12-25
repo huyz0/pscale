@@ -7,7 +7,7 @@ use std::time::Duration;
 use pscale_catalog::{Snapshot, Table};
 use pscale_exec::batch::Batch;
 use pscale_exec::memory::{MemoryBudget, Reservation};
-use pscale_exec::ops::{Helpers, Ready, Run, Settings};
+use pscale_exec::ops::{Helpers, Ready, Run, Settings, Watch};
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::session::Session as Calls;
 use pscale_exec::types::Datum;
@@ -23,6 +23,7 @@ use crate::ahead::{self, Ahead};
 use crate::answer::{Rows, Tag};
 use crate::dml;
 use crate::error::{Failure, Result, fail};
+use crate::explain::Explaining;
 use crate::guc::{Look, follow};
 use crate::pace::Pace;
 use crate::planning::planning;
@@ -42,6 +43,8 @@ pub(crate) enum Text<'a> {
     Simple(&'a str),
     /// A prepared one with its parameters.
     Prepared(&'a Mutex<Plan>, &'a Arc<[Datum]>),
+    /// One that `EXPLAIN ANALYZE` runs, with its parameters.
+    Explained(&'a Explaining, &'a Arc<[Datum]>),
 }
 
 struct Planned {
@@ -80,6 +83,8 @@ pub(crate) struct Statement {
     covered: bool,
     /// What its queries and the rows it keeps may take together.
     pub(crate) budget: MemoryBudget,
+    /// Who counts what its nodes do.
+    watch: Option<Arc<Watch>>,
 }
 
 impl Statement {
@@ -96,6 +101,7 @@ impl Statement {
                 most: h.most.min(self.helpers),
                 ..h.clone()
             }),
+            watch: self.watch.clone(),
         };
         let source = Reader {
             txn: Arc::clone(&self.txn),
@@ -189,6 +195,12 @@ impl Session {
                     held: None,
                 }
             }
+            Text::Explained(e, params) => Planned {
+                program: self.plan_explained(e, seen)?.program.clone(),
+                params: Arc::clone(params),
+                columns: None,
+                held: None,
+            },
             Text::Prepared(p, params) => {
                 let mut p = p.lock().unwrap_or_else(PoisonError::into_inner);
                 self.replan(&mut p, seen)?;
@@ -249,6 +261,7 @@ impl Session {
             wait: self.node.settings.search_wait,
             covered: self.gucs.get().covered,
             budget: self.queries.clone(),
+            watch: None,
         }
     }
 
@@ -281,7 +294,10 @@ impl Session {
         if self.db.data.is_spread() && seen.ahead.is_none() {
             seen.ahead = self.read_ahead(&seen, &planned).await?;
         }
-        let st = self.statement(&mut seen, planned.params);
+        let mut st = self.statement(&mut seen, planned.params);
+        if let Text::Explained(e, _) = text {
+            st.watch = Some(Arc::clone(&e.watch));
+        }
         self.lend();
         let (query, tag, rows) = match &planned.program {
             Program::Read(q) => (Some(Arc::clone(q)), Tag::Sent, None),

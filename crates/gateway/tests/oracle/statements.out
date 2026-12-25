@@ -306,11 +306,6 @@ ready I
 > create view v as select 1
 done CREATE VIEW
 ready I
-> explain select 1
-columns QUERY PLAN:25:-1:-1:0
-row Result  (cost=0.00..0.01 rows=1 width=4)
-done EXPLAIN
-ready I
 > vacuum
 done VACUUM
 ready I

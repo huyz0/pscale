@@ -51,6 +51,7 @@ impl Join {
                 &mut self.sel,
                 &mut self.pending,
             )?;
+            self.dropped += (self.pl.len() - self.sel.len()) as u64;
             for &i in &self.sel {
                 self.matched[self.pl[i as usize] as usize] = true;
             }
