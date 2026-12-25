@@ -77,9 +77,9 @@ fn is_few(p: &PhysicalPlan) -> bool {
 fn is_looked_up(p: &PhysicalPlan) -> bool {
     match p {
         PhysicalPlan::Keyed { one, .. } => *one,
-        PhysicalPlan::Filter { input, .. } | PhysicalPlan::Project { input, .. } => {
-            is_looked_up(input)
-        }
+        PhysicalPlan::Filter { input, .. }
+        | PhysicalPlan::Project { input, .. }
+        | PhysicalPlan::Matching { input, .. } => is_looked_up(input),
         _ => false,
     }
 }

@@ -7,7 +7,7 @@ use pscale_bucket::{Tap, Untapped, View as Files};
 use pscale_clock::Timestamp;
 use pscale_fold::{BoxFuture, Reading, Rows, RowsError};
 use pscale_sst::KeyRange;
-use pscale_txn::{BeginOptions, Isolation, View};
+use pscale_txn::{BeginOptions, Isolation, Sought, View};
 
 use crate::store::Store;
 use crate::txn::{Limits, Txn};
@@ -74,8 +74,13 @@ impl Store {
 impl Txn {
     /// To be called before an index over the rows of `range` is read as `view` sees them: every commit
     /// that `view` sees is in the taps on that range then ([`pscale_txn::Engine::read_index`]).
-    pub async fn read_index(&self, view: View, range: &KeyRange) -> Result<(), StoreError> {
-        self.wait(Waits::Commit, |e, id| e.read_index(id, view, range))
+    pub async fn read_index(
+        &self,
+        view: View,
+        range: &KeyRange,
+        sought: Option<&Sought>,
+    ) -> Result<(), StoreError> {
+        self.wait(Waits::Commit, |e, id| e.read_index(id, view, range, sought))
             .await
     }
 

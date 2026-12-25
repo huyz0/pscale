@@ -1,5 +1,7 @@
 //! What the functions that read texts and queries keep from one row to the next.
 
+use std::cell::Cell;
+
 use pscale_text::dictionary::Room;
 use pscale_text::headline::{Headliner, Options};
 use pscale_text::parser::Watch;
@@ -87,6 +89,27 @@ impl Wanted {
     fn options(&self) -> Result<&Options> {
         self.options.as_ref().map_err(Clone::clone)
     }
+}
+
+/// The vector that `to_tsvector` makes under `config` of a value of this kind.
+pub(crate) fn vector_of(config: Configuration, kind: TypeKind, value: &[u8]) -> Result<Datum> {
+    // An index asks row by row.
+    thread_local!(static SPARE: Cell<build::Builder> = Cell::default());
+    let env = Env::default();
+    let mut kit = Kit {
+        builder: SPARE.take(),
+        ..Kit::new(&env)
+    };
+    let made = kit.apart(TypeKind::Tsvector, |kit, out| match kind {
+        TypeKind::Json => kit.json(Ok(config), value, Parts::STRINGS, out),
+        TypeKind::Jsonb => kit.jsonb(Ok(config), value, Parts::STRINGS, out),
+        _ => kit.vector(config, value, out),
+    });
+    // One that failed may be half full.
+    if made.is_ok() {
+        SPARE.set(kit.builder);
+    }
+    made
 }
 
 /// How a text says what to look for.

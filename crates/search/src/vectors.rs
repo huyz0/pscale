@@ -3,7 +3,7 @@
 use lucene_codecs::field_infos::{FieldInfo, VectorEncoding, VectorSimilarityFunction};
 use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
 pub use lucene_mvcc::Change;
-use lucene_mvcc::{Document, Schema};
+use lucene_mvcc::{Document, Schema, Snapshot};
 use lucene_search::knn_search::{KnnTarget, Probes};
 
 use crate::index::{IndexError, Refused, Result};
@@ -78,6 +78,21 @@ pub struct Near {
     pub share: usize,
 }
 
+/// `committed` with what `own` gives laid over it, or the error of `own`.
+pub(crate) fn laid_over(
+    committed: &Snapshot,
+    own: &mut impl FnMut() -> Result<Vec<Change>>,
+) -> lucene_mvcc::Result<Result<Snapshot>> {
+    let mut seen = committed.clone();
+    loop {
+        match own() {
+            Ok(piece) if piece.is_empty() => return Ok(Ok(seen)),
+            Ok(piece) => seen = seen.with_own_writes(piece)?,
+            Err(e) => return Ok(Err(e)),
+        }
+    }
+}
+
 /// The keys of the rows with the nearest vectors, the nearest first, among those that `index` has at
 /// the commit timestamp `ts` once what `own` gives is laid over them: changes that are not
 /// committed, piece by piece until one is empty, each key once in all. None if it does not find as many, or
@@ -90,14 +105,10 @@ pub fn nearest(
     mut own: impl FnMut() -> Result<Vec<Change>>,
 ) -> Result<Option<Vec<Vec<u8>>>> {
     index.search(ts, |committed| {
-        let mut seen = committed.clone();
-        loop {
-            match own() {
-                Ok(piece) if piece.is_empty() => break,
-                Ok(piece) => seen = seen.with_own_writes(piece)?,
-                Err(e) => return Ok(Err(e)),
-            }
-        }
+        let seen = match laid_over(committed, &mut own)? {
+            Ok(seen) => seen,
+            Err(e) => return Ok(Err(e)),
+        };
         if seen.len() / near.share.max(1) < near.rows {
             return Ok(Ok(None));
         }

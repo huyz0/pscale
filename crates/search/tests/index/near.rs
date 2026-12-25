@@ -1,25 +1,23 @@
 //! The rows nearest to a vector, as `pscale_search::vectors` finds them.
 
 use pscale_blob::block_on;
-use pscale_search::vectors::{Near, Similarity, change, definition, nearest};
-use pscale_search::{Files, IndexSet, Memory, Room, SearchIndex};
+use pscale_search::vectors::{Change, Near, Similarity, change, definition, nearest};
+use pscale_search::{Definition, Files, IndexSet, Memory, Room, SearchIndex};
 
 use crate::world::{INDEXES, World};
 
-/// An index of `rows`, sealed, whose keys are their numbers.
-fn sealed(dims: u16, rows: &[Vec<f32>]) -> SearchIndex {
+/// An index of `rows`, sealed at 1.
+pub fn sealed(of: &Definition, rows: Vec<Change>) -> SearchIndex {
     let w = World::new(3);
     let mut set = IndexSet::new(7, 0);
     let build = set.create(INDEXES[0], b"1", 0, 0).unwrap();
     set.complete(INDEXES[0], build, vec![]).unwrap();
     let cache = &w.instances[0].cache;
     let room = Room::new(cache, INDEXES[0].0, &Memory::new(64 << 20));
-    let of = definition(dims, Similarity::Euclidean).unwrap();
     let files = Files::from(&room);
-    let open = SearchIndex::open(cache, &*w.keys, &files, &of, &set, INDEXES[0]);
+    let open = SearchIndex::open(cache, &*w.keys, &files, of, &set, INDEXES[0]);
     let index = block_on(&w.time, open).unwrap();
-    let row = |(n, v): (u32, &Vec<f32>)| change(&n.to_be_bytes(), Some(v.clone()));
-    index.apply(1, (0..).zip(rows).map(row).collect()).unwrap();
+    index.apply(1, rows).unwrap();
     index.freeze(1).unwrap();
     index.maintain().unwrap();
     index.seal(1, 0).unwrap();
@@ -27,10 +25,17 @@ fn sealed(dims: u16, rows: &[Vec<f32>]) -> SearchIndex {
     index
 }
 
+/// An index of `rows`, whose keys are their numbers.
+fn numbered(dims: u16, rows: &[Vec<f32>]) -> SearchIndex {
+    let row = |(n, v): (u32, &Vec<f32>)| change(&n.to_be_bytes(), Some(v.clone()));
+    let of = definition(dims, Similarity::Euclidean).unwrap();
+    sealed(&of, (0..).zip(rows).map(row).collect())
+}
+
 /// The vectors (n, 0) for 0 to 999, of which those in `gone` were deleted.
 fn line(gone: std::ops::Range<u32>) -> SearchIndex {
     let rows: Vec<_> = (0..1000).map(|n| vec![n as f32, 0.0]).collect();
-    let index = sealed(2, &rows);
+    let index = numbered(2, &rows);
     let gone = gone.map(|n| change(&n.to_be_bytes(), None));
     index.apply(2, gone.collect()).unwrap();
     index.caught_up();
@@ -101,7 +106,7 @@ fn a_greater_depth_finds_more() {
         (x >> 40) as f32 / (1u32 << 24) as f32
     };
     let rows: Vec<Vec<f32>> = (0..N).map(|_| (0..DIMS).map(|_| any()).collect()).collect();
-    let index = sealed(DIMS, &rows);
+    let index = numbered(DIMS, &rows);
     let found = |depth| -> usize {
         let of = |q: &Vec<f32>| {
             let far = |v: &Vec<f32>| -> f32 { v.iter().zip(q).map(|(a, b)| (a - b).powi(2)).sum() };

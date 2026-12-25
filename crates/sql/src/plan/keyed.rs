@@ -48,7 +48,9 @@ fn mark(p: &mut P, columns: Vec<Option<usize>>, (indexes, only): (&Indexes, bool
     match p {
         // Each row calls it, whether it is wanted or not.
         _ if calls_volatile(p) => {}
-        P::Filter { input, .. } => mark(input, columns, (indexes, only)),
+        P::Filter { input, .. } | P::Matching { input, .. } => {
+            mark(input, columns, (indexes, only));
+        }
         P::Project { input, exprs } => {
             let below = |c: Option<usize>| match exprs.get(c?) {
                 Some((X::Column(i), _)) => Some(*i),

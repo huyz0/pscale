@@ -17,6 +17,7 @@ mod lateral;
 pub(crate) mod lower;
 mod lower_array;
 mod lower_window;
+pub(crate) mod matching;
 mod members;
 mod nearest;
 pub(crate) mod operator;
@@ -42,6 +43,8 @@ mod tests_joined;
 mod tests_keyed;
 #[cfg(test)]
 mod tests_long;
+#[cfg(test)]
+mod tests_matching;
 #[cfg(test)]
 mod tests_nearest;
 #[cfg(test)]
@@ -445,7 +448,11 @@ pub(crate) fn plan_named(
             }
         }
     };
-    let ways = (b.indexes, b.near);
+    let ways = paths::Ways {
+        indexes: &b.indexes,
+        near: &b.near,
+        words: &b.words,
+    };
     let mut root = root;
     let folding = pscale_exec::expr::Folding::default();
     for p in init.iter_mut().flat_map(|v| v.plans_mut()) {
@@ -454,18 +461,18 @@ pub(crate) fn plan_named(
             schema: Vec::new(),
             rows: Vec::new(),
         };
-        *p = paths::choose(std::mem::replace(p, empty), &ways, by.1);
+        *p = paths::choose(std::mem::replace(p, empty), ways, by.1);
         quals::order_quals(p);
     }
     finish::finish(&mut root, &folding)?;
-    let mut root = paths::choose(root, &ways, by.1);
+    let mut root = paths::choose(root, ways, by.1);
     let looked_at = match &mut root {
         P::Update { joined, .. } | P::Delete { joined, .. } => joined::recheck(joined),
         P::Insert { conflict, .. } => joined::do_update(conflict),
         _ => None,
     };
     if let Some(p) = looked_at {
-        *p = paths::choose(p.clone(), &ways, by.1);
+        *p = paths::choose(p.clone(), ways, by.1);
     }
     quals::order_quals(&mut root);
     Ok(Query { init, root })

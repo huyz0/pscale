@@ -15,12 +15,14 @@ mod crew;
 mod cut;
 mod each;
 mod expand;
+mod few;
 mod fields;
 mod gate;
 mod hash;
 mod join;
 mod lateral;
 mod limit;
+mod matching;
 mod members;
 mod memo;
 mod nearest;
@@ -61,13 +63,14 @@ pub use expand::Expand;
 pub use join::Join;
 use lateral::Lateral;
 pub use limit::Limit;
+pub use matching::Matching;
 pub use nearest::Nearest;
 pub use operator::{BoxedOp, Operator};
 pub use project::Project;
 pub use query::{Ready, Run, Settings, collect, run_query};
 pub use scan::{Access, Scan, sole_row};
 pub use sort::Sort;
-pub use source::{KeyEnd, RowCursor, TableSource};
+pub use source::{KeyEnd, Matched, RowCursor, TableSource};
 pub use wanted::{Wanted, WantedKeys};
 pub use watch::{Seen, Told, Watch};
 pub use window::Window;
@@ -389,11 +392,8 @@ fn build_op(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Boxe
             let repeats = with.repeats(plan) == Some(true);
             Box::new(sort.with_helpers(with.shared).repeating(repeats))
         }
-        PhysicalPlan::Nearest { index, query, .. } => {
-            let sort = node.again.first().expect("checked above");
-            let sorts = (Arc::clone(sort), node.again.get(1).cloned());
-            let of = (index.clone(), query.clone());
-            Box::new(Nearest::new(sorts, of, budget, with.shared))
+        PhysicalPlan::Nearest { .. } | PhysicalPlan::Matching { .. } => {
+            few::build(plan, node, budget, (with.shared, with.watch))
         }
         PhysicalPlan::Window {
             input,

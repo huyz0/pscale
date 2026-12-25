@@ -40,10 +40,7 @@ impl Keys {
                 at.push((end(from)?, end(bytes.len())?));
             }
         }
-        let of = |(from, to): (u32, u32)| &bytes[from as usize..to as usize];
-        at.sort_unstable_by(|a, b| of(*a).cmp(of(*b)));
-        at.dedup_by(|a, b| of(*a) == of(*b));
-        Ok(Keys { at, next: 0, bytes })
+        Ok(Keys::within(bytes, at))
     }
 
     /// These themselves, each once.
@@ -55,9 +52,15 @@ impl Keys {
             bytes.extend_from_slice(key);
             at.push((from, end(bytes.len())?));
         }
+        Ok(Keys::within(bytes, at))
+    }
+
+    /// Those in `bytes`, each from one place to another.
+    pub(super) fn within(bytes: Vec<u8>, mut at: Vec<(u32, u32)>) -> Keys {
         let of = |(from, to): (u32, u32)| &bytes[from as usize..to as usize];
         at.sort_unstable_by(|a, b| of(*a).cmp(of(*b)));
-        Ok(Keys { at, next: 0, bytes })
+        at.dedup_by(|a, b| of(*a) == of(*b));
+        Keys { at, next: 0, bytes }
     }
 
     /// From the last to the first, from the start.

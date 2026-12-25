@@ -26,6 +26,8 @@ use crate::types::{Datum, TypeKind};
 
 mod kit;
 
+pub(crate) use kit::vector_of;
+
 pub(crate) use kit::Guard;
 use kit::{Form, Kit};
 

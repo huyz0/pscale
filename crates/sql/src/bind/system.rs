@@ -30,8 +30,9 @@ impl Binder<'_> {
 
     /// Whether `name` is a system column that `item` has.
     pub(super) fn is_system_column(&self, item: &Item, name: &str) -> bool {
-        // The table that a `CHECK` is of may not be there yet.
-        let table = || self.clause == Clause::Check || self.table_of(item).is_some();
+        // The table that a definition is of may not be there yet.
+        let of_a_row = matches!(self.clause, Clause::Check | Clause::Key);
+        let table = || of_a_row || self.table_of(item).is_some();
         SYSTEM_COLUMNS.contains(&name) && table()
     }
 
@@ -49,8 +50,7 @@ impl Binder<'_> {
                 ),
             });
         }
-        let table = self
-            .table_of(item)
+        let table = { self.table_of(item) }
             .filter(|_| name == "tableoid")
             .ok_or_else(system_columns)?;
         // An outer join has no row where a column that is never null is.

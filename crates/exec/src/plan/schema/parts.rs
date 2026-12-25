@@ -47,6 +47,7 @@ impl PhysicalPlan {
             PhysicalPlan::Sort { keys, .. } => keys.iter().map(|k| &k.expr).collect(),
             PhysicalPlan::Nearest { query, .. } => vec![query],
             PhysicalPlan::Lateral { args, .. } => args.iter().map(|(e, _)| e).collect(),
+            PhysicalPlan::Matching { any, .. } => any.iter().flat_map(|m| &m.queries).collect(),
             PhysicalPlan::Limit { limit, offset, .. } => limit.iter().chain(offset).collect(),
             PhysicalPlan::HashJoin { keys, residual, .. } => keys
                 .iter()
@@ -93,6 +94,12 @@ impl PhysicalPlan {
             PhysicalPlan::Append { inputs, .. } => inputs.iter().collect(),
             PhysicalPlan::Nearest { input, path, .. } => {
                 [input].into_iter().chain(path).map(|p| &**p).collect()
+            }
+            PhysicalPlan::Matching {
+                input, path, exact, ..
+            } => {
+                let all = [input].into_iter().chain(path).chain(exact);
+                all.map(|p| &**p).collect()
             }
             PhysicalPlan::HashJoin { left, right, .. }
             | PhysicalPlan::NestedLoopJoin { left, right, .. } => vec![left, right],

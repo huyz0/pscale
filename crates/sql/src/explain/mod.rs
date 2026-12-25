@@ -14,6 +14,7 @@ mod reads;
 mod subplan;
 mod tree;
 mod window;
+mod words;
 mod write;
 
 use std::sync::Arc;

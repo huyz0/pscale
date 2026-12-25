@@ -36,8 +36,8 @@ pub(super) struct Node {
     pub of: Vec<(&'static str, &'static str)>,
     /// `Join Type`.
     pub join: Option<&'static str>,
-    /// The index it reads by, and whether from its end.
-    pub index: Option<(String, bool)>,
+    /// The indexes it reads by, and whether from their end.
+    pub index: Option<(Vec<String>, bool)>,
     pub target: Option<Target>,
     pub cost: Cost,
     pub seen: Seen,
@@ -58,6 +58,8 @@ pub(super) struct Node {
 #[derive(Clone, Debug)]
 pub(super) struct Keyed {
     pub index: String,
+    /// What the scan is then instead, if it is shown by search indexes.
+    pub instead: Option<Box<Node>>,
     pub columns: Vec<Out>,
     /// What one key costs.
     pub cost: Cost,

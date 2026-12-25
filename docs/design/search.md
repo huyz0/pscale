@@ -18,7 +18,7 @@ sees, the transaction's own writes included.
 
 | Surface | Index | Meaning |
 |---|---|---|
-| `tsvector @@ tsquery`, `ts_rank` | `USING gin` | Postgres's own results. The index finds candidates, the row decides. Ranking reads the row, as in Postgres |
+| `tsvector @@ tsquery`, `ts_rank` | `USING gin` | Postgres's own results. The index finds the rows; the row decides where the query has a phrase or a weight. Ranking reads the row, as in Postgres |
 | `body <@> 'words'` with `ORDER BY … LIMIT` | `USING bm25` | BM25 top k, phrases included. The operator follows pg_textsearch |
 | `<->`, `<#>`, `<=>` on `vector` | `USING hnsw`, `USING ivfflat` | pgvector's syntax and operators. Both build centroids (§4), with a notice for `hnsw`. `<+>` (L1) scans exactly (§5) |
 | hybrid | both | two top-k scans fused in SQL; no new syntax |
@@ -99,18 +99,18 @@ If a commit nonetheless reaches the index at or below a timestamp already read, 
 it; the commit stands, and the index is marked invalid and rebuilt.
 
 - **The row has the last word.** The executor fetches each hit's row at the snapshot anyway, and
-  drops a hit whose row is gone or fails its quals.
+  drops a hit whose row is gone or fails its quals. A condition that the lexemes in the index decide alone is not
+  evaluated again (OQ-93): the index is exact at the snapshot, own writes included.
 - **READ COMMITTED** re-evaluates a changed row before updating it, as Postgres does.
-- **SERIALIZABLE.** In a one-group database a GIN search takes SIREAD locks on what it reads in the
-  term index: each term looked up, present or not; the whole term range of a prefix; and the whole
-  index when the query can match a row holding none of its terms (`!a`, `a | !b`). A write conflicts if
-  any term of the row's new version is covered. Postgres's GIN locks the pages holding the same
-  entries `[mem]`, so pscale aborts no more often (FR-X1). A ranked search (BM25, vectors) depends on
+- **SERIALIZABLE.** In a one-group database a search for words takes one SIREAD lock on the table's range, with
+  the query beside it: a write conflicts if the query finds the row's old or new version. Postgres's GIN locks the pages that hold the
+  terms `[mem]`, so pscale aborts no more often (FR-X1). To test is work under the engine's lock, so it is bounded:
+  a write or a search makes 256 tests at most, over 256 KiB of rows, or 4 KiB where the text of each is parsed, and none
+  with a query over 1 KiB; what is not tested conflicts. A write that `ROLLBACK TO SAVEPOINT` can bring back counts too. A ranked search (BM25, vectors) depends on
   rows that could appear anywhere, so it locks the whole index, as Postgres does for index types
   without predicate locks `[mem]`: a write conflicts if it would insert into the index in Postgres, so
-  a HOT update does not. Rows fetched are locked by key, as in any read. In a spread database a search
-  remembers the same terms, ranges or whole index, and its commit is refused if a write there changed
-  them since its snapshot (OQ-79).
+  a HOT update does not. Rows fetched are locked by key, as in any read. In a spread database the indexes do not
+  serve yet, and a scan's commit is refused if a write changed its range since its snapshot (OQ-79).
 - **Statistics.** BM25 counts exactly the visible documents of the buffer. A sealed segment counts
   the dead versions it still holds, and after a split the other child's rows, so scores drift until a merge, as Lucene's do. A segment is due
   for a merge once 20% of it is dead. The set of matching rows is exact always.

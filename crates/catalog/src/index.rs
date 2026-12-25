@@ -2,7 +2,9 @@
 //! a row in the catalog, and is built after the commit by the service that keeps them.
 
 use pscale_exec::scalar::Style;
-use pscale_sql::search::{SearchIndex, check_build};
+use pscale_exec::scalar::eval::Env;
+use pscale_exec::types::Datum;
+use pscale_sql::search::{Holds, Key, SearchIndex, check_build};
 use pscale_sql::utility::{CreateIndex, is_system_column, key_type, on_system_column};
 use pscale_sql::{ColumnDef, IndexDef, SqlError, SqlState};
 use pscale_store::Txn;
@@ -72,7 +74,7 @@ impl Database {
         let names: Vec<&str> = c.columns.iter().map(|n| &**n).collect();
         if c.using.is_some() {
             return self
-                .create_search(txn, c, path, (&found, &table, &names))
+                .create_search(txn, c, (path, style), (&found, &table, &names))
                 .await;
         }
         let columns = columns_of(&table, &names)?;
@@ -118,24 +120,34 @@ impl Database {
         }
     }
 
-    /// A search index of a table that is locked. The checks come in pgvector's order.
+    /// A search index of a table that is locked. The checks come in Postgres's and pgvector's order.
     async fn create_search(
         &self,
         txn: &Txn,
         c: &CreateIndex,
-        path: &[String],
+        (path, style): (&[String], &Style),
         (found, table, names): (&Relation, &Table, &[&str]),
     ) -> Result<Option<Notice>, Error> {
         let using = c.using.as_deref().ok_or_else(corrupt)?;
+        let expr = c.expr.as_ref().map(|e| {
+            let env = Env::default();
+            e.read(&table.def, &Env { style, ..env })
+        });
+        let expr = expr.transpose()?;
         let (method, options) = using.read(c.unique, names.len())?;
-        let columns = columns_of(table, names)?;
-        let ty = table.def.columns[columns[0]].ty;
-        let metric = using.metric(method, ty.oid, path)?;
+        let key = match expr {
+            Some(key) => key,
+            None => {
+                let column = columns_of(table, names)?[0];
+                Key::of_column(column, table.def.columns[column].ty)
+            }
+        };
+        let holds = using.holds(method, &key, path)?;
         let (id, name) = match self.name_index(txn, c, (found, table, names)).await? {
             Ok(made) => made,
             Err(notice) => return Ok(Some(notice)),
         };
-        check_build((method, metric), ty, &options)?;
+        check_build((method, holds), key.ty, &options)?;
         if found.group != self.home() {
             let e = "a search index on a table outside its database's anchor group";
             return Err(SqlError::unsupported(e).into());
@@ -144,8 +156,8 @@ impl Database {
             id,
             name,
             method,
-            metric,
-            columns,
+            holds,
+            columns: key.column.into_iter().collect(),
             options,
         };
         self.put_search(txn, found.id, &index)?;
@@ -154,6 +166,10 @@ impl Database {
     }
 
     fn put_search(&self, txn: &Txn, table: u32, index: &SearchIndex) -> Result<(), Error> {
+        let config = match index.holds {
+            Holds::Lexemes(config) => config,
+            Holds::Vector(_) => None,
+        };
         SEARCHES.put(
             txn,
             self.id(),
@@ -162,9 +178,10 @@ impl Database {
                 id_datum(index.id),
                 text(&index.name),
                 text(index.method.name()),
-                text(index.metric.class()),
+                text(index.holds.class()),
                 ordinals(&index.columns),
                 text(&index.options.text()),
+                config.map_or(Datum::Null, id_datum),
             ],
         )
     }

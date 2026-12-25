@@ -1,17 +1,17 @@
 //! Tables, their columns, indexes, constraints and defaults.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use pscale_catalog::{Snapshot, Table};
 use pscale_exec::Result;
 use pscale_exec::scalar::Style;
 use pscale_exec::types::{Datum, TypeKind};
-use pscale_sql::types::SqlType;
+use pscale_sql::types::{SqlType, TEXT};
 use pscale_sql::{ColumnDef, check_columns, shown_default};
 
 use super::{
-    BTREE, HEAP, Of, Wanted, char, indexes as indexes_of, list, numbers, schema, sequences, shorts,
-    storage, text, xid,
+    BTREE, GIN, HEAP, Of, Wanted, char, indexes as indexes_of, list, numbers, schema, sequences,
+    shorts, storage, text, xid,
 };
 use crate::describe::{Tree, inner};
 use crate::files;
@@ -171,12 +171,15 @@ pub(crate) const SYSTEM_COLUMNS: [(i16, &str, u32); 6] = [
 ];
 
 pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
-    let mut attribute = |rel: u32, n: i16, c: &ColumnDef, of_index: bool| {
+    let mut attribute = |rel: u32, n: i16, c: &ColumnDef, method: Option<u32>| {
+        let of_index = method.is_some();
         // What an index keeps of a `name` (`opckeytype` of `name_ops`).
         let is_name = of_index && c.ty.oid == NAME;
         let mut s = storage(if is_name { CSTRING } else { c.ty.oid });
         if is_name {
             s.collation = C_COLLATION;
+        } else if method == Some(GIN) {
+            s.collation = 0;
         }
         let dims = i16::from(pscale_sql::types::element_type(c.ty.oid).is_some());
         to(&[
@@ -215,24 +218,38 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
     for t in wanted.tables(of.catalog) {
         if wanted.has(t.def.id) {
             for (n, name, ty) in SYSTEM_COLUMNS {
-                attribute(t.def.id, n, &fixed(name, ty), false)?;
+                attribute(t.def.id, n, &fixed(name, ty), None)?;
             }
             for (i, c) in columns(t).enumerate() {
-                attribute(t.def.id, number(i), c, false)?;
+                attribute(t.def.id, number(i), c, None)?;
             }
         }
         for index in indexes_of(t).filter(|i| wanted.has(i.id)) {
             for (i, &c) in index.columns.iter().enumerate() {
-                attribute(index.id, number(i), &t.def.columns[c], true)?;
+                let column = &t.def.columns[c];
+                let method = Some(index.method);
+                match index.method {
+                    // It keeps words (`opckeytype` of `tsvector_ops`).
+                    GIN => {
+                        let made = index.config.map(|_| "to_tsvector".into());
+                        let word = ColumnDef {
+                            name: made.unwrap_or_else(|| Arc::clone(&column.name)),
+                            ty: SqlType::new(TEXT),
+                            ..column.clone()
+                        };
+                        attribute(index.id, number(i), &word, method)?;
+                    }
+                    _ => attribute(index.id, number(i), column, method)?,
+                }
             }
         }
     }
     for s in sequences::wanted(of.catalog, wanted) {
         for (n, name, ty) in SYSTEM_COLUMNS {
-            attribute(s.id, n, &fixed(name, ty), false)?;
+            attribute(s.id, n, &fixed(name, ty), None)?;
         }
         for (i, (name, ty)) in sequences::COLUMNS.into_iter().enumerate() {
-            attribute(s.id, number(i), &fixed(name, ty), false)?;
+            attribute(s.id, number(i), &fixed(name, ty), None)?;
         }
     }
     Ok(())
@@ -241,8 +258,12 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
 pub(super) fn indexes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
     for t in wanted.tables(of.catalog) {
         for i in indexes_of(t).filter(|i| wanted.has(i.id)) {
-            let types = || i.columns.iter().map(|c| t.def.columns[*c].ty.oid);
-            let keys = i.columns.iter().map(|c| Int2(number(*c)));
+            let types = || i.types(t);
+            let keys = i.columns.iter().map(|c| match i.config {
+                Some(_) => Int2(0),
+                None => Int2(number(*c)),
+            });
+            let expression = i.config.map(|_| Tree::Key(t.def.id, i.id));
             let width = i.columns.len() as i16;
             to(&[
                 Oid(i.id),
@@ -270,7 +291,7 @@ pub(super) fn indexes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
                     types().map(|ty| Oid(class(i.method, ty, i.class))),
                 )?,
                 numbers(TypeKind::Int2Vector, i.columns.iter().map(|_| Int2(0)))?,
-                Null,
+                expression.map_or(Null, |e| text(&e.to_string())),
                 Null,
             ])?;
         }

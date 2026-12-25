@@ -163,7 +163,7 @@ impl Engine {
         if live && !contended {
             if self.is_ssi(id) {
                 self.snapshot(id)?;
-                self.conflict_in(id, key)?;
+                self.conflict_in(id, key, |_| true)?;
             }
             if looks.is_some() {
                 self.remember(id, |r| read_key(r, key))?;

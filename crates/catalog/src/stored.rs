@@ -20,7 +20,7 @@ use crate::key;
 pub(crate) const FIRST_ID: u32 = 16_384;
 
 /// The format of the tables below.
-pub(crate) const FORMAT: i32 = 1;
+pub(crate) const FORMAT: i32 = 2;
 
 /// One of the catalog's tables.
 pub(crate) struct System {
@@ -133,6 +133,8 @@ pub(crate) const SEARCHES: System = System {
         ("columns", TypeKind::Text),
         // Those given, as `m=16,ef_construction=64`.
         ("options", TypeKind::Text),
+        // The number of the configuration under which `to_tsvector` reads the column, or null.
+        ("config", TypeKind::Int8),
     ],
 };
 

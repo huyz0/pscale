@@ -8,68 +8,18 @@
 
 mod init;
 mod joined;
+mod refs;
 mod schema;
 mod test;
 
 pub use init::{Gives, InitValue, Known, Query, Recursion, Subplan};
 pub use joined::{Joined, OnConflict};
+pub use refs::{IndexRef, Match, Measure, NearRef, TableRef, WordsRef};
 pub use test::range_tests;
 
 use crate::expr::{AggExpr, Expr, Frame, WindowFunc};
 use crate::sets::SetFunc;
 use crate::types::{Field, Schema, SqlType};
-
-/// A table's identity and columns, as the catalog resolved them.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TableRef {
-    /// The table's id in its database's catalog.
-    pub id: u64,
-    /// Its name, for errors and `EXPLAIN`.
-    pub name: String,
-    /// What the query calls it instead, for `EXPLAIN`, whose plans alone have it.
-    pub alias: Option<String>,
-    /// Every column, in attribute order.
-    pub columns: Vec<Field>,
-    /// The primary key's columns, by ordinal in `columns`.
-    pub primary_key: Vec<usize>,
-}
-
-/// A secondary or primary index of a table.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct IndexRef {
-    /// The index's id in the catalog.
-    pub id: u64,
-    /// Its name.
-    pub name: String,
-    /// The indexed columns, by ordinal in the table.
-    pub columns: Vec<usize>,
-    /// Whether it is unique.
-    pub unique: bool,
-}
-
-/// How an index measures how near a value is. The order is that of the distance, the smallest first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Measure {
-    /// `l2_distance`, `<->`.
-    L2,
-    /// `vector_negative_inner_product`, `<#>`.
-    InnerProduct,
-    /// `cosine_distance`, `<=>`.
-    Cosine,
-}
-
-/// An index that finds the rows with a column nearest to a value.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NearRef {
-    /// The index's id in the catalog.
-    pub id: u64,
-    /// Its name.
-    pub name: String,
-    /// The indexed column, by ordinal in the table.
-    pub column: usize,
-    /// What it orders by.
-    pub measure: Measure,
-}
 
 /// One end of an index range: a key prefix and whether it is included.
 #[derive(Clone, Debug, PartialEq)]
@@ -371,6 +321,23 @@ pub enum PhysicalPlan {
         index: NearRef,
         /// The value, over no columns.
         query: Expr,
+    },
+    /// What one table's rows give, where only those with some words count. It is made of the rows that
+    /// indexes over words find, unless another way to them is better or the indexes do not serve.
+    Matching {
+        /// The plan over all rows: one [`PhysicalPlan::SeqScan`], whose filter leaves none but those of
+        /// `any`, and nodes with one input above it, none of which calls a volatile function.
+        input: Box<PhysicalPlan>,
+        /// The same by what other indexes there are, if any is of use.
+        path: Option<Box<PhysicalPlan>>,
+        /// `input` without the conditions that `any` stands for, if there are some that say no more than
+        /// that: for rows that are found exactly.
+        exact: Option<Box<PhysicalPlan>>,
+        /// Whether `path` reads only the rows that an index finds and can tell how many: with few it is
+        /// taken.
+        bounded: bool,
+        /// Those that one of these finds are all that count.
+        any: Vec<Match>,
     },
     /// `OFFSET` then `LIMIT`.
     Limit {

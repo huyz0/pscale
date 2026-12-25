@@ -33,6 +33,7 @@ pub use lock::{LockMode, WaitPolicy};
 pub use reads::{MAX_READ_BYTES, Reads};
 pub use record::{Branch, MAX_GROUPS, MovedRow, Outcome, Prepare, RecordError, Serial};
 pub use replica::{Message, Place, Probe, Replica, ReplicaHost, Say, Seek, Seeker, TxnName, Way};
+pub use ssi::Sought;
 
 /// A transaction's id on its leader.
 pub type TxnId = u64;

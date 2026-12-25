@@ -19,21 +19,23 @@ impl Engine {
         let others = self.writers(key).iter().filter(|w| w.txn != id);
         pairs.extend(others.map(|w| (id, w.txn)));
         let seen = self.data.held(key, ts).map_or(Timestamp::ZERO, |v| v.ts);
-        self.ssi_unseen(id, key, seen, pairs);
+        self.ssi_unseen((id, key), seen, |_| true, pairs);
     }
 
     /// Edges from `id` to the writer of every version of `key` after the one it saw. Writers of
     /// one key can be concurrent: a unique insert or a derived write lands over a version newer
-    /// than its snapshot.
+    /// than its snapshot. Only those that `finds` finds count.
     pub(super) fn ssi_unseen(
         &self,
-        id: TxnId,
-        key: &[u8],
+        (id, key): (TxnId, &[u8]),
         mut seen: Timestamp,
+        mut finds: impl FnMut(Option<&[u8]>) -> bool,
         pairs: &mut Vec<(TxnId, TxnId)>,
     ) {
         while let Some(next) = self.data.first_after(key, seen) {
-            pairs.extend(self.ssi.writer_at(next).map(|w| (id, w)));
+            let writer = self.ssi.writer_at(next);
+            let row = || self.data.held(key, next).and_then(|v| v.value);
+            pairs.extend(writer.filter(|_| finds(row())).map(|w| (id, w)));
             seen = next;
         }
     }

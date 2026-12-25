@@ -4218,7 +4218,11 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - **Postgres's own analysis, in a crate of its own** (`pscale-text`): the default parser ported state by state, the dictionaries `simple` and Snowball's 28, the 29 built-in configurations, under the OIDs that Postgres 17.12 gives them. The index, `to_tsvector` without an index and `ts_headline` use the same code, so they agree.
 - **The stemmers come out of Snowball's compiler,** at the commit Postgres 17 uses, which writes Rust. Its runtime copies the word at each change; ours changes it in place, so a word costs no allocation.
 - **Two ways to define an index:** `gin` over a `tsvector` column or `to_tsvector('config', column)`, and `bm25` over a text column with `text_config`. General indexes on expressions (FR-I1) are another matter: this form needs only a configuration's name beside the column.
-- **`gin` gives candidates.** Each row is read and checked, as Postgres does after a lossy bitmap, so weights and phrases across odd places need nothing of the index. `bm25` scores in the index.
+- **`gin` gives rows, and the row decides what lexemes cannot.** For a phrase or a weight each row is checked, as Postgres does, so they need nothing of the index. A query of words, prefixes, `&`, `|` and `!` is decided by the index, which is exact at the snapshot, and its condition is not evaluated again. Over `to_tsvector(column)` that is most of the cost: the text need not be parsed. `bm25` scores in the index.
+- **`gin` keeps no places of words.** They would save reading rows that have a phrase's words apart, and make the index about as large as Postgres's `tsvector` column; GIN keeps none either `[mem]`.
+- **The statement chooses as it runs, without an estimate:** a B-tree's rows if they are 1,024 at most, then the words' if they are few enough, else a scan. The search stops at the limit, so a wrong try costs little. The limits are a third of the rows over a `tsvector` column (past it a scan takes the same CPU and, on several cores, less time), none of that kind where a scan would parse each text, and 200,000 rows.
+- **A search locks a predicate, not terms.** A lock for each term would need the terms of every written row in the engine; the query beside a range lock needs them only while such a search is open.
+- **A text that cannot be read is in the index under a term of its own,** which every search asks for: so an index gives the error that a scan gives, and a build does not fail for one row.
 - **`<@>` follows pg_textsearch** (the score is negative, so `ORDER BY` without `DESC` gives the best first), and takes phrases beside.
 - **User-made configurations wait:** they need catalog rows that every cached plan and index depends on, and most need files on the server, which no managed Postgres lets a user write either.
 
@@ -4227,6 +4231,22 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - Postgres's parser treats characters past ASCII as letters where the database's locale is `C` (`wparser_def.c`), which is the one collation pscale has `[src]`.
 - The stemmers give Postgres's answer for all 11,104,782 words of Snowball's lists for the 28 languages, and for 4.9 million made of the strings the algorithms look for `[code]`. The made ones found what no list did: for a word like `ισαισανε` the Greek algorithm loses its place. Snowball's C code sees that and stops, its Rust runtime would panic; ours stops where C does.
 - Reading 1.4 kB of prose with `english` takes 527,000 instructions, Postgres's `parsetext` 1,189,000; a mixed text 310,000 and 695,000 (`scripts/text-vs-pg.sh`) `[code]`.
+- `gin` beside Postgres 17 with its GIN, 200,000 rows of 20 words, warm, CPU µs a statement through the server (`scripts/matching-vs-pg.sh`, a shared cloud host, provisional) `[code]`:
+
+  | Search | Rows | pscale | Postgres | A scan by pscale |
+  |---|---|---|---|---|
+  | one rare word | 11 | 116 | 45 | 41,000 |
+  | one word | 1,254 | 1,009 | 1,030 | 46,000 |
+  | one word | 11,846 | 7,424 | 5,976 | 43,000 |
+  | one word | 32,269 | 20,400 | 14,000 | 43,000 |
+  | two words | 1,846 | 1,784 | 2,350 | 46,000 |
+  | a common and a rare word | 42 | 139 | 449 | 44,000 |
+  | a phrase | 890 | 10,435 | 18,889 | 57,000 |
+  | one of three words | 6,444 | 4,050 | 5,385 | 63,000 |
+  | the same, over `to_tsvector(text)` | 6,444 | 3,902 | 4,414 | 955,000 |
+
+  Two kinds are behind, and M10.35 has them. A search for a few rows costs what any statement and the network do, and 15 µs in the index; no part of it stands out in a profile. One for many rows spends nine tenths on reading them by key, 0.6 µs each from a file and 0.25 from memory: over 100,000 rows, all in memory, 5,947 rows take 1,582 µs where Postgres takes 2,775.
+- A search for all rows of a word through `Snapshot::search` ranked and sorted them: half of the time for 6,000 rows. `Snapshot::keys` was added to lucene-rust for it.
 - Snowball's lists for Arabic (GPL), Armenian, Greek, Serbian, Tamil and others (CC BY-SA) are not under its own licence, so no word of them is in this repository `[src]`.
 
 **Not chosen**

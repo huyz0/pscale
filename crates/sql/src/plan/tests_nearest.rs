@@ -7,7 +7,7 @@ use pscale_exec::plan::{InitValue, Measure, PhysicalPlan as P};
 
 use super::PlanSettings;
 use crate::catalog::Catalog;
-use crate::search::{Method, Metric, Options, SearchIndex};
+use crate::search::{Holds, Method, Metric, Options, SearchIndex};
 
 /// `sql` over a table with some search indexes.
 fn bound(sql: &str) -> crate::Bound {
@@ -22,7 +22,7 @@ fn bound(sql: &str) -> crate::Bound {
         id,
         name: name.into(),
         method: Method::Hnsw,
-        metric,
+        holds: Holds::Vector(metric),
         columns: vec![column],
         options: Options::default(),
     };

@@ -1,7 +1,7 @@
 //! What the storage layer gives an executor: rows of tables.
 
 use crate::error::{ExecError, Result};
-use crate::plan::{IndexRef, NearRef, TableRef};
+use crate::plan::{IndexRef, NearRef, TableRef, WordsRef};
 use crate::types::Datum;
 
 /// A cursor over a table's row values, in key order.
@@ -76,6 +76,18 @@ pub struct KeyEnd<'a> {
     pub inclusive: bool,
 }
 
+/// Rows that indexes over words found.
+pub struct Matched {
+    /// They, in key order, each once.
+    pub rows: Box<dyn RowCursor + Send>,
+    /// How many they are, or were when the index was asked.
+    pub count: usize,
+    /// How many the table has, about.
+    pub of: usize,
+    /// Whether they are those that the queries find, and no others.
+    pub exact: bool,
+}
+
 /// Where scans read rows: the storage layer's view of each table at the
 /// query's snapshot. A cursor owns what it reads, so a query suspended
 /// between batches borrows nothing.
@@ -123,6 +135,18 @@ pub trait TableSource {
         rows: usize,
     ) -> Result<Option<Box<dyn RowCursor + Send>>> {
         let _ = (table, index, query, rows);
+        Ok(None)
+    }
+
+    /// The rows of `table` whose words each query (a `tsquery`, not null) of one of `any` may find, all that
+    /// it does find among them. None if an index does not serve now, or would find so many that to scan the
+    /// table costs less.
+    fn matching(
+        &self,
+        table: &TableRef,
+        any: &[(&WordsRef, Vec<Datum>)],
+    ) -> Result<Option<Matched>> {
+        let _ = (table, any);
         Ok(None)
     }
 }

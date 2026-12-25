@@ -1,4 +1,4 @@
-//! Vector indexes on a running node: built after the commit that defines them, there in the next
+//! Search indexes on a running node: built after the commit that defines them, there in the next
 //! process too, dropped with their tables, and free while nobody uses their database.
 
 #[path = "../../gateway/tests/support/client.rs"]
@@ -46,6 +46,18 @@ fn indexes_are_built_after_the_commit_and_go_with_their_tables() {
         );
         until(&mut c, name, "ready");
     }
+    // Of a text with too many words for a vector, no scan could say more than its error.
+    done(
+        &mut c,
+        "insert into t select 902, string_agg('w' || i, ' ') from generate_series(1, 120000) i",
+    );
+    done(
+        &mut c,
+        "create index words on t using gin (to_tsvector('english', word))",
+    );
+    until(&mut c, "words", "ready");
+    done(&mut c, "insert into t values (903, 'cats')");
+    assert_eq!(status(&mut c, "words"), "ready");
     // Several in one transaction, and one that is undone.
     done(
         &mut c,
@@ -77,6 +89,7 @@ fn indexes_are_built_after_the_commit_and_go_with_their_tables() {
     let mut c = login(&running);
     until(&mut c, "ip", "ready");
     until(&mut c, "cos", "ready");
+    until(&mut c, "words", "ready");
     assert!(status(&mut c, "l2").contains("42P01"));
     // Nobody asks for anything: the store hears of nothing.
     let served = || [Op::Get, Op::Put, Op::Delete, Op::List].map(|op| store.served(op));

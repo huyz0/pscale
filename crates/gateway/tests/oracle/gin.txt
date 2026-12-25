@@ -1,0 +1,111 @@
+# `CREATE INDEX ... USING gin` over a `tsvector` or `to_tsvector` of a column, as Postgres takes and refuses it.
+create table t (id int primary key, v tsvector, body text, short varchar(20), fixed char(10), j json, b jsonb, n int, a int[], c regconfig, name name)
+create index on t using GIN (v)
+create index on t using gin (v tsvector_ops)
+create index on t using gin (v pg_catalog.tsvector_ops)
+create index on t using gin (v public.tsvector_ops)
+create index on t using gin (v x.tsvector_ops)
+create index on t using gin (v nosuch)
+create index on t using gin (v jsonb_ops)
+create index on t using gin (v array_ops)
+create index on t using gin (body)
+create index on t using gin (n)
+create index on t using gin (body tsvector_ops)
+create index on t using gin (nope)
+create index on nope using gin (v)
+create index on t_pkey using gin (v)
+create unique index on t using gin (v)
+create unique index on t using gin (nope) with (zz=1)
+create index on t using gin (v asc)
+create index on t using gin (v desc)
+create index on t using gin (v nulls last)
+create index on t using gin (v) with (fastupdate=off)
+create index on t using gin (v) with (fastupdate)
+create index on t using gin (v) with (fastupdate=maybe)
+create index on t using gin (v) with (fastupdate=1)
+create index on t using gin (v) with (FASTUPDATE=TRUE, gin_pending_list_limit=64)
+create index on t using gin (v) with (gin_pending_list_limit=63)
+create index on t using gin (v) with (gin_pending_list_limit=2147483648)
+create index on t using gin (v) with (gin_pending_list_limit='1x')
+create index on t using gin (v) with (fillfactor=50)
+create index on t using gin (v) with (fastupdate=off, fastupdate=on)
+create index on t using gin (nope) with (fillfactor=50)
+create index on t using gin (to_tsvector('english', body))
+create index on t using gin (to_tsvector('english'::regconfig, body))
+create index on t using gin (to_tsvector('pg_catalog.simple', short))
+create index on t using gin (to_tsvector('german', fixed))
+create index on t using gin (to_tsvector('english', j))
+create index on t using gin (to_tsvector('english', b))
+create index on t using gin (to_tsvector('english', body) tsvector_ops)
+create index on t using gin (to_tsvector('english', body) jsonb_ops)
+create index on t using gin (to_tsvector('english', body) nosuch)
+create index on t using gin (to_tsvector('english', body) desc)
+create index on t using gin ((v))
+create index on t using gin ((t.v))
+create index on t using gin ((body))
+create index on t using gin (to_tsvector('english', t.body))
+create index on t using gin (to_tsvector(body))
+create index on t using gin (to_tsvector('nope', body))
+create index on t using gin (to_tsvector('nope.english', body))
+create index on t using gin (to_tsvector('english', nope))
+create index on t using gin (to_tsvector('english', other.body))
+create index on t using gin (to_tsvector('english', n))
+create index on t using gin (upper(body))
+create index on t using gin (now())
+create index on t using gin ((select v))
+create index on t using gin (to_tsvector('english', max(body)))
+create index on t using gin (to_tsvector('english', max(body) over ()))
+create index on t using gin (unnest(a))
+create index on t using gin (to_tsvector('english', nope)) with (fillfactor=50)
+create index on t using gin (to_tsvector(body)) with (fillfactor=50)
+create index on t using gin (to_tsvector(body) nosuch)
+create index on t using nope (to_tsvector(body))
+create index on t using nope (to_tsvector('english', nope))
+create unique index on t using gin (to_tsvector('english', body))
+create index on nope using gin (to_tsvector('english', nope))
+create index gin1 on t using gin (to_tsvector('english', body))
+create index gin1 on t using gin (v)
+create index if not exists gin1 on t using gin (v)
+create index if not exists gin1 on t using gin (to_tsvector(body))
+create index if not exists gin1 on t using gin (to_tsvector('english', nope))
+create index concurrently gin2 on t using gin (v)
+select indexrelid::regclass, indrelid::regclass, indnatts, indnkeyatts, indisunique, indisvalid, indkey, indcollation, indclass, indoption, indexprs is null as plain, pg_get_expr(indexprs, indrelid) from pg_index where indrelid = 't'::regclass order by indexrelid
+select indexrelid::regclass, pg_get_indexdef(indexrelid), pg_get_indexdef(indexrelid, 1, false), pg_get_indexdef(indexrelid, 1, true), pg_get_indexdef(indexrelid, 0, true) from pg_index where indrelid = 't'::regclass order by indexrelid
+select attrelid::regclass, attname, atttypid::regtype, attnum, atttypmod, attlen, attcollation, attstorage from pg_attribute where attrelid in (select indexrelid from pg_index where indrelid = 't'::regclass) order by attrelid, attnum
+select relname, relam, relnatts, relkind, reloptions from pg_class where relname like 't%' or relname like 'gin%' order by oid
+select * from pg_indexes where tablename = 't' order by indexname
+begin
+create index gin3 on t using gin (v)
+savepoint a
+drop index gin3
+drop index gin3
+rollback to a
+insert into t (id, v, body) values (1, 'cat dog', 'Cats and dogs'), (2, null, null), (3, '', 'The')
+select id from t where v @@ 'cat' order by id
+rollback
+drop index gin3
+insert into t (id, v, body) values (1, 'cat dog', 'Cats and dogs'), (2, null, null), (3, '', 'The'), (4, 'cat:3A bird:1', 'A bird is no cat')
+update t set v = 'fish', body = 'fishes' where id = 1
+select id from t where v @@ 'cat' order by id
+select id from t where to_tsvector('english', body) @@ to_tsquery('english', 'cats | fish') order by id
+select id from t where v @@ '!cat' order by id
+delete from t where id = 4
+select id from t where v @@ 'cat' order by id
+set search_path = ''
+create index on public.t using gin (v)
+create index on public.t using gin (to_tsvector('english', body))
+create index on public.t using gin (v public.tsvector_ops)
+select pg_catalog.pg_get_indexdef('public.gin1'::regclass)
+reset search_path
+set default_text_search_config = 'simple'
+select pg_get_indexdef('gin1'::regclass)
+select id from t where to_tsvector(body) @@ 'fishes' order by id
+select id from t where to_tsvector('english', body) @@ 'fish' order by id
+reset default_text_search_config
+drop index gin1, gin2
+drop table t
+create table t (id int primary key, to_tsvector tsvector, body text)
+create index on t using gin (to_tsvector)
+create index on t using gin (to_tsvector('english', body))
+select relname from pg_class where relname like 't%idx%' order by relname
+drop table t

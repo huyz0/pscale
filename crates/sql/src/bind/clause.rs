@@ -35,13 +35,15 @@ pub(crate) enum Clause {
     /// The columns of a unique index and its condition, as `ON CONFLICT` names it.
     IndexExpression,
     IndexPredicate,
+    /// The key of an index, as its definition has it.
+    Key,
     Other,
 }
 
 impl Clause {
     /// Whether it is part of a definition, which has no parameters.
     pub(super) fn is_defined(self) -> bool {
-        matches!(self, Clause::Default | Clause::Check)
+        matches!(self, Clause::Default | Clause::Check | Clause::Key)
     }
 
     pub(super) fn aggregate_error(self) -> Option<&'static str> {
@@ -68,7 +70,9 @@ impl Clause {
             Clause::Default => "aggregate functions are not allowed in DEFAULT expressions",
             Clause::Check => "aggregate functions are not allowed in check constraints",
             Clause::Execute => "aggregate functions are not allowed in EXECUTE parameters",
-            Clause::IndexExpression => "aggregate functions are not allowed in index expressions",
+            Clause::IndexExpression | Clause::Key => {
+                "aggregate functions are not allowed in index expressions"
+            }
             Clause::IndexPredicate => "aggregate functions are not allowed in index predicates",
             Clause::Select
             | Clause::Having
@@ -103,7 +107,9 @@ impl Clause {
             Clause::Default => "window functions are not allowed in DEFAULT expressions",
             Clause::Check => "window functions are not allowed in check constraints",
             Clause::Execute => "window functions are not allowed in EXECUTE parameters",
-            Clause::IndexExpression => "window functions are not allowed in index expressions",
+            Clause::IndexExpression | Clause::Key => {
+                "window functions are not allowed in index expressions"
+            }
             Clause::IndexPredicate => "window functions are not allowed in index predicates",
             Clause::Select | Clause::OrderBy | Clause::Other => return None,
         })
@@ -126,7 +132,7 @@ impl Clause {
             Clause::Default => "DEFAULT expressions",
             Clause::Check => "check constraints",
             Clause::Execute => "EXECUTE parameters",
-            Clause::IndexExpression => "index expressions",
+            Clause::IndexExpression | Clause::Key => "index expressions",
             Clause::IndexPredicate => "index predicates",
             Clause::Select
             | Clause::GroupBy

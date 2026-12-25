@@ -15,8 +15,9 @@ pub fn fits(key: &[u8], value: Option<&[u8]>) -> bool {
 use super::Engine;
 use super::serial::read_key;
 use crate::keys::KeyId;
+use crate::ssi::Tests;
 use crate::txn::State;
-use crate::{Isolation, LockMode, RowLock, Step, TxnError, TxnId, WaitPolicy};
+use crate::{Isolation, LockMode, RowLock, Sought, Step, TxnError, TxnId, WaitPolicy};
 
 impl Engine {
     /// Takes a row lock (`SELECT ... FOR ...`).
@@ -164,14 +165,21 @@ impl Engine {
         self.charge(id)?;
         if self.is_ssi(id) {
             self.ssi.note_write(id);
-            self.conflict_in(id, key)?;
+            let mut tests = Tests::new();
+            self.conflict_in(id, key, |s| value.is_some_and(|v| tests.finds(s, v)))?;
         }
         Ok(())
     }
 
-    /// SSI's edges to serializable `id` from every reader of `key`.
-    pub(super) fn conflict_in(&mut self, id: TxnId, key: &[u8]) -> Result<(), TxnError> {
-        let readers = self.ssi.readers_of(key);
+    /// SSI's edges to serializable `id` from every reader of `key`; `finds` says whether a search finds
+    /// what is written there.
+    pub(super) fn conflict_in(
+        &mut self,
+        id: TxnId,
+        key: &[u8],
+        finds: impl FnMut(&Sought) -> bool,
+    ) -> Result<(), TxnError> {
+        let readers = self.ssi.readers_of(key, finds);
         let pairs: Vec<(TxnId, TxnId)> = readers.into_iter().map(|r| (r, id)).collect();
         self.edges(id, &pairs)
     }

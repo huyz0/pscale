@@ -1,4 +1,5 @@
-//! `CHECK` constraints: bound when they are defined, and by every write of their table.
+//! What is over the row of one table: `CHECK` constraints, bound when they are defined and by every write
+//! of their table, and the keys of indexes.
 
 use pg_query::protobuf::Node;
 use pg_query::protobuf::node::Node as N;
@@ -19,11 +20,28 @@ pub(crate) fn bind_check(
     condition: &Node,
     table: &TableDef,
 ) -> SqlResult<Expr> {
+    over_row(catalog, sql, table, |b, ids| b.check(condition, table, ids))
+}
+
+/// Binds an expression that is the key of an index on `table`, where `sql` holds it, as
+/// `transformIndexStmt` does: a column's id is its ordinal.
+pub(crate) fn bind_key(sql: &str, key: &Node, table: &TableDef) -> SqlResult<Expr> {
+    over_row(&MemCatalog::new(), sql, table, |b, ids| {
+        b.of_row(Clause::Key, table, ids, |b| b.expr(key))
+    })
+}
+
+fn over_row(
+    catalog: &dyn Catalog,
+    sql: &str,
+    table: &TableDef,
+    bind: impl FnOnce(&mut Binder<'_>, &[ColId]) -> SqlResult<Expr>,
+) -> SqlResult<Expr> {
     let settings = Settings::default();
     let mut b = Binder::new(catalog, &settings, sql);
     let columns = table.columns.iter();
     let ids: Vec<ColId> = columns.map(|c| b.new_col(&table.name, &c.name)).collect();
-    let e = b.check(condition, table, &ids)?;
+    let e = bind(&mut b, &ids)?;
     b.pending.map_or(Ok(e), Err)
 }
 
@@ -97,15 +115,27 @@ fn may_fail(e: &Expr) -> bool {
 impl Binder<'_> {
     /// A condition over a row of `table` alone, whose columns are `ids`.
     fn check(&mut self, condition: &Node, table: &TableDef, ids: &[ColId]) -> SqlResult<Expr> {
-        let clause = std::mem::replace(&mut self.clause, Clause::Check);
-        // Only the row is there to be named.
+        self.of_row(Clause::Check, table, ids, |b| {
+            let e = b.expr(condition)?;
+            b.coerce_boolean(e, "CHECK", location(condition))
+        })
+    }
+
+    /// Calls `bind` where only a row of `table`, whose columns are `ids`, is there to be named.
+    fn of_row(
+        &mut self,
+        clause: Clause,
+        table: &TableDef,
+        ids: &[ColId],
+        bind: impl FnOnce(&mut Self) -> SqlResult<Expr>,
+    ) -> SqlResult<Expr> {
+        let clause = std::mem::replace(&mut self.clause, clause);
         let outer = std::mem::take(&mut self.scopes);
         self.scopes.push(Scope {
             items: vec![Self::table_item(table, ids, &table.name, true)],
             ..Scope::default()
         });
-        let e = self.expr(condition);
-        let e = e.and_then(|e| self.coerce_boolean(e, "CHECK", location(condition)));
+        let e = bind(self);
         self.scopes = outer;
         self.clause = clause;
         e

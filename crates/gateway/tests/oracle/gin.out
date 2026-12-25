@@ -1,0 +1,465 @@
+> create table t (id int primary key, v tsvector, body text, short varchar(20), fixed char(10), j json, b jsonb, n int, a int[], c regconfig, name name)
+done CREATE TABLE
+ready I
+> create index on t using GIN (v)
+done CREATE INDEX
+ready I
+> create index on t using gin (v tsvector_ops)
+done CREATE INDEX
+ready I
+> create index on t using gin (v pg_catalog.tsvector_ops)
+done CREATE INDEX
+ready I
+> create index on t using gin (v public.tsvector_ops)
+error | S ERROR | C 42704 | M operator class "public.tsvector_ops" does not exist for access method "gin"
+ready I
+> create index on t using gin (v x.tsvector_ops)
+error | S ERROR | C 3F000 | M schema "x" does not exist
+ready I
+> create index on t using gin (v nosuch)
+error | S ERROR | C 42704 | M operator class "nosuch" does not exist for access method "gin"
+ready I
+> create index on t using gin (v jsonb_ops)
+error | S ERROR | C 42804 | M operator class "jsonb_ops" does not accept data type tsvector
+ready I
+> create index on t using gin (v array_ops)
+error | S ERROR | C 42804 | M operator class "array_ops" does not accept data type tsvector
+ready I
+> create index on t using gin (body)
+error | S ERROR | C 42704 | M data type text has no default operator class for access method "gin" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create index on t using gin (n)
+error | S ERROR | C 42704 | M data type integer has no default operator class for access method "gin" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create index on t using gin (body tsvector_ops)
+error | S ERROR | C 42804 | M operator class "tsvector_ops" does not accept data type text
+ready I
+> create index on t using gin (nope)
+error | S ERROR | C 42703 | M column "nope" does not exist
+ready I
+> create index on nope using gin (v)
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready I
+> create index on t_pkey using gin (v)
+error | S ERROR | C 42809 | M cannot open relation "t_pkey" | D This operation is not supported for indexes.
+ready I
+> create unique index on t using gin (v)
+error | S ERROR | C 0A000 | M access method "gin" does not support unique indexes
+ready I
+> create unique index on t using gin (nope) with (zz=1)
+error | S ERROR | C 0A000 | M access method "gin" does not support unique indexes
+ready I
+> create index on t using gin (v asc)
+error | S ERROR | C 0A000 | M access method "gin" does not support ASC/DESC options
+ready I
+> create index on t using gin (v desc)
+error | S ERROR | C 0A000 | M access method "gin" does not support ASC/DESC options
+ready I
+> create index on t using gin (v nulls last)
+error | S ERROR | C 0A000 | M access method "gin" does not support NULLS FIRST/LAST options
+ready I
+> create index on t using gin (v) with (fastupdate=off)
+done CREATE INDEX
+ready I
+> create index on t using gin (v) with (fastupdate)
+done CREATE INDEX
+ready I
+> create index on t using gin (v) with (fastupdate=maybe)
+error | S ERROR | C 22023 | M invalid value for boolean option "fastupdate": maybe
+ready I
+> create index on t using gin (v) with (fastupdate=1)
+done CREATE INDEX
+ready I
+> create index on t using gin (v) with (FASTUPDATE=TRUE, gin_pending_list_limit=64)
+done CREATE INDEX
+ready I
+> create index on t using gin (v) with (gin_pending_list_limit=63)
+error | S ERROR | C 22023 | M value 63 out of bounds for option "gin_pending_list_limit" | D Valid values are between "64" and "2147483647".
+ready I
+> create index on t using gin (v) with (gin_pending_list_limit=2147483648)
+error | S ERROR | C 22023 | M invalid value for integer option "gin_pending_list_limit": 2147483648
+ready I
+> create index on t using gin (v) with (gin_pending_list_limit='1x')
+error | S ERROR | C 22023 | M invalid value for integer option "gin_pending_list_limit": 1x
+ready I
+> create index on t using gin (v) with (fillfactor=50)
+error | S ERROR | C 22023 | M unrecognized parameter "fillfactor"
+ready I
+> create index on t using gin (v) with (fastupdate=off, fastupdate=on)
+error | S ERROR | C 22023 | M parameter "fastupdate" specified more than once
+ready I
+> create index on t using gin (nope) with (fillfactor=50)
+error | S ERROR | C 22023 | M unrecognized parameter "fillfactor"
+ready I
+> create index on t using gin (to_tsvector('english', body))
+done CREATE INDEX
+ready I
+> create index on t using gin (to_tsvector('english'::regconfig, body))
+done CREATE INDEX
+ready I
+> create index on t using gin (to_tsvector('pg_catalog.simple', short))
+done CREATE INDEX
+ready I
+> create index on t using gin (to_tsvector('german', fixed))
+done CREATE INDEX
+ready I
+> create index on t using gin (to_tsvector('english', j))
+done CREATE INDEX
+ready I
+> create index on t using gin (to_tsvector('english', b))
+done CREATE INDEX
+ready I
+> create index on t using gin (to_tsvector('english', body) tsvector_ops)
+done CREATE INDEX
+ready I
+> create index on t using gin (to_tsvector('english', body) jsonb_ops)
+error | S ERROR | C 42804 | M operator class "jsonb_ops" does not accept data type tsvector
+ready I
+> create index on t using gin (to_tsvector('english', body) nosuch)
+error | S ERROR | C 42704 | M operator class "nosuch" does not exist for access method "gin"
+ready I
+> create index on t using gin (to_tsvector('english', body) desc)
+error | S ERROR | C 0A000 | M access method "gin" does not support ASC/DESC options
+ready I
+> create index on t using gin ((v))
+done CREATE INDEX
+ready I
+> create index on t using gin ((t.v))
+done CREATE INDEX
+ready I
+> create index on t using gin ((body))
+error | S ERROR | C 42704 | M data type text has no default operator class for access method "gin" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create index on t using gin (to_tsvector('english', t.body))
+done CREATE INDEX
+ready I
+> create index on t using gin (to_tsvector(body))
+error | S ERROR | C 42P17 | M functions in index expression must be marked IMMUTABLE
+ready I
+> create index on t using gin (to_tsvector('nope', body))
+error | S ERROR | C 42704 | M text search configuration "nope" does not exist | P 42
+ready I
+> create index on t using gin (to_tsvector('nope.english', body))
+error | S ERROR | C 42704 | M text search configuration "nope.english" does not exist | P 42
+ready I
+> create index on t using gin (to_tsvector('english', nope))
+error | S ERROR | C 42703 | M column "nope" does not exist | H Perhaps you meant to reference the column "t.name". | P 53
+ready I
+> create index on t using gin (to_tsvector('english', other.body))
+error | S ERROR | C 42P01 | M missing FROM-clause entry for table "other" | P 53
+ready I
+> create index on t using gin (to_tsvector('english', n))
+error | S ERROR | C 42883 | M function to_tsvector(unknown, integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 30
+ready I
+> create index on t using gin (upper(body))
+error | S ERROR | C 42704 | M data type text has no default operator class for access method "gin" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create index on t using gin (now())
+error | S ERROR | C 42P17 | M functions in index expression must be marked IMMUTABLE
+ready I
+> create index on t using gin ((select v))
+error | S ERROR | C 42601 | M syntax error at or near "select" | P 31
+ready I
+> create index on t using gin (to_tsvector('english', max(body)))
+error | S ERROR | C 42803 | M aggregate functions are not allowed in index expressions | P 53
+ready I
+> create index on t using gin (to_tsvector('english', max(body) over ()))
+error | S ERROR | C 42P20 | M window functions are not allowed in index expressions | P 53
+ready I
+> create index on t using gin (unnest(a))
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in index expressions | P 30
+ready I
+> create index on t using gin (to_tsvector('english', nope)) with (fillfactor=50)
+error | S ERROR | C 42703 | M column "nope" does not exist | H Perhaps you meant to reference the column "t.name". | P 53
+ready I
+> create index on t using gin (to_tsvector(body)) with (fillfactor=50)
+error | S ERROR | C 22023 | M unrecognized parameter "fillfactor"
+ready I
+> create index on t using gin (to_tsvector(body) nosuch)
+error | S ERROR | C 42P17 | M functions in index expression must be marked IMMUTABLE
+ready I
+> create index on t using nope (to_tsvector(body))
+error | S ERROR | C 42704 | M access method "nope" does not exist
+ready I
+> create index on t using nope (to_tsvector('english', nope))
+error | S ERROR | C 42703 | M column "nope" does not exist | H Perhaps you meant to reference the column "t.name". | P 54
+ready I
+> create unique index on t using gin (to_tsvector('english', body))
+error | S ERROR | C 0A000 | M access method "gin" does not support unique indexes
+ready I
+> create index on nope using gin (to_tsvector('english', nope))
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready I
+> create index gin1 on t using gin (to_tsvector('english', body))
+done CREATE INDEX
+ready I
+> create index gin1 on t using gin (v)
+error | S ERROR | C 42P07 | M relation "gin1" already exists
+ready I
+> create index if not exists gin1 on t using gin (v)
+notice | S NOTICE | C 42P07 | M relation "gin1" already exists, skipping
+done CREATE INDEX
+ready I
+> create index if not exists gin1 on t using gin (to_tsvector(body))
+error | S ERROR | C 42P17 | M functions in index expression must be marked IMMUTABLE
+ready I
+> create index if not exists gin1 on t using gin (to_tsvector('english', nope))
+error | S ERROR | C 42703 | M column "nope" does not exist | H Perhaps you meant to reference the column "t.name". | P 72
+ready I
+> create index concurrently gin2 on t using gin (v)
+done CREATE INDEX
+ready I
+> select indexrelid::regclass, indrelid::regclass, indnatts, indnkeyatts, indisunique, indisvalid, indkey, indcollation, indclass, indoption, indexprs is null as plain, pg_get_expr(indexprs, indrelid) from pg_index where indrelid = 't'::regclass order by indexrelid
+columns indexrelid:2205:4:-1:0 indrelid:2205:4:-1:0 indnatts:21:2:-1:0 indnkeyatts:21:2:-1:0 indisunique:16:1:-1:0 indisvalid:16:1:-1:0 indkey:22:-1:-1:0 indcollation:30:-1:-1:0 indclass:30:-1:-1:0 indoption:22:-1:-1:0 plain:16:1:-1:0 pg_get_expr:25:-1:-1:0
+row t_pkey | t | 1 | 1 | t | t | 1 | 0 | 1978 | 0 | t | null
+row t_v_idx | t | 1 | 1 | f | t | 2 | 0 | 10073 | 0 | t | null
+row t_v_idx1 | t | 1 | 1 | f | t | 2 | 0 | 10073 | 0 | t | null
+row t_v_idx2 | t | 1 | 1 | f | t | 2 | 0 | 10073 | 0 | t | null
+row t_v_idx3 | t | 1 | 1 | f | t | 2 | 0 | 10073 | 0 | t | null
+row t_v_idx4 | t | 1 | 1 | f | t | 2 | 0 | 10073 | 0 | t | null
+row t_v_idx5 | t | 1 | 1 | f | t | 2 | 0 | 10073 | 0 | t | null
+row t_v_idx6 | t | 1 | 1 | f | t | 2 | 0 | 10073 | 0 | t | null
+row t_to_tsvector_idx | t | 1 | 1 | f | t | 0 | 0 | 10073 | 0 | f | to_tsvector('english'::regconfig, body)
+row t_to_tsvector_idx1 | t | 1 | 1 | f | t | 0 | 0 | 10073 | 0 | f | to_tsvector('english'::regconfig, body)
+row t_to_tsvector_idx2 | t | 1 | 1 | f | t | 0 | 0 | 10073 | 0 | f | to_tsvector('simple'::regconfig, (short)::text)
+row t_to_tsvector_idx3 | t | 1 | 1 | f | t | 0 | 0 | 10073 | 0 | f | to_tsvector('german'::regconfig, (fixed)::text)
+row t_to_tsvector_idx4 | t | 1 | 1 | f | t | 0 | 0 | 10073 | 0 | f | to_tsvector('english'::regconfig, j)
+row t_to_tsvector_idx5 | t | 1 | 1 | f | t | 0 | 0 | 10073 | 0 | f | to_tsvector('english'::regconfig, b)
+row t_to_tsvector_idx6 | t | 1 | 1 | f | t | 0 | 0 | 10073 | 0 | f | to_tsvector('english'::regconfig, body)
+row t_v_idx7 | t | 1 | 1 | f | t | 2 | 0 | 10073 | 0 | t | null
+row t_v_idx8 | t | 1 | 1 | f | t | 2 | 0 | 10073 | 0 | t | null
+row t_to_tsvector_idx7 | t | 1 | 1 | f | t | 0 | 0 | 10073 | 0 | f | to_tsvector('english'::regconfig, body)
+row gin1 | t | 1 | 1 | f | t | 0 | 0 | 10073 | 0 | f | to_tsvector('english'::regconfig, body)
+row gin2 | t | 1 | 1 | f | t | 2 | 0 | 10073 | 0 | t | null
+done SELECT 20
+ready I
+> select indexrelid::regclass, pg_get_indexdef(indexrelid), pg_get_indexdef(indexrelid, 1, false), pg_get_indexdef(indexrelid, 1, true), pg_get_indexdef(indexrelid, 0, true) from pg_index where indrelid = 't'::regclass order by indexrelid
+columns indexrelid:2205:4:-1:0 pg_get_indexdef:25:-1:-1:0 pg_get_indexdef:25:-1:-1:0 pg_get_indexdef:25:-1:-1:0 pg_get_indexdef:25:-1:-1:0
+row t_pkey | CREATE UNIQUE INDEX t_pkey ON public.t USING btree (id) | id | id | CREATE UNIQUE INDEX t_pkey ON t USING btree (id)
+row t_v_idx | CREATE INDEX t_v_idx ON public.t USING gin (v) | v | v | CREATE INDEX t_v_idx ON t USING gin (v)
+row t_v_idx1 | CREATE INDEX t_v_idx1 ON public.t USING gin (v) | v | v | CREATE INDEX t_v_idx1 ON t USING gin (v)
+row t_v_idx2 | CREATE INDEX t_v_idx2 ON public.t USING gin (v) | v | v | CREATE INDEX t_v_idx2 ON t USING gin (v)
+row t_v_idx3 | CREATE INDEX t_v_idx3 ON public.t USING gin (v) WITH (fastupdate=off) | v | v | CREATE INDEX t_v_idx3 ON t USING gin (v) WITH (fastupdate=off)
+row t_v_idx4 | CREATE INDEX t_v_idx4 ON public.t USING gin (v) WITH (fastupdate='true') | v | v | CREATE INDEX t_v_idx4 ON t USING gin (v) WITH (fastupdate='true')
+row t_v_idx5 | CREATE INDEX t_v_idx5 ON public.t USING gin (v) WITH (fastupdate='1') | v | v | CREATE INDEX t_v_idx5 ON t USING gin (v) WITH (fastupdate='1')
+row t_v_idx6 | CREATE INDEX t_v_idx6 ON public.t USING gin (v) WITH (fastupdate='true', gin_pending_list_limit='64') | v | v | CREATE INDEX t_v_idx6 ON t USING gin (v) WITH (fastupdate='true', gin_pending_list_limit='64')
+row t_to_tsvector_idx | CREATE INDEX t_to_tsvector_idx ON public.t USING gin (to_tsvector('english'::regconfig, body)) | to_tsvector('english'::regconfig, body) | to_tsvector('english'::regconfig, body) | CREATE INDEX t_to_tsvector_idx ON t USING gin (to_tsvector('english'::regconfig, body))
+row t_to_tsvector_idx1 | CREATE INDEX t_to_tsvector_idx1 ON public.t USING gin (to_tsvector('english'::regconfig, body)) | to_tsvector('english'::regconfig, body) | to_tsvector('english'::regconfig, body) | CREATE INDEX t_to_tsvector_idx1 ON t USING gin (to_tsvector('english'::regconfig, body))
+row t_to_tsvector_idx2 | CREATE INDEX t_to_tsvector_idx2 ON public.t USING gin (to_tsvector('simple'::regconfig, (short)::text)) | to_tsvector('simple'::regconfig, (short)::text) | to_tsvector('simple'::regconfig, short::text) | CREATE INDEX t_to_tsvector_idx2 ON t USING gin (to_tsvector('simple'::regconfig, short::text))
+row t_to_tsvector_idx3 | CREATE INDEX t_to_tsvector_idx3 ON public.t USING gin (to_tsvector('german'::regconfig, (fixed)::text)) | to_tsvector('german'::regconfig, (fixed)::text) | to_tsvector('german'::regconfig, fixed::text) | CREATE INDEX t_to_tsvector_idx3 ON t USING gin (to_tsvector('german'::regconfig, fixed::text))
+row t_to_tsvector_idx4 | CREATE INDEX t_to_tsvector_idx4 ON public.t USING gin (to_tsvector('english'::regconfig, j)) | to_tsvector('english'::regconfig, j) | to_tsvector('english'::regconfig, j) | CREATE INDEX t_to_tsvector_idx4 ON t USING gin (to_tsvector('english'::regconfig, j))
+row t_to_tsvector_idx5 | CREATE INDEX t_to_tsvector_idx5 ON public.t USING gin (to_tsvector('english'::regconfig, b)) | to_tsvector('english'::regconfig, b) | to_tsvector('english'::regconfig, b) | CREATE INDEX t_to_tsvector_idx5 ON t USING gin (to_tsvector('english'::regconfig, b))
+row t_to_tsvector_idx6 | CREATE INDEX t_to_tsvector_idx6 ON public.t USING gin (to_tsvector('english'::regconfig, body)) | to_tsvector('english'::regconfig, body) | to_tsvector('english'::regconfig, body) | CREATE INDEX t_to_tsvector_idx6 ON t USING gin (to_tsvector('english'::regconfig, body))
+row t_v_idx7 | CREATE INDEX t_v_idx7 ON public.t USING gin (v) | v | v | CREATE INDEX t_v_idx7 ON t USING gin (v)
+row t_v_idx8 | CREATE INDEX t_v_idx8 ON public.t USING gin (v) | v | v | CREATE INDEX t_v_idx8 ON t USING gin (v)
+row t_to_tsvector_idx7 | CREATE INDEX t_to_tsvector_idx7 ON public.t USING gin (to_tsvector('english'::regconfig, body)) | to_tsvector('english'::regconfig, body) | to_tsvector('english'::regconfig, body) | CREATE INDEX t_to_tsvector_idx7 ON t USING gin (to_tsvector('english'::regconfig, body))
+row gin1 | CREATE INDEX gin1 ON public.t USING gin (to_tsvector('english'::regconfig, body)) | to_tsvector('english'::regconfig, body) | to_tsvector('english'::regconfig, body) | CREATE INDEX gin1 ON t USING gin (to_tsvector('english'::regconfig, body))
+row gin2 | CREATE INDEX gin2 ON public.t USING gin (v) | v | v | CREATE INDEX gin2 ON t USING gin (v)
+done SELECT 20
+ready I
+> select attrelid::regclass, attname, atttypid::regtype, attnum, atttypmod, attlen, attcollation, attstorage from pg_attribute where attrelid in (select indexrelid from pg_index where indrelid = 't'::regclass) order by attrelid, attnum
+columns attrelid:2205:4:-1:0 attname:19:64:-1:0 atttypid:2206:4:-1:0 attnum:21:2:-1:0 atttypmod:23:4:-1:0 attlen:21:2:-1:0 attcollation:26:4:-1:0 attstorage:18:1:-1:0
+row t_pkey | id | integer | 1 | -1 | 4 | 0 | p
+row t_v_idx | v | text | 1 | -1 | -1 | 0 | x
+row t_v_idx1 | v | text | 1 | -1 | -1 | 0 | x
+row t_v_idx2 | v | text | 1 | -1 | -1 | 0 | x
+row t_v_idx3 | v | text | 1 | -1 | -1 | 0 | x
+row t_v_idx4 | v | text | 1 | -1 | -1 | 0 | x
+row t_v_idx5 | v | text | 1 | -1 | -1 | 0 | x
+row t_v_idx6 | v | text | 1 | -1 | -1 | 0 | x
+row t_to_tsvector_idx | to_tsvector | text | 1 | -1 | -1 | 0 | x
+row t_to_tsvector_idx1 | to_tsvector | text | 1 | -1 | -1 | 0 | x
+row t_to_tsvector_idx2 | to_tsvector | text | 1 | -1 | -1 | 0 | x
+row t_to_tsvector_idx3 | to_tsvector | text | 1 | -1 | -1 | 0 | x
+row t_to_tsvector_idx4 | to_tsvector | text | 1 | -1 | -1 | 0 | x
+row t_to_tsvector_idx5 | to_tsvector | text | 1 | -1 | -1 | 0 | x
+row t_to_tsvector_idx6 | to_tsvector | text | 1 | -1 | -1 | 0 | x
+row t_v_idx7 | v | text | 1 | -1 | -1 | 0 | x
+row t_v_idx8 | v | text | 1 | -1 | -1 | 0 | x
+row t_to_tsvector_idx7 | to_tsvector | text | 1 | -1 | -1 | 0 | x
+row gin1 | to_tsvector | text | 1 | -1 | -1 | 0 | x
+row gin2 | v | text | 1 | -1 | -1 | 0 | x
+done SELECT 20
+ready I
+> select relname, relam, relnatts, relkind, reloptions from pg_class where relname like 't%' or relname like 'gin%' order by oid
+columns relname:19:64:-1:0 relam:26:4:-1:0 relnatts:21:2:-1:0 relkind:18:1:-1:0 reloptions:1009:-1:-1:0
+row table_constraints | 0 | 11 | v | null
+row table_privileges | 0 | 8 | v | null
+row tables | 0 | 12 | v | null
+row transforms | 0 | 8 | v | null
+row triggered_update_columns | 0 | 7 | v | null
+row triggers | 0 | 17 | v | null
+row t | 2 | 11 | r | null
+row t_pkey | 403 | 1 | i | null
+row t_v_idx | 2742 | 1 | i | null
+row t_v_idx1 | 2742 | 1 | i | null
+row t_v_idx2 | 2742 | 1 | i | null
+row t_v_idx3 | 2742 | 1 | i | {fastupdate=off}
+row t_v_idx4 | 2742 | 1 | i | {fastupdate=true}
+row t_v_idx5 | 2742 | 1 | i | {fastupdate=1}
+row t_v_idx6 | 2742 | 1 | i | {fastupdate=true,gin_pending_list_limit=64}
+row t_to_tsvector_idx | 2742 | 1 | i | null
+row t_to_tsvector_idx1 | 2742 | 1 | i | null
+row t_to_tsvector_idx2 | 2742 | 1 | i | null
+row t_to_tsvector_idx3 | 2742 | 1 | i | null
+row t_to_tsvector_idx4 | 2742 | 1 | i | null
+row t_to_tsvector_idx5 | 2742 | 1 | i | null
+row t_to_tsvector_idx6 | 2742 | 1 | i | null
+row t_v_idx7 | 2742 | 1 | i | null
+row t_v_idx8 | 2742 | 1 | i | null
+row t_to_tsvector_idx7 | 2742 | 1 | i | null
+row gin1 | 2742 | 1 | i | null
+row gin2 | 2742 | 1 | i | null
+done SELECT 27
+ready I
+> select * from pg_indexes where tablename = 't' order by indexname
+columns schemaname:19:64:-1:0 tablename:19:64:-1:0 indexname:19:64:-1:0 tablespace:19:64:-1:0 indexdef:25:-1:-1:0
+row public | t | gin1 | null | CREATE INDEX gin1 ON public.t USING gin (to_tsvector('english'::regconfig, body))
+row public | t | gin2 | null | CREATE INDEX gin2 ON public.t USING gin (v)
+row public | t | t_pkey | null | CREATE UNIQUE INDEX t_pkey ON public.t USING btree (id)
+row public | t | t_to_tsvector_idx | null | CREATE INDEX t_to_tsvector_idx ON public.t USING gin (to_tsvector('english'::regconfig, body))
+row public | t | t_to_tsvector_idx1 | null | CREATE INDEX t_to_tsvector_idx1 ON public.t USING gin (to_tsvector('english'::regconfig, body))
+row public | t | t_to_tsvector_idx2 | null | CREATE INDEX t_to_tsvector_idx2 ON public.t USING gin (to_tsvector('simple'::regconfig, (short)::text))
+row public | t | t_to_tsvector_idx3 | null | CREATE INDEX t_to_tsvector_idx3 ON public.t USING gin (to_tsvector('german'::regconfig, (fixed)::text))
+row public | t | t_to_tsvector_idx4 | null | CREATE INDEX t_to_tsvector_idx4 ON public.t USING gin (to_tsvector('english'::regconfig, j))
+row public | t | t_to_tsvector_idx5 | null | CREATE INDEX t_to_tsvector_idx5 ON public.t USING gin (to_tsvector('english'::regconfig, b))
+row public | t | t_to_tsvector_idx6 | null | CREATE INDEX t_to_tsvector_idx6 ON public.t USING gin (to_tsvector('english'::regconfig, body))
+row public | t | t_to_tsvector_idx7 | null | CREATE INDEX t_to_tsvector_idx7 ON public.t USING gin (to_tsvector('english'::regconfig, body))
+row public | t | t_v_idx | null | CREATE INDEX t_v_idx ON public.t USING gin (v)
+row public | t | t_v_idx1 | null | CREATE INDEX t_v_idx1 ON public.t USING gin (v)
+row public | t | t_v_idx2 | null | CREATE INDEX t_v_idx2 ON public.t USING gin (v)
+row public | t | t_v_idx3 | null | CREATE INDEX t_v_idx3 ON public.t USING gin (v) WITH (fastupdate=off)
+row public | t | t_v_idx4 | null | CREATE INDEX t_v_idx4 ON public.t USING gin (v) WITH (fastupdate='true')
+row public | t | t_v_idx5 | null | CREATE INDEX t_v_idx5 ON public.t USING gin (v) WITH (fastupdate='1')
+row public | t | t_v_idx6 | null | CREATE INDEX t_v_idx6 ON public.t USING gin (v) WITH (fastupdate='true', gin_pending_list_limit='64')
+row public | t | t_v_idx7 | null | CREATE INDEX t_v_idx7 ON public.t USING gin (v)
+row public | t | t_v_idx8 | null | CREATE INDEX t_v_idx8 ON public.t USING gin (v)
+done SELECT 20
+ready I
+> begin
+done BEGIN
+ready T
+> create index gin3 on t using gin (v)
+done CREATE INDEX
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> drop index gin3
+done DROP INDEX
+ready T
+> drop index gin3
+error | S ERROR | C 42704 | M index "gin3" does not exist
+ready E
+> rollback to a
+done ROLLBACK
+ready T
+> insert into t (id, v, body) values (1, 'cat dog', 'Cats and dogs'), (2, null, null), (3, '', 'The')
+done INSERT 0 3
+ready T
+> select id from t where v @@ 'cat' order by id
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> drop index gin3
+error | S ERROR | C 42704 | M index "gin3" does not exist
+ready I
+> insert into t (id, v, body) values (1, 'cat dog', 'Cats and dogs'), (2, null, null), (3, '', 'The'), (4, 'cat:3A bird:1', 'A bird is no cat')
+done INSERT 0 4
+ready I
+> update t set v = 'fish', body = 'fishes' where id = 1
+done UPDATE 1
+ready I
+> select id from t where v @@ 'cat' order by id
+columns id:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> select id from t where to_tsvector('english', body) @@ to_tsquery('english', 'cats | fish') order by id
+columns id:23:4:-1:0
+row 1
+row 4
+done SELECT 2
+ready I
+> select id from t where v @@ '!cat' order by id
+columns id:23:4:-1:0
+row 1
+row 3
+done SELECT 2
+ready I
+> delete from t where id = 4
+done DELETE 1
+ready I
+> select id from t where v @@ 'cat' order by id
+columns id:23:4:-1:0
+done SELECT 0
+ready I
+> set search_path = ''
+done SET
+ready I
+> create index on public.t using gin (v)
+done CREATE INDEX
+ready I
+> create index on public.t using gin (to_tsvector('english', body))
+done CREATE INDEX
+ready I
+> create index on public.t using gin (v public.tsvector_ops)
+error | S ERROR | C 42704 | M operator class "public.tsvector_ops" does not exist for access method "gin"
+ready I
+> select pg_catalog.pg_get_indexdef('public.gin1'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE INDEX gin1 ON public.t USING gin (to_tsvector('english'::regconfig, body))
+done SELECT 1
+ready I
+> reset search_path
+done RESET
+ready I
+> set default_text_search_config = 'simple'
+done SET
+ready I
+> select pg_get_indexdef('gin1'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE INDEX gin1 ON public.t USING gin (to_tsvector('english'::regconfig, body))
+done SELECT 1
+ready I
+> select id from t where to_tsvector(body) @@ 'fishes' order by id
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select id from t where to_tsvector('english', body) @@ 'fish' order by id
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> reset default_text_search_config
+done RESET
+ready I
+> drop index gin1, gin2
+done DROP INDEX
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table t (id int primary key, to_tsvector tsvector, body text)
+done CREATE TABLE
+ready I
+> create index on t using gin (to_tsvector)
+done CREATE INDEX
+ready I
+> create index on t using gin (to_tsvector('english', body))
+done CREATE INDEX
+ready I
+> select relname from pg_class where relname like 't%idx%' order by relname
+columns relname:19:64:-1:0
+row t_to_tsvector_idx
+row t_to_tsvector_idx1
+done SELECT 2
+ready I
+> drop table t
+done DROP TABLE
+ready I

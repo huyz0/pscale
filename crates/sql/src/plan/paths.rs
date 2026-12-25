@@ -15,12 +15,23 @@ use pscale_exec::types::{Field, TypeKind};
 use super::PlanSettings;
 use super::hashkeys::hashed;
 use super::keyed::keyed;
+use super::matching::{Words, matching};
 use super::nearest::{Near, nearest};
 use super::order::{members_first, ordered, sorted_below};
 use super::scans::scan_path;
 
 /// The indexes of each table, the primary key's first, the plan scans, by table id.
 pub(crate) type Indexes = BTreeMap<u64, Vec<IndexRef>>;
+
+/// The indexes of all tables that a plan scans.
+#[derive(Clone, Copy)]
+pub(crate) struct Ways<'a> {
+    pub indexes: &'a Indexes,
+    /// Over vectors.
+    pub near: &'a Near,
+    /// Over words.
+    pub words: &'a Words,
+}
 
 /// The conjuncts of a predicate, in order.
 pub(super) fn conjuncts(e: X) -> Vec<X> {
@@ -107,11 +118,22 @@ pub(super) fn keep(parts: Vec<X>, used: &[usize]) -> Vec<X> {
 }
 
 /// Chooses access paths and join methods throughout `p`, inputs first.
-pub(crate) fn choose(p: P, ways: &(Indexes, Near), settings: &PlanSettings) -> P {
-    let (indexes, near) = ways;
+pub(crate) fn choose(p: P, ways: Ways<'_>, settings: &PlanSettings) -> P {
+    let Ways {
+        indexes,
+        near,
+        words,
+    } = ways;
     let p = sorted_below(p);
     let indexed = settings.indexscan || !settings.seqscan;
     if indexed {
+        let none = Ways {
+            words: &Words::new(),
+            ..ways
+        };
+        if let Some(p) = matching(&p, words, |p| choose(p, none, settings)) {
+            return p;
+        }
         let near = || nearest(&p, near, |p| choose(p, ways, settings));
         if let Some(p) = ordered(&p, indexes).or_else(near) {
             return p;

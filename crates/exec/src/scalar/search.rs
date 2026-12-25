@@ -4,15 +4,18 @@
 use std::cmp::Ordering;
 
 use pscale_text::Refused;
-use pscale_text::query::{self, Query};
-use pscale_text::vector::{self, Vector};
+use pscale_text::parser::Unwatched;
+use pscale_text::query;
+use pscale_text::vector;
 
 use crate::error::{ExecError, SqlState};
 use crate::memory::{MemoryBudget, Reservation};
-use crate::types::TypeKind;
+use crate::types::{Datum, TypeKind};
 
 pub use pscale_text::dictionary::{Configuration, Dictionary};
+pub use pscale_text::query::Query;
 pub use pscale_text::stem::Language;
+pub use pscale_text::vector::Vector;
 
 /// The least that is reserved for each byte of a text while it is read.
 pub(crate) const READING: usize = 48;
@@ -100,6 +103,16 @@ pub fn receive(kind: TypeKind, b: &[u8], out: &mut Vec<u8>) -> Result<usize, Exe
     Ok(message.rest().len())
 }
 
+/// The vector that `to_tsvector` makes of a text or a document (`kind`, `value`) under the configuration `config`.
+pub fn vector_of(config: Configuration, kind: TypeKind, value: &[u8]) -> Result<Datum, ExecError> {
+    crate::func::search::vector_of(config, kind, value)
+}
+
+/// `vector @@ query`, for values that are short.
+pub fn finds(vector: Vector<'_>, query: Query<'_>) -> bool {
+    pscale_text::search::finds(vector, query, Unwatched).unwrap_or_else(|never| match never {})
+}
+
 /// Whether stored bytes are a value of this kind.
 pub(crate) fn is_whole(kind: TypeKind, b: &[u8]) -> bool {
     match kind {
@@ -161,7 +174,7 @@ pub(crate) fn dictionary(oid: i64) -> Result<Dictionary, ExecError> {
 }
 
 /// The configuration of a number.
-pub(crate) fn config(oid: i64) -> Result<Configuration, ExecError> {
+pub fn config(oid: i64) -> Result<Configuration, ExecError> {
     let mut all = Configuration::all();
     let found = all.find(|c| i64::from(config_oid(*c)) == oid);
     found.ok_or_else(|| {

@@ -9,11 +9,12 @@ use super::Utility;
 use super::define::{MAX_KEYS, TableName, table_name, too_many_keys};
 use crate::bind::{inner, string};
 use crate::error::{SqlError, SqlResult};
-use crate::search::{Using, Written, no_default_class};
+use crate::search::using::Written;
+use crate::search::{KeyExpr, Using, no_default_class};
 use crate::types::{Oid, TSQUERY, TSVECTOR, element_type, is_ordered, type_name};
 
 /// `CREATE INDEX`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CreateIndex {
     /// The name given.
     pub name: Option<String>,
@@ -25,8 +26,10 @@ pub struct CreateIndex {
     pub if_not_exists: bool,
     /// `CONCURRENTLY`.
     pub concurrently: bool,
-    /// The columns by name, in key order.
+    /// The columns by name, in key order; for an expression what Postgres calls it.
     pub columns: Vec<String>,
+    /// The first of them, if that is an expression: only with `USING`.
+    pub expr: Option<Box<KeyExpr>>,
     /// `USING` and what goes with it, for any method but `btree`.
     pub using: Option<Box<Using>>,
 }
@@ -48,6 +51,7 @@ pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
     let table = table_name(sql, i.relation.as_ref())?;
     let mut columns = Vec::with_capacity(i.index_params.len());
     let search = i.access_method != "btree";
+    let mut expr = None;
     let mut using = Using {
         method: i.access_method.clone(),
         ..Using::default()
@@ -66,7 +70,7 @@ pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
         let Some(N::IndexElem(e)) = inner(p) else {
             continue;
         };
-        let feature = if e.expr.is_some() {
+        let feature = if e.expr.is_some() && !search {
             Some("an index on an expression")
         } else if !e.collation.is_empty() || !e.opclassopts.is_empty() {
             Some("an index collation or class parameters")
@@ -98,7 +102,19 @@ pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
             None
         };
         refused = refused.or(feature);
-        columns.push(e.name.clone());
+        let name = match e.expr.as_deref() {
+            None => e.name.clone(),
+            Some(node) => {
+                let (sql, node) = (sql.to_string(), node.clone());
+                let key = KeyExpr { sql, node };
+                let name = key.name().to_string();
+                if columns.is_empty() {
+                    expr = Some(Box::new(key));
+                }
+                name
+            }
+        };
+        columns.push(name);
     }
     if let Some(f) = refused {
         return Err(SqlError::unsupported(f));
@@ -116,6 +132,7 @@ pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
         if_not_exists: i.if_not_exists,
         concurrently: i.concurrent,
         columns,
+        expr,
         using: search.then(|| Box::new(using)),
     })
 }

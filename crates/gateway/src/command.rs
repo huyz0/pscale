@@ -219,6 +219,10 @@ impl Session {
                 if c.concurrently {
                     self.alone("CREATE INDEX CONCURRENTLY")?;
                 }
+                if c.expr.is_some() {
+                    // It may name a configuration.
+                    self.see().await?;
+                }
                 let txn = self.define()?;
                 let d = self.gucs.get();
                 let path = &d.bind.search_path;

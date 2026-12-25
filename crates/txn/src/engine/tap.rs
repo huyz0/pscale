@@ -8,7 +8,7 @@ use pscale_sst::KeyRange;
 
 use super::scan::bounds;
 use super::{Engine, View};
-use crate::{Step, TxnError, TxnId};
+use crate::{Sought, Step, TxnError, TxnId};
 
 impl Engine {
     /// A tap on the keys of `range`, which lie in one bucket, for whoever has all that its files hold
@@ -31,20 +31,21 @@ impl Engine {
     }
 
     /// `id` is about to read an index over the rows of `range` as `view` sees them: waits for each commit
-    /// on its way there that `view` is to see, and tells SSI, as a scan of the range does. Every one that
-    /// `view` sees is then applied.
+    /// on its way there that `view` is to see, and tells SSI, as a scan of the range does, which with
+    /// `sought` is of the rows that this finds. Every one that `view` sees is then applied.
     pub fn read_index(
         &mut self,
         id: TxnId,
         view: View,
         range: &KeyRange,
+        sought: Option<&Sought>,
     ) -> Result<Step<()>, TxnError> {
         self.active(id)?;
         let (start, end) = bounds(range);
         if let Some(w) = self.committing_in(id, start, end, view.ts) {
             return Ok(self.wait_for_commit(id, w));
         }
-        self.note_scan(id, view, start, end)?;
+        self.note_range(id, view, (start, end), sought)?;
         Ok(Step::Done(()))
     }
 

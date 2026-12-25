@@ -39,10 +39,6 @@ pub(crate) struct OpRow {
     )]
     pub commutator: Oid,
     pub negator: Oid,
-    #[expect(
-        dead_code,
-        reason = "read by the planner: folding needs volatility, join reordering the commutator"
-    )]
     pub volatility: u8,
 }
 
@@ -65,10 +61,6 @@ pub(crate) struct ProcRow {
     pub result: Oid,
     /// `f` function, `a` aggregate, `w` window.
     pub kind: u8,
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "a test compares it with `Func::is_stable`")
-    )]
     pub volatility: u8,
     pub variadic: Oid,
     pub retset: bool,

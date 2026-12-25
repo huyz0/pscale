@@ -1,16 +1,16 @@
 //! The executor's plan as a tree of Postgres's nodes. A filter or a projection is a part of the node
 //! below it, as in Postgres.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::ops::Seen;
-use pscale_exec::plan::{InitValue, PhysicalPlan as P, Query, TableRef};
+use pscale_exec::plan::{InitValue, Match, PhysicalPlan as P, Query, TableRef};
 use pscale_exec::scalar::Style;
-use pscale_exec::types::{Datum, Field};
+use pscale_exec::types::Field;
 
-use super::cost::{Cost, width};
+use super::cost::{Cost, value, width};
 use super::expr::{Out, Printer};
 use super::node::{Node, Target};
 use super::{Options, Ran, Shown};
@@ -46,22 +46,14 @@ pub(super) fn columns(p: &P) -> SqlResult<Vec<Field>> {
 /// How often tables, functions and lists of values are read in `p`.
 fn relations(p: &P) -> usize {
     let own = match p {
+        // The others are other ways to the same rows.
+        P::Nearest { input, .. } | P::Matching { input, .. } => return relations(input),
         P::SeqScan { .. } | P::IndexScan { .. } | P::IndexProbe { .. } | P::PkGet { .. } => 1,
         P::Values { rows, .. } => usize::from(rows.len() > 1),
         P::Expand { .. } | P::Common { .. } => 1,
         _ => 0,
     };
     own + p.children().into_iter().map(relations).sum::<usize>()
-}
-
-fn value(e: Option<&X>) -> Option<f64> {
-    match e? {
-        X::Literal {
-            value: Datum::Int8(n),
-            ..
-        } => Some(*n as f64),
-        _ => None,
-    }
 }
 
 /// One query's nodes.
@@ -73,6 +65,8 @@ pub(super) struct Nodes<'a> {
     many: bool,
     /// What was found of the rows that init values are.
     pub kept: RefCell<BTreeMap<usize, Cost>>,
+    /// The search indexes that find the rows of the next table that is read whole.
+    pub words: Cell<&'a [Match]>,
     /// What relations are called so far.
     pub names: RefCell<BTreeSet<String>>,
     /// What the subqueries that run for a row read of it, by their init values.
@@ -98,6 +92,7 @@ impl Tree<'_> {
             init: &query.init,
             many: all + usize::from(inserts) > 1,
             kept: RefCell::default(),
+            words: Cell::default(),
             names: RefCell::default(),
             slots: RefCell::default(),
             told: RefCell::default(),
@@ -348,6 +343,7 @@ impl<'a> Nodes<'a> {
                 P::Sort { input, keys } => self.nearest(input, keys, &index.name)?,
                 input => self.node(input)?,
             },
+            P::Matching { .. } => self.matching(p, seen)?,
             P::Append { inputs, .. } => {
                 let mut n = Node::new("Append");
                 for input in inputs {

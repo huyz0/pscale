@@ -228,6 +228,12 @@ pub(crate) fn order_quals(p: &mut P) {
             order_quals(input);
             path.iter_mut().for_each(|p| order_quals(p));
         }
+        P::Matching {
+            input, path, exact, ..
+        } => {
+            order_quals(input);
+            path.iter_mut().chain(exact).for_each(|p| order_quals(p));
+        }
         P::Insert {
             source, conflict, ..
         } => {
