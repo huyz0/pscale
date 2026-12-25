@@ -50,30 +50,16 @@ impl Binder<'_> {
         Ok(source)
     }
 
-    /// `UPDATE`.
-    pub(crate) fn update(&mut self, s: &UpdateStmt) -> SqlResult<Statement> {
-        self.scopes.push(super::Scope::default());
-        self.with_clause(s.with_clause.as_ref())?;
-        let (table, ids, alias, unaliased) = self.target(s.relation.as_ref())?;
-        self.scope().items = vec![Self::table_item(&table, &ids, &alias, unaliased)];
-        let from = self.bind_from(&s.from_clause)?;
-        let mut source = self.rows_to_write((&table, &ids), from, s.where_clause.as_deref())?;
-        // RETURNING sees the new row.
-        let row: Vec<ColId> = table
-            .columns
-            .iter()
-            .map(|c| self.new_col(&alias, &c.name.clone()))
-            .collect();
-        let old = std::mem::replace(
-            &mut self.scope().items[0],
-            Self::table_item(&table, &row, &alias, unaliased),
-        );
-        let mut returning = self.returning(&s.returning_list)?;
-        self.scope().items[0] = old;
+    /// `transformUpdateTargetList`: the columns that `list` sets, and to what, `ids` being those of the
+    /// row before.
+    pub(super) fn assignments(
+        &mut self,
+        (table, ids, alias): (&TableDef, &[ColId], &str),
+        list: &[Node],
+    ) -> SqlResult<Vec<(usize, Expr)>> {
         let mut assignments: Vec<(usize, Expr)> = Vec::new();
-        // Last of all, as Postgres reports the first of several errors.
         self.clause = Clause::UpdateSet;
-        for n in &s.target_list {
+        for n in list {
             let Some(N::ResTarget(r)) = inner(n) else {
                 continue;
             };
@@ -136,13 +122,13 @@ impl Binder<'_> {
             let val = val_node.unwrap_or(&empty);
             let e = if matches!(inner(val), Some(N::SetToDefault(_))) {
                 self.default_of_part(to)?;
-                self.default_value(&table, col)?
+                self.default_value(table, col)?
             } else {
                 self.set_given(&table.columns[col]);
                 let e = self.expr(val)?;
                 let ty = table.columns[col].ty;
                 let base = Expr::Col { id: ids[col], ty };
-                self.assign_to(&table, to, (base, to.at), e, location(val))?
+                self.assign_to(table, to, (base, to.at), e, location(val))?
             };
             match assignments.iter_mut().find(|(c, _)| *c == col) {
                 Some((_, prior)) => {
@@ -152,6 +138,31 @@ impl Binder<'_> {
                 None => assignments.push((col, e)),
             }
         }
+        Ok(assignments)
+    }
+
+    /// `UPDATE`.
+    pub(crate) fn update(&mut self, s: &UpdateStmt) -> SqlResult<Statement> {
+        self.scopes.push(super::Scope::default());
+        self.with_clause(s.with_clause.as_ref())?;
+        let (table, ids, alias, unaliased) = self.target(s.relation.as_ref())?;
+        self.scope().items = vec![Self::table_item(&table, &ids, &alias, unaliased)];
+        let from = self.bind_from(&s.from_clause)?;
+        let mut source = self.rows_to_write((&table, &ids), from, s.where_clause.as_deref())?;
+        // RETURNING sees the new row.
+        let row: Vec<ColId> = table
+            .columns
+            .iter()
+            .map(|c| self.new_col(&alias, &c.name.clone()))
+            .collect();
+        let old = std::mem::replace(
+            &mut self.scope().items[0],
+            Self::table_item(&table, &row, &alias, unaliased),
+        );
+        let mut returning = self.returning(&s.returning_list)?;
+        self.scope().items[0] = old;
+        // Last of all, as Postgres reports the first of several errors.
+        let mut assignments = self.assignments((&table, &ids, &alias), &s.target_list)?;
         let exprs = assignments.iter_mut().map(|(_, e)| e);
         let exprs = exprs.chain(returning.iter_mut().map(|(_, e)| e)).collect();
         self.with_over(vec![&mut source], exprs);

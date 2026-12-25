@@ -386,8 +386,9 @@ impl Eval<'_, '_> {
                 table,
                 source,
                 returning,
+                conflict,
                 ..
-            } => self.insert(table, source, returning)?,
+            } => self.insert(table, source, returning, conflict.as_deref())?,
             P::Update {
                 table,
                 assignments,

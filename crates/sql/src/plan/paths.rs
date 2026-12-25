@@ -245,12 +245,14 @@ fn map_children(p: P, f: &mut impl FnMut(P) -> P) -> P {
             source,
             returning,
             check,
+            conflict,
         } => P::Insert {
             table,
             columns,
             source: g(source),
             returning,
             check,
+            conflict,
         },
         P::Update {
             table,

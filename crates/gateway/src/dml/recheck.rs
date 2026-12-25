@@ -34,9 +34,7 @@ impl Target<'_> {
         let mut run = self.st.run(query, changed)?;
         let mut batch = Batch::empty();
         let mut pace = Pace::new(query, &self.st.node);
-        let Source::Batch(_, source) = source else {
-            unreachable!("a row of COPY that was there before");
-        };
+        let (_, source) = source.batch();
         run.swap_values(source);
         let mut found = None;
         while found.is_none() && pace.step(&mut run, &mut batch)? {

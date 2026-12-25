@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use pscale_catalog::Snapshot;
-use pscale_sql::{Catalog, TableDef, ViewDef};
+use pscale_sql::{Catalog, Constraint, TableDef, ViewDef};
 use pscale_store::{Txn, Weight};
 
 use super::{InGroup, key, slice};
@@ -106,6 +106,10 @@ impl Catalog for Sized<'_> {
 
     fn sequence(&self, schema: &str, name: &str) -> Option<u32> {
         self.catalog.sequence(schema, name)
+    }
+
+    fn constraint(&self, table: &TableDef, name: &str) -> Option<Constraint> {
+        self.catalog.constraint(table, name)
     }
 
     fn schema_exists(&self, schema: &str) -> bool {

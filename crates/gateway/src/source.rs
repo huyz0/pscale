@@ -14,7 +14,7 @@ use pscale_exec::ops::{KeyEnd, RowCursor, TableSource};
 use pscale_exec::plan::{IndexRef, NearRef, TableRef};
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
-use pscale_sql::plan::program::{BESIDE_ROW, CHANGED_ROW, COPIED_ROWS, WRITTEN_ROWS};
+use pscale_sql::plan::program::{BESIDE_ROW, CHANGED_ROW, COPIED_ROWS, MET_ROWS, WRITTEN_ROWS};
 use pscale_store::{Chunk, KeyRange, StoreError, Txn, Weight};
 use pscale_syscat::{Directory, is_system};
 use pscale_txn::View;
@@ -85,7 +85,7 @@ pub(crate) struct Reader {
     pub(crate) directory: Arc<Directory>,
     /// What pays for the rows it holds.
     pub(crate) budget: MemoryBudget,
-    /// What [`CHANGED_ROW`] and [`BESIDE_ROW`], [`WRITTEN_ROWS`] or [`COPIED_ROWS`], stand for.
+    /// What [`CHANGED_ROW`] and [`BESIDE_ROW`], [`MET_ROWS`], [`WRITTEN_ROWS`] or [`COPIED_ROWS`] stand for.
     pub(crate) rows: Arc<Written>,
     /// What has the database's search indexes, if anything does.
     pub(crate) keeper: Option<Arc<Keeper>>,
@@ -164,7 +164,7 @@ impl TableSource for Reader {
             Ok(CHANGED_ROW) => Some(0..1),
             // Behind the changed one.
             Ok(BESIDE_ROW) => Some(1..2),
-            Ok(WRITTEN_ROWS | COPIED_ROWS) => Some(0..self.rows.len()),
+            Ok(COPIED_ROWS | MET_ROWS | WRITTEN_ROWS) => Some(0..self.rows.len()),
             _ => None,
         };
         if let Some(which) = kept {

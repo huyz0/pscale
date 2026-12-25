@@ -22,20 +22,48 @@ insert into s (k, v) select a, c || '         ' from t where a < 4 returning k, 
 insert into s (k, v) select a, c || 'xxxxxxxxxx' from t where a < 3 returning k, v: DML
 insert into s (k, v) values (5, 'abcdefghijk'): DML
 insert into s (v) values ('x'): DML
+insert into s values (1, 'q', null) on conflict (k) do nothing: DML
+insert into s values (1, 'q', null) on conflict do nothing returning k, v: DML
 insert into s values (6, 'x', '2024-02-30 00:00:00'): DML
+insert into t (a) select x from u where x is not null on conflict (a) do nothing returning a: DML
 insert into t (a) values (null): DML
 insert into t (a, b) select '900', '7' returning a, b: DML
 insert into t (a, b) select x + 100, (select max(b) from t where t.a = u.x) from u where y is not null and x not in (2, 6) returning a, b, (select max(a) from t i where i.a < t.a): DML
 insert into t (a, b) select x + 50, z from u where x is not null: DML
+insert into t (a, b) values (1, 5), (11, 6) on conflict (a) do update set b = excluded.b returning a, b, c: DML
+insert into t (a, b) values (1, 5), (11, 6) on conflict do nothing: DML
+insert into t (a, b) values (1, 5), (11, 6), (11, 7) on conflict (a) do nothing returning a, b: DML
+insert into t (a, b) values (1, 5), (2, 6), (3, null) on conflict (a) do update set b = excluded.b where t.b < 20 returning a, b: DML
+insert into t (a, b) values (2, 1) on conflict ((a + 1)) do nothing: DML
+insert into t (a, b) values (2, 1) on conflict (a) do update set a = 1: DML
+insert into t (a, b) values (2, 1) on conflict (a) do update set a = null: DML
+insert into t (a, b) values (2, 1) on conflict (a) do update set b = 2 where false returning a, b: DML
+insert into t (a, b) values (2, 1) on conflict (a) do update set b = 2 where null: DML
+insert into t (a, b) values (2, 1) on conflict (a, b) do nothing: DML
+insert into t (a, b) values (2, 1) on conflict (b) do nothing: DML
+insert into t (a, b) values (2, 1), (13, 1) on conflict (a) do update set c = default, g = '2020-02-02' returning a, b, c, g: DML
+insert into t (a, b) values (2, 1), (2, 2) on conflict (a) do update set b = excluded.b where excluded.b = 2 returning a, b: DML
+insert into t (a, b) values (2, 1), (2, 2) on conflict (a) do update set b = excluded.b: DML
+insert into t (a, b) values (2, 1), (3, 1) on conflict (a) do update set b = (select max(z) from u) + excluded.b returning a, b: DML
+insert into t (a, b) values (2, 1), (3, 1) on conflict (a) do update set b = 9 where exists (select from u where u.x = excluded.a and u.y = 'two') returning a, b: DML
+insert into t (a, b) values (2, 1), (3, 1), (6, 1) on conflict (a) do update set b = 9 where t.a in (select x from u where z > 25) returning a, b: DML
+insert into t (a, b) values (2, 1), (3, 2) on conflict (a) do update set a = t.a + 100, b = excluded.b returning a, b: DML
+insert into t (a, b) values (2, 1), (null, 2) on conflict (a) do update set b = excluded.b: DML
+insert into t (a, b) values (21, 1), (21, 2) on conflict (a) do update set b = excluded.b: DML
 insert into t (a, b) values (21, 1), (22, 2), (23, null): DML
 insert into t (a, b) values (24, 'x'): DML
 insert into t (a, b) values (25, 2147483648): DML
+insert into t (a, b) values (3, 1) on conflict (a) do update set b = 1 / (t.b - 10): DML
+insert into t (a, b) values (4, 1) on conflict (a, a) where b > 3 do update set b = excluded.a + t.a + excluded.b returning b: DML
 insert into t (a, b) with x as (select 301 as k, 5 as v) select k, v from x returning a, b: DML
+insert into t (a, b, c) values (1, 5, 'x'), (2, 6, 'y'), (12, 7, 'z') on conflict on constraint t_pkey do update set b = t.b + excluded.b, c = excluded.c || t.c returning *: DML
+insert into t (a, b, h) values (2, 1, 7), (13, 1, 8) on conflict (a) do update set h = excluded.h * t.b, f = excluded.f is null: DML
 insert into t (a, c) values (13, 'only c') returning *: DML
 insert into t (a, c) values (27, 'a'), (27, 'b'): DML
 insert into t (a, d) values (26, 123456789.123): DML
 insert into t (a, h) values (28, 1) returning a + h, c: DML
 insert into t (b) values (1): DML
+insert into t as q (a, b) values (4, 5), (5, 6) on conflict (a) do update set (b, c) = (excluded.b, q.c || 'n') where q.b is null or excluded.b > 5 returning q.*: DML
 insert into t select a + 100, b, c, d, e, f, g, h from t where b = 20 returning a: DML
 insert into t values (1, 1, 'dup', 1, 1, true, null, 1): DML
 insert into t values (11, 1, 'new', 1.5, 1.5, true, '2024-05-05', 11): DML
@@ -91,8 +119,10 @@ update t set h = h + 1 where a = 4: DML
 update t set h = s.k, c = s.v from u left join s on u.x = s.k where t.a = u.x and (u.y is null or u.y in ('one', 'two', 'six')) returning t.a, u.x, s.k, s.v: DML
 update u set y = 'dup' where x = 6 returning x, y: DML
 update u set z = t.b from t where t.a = u.x and t.a <> 2: DML
+with n as (select max(z) as z from u) insert into t (a, b) values (3, 1), (30, 1) on conflict (a) do update set b = (select z from n) where excluded.b < (select z from n) returning a, b, (select z from n): DML
 with n as (select x, max(z) as z from u group by x) update t set b = n.z from n where n.x = t.a returning a, b, n.z, (select count(*) from n): DML
 with n as materialized (select x from u where z = 30) delete from t using n where n.x = t.a returning a, n.x: DML
+with n(k, v) as (values (1, 100), (20, 200)) insert into t (a, b) select k, v from n on conflict (a) do update set b = excluded.b + (select sum(v) from n)::int returning a, b: DML
 with recursive x(n) as (select 201 union all select n + 1 from x where n < 204) insert into t (a, b) select n, n * 2 from x returning a, b: DML
 with x as (select 1 as v) insert into u values ((select v from x), 'w', 3) returning x, y, (select v + 1 from x) as v: DML
 with x as (select a + 100 as a, b from t where a < 4) insert into t (a, b) select a, b from x returning a, b: DML

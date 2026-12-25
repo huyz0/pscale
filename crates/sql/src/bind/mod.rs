@@ -14,13 +14,16 @@ mod clause;
 mod coerce;
 mod column;
 mod common;
+mod conflict;
 pub(crate) mod copy;
 pub use common::location;
+pub use conflict::{Arbiters, Conflict, DoUpdate};
 mod dml;
 pub(crate) mod execute;
 mod expr;
 mod from;
 mod grouping;
+mod integer;
 mod lateral;
 mod missing;
 mod named_cast;
@@ -113,6 +116,8 @@ pub enum Statement {
         row: Vec<ColId>,
         /// Which `CHECK` of the table the row is the first to break, over `row`; null if none.
         check: Option<Expr>,
+        /// `ON CONFLICT`.
+        conflict: Option<Conflict>,
     },
     /// `UPDATE`.
     Update {

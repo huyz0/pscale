@@ -2,12 +2,12 @@
 # depend on one refused. The first only rises, the second only falls, but for a statement that was
 # refused itself and now runs over what an earlier one left: note it when they do.
 aggregates	304	106
-arrays	329	110
+arrays	329	112
 bit	122	0
 boolean	93	0
 case	49	12
 char	18	10
-constraints	126	117
+constraints	130	120
 copy	30	30
 copy2	50	180
 copydml	16	3
@@ -23,6 +23,7 @@ horology	388	0
 identity	108	59
 inet	93	4
 insert	44	182
+insert_conflict	105	88
 int2	69	0
 int4	97	0
 int8	163	0
@@ -57,7 +58,7 @@ select_having	23	0
 select_implicit	38	4
 sequence	204	19
 strings	447	0
-subselect	103	76
+subselect	103	79
 text	74	0
 time	39	0
 timestamp	143	22
@@ -68,7 +69,7 @@ tsearch	352	38
 tsrf	47	5
 tstypes	228	0
 union	124	14
-update	72	87
+update	72	89
 uuid	38	1
 varchar	8	10
 window	268	27

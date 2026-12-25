@@ -5018,3 +5018,65 @@ select a, sum((select count(*) from u where u.x = t.a)) over (partition by exist
 select t.a, l.v from t, lateral (select max(t.a) over (order by u.x rows between 1 preceding and current row) + u.x as v from u offset 0) l
 --# rows
 select t.a, (select first_value(u.x + t.a) over (order by u.x desc nulls last, u.y) from u limit 1) from t
+--# rows after=t
+insert into t (a, b) values (1, 5), (11, 6) on conflict do nothing
+--# rows after=t
+insert into t (a, b) values (1, 5), (11, 6), (11, 7) on conflict (a) do nothing returning a, b
+--# rows after=t
+insert into t (a, b) values (1, 5), (11, 6) on conflict (a) do update set b = excluded.b returning a, b, c
+--# rows after=t
+insert into t (a, b, c) values (1, 5, 'x'), (2, 6, 'y'), (12, 7, 'z') on conflict on constraint t_pkey do update set b = t.b + excluded.b, c = excluded.c || t.c returning *
+--# rows after=t
+insert into t (a, b) values (1, 5), (2, 6), (3, null) on conflict (a) do update set b = excluded.b where t.b < 20 returning a, b
+--# rows after=t
+insert into t as q (a, b) values (4, 5), (5, 6) on conflict (a) do update set (b, c) = (excluded.b, q.c || 'n') where q.b is null or excluded.b > 5 returning q.*
+--# rows after=t
+insert into t (a) select x from u where x is not null on conflict (a) do nothing returning a
+--# rows after=t
+insert into t (a, b, c) select distinct on (x) x, z, y from u where x is not null order by x, y on conflict (a) do update set b = coalesce(excluded.b, 0) + coalesce(t.b, 0), c = excluded.c returning a, b, c
+--# rows after=t
+insert into t (a, b) values (2, 1), (3, 1) on conflict (a) do update set b = (select max(z) from u) + excluded.b returning a, b
+--# rows after=t
+insert into t (a, b) values (2, 1), (3, 1) on conflict (a) do update set b = 9 where exists (select from u where u.x = excluded.a and u.y = 'two') returning a, b
+--# rows after=t
+insert into t (a, b) values (2, 1), (3, 1), (6, 1) on conflict (a) do update set b = 9 where t.a in (select x from u where z > 25) returning a, b
+--# rows after=t
+insert into t (a, b) values (2, 1), (13, 1) on conflict (a) do update set c = default, g = '2020-02-02' returning a, b, c, g
+--# rows after=t
+insert into t (a, b, h) values (2, 1, 7), (13, 1, 8) on conflict (a) do update set h = excluded.h * t.b, f = excluded.f is null
+--# rows after=t
+with n(k, v) as (values (1, 100), (20, 200)) insert into t (a, b) select k, v from n on conflict (a) do update set b = excluded.b + (select sum(v) from n)::int returning a, b
+--# rows after=t
+with n as (select max(z) as z from u) insert into t (a, b) values (3, 1), (30, 1) on conflict (a) do update set b = (select z from n) where excluded.b < (select z from n) returning a, b, (select z from n)
+--# rows after=t
+insert into t (a, b) values (2, 1) on conflict (a) do update set b = 2 where false returning a, b
+--# rows after=t
+insert into t (a, b) values (2, 1) on conflict (a) do update set b = 2 where null
+--# rows after=s
+insert into s values (1, 'q', null) on conflict do nothing returning k, v
+--# rows after=t
+insert into t (a, b) values (4, 1) on conflict (a, a) where b > 3 do update set b = excluded.a + t.a + excluded.b returning b
+--# rows after=t
+insert into t (a, b) values (2, 1), (3, 2) on conflict (a) do update set a = t.a + 100, b = excluded.b returning a, b
+--# rows after=t
+insert into t (a, b) values (3, 1) on conflict (a) do update set b = 1 / (t.b - 10)
+--# rows after=t
+insert into t (a, b) values (2, 1), (2, 2) on conflict (a) do update set b = excluded.b
+--# rows after=t
+insert into t (a, b) values (21, 1), (21, 2) on conflict (a) do update set b = excluded.b
+--# rows after=t
+insert into t (a, b) values (2, 1), (2, 2) on conflict (a) do update set b = excluded.b where excluded.b = 2 returning a, b
+--# rows after=t
+insert into t (a, b) values (2, 1), (null, 2) on conflict (a) do update set b = excluded.b
+--# rows after=t
+insert into t (a, b) values (2, 1) on conflict (a) do update set a = null
+--# rows after=t
+insert into t (a, b) values (2, 1) on conflict (a) do update set a = 1
+--# rows after=t
+insert into t (a, b) values (2, 1) on conflict (b) do nothing
+--# rows after=t
+insert into t (a, b) values (2, 1) on conflict (a, b) do nothing
+--# rows after=t
+insert into t (a, b) values (2, 1) on conflict ((a + 1)) do nothing
+--# rows after=s
+insert into s values (1, 'q', null) on conflict (k) do nothing

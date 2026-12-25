@@ -179,7 +179,7 @@ impl Pending {
         while pace.step(&mut run, &mut batch).map_err(evaluating)? {
             for i in 0..batch.rows() {
                 batch.row_into(i, |_| true, &mut row);
-                let failed = target.add(&mut self.list, i, &mut row);
+                let failed = target.add(&mut self.list, i, &mut row, None);
                 if failed || self.list.is_full() || i + 1 == batch.rows() {
                     let wrote = target
                         .run(&mut self.list, Source::Batch(&batch, &mut run))

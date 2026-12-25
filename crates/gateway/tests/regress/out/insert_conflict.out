@@ -1,0 +1,946 @@
+> 0 create table insertconflicttest(key int4, fruit text)
+done CREATE TABLE
+ready I
+> 1 create view insertconflictview as select * from insertconflicttest
+done CREATE VIEW
+ready I
+> 2 create unique index op_index_key on insertconflicttest(key, fruit text_pattern_ops)
+done CREATE INDEX
+ready I
+> 3 create unique index collation_index_key on insertconflicttest(key, fruit collate "C")
+done CREATE INDEX
+ready I
+> 4 create unique index both_index_key on insertconflicttest(key, fruit collate "C" text_pattern_ops)
+done CREATE INDEX
+ready I
+> 5 create unique index both_index_expr_key on insertconflicttest(key, lower(fruit) collate "C" text_pattern_ops)
+done CREATE INDEX
+ready I
+> 6 explain (costs off) insert into insertconflicttest values(0, 'Crowberry') on conflict (key) do nothing
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 7 explain (costs off) insert into insertconflicttest values(0, 'Crowberry') on conflict (fruit) do nothing
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 8 explain (costs off) insert into insertconflicttest values(0, 'Crowberry') on conflict (key, fruit) do nothing
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: op_index_key, collation_index_key, both_index_key
+row   Conflict Resolution: NOTHING
+row Insert on insertconflicttest
+done EXPLAIN
+ready I
+> 9 explain (costs off) insert into insertconflicttest values(0, 'Crowberry') on conflict (fruit, key, fruit, key) do nothing
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: op_index_key, collation_index_key, both_index_key
+row   Conflict Resolution: NOTHING
+row Insert on insertconflicttest
+done EXPLAIN
+ready I
+> 10 explain (costs off) insert into insertconflicttest values(0, 'Crowberry') on conflict (lower(fruit), key, lower(fruit), key) do nothing
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: both_index_expr_key
+row   Conflict Resolution: NOTHING
+row Insert on insertconflicttest
+done EXPLAIN
+ready I
+> 11 explain (costs off) insert into insertconflictview values(0, 'Crowberry') on conflict (lower(fruit), key, lower(fruit), key) do nothing
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: both_index_expr_key
+row   Conflict Resolution: NOTHING
+row Insert on insertconflicttest
+done EXPLAIN
+ready I
+> 12 explain (costs off) insert into insertconflicttest values(0, 'Crowberry') on conflict (key, fruit) do update set fruit = excluded.fruit
+columns QUERY PLAN:25:-1:-1:0
+row           Index Cond: (key = excluded.key)
+row     ->  Index Only Scan using both_index_expr_key on insertconflicttest ii
+row   ->  Result
+row   Conflict Arbiter Indexes: op_index_key, collation_index_key, both_index_key
+row   Conflict Filter: EXISTS(SubPlan 1)
+row   Conflict Resolution: UPDATE
+row   SubPlan 1
+row Insert on insertconflicttest
+done EXPLAIN
+ready I
+> 13 explain (costs off) insert into insertconflicttest values(0, 'Crowberry') on conflict (key, fruit text_pattern_ops) do nothing
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: op_index_key, both_index_key
+row   Conflict Resolution: NOTHING
+row Insert on insertconflicttest
+done EXPLAIN
+ready I
+> 14 explain (costs off) insert into insertconflicttest values(0, 'Crowberry') on conflict (key, fruit collate "C") do nothing
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: collation_index_key, both_index_key
+row   Conflict Resolution: NOTHING
+row Insert on insertconflicttest
+done EXPLAIN
+ready I
+> 15 explain (costs off) insert into insertconflicttest values(0, 'Crowberry') on conflict (fruit collate "C" text_pattern_ops, key) do nothing
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: both_index_key
+row   Conflict Resolution: NOTHING
+row Insert on insertconflicttest
+done EXPLAIN
+ready I
+> 16 explain (costs off) insert into insertconflicttest values(0, 'Crowberry') on conflict (lower(fruit) collate "C", key, key) do nothing
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: both_index_expr_key
+row   Conflict Resolution: NOTHING
+row Insert on insertconflicttest
+done EXPLAIN
+ready I
+> 17 explain (costs off) insert into insertconflicttest values(0, 'Crowberry') on conflict (fruit, key, fruit text_pattern_ops, key) do nothing
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: op_index_key, both_index_key
+row   Conflict Resolution: NOTHING
+row Insert on insertconflicttest
+done EXPLAIN
+ready I
+> 18 explain (costs off) insert into insertconflicttest values(0, 'Crowberry') on conflict (lower(fruit) collate "C" text_pattern_ops, key, key) do nothing
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: both_index_expr_key
+row   Conflict Resolution: NOTHING
+row Insert on insertconflicttest
+done EXPLAIN
+ready I
+> 19 drop index op_index_key
+done DROP INDEX
+ready I
+> 20 drop index collation_index_key
+done DROP INDEX
+ready I
+> 21 drop index both_index_key
+done DROP INDEX
+ready I
+> 22 drop index both_index_expr_key
+done DROP INDEX
+ready I
+> 23 create unique index cross_match on insertconflicttest(lower(fruit) collate "C", upper(fruit) text_pattern_ops)
+done CREATE INDEX
+ready I
+> 24 explain (costs off) insert into insertconflicttest values(0, 'Crowberry') on conflict (lower(fruit) text_pattern_ops, upper(fruit) collate "C") do nothing
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 25 explain (costs off) insert into insertconflicttest values(0, 'Crowberry') on conflict (lower(fruit) collate "C", upper(fruit) text_pattern_ops) do nothing
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: cross_match
+row   Conflict Resolution: NOTHING
+row Insert on insertconflicttest
+done EXPLAIN
+ready I
+> 26 drop index cross_match
+done DROP INDEX
+ready I
+> 27 create unique index key_index on insertconflicttest(key)
+done CREATE INDEX
+ready I
+> 28 explain (costs off) insert into insertconflicttest values (0, 'Bilberry') on conflict (key) do update set fruit = excluded.fruit
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: key_index
+row   Conflict Resolution: UPDATE
+row Insert on insertconflicttest
+done EXPLAIN
+ready I
+> 29 explain (costs off) insert into insertconflicttest values (0, 'Bilberry') on conflict (key) do update set fruit = excluded.fruit where insertconflicttest.fruit != 'Cawesh'
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: key_index
+row   Conflict Filter: (insertconflicttest.fruit <> 'Cawesh'::text)
+row   Conflict Resolution: UPDATE
+row Insert on insertconflicttest
+done EXPLAIN
+ready I
+> 30 explain (costs off) insert into insertconflicttest values(0, 'Crowberry') on conflict (key) do update set fruit = excluded.fruit where excluded.fruit != 'Elderberry'
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: key_index
+row   Conflict Filter: (excluded.fruit <> 'Elderberry'::text)
+row   Conflict Resolution: UPDATE
+row Insert on insertconflicttest
+done EXPLAIN
+ready I
+> 31 explain (costs off, format json) insert into insertconflicttest values (0, 'Bilberry') on conflict (key) do update set fruit = excluded.fruit where insertconflicttest.fruit != 'Lime' returning *
+columns QUERY PLAN:114:-1:-1:0
+row \x5b0a20207b0a2020202022506c616e223a207b0a202020202020224e6f64652054797065223a20224d6f646966795461626c65222c0a202020202020224f7065726174696f6e223a2022496e73657274222c0a20202020202022506172616c6c656c204177617265223a2066616c73652c0a202020202020224173796e632043617061626c65223a2066616c73652c0a2020202020202252656c6174696f6e204e616d65223a2022696e73657274636f6e666c69637474657374222c0a20202020202022416c696173223a2022696e73657274636f6e666c69637474657374222c0a20202020202022436f6e666c696374205265736f6c7574696f6e223a2022555044415445222c0a20202020202022436f6e666c696374204172626974657220496e6465786573223a205b226b65795f696e646578225d2c0a20202020202022436f6e666c6963742046696c746572223a202228696e73657274636f6e666c696374746573742e6672756974203c3e20274c696d65273a3a7465787429222c0a20202020202022506c616e73223a205b0a20202020202020207b0a20202020202020202020224e6f64652054797065223a2022526573756c74222c0a2020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a2020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a20202020202020202020224173796e632043617061626c65223a2066616c73650a20202020202020207d0a2020202020205d0a202020207d0a20207d0a5d
+done EXPLAIN
+ready I
+> 32 insert into insertconflicttest values (1, 'Apple') on conflict do update set fruit = excluded.fruit
+error | S ERROR | C 42601 | M ON CONFLICT DO UPDATE requires inference specification or constraint name | H For example, ON CONFLICT (column_name). | P 52
+ready I
+> 33 insert into insertconflicttest values (1, 'Apple') on conflict (key) do update set fruit = excluded.fruit
+done INSERT 0 1
+ready I
+> 34 insert into insertconflicttest values (2, 'Orange') on conflict (key, key, key) do update set fruit = excluded.fruit
+done INSERT 0 1
+ready I
+> 35 insert into insertconflicttest
+done INSERT 0 2
+ready I
+> 36 insert into insertconflicttest values (1, 'Apple') on conflict (key) do update set fruit = excluded.fruit RETURNING excluded.fruit
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "excluded" | D There is an entry for table "excluded", but it cannot be referenced from this part of the query. | P 117
+ready I
+> 37 insert into insertconflicttest values (1, 'Apple') on conflict (keyy) do update set fruit = excluded.fruit
+error | S ERROR | C 42703 | M column "keyy" does not exist | H Perhaps you meant to reference the column "insertconflicttest.key" or the column "excluded.key". | P 64
+ready I
+> 38 insert into insertconflicttest values (1, 'Apple') on conflict (key) do update set fruit = excluded.fruitt
+error | S ERROR | C 42703 | M column excluded.fruitt does not exist | H Perhaps you meant to reference the column "excluded.fruit". | P 92
+ready I
+> 39 insert into insertconflicttest values (3, 'Kiwi') on conflict (key, fruit) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 40 insert into insertconflicttest values (4, 'Mango') on conflict (fruit, key) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 41 insert into insertconflicttest values (5, 'Lemon') on conflict (fruit) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 42 insert into insertconflicttest values (6, 'Passionfruit') on conflict (lower(fruit)) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 43 insert into insertconflicttest AS ict values (6, 'Passionfruit') on conflict (key) do update set fruit = excluded.fruit
+done INSERT 0 1
+ready I
+> 44 insert into insertconflicttest AS ict values (6, 'Passionfruit') on conflict (key) do update set fruit = ict.fruit
+done INSERT 0 1
+ready I
+> 45 insert into insertconflicttest AS ict values (6, 'Passionfruit') on conflict (key) do update set fruit = insertconflicttest.fruit
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "insertconflicttest" | H Perhaps you meant to reference the table alias "ict". | P 106
+ready I
+> 46 insert into insertconflicttest values (3, 'Kiwi') on conflict (key, fruit) do update set insertconflicttest.fruit = 'Mango'
+error | S ERROR | C 42703 | M column "insertconflicttest" of relation "insertconflicttest" does not exist | H SET target columns cannot be qualified with the relation name. | P 90
+ready I
+> 47 drop index key_index
+done DROP INDEX
+ready I
+> 48 create unique index comp_key_index on insertconflicttest(key, fruit)
+done CREATE INDEX
+ready I
+> 49 insert into insertconflicttest values (7, 'Raspberry') on conflict (key, fruit) do update set fruit = excluded.fruit
+done INSERT 0 1
+ready I
+> 50 insert into insertconflicttest values (8, 'Lime') on conflict (fruit, key) do update set fruit = excluded.fruit
+done INSERT 0 1
+ready I
+> 51 insert into insertconflicttest values (9, 'Banana') on conflict (key) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 52 insert into insertconflicttest values (10, 'Blueberry') on conflict (key, key, key) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 53 insert into insertconflicttest values (11, 'Cherry') on conflict (key, lower(fruit)) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 54 insert into insertconflicttest values (12, 'Date') on conflict (lower(fruit), key) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 55 drop index comp_key_index
+done DROP INDEX
+ready I
+> 56 create unique index part_comp_key_index on insertconflicttest(key, fruit) where key < 5
+done CREATE INDEX
+ready I
+> 57 create unique index expr_part_comp_key_index on insertconflicttest(key, lower(fruit)) where key < 5
+done CREATE INDEX
+ready I
+> 58 insert into insertconflicttest values (13, 'Grape') on conflict (key, fruit) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 59 insert into insertconflicttest values (14, 'Raisin') on conflict (fruit, key) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 60 insert into insertconflicttest values (15, 'Cranberry') on conflict (key) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 61 insert into insertconflicttest values (16, 'Melon') on conflict (key, key, key) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 62 insert into insertconflicttest values (17, 'Mulberry') on conflict (key, lower(fruit)) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 63 insert into insertconflicttest values (18, 'Pineapple') on conflict (lower(fruit), key) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 64 drop index part_comp_key_index
+done DROP INDEX
+ready I
+> 65 drop index expr_part_comp_key_index
+done DROP INDEX
+ready I
+> 66 create unique index expr_key_index on insertconflicttest(lower(fruit))
+done CREATE INDEX
+ready I
+> 67 insert into insertconflicttest values (20, 'Quince') on conflict (lower(fruit)) do update set fruit = excluded.fruit
+done INSERT 0 1
+ready I
+> 68 insert into insertconflicttest values (21, 'Pomegranate') on conflict (lower(fruit), lower(fruit)) do update set fruit = excluded.fruit
+done INSERT 0 1
+ready I
+> 69 insert into insertconflicttest values (22, 'Apricot') on conflict (upper(fruit)) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 70 insert into insertconflicttest values (23, 'Blackberry') on conflict (fruit) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 71 drop index expr_key_index
+done DROP INDEX
+ready I
+> 72 create unique index expr_comp_key_index on insertconflicttest(key, lower(fruit))
+done CREATE INDEX
+ready I
+> 73 create unique index tricky_expr_comp_key_index on insertconflicttest(key, lower(fruit), upper(fruit))
+done CREATE INDEX
+ready I
+> 74 insert into insertconflicttest values (24, 'Plum') on conflict (key, lower(fruit)) do update set fruit = excluded.fruit
+done INSERT 0 1
+ready I
+> 75 insert into insertconflicttest values (25, 'Peach') on conflict (lower(fruit), key) do update set fruit = excluded.fruit
+done INSERT 0 1
+ready I
+> 76 explain (costs off) insert into insertconflicttest values (26, 'Fig') on conflict (lower(fruit), key, lower(fruit), key) do update set fruit = excluded.fruit
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: expr_comp_key_index
+row   Conflict Resolution: UPDATE
+row Insert on insertconflicttest
+done EXPLAIN
+ready I
+> 77 insert into insertconflicttest values (27, 'Prune') on conflict (key, upper(fruit)) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 78 insert into insertconflicttest values (28, 'Redcurrant') on conflict (fruit, key) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 79 insert into insertconflicttest values (29, 'Nectarine') on conflict (key) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 80 drop index expr_comp_key_index
+done DROP INDEX
+ready I
+> 81 drop index tricky_expr_comp_key_index
+done DROP INDEX
+ready I
+> 82 create unique index key_index on insertconflicttest(key)
+done CREATE INDEX
+ready I
+> 83 create unique index fruit_index on insertconflicttest(fruit)
+done CREATE INDEX
+ready I
+> 84 insert into insertconflicttest values (26, 'Fig') on conflict (key) do update set fruit = excluded.fruit
+done INSERT 0 1
+ready I
+> 85 insert into insertconflicttest values (26, 'Peach') on conflict (key) do update set fruit = excluded.fruit
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "fruit_index" | D Key (fruit)=(Peach) already exists. | s public | t insertconflicttest | n fruit_index
+ready I
+> 86 insert into insertconflicttest values (25, 'Fig') on conflict (fruit) do update set fruit = excluded.fruit
+done INSERT 0 1
+ready I
+> 87 drop index key_index
+done DROP INDEX
+ready I
+> 88 drop index fruit_index
+done DROP INDEX
+ready I
+> 89 create unique index partial_key_index on insertconflicttest(key) where fruit like '%berry'
+done CREATE INDEX
+ready I
+> 90 insert into insertconflicttest values (23, 'Blackberry') on conflict (key) where fruit like '%berry' do update set fruit = excluded.fruit
+done INSERT 0 1
+ready I
+> 91 insert into insertconflicttest as t values (23, 'Blackberry') on conflict (key) where fruit like '%berry' and t.fruit = 'inconsequential' do nothing
+done INSERT 0 0
+ready I
+> 92 insert into insertconflictview as t values (23, 'Blackberry') on conflict (key) where fruit like '%berry' and t.fruit = 'inconsequential' do nothing
+done INSERT 0 0
+ready I
+> 93 insert into insertconflicttest values (23, 'Blackberry') on conflict (key) do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 94 insert into insertconflicttest values (23, 'Blackberry') on conflict (key) where fruit like '%berry' or fruit = 'consequential' do nothing
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 95 insert into insertconflicttest values (23, 'Blackberry') on conflict (fruit) where fruit like '%berry' do update set fruit = excluded.fruit
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 96 drop index partial_key_index
+done DROP INDEX
+ready I
+> 97 create unique index plain on insertconflicttest(key)
+done CREATE INDEX
+ready I
+> 98 insert into insertconflicttest as i values (23, 'Jackfruit') on conflict (key) do update set fruit = excluded.fruit
+columns key:23:4:-1:0 fruit:25:-1:-1:0
+row 23 | Jackfruit
+done INSERT 0 1
+ready I
+> 99 insert into insertconflicttest as i values (23, 'Jackfruit') on conflict (key) do update set fruit = excluded.fruit
+columns key:23:4:-1:0 fruit:25:-1:-1:0
+done INSERT 0 0
+ready I
+> 100 insert into insertconflicttest as i values (23, 'Jackfruit') on conflict (key) do update set fruit = excluded.fruit
+columns key:23:4:-1:0 fruit:25:-1:-1:0
+row 23 | Jackfruit
+done INSERT 0 1
+ready I
+> 101 insert into insertconflicttest as i values (23, 'Avocado') on conflict (key) do update set fruit = excluded.*::text
+columns key:23:4:-1:0 fruit:25:-1:-1:0
+row 23 | (23,Avocado)
+done INSERT 0 1
+ready I
+> 102 explain (costs off) insert into insertconflicttest as i values (23, 'Avocado') on conflict (key) do update set fruit = excluded.fruit where excluded.* is null
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: plain
+row   Conflict Filter: (excluded.* IS NULL)
+row   Conflict Resolution: UPDATE
+row Insert on insertconflicttest i
+done EXPLAIN
+ready I
+> 103 explain (costs off) insert into insertconflicttest as i values (23, 'Avocado') on conflict (key) do update set fruit = excluded.*::text
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Conflict Arbiter Indexes: plain
+row   Conflict Resolution: UPDATE
+row Insert on insertconflicttest i
+done EXPLAIN
+ready I
+> 104 drop index plain
+done DROP INDEX
+ready I
+> 105 drop view insertconflictview
+done DROP VIEW
+ready I
+> 106 drop table insertconflicttest
+done DROP TABLE
+ready I
+> 107 create table syscolconflicttest(key int4, data text)
+done CREATE TABLE
+ready I
+> 108 insert into syscolconflicttest values (1)
+done INSERT 0 1
+ready I
+> 109 insert into syscolconflicttest values (1) on conflict (key) do update set data = excluded.ctid::text
+error | S ERROR | C 42703 | M column excluded.ctid does not exist | P 82
+ready I
+> 110 drop table syscolconflicttest
+done DROP TABLE
+ready I
+> 111 create table insertconflict (a bigint, b bigint)
+done CREATE TABLE
+ready I
+> 112 create unique index insertconflicti1 on insertconflict(coalesce(a, 0))
+done CREATE INDEX
+ready I
+> 113 create unique index insertconflicti2 on insertconflict(b)
+done CREATE INDEX
+ready I
+> 114 insert into insertconflict values (1, 2)
+done INSERT 0 1
+ready I
+> 115 insert into insertconflict values (1, 2)
+done INSERT 0 0
+ready I
+> 116 insert into insertconflict values (1, 2)
+done INSERT 0 0
+ready I
+> 117 drop table insertconflict
+done DROP TABLE
+ready I
+> 118 create table insertconflict (f1 int primary key, f2 text)
+done CREATE TABLE
+ready I
+> 119 create view insertconflictv as
+done CREATE VIEW
+ready I
+> 120 insert into insertconflictv values (1,'foo')
+done INSERT 0 1
+ready I
+> 121 select * from insertconflict
+columns f1:23:4:-1:0 f2:25:-1:-1:0
+row 1 | foo
+done SELECT 1
+ready I
+> 122 insert into insertconflictv values (1,'bar')
+done INSERT 0 1
+ready I
+> 123 select * from insertconflict
+columns f1:23:4:-1:0 f2:25:-1:-1:0
+row 1 | bar
+done SELECT 1
+ready I
+> 124 drop view insertconflictv
+done DROP VIEW
+ready I
+> 125 drop table insertconflict
+done DROP TABLE
+ready I
+> 126 create table cities (
+done CREATE TABLE
+ready I
+> 127 create table capitals (
+done CREATE TABLE
+ready I
+> 128 create unique index cities_names_unique on cities (name)
+done CREATE INDEX
+ready I
+> 129 create unique index capitals_names_unique on capitals (name)
+done CREATE INDEX
+ready I
+> 130 insert into cities values ('San Francisco', 7.24E+5, 63)
+done INSERT 0 1
+ready I
+> 131 insert into cities values ('Las Vegas', 2.583E+5, 2174)
+done INSERT 0 1
+ready I
+> 132 insert into cities values ('Mariposa', 1200, 1953)
+done INSERT 0 1
+ready I
+> 133 insert into capitals values ('Sacramento', 3.694E+5, 30, 'CA')
+done INSERT 0 1
+ready I
+> 134 insert into capitals values ('Madison', 1.913E+5, 845, 'WI')
+done INSERT 0 1
+ready I
+> 135 select * from capitals
+columns name:25:-1:-1:0 population:701:8:-1:0 altitude:23:4:-1:0 state:1042:-1:6:0
+row Madison | 191300 | 845 | WI
+row Sacramento | 369400 | 30 | CA
+done SELECT 2
+ready I
+> 136 insert into cities values ('Las Vegas', 2.583E+5, 2174) on conflict do nothing
+done INSERT 0 0
+ready I
+> 137 insert into capitals values ('Sacramento', 4664.E+5, 30, 'CA') on conflict (name) do update set population = excluded.population
+done INSERT 0 1
+ready I
+> 138 insert into capitals values ('Sacramento', 50, 2267, 'NE') on conflict (name) do nothing
+done INSERT 0 0
+ready I
+> 139 select * from capitals
+columns name:25:-1:-1:0 population:701:8:-1:0 altitude:23:4:-1:0 state:1042:-1:6:0
+row Madison | 191300 | 845 | WI
+row Sacramento | 466400000 | 30 | CA
+done SELECT 2
+ready I
+> 140 insert into cities values ('Las Vegas', 5.83E+5, 2001) on conflict (name) do update set population = excluded.population, altitude = excluded.altitude
+done INSERT 0 1
+ready I
+> 141 select tableoid::regclass, * from cities
+columns tableoid:2205:4:-1:0 name:25:-1:-1:0 population:701:8:-1:0 altitude:23:4:-1:0
+row capitals | Madison | 191300 | 845
+row capitals | Sacramento | 466400000 | 30
+row cities | Las Vegas | 583000 | 2001
+row cities | Mariposa | 1200 | 1953
+row cities | San Francisco | 724000 | 63
+done SELECT 5
+ready I
+> 142 insert into capitals values ('Las Vegas', 5.83E+5, 2222, 'NV') on conflict (name) do update set population = excluded.population
+done INSERT 0 1
+ready I
+> 143 select * from capitals
+columns name:25:-1:-1:0 population:701:8:-1:0 altitude:23:4:-1:0 state:1042:-1:6:0
+row Las Vegas | 583000 | 2222 | NV
+row Madison | 191300 | 845 | WI
+row Sacramento | 466400000 | 30 | CA
+done SELECT 3
+ready I
+> 144 select tableoid::regclass, * from cities
+columns tableoid:2205:4:-1:0 name:25:-1:-1:0 population:701:8:-1:0 altitude:23:4:-1:0
+row capitals | Las Vegas | 583000 | 2222
+row capitals | Madison | 191300 | 845
+row capitals | Sacramento | 466400000 | 30
+row cities | Las Vegas | 583000 | 2001
+row cities | Mariposa | 1200 | 1953
+row cities | San Francisco | 724000 | 63
+done SELECT 6
+ready I
+> 145 insert into cities values ('Las Vegas', 5.86E+5, 2223) on conflict (name) do update set population = excluded.population, altitude = excluded.altitude
+done INSERT 0 1
+ready I
+> 146 select tableoid::regclass, * from cities
+columns tableoid:2205:4:-1:0 name:25:-1:-1:0 population:701:8:-1:0 altitude:23:4:-1:0
+row capitals | Las Vegas | 583000 | 2222
+row capitals | Madison | 191300 | 845
+row capitals | Sacramento | 466400000 | 30
+row cities | Las Vegas | 586000 | 2223
+row cities | Mariposa | 1200 | 1953
+row cities | San Francisco | 724000 | 63
+done SELECT 6
+ready I
+> 147 drop table capitals
+done DROP TABLE
+ready I
+> 148 drop table cities
+done DROP TABLE
+ready I
+> 149 create table excluded(key int primary key, data text)
+done CREATE TABLE
+ready I
+> 150 insert into excluded values(1, '1')
+done INSERT 0 1
+ready I
+> 151 insert into excluded values(1, '2') on conflict (key) do update set data = excluded.data RETURNING *
+error | S ERROR | C 42P09 | M table reference "excluded" is ambiguous | P 76
+ready I
+> 152 insert into excluded AS target values(1, '2') on conflict (key) do update set data = excluded.data RETURNING *
+columns key:23:4:-1:0 data:25:-1:-1:0
+row 1 | 2
+done INSERT 0 1
+ready I
+> 153 insert into excluded AS target values(1, '2') on conflict (key) do update set data = target.data RETURNING *
+columns key:23:4:-1:0 data:25:-1:-1:0
+row 1 | 2
+done INSERT 0 1
+ready I
+> 154 insert into excluded values(1, '2') on conflict (key) do update set data = 3 RETURNING excluded.*
+columns key:23:4:-1:0 data:25:-1:-1:0
+row 1 | 3
+done INSERT 0 1
+ready I
+> 155 drop table excluded
+done DROP TABLE
+ready I
+> 156 create table dropcol(key int primary key, drop1 int, keep1 text, drop2 numeric, keep2 float)
+done CREATE TABLE
+ready I
+> 157 insert into dropcol(key, drop1, keep1, drop2, keep2) values(1, 1, '1', '1', 1)
+done INSERT 0 1
+ready I
+> 158 insert into dropcol(key, drop1, keep1, drop2, keep2) values(1, 2, '2', '2', 2) on conflict(key)
+columns key:23:4:-1:0 drop1:23:4:-1:0 keep1:25:-1:-1:0 drop2:1700:-1:-1:0 keep2:701:8:-1:0
+row 1 | 2 | 2 | 2 | 2
+done INSERT 0 1
+ready I
+> 159 insert into dropcol(key, drop1, keep1, drop2, keep2) values(1, 3, '3', '3', 3) on conflict(key)
+columns key:23:4:-1:0 drop1:23:4:-1:0 keep1:25:-1:-1:0 drop2:1700:-1:-1:0 keep2:701:8:-1:0
+row 1 | 2 | 2 | 2 | 2
+done INSERT 0 1
+ready I
+> 160 alter table dropcol drop column drop1, drop column drop2
+done ALTER TABLE
+ready I
+> 161 insert into dropcol(key, keep1, keep2) values(1, '4', 4) on conflict(key)
+columns key:23:4:-1:0 keep1:25:-1:-1:0 keep2:701:8:-1:0
+row 1 | 4 | 4
+done INSERT 0 1
+ready I
+> 162 insert into dropcol(key, keep1, keep2) values(1, '5', 5) on conflict(key)
+columns key:23:4:-1:0 keep1:25:-1:-1:0 keep2:701:8:-1:0
+row 1 | 4 | 4
+done INSERT 0 1
+ready I
+> 163 DROP TABLE dropcol
+done DROP TABLE
+ready I
+> 164 create table twoconstraints (f1 int unique, f2 box,
+done CREATE TABLE
+ready I
+> 165 insert into twoconstraints values(1, '((0,0),(1,1))')
+done INSERT 0 1
+ready I
+> 166 insert into twoconstraints values(1, '((2,2),(3,3))')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "twoconstraints_f1_key" | D Key (f1)=(1) already exists. | s public | t twoconstraints | n twoconstraints_f1_key
+ready I
+> 167 insert into twoconstraints values(2, '((0,0),(1,2))')
+error | S ERROR | C 23P01 | M conflicting key value violates exclusion constraint "twoconstraints_f2_excl" | D Key (f2)=((1,2),(0,0)) conflicts with existing key (f2)=((1,1),(0,0)). | s public | t twoconstraints | n twoconstraints_f2_excl
+ready I
+> 168 insert into twoconstraints values(2, '((0,0),(1,2))')
+error | S ERROR | C 23P01 | M conflicting key value violates exclusion constraint "twoconstraints_f2_excl" | D Key (f2)=((1,2),(0,0)) conflicts with existing key (f2)=((1,1),(0,0)). | s public | t twoconstraints | n twoconstraints_f2_excl
+ready I
+> 169 insert into twoconstraints values(2, '((0,0),(1,2))')
+done INSERT 0 0
+ready I
+> 170 select * from twoconstraints
+columns f1:23:4:-1:0 f2:603:32:-1:0
+row 1 | (1,1),(0,0)
+done SELECT 1
+ready I
+> 171 drop table twoconstraints
+done DROP TABLE
+ready I
+> 172 create table selfconflict (f1 int primary key, f2 int)
+done CREATE TABLE
+ready I
+> 173 begin transaction isolation level read committed
+done BEGIN
+ready T
+> 174 insert into selfconflict values (1,1), (1,2) on conflict do nothing
+done INSERT 0 1
+ready T
+> 175 commit
+done COMMIT
+ready I
+> 176 begin transaction isolation level repeatable read
+done BEGIN
+ready T
+> 177 insert into selfconflict values (2,1), (2,2) on conflict do nothing
+done INSERT 0 1
+ready T
+> 178 commit
+done COMMIT
+ready I
+> 179 begin transaction isolation level serializable
+done BEGIN
+ready T
+> 180 insert into selfconflict values (3,1), (3,2) on conflict do nothing
+done INSERT 0 1
+ready T
+> 181 commit
+done COMMIT
+ready I
+> 182 begin transaction isolation level read committed
+done BEGIN
+ready T
+> 183 insert into selfconflict values (4,1), (4,2) on conflict(f1) do update set f2 = 0
+error | S ERROR | C 21000 | M ON CONFLICT DO UPDATE command cannot affect row a second time | H Ensure that no rows proposed for insertion within the same command have duplicate constrained values.
+ready E
+> 184 commit
+done ROLLBACK
+ready I
+> 185 begin transaction isolation level repeatable read
+done BEGIN
+ready T
+> 186 insert into selfconflict values (5,1), (5,2) on conflict(f1) do update set f2 = 0
+error | S ERROR | C 21000 | M ON CONFLICT DO UPDATE command cannot affect row a second time | H Ensure that no rows proposed for insertion within the same command have duplicate constrained values.
+ready E
+> 187 commit
+done ROLLBACK
+ready I
+> 188 begin transaction isolation level serializable
+done BEGIN
+ready T
+> 189 insert into selfconflict values (6,1), (6,2) on conflict(f1) do update set f2 = 0
+error | S ERROR | C 21000 | M ON CONFLICT DO UPDATE command cannot affect row a second time | H Ensure that no rows proposed for insertion within the same command have duplicate constrained values.
+ready E
+> 190 commit
+done ROLLBACK
+ready I
+> 191 select * from selfconflict
+columns f1:23:4:-1:0 f2:23:4:-1:0
+row 1 | 1
+row 2 | 1
+row 3 | 1
+done SELECT 3
+ready I
+> 192 drop table selfconflict
+done DROP TABLE
+ready I
+> 193 create table parted_conflict_test (a int unique, b char) partition by list (a)
+done CREATE TABLE
+ready I
+> 194 create table parted_conflict_test_1 partition of parted_conflict_test (b unique) for values in (1, 2)
+done CREATE TABLE
+ready I
+> 195 insert into parted_conflict_test values (1, 'a') on conflict do nothing
+done INSERT 0 1
+ready I
+> 196 insert into parted_conflict_test values (1, 'a') on conflict (a) do nothing
+done INSERT 0 0
+ready I
+> 197 insert into parted_conflict_test values (1, 'a') on conflict (a) do update set b = excluded.b
+done INSERT 0 1
+ready I
+> 198 insert into parted_conflict_test_1 values (1, 'a') on conflict (a) do nothing
+done INSERT 0 0
+ready I
+> 199 insert into parted_conflict_test_1 values (1, 'b') on conflict (a) do update set b = excluded.b
+done INSERT 0 1
+ready I
+> 200 insert into parted_conflict_test values (2, 'b') on conflict (b) do update set a = excluded.a
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 201 insert into parted_conflict_test_1 values (2, 'b') on conflict (b) do update set a = excluded.a
+done INSERT 0 1
+ready I
+> 202 select * from parted_conflict_test order by a
+columns a:23:4:-1:0 b:1042:-1:5:0
+row 2 | b
+done SELECT 1
+ready I
+> 203 create table parted_conflict_test_2 (b char, a int unique)
+done CREATE TABLE
+ready I
+> 204 alter table parted_conflict_test attach partition parted_conflict_test_2 for values in (3)
+done ALTER TABLE
+ready I
+> 205 truncate parted_conflict_test
+done TRUNCATE TABLE
+ready I
+> 206 insert into parted_conflict_test values (3, 'a') on conflict (a) do update set b = excluded.b
+done INSERT 0 1
+ready I
+> 207 insert into parted_conflict_test values (3, 'b') on conflict (a) do update set b = excluded.b
+done INSERT 0 1
+ready I
+> 208 select * from parted_conflict_test order by a
+columns a:23:4:-1:0 b:1042:-1:5:0
+row 3 | b
+done SELECT 1
+ready I
+> 209 alter table parted_conflict_test drop b, add b char
+done ALTER TABLE
+ready I
+> 210 create table parted_conflict_test_3 partition of parted_conflict_test for values in (4)
+done CREATE TABLE
+ready I
+> 211 truncate parted_conflict_test
+done TRUNCATE TABLE
+ready I
+> 212 insert into parted_conflict_test (a, b) values (4, 'a') on conflict (a) do update set b = excluded.b
+done INSERT 0 1
+ready I
+> 213 insert into parted_conflict_test (a, b) values (4, 'b') on conflict (a) do update set b = excluded.b where parted_conflict_test.b = 'a'
+done INSERT 0 1
+ready I
+> 214 select * from parted_conflict_test order by a
+columns a:23:4:-1:0 b:1042:-1:5:0
+row 4 | b
+done SELECT 1
+ready I
+> 215 create table parted_conflict_test_4 partition of parted_conflict_test for values in (5) partition by list (a)
+done CREATE TABLE
+ready I
+> 216 create table parted_conflict_test_4_1 partition of parted_conflict_test_4 for values in (5)
+done CREATE TABLE
+ready I
+> 217 truncate parted_conflict_test
+done TRUNCATE TABLE
+ready I
+> 218 insert into parted_conflict_test (a, b) values (5, 'a') on conflict (a) do update set b = excluded.b
+done INSERT 0 1
+ready I
+> 219 insert into parted_conflict_test (a, b) values (5, 'b') on conflict (a) do update set b = excluded.b where parted_conflict_test.b = 'a'
+done INSERT 0 1
+ready I
+> 220 select * from parted_conflict_test order by a
+columns a:23:4:-1:0 b:1042:-1:5:0
+row 5 | b
+done SELECT 1
+ready I
+> 221 truncate parted_conflict_test
+done TRUNCATE TABLE
+ready I
+> 222 insert into parted_conflict_test (a, b) values (1, 'a'), (2, 'a'), (4, 'a') on conflict (a) do update set b = excluded.b where excluded.b = 'b'
+done INSERT 0 3
+ready I
+> 223 insert into parted_conflict_test (a, b) values (1, 'b'), (2, 'c'), (4, 'b') on conflict (a) do update set b = excluded.b where excluded.b = 'b'
+done INSERT 0 2
+ready I
+> 224 select * from parted_conflict_test order by a
+columns a:23:4:-1:0 b:1042:-1:5:0
+row 1 | b
+row 2 | a
+row 4 | b
+done SELECT 3
+ready I
+> 225 drop table parted_conflict_test
+done DROP TABLE
+ready I
+> 226 create table parted_conflict (a int primary key, b text) partition by range (a)
+done CREATE TABLE
+ready I
+> 227 create table parted_conflict_1 partition of parted_conflict for values from (0) to (1000) partition by range (a)
+done CREATE TABLE
+ready I
+> 228 create table parted_conflict_1_1 partition of parted_conflict_1 for values from (0) to (500)
+done CREATE TABLE
+ready I
+> 229 insert into parted_conflict values (40, 'forty')
+done INSERT 0 1
+ready I
+> 230 insert into parted_conflict_1 values (40, 'cuarenta')
+done INSERT 0 1
+ready I
+> 231 drop table parted_conflict
+done DROP TABLE
+ready I
+> 232 create table parted_conflict (a int, b text) partition by range (a)
+done CREATE TABLE
+ready I
+> 233 create table parted_conflict_1 partition of parted_conflict for values from (0) to (1000) partition by range (a)
+done CREATE TABLE
+ready I
+> 234 create table parted_conflict_1_1 partition of parted_conflict_1 for values from (0) to (500)
+done CREATE TABLE
+ready I
+> 235 create unique index on only parted_conflict_1 (a)
+done CREATE INDEX
+ready I
+> 236 create unique index on only parted_conflict (a)
+done CREATE INDEX
+ready I
+> 237 alter index parted_conflict_a_idx attach partition parted_conflict_1_a_idx
+done ALTER INDEX
+ready I
+> 238 insert into parted_conflict values (40, 'forty')
+done INSERT 0 1
+ready I
+> 239 insert into parted_conflict_1 values (40, 'cuarenta')
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> 240 drop table parted_conflict
+done DROP TABLE
+ready I
+> 241 create table parted_conflict (a int, b text, c int) partition by range (a)
+done CREATE TABLE
+ready I
+> 242 create table parted_conflict_1 (drp text, c int, a int, b text)
+done CREATE TABLE
+ready I
+> 243 alter table parted_conflict_1 drop column drp
+done ALTER TABLE
+ready I
+> 244 create unique index on parted_conflict (a, b)
+done CREATE INDEX
+ready I
+> 245 alter table parted_conflict attach partition parted_conflict_1 for values from (0) to (1000)
+done ALTER TABLE
+ready I
+> 246 truncate parted_conflict
+done TRUNCATE TABLE
+ready I
+> 247 insert into parted_conflict values (50, 'cincuenta', 1)
+done INSERT 0 1
+ready I
+> 248 insert into parted_conflict values (50, 'cincuenta', 2)
+done INSERT 0 1
+ready I
+> 249 select * from parted_conflict order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 50 | cincuenta | 2
+done SELECT 1
+ready I
+> 250 create or replace function parted_conflict_update_func() returns trigger as $$
+done CREATE FUNCTION
+ready I
+> 251 create trigger parted_conflict_update
+done CREATE TRIGGER
+ready I
+> 252 truncate parted_conflict
+done TRUNCATE TABLE
+ready I
+> 253 insert into parted_conflict values (0, 'cero', 1)
+done INSERT 0 1
+ready I
+> 254 insert into parted_conflict values(0, 'cero', 1)
+notice | S NOTICE | C 00000 | M a = 0, b = cero, c = 2 | W PL/pgSQL function parted_conflict_update_func() line 6 at RAISE
+done INSERT 0 1
+ready I
+> 255 drop table parted_conflict
+done DROP TABLE
+ready I
+> 256 drop function parted_conflict_update_func()
+done DROP FUNCTION
+ready I

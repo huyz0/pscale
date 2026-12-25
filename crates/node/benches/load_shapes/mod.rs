@@ -38,7 +38,7 @@ fn rows(n: u64, key: u64, len: usize) -> String {
     format!("insert into one (id, a, b) values {}", list(n, row))
 }
 
-pub const SHAPES: [Shape; 41] = [
+pub const SHAPES: [Shape; 45] = [
     shape("text_one", How::Text, |_, _| "select 1".into()),
     shape("text_pk", How::Text, |aid, _| {
         format!("select abalance from accounts where aid = {aid}")
@@ -148,6 +148,27 @@ pub const SHAPES: [Shape; 41] = [
     shape("checked_update_100", How::Piped(1), |_, _| {
         "update checked set a = a + 1, b = b + 1 where id between $1 and $1 + 99".into()
     }),
+    // Every row is there already, or none is, or it is left as it is.
+    shape("upsert_1", How::Piped(1), |_, _| {
+        "insert into checked values ($1, $1, 'new', $1 + 1) \
+         on conflict (id) do update set a = checked.a + 1, b = checked.b + 1"
+            .into()
+    }),
+    shape("upsert_100", How::Piped(1), |_, _| {
+        "insert into checked select g, g, 'new', g + 1 from generate_series($1, $1 + 99) g \
+         on conflict (id) do update set a = checked.a + 1, b = checked.b + 1"
+            .into()
+    }),
+    shape("upsert_new_100", How::Piped(1), |_, _| {
+        "insert into checked select g, 1, 'new', 2 from generate_series($2 + 1, $2 + 100) g \
+         on conflict (id) do update set a = checked.a + 1, b = checked.b + 1"
+            .into()
+    }),
+    shape("upsert_nothing_100", How::Piped(1), |_, _| {
+        "insert into checked select g, g, 'new', g + 1 from generate_series($1, $1 + 99) g \
+         on conflict do nothing"
+            .into()
+    }),
     // A batch of changes joined by key, as a load from a staging table is. Each client has rows of
     // its own: a join gives them in no order, so two that change the same ones would deadlock.
     shape("update_from_1000", How::Piped(1), |_, _| {
@@ -221,9 +242,11 @@ impl Shape {
                 "delete from indexed",
                 "insert into indexed select aid, aid, aid % 1000, 'a text of some length' from accounts",
             ],
-            "checked_insert_1" | "checked_insert_100" => &["drop table if exists checked", CHECKED],
+            "checked_insert_1" | "checked_insert_100" | "upsert_new_100" => {
+                &["drop table if exists checked", CHECKED]
+            }
             "checked_update_1" | "checked_update_100" | "update_from_1000"
-            | "update_from_again" => &[
+            | "update_from_again" | "upsert_1" | "upsert_100" | "upsert_nothing_100" => &[
                 "drop table if exists checked",
                 CHECKED,
                 "insert into checked select aid, aid, 'new', aid + 1 from accounts",

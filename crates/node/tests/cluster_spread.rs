@@ -36,6 +36,7 @@ use nodes::Nodes;
 /// of two that is may be the other (OQ-79): some order of those that committed gives what they saw.
 const OTHERWISE: specs::Excused = specs::Excused {
     by: &[
+        ("insert-conflict-serializable", 1),
         ("project-manager", 6),
         ("read-only-anomaly-2", 2),
         ("read-write-unique-4", 2),
@@ -45,6 +46,7 @@ const OTHERWISE: specs::Excused = specs::Excused {
         ("total-cash", 6),
         ("two-ids", 14),
         ("update-conflict-out", 2),
+        ("upsert-free-key", 2),
     ],
     check: spec::orders::some_order_gives,
 };

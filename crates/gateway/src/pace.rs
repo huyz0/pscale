@@ -9,7 +9,7 @@ use std::sync::Arc;
 use pscale_exec::batch::Batch;
 use pscale_exec::ops::{Ready, Run};
 use pscale_exec::plan::{InitValue, JoinKind, KeyPart, PhysicalPlan, Query};
-use pscale_sql::plan::program::{COPIED_ROWS, WRITTEN_ROWS};
+use pscale_sql::plan::program::{COPIED_ROWS, MET_ROWS, WRITTEN_ROWS};
 use pscale_store::blocking;
 
 use crate::error::Result;
@@ -91,7 +91,7 @@ fn may_take_long(p: &PhysicalPlan) -> bool {
     }
     match p {
         PhysicalPlan::SeqScan { table, .. }
-            if [WRITTEN_ROWS, COPIED_ROWS]
+            if [COPIED_ROWS, MET_ROWS, WRITTEN_ROWS]
                 .map(u64::from)
                 .contains(&table.id) =>
         {

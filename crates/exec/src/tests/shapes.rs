@@ -158,6 +158,7 @@ fn every_node_lists_its_expressions_and_inputs() {
                 source: scan(),
                 returning: named(Expr::col(0)),
                 check: None,
+                conflict: None,
             },
             1,
             1,

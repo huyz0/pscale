@@ -24,6 +24,7 @@ fn unsupported_plans_fail_with_0a000_at_build() {
             source: Box::new(ok.clone()),
             returning: vec![],
             check: None,
+            conflict: None,
         },
         PhysicalPlan::Update {
             table: t2.clone(),

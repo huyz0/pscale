@@ -108,6 +108,9 @@ impl Tree<'_> {
         let mut root = nodes.node(&query.root)?;
         if let Some(w) = write {
             root = self.write(&w.kind, &w.table, root);
+            if let Some(c) = &w.conflict {
+                nodes.conflict(&w.table, c, &mut root);
+            }
             if let Some(P::Project { exprs, .. }) = w.returning.as_ref().map(|r| &r.root) {
                 let alias = root.target.as_ref().map_or("", |t| &t.alias);
                 let row = w.table.columns.iter().map(|c| Out::column(alias, &c.name));

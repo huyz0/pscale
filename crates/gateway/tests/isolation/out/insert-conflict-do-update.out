@@ -1,0 +1,48 @@
+permutation insert1 insert2 c1 select2 c2
+step insert1: INSERT INTO upsert(key, val) VALUES(1, 'insert1') ON CONFLICT (key) DO UPDATE set val = upsert.val || ' updated by insert1';
+answer insert1
+  done INSERT 0 1
+  ready T
+step insert2: INSERT INTO upsert(key, val) VALUES(1, 'insert2') ON CONFLICT (key) DO UPDATE set val = upsert.val || ' updated by insert2';
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer insert2
+  done INSERT 0 1
+  ready T
+step select2: SELECT * FROM upsert;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  row 1 | insert1 updated by insert2
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation insert1 insert2 a1 select2 c2
+step insert1: INSERT INTO upsert(key, val) VALUES(1, 'insert1') ON CONFLICT (key) DO UPDATE set val = upsert.val || ' updated by insert1';
+answer insert1
+  done INSERT 0 1
+  ready T
+step insert2: INSERT INTO upsert(key, val) VALUES(1, 'insert2') ON CONFLICT (key) DO UPDATE set val = upsert.val || ' updated by insert2';
+waits
+step a1: ABORT;
+answer a1
+  done ROLLBACK
+  ready I
+answer insert2
+  done INSERT 0 1
+  ready T
+step select2: SELECT * FROM upsert;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  row 1 | insert2
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I

@@ -12,7 +12,7 @@ use super::Target;
 use crate::error::{Failure, Result};
 
 /// A list this large is run before more rows are added.
-const LIST_BYTES: usize = 256 << 10;
+pub(super) const LIST_BYTES: usize = 256 << 10;
 
 /// A list with more room than this is not kept for the session's next statement.
 const KEPT_BYTES: usize = 8 << 10;
@@ -25,12 +25,22 @@ pub(crate) enum Source<'a> {
     Stored,
 }
 
+impl Source<'_> {
+    /// Its batch and its run, for what `COPY` never asks.
+    pub(super) fn batch(&mut self) -> (&Batch, &mut Run) {
+        match self {
+            Source::Batch(batch, run) => (batch, run),
+            Source::Stored => unreachable!("COPY has no ON CONFLICT and changes no row"),
+        }
+    }
+}
+
 /// What rows ask of the store.
 #[derive(Default)]
 pub(crate) struct List {
     pub(super) ops: RowOps,
     pub(super) rows: Vec<Row>,
-    /// Bytes of what `rows` keep for `RETURNING`.
+    /// Bytes of what `rows` keep for `RETURNING` or have met.
     kept: usize,
     /// Room for the keys and values of one row.
     pub(super) key: Vec<u8>,
@@ -47,6 +57,8 @@ pub(super) struct Row {
     pub(super) ops: Range<usize>,
     /// Why it fails once those are done.
     pub(super) failure: Option<Failure>,
+    /// What it met, if it is not to be inserted unless that has changed: the row in its way.
+    pub(super) met: Option<Vec<u8>>,
     /// What `RETURNING` reads.
     pub(super) kept: Option<Vec<u8>>,
     /// Its place in [`super::seen::Seen`], if the write is joined.
@@ -55,7 +67,8 @@ pub(super) struct Row {
 
 impl List {
     pub(super) fn push(&mut self, row: Row) {
-        self.kept += row.kept.as_ref().map_or(0, Vec::len);
+        let kept = [&row.kept, &row.met].map(|v| v.as_ref().map_or(0, Vec::len));
+        self.kept += kept[0] + kept[1];
         self.rows.push(row);
     }
 
@@ -117,6 +130,7 @@ mod tests {
             at: 0,
             ops: 0..1,
             failure: None,
+            met: None,
             kept: Some(vec![0; kept]),
             seen: None,
         }

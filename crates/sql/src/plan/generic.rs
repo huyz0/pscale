@@ -92,7 +92,9 @@ pub(crate) fn for_each_expr(stmt: &mut Statement, f: &mut impl FnMut(&mut Expr))
         } => {
             for_each_rel_expr(source, f);
             returning.iter_mut().for_each(|(_, e)| f(e));
-            check.iter_mut().for_each(f);
+            check.iter_mut().for_each(&mut *f);
+            let update = super::do_update(stmt);
+            update.into_iter().for_each(|u| for_each_expr(u, f));
         }
         Statement::Delete {
             source, returning, ..

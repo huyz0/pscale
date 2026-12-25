@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::ops::Ready;
-use pscale_exec::plan::{Joined, KeyPart, PhysicalPlan as P, Query, TableRef, range_tests};
+use pscale_exec::plan::{self, Joined, KeyPart, PhysicalPlan as P, Query, TableRef, range_tests};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::{Datum, Field};
 
@@ -25,6 +25,8 @@ pub const CHANGED_ROW: u32 = u32::MAX;
 pub const WRITTEN_ROWS: u32 = u32::MAX - 1;
 /// The table id under which it reads the [`Write::beside`] values of that row.
 pub const BESIDE_ROW: u32 = u32::MAX - 2;
+/// The table id under which [`DoUpdate::source`] reads the rows that others are in the way of.
+pub const MET_ROWS: u32 = u32::MAX - 3;
 /// The table id that `COPY FROM` reads its rows under.
 pub const COPIED_ROWS: u32 = u32::MAX - 4;
 
@@ -64,6 +66,8 @@ pub struct Write {
     pub beside: Vec<Field>,
     /// Whether there are such tables: the source may then have a row several times.
     pub joined: bool,
+    /// Of an insert: what it does with a row that another is in the way of.
+    pub conflict: Option<OnConflict>,
     /// The rows: whole rows of the table, as `kind` says. The queries below have the same init
     /// values and go on with those that it computed.
     pub source: Arc<Ready>,
@@ -127,6 +131,56 @@ pub fn plan_values(
     })
 }
 
+/// `ON CONFLICT`.
+#[derive(Clone, Debug)]
+pub struct OnConflict {
+    /// The unique indexes whose keys count, 0 for the primary key; `None` for all of the table's.
+    pub arbiters: Option<Vec<u32>>,
+    /// `DO UPDATE`.
+    pub update: Option<DoUpdate>,
+}
+
+/// The update of the rows in the way.
+#[derive(Clone, Debug)]
+pub struct DoUpdate {
+    /// What the statement calls the table, if not by its name.
+    pub alias: Option<String>,
+    /// The columns it sets.
+    pub columns: Vec<usize>,
+    /// What [`MET_ROWS`] has: the row in the way, an `int4` that is the row's number, and the row
+    /// that was to be inserted.
+    pub met: Vec<Field>,
+    /// Yields, for each of them that is updated, the row in the way, its number, a new value for each
+    /// of `columns`, and which `CHECK` the new row breaks if there is one. It has the init values of
+    /// [`Write::source`].
+    pub source: Arc<Ready>,
+}
+
+impl DoUpdate {
+    fn new(update: &P, ready: impl Fn(P) -> Arc<Ready>) -> SqlResult<DoUpdate> {
+        let P::Update {
+            table,
+            assignments,
+            source,
+            check,
+            ..
+        } = update
+        else {
+            return Err(SqlError::internal("DO UPDATE is no update"));
+        };
+        // The number, the first of the columns behind the table's, stays.
+        let width = table.columns.len() + 1;
+        let place = Field::new("", pscale_exec::types::SqlType::INT4, false);
+        let row = &table.columns[..];
+        Ok(DoUpdate {
+            alias: table.alias.clone(),
+            columns: assignments.iter().map(|(c, _)| *c).collect(),
+            met: [row, &[place], row].concat(),
+            source: ready(with_values(source, width, assignments, check.as_ref())),
+        })
+    }
+}
+
 impl Program {
     /// Splits `query`.
     pub fn new(query: &Arc<Ready>) -> SqlResult<Program> {
@@ -137,14 +191,24 @@ impl Program {
         let ready = |root: P| Arc::new(Ready::new(part(root)));
         let mut checked = false;
         let mut joined = &None;
+        let mut conflict = None;
         let (kind, table, source, returning) = match &query.root {
             P::Insert {
                 table,
                 source,
                 returning,
                 check,
+                conflict: c,
                 ..
             } => {
+                let of = |c: &plan::OnConflict| {
+                    let update = c.update.as_ref().map(|u| DoUpdate::new(u, ready));
+                    SqlResult::Ok(OnConflict {
+                        arbiters: c.arbiters.clone(),
+                        update: update.transpose()?,
+                    })
+                };
+                conflict = c.as_deref().map(of).transpose()?;
                 let source = match check {
                     Some(e) => with(source, table.columns.len(), [e.clone()]),
                     None => (**source).clone(),
@@ -186,10 +250,10 @@ impl Program {
         ) = (joined, &query.root)
         {
             let width = table.columns.len() + j.columns.len();
-            let root = with_values(&j.recheck, width, assignments, check.as_ref());
-            Some(ready(root))
+            let recheck = j.recheck.as_ref();
+            recheck.map(|r| ready(with_values(r, width, assignments, check.as_ref())))
         } else if let Some(j) = joined {
-            Some(ready(j.recheck.clone()))
+            j.recheck.clone().map(ready)
         } else if kind == WriteKind::Insert {
             None
         } else {
@@ -226,16 +290,18 @@ impl Program {
                 exprs: returning.clone(),
             })
         });
+        let updates = conflict.as_ref().is_some_and(|c| c.update.is_some());
         Ok(Program::Write(Arc::new(Write {
             kind,
+            conflict,
             table: table.clone(),
             beside,
             joined: joined.is_some(),
             checked,
             // A changed row is checked again with the init values that the source computed.
-            source: match recheck {
-                Some(_) => Arc::new(Ready::lending(part(source))),
-                None => ready(source),
+            source: match recheck.is_some() || updates {
+                true => Arc::new(Ready::lending(part(source))),
+                false => ready(source),
             },
             recheck,
             returning,

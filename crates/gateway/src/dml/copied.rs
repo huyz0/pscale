@@ -57,13 +57,14 @@ impl Target<'_> {
         let from = list.ops.len();
         self.key(keys, &mut list.to)?;
         list.ops.push(RowOp::Insert(&list.to, row.bytes()));
-        self.index(list, None, Some(keys))?;
+        self.index(list, None, Some(keys), |_| true)?;
         list.push(Row {
             at,
             ops: from..list.ops.len(),
             failure: None,
             kept: None,
             seen: None,
+            met: None,
         });
         Ok(())
     }

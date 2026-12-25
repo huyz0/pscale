@@ -23,7 +23,8 @@ mod uses;
 pub mod utility;
 
 pub use catalog::{
-    Catalog, CheckDef, ColumnDef, ColumnStats, Identity, IndexDef, MemCatalog, TableDef, ViewDef,
+    Catalog, CheckDef, ColumnDef, ColumnStats, Constraint, Identity, IndexDef, MemCatalog,
+    TableDef, ViewDef,
 };
 pub use error::{SqlError, SqlResult, SqlState};
 pub mod bind;

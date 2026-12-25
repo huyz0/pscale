@@ -97,9 +97,6 @@ impl Binder<'_> {
     pub(crate) fn insert(&mut self, s: &InsertStmt) -> SqlResult<Statement> {
         self.scopes.push(super::Scope::default());
         self.with_clause(s.with_clause.as_ref())?;
-        if s.on_conflict_clause.is_some() {
-            return Err(SqlError::unsupported("ON CONFLICT"));
-        }
         let (table, ids, alias, unaliased) = self.target(s.relation.as_ref())?;
         // What is inserted cannot read the table, which errors may name.
         let item = Self::table_item(&table, &ids, &alias, unaliased);
@@ -323,14 +320,30 @@ impl Binder<'_> {
             }
             (None, None) => unreachable_rows(),
         };
+        // From here on nothing but the table is in scope.
+        self.scope().items = self.scope().hidden.drain(..).map(|(i, _)| i).collect();
+        let conflict = s.on_conflict_clause.as_deref();
+        let mut conflict = conflict
+            .map(|c| self.on_conflict(c, (&table, &ids, &alias)))
+            .transpose()?;
         // RETURNING sees the inserted row under the table's name.
         let item = Self::table_item(&table, &out_ids, &alias, unaliased);
         self.scope().items = vec![item];
         let mut returning = self.returning(&s.returning_list)?;
-        self.with_over(
-            vec![&mut source],
-            returning.iter_mut().map(|(_, e)| e).collect(),
-        );
+        let mut rels = vec![&mut source];
+        let mut exprs: Vec<&mut Expr> = returning.iter_mut().map(|(_, e)| e).collect();
+        if let Some(c) = &mut conflict
+            && let Some(u) = &mut c.update
+            && let Statement::Update {
+                source,
+                assignments,
+                ..
+            } = &mut *u.update
+        {
+            rels.push(source);
+            exprs.extend(assignments.iter_mut().map(|(_, e)| e));
+        }
+        self.with_over(rels, exprs);
         self.scopes.pop();
         let check = self.checks(&table, &out_ids)?;
         Ok(Statement::Insert {
@@ -339,6 +352,7 @@ impl Binder<'_> {
             returning,
             row: out_ids,
             check,
+            conflict,
         })
     }
 

@@ -7,7 +7,7 @@ use pscale_exec::plan::Gives;
 
 use super::inits::Init;
 use super::joined::Beside;
-use crate::bind::Statement;
+use crate::bind::{DoUpdate, Statement};
 use crate::ir::{ColId, Common, Expr, Rel, SortKey};
 
 fn expr(e: &Expr, out: &mut BTreeSet<ColId>) {
@@ -183,7 +183,11 @@ pub(super) fn needed(
     let mut out = BTreeSet::new();
     if let Some(b) = beside {
         out.extend(b.cols.iter().map(|(id, _)| *id));
-        rel(&mut b.recheck, &mut out);
+        b.recheck.iter_mut().for_each(|r| rel(r, &mut out));
+    }
+    if let Some(DoUpdate { update, place, .. }) = met(stmt) {
+        out.insert(*place);
+        out.extend(needed(update, &mut [], &mut None));
     }
     let source = match stmt {
         Statement::Select { rel, output } => {
@@ -237,6 +241,13 @@ pub(super) fn needed(
         i.rels_mut().for_each(|r| rel(r, &mut out));
     }
     out
+}
+
+fn met(stmt: &mut Statement) -> Option<&mut DoUpdate> {
+    match stmt {
+        Statement::Insert { conflict, .. } => conflict.as_mut()?.update.as_mut(),
+        _ => None,
+    }
 }
 
 /// Leaves `r`, the rows of a query of a `WITH`, the columns that something reads, or one: the rows

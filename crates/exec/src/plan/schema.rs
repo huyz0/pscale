@@ -227,8 +227,12 @@ impl PhysicalPlan {
                 source,
                 returning,
                 check,
+                conflict,
             } => {
                 check_tests(check.as_ref(), table)?;
+                if let Some(u) = conflict.as_ref().and_then(|c| c.update.as_ref()) {
+                    u.schema()?;
+                }
                 let s = source.schema()?;
                 if s.len() != columns.len() {
                     return Err(mismatch(format!(
@@ -431,8 +435,8 @@ fn check_whole_rows(
     let same = |s: &[Field]| {
         s.len() == all.len() && s.iter().zip(&all).all(|(a, b)| same_values(a.ty, b.ty))
     };
-    let again = match joined {
-        Some(j) => same(&j.recheck.schema()?),
+    let again = match joined.as_ref().and_then(|j| j.recheck.as_ref()) {
+        Some(p) => same(&p.schema()?),
         None => true,
     };
     if same(s) && again {

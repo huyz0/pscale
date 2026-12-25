@@ -167,6 +167,7 @@ impl Binder<'_> {
             };
         }
         Ok(Statement::Insert {
+            conflict: None,
             table: Arc::clone(table),
             source,
             check,

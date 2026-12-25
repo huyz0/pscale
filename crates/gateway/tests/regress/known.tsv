@@ -88,6 +88,9 @@ identity:106	the type of the column was not changed (ALTER TABLE was refused)
 identity:122	the identity was not changed (ALTER TABLE was refused)
 identity:137	INHERITS is refused
 identity:269	unlogged tables are refused
+insert_conflict:141	the table that inherits from it was refused (INHERITS)
+insert_conflict:144	the table that inherits from it was refused (INHERITS)
+insert_conflict:146	the table that inherits from it was refused (INHERITS)
 sequence:7	the index of pg_class does not exist here
 sequence:79	the sequence was not renamed (ALTER TABLE was refused)
 sequence:80	the sequence was not renamed (ALTER TABLE was refused)

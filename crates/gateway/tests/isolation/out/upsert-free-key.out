@@ -1,0 +1,81 @@
+permutation upsert read ins2 ins1 c1 c2
+step upsert: INSERT INTO p VALUES (10, 1) ON CONFLICT DO NOTHING;
+answer upsert
+  done INSERT 0 0
+  ready T
+step read: SELECT count(*) FROM b;
+answer read
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step ins2: INSERT INTO p VALUES (10, 20);
+answer ins2
+  done INSERT 0 1
+  ready T
+step ins1: INSERT INTO b VALUES (1);
+answer ins1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation upsert read ins2 ins1 c2 c1
+step upsert: INSERT INTO p VALUES (10, 1) ON CONFLICT DO NOTHING;
+answer upsert
+  done INSERT 0 0
+  ready T
+step read: SELECT count(*) FROM b;
+answer read
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step ins2: INSERT INTO p VALUES (10, 20);
+answer ins2
+  done INSERT 0 1
+  ready T
+step ins1: INSERT INTO b VALUES (1);
+answer ins1
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation read upsert ins1 ins2 c1 c2
+step read: SELECT count(*) FROM b;
+answer read
+  columns count:20:8:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step upsert: INSERT INTO p VALUES (10, 1) ON CONFLICT DO NOTHING;
+answer upsert
+  done INSERT 0 0
+  ready T
+step ins1: INSERT INTO b VALUES (1);
+answer ins1
+  done INSERT 0 1
+  ready T
+step ins2: INSERT INTO p VALUES (10, 20);
+answer ins2
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I

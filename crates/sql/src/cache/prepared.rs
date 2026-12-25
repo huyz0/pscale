@@ -22,6 +22,7 @@ use crate::bind::{Bound, Statement};
 use crate::catalog::Catalog;
 use crate::catalog::{TableDef, ViewDef};
 use crate::error::{SqlError, SqlResult, SqlState};
+use crate::plan::program::MET_ROWS;
 use crate::plan::{Generic, PlanSettings, Program, Sizes, plan_generic, tables as read};
 use crate::types::SqlType;
 use crate::{OutputColumn, bind_sql};
@@ -31,9 +32,23 @@ fn tables(bound: &Bound) -> Vec<Arc<TableDef>> {
     let mut out = Vec::new();
     match &bound.stmt {
         Statement::Select { rel, .. } => read(rel, &mut out),
-        Statement::Insert { table, source, .. }
-        | Statement::Update { table, source, .. }
-        | Statement::Delete { table, source, .. } => {
+        Statement::Insert {
+            table,
+            source,
+            conflict,
+            ..
+        } => {
+            out.push(Arc::clone(table));
+            read(source, &mut out);
+            let update = conflict.iter().filter_map(|c| c.update.as_ref());
+            for u in update {
+                if let Statement::Update { source, .. } = &*u.update {
+                    read(source, &mut out);
+                }
+            }
+            out.retain(|t| t.id != MET_ROWS);
+        }
+        Statement::Update { table, source, .. } | Statement::Delete { table, source, .. } => {
             out.push(Arc::clone(table));
             read(source, &mut out);
         }

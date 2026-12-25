@@ -50,6 +50,10 @@ impl Catalog for Sized {
         self.of.table(schema, name)
     }
 
+    fn constraint(&self, table: &TableDef, name: &str) -> Option<crate::catalog::Constraint> {
+        self.of.constraint(table, name)
+    }
+
     fn schema_exists(&self, schema: &str) -> bool {
         self.of.schema_exists(schema)
     }

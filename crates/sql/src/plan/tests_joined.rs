@@ -31,7 +31,12 @@ fn a_joined_row_carries_what_is_read_of_the_others() {
     let columns = |sql| {
         let (source, joined) = joined(sql);
         let rows = source.schema().expect("a schema");
-        let again = joined.recheck.schema().expect("a schema");
+        let again = joined
+            .recheck
+            .as_ref()
+            .expect("looks again")
+            .schema()
+            .expect("a schema");
         assert_eq!(rows.len(), again.len(), "{sql}");
         let types = |of: &[pscale_exec::types::Field]| of.iter().map(|f| f.ty).collect::<Vec<_>>();
         assert_eq!(types(&rows), types(&again), "{sql}");
@@ -61,7 +66,7 @@ fn a_joined_row_carries_what_is_read_of_the_others() {
 fn a_changed_row_is_looked_at_beside_the_rows_it_was_joined_to() {
     let sql = "update t set b = length(u.y) from u where t.a = u.x and t.b > 3";
     let (source, joined) = joined(sql);
-    let mut read = tables(&joined.recheck);
+    let mut read = tables(&joined.recheck.expect("looks again"));
     read.sort_unstable();
     assert_eq!(read, [u64::from(BESIDE_ROW), u64::from(CHANGED_ROW)]);
     assert!(tables(&source).iter().all(|t| !read.contains(t)));

@@ -3,6 +3,7 @@
 use pscale_catalog::entry::{index_entry, row_key};
 use pscale_exec::row::encode;
 use pscale_exec::types::Datum;
+use pscale_sql::IndexDef;
 use pscale_txn::{LockMode, RowOp};
 
 use super::Target;
@@ -22,17 +23,18 @@ impl Target<'_> {
     }
 
     /// Writes the entries of `new`, whose key is `list.to`, and removes those of `old`, whose key
-    /// is `list.key`.
+    /// is `list.key`, in the indexes that are `wanted`.
     pub(super) fn index(
         &self,
         list: &mut List,
         old: Option<&[Datum]>,
         new: Option<&[Datum]>,
+        wanted: impl Fn(&IndexDef) -> bool,
     ) -> Result<()> {
         let (db, rows) = (self.st.db, &self.table.rows);
         let List { ops, key, to, .. } = list;
         let [(from_entry, from_value), (to_entry, to_value)] = &mut list.entries;
-        for i in &self.table.indexes {
+        for i in self.table.indexes.iter().filter(|i| wanted(i)) {
             let had = old
                 .map(|row| index_entry(from_entry, from_value, db, rows, i, row, key))
                 .transpose()?;

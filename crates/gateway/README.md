@@ -35,8 +35,8 @@ is a node's `Service`, `Session` one client's.
 
 ## Where it differs from Postgres 17
 
-Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse (`ON CONFLICT`,
-`FOR UPDATE`, `serial`,
+Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse
+(`FOR UPDATE`, `serial`,
 temporary tables and others), schemas but `public`, two-phase commit, settings that would
 have to act and do not (`idle_in_transaction_session_timeout`), client encodings but UTF8.
 
@@ -50,6 +50,9 @@ Answered otherwise:
 - `random()` after `setseed` begins anew when the session goes on at another node, as does what
   `now()` says in a block that has only begun.
 - A numeric has at most 38 digits.
+- `ON CONFLICT DO UPDATE` computes what it sets for up to 256 KiB of rows at once: an error there comes before that of a constraint which an earlier of these rows breaks.
+- `ON CONFLICT` over several unique keys may keep a lock on a free key of a row that it did not insert, until the transaction ends, if the row in the way came after the statement began.
+- From REPEATABLE READ on, `ON CONFLICT DO NOTHING` passes over a row that others rewrote since the snapshot with the same values, where Postgres fails with `40001`.
 - Constants that fail (`1/0`) fail when the query runs: in a `CASE` branch that a parameter rules
   out Postgres drops them first, and before an `OR true` it raises them. In a column of a `UNION ALL`
   that nobody reads they do not fail.

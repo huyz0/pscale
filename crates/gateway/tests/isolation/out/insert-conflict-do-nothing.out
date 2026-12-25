@@ -1,0 +1,48 @@
+permutation donothing1 donothing2 c1 select2 c2
+step donothing1: INSERT INTO ints(key, val) VALUES(1, 'donothing1') ON CONFLICT DO NOTHING;
+answer donothing1
+  done INSERT 0 1
+  ready T
+step donothing2: INSERT INTO ints(key, val) VALUES(1, 'donothing2') ON CONFLICT DO NOTHING;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer donothing2
+  done INSERT 0 0
+  ready T
+step select2: SELECT * FROM ints;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  row 1 | donothing1
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation donothing1 donothing2 a1 select2 c2
+step donothing1: INSERT INTO ints(key, val) VALUES(1, 'donothing1') ON CONFLICT DO NOTHING;
+answer donothing1
+  done INSERT 0 1
+  ready T
+step donothing2: INSERT INTO ints(key, val) VALUES(1, 'donothing2') ON CONFLICT DO NOTHING;
+waits
+step a1: ABORT;
+answer a1
+  done ROLLBACK
+  ready I
+answer donothing2
+  done INSERT 0 1
+  ready T
+step select2: SELECT * FROM ints;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  row 1 | donothing2
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
