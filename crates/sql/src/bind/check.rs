@@ -10,6 +10,7 @@ use crate::catalog::{Catalog, CheckDef, ColumnDef, MemCatalog, TableDef};
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{BoolTest, CastKind, ColId, Expr, Form, Value};
 use crate::pgcat::pg;
+use crate::resolve::Ctx;
 use crate::types::{INT4, Oid, SqlType};
 
 /// Binds the condition of a `CHECK` of `table`, where `sql` holds it, as `cookConstraint` does:
@@ -43,6 +44,31 @@ fn over_row(
     let ids: Vec<ColId> = columns.map(|c| b.new_col(&table.name, &c.name)).collect();
     let e = bind(&mut b, &ids)?;
     b.pending.map_or(Ok(e), Err)
+}
+
+/// Binds `e`, where `sql` holds it, as what a column of `table` gets that is given the type `to`: none if
+/// that is not to be had by an assignment. Without `to` it is only read.
+pub(crate) fn bind_transform(
+    sql: &str,
+    e: &Node,
+    table: &TableDef,
+    to: Option<SqlType>,
+) -> SqlResult<Option<Expr>> {
+    let (catalog, settings) = (MemCatalog::new(), Settings::default());
+    let mut b = Binder::new(&catalog, &settings, sql);
+    let columns = table.columns.iter();
+    let ids: Vec<ColId> = columns.map(|c| b.new_col(&table.name, &c.name)).collect();
+    b.clause = Clause::Transform;
+    b.scopes.push(Scope {
+        items: vec![Binder::table_item(table, &ids, &table.name, true)],
+        ..Scope::default()
+    });
+    let bound = b.expr(e)?;
+    let bound = match to {
+        Some(ty) => b.coerce(bound, ty, Ctx::Assignment, -1)?,
+        None => Some(bound),
+    };
+    b.pending.map_or(Ok(bound), Err)
 }
 
 /// The columns of `table` that `check`, one of its own, reads, in the order that it names them.

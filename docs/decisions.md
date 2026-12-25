@@ -4152,19 +4152,45 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - **`CACHE` is kept and shown but changes nothing:** a session never keeps numbers for itself, since taking one costs a look in the node's memory.
 - **A write takes the numbers of a batch of rows together.** An `INSERT` that fails has taken those of rows after the one that failed, too, where Postgres stops at it. A `SELECT` takes them row by row, since a `LIMIT` or a cursor may stop.
   Calls in `RETURNING` are made once all rows are written, so `currval` there is the last row's.
-- **`ADD COLUMN` and `DROP COLUMN` change the catalog only.** A row says how many columns it has. The decoder gives those it lacks the default as it was computed when the column came. A dropped column keeps its place without a name.
+- **`ADD COLUMN` and `DROP COLUMN` change the catalog only.** A row says how many columns it has. A table of the catalog keeps, for each column that was added, the value its default had then, as rows have it (`attmissingval`),
+  and the plan carries those of its tables. Whatever reads a row gives it what it lacks before anything else sees it, so that no operator knows of short rows. A table without added columns pays one look for each cursor.
+  A dropped column keeps its place without a name.
+- **A default that is volatile, and a new `serial` or identity column, write every row,** in one transaction with the definition, by the plan of `UPDATE t SET c = DEFAULT`. Postgres writes a new file. A transaction whose snapshot is
+  from before finds rows without a value that none may lack and gets `40001`, where Postgres shows it an empty table (its manual's caveat on `ALTER TABLE`). A new column of type `vector` with a default writes the rows too, since a search index reads
+  them as they are stored. There a row without the column is null, so one that was cut short is no longer told from one from before.
+  An index over the words of a text is told the default instead, since texts often have one and a word of it may be looked for: what describes the index to the service that builds it has the value of the column that is indexed, so rows from before are found by its words and none is written. All indexes of a bucket share the 4 MB that may be said of them, so an index over a default above 4 KiB is not built, and its statements scan.
+- **What rows lack is 1 MB together at most,** as a whole row is: each reader makes such rows and the catalog holds the values, in a process that all databases share. Another long default gets `54000`; dropping a column gives its room back.
+  All tables of a database together have 16 MB. A plan counts what the rows of its tables lack in the cache's budget. A row that fits only without what it lacks can be read but no longer written.
 - **A dropped index's predicate locks go to its table's rows,** as `index_drop` has it. What a SERIALIZABLE transaction read of an index tells which writes it missed, and once the index is gone no write
   meets that. Nobody waits for a reader, and a statement of a database that drops nothing pays one look at an empty list for each range it reads. A statement planned before the drop may read by the
   index after it: until the drop commits it reads all of the rows too, later it gets `40001`. In a database spread over groups what was read is tested at the commit. There whoever reads any of an
   index also remembers one key, made of the index's number alone, which the drop writes in the table's group. A drop at any level minds a
   transaction in doubt that read the index, as only SERIALIZABLE writers do otherwise, and is refused rather than waiting where a wait could close a circle.
   A statement at one snapshot waits for definitions on their way to the log that are in it, before it looks up the newest catalog: a plan by an index that is gone would miss rows.
+- **`ALTER TABLE` comes in three parts:** first the forms that leave every row as it is; then `ADD COLUMN`; then a column's type and the primary key, which write the rows under a new storage id beside the old ones, so that
+  who reads them goes on. A command does its steps in Postgres's order (`ATController`) on the catalog; then the newest rows, with the table locked against writers, are read once for all new `NOT NULL`s and `CHECK`s. They are tested by the
+  query that tests an `UPDATE`'s rows, planned for a table that has the new conditions alone, so there is one evaluator.
+- **Rows that are written anew go under a new number, their heap,** where the table's own number would be in their keys. The table keeps its number, and with it all that the catalog says of it. A row of the catalog names the heap once there is one, so
+  a table that was never rewritten costs nothing. Whoever reads the old rows goes on; a transaction whose snapshot is older gets `40001`, where Postgres shows it an empty table. Nothing takes back the room of
+  the old rows yet, as with a dropped table's (M3 server); the row of the catalog says which are over.
+- **An index is made anew only if it holds a column whose stored values change, or a new key:** its entries have the columns of the table's key and not a place in a file, so another type of another column leaves them right. A search index is always made
+  anew, since its manifest names the heap. An index that a default or `CHECK` names by its number is not (`0A000`).
+- **No row is written where the values are stored alike:** `text` and `varchar` without a shorter length, `numeric` with more digits before the point, times with more digits of a second and `varbit` with more bits, as in Postgres (`ATColumnChangeRequiresRewrite`).
+  Postgres spares some more, whose values we store otherwise or have not looked into: `int` to `oid`, `cidr` to `inet`, `bit` to `varbit`, arrays of `varchar` to `text[]`, `interval` with more digits, `timestamp` to `timestamptz` in UTC.
+- **The values of a new type come from an `UPDATE` over the old form of the table,** with a column beside each one that changes, so `USING` runs by the batch and reads the row as it was; the row then passes the same test as with any `ALTER TABLE`, and is written.
+- **A table's rows are stored by its primary key, so another key writes them all,** also where Postgres only builds an index: `ADD PRIMARY KEY`, `DROP CONSTRAINT` of one, and `DROP COLUMN` of a column in it. The hidden row id of a table without
+  a key loses its values when a key comes; its place is used again when the key goes. Such a change is one transaction and has its limit of size (FR-X7).
+- **`ALTER TABLE` waits for the table's writers and not for its readers,** as `DROP` does, where Postgres locks out both. A statement that reads goes on with the plan it has. A transaction at one snapshot reads the rows of that snapshot by the
+  names of now, as Postgres does for a table that it had not touched, and what it writes has to pass the constraints of now. A `NOT NULL` that is newer than the snapshot does not hold for those rows, so its planner is not told of it.
+- **A dropped column has an empty name in the catalog,** as the hidden row id has, and no statement can name either. A null is no default, unless the type's length is applied to it: `pg_attrdef` has no row for one either.
 - **Foreign keys lock the row referred to for key share,** in the current version and not the snapshot's, by the batch at the end of the statement. Actions are writes of their own; deferred ones run at `COMMIT`.
 
 **Evidence**
 - `ExecRelCheck` goes by the relation cache's list, which `CheckConstraintFetch` sorts by name; `ExecConstraints` tests `NOT NULL` first; `ExecUpdateAct` calls it before `table_tuple_update`, which waits
   (`execMain.c`, `relcache.c`, `nodeModifyTable.c`, 17.12) `[src]`. All of it is in `crates/gateway/tests/oracle/checks.txt`, recorded.
 - `SEQ_LOG_VALS` is 32: Postgres logs a sequence that many numbers ahead, and skips them after a crash (`sequence.c`) `[src]`.
+- `ATPrepCmd` and `ATRewriteCatalogs` give the passes, `ATRewriteTable` tests `NOT NULL`s in the order of the columns and then each new check (`tablecmds.c`) `[src]`.
+- A type's change drops what depends on the column and makes it again from its text, constraints' indexes before others (`ATExecAlterColumnType`, `ATPostAlterTypeCleanup`, same file) `[src]`.
 - `attmissingval` keeps the default of an added column in Postgres since 11 (`heap_getnextattr`, `catalog/pg_attribute.h`) `[src]`.
 
 **Not chosen**
@@ -4174,6 +4200,12 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - *What a session took last, sent with each statement to the node that relays it* (OQ-69), so that `currval` works on after its database moved to another node: bytes on every insert for a call that is seldom made. It says `55000` there, as in a new session.
 - *Indexes kept until the SERIALIZABLE transactions that read them are over,* by a lock of the table that each such statement takes: every reader pays for a drop that seldom comes. The lock goes with a savepoint though the client has
   seen what was read, and in a spread database it makes a part that only read one that has to prepare.
+- *A lock of `ALTER TABLE` that waits for readers:* each `SELECT` would have to lock its tables, which today takes no lock at all, and one long report would hold back every writer behind the waiting `ALTER`.
+- *What rows lack given by the readers of each column,* which is less to copy for a row of many columns: the scan has five ways to read a column, and joins by key, indexes, `CHECK`s and search four more, each of which would have to know.
+- *A new table in place of the old,* with its name and all else moved over: each index, sequence, default and lock names the table by its number, and whoever waits for its lock would wait for one that is gone.
+- *Rows rewritten where they are:* a key holds one version for each commit, so an old reader could go on, but with another key the old and new rows lie in one range and no one could tell them apart.
+- *A primary key as a unique index beside a row id,* so that adding one writes no row: every read by key would then take two looks, for the life of the table.
+- *Rows completed when they are folded into files:* a fold would need the catalog of each database, and a row may be younger than the definition that it is read by.
 - *A block of numbers for each node:* numbers out of order over sessions, which `serial` keys and their indexes would show. One node leads a database's catalog anyway.
 
 **Reopen if:** `scripts/server-vs-pg.sh` shows an insert with constraints or a `serial` key that takes more CPU than Postgres's, or a table in a spread database waits for numbers from its anchor for more than a tenth of its inserts' time.

@@ -243,7 +243,10 @@ impl Session {
         let table = table.ok_or_else(|| SqlError::internal("a COPY to a table not there"))?;
         out.copy_in(format(&options), columns.len());
         let asked = Asked::by(&table);
+        let row_id = table.row_id().filter(|_| is_plain);
+        let before = |id| columns.iter().take_while(|c| c.at < id).count();
         let into = Destination {
+            row_id: row_id.map(|id| (before(id), id)),
             st: self.statement(&mut seen, Arc::from([])),
             table,
             columns,

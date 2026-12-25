@@ -397,8 +397,8 @@ impl Path {
                 return Ok(at as i32 + 1);
             }
         } else if let Some(t) = table {
-            let own = t.def.columns.iter().position(|c| &*c.name == name);
-            if let Some(n) = own.map(|i| i as i32 + 1).or(system) {
+            let own = t.attributes().find(|(_, c)| &*c.name == name);
+            if let Some(n) = own.map(|(i, _)| t.attnum(i).into()).or(system) {
                 return Ok(n);
             }
         }
@@ -422,7 +422,9 @@ impl Path {
             if let Some(i) = made::indexes(t).find(|i| i.id == oid) {
                 return (1..=i.columns.len() as i32).contains(&column);
             }
-            within(t.def.columns.len())
+            // A dropped one has no rights.
+            let mut own = t.attributes().filter(|(_, c)| !c.is_hidden());
+            within(0) || own.any(|(i, _)| i32::from(t.attnum(i)) == column)
         })
     }
 

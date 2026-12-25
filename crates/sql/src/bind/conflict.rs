@@ -108,6 +108,7 @@ impl Binder<'_> {
             name: "".into(),
             ty: SqlType::new(INT4),
             not_null: true,
+            old_nulls: false,
             default: None,
             identity: None,
             stats: None,

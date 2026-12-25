@@ -1,0 +1,73 @@
+# `ALTER TABLE` of tables with indexes `USING gin`.
+create table t (id int primary key, n int, d text, w varchar(20), f char(8), j json, b jsonb, s tsvector)
+insert into t values (1, 10, 'The cats sat', 'big dogs', 'fishes', '{"a": "two birds"}', '{"a": "two birds"}', 'cat dog'), (2, 20, null, null, null, null, null, null), (3, 30, 'dogs', 'cat', 'birds', '["cats"]', '["cats"]', 'bird:3')
+create index d on t using gin (to_tsvector('english', d))
+create index w on t using gin (to_tsvector('english', w))
+create index f on t using gin (to_tsvector('simple', f))
+create index j on t using gin (to_tsvector('english', j))
+create index b on t using gin (to_tsvector('english', b))
+create index s on t using gin (s) with (fastupdate=off)
+select id from t where to_tsvector('english', d) @@ 'cat' order by id
+alter table t add column later text default 'some cats'
+insert into t (id, later) values (4, 'a dog'), (5, null), (6, default)
+create index later on t using gin (to_tsvector('english', later))
+select id, later from t where to_tsvector('english', later) @@ 'cat' order by id
+select id from t where to_tsvector('english', later) @@ '!cat' order by id
+update t set later = 'no more' where id = 1
+select id from t where to_tsvector('english', later) @@ 'cat' order by id
+alter table t add column sl tsvector default 'x y', add column jl jsonb default '["z"]'
+create index sl on t using gin (sl)
+create index jl on t using gin (to_tsvector('simple', jl))
+select id from t where sl @@ 'x & y' order by id
+select id from t where to_tsvector('simple', jl) @@ 'z' and id < 3 order by id
+alter table t rename column later to newest
+alter table t rename column s to words
+alter table t rename to u
+select id from u where to_tsvector('english', newest) @@ 'cat' order by id
+select id from u where words @@ 'cat' order by id
+select indexrelid::regclass, indkey, pg_get_indexdef(indexrelid) from pg_index where indrelid = 'u'::regclass order by indexrelid::regclass::text
+alter table u alter n type bigint using n * 2
+select id from u where to_tsvector('english', newest) @@ 'cat' order by id
+select id from u where to_tsvector('english', d) @@ 'dog' order by id
+select id from u where sl @@ 'x & y' order by id
+insert into u (id, n, d) values (7, 1, 'seven dogs')
+select id from u where to_tsvector('english', d) @@ 'dog' order by id
+alter table u drop column n
+select id from u where to_tsvector('english', d) @@ 'dog' order by id
+select id from u where words @@ 'cat' order by id
+select indexrelid::regclass, indkey, pg_get_indexdef(indexrelid) from pg_index where indrelid = 'u'::regclass order by indexrelid::regclass::text
+alter table u alter d type varchar(30), alter w type text, alter f type text, alter j type jsonb, alter b type json
+select indexrelid::regclass, indkey, pg_get_indexdef(indexrelid) from pg_index where indrelid = 'u'::regclass order by indexrelid::regclass::text
+select id from u where to_tsvector('english', d) @@ 'dog' order by id
+select id from u where to_tsvector('english', w) @@ 'dog' order by id
+select id from u where to_tsvector('simple', f) @@ 'fishes' order by id
+select id from u where to_tsvector('english', j) @@ 'bird' order by id
+select id from u where to_tsvector('english', b) @@ 'bird' order by id
+alter table u alter w type text using w || ' and cats'
+select id from u where to_tsvector('english', w) @@ 'cat' order by id
+alter table u alter newest type int using 1
+alter table u alter newest type tsvector using null
+alter table u alter newest type text[] using null
+alter table u alter words type text
+alter table u alter words type int using 1
+alter table u alter d type json using to_json(d)
+alter table u alter j type text
+select id from u where to_tsvector('english', j) @@ 'bird' order by id
+alter table u drop constraint u_pkey
+alter table u drop constraint t_pkey
+select id from u where to_tsvector('english', newest) @@ 'cat' order by id
+insert into u (id, newest) values (1, 'one more cat')
+select id from u where to_tsvector('english', newest) @@ 'cat' order by id
+alter table u add primary key (id)
+delete from u where newest = 'one more cat'
+alter table u add primary key (id)
+select id from u where to_tsvector('english', newest) @@ 'cat' order by id
+begin
+alter table u drop column newest, alter id type bigint
+select id from u where words @@ 'cat' order by id
+select indexrelid::regclass from pg_index where indrelid = 'u'::regclass order by indexrelid::regclass::text
+rollback
+select id from u where to_tsvector('english', newest) @@ 'cat' order by id
+alter table u drop column d, drop column words
+select indexrelid::regclass, indkey, pg_get_indexdef(indexrelid) from pg_index where indrelid = 'u'::regclass order by indexrelid::regclass::text
+drop table u

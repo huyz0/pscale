@@ -206,11 +206,21 @@ impl Session {
                 let reads = (&d.style, Some(self.block.now()));
                 let path = &d.bind.search_path;
                 let own = &self.block.lent.numbers.own;
+                let seen = self.gucs.seen();
+                let made = (self.db.data).create_table(&txn, c, path, reads, own, seen.as_deref());
                 // A definition is rare, and its future would make every session larger.
-                let made = Box::pin(self.db.data.create_table(&txn, c, path, reads, own));
+                let made = Box::pin(made);
                 let notice = self.stop.unless(pin!(made)).await?;
                 self.block.define();
                 self.tell(notice, notices);
+            }
+            Utility::AlterTable(a) => {
+                self.check_writable(tag)?;
+                self.alter(a, notices).await?;
+            }
+            Utility::Rename(r) => {
+                self.check_writable(tag)?;
+                self.rename(r, notices).await?;
             }
             Utility::CreateIndex(c) => {
                 self.check_writable(tag)?;
@@ -319,14 +329,14 @@ impl Session {
     }
 
     /// The transaction of a definition, a statement of its own there.
-    fn define(&mut self) -> Result<std::sync::Arc<pscale_store::Txn>> {
+    pub(crate) fn define(&mut self) -> Result<std::sync::Arc<pscale_store::Txn>> {
         self.keep_last()?;
         let txn = self.txn()?;
         txn.statement()?;
         Ok(txn)
     }
 
-    fn tell(&self, all: impl IntoIterator<Item = Notice>, notices: &mut Vec<PgError>) {
+    pub(crate) fn tell(&self, all: impl IntoIterator<Item = Notice>, notices: &mut Vec<PgError>) {
         notices.extend(all.into_iter().map(|n| {
             let mut code = [0; 5];
             code.copy_from_slice(n.code.as_bytes());

@@ -35,17 +35,24 @@ pub struct Session {
     pub reads: (Style, Option<i64>),
     /// How far the sequences are that it made or changed.
     pub own: OwnNumbers,
+    /// What the names in definitions were looked up in, where that is not the newest catalog.
+    pub seen: Option<Arc<Snapshot>>,
 }
 
 impl Session {
     pub fn new(db: &Arc<Database>, iso: Isolation) -> Self {
+        Session::over(db, begin(db.store(), iso), iso)
+    }
+
+    pub fn over(db: &Arc<Database>, txn: Txn, iso: Isolation) -> Self {
         Session {
             db: Arc::clone(db),
-            txn: begin(db.store(), iso),
+            txn,
             catalog: TxnCatalog::default(),
             iso,
             reads: (Style::default(), Some(0)),
             own: OwnNumbers::default(),
+            seen: None,
         }
     }
 
@@ -57,7 +64,14 @@ impl Session {
         Ok(match utility(&stmts[0], sql)?.expect(sql) {
             Utility::CreateTable(c) => {
                 let n = db
-                    .create_table(t, &c, &p, (&self.reads.0, self.reads.1), &self.own)
+                    .create_table(
+                        t,
+                        &c,
+                        &p,
+                        (&self.reads.0, self.reads.1),
+                        &self.own,
+                        self.seen.as_deref(),
+                    )
                     .await?;
                 n.into_iter().collect()
             }
@@ -87,6 +101,29 @@ impl Session {
                 let mut all = Vec::new();
                 db.drop_index(t, &d, &p, &mut all).await?;
                 all
+            }
+            Utility::AlterTable(a) => {
+                let by = pscale_catalog::Asker {
+                    path: &p,
+                    style: &self.reads.0,
+                    now: self.reads.1,
+                    user: "me",
+                    own: &self.own,
+                    seen: self.seen.as_deref(),
+                    // Every default is an `int` of seven.
+                    value: &|_| {
+                        Ok(pscale_catalog::Fill::Same(
+                            [&[1, 0, 0][..], &[7, 0, 0, 0]].concat().into(),
+                        ))
+                    },
+                };
+                let mut all = Vec::new();
+                db.alter_table(t, &a, by, &mut all).await?;
+                all
+            }
+            Utility::Rename(r) => {
+                let n = db.rename(t, &r, &p).await?;
+                n.into_iter().collect()
             }
             other => panic!("{other:?}"),
         })
@@ -176,7 +213,7 @@ pub async fn through(s: &Session, table: u32, index: u32, group: u64) -> Vec<Vec
         let mut k = Vec::new();
         match index {
             0 => k.extend_from_slice(c.row(i).0),
-            _ => entry::row_of_entry(&mut k, c.row(i).0, c.row(i).1).unwrap(),
+            _ => entry::row_of_entry(&mut k, 0, c.row(i).0, c.row(i).1).unwrap(),
         }
         out.push(k);
     }

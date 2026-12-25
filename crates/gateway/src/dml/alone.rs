@@ -7,7 +7,7 @@ use pscale_sql::plan::program::WriteKind;
 use pscale_txn::{Current, Insert, LockMode, RowOp};
 
 use super::list::{List, Source};
-use super::{Target, failed, is_row, split};
+use super::{Target, failed, split};
 use crate::error::{Failure, Result, concurrent_update};
 
 /// How an operation that the store left alone ended.
@@ -45,7 +45,7 @@ impl Target<'_> {
                 }
                 // It broke none, or it would not have come to be inserted.
                 self.broken(&mut row);
-                if self.table.has_row_id() && is_row(key) {
+                if self.table.has_row_id() && self.is_row(key) {
                     self.with_next_id(row).await?;
                     return Ok(Alone::Row(true));
                 }
@@ -133,7 +133,7 @@ impl Target<'_> {
             }
             match list.ops.get(done) {
                 RowOp::Insert(key, value) => {
-                    let is_there = self.table.has_row_id() && is_row(key);
+                    let is_there = self.table.has_row_id() && self.is_row(key);
                     if !is_there && !self.claim(key, value).await? {
                         return Err(self.key_taken(key, row));
                     }

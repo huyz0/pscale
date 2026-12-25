@@ -154,6 +154,8 @@ const AHEAD_BYTES: usize = 256 << 10;
 /// The rows that a range of index entries stands for.
 pub(super) struct Indexed {
     pub(super) entries: Chunks,
+    /// What number the rows are stored under.
+    heap: u32,
     /// The keys of the rows that the next entries stand for, and where each ends.
     pub(super) keys: Vec<u8>,
     pub(super) ends: Vec<usize>,
@@ -186,12 +188,13 @@ enum Next {
 }
 
 impl Indexed {
-    pub(super) fn new(entries: Chunks, held: Reservation) -> Self {
+    pub(super) fn new(entries: Chunks, heap: u32, held: Reservation) -> Self {
         let found = Found::known(entries.rows.clone(), entries.view, held);
         Indexed {
             first: found.most(),
             beside: Beside::new(&entries),
             entries,
+            heap,
             keys: Vec::new(),
             ends: Vec::new(),
             looked: 0,
@@ -217,7 +220,7 @@ impl Indexed {
                 return Ok(false);
             };
             let (entry, value) = self.entries.chunk.row(i);
-            row_of_entry(&mut self.one, entry, value)?;
+            row_of_entry(&mut self.one, self.heap, entry, value)?;
             if self.ends.is_empty() {
                 // The others are about as long.
                 self.ends.reserve(most);
@@ -356,7 +359,7 @@ impl RowCursor for Indexed {
         Ok(parts
             .into_iter()
             .map(|c| {
-                let mut part = Indexed::new(c, self.found.another());
+                let mut part = Indexed::new(c, self.heap, self.found.another());
                 part.only = self.only.another();
                 Box::new(part) as Cursor
             })

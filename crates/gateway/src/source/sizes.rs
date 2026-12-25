@@ -67,7 +67,7 @@ pub(crate) struct Sized<'a> {
 
 impl Sized<'_> {
     /// Asks the storage; `None` where it does not tell.
-    fn weigh(&self, table: u32) -> Option<Weight> {
+    fn weigh(&self, (table, heap): (u32, u32)) -> Option<Weight> {
         let rows = InGroup {
             txn: Arc::clone(self.txn),
             stop: Arc::clone(self.stop),
@@ -77,7 +77,7 @@ impl Sized<'_> {
             },
         };
         let mut prefix = Vec::with_capacity(key::PREFIX);
-        key::begin(&mut prefix, self.db, table, 0);
+        key::begin(&mut prefix, self.db, table, heap);
         let (lo, hi) = key::all(&prefix);
         // Who is told to stop meets that again.
         rows.weigh(slice(&lo), slice(&hi)).ok()?
@@ -126,7 +126,7 @@ impl Catalog for Sized<'_> {
         {
             return Some(s.rows);
         }
-        let Some(Weight { keys, own }) = self.weigh(table.id) else {
+        let Some(Weight { keys, own }) = self.weigh((table.id, table.heap)) else {
             return known.map(|s| s.rows);
         };
         let of = |rows: usize| (rows as f64).max(SMALL);

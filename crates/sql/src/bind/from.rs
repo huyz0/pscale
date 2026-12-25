@@ -98,14 +98,12 @@ impl Binder<'_> {
         )?;
         let mut cols = Vec::with_capacity(names.len());
         let mut ids = Vec::with_capacity(table.columns.len());
-        for (name, c) in names.into_iter().zip(&table.columns) {
-            let id = self.new_col(&alias, &name);
+        let mut names = names.into_iter();
+        for c in &table.columns {
+            let name = (!c.is_hidden()).then(|| names.next()).flatten();
+            let id = self.new_col(&alias, name.as_deref().unwrap_or_default());
             ids.push(id);
-            cols.push(ScopeCol { name, id, ty: c.ty });
-        }
-        // The hidden column is the last.
-        if ids.len() < table.columns.len() {
-            ids.push(self.new_col(&alias, ""));
+            cols.extend(name.map(|name| ScopeCol { name, id, ty: c.ty }));
         }
         let kind = match table.schema.as_str() {
             "pg_catalog" | "information_schema" => Kind::System,

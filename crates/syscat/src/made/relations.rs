@@ -21,14 +21,9 @@ use Datum::{Bool, Int2, Int4, Null, Oid};
 
 pub(super) type To<'a> = &'a mut dyn FnMut(&[Datum]) -> Result<()>;
 
-/// The columns that a statement can name.
-fn columns(t: &Table) -> impl Iterator<Item = &ColumnDef> {
-    t.def.columns.iter().filter(|c| !c.is_hidden())
-}
-
-/// The number of a column, counted from 1.
-fn number(ordinal: usize) -> i16 {
-    ordinal as i16 + 1
+/// The number of the `n`th column of an index, from 0 on.
+fn number(n: usize) -> i16 {
+    n as i16 + 1
 }
 
 /// What a row of `pg_class` says that another may not.
@@ -97,7 +92,7 @@ pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
                 schema: &t.def.schema,
                 kind: b'r',
                 method: HEAP,
-                columns: columns(t).count(),
+                columns: t.attributes().count(),
                 has_index: indexes_of(t).next().is_some(),
                 checks: t.def.checks.len(),
                 rows: None,
@@ -151,6 +146,7 @@ fn fixed(name: &str, ty: u32) -> ColumnDef {
         not_null: true,
         default: None,
         identity: None,
+        old_nulls: false,
         stats: None,
     }
 }
@@ -182,10 +178,20 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
             s.collation = 0;
         }
         let dims = i16::from(pscale_sql::types::element_type(c.ty.oid).is_some());
+        let dropped = c.is_hidden();
+        let name = if dropped {
+            text(&format!("........pg.dropped.{n}........"))
+        } else {
+            text(&c.name)
+        };
         to(&[
             Oid(rel),
-            text(&c.name),
-            Oid(if is_name { CSTRING } else { c.ty.oid }),
+            name,
+            Oid(match c.ty.oid {
+                _ if dropped => 0,
+                _ if is_name => CSTRING,
+                oid => oid,
+            }),
             Int2(s.len),
             Int2(n),
             Int4(-1),
@@ -195,7 +201,7 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
             char(s.align),
             char(s.storage),
             char(0),
-            Bool(c.not_null && !of_index),
+            Bool(c.not_null && !of_index && !dropped),
             Bool(!of_index && has_default(c)?),
             Bool(false),
             char(match c.identity.filter(|_| !of_index) {
@@ -204,7 +210,7 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
                 Some(_) => b'd',
             }),
             char(0),
-            Bool(false),
+            Bool(dropped),
             Bool(true),
             Int2(0),
             Oid(s.collation),
@@ -220,8 +226,8 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
             for (n, name, ty) in SYSTEM_COLUMNS {
                 attribute(t.def.id, n, &fixed(name, ty), None)?;
             }
-            for (i, c) in columns(t).enumerate() {
-                attribute(t.def.id, number(i), c, None)?;
+            for (i, c) in t.attributes() {
+                attribute(t.def.id, t.attnum(i), c, None)?;
             }
         }
         for index in indexes_of(t).filter(|i| wanted.has(i.id)) {
@@ -261,7 +267,7 @@ pub(super) fn indexes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
             let types = || i.types(t);
             let keys = i.columns.iter().map(|c| match i.config {
                 Some(_) => Int2(0),
-                None => Int2(number(*c)),
+                None => Int2(t.attnum(*c)),
             });
             let expression = i.config.map(|_| Tree::Key(t.def.id, i.id));
             let width = i.columns.len() as i16;
@@ -380,7 +386,7 @@ fn checks(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
                 if columns.is_empty() {
                     Null
                 } else {
-                    shorts(columns.into_iter().map(number))?
+                    shorts(columns.into_iter().map(|c| t.attnum(c)))?
                 },
                 Null,
                 Null,
@@ -419,7 +425,7 @@ pub(super) fn constraints(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()
                 Bool(true),
                 Int2(0),
                 Bool(true),
-                shorts(i.columns.iter().map(|c| number(*c)))?,
+                shorts(i.columns.iter().map(|c| t.attnum(*c)))?,
                 Null,
                 Null,
                 Null,
@@ -439,8 +445,9 @@ const DEFAULTS: u32 = 0xC000_0000;
 pub(super) fn defaults(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
     for (oid, t, i, c) in default_numbers(of.catalog) {
         if wanted.has(oid) && has_default(c)? {
-            let tree = Tree::Default(t.def.id, number(i)).to_string();
-            to(&[Oid(oid), Oid(t.def.id), Int2(number(i)), text(&tree)])?;
+            let n = t.attnum(i);
+            let tree = Tree::Default(t.def.id, n).to_string();
+            to(&[Oid(oid), Oid(t.def.id), Int2(n), text(&tree)])?;
         }
     }
     Ok(())
@@ -452,7 +459,7 @@ pub(super) fn default_numbers(
     catalog: &Snapshot,
 ) -> impl Iterator<Item = (u32, &Table, usize, &ColumnDef)> {
     let all = catalog.tables().flat_map(|t| {
-        let with = columns(t).enumerate().filter(|(_, c)| c.default.is_some());
+        let with = t.attributes().filter(|(_, c)| c.default.is_some());
         with.map(move |(i, c)| (&**t, i, c))
     });
     (DEFAULTS..).zip(all).map(|(oid, (t, i, c))| (oid, t, i, c))

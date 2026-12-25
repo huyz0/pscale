@@ -373,14 +373,14 @@ impl Target<'_> {
             LockMode::NoKeyUpdate
         }
     }
+
+    /// Whether `key` is a row's, not an index entry's.
+    fn is_row(&self, key: &[u8]) -> bool {
+        index_of(key) == self.table.rows.heap
+    }
 }
 
-/// Whether `key` is a row's, not an index entry's.
-fn is_row(key: &[u8]) -> bool {
-    index_of(key) == 0
-}
-
-/// The id of the index that `key` is of, 0 for the table's rows.
+/// The id of the index that `key` is of, or the number that the table's rows are stored under.
 fn index_of(key: &[u8]) -> u32 {
     let id = key[..PREFIX].last_chunk().expect("a key has a prefix");
     u32::from_be_bytes(*id)

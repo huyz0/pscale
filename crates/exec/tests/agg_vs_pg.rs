@@ -151,6 +151,8 @@ fn ours(t: &Table, keys: &[Expr], aggs: &[AggExpr]) -> (String, String) {
         name: "t".into(),
         columns: t.schema.clone(),
         primary_key: vec![],
+        short: None,
+        heap: 0,
     };
     let mut src = MemSource::new();
     src.insert(&tr, &t.rows).expect("rows encode");

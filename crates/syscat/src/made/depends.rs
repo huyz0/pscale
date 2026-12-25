@@ -20,10 +20,6 @@ const NAMESPACE: u32 = 2615;
 /// An object by its table, its number and its column's.
 type Address = (u32, u32, i32);
 
-fn number(column: usize) -> i32 {
-    column as i32 + 1
-}
-
 /// Those of each table: on its schema, and of its indexes, keys, defaults and `CHECK`s on its
 /// columns, and of the last two on the relations that they name; and those of each sequence, on its
 /// schema and the column that it is of.
@@ -47,6 +43,7 @@ pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
     };
     for t in of.catalog.tables() {
         let table = t.def.id;
+        let number = |column| i32::from(t.attnum(column));
         named.extend(
             { uses(&t.def).map_err(inner)? }
                 .iter()
@@ -98,7 +95,11 @@ pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
             for on in of_part(&named, t.def.id, i as u32) {
                 one((ATTRDEF, oid, 0), (CLASS, on, 0), b'n')?;
             }
-            one((ATTRDEF, oid, 0), (CLASS, t.def.id, number(i)), b'a')?;
+            one(
+                (ATTRDEF, oid, 0),
+                (CLASS, t.def.id, t.attnum(i).into()),
+                b'a',
+            )?;
         }
     }
     for s in of.catalog.sequences() {
@@ -106,7 +107,10 @@ pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
         one((CLASS, s.id, 0), (NAMESPACE, namespace, 0), b'n')?;
         if let Some(o) = s.owner {
             let kind = if o.identity.is_some() { b'i' } else { b'a' };
-            one((CLASS, s.id, 0), (CLASS, o.table, number(o.column)), kind)?;
+            let t = of.catalog.by_id(o.table);
+            if let Some(n) = t.map(|t| t.attnum(o.column)) {
+                one((CLASS, s.id, 0), (CLASS, o.table, n.into()), kind)?;
+            }
         }
     }
     Ok(())

@@ -96,7 +96,7 @@ fn col_non_null(id: ColId, r: &Rel) -> bool {
         Rel::Scan { table, cols } => cols
             .iter()
             .position(|c| *c == id)
-            .is_some_and(|i| table.columns[i].not_null),
+            .is_some_and(|i| table.columns[i].never_null()),
         Rel::Filter { input, pred } => {
             let mut cs = Vec::new();
             conjuncts(pred.clone(), &mut cs);

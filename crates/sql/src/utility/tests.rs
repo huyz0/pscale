@@ -4,6 +4,7 @@ use crate::types::{INT4, NUMERIC};
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::datetime::DateStyle;
 
+mod alter;
 mod checks;
 
 /// A name for a check, as the catalog makes one up where nothing else is named.

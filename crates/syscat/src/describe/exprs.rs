@@ -90,10 +90,13 @@ impl Path {
         }
         match tree {
             Tree::Default(table, column) => {
-                let at = usize::try_from(i32::from(column) - 1).ok();
-                let found = seen.by_id(table).zip(at);
-                match found.and_then(|(t, at)| t.def.columns.get(at)) {
-                    Some(c) => shown_default(c, style, pretty).map_err(inner),
+                let found = seen.by_id(table);
+                let found = found.and_then(|t| {
+                    let mut all = t.attributes();
+                    all.find(|(i, _)| t.attnum(*i) == column)
+                });
+                match found {
+                    Some((_, c)) => shown_default(c, style, pretty).map_err(inner),
                     None => Ok(None),
                 }
             }

@@ -18,6 +18,7 @@ mod block;
 mod fields;
 mod late;
 mod place;
+mod short;
 mod step;
 mod together;
 mod write;
@@ -41,6 +42,7 @@ pub(crate) use block::room;
 pub use fields::Fields;
 pub use late::{Gathered, Late};
 pub use place::Place;
+pub use short::{Lacked, Short};
 pub use write::Writer;
 
 /// Appends the encoding of `row` (one value per field of `schema`); on an

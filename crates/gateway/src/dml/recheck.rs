@@ -26,11 +26,11 @@ impl Target<'_> {
             return Ok(None);
         };
         let mut changed = Written::new(self.st);
-        changed.push(now)?;
         // One row even without columns: the join has to find it.
         let mut value = Vec::new();
         encode(beside, &self.write.beside, &mut value)?;
         changed.push(value)?;
+        changed.push(self.table.rows.whole(now)?)?;
         let mut run = self.st.run(query, changed)?;
         let mut batch = Batch::empty();
         let mut pace = Pace::new(query, &self.st.node);

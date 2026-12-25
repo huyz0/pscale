@@ -50,6 +50,8 @@ pub(super) struct Destination {
     pub(super) read: TableRef,
     /// Whether they are the table's as they are read.
     pub(super) is_plain: bool,
+    /// After how many of the columns such a row has its row id, and in which place.
+    pub(super) row_id: Option<(usize, usize)>,
     /// What the table asks of such rows.
     pub(super) asked: Asked,
     /// Whether the query leaves some out.
@@ -84,7 +86,7 @@ impl Pending {
         &mut self,
         to: &Destination,
         target: &Target<'_>,
-        (row, keys): (&mut Writer, &mut [Datum]),
+        (row, keys): (&Writer, &[Datum]),
         (line, text): (u64, Option<&str>),
     ) -> Result<()> {
         // Postgres does not count binary rows, nor those that the condition leaves out: they may be more,

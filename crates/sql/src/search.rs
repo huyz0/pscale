@@ -11,7 +11,7 @@ pub use options::Options;
 pub use using::Using;
 
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::types::{Oid, SqlType, type_name};
+use crate::types::{BPCHAR, JSON, JSONB, Oid, SqlType, TEXT, TSVECTOR, VARCHAR, VECTOR, type_name};
 
 /// How a search index finds its rows. Both of pgvector's methods are the same index here (OQ-63);
 /// they differ in what a definition may say.
@@ -61,6 +61,40 @@ pub struct SearchIndex {
     pub columns: Vec<usize>,
     /// The storage parameters given.
     pub options: Options,
+}
+
+impl SearchIndex {
+    /// Whether it can stay if its column becomes one of type `to` where it was one of `from`.
+    pub fn takes(&self, from: SqlType, to: SqlType) -> SqlResult<()> {
+        let name = type_name(to.oid);
+        match self.holds {
+            Holds::Vector(metric) if to.oid != VECTOR => {
+                let class = metric.class();
+                let e = format!("operator class \"{class}\" does not accept data type {name}");
+                return Err(SqlError::new(SqlState::DATATYPE_MISMATCH, e));
+            }
+            Holds::Lexemes(None) if to.oid != TSVECTOR => {
+                return Err(no_default_class(to.oid, self.method.name()));
+            }
+            Holds::Lexemes(Some(_)) => {
+                let is_text = |oid| matches!(oid, TEXT | VARCHAR | BPCHAR);
+                // Postgres then indexes the column as a `text`.
+                if matches!(from.oid, VARCHAR | BPCHAR) && !is_text(to.oid) {
+                    let e = "a new type for a column that is indexed as a text";
+                    return Err(SqlError::unsupported(e));
+                }
+                if !is_text(to.oid) && !matches!(to.oid, JSON | JSONB) {
+                    let e = format!("function to_tsvector(regconfig, {name}) does not exist");
+                    return Err(SqlError::new(SqlState::UNDEFINED_FUNCTION, e).with_hint(
+                        "No function matches the given name and argument types. You might need to \
+                         add explicit type casts.",
+                    ));
+                }
+            }
+            _ => {}
+        }
+        check_build((self.method, self.holds), to, &self.options)
+    }
 }
 
 /// pgvector's `HNSW_MAX_DIM` and `IVFFLAT_MAX_DIM`.

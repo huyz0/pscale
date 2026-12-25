@@ -13,13 +13,13 @@ mod attrs;
 mod column;
 mod settle;
 pub use column::NewSequence;
-pub(super) use column::column_type;
+pub(super) use column::{column_type, serial};
 pub use settle::NameCheck;
 
 /// Postgres's `INDEX_MAX_KEYS`.
 pub(super) const MAX_KEYS: usize = 32;
 /// Postgres's `MaxHeapAttributeNumber`.
-const MAX_COLUMNS: usize = 1600;
+pub(super) const MAX_COLUMNS: usize = 1600;
 /// The names every table's rows already answer to (`SysAtt`).
 const SYSTEM_COLUMNS: [&str; 6] = ["tableoid", "cmax", "xmax", "cmin", "xmin", "ctid"];
 
@@ -117,19 +117,35 @@ pub(super) fn table_name(sql: &str, r: Option<&RangeVar>) -> SqlResult<TableName
 }
 
 /// What a `CREATE TABLE` collects while its elements are read.
-struct Reader<'a> {
+pub(super) struct Reader<'a> {
     sql: &'a str,
     table: &'a str,
-    columns: Vec<ColumnDef>,
+    /// How many columns the table has already.
+    before: usize,
+    pub(super) columns: Vec<ColumnDef>,
     /// Key constraints in the order written, with whether each is the primary key.
-    keys: Vec<(bool, &'a Constraint, Vec<String>)>,
-    checks: Vec<&'a Constraint>,
-    sequences: Vec<NewSequence>,
+    pub(super) keys: Vec<(bool, &'a Constraint, Vec<String>)>,
+    pub(super) checks: Vec<&'a Constraint>,
+    pub(super) sequences: Vec<NewSequence>,
     /// The first feature not supported: refused only if nothing else is wrong.
-    refused: Option<SqlError>,
+    pub(super) refused: Option<SqlError>,
 }
 
 impl<'a> Reader<'a> {
+    /// Of columns that `table`, which has `before` already, is to have; `sql` holds them.
+    pub(super) fn new(sql: &'a str, table: &'a str, before: usize) -> Self {
+        Reader {
+            sql,
+            table,
+            before,
+            columns: Vec::new(),
+            keys: Vec::new(),
+            checks: Vec::new(),
+            sequences: Vec::new(),
+            refused: None,
+        }
+    }
+
     fn refuse(&mut self, feature: &str) {
         self.refused
             .get_or_insert_with(|| SqlError::unsupported(feature));
@@ -289,15 +305,8 @@ impl CreateTable {
 }
 
 fn read<'a>(c: &'a CreateStmt, table: &'a str, sql: &'a str) -> SqlResult<NewTable<'a>> {
-    let mut r = Reader {
-        sql,
-        table,
-        columns: Vec::with_capacity(c.table_elts.len()),
-        keys: Vec::new(),
-        checks: Vec::new(),
-        sequences: Vec::new(),
-        refused: None,
-    };
+    let mut r = Reader::new(sql, table, 0);
+    r.columns.reserve(c.table_elts.len());
     for (given, feature) in [
         (!c.inh_relations.is_empty(), "INHERITS"),
         (c.partbound.is_some() || c.partspec.is_some(), "PARTITION"),

@@ -50,6 +50,7 @@ impl CopyFrom<'_> {
             not_null: false,
             default: None,
             identity: None,
+            old_nulls: false,
             stats: None,
         };
         let values = self.columns.iter().map(|i| &self.table.columns[*i]);
@@ -71,6 +72,8 @@ impl CopyFrom<'_> {
             searches: Vec::new(),
             checks: Vec::new(),
             rows: None,
+            short: None,
+            heap: 0,
         }
     }
 }

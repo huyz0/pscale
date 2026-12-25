@@ -23,6 +23,8 @@ pub fn table(rng: &mut Rng, id: u64, name: &str, n: usize) -> (TableRef, Vec<Vec
         name: name.into(),
         columns,
         primary_key: vec![],
+        short: None,
+        heap: 0,
     };
     (t, rows)
 }

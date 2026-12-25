@@ -116,11 +116,7 @@ impl Path {
             let given = class(i.method, ty, i.class);
             let expression = i.expression(t, pretty);
             Key {
-                number: if expression.is_some() {
-                    0
-                } else {
-                    c as i16 + 1
-                },
+                number: if expression.is_some() { 0 } else { t.attnum(c) },
                 text: expression.unwrap_or_else(|| quote_ident(&t.def.columns[c].name)),
                 class: Some(given).filter(|g| *g != class(i.method, ty, None)),
                 order: 0,

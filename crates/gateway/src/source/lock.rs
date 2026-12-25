@@ -50,7 +50,7 @@ impl Reader {
             rows,
         } = of;
         let mut ops = RowOps::default();
-        let mut k = self.prefix(&lock.table, 0);
+        let mut k = self.prefix(&lock.table, 0)?;
         for &row in rows {
             k.truncate(key::PREFIX);
             for &c in &lock.key {
@@ -84,7 +84,7 @@ impl Reader {
     /// [`pscale_exec::ops::TableSource::locked`].
     pub(super) fn locked_row(&self, lock: &RowLock, key: &[u8], out: &mut Vec<u8>) -> Result<bool> {
         let group = self.group_of(&lock.table)?.unwrap_or_default();
-        wait(&self.stop, async {
+        let found = wait(&self.stop, async {
             let at = self.txn.at(group).await.map_err(store_error)?;
             let read = at.read_latest(key, |row| {
                 out.clear();
@@ -92,6 +92,10 @@ impl Reader {
                 row.is_some()
             });
             read.await.map_err(store_error)
-        })?
+        })??;
+        if found {
+            *out = lock.table.whole(std::mem::take(out))?;
+        }
+        Ok(found)
     }
 }

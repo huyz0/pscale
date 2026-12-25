@@ -71,7 +71,7 @@ pub struct Write {
     /// The rows: whole rows of the table, as `kind` says. The queries below have the same init
     /// values and go on with those that it computed.
     pub source: Arc<Ready>,
-    /// The same over one row alone, read from [`CHANGED_ROW`], for a row that changed after the
+    /// The same over the rows of [`CHANGED_ROW`] alone, which is one that changed after the
     /// source read it: Postgres's `EvalPlanQual`. None for an insert.
     pub recheck: Option<Arc<Ready>>,
     /// The `RETURNING` columns over the written rows, read from [`WRITTEN_ROWS`].

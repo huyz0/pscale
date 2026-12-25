@@ -36,6 +36,7 @@ mod near;
 mod only;
 mod several;
 pub(crate) mod sizes;
+mod whole;
 
 use chunks::Chunks;
 use found::Found;
@@ -142,9 +143,9 @@ impl Reader {
     }
 
     /// The rows that the entries of an index stand for.
-    fn indexed(&self, entries: Chunks) -> Cursor {
-        let rows = Indexed::new(entries, self.budget.reservation());
-        Box::new(rows.coverable(self.covered))
+    fn indexed(&self, table: &TableRef, entries: Chunks) -> Result<Cursor> {
+        let rows = Indexed::new(entries, table.stored_under()?, self.budget.reservation());
+        Ok(Box::new(rows.coverable(self.covered)))
     }
 
     /// The reader of `table` if it is a system table.
@@ -157,20 +158,25 @@ impl Reader {
         })
     }
 
-    fn prefix(&self, table: &TableRef, index: u64) -> Vec<u8> {
+    /// What the keys of the entries of `index` of `table` begin with, or of its rows if that is 0.
+    fn prefix(&self, table: &TableRef, index: u64) -> Result<Vec<u8>> {
         let mut prefix = Vec::with_capacity(key::PREFIX);
-        // Ids are 32 bits wide in keys.
-        key::begin(&mut prefix, self.db, table.id as u32, index as u32);
-        prefix
+        let index = match (index, table.stored_under()?) {
+            (0, heap) => heap,
+            // Ids are 32 bits wide in keys.
+            (id, _) => id as u32,
+        };
+        key::begin(&mut prefix, self.db, table.id as u32, index);
+        Ok(prefix)
     }
 }
 
 impl TableSource for Reader {
     fn scan(&self, table: &TableRef) -> Result<Box<dyn RowCursor + Send>> {
         let kept = match u32::try_from(table.id) {
-            Ok(CHANGED_ROW) => Some(0..1),
-            // Behind the changed one.
-            Ok(BESIDE_ROW) => Some(1..2),
+            Ok(BESIDE_ROW) => Some(0..1),
+            // Behind the one that they are joined to: `ALTER TABLE` tests many at once.
+            Ok(CHANGED_ROW) => Some(1..self.rows.len()),
             Ok(COPIED_ROWS | MET_ROWS | WRITTEN_ROWS) => Some(0..self.rows.len()),
             _ => None,
         };
@@ -181,28 +187,32 @@ impl TableSource for Reader {
         if let Some(system) = self.system(table) {
             return system.scan(table);
         }
-        Ok(Box::new(Rows::of(self.chunks(
-            table,
-            key::all(&self.prefix(table, 0)),
-            None,
-        )?)))
+        let all = key::all(&self.prefix(table, 0)?);
+        let rows = Rows::of(self.chunks(table, all, None)?);
+        Ok(self.completed(table, Box::new(rows)))
     }
 
     fn get(&self, table: &TableRef, values: &[Datum], row: &mut Vec<u8>) -> Result<bool> {
         if let Some(system) = self.system(table) {
             return system.get(table, values, row);
         }
-        let mut k = self.prefix(table, 0);
+        let mut k = self.prefix(table, 0)?;
         if !key::find(&mut k, values)? {
             return Ok(false);
         }
-        if let Some(a) = self.ahead.as_ref().filter(|a| a.key == k) {
+        let found = if let Some(a) = self.ahead.as_ref().filter(|a| a.key == k) {
             row.clear();
             row.extend_from_slice(a.row.as_deref().unwrap_or_default());
-            return Ok(a.row.is_some());
+            a.row.is_some()
+        } else {
+            let of = (&*self.txn, &*self.stop, self.group_of(table)?);
+            read(of, self.view, &k, row)?
+        };
+        if let Some(short) = table.short.as_ref().filter(|s| found && s.is_short(row)) {
+            let stored = std::mem::take(row);
+            short.complete(&stored, row)?;
         }
-        let of = (&*self.txn, &*self.stop, self.group_of(table)?);
-        read(of, self.view, &k, row)
+        Ok(found)
     }
 
     fn probe(
@@ -215,17 +225,17 @@ impl TableSource for Reader {
             return system.probe(table, keys);
         }
         let whole = keys.first().map(Vec::len) == Some(index.columns.len());
-        let keys = Keys::new(&self.prefix(table, index.id), keys)?;
+        let keys = Keys::new(&self.prefix(table, index.id)?, keys)?;
         if index.id == 0 && whole || keys.left().len() == 0 {
             let found = Found::new(self.rows_of(table)?, self.view, self.budget.reservation());
-            return Ok(Box::new(Gets::new(keys, found)));
+            return Ok(self.completed(table, Box::new(Gets::new(keys, found))));
         }
         let none = (Bound::Unbounded, Bound::Unbounded);
         let chunks = self.chunks(table, none, Some(Several::new(keys)))?;
         if index.id == 0 {
-            return Ok(Box::new(Rows::of(chunks)));
+            return Ok(self.completed(table, Box::new(Rows::of(chunks))));
         }
-        Ok(self.indexed(chunks))
+        Ok(self.completed(table, self.indexed(table, chunks)?))
     }
 
     fn range(
@@ -238,13 +248,13 @@ impl TableSource for Reader {
         if let Some(system) = self.system(table) {
             return system.range(table, lo, hi);
         }
-        let range = key::range(&self.prefix(table, index.id), lo, hi)?;
+        let range = key::range(&self.prefix(table, index.id)?, lo, hi)?;
         let chunks = self.chunks(table, range, None)?;
         // The rows themselves are the primary key's index.
         if index.id == 0 {
-            return Ok(Box::new(Rows::of(chunks)));
+            return Ok(self.completed(table, Box::new(Rows::of(chunks))));
         }
-        Ok(self.indexed(chunks))
+        Ok(self.completed(table, self.indexed(table, chunks)?))
     }
 
     fn lock(&self, of: ToLock<'_>, want: usize) -> Result<Vec<pscale_exec::ops::Found>> {
@@ -266,7 +276,8 @@ impl TableSource for Reader {
             return Ok(None);
         };
         let found = Found::new(self.rows_of(table)?, self.view, self.budget.reservation());
-        Ok(Some(Box::new(Gets::new(keys, found).holding(held))))
+        let rows = Gets::new(keys, found).holding(held);
+        Ok(Some(self.completed(table, Box::new(rows))))
     }
 
     fn matching(
@@ -279,9 +290,9 @@ impl TableSource for Reader {
         };
         let count = keys.left().len();
         let found = Found::new(self.rows_of(table)?, self.view, self.budget.reservation());
-        let rows = Box::new(Gets::new(keys, found).holding(held));
+        let rows = Gets::new(keys, found).holding(held);
         Ok(Some(Matched {
-            rows,
+            rows: self.completed(table, Box::new(rows)),
             count,
             of,
             exact,

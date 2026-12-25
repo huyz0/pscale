@@ -146,6 +146,8 @@ fn table_ref(id: u64, name: &str, schema: &[Field]) -> TableRef {
         name: name.into(),
         columns: schema.to_vec(),
         primary_key: vec![],
+        short: None,
+        heap: 0,
     }
 }
 

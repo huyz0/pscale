@@ -27,6 +27,8 @@ fn table() -> Arc<TableRef> {
             Field::new("b", SqlType::INT4, true),
         ],
         primary_key: vec![0],
+        short: None,
+        heap: 0,
     })
 }
 

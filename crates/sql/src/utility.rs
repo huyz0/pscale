@@ -4,6 +4,7 @@
 //! command does is its runner's business; what its text alone decides (a wrong modifier, a
 //! column named twice) is refused here with Postgres's error.
 
+mod alter;
 mod copy;
 mod cursor;
 mod default;
@@ -21,8 +22,13 @@ use pg_query::protobuf::{
 use pscale_exec::scalar::{Style, interval, interval_in, ops::to_text};
 use pscale_exec::types::Datum;
 
+pub use alter::add::{AddedColumn, WrittenColumn};
+pub use alter::rename::{Kind, Part as Renamed, Rename};
+pub use alter::retype::{Retyped, WrittenType, retyped_check, retyped_default};
+pub use alter::{Action, AlterTable, Expression, Pass, Written};
 pub use copy::{Columns, Copied, Copy, CopyFormat, CopyOptions, Header, Part};
 pub use cursor::{Declare, Execute, Fetch, Given, Prepare, Towards};
+pub use default::{check_reads, renamed};
 pub use define::{
     CreateTable, KeyDef, NameCheck, NewCheck, NewSequence, NewTable, TableName, is_system_column,
     on_system_column,
@@ -131,6 +137,10 @@ pub enum Utility {
     Discard(&'static str),
     /// `CREATE TABLE`.
     CreateTable(Box<CreateTable>),
+    /// `ALTER TABLE`.
+    AlterTable(Box<AlterTable>),
+    /// `ALTER ... RENAME`.
+    Rename(Box<Rename>),
     /// `CREATE INDEX`.
     CreateIndex(Box<CreateIndex>),
     /// `DROP TABLE`.
@@ -191,6 +201,9 @@ impl Utility {
             Utility::DeallocateAll => "DEALLOCATE ALL",
             Utility::Discard(tag) => tag,
             Utility::CreateTable(_) => "CREATE TABLE",
+            Utility::AlterTable(a) if a.sequence => "ALTER SEQUENCE",
+            Utility::AlterTable(_) => "ALTER TABLE",
+            Utility::Rename(r) => r.tag(),
             Utility::CreateIndex(_) => "CREATE INDEX",
             Utility::DropTable(_) => "DROP TABLE",
             Utility::DropIndex(_) => "DROP INDEX",
@@ -268,6 +281,8 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
             Utility::Explain(Box::new(explain::explain(sql, text_of(sql, raw), e)?))
         }
         N::CreateStmt(c) => Utility::CreateTable(Box::new(define::create_table(c, sql)?)),
+        N::AlterTableStmt(a) => Utility::AlterTable(Box::new(alter::alter(a, sql)?)),
+        N::RenameStmt(r) => Utility::Rename(Box::new(alter::rename::rename(r, sql)?)),
         N::IndexStmt(i) => Utility::CreateIndex(Box::new(index::create_index(sql, i)?)),
         N::DropStmt(d) => index::drop(d)?,
         N::CreateSeqStmt(c) => Utility::CreateSequence(Box::new(sequence::create(c, sql)?)),

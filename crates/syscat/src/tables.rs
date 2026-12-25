@@ -80,6 +80,7 @@ fn all() -> &'static Tables {
                 not_null: r.text(not_null) == "true",
                 default: None,
                 identity: None,
+                old_nulls: false,
                 stats: None,
             });
         }
@@ -110,6 +111,8 @@ fn all() -> &'static Tables {
                 searches: Vec::new(),
                 checks: Vec::new(),
                 rows: None,
+                short: None,
+                heap: 0,
             };
             // Every column has a type that is supported.
             let Ok(rows) = table_ref(&def) else { continue };

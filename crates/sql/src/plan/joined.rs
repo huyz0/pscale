@@ -191,6 +191,7 @@ fn column(ty: SqlType) -> ColumnDef {
         not_null: false,
         default: None,
         identity: None,
+        old_nulls: false,
         stats: None,
     }
 }

@@ -37,8 +37,7 @@ is a node's `Service`, `Session` one client's.
 ## Where it differs from Postgres 17
 
 Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse
-(`serial`,
-temporary tables and others), schemas but `public`, two-phase commit, settings that would
+(temporary tables and others), schemas but `public`, two-phase commit, settings that would
 have to act and do not (`idle_in_transaction_session_timeout`), client encodings but UTF8.
 
 Answered otherwise:
@@ -48,6 +47,8 @@ Answered otherwise:
 - A name made up for a key's constraint avoids those of the same table's `CHECK`s, not of other tables'.
 - `DROP INDEX` waits for the table's writers, not for its readers. A SERIALIZABLE statement that still reads by the index once the drop has committed, as a cursor may, gets `40001`. In a database spread over groups the drop itself gets it
   at `COMMIT` while a SERIALIZABLE transaction that read by the index is committing. `CONCURRENTLY` waits like the plain form.
+- `ALTER TABLE` likewise waits for the table's writers alone. An open cursor of the session itself does not refuse it, nor `DROP` or `CREATE INDEX` (`55006`): it reads on in the table as it was. A transaction at one snapshot then reads that snapshot's rows by the names the table has now. `ADD COLUMN` writes no row unless its default is volatile, a sequence's number or a `vector`; then every row is written, and an older snapshot that reads the table gets `40001`, where Postgres shows it no rows. What the rows from before lack is 1 MB a table together at most, and 16 MB a database (`54000`); a long row that with them is over 1 MB can no longer be updated. Another type of a column writes the rows anew where values are stored otherwise, and so does each primary key that comes or goes; an older snapshot that reads the table gets `40001` then too. All of that is one transaction, with its limit of size, and it is refused (`0A000`) where a default or `CHECK` names an index that has to be made anew, or where a `varchar` or `char` with a text index becomes no text. Foreign keys are refused,
+  as are the forms for storage, triggers, inheritance and rules. `SET STATISTICS` and `OWNER TO` the only role there is change nothing.
 - `random()` after `setseed` begins anew when the session goes on at another node, as does what
   `now()` says in a block that has only begun.
 - A numeric has at most 38 digits.

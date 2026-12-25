@@ -1,0 +1,248 @@
+> create table t (id int primary key, n int, gone int not null)
+done CREATE TABLE
+ready I
+> insert into t select g, g * 10, 0 from generate_series(1, 6) g
+done INSERT 0 6
+ready I
+> create table k (a int, b int not null)
+done CREATE TABLE
+ready I
+> insert into k values (1, 1), (2, 2), (3, 3)
+done INSERT 0 3
+ready I
+> alter table t add column s text default 'old', add column m int
+done ALTER TABLE
+ready I
+> alter table k add column s text default 'old', drop column b
+done ALTER TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = n + 1 where id in (1, 2)
+done UPDATE 2
+ready T
+> update t set s = 'new' where id = 3
+done UPDATE 1
+ready T
+> delete from t where id = 4
+done DELETE 1
+ready T
+> @B & select * from t where n < 60 order by id for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 gone:23:4:-1:0 s:25:-1:-1:0 m:23:4:-1:0
+row 1 | 11 | 0 | old | null
+row 2 | 21 | 0 | old | null
+row 3 | 30 | 0 | new | null
+row 5 | 50 | 0 | old | null
+done SELECT 4
+ready I
+> @B select * from t order by id for share skip locked
+columns id:23:4:-1:0 n:23:4:-1:0 gone:23:4:-1:0 s:25:-1:-1:0 m:23:4:-1:0
+row 1 | 11 | 0 | old | null
+row 2 | 21 | 0 | old | null
+row 3 | 30 | 0 | new | null
+row 5 | 50 | 0 | old | null
+row 6 | 60 | 0 | old | null
+done SELECT 5
+ready I
+> begin
+done BEGIN
+ready T
+> update k set a = a + 10 where a < 3
+done UPDATE 2
+ready T
+> @B & select k.*, t.s, t.m from k join t on t.id = k.a or t.id = k.a - 10 order by k.a for update of k
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns a:23:4:-1:0 s:25:-1:-1:0 s:25:-1:-1:0 m:23:4:-1:0
+row 11 | old | old | null
+row 12 | old | old | null
+row 3 | old | new | null
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> select * from k where a = 3 for update
+columns a:23:4:-1:0 s:25:-1:-1:0
+row 3 | old
+done SELECT 1
+ready T
+> @B select a from k for update nowait
+columns a:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "k"
+ready I
+> @B select a, s from k order by a for update skip locked
+columns a:23:4:-1:0 s:25:-1:-1:0
+row 11 | old
+row 12 | old
+done SELECT 2
+ready I
+> @B & update k set s = 'b' where a = 3
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 1
+ready I
+> select * from k order by a for no key update
+columns a:23:4:-1:0 s:25:-1:-1:0
+row 3 | b
+row 11 | old
+row 12 | old
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> select id from t where id = 1 for key share
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B & alter table t alter n type bigint using n * 2
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done ALTER TABLE
+ready I
+> select * from t where id < 3 order by id for update
+columns id:23:4:-1:0 n:20:8:-1:0 gone:23:4:-1:0 s:25:-1:-1:0 m:23:4:-1:0
+row 1 | 22 | 0 | old | null
+row 2 | 42 | 0 | old | null
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> alter table t drop constraint t_pkey, add primary key (n)
+done ALTER TABLE
+ready T
+> @B & select id, n from t where n > 100 order by n for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:20:8:-1:0
+row 6 | 120
+done SELECT 1
+ready I
+> select id, n from t order by n limit 1 for update
+columns id:23:4:-1:0 n:20:8:-1:0
+row 1 | 22
+done SELECT 1
+ready I
+> alter table t drop constraint t_pkey
+done ALTER TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> update t set m = 1 where id = 2
+done UPDATE 1
+ready T
+> @B & select id, m, s from t where id < 4 order by id for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 m:23:4:-1:0 s:25:-1:-1:0
+row 1 | null | old
+row 2 | 1 | old
+row 3 | null | new
+done SELECT 3
+ready I
+> alter table t add column late text default 'l', drop column gone
+done ALTER TABLE
+ready I
+> select * from t order by id for update
+columns id:23:4:-1:0 n:20:8:-1:0 s:25:-1:-1:0 m:23:4:-1:0 late:25:-1:-1:0
+row 1 | 22 | old | null | l
+row 2 | 42 | old | 1 | l
+row 3 | 60 | new | null | l
+row 5 | 100 | old | null | l
+row 6 | 120 | old | null | l
+done SELECT 5
+ready I
+> begin
+done BEGIN
+ready T
+> update t set id = id + 100 where id = 5
+done UPDATE 1
+ready T
+> @B & select * from t where id > 4 order by id for update
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:20:8:-1:0 s:25:-1:-1:0 m:23:4:-1:0 late:25:-1:-1:0
+row 105 | 100 | old | null | l
+row 6 | 120 | old | null | l
+done SELECT 2
+ready I
+> alter table k add primary key (a)
+done ALTER TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> update k set s = 'x' where a = 3
+done UPDATE 1
+ready T
+> @B & select * from k where a = 3 for key share
+columns a:23:4:-1:0 s:25:-1:-1:0
+row 3 | b
+done SELECT 1
+ready I
+> @B ?
+no answer
+> @B & select * from k where a = 3 for share
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns a:23:4:-1:0 s:25:-1:-1:0
+row 3 | x
+done SELECT 1
+ready I
+> prepare p as select id, late from t where id = $1 for update
+done PREPARE
+ready I
+> execute p (1)
+columns id:23:4:-1:0 late:25:-1:-1:0
+row 1 | l
+done SELECT 1
+ready I
+> alter table t alter late type varchar(9)
+done ALTER TABLE
+ready I
+> execute p (1)
+error | S ERROR | C 0A000 | M cached plan must not change result type
+ready I
+> alter table t alter late type varchar(9) using late || '!'
+done ALTER TABLE
+ready I
+> execute p (1)
+error | S ERROR | C 0A000 | M cached plan must not change result type
+ready I
+> alter table t drop column late
+done ALTER TABLE
+ready I
+> drop table t, k
+done DROP TABLE
+ready I

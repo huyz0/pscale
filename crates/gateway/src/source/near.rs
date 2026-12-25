@@ -52,7 +52,7 @@ pub(super) fn nearest(
         Measure::InnerProduct => Similarity::InnerProduct,
         Measure::Cosine => Similarity::Angle,
     };
-    let Some(vectors) = Vectors::of(&table.columns, index.column, similarity) else {
+    let Some(vectors) = Vectors::of(table, index.column, similarity) else {
         return Ok(None);
     };
     let Some(target) = vectors.target(Vector::of(query)) else {
@@ -73,7 +73,7 @@ pub(super) fn nearest(
         depth,
         share: SHARE,
     };
-    let range = about::rows_of(of.db, table.id as u32);
+    let range = about::rows_of(of.db, (table.id as u32, table.stored_under()?));
     let bytes = 4 * u64::from(vectors.dims);
     let asked = Asked {
         range: &range,

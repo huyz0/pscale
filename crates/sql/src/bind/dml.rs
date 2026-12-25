@@ -249,11 +249,14 @@ impl Binder<'_> {
                 let mut full_rows = Vec::with_capacity(rows.len());
                 // Read once, whatever rows want them.
                 let mut defaults: Vec<Option<Expr>> = vec![None; width];
+                let given = rows.iter().flat_map(|r| r.iter().zip(&columns));
+                let given = given.filter_map(|(v, to)| v.as_ref().map(|_| to.col));
+                let taken = self.takes_given(&table, given, s.r#override);
                 for row in rows {
                     let mut full: Vec<Option<Expr>> = vec![None; width];
                     for (k, v) in row.into_iter().enumerate() {
                         if let Some(e) = v
-                            && self.takes_given(&table.columns[columns[k].col], s.r#override)
+                            && (taken || table.columns[columns[k].col].identity.is_none())
                         {
                             put(&mut full, &table, columns[k].col, e)?;
                         }
@@ -294,6 +297,8 @@ impl Binder<'_> {
                 let mut given: Vec<Option<Expr>> = vec![None; width];
                 // An assignment error points at the query's output expression.
                 let written = std::mem::take(&mut self.written);
+                let to = columns.iter().take(output.len()).map(|to| to.col);
+                let taken = self.takes_given(&table, to, s.r#override);
                 for (k, c) in output.iter().enumerate() {
                     // A literal without a type becomes the column's own.
                     let e = match bare.iter().position(|(i, _)| *i == k) {
@@ -302,7 +307,7 @@ impl Binder<'_> {
                     };
                     let loc = written.get(k).copied().unwrap_or(-1);
                     let e = self.inserted(&table, columns[k], e, loc)?;
-                    if !self.takes_given(&table.columns[columns[k].col], s.r#override) {
+                    if !taken && table.columns[columns[k].col].identity.is_some() {
                         continue;
                     }
                     put(&mut given, &table, columns[k].col, e)?;

@@ -226,7 +226,12 @@ impl Mark {
     pub fn key(&self) -> Vec<ColId> {
         match &self.table.primary_key {
             Some(key) => key.iter().map(|&k| self.cols[k]).collect(),
-            None => self.cols.last().copied().into_iter().collect(),
+            // A catalog that tells of no row id has it last.
+            None => {
+                let mut all = self.cols.iter().zip(&self.table.columns);
+                let id = all.find(|(_, c)| c.is_row_id()).map(|(id, _)| id);
+                id.or(self.cols.last()).copied().into_iter().collect()
+            }
         }
     }
 }

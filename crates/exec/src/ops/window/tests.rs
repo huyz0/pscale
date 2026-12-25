@@ -57,6 +57,8 @@ impl Case {
             ],
             primary_key: Vec::new(),
             alias: None,
+            short: None,
+            heap: 0,
         };
         let mut source = MemSource::new();
         let rows = rows.map(|(p, v)| vec![Datum::Int4(p), Datum::Int4(v)]);

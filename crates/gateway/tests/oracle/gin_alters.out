@@ -1,0 +1,357 @@
+> create table t (id int primary key, n int, d text, w varchar(20), f char(8), j json, b jsonb, s tsvector)
+done CREATE TABLE
+ready I
+> insert into t values (1, 10, 'The cats sat', 'big dogs', 'fishes', '{"a": "two birds"}', '{"a": "two birds"}', 'cat dog'), (2, 20, null, null, null, null, null, null), (3, 30, 'dogs', 'cat', 'birds', '["cats"]', '["cats"]', 'bird:3')
+done INSERT 0 3
+ready I
+> create index d on t using gin (to_tsvector('english', d))
+done CREATE INDEX
+ready I
+> create index w on t using gin (to_tsvector('english', w))
+done CREATE INDEX
+ready I
+> create index f on t using gin (to_tsvector('simple', f))
+done CREATE INDEX
+ready I
+> create index j on t using gin (to_tsvector('english', j))
+done CREATE INDEX
+ready I
+> create index b on t using gin (to_tsvector('english', b))
+done CREATE INDEX
+ready I
+> create index s on t using gin (s) with (fastupdate=off)
+done CREATE INDEX
+ready I
+> select id from t where to_tsvector('english', d) @@ 'cat' order by id
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> alter table t add column later text default 'some cats'
+done ALTER TABLE
+ready I
+> insert into t (id, later) values (4, 'a dog'), (5, null), (6, default)
+done INSERT 0 3
+ready I
+> create index later on t using gin (to_tsvector('english', later))
+done CREATE INDEX
+ready I
+> select id, later from t where to_tsvector('english', later) @@ 'cat' order by id
+columns id:23:4:-1:0 later:25:-1:-1:0
+row 1 | some cats
+row 2 | some cats
+row 3 | some cats
+row 6 | some cats
+done SELECT 4
+ready I
+> select id from t where to_tsvector('english', later) @@ '!cat' order by id
+columns id:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> update t set later = 'no more' where id = 1
+done UPDATE 1
+ready I
+> select id from t where to_tsvector('english', later) @@ 'cat' order by id
+columns id:23:4:-1:0
+row 2
+row 3
+row 6
+done SELECT 3
+ready I
+> alter table t add column sl tsvector default 'x y', add column jl jsonb default '["z"]'
+done ALTER TABLE
+ready I
+> create index sl on t using gin (sl)
+done CREATE INDEX
+ready I
+> create index jl on t using gin (to_tsvector('simple', jl))
+done CREATE INDEX
+ready I
+> select id from t where sl @@ 'x & y' order by id
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+done SELECT 6
+ready I
+> select id from t where to_tsvector('simple', jl) @@ 'z' and id < 3 order by id
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> alter table t rename column later to newest
+done ALTER TABLE
+ready I
+> alter table t rename column s to words
+done ALTER TABLE
+ready I
+> alter table t rename to u
+done ALTER TABLE
+ready I
+> select id from u where to_tsvector('english', newest) @@ 'cat' order by id
+columns id:23:4:-1:0
+row 2
+row 3
+row 6
+done SELECT 3
+ready I
+> select id from u where words @@ 'cat' order by id
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select indexrelid::regclass, indkey, pg_get_indexdef(indexrelid) from pg_index where indrelid = 'u'::regclass order by indexrelid::regclass::text
+columns indexrelid:2205:4:-1:0 indkey:22:-1:-1:0 pg_get_indexdef:25:-1:-1:0
+row b | 0 | CREATE INDEX b ON public.u USING gin (to_tsvector('english'::regconfig, b))
+row d | 0 | CREATE INDEX d ON public.u USING gin (to_tsvector('english'::regconfig, d))
+row f | 0 | CREATE INDEX f ON public.u USING gin (to_tsvector('simple'::regconfig, (f)::text))
+row j | 0 | CREATE INDEX j ON public.u USING gin (to_tsvector('english'::regconfig, j))
+row jl | 0 | CREATE INDEX jl ON public.u USING gin (to_tsvector('simple'::regconfig, jl))
+row later | 0 | CREATE INDEX later ON public.u USING gin (to_tsvector('english'::regconfig, newest))
+row s | 8 | CREATE INDEX s ON public.u USING gin (words) WITH (fastupdate=off)
+row sl | 10 | CREATE INDEX sl ON public.u USING gin (sl)
+row t_pkey | 1 | CREATE UNIQUE INDEX t_pkey ON public.u USING btree (id)
+row w | 0 | CREATE INDEX w ON public.u USING gin (to_tsvector('english'::regconfig, (w)::text))
+done SELECT 10
+ready I
+> alter table u alter n type bigint using n * 2
+done ALTER TABLE
+ready I
+> select id from u where to_tsvector('english', newest) @@ 'cat' order by id
+columns id:23:4:-1:0
+row 2
+row 3
+row 6
+done SELECT 3
+ready I
+> select id from u where to_tsvector('english', d) @@ 'dog' order by id
+columns id:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> select id from u where sl @@ 'x & y' order by id
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+done SELECT 6
+ready I
+> insert into u (id, n, d) values (7, 1, 'seven dogs')
+done INSERT 0 1
+ready I
+> select id from u where to_tsvector('english', d) @@ 'dog' order by id
+columns id:23:4:-1:0
+row 3
+row 7
+done SELECT 2
+ready I
+> alter table u drop column n
+done ALTER TABLE
+ready I
+> select id from u where to_tsvector('english', d) @@ 'dog' order by id
+columns id:23:4:-1:0
+row 3
+row 7
+done SELECT 2
+ready I
+> select id from u where words @@ 'cat' order by id
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select indexrelid::regclass, indkey, pg_get_indexdef(indexrelid) from pg_index where indrelid = 'u'::regclass order by indexrelid::regclass::text
+columns indexrelid:2205:4:-1:0 indkey:22:-1:-1:0 pg_get_indexdef:25:-1:-1:0
+row b | 0 | CREATE INDEX b ON public.u USING gin (to_tsvector('english'::regconfig, b))
+row d | 0 | CREATE INDEX d ON public.u USING gin (to_tsvector('english'::regconfig, d))
+row f | 0 | CREATE INDEX f ON public.u USING gin (to_tsvector('simple'::regconfig, (f)::text))
+row j | 0 | CREATE INDEX j ON public.u USING gin (to_tsvector('english'::regconfig, j))
+row jl | 0 | CREATE INDEX jl ON public.u USING gin (to_tsvector('simple'::regconfig, jl))
+row later | 0 | CREATE INDEX later ON public.u USING gin (to_tsvector('english'::regconfig, newest))
+row s | 8 | CREATE INDEX s ON public.u USING gin (words) WITH (fastupdate=off)
+row sl | 10 | CREATE INDEX sl ON public.u USING gin (sl)
+row t_pkey | 1 | CREATE UNIQUE INDEX t_pkey ON public.u USING btree (id)
+row w | 0 | CREATE INDEX w ON public.u USING gin (to_tsvector('english'::regconfig, (w)::text))
+done SELECT 10
+ready I
+> alter table u alter d type varchar(30), alter w type text, alter f type text, alter j type jsonb, alter b type json
+done ALTER TABLE
+ready I
+> select indexrelid::regclass, indkey, pg_get_indexdef(indexrelid) from pg_index where indrelid = 'u'::regclass order by indexrelid::regclass::text
+columns indexrelid:2205:4:-1:0 indkey:22:-1:-1:0 pg_get_indexdef:25:-1:-1:0
+row b | 0 | CREATE INDEX b ON public.u USING gin (to_tsvector('english'::regconfig, b))
+row d | 0 | CREATE INDEX d ON public.u USING gin (to_tsvector('english'::regconfig, (d)::text))
+row f | 0 | CREATE INDEX f ON public.u USING gin (to_tsvector('simple'::regconfig, f))
+row j | 0 | CREATE INDEX j ON public.u USING gin (to_tsvector('english'::regconfig, j))
+row jl | 0 | CREATE INDEX jl ON public.u USING gin (to_tsvector('simple'::regconfig, jl))
+row later | 0 | CREATE INDEX later ON public.u USING gin (to_tsvector('english'::regconfig, newest))
+row s | 8 | CREATE INDEX s ON public.u USING gin (words) WITH (fastupdate=off)
+row sl | 10 | CREATE INDEX sl ON public.u USING gin (sl)
+row t_pkey | 1 | CREATE UNIQUE INDEX t_pkey ON public.u USING btree (id)
+row w | 0 | CREATE INDEX w ON public.u USING gin (to_tsvector('english'::regconfig, w))
+done SELECT 10
+ready I
+> select id from u where to_tsvector('english', d) @@ 'dog' order by id
+columns id:23:4:-1:0
+row 3
+row 7
+done SELECT 2
+ready I
+> select id from u where to_tsvector('english', w) @@ 'dog' order by id
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select id from u where to_tsvector('simple', f) @@ 'fishes' order by id
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select id from u where to_tsvector('english', j) @@ 'bird' order by id
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select id from u where to_tsvector('english', b) @@ 'bird' order by id
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> alter table u alter w type text using w || ' and cats'
+done ALTER TABLE
+ready I
+> select id from u where to_tsvector('english', w) @@ 'cat' order by id
+columns id:23:4:-1:0
+row 1
+row 3
+done SELECT 2
+ready I
+> alter table u alter newest type int using 1
+error | S ERROR | C 42804 | M default for column "newest" cannot be cast automatically to type integer
+ready I
+> alter table u alter newest type tsvector using null
+error | S ERROR | C 42804 | M default for column "newest" cannot be cast automatically to type tsvector
+ready I
+> alter table u alter newest type text[] using null
+error | S ERROR | C 42804 | M default for column "newest" cannot be cast automatically to type text[]
+ready I
+> alter table u alter words type text
+error | S ERROR | C 42704 | M data type text has no default operator class for access method "gin" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> alter table u alter words type int using 1
+error | S ERROR | C 42704 | M data type integer has no default operator class for access method "gin" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> alter table u alter d type json using to_json(d)
+done ALTER TABLE
+ready I
+> alter table u alter j type text
+done ALTER TABLE
+ready I
+> select id from u where to_tsvector('english', j) @@ 'bird' order by id
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> alter table u drop constraint u_pkey
+error | S ERROR | C 42704 | M constraint "u_pkey" of relation "u" does not exist
+ready I
+> alter table u drop constraint t_pkey
+done ALTER TABLE
+ready I
+> select id from u where to_tsvector('english', newest) @@ 'cat' order by id
+columns id:23:4:-1:0
+row 2
+row 3
+row 6
+row 7
+done SELECT 4
+ready I
+> insert into u (id, newest) values (1, 'one more cat')
+done INSERT 0 1
+ready I
+> select id from u where to_tsvector('english', newest) @@ 'cat' order by id
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 6
+row 7
+done SELECT 5
+ready I
+> alter table u add primary key (id)
+error | S ERROR | C 23505 | M could not create unique index "u_pkey" | D Key (id)=(1) is duplicated. | s public | t u | n u_pkey
+ready I
+> delete from u where newest = 'one more cat'
+done DELETE 1
+ready I
+> alter table u add primary key (id)
+done ALTER TABLE
+ready I
+> select id from u where to_tsvector('english', newest) @@ 'cat' order by id
+columns id:23:4:-1:0
+row 2
+row 3
+row 6
+row 7
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> alter table u drop column newest, alter id type bigint
+done ALTER TABLE
+ready T
+> select id from u where words @@ 'cat' order by id
+columns id:20:8:-1:0
+row 1
+done SELECT 1
+ready T
+> select indexrelid::regclass from pg_index where indrelid = 'u'::regclass order by indexrelid::regclass::text
+columns indexrelid:2205:4:-1:0
+row b
+row d
+row f
+row j
+row jl
+row s
+row sl
+row u_pkey
+row w
+done SELECT 9
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select id from u where to_tsvector('english', newest) @@ 'cat' order by id
+columns id:23:4:-1:0
+row 2
+row 3
+row 6
+row 7
+done SELECT 4
+ready I
+> alter table u drop column d, drop column words
+done ALTER TABLE
+ready I
+> select indexrelid::regclass, indkey, pg_get_indexdef(indexrelid) from pg_index where indrelid = 'u'::regclass order by indexrelid::regclass::text
+columns indexrelid:2205:4:-1:0 indkey:22:-1:-1:0 pg_get_indexdef:25:-1:-1:0
+row b | 0 | CREATE INDEX b ON public.u USING gin (to_tsvector('english'::regconfig, b))
+row f | 0 | CREATE INDEX f ON public.u USING gin (to_tsvector('simple'::regconfig, f))
+row j | 0 | CREATE INDEX j ON public.u USING gin (to_tsvector('english'::regconfig, j))
+row jl | 0 | CREATE INDEX jl ON public.u USING gin (to_tsvector('simple'::regconfig, jl))
+row later | 0 | CREATE INDEX later ON public.u USING gin (to_tsvector('english'::regconfig, newest))
+row sl | 10 | CREATE INDEX sl ON public.u USING gin (sl)
+row u_pkey | 1 | CREATE UNIQUE INDEX u_pkey ON public.u USING btree (id)
+row w | 0 | CREATE INDEX w ON public.u USING gin (to_tsvector('english'::regconfig, w))
+done SELECT 8
+ready I
+> drop table u
+done DROP TABLE
+ready I

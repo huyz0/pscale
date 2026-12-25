@@ -67,8 +67,8 @@ impl Target<'_> {
     }
 
     pub(super) fn put_row_id(&self, row: &mut [Datum]) {
-        if let Some(last) = row.last_mut() {
-            *last = Datum::Int8(self.st.tenure.next_row_id());
+        if let Some(id) = self.table.row_id().and_then(|at| row.get_mut(at)) {
+            *id = Datum::Int8(self.st.tenure.next_row_id());
         }
     }
 }

@@ -8,6 +8,7 @@
 //!
 //! Design: decision OQ-57.
 
+mod alter;
 mod build;
 pub mod covered;
 mod database;
@@ -23,12 +24,15 @@ mod numbers;
 mod relations;
 mod remove;
 mod sequence;
+mod sight;
 mod snapshot;
 mod stored;
 
-pub use database::{Database, Groups, TxnCatalog};
+pub use alter::{Altered, Asker, Cast, Fill, Filled, Rewritten};
+pub use database::{Database, Groups};
 pub use define::{Notice, key_text, schema_known};
 pub use directory::{Directory, Home};
 pub use error::{Error, Violation};
 pub use numbers::{Mark, OwnNumbers};
+pub use sight::TxnCatalog;
 pub use snapshot::{Snapshot, Table};

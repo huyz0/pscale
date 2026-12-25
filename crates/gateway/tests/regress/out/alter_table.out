@@ -1,0 +1,5798 @@
+> 0 SET client_min_messages TO 'warning'
+done SET
+ready I
+> 1 DROP ROLE IF EXISTS regress_alter_table_user1
+done DROP ROLE
+ready I
+> 2 RESET client_min_messages
+done RESET
+ready I
+> 3 CREATE USER regress_alter_table_user1
+done CREATE ROLE
+ready I
+> 4 CREATE TABLE attmp (initial int4)
+done CREATE TABLE
+ready I
+> 5 COMMENT ON TABLE attmp_wrong IS 'table comment'
+error | S ERROR | C 42P01 | M relation "attmp_wrong" does not exist
+ready I
+> 6 COMMENT ON TABLE attmp IS 'table comment'
+done COMMENT
+ready I
+> 7 COMMENT ON TABLE attmp IS NULL
+done COMMENT
+ready I
+> 8 ALTER TABLE attmp ADD COLUMN xmin integer
+error | S ERROR | C 42701 | M column name "xmin" conflicts with a system column name
+ready I
+> 9 ALTER TABLE attmp ADD COLUMN a int4 default 3
+done ALTER TABLE
+ready I
+> 10 ALTER TABLE attmp ADD COLUMN b name
+done ALTER TABLE
+ready I
+> 11 ALTER TABLE attmp ADD COLUMN c text
+done ALTER TABLE
+ready I
+> 12 ALTER TABLE attmp ADD COLUMN d float8
+done ALTER TABLE
+ready I
+> 13 ALTER TABLE attmp ADD COLUMN e float4
+done ALTER TABLE
+ready I
+> 14 ALTER TABLE attmp ADD COLUMN f int2
+done ALTER TABLE
+ready I
+> 15 ALTER TABLE attmp ADD COLUMN g polygon
+done ALTER TABLE
+ready I
+> 16 ALTER TABLE attmp ADD COLUMN i char
+done ALTER TABLE
+ready I
+> 17 ALTER TABLE attmp ADD COLUMN k int4
+done ALTER TABLE
+ready I
+> 18 ALTER TABLE attmp ADD COLUMN l tid
+done ALTER TABLE
+ready I
+> 19 ALTER TABLE attmp ADD COLUMN m xid
+done ALTER TABLE
+ready I
+> 20 ALTER TABLE attmp ADD COLUMN n oidvector
+done ALTER TABLE
+ready I
+> 21 ALTER TABLE attmp ADD COLUMN p boolean
+done ALTER TABLE
+ready I
+> 22 ALTER TABLE attmp ADD COLUMN q point
+done ALTER TABLE
+ready I
+> 23 ALTER TABLE attmp ADD COLUMN r lseg
+done ALTER TABLE
+ready I
+> 24 ALTER TABLE attmp ADD COLUMN s path
+done ALTER TABLE
+ready I
+> 25 ALTER TABLE attmp ADD COLUMN t box
+done ALTER TABLE
+ready I
+> 26 ALTER TABLE attmp ADD COLUMN v timestamp
+done ALTER TABLE
+ready I
+> 27 ALTER TABLE attmp ADD COLUMN w interval
+done ALTER TABLE
+ready I
+> 28 ALTER TABLE attmp ADD COLUMN x float8[]
+done ALTER TABLE
+ready I
+> 29 ALTER TABLE attmp ADD COLUMN y float4[]
+done ALTER TABLE
+ready I
+> 30 ALTER TABLE attmp ADD COLUMN z int2[]
+done ALTER TABLE
+ready I
+> 31 INSERT INTO attmp (a, b, c, d, e, f, g,    i,    k, l, m, n, p, q, r, s, t,
+done INSERT 0 1
+ready I
+> 32 SELECT * FROM attmp
+columns initial:23:4:-1:0 a:23:4:-1:0 b:19:64:-1:0 c:25:-1:-1:0 d:701:8:-1:0 e:700:4:-1:0 f:21:2:-1:0 g:604:-1:-1:0 i:1042:-1:5:0 k:23:4:-1:0 l:27:6:-1:0 m:28:4:-1:0 n:30:-1:-1:0 p:16:1:-1:0 q:600:16:-1:0 r:601:32:-1:0 s:602:-1:-1:0 t:603:32:-1:0 v:1114:8:-1:0 w:1186:16:-1:0 x:1022:-1:-1:0 y:1021:-1:-1:0 z:1005:-1:-1:0
+row null | 4 | name | text | 4.1 | 4.1 | 2 | ((4.1,4.1),(3.1,3.1)) | c | 314159 | (1,1) | 512 | 1 2 3 4 5 6 7 8 | t | (1.1,1.1) | [(4.1,4.1),(3.1,3.1)] | ((0,2),(4.1,4.1),(3.1,3.1)) | (4.1,4.1),(3.1,3.1) | 1970-01-01 00:00:00 | 01:00:10 | {1,2,3,4} | {1,2,3,4} | {1,2,3,4}
+done SELECT 1
+ready I
+> 33 DROP TABLE attmp
+done DROP TABLE
+ready I
+> 34 CREATE TABLE attmp (
+done CREATE TABLE
+ready I
+> 35 ALTER TABLE attmp ADD COLUMN a int4
+done ALTER TABLE
+ready I
+> 36 ALTER TABLE attmp ADD COLUMN b name
+done ALTER TABLE
+ready I
+> 37 ALTER TABLE attmp ADD COLUMN c text
+done ALTER TABLE
+ready I
+> 38 ALTER TABLE attmp ADD COLUMN d float8
+done ALTER TABLE
+ready I
+> 39 ALTER TABLE attmp ADD COLUMN e float4
+done ALTER TABLE
+ready I
+> 40 ALTER TABLE attmp ADD COLUMN f int2
+done ALTER TABLE
+ready I
+> 41 ALTER TABLE attmp ADD COLUMN g polygon
+done ALTER TABLE
+ready I
+> 42 ALTER TABLE attmp ADD COLUMN i char
+done ALTER TABLE
+ready I
+> 43 ALTER TABLE attmp ADD COLUMN k int4
+done ALTER TABLE
+ready I
+> 44 ALTER TABLE attmp ADD COLUMN l tid
+done ALTER TABLE
+ready I
+> 45 ALTER TABLE attmp ADD COLUMN m xid
+done ALTER TABLE
+ready I
+> 46 ALTER TABLE attmp ADD COLUMN n oidvector
+done ALTER TABLE
+ready I
+> 47 ALTER TABLE attmp ADD COLUMN p boolean
+done ALTER TABLE
+ready I
+> 48 ALTER TABLE attmp ADD COLUMN q point
+done ALTER TABLE
+ready I
+> 49 ALTER TABLE attmp ADD COLUMN r lseg
+done ALTER TABLE
+ready I
+> 50 ALTER TABLE attmp ADD COLUMN s path
+done ALTER TABLE
+ready I
+> 51 ALTER TABLE attmp ADD COLUMN t box
+done ALTER TABLE
+ready I
+> 52 ALTER TABLE attmp ADD COLUMN v timestamp
+done ALTER TABLE
+ready I
+> 53 ALTER TABLE attmp ADD COLUMN w interval
+done ALTER TABLE
+ready I
+> 54 ALTER TABLE attmp ADD COLUMN x float8[]
+done ALTER TABLE
+ready I
+> 55 ALTER TABLE attmp ADD COLUMN y float4[]
+done ALTER TABLE
+ready I
+> 56 ALTER TABLE attmp ADD COLUMN z int2[]
+done ALTER TABLE
+ready I
+> 57 INSERT INTO attmp (a, b, c, d, e, f, g,    i,   k, l, m, n, p, q, r, s, t,
+done INSERT 0 1
+ready I
+> 58 SELECT * FROM attmp
+columns initial:23:4:-1:0 a:23:4:-1:0 b:19:64:-1:0 c:25:-1:-1:0 d:701:8:-1:0 e:700:4:-1:0 f:21:2:-1:0 g:604:-1:-1:0 i:1042:-1:5:0 k:23:4:-1:0 l:27:6:-1:0 m:28:4:-1:0 n:30:-1:-1:0 p:16:1:-1:0 q:600:16:-1:0 r:601:32:-1:0 s:602:-1:-1:0 t:603:32:-1:0 v:1114:8:-1:0 w:1186:16:-1:0 x:1022:-1:-1:0 y:1021:-1:-1:0 z:1005:-1:-1:0
+row null | 4 | name | text | 4.1 | 4.1 | 2 | ((4.1,4.1),(3.1,3.1)) | c | 314159 | (1,1) | 512 | 1 2 3 4 5 6 7 8 | t | (1.1,1.1) | [(4.1,4.1),(3.1,3.1)] | ((0,2),(4.1,4.1),(3.1,3.1)) | (4.1,4.1),(3.1,3.1) | 1970-01-01 00:00:00 | 01:00:10 | {1,2,3,4} | {1,2,3,4} | {1,2,3,4}
+done SELECT 1
+ready I
+> 59 CREATE INDEX attmp_idx ON attmp (a, (d + e), b)
+done CREATE INDEX
+ready I
+> 60 ALTER INDEX attmp_idx ALTER COLUMN 0 SET STATISTICS 1000
+error | S ERROR | C 22023 | M column number must be in range from 1 to 32767 | P 36
+ready I
+> 61 ALTER INDEX attmp_idx ALTER COLUMN 1 SET STATISTICS 1000
+error | S ERROR | C 0A000 | M cannot alter statistics on non-expression column "a" of index "attmp_idx" | H Alter statistics on table column instead.
+ready I
+> 62 ALTER INDEX attmp_idx ALTER COLUMN 2 SET STATISTICS 1000
+done ALTER INDEX
+ready I
+> 63 ALTER INDEX attmp_idx ALTER COLUMN 3 SET STATISTICS 1000
+error | S ERROR | C 0A000 | M cannot alter statistics on non-expression column "b" of index "attmp_idx" | H Alter statistics on table column instead.
+ready I
+> 64 ALTER INDEX attmp_idx ALTER COLUMN 4 SET STATISTICS 1000
+error | S ERROR | C 42703 | M column number 4 of relation "attmp_idx" does not exist
+ready I
+> 65 ALTER INDEX attmp_idx ALTER COLUMN 2 SET STATISTICS -1
+done ALTER INDEX
+ready I
+> 66 DROP TABLE attmp
+done DROP TABLE
+ready I
+> 67 CREATE TABLE attmp (initial int4)
+done CREATE TABLE
+ready I
+> 68 CREATE TABLE attmp2 (t text, tbl attmp)
+done CREATE TABLE
+ready I
+> 69 INSERT INTO attmp2 VALUES ('foo', '(1)')
+done INSERT 0 1
+ready I
+> 70 ALTER TABLE attmp ADD COLUMN a int4
+done ALTER TABLE
+ready I
+> 71 ALTER TABLE attmp ADD COLUMN b int4 DEFAULT 100
+error | S ERROR | C 0A000 | M cannot alter table "attmp" because column "attmp2.tbl" uses its row type
+ready I
+> 72 ALTER TABLE attmp SET UNLOGGED
+done ALTER TABLE
+ready I
+> 73 SELECT * from attmp2
+columns t:25:-1:-1:0 tbl:165020:-1:-1:0
+row foo | (1,)
+done SELECT 1
+ready I
+> 74 DROP TABLE attmp2, attmp
+done DROP TABLE
+ready I
+> 75 CREATE TABLE attmp (initial int4)
+done CREATE TABLE
+ready I
+> 76 CREATE VIEW attmpv AS SELECT '(1)'::attmp AS c
+done CREATE VIEW
+ready I
+> 77 ALTER TABLE attmp ADD COLUMN b int
+done ALTER TABLE
+ready I
+> 78 ALTER TABLE attmp ADD COLUMN c int DEFAULT 0
+error | S ERROR | C 0A000 | M cannot alter table "attmp" because rule _RETURN on view attmpv uses its row type
+ready I
+> 79 alter table attmp add column e int generated always as (initial) stored
+error | S ERROR | C 0A000 | M cannot alter table "attmp" because rule _RETURN on view attmpv uses its row type
+ready I
+> 80 DROP VIEW attmpv
+done DROP VIEW
+ready I
+> 81 DROP TABLE attmp
+done DROP TABLE
+ready I
+> 82 CREATE TABLE atcomp_inc (c1 int)
+done CREATE TABLE
+ready I
+> 83 CREATE TABLE atcomp_inc_ref (rownum text, r atcomp_inc)
+done CREATE TABLE
+ready I
+> 84 INSERT INTO atcomp_inc_ref VALUES ('1', '(1)')
+done INSERT 0 1
+ready I
+> 85 ALTER TABLE atcomp_inc ADD COLUMN c2 int
+done ALTER TABLE
+ready I
+> 86 INSERT INTO atcomp_inc_ref VALUES ('2', '(2,20)')
+done INSERT 0 1
+ready I
+> 87 ALTER TABLE atcomp_inc ADD COLUMN c3 int
+done ALTER TABLE
+ready I
+> 88 INSERT INTO atcomp_inc_ref VALUES ('3', '(3,30,300)')
+done INSERT 0 1
+ready I
+> 89 SELECT rownum, r, (r).c1 FROM atcomp_inc_ref ORDER BY rownum
+columns rownum:25:-1:-1:0 r:165041:-1:-1:0 c1:23:4:-1:0
+row 1 | (1,,) | 1
+row 2 | (2,20,) | 2
+row 3 | (3,30,300) | 3
+done SELECT 3
+ready I
+> 90 CREATE TABLE attdrop_tail (t1 int, t2 text, t3 int8, t4 float8)
+done CREATE TABLE
+ready I
+> 91 CREATE TABLE attdrop_mid (m1 int, m2 text, m3 int8, m4 float8)
+done CREATE TABLE
+ready I
+> 92 CREATE TABLE attdrop_tozero (z1 int)
+done CREATE TABLE
+ready I
+> 93 CREATE TABLE attdrop_toadd (a1 int, a2 int)
+done CREATE TABLE
+ready I
+> 94 CREATE TABLE attdrop_test(key text, tail attdrop_tail, mid attdrop_mid, tozero attdrop_tozero, toadd attdrop_toadd)
+done CREATE TABLE
+ready I
+> 95 INSERT INTO attdrop_test(key, tail, mid, tozero, toadd) VALUES
+done INSERT 0 4
+ready I
+> 96 SELECT key, tail, mid, tozero, toadd, (tail).*, (mid).*, (tozero).*, (toadd).* FROM attdrop_test ORDER BY key
+columns key:25:-1:-1:0 tail:165049:-1:-1:0 mid:165054:-1:-1:0 tozero:165059:-1:-1:0 toadd:165062:-1:-1:0 t1:23:4:-1:0 t2:25:-1:-1:0 t3:20:8:-1:0 t4:701:8:-1:0 m1:23:4:-1:0 m2:25:-1:-1:0 m3:20:8:-1:0 m4:701:8:-1:0 z1:23:4:-1:0 a1:23:4:-1:0 a2:23:4:-1:0
+row r1-all-present | (1,1,1,1) | (1,1,1,1) | (1) | (1,1) | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1
+row r2-some-nulls | (2,,2,) | (,2,,2) | () | (2,2) | 2 | null | 2 | null | null | 2 | null | 2 | null | 2 | 2
+row r3-other-nulls | (,3,,3) | (3,,3,) | (1) | (3,3) | null | 3 | null | 3 | 3 | null | 3 | null | 1 | 3 | 3
+row r4-null-rows | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null
+done SELECT 4
+ready I
+> 97 DO $$
+notice | S NOTICE | C 00000 | M r1 before drop: (r1-all-present,"(1,1,1,1)","(1,1,1,1)","(1)","(1,1)") | W PL/pgSQL function inline_code_block line 21 at RAISE
+notice | S NOTICE | C 00000 | M r2 before drop: (r2-some-nulls,"(2,,2,)","(,2,,2)","()","(2,2)") | W PL/pgSQL function inline_code_block line 22 at RAISE
+notice | S NOTICE | C 00000 | M r3 before drop: (r3-other-nulls,"(,3,,3)","(3,,3,)","(1)","(3,3)") | W PL/pgSQL function inline_code_block line 23 at RAISE
+notice | S NOTICE | C 00000 | M r3_* before drop: t: (,3,,3), m: (3,,3,), z: (1), a: (3,3) | W PL/pgSQL function inline_code_block line 24 at RAISE
+notice | S NOTICE | C 00000 | M r1 after drop: (r1-all-present,"(1,1,1)","(1,1,1)","()","(1)") | W PL/pgSQL function inline_code_block line 32 at RAISE
+notice | S NOTICE | C 00000 | M r2 after drop: (r2-some-nulls,"(2,,2)","(,2,2)","()","(2)") | W PL/pgSQL function inline_code_block line 33 at RAISE
+notice | S NOTICE | C 00000 | M r3 after drop: (r3-other-nulls,"(,3,)","(3,,)","()","(3)") | W PL/pgSQL function inline_code_block line 34 at RAISE
+notice | S NOTICE | C 00000 | M r3_* after drop: t: (,3,), m: (3,,), z: (), a: (3) | W PL/pgSQL function inline_code_block line 35 at RAISE
+done DO
+ready I
+> 98 SELECT key, tail, mid, tozero, toadd, (tail).*, (mid).*, (tozero).*, (toadd).* FROM attdrop_test ORDER BY key
+columns key:25:-1:-1:0 tail:165049:-1:-1:0 mid:165054:-1:-1:0 tozero:165059:-1:-1:0 toadd:165062:-1:-1:0 t1:23:4:-1:0 t2:25:-1:-1:0 t3:20:8:-1:0 m1:23:4:-1:0 m2:25:-1:-1:0 m4:701:8:-1:0 a1:23:4:-1:0
+row r1-all-present | (1,1,1) | (1,1,1) | () | (1) | 1 | 1 | 1 | 1 | 1 | 1 | 1
+row r2-some-nulls | (2,,2) | (,2,2) | () | (2) | 2 | null | 2 | null | 2 | 2 | 2
+row r3-other-nulls | (,3,) | (3,,) | () | (3) | null | 3 | null | 3 | null | null | 3
+row r4-null-rows | null | null | null | null | null | null | null | null | null | null | null
+done SELECT 4
+ready I
+> 99 UPDATE attdrop_test SET tail.t1 = -(tail).t1, mid.m4 = -1, toadd.a1 = -(toadd).a1 WHERE key = 'r1-all-present'
+done UPDATE 1
+ready I
+> 100 INSERT INTO attdrop_test(key, tail, mid, tozero, toadd) VALUES
+done INSERT 0 2
+ready I
+> 101 SELECT key, tail, mid, tozero, toadd, (tail).*, (mid).*, (tozero).*, (toadd).* FROM attdrop_test ORDER BY key
+columns key:25:-1:-1:0 tail:165049:-1:-1:0 mid:165054:-1:-1:0 tozero:165059:-1:-1:0 toadd:165062:-1:-1:0 t1:23:4:-1:0 t2:25:-1:-1:0 t3:20:8:-1:0 m1:23:4:-1:0 m2:25:-1:-1:0 m4:701:8:-1:0 a1:23:4:-1:0
+row r1-all-present | (-1,1,1) | (1,1,-1) | () | (-1) | -1 | 1 | 1 | 1 | 1 | -1 | -1
+row r2-some-nulls | (2,,2) | (,2,2) | () | (2) | 2 | null | 2 | null | 2 | 2 | 2
+row r3-other-nulls | (,3,) | (3,,) | () | (3) | null | 3 | null | 3 | null | null | 3
+row r4-null-rows | null | null | null | null | null | null | null | null | null | null | null
+row r5-post-drop-1 | (5,5,5) | (5,5,5) | () | (5) | 5 | 5 | 5 | 5 | 5 | 5 | 5
+row r6-post-drop-2 | (6,6,6) | (6,6,6) | () | (6) | 6 | 6 | 6 | 6 | 6 | 6 | 6
+done SELECT 6
+ready I
+> 102 ALTER TABLE attdrop_toadd ADD COLUMN a3 int
+done ALTER TABLE
+ready I
+> 103 ALTER TABLE attdrop_tail DROP COLUMN t3
+done ALTER TABLE
+ready I
+> 104 ALTER TABLE attdrop_mid DROP COLUMN m2
+done ALTER TABLE
+ready I
+> 105 INSERT INTO attdrop_test(key, tail, mid, tozero, toadd) VALUES
+done INSERT 0 1
+ready I
+> 106 UPDATE attdrop_test SET tail.t2 = (tail).t2||'-u', mid.m4 = -2, toadd.a1 = -(toadd).a1, toadd.a3 = 23 WHERE key = 'r2-some-nulls'
+done UPDATE 1
+ready I
+> 107 SELECT key, tail, mid, tozero, toadd, (tail).*, (mid).*, (tozero).*, (toadd).* FROM attdrop_test ORDER BY key
+columns key:25:-1:-1:0 tail:165049:-1:-1:0 mid:165054:-1:-1:0 tozero:165059:-1:-1:0 toadd:165062:-1:-1:0 t1:23:4:-1:0 t2:25:-1:-1:0 m1:23:4:-1:0 m4:701:8:-1:0 a1:23:4:-1:0 a3:23:4:-1:0
+row r1-all-present | (-1,1) | (1,-1) | () | (-1,) | -1 | 1 | 1 | -1 | -1 | null
+row r2-some-nulls | (2,) | (,-2) | () | (-2,23) | 2 | null | null | -2 | -2 | 23
+row r3-other-nulls | (,3) | (3,) | () | (3,) | null | 3 | 3 | null | 3 | null
+row r4-null-rows | null | null | null | null | null | null | null | null | null | null
+row r5-post-drop-1 | (5,5) | (5,5) | () | (5,) | 5 | 5 | 5 | 5 | 5 | null
+row r6-post-drop-2 | (6,6) | (6,6) | () | (6,) | 6 | 6 | 6 | 6 | 6 | null
+row r7-post-add | (7,7) | (7,7) | () | (7,77) | 7 | 7 | 7 | 7 | 7 | 77
+done SELECT 7
+ready I
+> 108 CREATE VIEW attview AS SELECT 't' AS a
+done CREATE VIEW
+ready I
+> 109 CREATE TYPE attview_wrap AS (v attview, x int)
+done CREATE TYPE
+ready I
+> 110 CREATE TABLE attview_ref (key text, av attview, avw attview_wrap)
+done CREATE TABLE
+ready I
+> 111 INSERT INTO attview_ref(key, av, avw) VALUES ('before', ROW('a1'), ROW(ROW('av11'), 111))
+done INSERT 0 1
+ready I
+> 112 CREATE OR REPLACE VIEW attview AS SELECT 'b' AS a, 3 AS b
+done CREATE VIEW
+ready I
+> 113 INSERT INTO attview_ref(key, av, avw) VALUES ('after', ROW('b2', '22'), ROW(ROW('bv22', 222), 222))
+done INSERT 0 1
+ready I
+> 114 SELECT key, av, avw, (av).*, (avw).* FROM attview_ref ORDER BY key DESC
+columns key:25:-1:-1:0 av:165070:-1:-1:0 avw:165074:-1:-1:0 a:25:-1:-1:0 b:23:4:-1:0 v:165070:-1:-1:0 x:23:4:-1:0
+row before | (a1,) | ("(av11,)",111) | a1 | null | (av11,) | 111
+row after | (b2,22) | ("(bv22,222)",222) | b2 | 22 | (bv22,222) | 222
+done SELECT 2
+ready I
+> 115 ALTER TABLE atcomp_inc ALTER COLUMN c2 SET (n_distinct_inherited = -0.5)
+done ALTER TABLE
+ready I
+> 116 ALTER TABLE attdrop_test ALTER COLUMN key SET (n_distinct = 100)
+done ALTER TABLE
+ready I
+> 117 ALTER TABLE attdrop_test ALTER COLUMN toadd SET (n_distinct = 99)
+done ALTER TABLE
+ready I
+> 118 CREATE TABLE attresv (a int)
+done CREATE TABLE
+ready I
+> 119 ALTER TABLE attresv ALTER COLUMN a SET (pg_attver = '0/1')
+done ALTER TABLE
+ready I
+> 120 ALTER TABLE attresv ALTER COLUMN a
+done ALTER TABLE
+ready I
+> 121 SELECT o FROM pg_attribute a, unnest(a.attoptions) o
+columns o:25:-1:-1:0
+row n_distinct=5
+done SELECT 1
+ready I
+> 122 SELECT count(*) FROM pg_attribute a, unnest(a.attoptions) o
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 123 ALTER TABLE attresv ALTER COLUMN a RESET (pg_attver, n_distinct)
+done ALTER TABLE
+ready I
+> 124 SELECT o FROM pg_attribute a, unnest(a.attoptions) o
+columns o:25:-1:-1:0
+done SELECT 0
+ready I
+> 125 ALTER TABLE attresv ALTER COLUMN a SET (x.pg_attver = '0/1')
+error | S ERROR | C 22023 | M unrecognized parameter namespace "x"
+ready I
+> 126 DROP TABLE attresv
+done DROP TABLE
+ready I
+> 127 CREATE TABLE attfd (id int, a int)
+done CREATE TABLE
+ready I
+> 128 INSERT INTO attfd VALUES (1, 10)
+done INSERT 0 1
+ready I
+> 129 ALTER TABLE attfd ADD COLUMN x int DEFAULT 4
+done ALTER TABLE
+ready I
+> 130 CREATE TABLE attfd_store (r attfd)
+done CREATE TABLE
+ready I
+> 131 CREATE FUNCTION attfd_cap() RETURNS trigger LANGUAGE plpgsql AS
+done CREATE FUNCTION
+ready I
+> 132 CREATE TRIGGER attfd_tr BEFORE UPDATE ON attfd
+done CREATE TRIGGER
+ready I
+> 133 UPDATE attfd SET a = 11
+done UPDATE 1
+ready I
+> 134 SELECT r FROM attfd_store
+columns r:165085:-1:-1:0
+row (1,10,4)
+done SELECT 1
+ready I
+> 135 ALTER TABLE attfd ADD COLUMN y int
+done ALTER TABLE
+ready I
+> 136 SELECT r FROM attfd_store
+columns r:165085:-1:-1:0
+row (1,10,4,)
+done SELECT 1
+ready I
+> 137 DROP TABLE attfd_store
+done DROP TABLE
+ready I
+> 138 DROP TABLE attfd
+done DROP TABLE
+ready I
+> 139 DROP FUNCTION attfd_cap()
+done DROP FUNCTION
+ready I
+> 140 CREATE TYPE atexprec AS (a int, b int)
+done CREATE TYPE
+ready I
+> 141 CREATE FUNCTION atexprec_make() RETURNS atexprec LANGUAGE plpgsql AS
+done CREATE FUNCTION
+ready I
+> 142 CREATE TABLE atexprec_store (r atexprec)
+done CREATE TABLE
+ready I
+> 143 INSERT INTO atexprec_store SELECT atexprec_make()
+done INSERT 0 1
+ready I
+> 144 SELECT r FROM atexprec_store
+columns r:165096:-1:-1:0
+row (1,)
+done SELECT 1
+ready I
+> 145 ALTER TYPE atexprec ADD ATTRIBUTE c int
+done ALTER TYPE
+ready I
+> 146 SELECT r FROM atexprec_store
+columns r:165096:-1:-1:0
+row (1,,)
+done SELECT 1
+ready I
+> 147 DROP TABLE atexprec_store
+done DROP TABLE
+ready I
+> 148 DROP FUNCTION atexprec_make()
+done DROP FUNCTION
+ready I
+> 149 DROP TYPE atexprec
+done DROP TYPE
+ready I
+> 150 CREATE TABLE attpart (c1 int) PARTITION BY RANGE (c1)
+done CREATE TABLE
+ready I
+> 151 CREATE TABLE attpart_p1 PARTITION OF attpart FOR VALUES FROM (0) TO (100)
+done CREATE TABLE
+ready I
+> 152 CREATE TABLE attpart_ref (t text, r attpart)
+done CREATE TABLE
+ready I
+> 153 INSERT INTO attpart_ref VALUES ('one', '(1)')
+done INSERT 0 1
+ready I
+> 154 ALTER TABLE attpart ADD COLUMN c2 int
+done ALTER TABLE
+ready I
+> 155 INSERT INTO attpart_ref VALUES ('two', '(2,20)')
+done INSERT 0 1
+ready I
+> 156 SELECT t, r FROM attpart_ref ORDER BY t
+columns t:25:-1:-1:0 r:165105:-1:-1:0
+row one | (1,)
+row two | (2,20)
+done SELECT 2
+ready I
+> 157 DROP TABLE attpart_ref, attpart
+done DROP TABLE
+ready I
+> 158 CREATE TABLE attinh (c1 int)
+done CREATE TABLE
+ready I
+> 159 CREATE TABLE attinh_child (c2 int) INHERITS (attinh)
+done CREATE TABLE
+ready I
+> 160 CREATE TABLE attinh_ref (t text, r attinh)
+done CREATE TABLE
+ready I
+> 161 INSERT INTO attinh_ref VALUES ('one', '(1)')
+done INSERT 0 1
+ready I
+> 162 ALTER TABLE attinh ADD COLUMN c3 int
+done ALTER TABLE
+ready I
+> 163 INSERT INTO attinh_ref VALUES ('two', '(2,20)')
+done INSERT 0 1
+ready I
+> 164 SELECT t, r FROM attinh_ref ORDER BY t
+columns t:25:-1:-1:0 r:165116:-1:-1:0
+row one | (1,)
+row two | (2,20)
+done SELECT 2
+ready I
+> 165 DROP TABLE attinh_ref
+done DROP TABLE
+ready I
+> 166 DROP TABLE attinh_child
+done DROP TABLE
+ready I
+> 167 DROP TABLE attinh
+done DROP TABLE
+ready I
+> 168 CREATE TABLE attmp (regtable int)
+done CREATE TABLE
+ready I
+> 169 CREATE TEMP TABLE attmp (attmptable int)
+done CREATE TABLE
+ready I
+> 170 ALTER TABLE attmp RENAME TO attmp_new
+done ALTER TABLE
+ready I
+> 171 SELECT * FROM attmp
+columns regtable:23:4:-1:0
+done SELECT 0
+ready I
+> 172 SELECT * FROM attmp_new
+columns attmptable:23:4:-1:0
+done SELECT 0
+ready I
+> 173 ALTER TABLE attmp RENAME TO attmp_new2
+done ALTER TABLE
+ready I
+> 174 SELECT * FROM attmp
+error | S ERROR | C 42P01 | M relation "attmp" does not exist | P 15
+ready I
+> 175 SELECT * FROM attmp_new
+columns attmptable:23:4:-1:0
+done SELECT 0
+ready I
+> 176 SELECT * FROM attmp_new2
+columns regtable:23:4:-1:0
+done SELECT 0
+ready I
+> 177 DROP TABLE attmp_new
+done DROP TABLE
+ready I
+> 178 DROP TABLE attmp_new2
+done DROP TABLE
+ready I
+> 179 CREATE TABLE part_attmp (a int primary key) partition by range (a)
+done CREATE TABLE
+ready I
+> 180 CREATE TABLE part_attmp1 PARTITION OF part_attmp FOR VALUES FROM (0) TO (100)
+done CREATE TABLE
+ready I
+> 181 ALTER INDEX part_attmp_pkey RENAME TO part_attmp_index
+done ALTER INDEX
+ready I
+> 182 ALTER INDEX part_attmp1_pkey RENAME TO part_attmp1_index
+done ALTER INDEX
+ready I
+> 183 ALTER TABLE part_attmp RENAME TO part_at2tmp
+done ALTER TABLE
+ready I
+> 184 ALTER TABLE part_attmp1 RENAME TO part_at2tmp1
+done ALTER TABLE
+ready I
+> 185 SET ROLE regress_alter_table_user1
+done SET
+parameter is_superuser=off
+ready I
+> 186 ALTER INDEX part_attmp_index RENAME TO fail
+error | S ERROR | C 42501 | M must be owner of index part_attmp_index
+ready I
+> 187 ALTER INDEX part_attmp1_index RENAME TO fail
+error | S ERROR | C 42501 | M must be owner of index part_attmp1_index
+ready I
+> 188 ALTER TABLE part_at2tmp RENAME TO fail
+error | S ERROR | C 42501 | M must be owner of table part_at2tmp
+ready I
+> 189 ALTER TABLE part_at2tmp1 RENAME TO fail
+error | S ERROR | C 42501 | M must be owner of table part_at2tmp1
+ready I
+> 190 RESET ROLE
+done RESET
+parameter is_superuser=on
+ready I
+> 191 DROP TABLE part_at2tmp
+done DROP TABLE
+ready I
+> 192 CREATE TABLE attmp_array (id int)
+done CREATE TABLE
+ready I
+> 193 CREATE TABLE attmp_array2 (id int)
+done CREATE TABLE
+ready I
+> 194 SELECT typname FROM pg_type WHERE oid = 'attmp_array[]'::regtype
+columns typname:19:64:-1:0
+row _attmp_array
+done SELECT 1
+ready I
+> 195 SELECT typname FROM pg_type WHERE oid = 'attmp_array2[]'::regtype
+columns typname:19:64:-1:0
+row _attmp_array2
+done SELECT 1
+ready I
+> 196 ALTER TABLE attmp_array2 RENAME TO _attmp_array
+done ALTER TABLE
+ready I
+> 197 SELECT typname FROM pg_type WHERE oid = 'attmp_array[]'::regtype
+columns typname:19:64:-1:0
+row __attmp_array
+done SELECT 1
+ready I
+> 198 SELECT typname FROM pg_type WHERE oid = '_attmp_array[]'::regtype
+columns typname:19:64:-1:0
+row __attmp_array_1
+done SELECT 1
+ready I
+> 199 DROP TABLE _attmp_array
+done DROP TABLE
+ready I
+> 200 DROP TABLE attmp_array
+done DROP TABLE
+ready I
+> 201 CREATE TABLE attmp_array (id int)
+done CREATE TABLE
+ready I
+> 202 SELECT typname FROM pg_type WHERE oid = 'attmp_array[]'::regtype
+columns typname:19:64:-1:0
+row _attmp_array
+done SELECT 1
+ready I
+> 203 ALTER TABLE attmp_array RENAME TO _attmp_array
+done ALTER TABLE
+ready I
+> 204 SELECT typname FROM pg_type WHERE oid = '_attmp_array[]'::regtype
+columns typname:19:64:-1:0
+row __attmp_array
+done SELECT 1
+ready I
+> 205 DROP TABLE _attmp_array
+done DROP TABLE
+ready I
+> 206 ALTER INDEX IF EXISTS __onek_unique1 RENAME TO attmp_onek_unique1
+notice | S NOTICE | C 00000 | M relation "__onek_unique1" does not exist, skipping
+done ALTER INDEX
+ready I
+> 207 ALTER INDEX IF EXISTS __attmp_onek_unique1 RENAME TO onek_unique1
+notice | S NOTICE | C 00000 | M relation "__attmp_onek_unique1" does not exist, skipping
+done ALTER INDEX
+ready I
+> 208 ALTER INDEX onek_unique1 RENAME TO attmp_onek_unique1
+done ALTER INDEX
+ready I
+> 209 ALTER INDEX attmp_onek_unique1 RENAME TO onek_unique1
+done ALTER INDEX
+ready I
+> 210 SET ROLE regress_alter_table_user1
+done SET
+parameter is_superuser=off
+ready I
+> 211 ALTER INDEX onek_unique1 RENAME TO fail
+error | S ERROR | C 42501 | M must be owner of index onek_unique1
+ready I
+> 212 RESET ROLE
+done RESET
+parameter is_superuser=on
+ready I
+> 213 CREATE TABLE alter_idx_rename_test (a INT)
+done CREATE TABLE
+ready I
+> 214 CREATE INDEX alter_idx_rename_test_idx ON alter_idx_rename_test (a)
+done CREATE INDEX
+ready I
+> 215 CREATE TABLE alter_idx_rename_test_parted (a INT) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 216 CREATE INDEX alter_idx_rename_test_parted_idx ON alter_idx_rename_test_parted (a)
+done CREATE INDEX
+ready I
+> 217 BEGIN
+done BEGIN
+ready T
+> 218 ALTER INDEX alter_idx_rename_test RENAME TO alter_idx_rename_test_2
+done ALTER INDEX
+ready T
+> 219 ALTER INDEX alter_idx_rename_test_parted RENAME TO alter_idx_rename_test_parted_2
+done ALTER INDEX
+ready T
+> 220 SELECT relation::regclass, mode FROM pg_locks
+columns relation:2205:4:-1:0 mode:25:-1:-1:0
+row alter_idx_rename_test_2 | AccessExclusiveLock
+row alter_idx_rename_test_parted_2 | AccessExclusiveLock
+done SELECT 2
+ready T
+> 221 COMMIT
+done COMMIT
+ready I
+> 222 BEGIN
+done BEGIN
+ready T
+> 223 ALTER INDEX alter_idx_rename_test_idx RENAME TO alter_idx_rename_test_idx_2
+done ALTER INDEX
+ready T
+> 224 ALTER INDEX alter_idx_rename_test_parted_idx RENAME TO alter_idx_rename_test_parted_idx_2
+done ALTER INDEX
+ready T
+> 225 SELECT relation::regclass, mode FROM pg_locks
+columns relation:2205:4:-1:0 mode:25:-1:-1:0
+row alter_idx_rename_test_idx_2 | ShareUpdateExclusiveLock
+row alter_idx_rename_test_parted_idx_2 | ShareUpdateExclusiveLock
+done SELECT 2
+ready T
+> 226 COMMIT
+done COMMIT
+ready I
+> 227 BEGIN
+done BEGIN
+ready T
+> 228 ALTER TABLE alter_idx_rename_test_idx_2 RENAME TO alter_idx_rename_test_idx_3
+done ALTER TABLE
+ready T
+> 229 ALTER TABLE alter_idx_rename_test_parted_idx_2 RENAME TO alter_idx_rename_test_parted_idx_3
+done ALTER TABLE
+ready T
+> 230 SELECT relation::regclass, mode FROM pg_locks
+columns relation:2205:4:-1:0 mode:25:-1:-1:0
+row alter_idx_rename_test_idx_3 | AccessExclusiveLock
+row alter_idx_rename_test_parted_idx_3 | AccessExclusiveLock
+done SELECT 2
+ready T
+> 231 COMMIT
+done COMMIT
+ready I
+> 232 DROP TABLE alter_idx_rename_test_2
+done DROP TABLE
+ready I
+> 233 CREATE VIEW attmp_view (unique1) AS SELECT unique1 FROM tenk1
+error | S ERROR | C 42P01 | M relation "tenk1" does not exist | P 57
+ready I
+> 234 ALTER TABLE attmp_view RENAME TO attmp_view_new
+error | S ERROR | C 42P01 | M relation "attmp_view" does not exist
+ready I
+> 235 SET ROLE regress_alter_table_user1
+done SET
+parameter is_superuser=off
+ready I
+> 236 ALTER VIEW attmp_view_new RENAME TO fail
+error | S ERROR | C 42P01 | M relation "attmp_view_new" does not exist
+ready I
+> 237 RESET ROLE
+done RESET
+parameter is_superuser=on
+ready I
+> 238 set enable_seqscan to off
+done SET
+ready I
+> 239 set enable_bitmapscan to off
+done SET
+ready I
+> 240 SELECT unique1 FROM tenk1 WHERE unique1 < 5
+error | S ERROR | C 42P01 | M relation "tenk1" does not exist | P 21
+ready I
+> 241 reset enable_seqscan
+done RESET
+ready I
+> 242 reset enable_bitmapscan
+done RESET
+ready I
+> 243 DROP VIEW attmp_view_new
+error | S ERROR | C 42P01 | M view "attmp_view_new" does not exist
+ready I
+> 244 alter table stud_emp rename to pg_toast_stud_emp
+error | S ERROR | C 42P01 | M relation "stud_emp" does not exist
+ready I
+> 245 alter table pg_toast_stud_emp rename to stud_emp
+error | S ERROR | C 42P01 | M relation "pg_toast_stud_emp" does not exist
+ready I
+> 246 ALTER TABLE onek ADD CONSTRAINT onek_unique1_constraint UNIQUE (unique1)
+done ALTER TABLE
+ready I
+> 247 ALTER INDEX onek_unique1_constraint RENAME TO onek_unique1_constraint_foo
+done ALTER INDEX
+ready I
+> 248 ALTER TABLE onek DROP CONSTRAINT onek_unique1_constraint_foo
+done ALTER TABLE
+ready I
+> 249 ALTER TABLE onek ADD CONSTRAINT onek_check_constraint CHECK (unique1 >= 0)
+done ALTER TABLE
+ready I
+> 250 ALTER TABLE onek RENAME CONSTRAINT onek_check_constraint TO onek_check_constraint_foo
+done ALTER TABLE
+ready I
+> 251 ALTER TABLE onek DROP CONSTRAINT onek_check_constraint_foo
+done ALTER TABLE
+ready I
+> 252 ALTER TABLE onek ADD CONSTRAINT onek_unique1_constraint UNIQUE (unique1)
+done ALTER TABLE
+ready I
+> 253 DROP INDEX onek_unique1_constraint
+error | S ERROR | C 2BP01 | M cannot drop index onek_unique1_constraint because constraint onek_unique1_constraint on table onek requires it | H You can drop constraint onek_unique1_constraint on table onek instead.
+ready I
+> 254 ALTER TABLE onek RENAME CONSTRAINT onek_unique1_constraint TO onek_unique1_constraint_foo
+done ALTER TABLE
+ready I
+> 255 DROP INDEX onek_unique1_constraint_foo
+error | S ERROR | C 2BP01 | M cannot drop index onek_unique1_constraint_foo because constraint onek_unique1_constraint_foo on table onek requires it | H You can drop constraint onek_unique1_constraint_foo on table onek instead.
+ready I
+> 256 ALTER TABLE onek DROP CONSTRAINT onek_unique1_constraint_foo
+done ALTER TABLE
+ready I
+> 257 CREATE TABLE constraint_rename_test (a int CONSTRAINT con1 CHECK (a > 0), b int, c int)
+done CREATE TABLE
+ready I
+> 258 CREATE TABLE constraint_rename_test2 (a int CONSTRAINT con1 CHECK (a > 0), d int) INHERITS (constraint_rename_test)
+notice | S NOTICE | C 00000 | M merging column "a" with inherited definition
+notice | S NOTICE | C 00000 | M merging constraint "con1" with inherited definition
+done CREATE TABLE
+ready I
+> 259 ALTER TABLE constraint_rename_test2 RENAME CONSTRAINT con1 TO con1foo
+error | S ERROR | C 42P16 | M cannot rename inherited constraint "con1"
+ready I
+> 260 ALTER TABLE ONLY constraint_rename_test RENAME CONSTRAINT con1 TO con1foo
+error | S ERROR | C 42P16 | M inherited constraint "con1" must be renamed in child tables too
+ready I
+> 261 ALTER TABLE constraint_rename_test RENAME CONSTRAINT con1 TO con1foo
+done ALTER TABLE
+ready I
+> 262 ALTER TABLE constraint_rename_test ADD CONSTRAINT con2 CHECK (b > 0) NO INHERIT
+done ALTER TABLE
+ready I
+> 263 ALTER TABLE ONLY constraint_rename_test RENAME CONSTRAINT con2 TO con2foo
+done ALTER TABLE
+ready I
+> 264 ALTER TABLE constraint_rename_test RENAME CONSTRAINT con2foo TO con2bar
+done ALTER TABLE
+ready I
+> 265 ALTER TABLE constraint_rename_test ADD CONSTRAINT con3 PRIMARY KEY (a)
+done ALTER TABLE
+ready I
+> 266 ALTER TABLE constraint_rename_test RENAME CONSTRAINT con3 TO con3foo
+done ALTER TABLE
+ready I
+> 267 DROP TABLE constraint_rename_test2
+done DROP TABLE
+ready I
+> 268 DROP TABLE constraint_rename_test
+done DROP TABLE
+ready I
+> 269 ALTER TABLE IF EXISTS constraint_not_exist RENAME CONSTRAINT con3 TO con3foo
+notice | S NOTICE | C 00000 | M relation "constraint_not_exist" does not exist, skipping
+done ALTER TABLE
+ready I
+> 270 ALTER TABLE IF EXISTS constraint_rename_test ADD CONSTRAINT con4 UNIQUE (a)
+notice | S NOTICE | C 00000 | M relation "constraint_rename_test" does not exist, skipping
+done ALTER TABLE
+ready I
+> 271 CREATE TABLE constraint_rename_cache (a int,
+done CREATE TABLE
+ready I
+> 272 ALTER TABLE constraint_rename_cache
+done ALTER TABLE
+ready I
+> 273 ALTER TABLE constraint_rename_cache
+done ALTER TABLE
+ready I
+> 274 CREATE TABLE like_constraint_rename_cache
+done CREATE TABLE
+ready I
+> 275 DROP TABLE constraint_rename_cache
+done DROP TABLE
+ready I
+> 276 DROP TABLE like_constraint_rename_cache
+done DROP TABLE
+ready I
+> 277 CREATE TABLE attmp2 (a int primary key)
+done CREATE TABLE
+ready I
+> 278 CREATE TABLE attmp3 (a int, b int)
+done CREATE TABLE
+ready I
+> 279 CREATE TABLE attmp4 (a int, b int, unique(a,b))
+done CREATE TABLE
+ready I
+> 280 CREATE TABLE attmp5 (a int, b int)
+done CREATE TABLE
+ready I
+> 281 INSERT INTO attmp2 values (1)
+done INSERT 0 1
+ready I
+> 282 INSERT INTO attmp2 values (2)
+done INSERT 0 1
+ready I
+> 283 INSERT INTO attmp2 values (3)
+done INSERT 0 1
+ready I
+> 284 INSERT INTO attmp2 values (4)
+done INSERT 0 1
+ready I
+> 285 INSERT INTO attmp3 values (1,10)
+done INSERT 0 1
+ready I
+> 286 INSERT INTO attmp3 values (1,20)
+done INSERT 0 1
+ready I
+> 287 INSERT INTO attmp3 values (5,50)
+done INSERT 0 1
+ready I
+> 288 ALTER TABLE attmp3 add constraint attmpconstr foreign key(c) references attmp2 match full
+error | S ERROR | C 42703 | M column "c" referenced in foreign key constraint does not exist
+ready I
+> 289 ALTER TABLE attmp3 add constraint attmpconstr foreign key(a) references attmp2(b) match full
+error | S ERROR | C 42703 | M column "b" referenced in foreign key constraint does not exist
+ready I
+> 290 ALTER TABLE attmp3 add constraint attmpconstr foreign key (a) references attmp2 match full
+error | S ERROR | C 23503 | M insert or update on table "attmp3" violates foreign key constraint "attmpconstr" | D Key (a)=(5) is not present in table "attmp2". | s public | t attmp3 | n attmpconstr
+ready I
+> 291 DELETE FROM attmp3 where a=5
+done DELETE 1
+ready I
+> 292 ALTER TABLE attmp3 add constraint attmpconstr foreign key (a) references attmp2 match full
+done ALTER TABLE
+ready I
+> 293 ALTER TABLE attmp3 drop constraint attmpconstr
+done ALTER TABLE
+ready I
+> 294 INSERT INTO attmp3 values (5,50)
+done INSERT 0 1
+ready I
+> 295 ALTER TABLE attmp3 add constraint attmpconstr foreign key (a) references attmp2 match full NOT VALID
+done ALTER TABLE
+ready I
+> 296 ALTER TABLE attmp3 validate constraint attmpconstr
+error | S ERROR | C 23503 | M insert or update on table "attmp3" violates foreign key constraint "attmpconstr" | D Key (a)=(5) is not present in table "attmp2". | s public | t attmp3 | n attmpconstr
+ready I
+> 297 DELETE FROM attmp3 where a=5
+done DELETE 1
+ready I
+> 298 ALTER TABLE attmp3 validate constraint attmpconstr
+done ALTER TABLE
+ready I
+> 299 ALTER TABLE attmp3 validate constraint attmpconstr
+done ALTER TABLE
+ready I
+> 300 ALTER TABLE attmp3 ADD CONSTRAINT b_greater_than_ten CHECK (b > 10)
+error | S ERROR | C 23514 | M check constraint "b_greater_than_ten" of relation "attmp3" is violated by some row | s public | t attmp3 | n b_greater_than_ten
+ready I
+> 301 ALTER TABLE attmp3 ADD CONSTRAINT b_greater_than_ten CHECK (b > 10) NOT VALID
+done ALTER TABLE
+ready I
+> 302 ALTER TABLE attmp3 VALIDATE CONSTRAINT b_greater_than_ten
+error | S ERROR | C 23514 | M check constraint "b_greater_than_ten" of relation "attmp3" is violated by some row | s public | t attmp3 | n b_greater_than_ten
+ready I
+> 303 DELETE FROM attmp3 WHERE NOT b > 10
+done DELETE 1
+ready I
+> 304 ALTER TABLE attmp3 VALIDATE CONSTRAINT b_greater_than_ten
+done ALTER TABLE
+ready I
+> 305 ALTER TABLE attmp3 VALIDATE CONSTRAINT b_greater_than_ten
+done ALTER TABLE
+ready I
+> 306 select * from attmp3
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 20
+done SELECT 1
+ready I
+> 307 CREATE TABLE attmp6 () INHERITS (attmp3)
+done CREATE TABLE
+ready I
+> 308 CREATE TABLE attmp7 () INHERITS (attmp3)
+done CREATE TABLE
+ready I
+> 309 INSERT INTO attmp6 VALUES (6, 30), (7, 16)
+done INSERT 0 2
+ready I
+> 310 ALTER TABLE attmp3 ADD CONSTRAINT b_le_20 CHECK (b <= 20) NOT VALID
+done ALTER TABLE
+ready I
+> 311 ALTER TABLE attmp3 VALIDATE CONSTRAINT b_le_20
+error | S ERROR | C 23514 | M check constraint "b_le_20" of relation "attmp6" is violated by some row | s public | t attmp6 | n b_le_20
+ready I
+> 312 DELETE FROM attmp6 WHERE b > 20
+done DELETE 1
+ready I
+> 313 ALTER TABLE attmp3 VALIDATE CONSTRAINT b_le_20
+done ALTER TABLE
+ready I
+> 314 CREATE FUNCTION boo(int) RETURNS int IMMUTABLE STRICT LANGUAGE plpgsql AS $$ BEGIN RAISE NOTICE 'boo: %', $1; RETURN $1; END; $$
+done CREATE FUNCTION
+ready I
+> 315 INSERT INTO attmp7 VALUES (8, 18)
+done INSERT 0 1
+ready I
+> 316 ALTER TABLE attmp7 ADD CONSTRAINT identity CHECK (b = boo(b))
+notice | S NOTICE | C 00000 | M boo: 18 | W PL/pgSQL function boo(integer) line 1 at RAISE
+done ALTER TABLE
+ready I
+> 317 ALTER TABLE attmp3 ADD CONSTRAINT IDENTITY check (b = boo(b)) NOT VALID
+notice | S NOTICE | C 00000 | M merging constraint "identity" with inherited definition
+done ALTER TABLE
+ready I
+> 318 ALTER TABLE attmp3 VALIDATE CONSTRAINT identity
+notice | S NOTICE | C 00000 | M boo: 20 | W PL/pgSQL function boo(integer) line 1 at RAISE
+notice | S NOTICE | C 00000 | M boo: 16 | W PL/pgSQL function boo(integer) line 1 at RAISE
+done ALTER TABLE
+ready I
+> 319 create table parent_noinh_convalid (a int)
+done CREATE TABLE
+ready I
+> 320 create table child_noinh_convalid () inherits (parent_noinh_convalid)
+done CREATE TABLE
+ready I
+> 321 insert into parent_noinh_convalid values (1)
+done INSERT 0 1
+ready I
+> 322 insert into child_noinh_convalid values (1)
+done INSERT 0 1
+ready I
+> 323 alter table parent_noinh_convalid add constraint check_a_is_2 check (a = 2) no inherit not valid
+done ALTER TABLE
+ready I
+> 324 alter table parent_noinh_convalid validate constraint check_a_is_2
+error | S ERROR | C 23514 | M check constraint "check_a_is_2" of relation "parent_noinh_convalid" is violated by some row | s public | t parent_noinh_convalid | n check_a_is_2
+ready I
+> 325 delete from only parent_noinh_convalid
+done DELETE 1
+ready I
+> 326 alter table parent_noinh_convalid validate constraint check_a_is_2
+done ALTER TABLE
+ready I
+> 327 select convalidated from pg_constraint where conrelid = 'parent_noinh_convalid'::regclass and conname = 'check_a_is_2'
+columns convalidated:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 328 drop table parent_noinh_convalid, child_noinh_convalid
+done DROP TABLE
+ready I
+> 329 ALTER TABLE attmp5 add constraint attmpconstr foreign key(a) references attmp4(a) match full
+error | S ERROR | C 42830 | M there is no unique constraint matching given keys for referenced table "attmp4"
+ready I
+> 330 DROP TABLE attmp7
+done DROP TABLE
+ready I
+> 331 DROP TABLE attmp6
+done DROP TABLE
+ready I
+> 332 DROP TABLE attmp5
+done DROP TABLE
+ready I
+> 333 DROP TABLE attmp4
+done DROP TABLE
+ready I
+> 334 DROP TABLE attmp3
+done DROP TABLE
+ready I
+> 335 DROP TABLE attmp2
+done DROP TABLE
+ready I
+> 336 set constraint_exclusion TO 'partition'
+done SET
+ready I
+> 337 create table nv_parent (d date, check (false) no inherit not valid)
+done CREATE TABLE
+ready I
+> 338 create table nv_child_2010 () inherits (nv_parent)
+done CREATE TABLE
+ready I
+> 339 create table nv_child_2011 () inherits (nv_parent)
+done CREATE TABLE
+ready I
+> 340 alter table nv_child_2010 add check (d between '2010-01-01'::date and '2010-12-31'::date) not valid
+done ALTER TABLE
+ready I
+> 341 alter table nv_child_2011 add check (d between '2011-01-01'::date and '2011-12-31'::date) not valid
+done ALTER TABLE
+ready I
+> 342 explain (costs off) select * from nv_parent where d between '2011-08-01' and '2011-08-31'
+columns QUERY PLAN:25:-1:-1:0
+row         Filter: ((d >= '2011-08-01'::date) AND (d <= '2011-08-31'::date))
+row         Filter: ((d >= '2011-08-01'::date) AND (d <= '2011-08-31'::date))
+row         Filter: ((d >= '2011-08-01'::date) AND (d <= '2011-08-31'::date))
+row   ->  Seq Scan on nv_child_2010 nv_parent_2
+row   ->  Seq Scan on nv_child_2011 nv_parent_3
+row   ->  Seq Scan on nv_parent nv_parent_1
+row Append
+done EXPLAIN
+ready I
+> 343 create table nv_child_2009 (check (d between '2009-01-01'::date and '2009-12-31'::date)) inherits (nv_parent)
+done CREATE TABLE
+ready I
+> 344 explain (costs off) select * from nv_parent where d between '2011-08-01'::date and '2011-08-31'::date
+columns QUERY PLAN:25:-1:-1:0
+row         Filter: ((d >= '2011-08-01'::date) AND (d <= '2011-08-31'::date))
+row         Filter: ((d >= '2011-08-01'::date) AND (d <= '2011-08-31'::date))
+row         Filter: ((d >= '2011-08-01'::date) AND (d <= '2011-08-31'::date))
+row   ->  Seq Scan on nv_child_2010 nv_parent_2
+row   ->  Seq Scan on nv_child_2011 nv_parent_3
+row   ->  Seq Scan on nv_parent nv_parent_1
+row Append
+done EXPLAIN
+ready I
+> 345 explain (costs off) select * from nv_parent where d between '2009-08-01'::date and '2009-08-31'::date
+columns QUERY PLAN:25:-1:-1:0
+row         Filter: ((d >= '2009-08-01'::date) AND (d <= '2009-08-31'::date))
+row         Filter: ((d >= '2009-08-01'::date) AND (d <= '2009-08-31'::date))
+row         Filter: ((d >= '2009-08-01'::date) AND (d <= '2009-08-31'::date))
+row         Filter: ((d >= '2009-08-01'::date) AND (d <= '2009-08-31'::date))
+row   ->  Seq Scan on nv_child_2009 nv_parent_4
+row   ->  Seq Scan on nv_child_2010 nv_parent_2
+row   ->  Seq Scan on nv_child_2011 nv_parent_3
+row   ->  Seq Scan on nv_parent nv_parent_1
+row Append
+done EXPLAIN
+ready I
+> 346 alter table nv_child_2011 VALIDATE CONSTRAINT nv_child_2011_d_check
+done ALTER TABLE
+ready I
+> 347 explain (costs off) select * from nv_parent where d between '2009-08-01'::date and '2009-08-31'::date
+columns QUERY PLAN:25:-1:-1:0
+row         Filter: ((d >= '2009-08-01'::date) AND (d <= '2009-08-31'::date))
+row         Filter: ((d >= '2009-08-01'::date) AND (d <= '2009-08-31'::date))
+row         Filter: ((d >= '2009-08-01'::date) AND (d <= '2009-08-31'::date))
+row   ->  Seq Scan on nv_child_2009 nv_parent_3
+row   ->  Seq Scan on nv_child_2010 nv_parent_2
+row   ->  Seq Scan on nv_parent nv_parent_1
+row Append
+done EXPLAIN
+ready I
+> 348 alter table nv_parent add check (d between '2001-01-01'::date and '2099-12-31'::date) not valid
+done ALTER TABLE
+ready I
+> 349 CREATE TEMP TABLE PKTABLE (ptest1 int PRIMARY KEY)
+done CREATE TABLE
+ready I
+> 350 INSERT INTO PKTABLE VALUES(42)
+done INSERT 0 1
+ready I
+> 351 CREATE TEMP TABLE FKTABLE (ftest1 inet)
+done CREATE TABLE
+ready I
+> 352 ALTER TABLE FKTABLE ADD FOREIGN KEY(ftest1) references pktable
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest1_fkey" cannot be implemented | D Key columns "ftest1" and "ptest1" are of incompatible types: inet and integer.
+ready I
+> 353 ALTER TABLE FKTABLE ADD FOREIGN KEY(ftest1) references pktable(ptest1)
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest1_fkey" cannot be implemented | D Key columns "ftest1" and "ptest1" are of incompatible types: inet and integer.
+ready I
+> 354 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 355 CREATE TEMP TABLE FKTABLE (ftest1 int8)
+done CREATE TABLE
+ready I
+> 356 ALTER TABLE FKTABLE ADD FOREIGN KEY(ftest1) references pktable
+done ALTER TABLE
+ready I
+> 357 INSERT INTO FKTABLE VALUES(42)
+done INSERT 0 1
+ready I
+> 358 INSERT INTO FKTABLE VALUES(43)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_ftest1_fkey" | D Key (ftest1)=(43) is not present in table "pktable". | s pg_temp_14 | t fktable | n fktable_ftest1_fkey
+ready I
+> 359 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 360 CREATE TEMP TABLE FKTABLE (ftest1 numeric)
+done CREATE TABLE
+ready I
+> 361 ALTER TABLE FKTABLE ADD FOREIGN KEY(ftest1) references pktable
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest1_fkey" cannot be implemented | D Key columns "ftest1" and "ptest1" are of incompatible types: numeric and integer.
+ready I
+> 362 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 363 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 364 CREATE TEMP TABLE PKTABLE (ptest1 numeric PRIMARY KEY)
+done CREATE TABLE
+ready I
+> 365 INSERT INTO PKTABLE VALUES(42)
+done INSERT 0 1
+ready I
+> 366 CREATE TEMP TABLE FKTABLE (ftest1 int)
+done CREATE TABLE
+ready I
+> 367 ALTER TABLE FKTABLE ADD FOREIGN KEY(ftest1) references pktable
+done ALTER TABLE
+ready I
+> 368 INSERT INTO FKTABLE VALUES(42)
+done INSERT 0 1
+ready I
+> 369 INSERT INTO FKTABLE VALUES(43)
+error | S ERROR | C 23503 | M insert or update on table "fktable" violates foreign key constraint "fktable_ftest1_fkey" | D Key (ftest1)=(43) is not present in table "pktable". | s pg_temp_14 | t fktable | n fktable_ftest1_fkey
+ready I
+> 370 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 371 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 372 CREATE TEMP TABLE PKTABLE (ptest1 int, ptest2 inet,
+done CREATE TABLE
+ready I
+> 373 CREATE TEMP TABLE FKTABLE (ftest1 cidr, ftest2 timestamp)
+done CREATE TABLE
+ready I
+> 374 ALTER TABLE FKTABLE ADD FOREIGN KEY(ftest1, ftest2) references pktable
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest1_ftest2_fkey" cannot be implemented | D Key columns "ftest1" and "ptest1" are of incompatible types: cidr and integer.
+ready I
+> 375 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 376 CREATE TEMP TABLE FKTABLE (ftest1 cidr, ftest2 timestamp)
+done CREATE TABLE
+ready I
+> 377 ALTER TABLE FKTABLE ADD FOREIGN KEY(ftest1, ftest2)
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest1_ftest2_fkey" cannot be implemented | D Key columns "ftest1" and "ptest1" are of incompatible types: cidr and integer.
+ready I
+> 378 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 379 CREATE TEMP TABLE FKTABLE (ftest1 int, ftest2 inet)
+done CREATE TABLE
+ready I
+> 380 ALTER TABLE FKTABLE ADD FOREIGN KEY(ftest1, ftest2)
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest1_ftest2_fkey" cannot be implemented | D Key columns "ftest1" and "ptest2" are of incompatible types: integer and inet.
+ready I
+> 381 ALTER TABLE FKTABLE ADD FOREIGN KEY(ftest2, ftest1)
+error | S ERROR | C 42804 | M foreign key constraint "fktable_ftest2_ftest1_fkey" cannot be implemented | D Key columns "ftest2" and "ptest1" are of incompatible types: inet and integer.
+ready I
+> 382 DROP TABLE FKTABLE
+done DROP TABLE
+ready I
+> 383 DROP TABLE PKTABLE
+done DROP TABLE
+ready I
+> 384 CREATE TEMP TABLE PKTABLE (ptest1 int primary key)
+done CREATE TABLE
+ready I
+> 385 CREATE TEMP TABLE FKTABLE (ftest1 int)
+done CREATE TABLE
+ready I
+> 386 ALTER TABLE FKTABLE ADD CONSTRAINT fknd FOREIGN KEY(ftest1) REFERENCES pktable
+done ALTER TABLE
+ready I
+> 387 ALTER TABLE FKTABLE ADD CONSTRAINT fkdd FOREIGN KEY(ftest1) REFERENCES pktable
+done ALTER TABLE
+ready I
+> 388 ALTER TABLE FKTABLE ADD CONSTRAINT fkdi FOREIGN KEY(ftest1) REFERENCES pktable
+done ALTER TABLE
+ready I
+> 389 ALTER TABLE FKTABLE ADD CONSTRAINT fknd2 FOREIGN KEY(ftest1) REFERENCES pktable
+done ALTER TABLE
+ready I
+> 390 ALTER TABLE FKTABLE ALTER CONSTRAINT fknd2 NOT DEFERRABLE
+done ALTER TABLE
+ready I
+> 391 ALTER TABLE FKTABLE ADD CONSTRAINT fkdd2 FOREIGN KEY(ftest1) REFERENCES pktable
+done ALTER TABLE
+ready I
+> 392 ALTER TABLE FKTABLE ALTER CONSTRAINT fkdd2 DEFERRABLE INITIALLY DEFERRED
+done ALTER TABLE
+ready I
+> 393 ALTER TABLE FKTABLE ADD CONSTRAINT fkdi2 FOREIGN KEY(ftest1) REFERENCES pktable
+done ALTER TABLE
+ready I
+> 394 ALTER TABLE FKTABLE ALTER CONSTRAINT fkdi2 DEFERRABLE INITIALLY IMMEDIATE
+done ALTER TABLE
+ready I
+> 395 SELECT conname, tgfoid::regproc, tgtype, tgdeferrable, tginitdeferred
+columns conname:19:64:-1:0 tgfoid:24:4:-1:0 tgtype:21:2:-1:0 tgdeferrable:16:1:-1:0 tginitdeferred:16:1:-1:0
+row fkdd | "RI_FKey_cascade_del" | 9 | f | f
+row fkdd | "RI_FKey_noaction_upd" | 17 | t | t
+row fkdd2 | "RI_FKey_cascade_del" | 9 | f | f
+row fkdd2 | "RI_FKey_noaction_upd" | 17 | t | t
+row fkdi | "RI_FKey_cascade_del" | 9 | f | f
+row fkdi | "RI_FKey_noaction_upd" | 17 | t | f
+row fkdi2 | "RI_FKey_cascade_del" | 9 | f | f
+row fkdi2 | "RI_FKey_noaction_upd" | 17 | t | f
+row fknd | "RI_FKey_cascade_del" | 9 | f | f
+row fknd | "RI_FKey_noaction_upd" | 17 | f | f
+row fknd2 | "RI_FKey_cascade_del" | 9 | f | f
+row fknd2 | "RI_FKey_noaction_upd" | 17 | f | f
+done SELECT 12
+ready I
+> 396 SELECT conname, tgfoid::regproc, tgtype, tgdeferrable, tginitdeferred
+columns conname:19:64:-1:0 tgfoid:24:4:-1:0 tgtype:21:2:-1:0 tgdeferrable:16:1:-1:0 tginitdeferred:16:1:-1:0
+row fkdd | "RI_FKey_check_ins" | 5 | t | t
+row fkdd | "RI_FKey_check_upd" | 17 | t | t
+row fkdd2 | "RI_FKey_check_ins" | 5 | t | t
+row fkdd2 | "RI_FKey_check_upd" | 17 | t | t
+row fkdi | "RI_FKey_check_ins" | 5 | t | f
+row fkdi | "RI_FKey_check_upd" | 17 | t | f
+row fkdi2 | "RI_FKey_check_ins" | 5 | t | f
+row fkdi2 | "RI_FKey_check_upd" | 17 | t | f
+row fknd | "RI_FKey_check_ins" | 5 | f | f
+row fknd | "RI_FKey_check_upd" | 17 | f | f
+row fknd2 | "RI_FKey_check_ins" | 5 | f | f
+row fknd2 | "RI_FKey_check_upd" | 17 | f | f
+done SELECT 12
+ready I
+> 397 create table atacc1 ( test int )
+done CREATE TABLE
+ready I
+> 398 alter table atacc1 add constraint atacc_test1 check (test>3)
+done ALTER TABLE
+ready I
+> 399 insert into atacc1 (test) values (2)
+error | S ERROR | C 23514 | M new row for relation "atacc1" violates check constraint "atacc_test1" | D Failing row contains (2). | s public | t atacc1 | n atacc_test1
+ready I
+> 400 insert into atacc1 (test) values (4)
+done INSERT 0 1
+ready I
+> 401 drop table atacc1
+done DROP TABLE
+ready I
+> 402 create table atacc1 ( test int )
+done CREATE TABLE
+ready I
+> 403 insert into atacc1 (test) values (2)
+done INSERT 0 1
+ready I
+> 404 alter table atacc1 add constraint atacc_test1 check (test>3)
+error | S ERROR | C 23514 | M check constraint "atacc_test1" of relation "atacc1" is violated by some row | s public | t atacc1 | n atacc_test1
+ready I
+> 405 insert into atacc1 (test) values (4)
+done INSERT 0 1
+ready I
+> 406 drop table atacc1
+done DROP TABLE
+ready I
+> 407 create table atacc1 ( test int )
+done CREATE TABLE
+ready I
+> 408 alter table atacc1 add constraint atacc_test1 check (test1>3)
+error | S ERROR | C 42703 | M column "test1" does not exist | H Perhaps you meant to reference the column "atacc1.test".
+ready I
+> 409 drop table atacc1
+done DROP TABLE
+ready I
+> 410 create table atacc1 ( test int, test2 int, test3 int)
+done CREATE TABLE
+ready I
+> 411 alter table atacc1 add constraint atacc_test1 check (test+test2<test3*4)
+done ALTER TABLE
+ready I
+> 412 insert into atacc1 (test,test2,test3) values (4,4,2)
+error | S ERROR | C 23514 | M new row for relation "atacc1" violates check constraint "atacc_test1" | D Failing row contains (4, 4, 2). | s public | t atacc1 | n atacc_test1
+ready I
+> 413 insert into atacc1 (test,test2,test3) values (4,4,5)
+done INSERT 0 1
+ready I
+> 414 drop table atacc1
+done DROP TABLE
+ready I
+> 415 create table atacc1 (test int check (test>3), test2 int)
+done CREATE TABLE
+ready I
+> 416 alter table atacc1 add check (test2>test)
+done ALTER TABLE
+ready I
+> 417 insert into atacc1 (test2, test) values (3, 4)
+error | S ERROR | C 23514 | M new row for relation "atacc1" violates check constraint "atacc1_check" | D Failing row contains (4, 3). | s public | t atacc1 | n atacc1_check
+ready I
+> 418 drop table atacc1
+done DROP TABLE
+ready I
+> 419 create table atacc1 (test int)
+done CREATE TABLE
+ready I
+> 420 create table atacc2 (test2 int)
+done CREATE TABLE
+ready I
+> 421 create table atacc3 (test3 int) inherits (atacc1, atacc2)
+done CREATE TABLE
+ready I
+> 422 alter table atacc2 add constraint foo check (test2>0)
+done ALTER TABLE
+ready I
+> 423 insert into atacc2 (test2) values (-3)
+error | S ERROR | C 23514 | M new row for relation "atacc2" violates check constraint "foo" | D Failing row contains (-3). | s public | t atacc2 | n foo
+ready I
+> 424 insert into atacc2 (test2) values (3)
+done INSERT 0 1
+ready I
+> 425 insert into atacc3 (test2) values (-3)
+error | S ERROR | C 23514 | M new row for relation "atacc3" violates check constraint "foo" | D Failing row contains (null, -3, null). | s public | t atacc3 | n foo
+ready I
+> 426 insert into atacc3 (test2) values (3)
+done INSERT 0 1
+ready I
+> 427 drop table atacc3
+done DROP TABLE
+ready I
+> 428 drop table atacc2
+done DROP TABLE
+ready I
+> 429 drop table atacc1
+done DROP TABLE
+ready I
+> 430 create table atacc1 (test int)
+done CREATE TABLE
+ready I
+> 431 create table atacc2 (test2 int)
+done CREATE TABLE
+ready I
+> 432 create table atacc3 (test3 int) inherits (atacc1, atacc2)
+done CREATE TABLE
+ready I
+> 433 alter table atacc3 no inherit atacc2
+done ALTER TABLE
+ready I
+> 434 alter table atacc3 no inherit atacc2
+error | S ERROR | C 42P01 | M relation "atacc2" is not a parent of relation "atacc3"
+ready I
+> 435 insert into atacc3 (test2) values (3)
+done INSERT 0 1
+ready I
+> 436 select test2 from atacc2
+columns test2:23:4:-1:0
+done SELECT 0
+ready I
+> 437 alter table atacc2 add constraint foo check (test2>0)
+done ALTER TABLE
+ready I
+> 438 alter table atacc3 inherit atacc2
+error | S ERROR | C 42804 | M child table is missing constraint "foo"
+ready I
+> 439 alter table atacc3 rename test2 to testx
+done ALTER TABLE
+ready I
+> 440 alter table atacc3 inherit atacc2
+error | S ERROR | C 42804 | M child table is missing column "test2"
+ready I
+> 441 alter table atacc3 add test2 bool
+done ALTER TABLE
+ready I
+> 442 alter table atacc3 inherit atacc2
+error | S ERROR | C 42804 | M child table "atacc3" has different type for column "test2"
+ready I
+> 443 alter table atacc3 drop test2
+done ALTER TABLE
+ready I
+> 444 alter table atacc3 add test2 int
+done ALTER TABLE
+ready I
+> 445 update atacc3 set test2 = 4 where test2 is null
+done UPDATE 1
+ready I
+> 446 alter table atacc3 add constraint foo check (test2>0)
+done ALTER TABLE
+ready I
+> 447 alter table atacc3 inherit atacc2
+done ALTER TABLE
+ready I
+> 448 alter table atacc3 inherit atacc2
+error | S ERROR | C 42P07 | M relation "atacc2" would be inherited from more than once
+ready I
+> 449 alter table atacc2 inherit atacc3
+error | S ERROR | C 42P07 | M circular inheritance not allowed | D "atacc3" is already a child of "atacc2".
+ready I
+> 450 alter table atacc2 inherit atacc2
+error | S ERROR | C 42P07 | M circular inheritance not allowed | D "atacc2" is already a child of "atacc2".
+ready I
+> 451 select test2 from atacc2
+columns test2:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> 452 drop table atacc2 cascade
+notice | S NOTICE | C 00000 | M drop cascades to table atacc3
+done DROP TABLE
+ready I
+> 453 drop table atacc1
+done DROP TABLE
+ready I
+> 454 create table atacc1 (test int)
+done CREATE TABLE
+ready I
+> 455 create table atacc2 (test2 int) inherits (atacc1)
+done CREATE TABLE
+ready I
+> 456 alter table atacc1 add constraint foo check (test>0) no inherit
+done ALTER TABLE
+ready I
+> 457 insert into atacc2 (test) values (-3)
+done INSERT 0 1
+ready I
+> 458 insert into atacc1 (test) values (-3)
+error | S ERROR | C 23514 | M new row for relation "atacc1" violates check constraint "foo" | D Failing row contains (-3). | s public | t atacc1 | n foo
+ready I
+> 459 insert into atacc1 (test) values (3)
+done INSERT 0 1
+ready I
+> 460 alter table atacc2 add constraint foo check (test>0) no inherit
+error | S ERROR | C 23514 | M check constraint "foo" of relation "atacc2" is violated by some row | s public | t atacc2 | n foo
+ready I
+> 461 drop table atacc2
+done DROP TABLE
+ready I
+> 462 drop table atacc1
+done DROP TABLE
+ready I
+> 463 create table atacc1 ( test int )
+done CREATE TABLE
+ready I
+> 464 alter table atacc1 add constraint atacc_test1 unique (test)
+done ALTER TABLE
+ready I
+> 465 insert into atacc1 (test) values (2)
+done INSERT 0 1
+ready I
+> 466 insert into atacc1 (test) values (2)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "atacc_test1" | D Key (test)=(2) already exists. | s public | t atacc1 | n atacc_test1
+ready I
+> 467 insert into atacc1 (test) values (4)
+done INSERT 0 1
+ready I
+> 468 alter table atacc1 alter column test type integer using 0
+error | S ERROR | C 23505 | M could not create unique index "atacc_test1" | D Key (test)=(0) is duplicated. | s public | t atacc1 | n atacc_test1
+ready I
+> 469 drop table atacc1
+done DROP TABLE
+ready I
+> 470 create table atacc1 ( test int )
+done CREATE TABLE
+ready I
+> 471 insert into atacc1 (test) values (2)
+done INSERT 0 1
+ready I
+> 472 insert into atacc1 (test) values (2)
+done INSERT 0 1
+ready I
+> 473 alter table atacc1 add constraint atacc_test1 unique (test)
+error | S ERROR | C 23505 | M could not create unique index "atacc_test1" | D Key (test)=(2) is duplicated. | s public | t atacc1 | n atacc_test1
+ready I
+> 474 insert into atacc1 (test) values (3)
+done INSERT 0 1
+ready I
+> 475 drop table atacc1
+done DROP TABLE
+ready I
+> 476 create table atacc1 ( test int )
+done CREATE TABLE
+ready I
+> 477 alter table atacc1 add constraint atacc_test1 unique (test1)
+error | S ERROR | C 42703 | M column "test1" named in key does not exist
+ready I
+> 478 drop table atacc1
+done DROP TABLE
+ready I
+> 479 create table atacc1 ( test int, test2 int)
+done CREATE TABLE
+ready I
+> 480 alter table atacc1 add constraint atacc_test1 unique (test, test2)
+done ALTER TABLE
+ready I
+> 481 insert into atacc1 (test,test2) values (4,4)
+done INSERT 0 1
+ready I
+> 482 insert into atacc1 (test,test2) values (4,4)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "atacc_test1" | D Key (test, test2)=(4, 4) already exists. | s public | t atacc1 | n atacc_test1
+ready I
+> 483 insert into atacc1 (test,test2) values (4,5)
+done INSERT 0 1
+ready I
+> 484 insert into atacc1 (test,test2) values (5,4)
+done INSERT 0 1
+ready I
+> 485 insert into atacc1 (test,test2) values (5,5)
+done INSERT 0 1
+ready I
+> 486 drop table atacc1
+done DROP TABLE
+ready I
+> 487 create table atacc1 (test int, test2 int, unique(test))
+done CREATE TABLE
+ready I
+> 488 alter table atacc1 add unique (test2)
+done ALTER TABLE
+ready I
+> 489 insert into atacc1 (test2, test) values (3, 3)
+done INSERT 0 1
+ready I
+> 490 insert into atacc1 (test2, test) values (2, 3)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "atacc1_test_key" | D Key (test)=(3) already exists. | s public | t atacc1 | n atacc1_test_key
+ready I
+> 491 drop table atacc1
+done DROP TABLE
+ready I
+> 492 create table atacc1 ( id serial, test int)
+done CREATE TABLE
+ready I
+> 493 alter table atacc1 add constraint atacc_test1 primary key (test)
+done ALTER TABLE
+ready I
+> 494 insert into atacc1 (test) values (2)
+done INSERT 0 1
+ready I
+> 495 insert into atacc1 (test) values (2)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "atacc_test1" | D Key (test)=(2) already exists. | s public | t atacc1 | n atacc_test1
+ready I
+> 496 insert into atacc1 (test) values (4)
+done INSERT 0 1
+ready I
+> 497 insert into atacc1 (test) values(NULL)
+error | S ERROR | C 23502 | M null value in column "test" of relation "atacc1" violates not-null constraint | D Failing row contains (4, null). | s public | t atacc1 | c test
+ready I
+> 498 alter table atacc1 add constraint atacc_oid1 primary key(id)
+error | S ERROR | C 42P16 | M multiple primary keys for table "atacc1" are not allowed
+ready I
+> 499 alter table atacc1 drop constraint atacc_test1 restrict
+done ALTER TABLE
+ready I
+> 500 alter table atacc1 add constraint atacc_oid1 primary key(id)
+done ALTER TABLE
+ready I
+> 501 drop table atacc1
+done DROP TABLE
+ready I
+> 502 create table atacc1 ( test int )
+done CREATE TABLE
+ready I
+> 503 insert into atacc1 (test) values (2)
+done INSERT 0 1
+ready I
+> 504 insert into atacc1 (test) values (2)
+done INSERT 0 1
+ready I
+> 505 alter table atacc1 add constraint atacc_test1 primary key (test)
+error | S ERROR | C 23505 | M could not create unique index "atacc_test1" | D Key (test)=(2) is duplicated. | s public | t atacc1 | n atacc_test1
+ready I
+> 506 insert into atacc1 (test) values (3)
+done INSERT 0 1
+ready I
+> 507 drop table atacc1
+done DROP TABLE
+ready I
+> 508 create table atacc1 ( test int )
+done CREATE TABLE
+ready I
+> 509 insert into atacc1 (test) values (NULL)
+done INSERT 0 1
+ready I
+> 510 alter table atacc1 add constraint atacc_test1 primary key (test)
+error | S ERROR | C 23502 | M column "test" of relation "atacc1" contains null values | s public | t atacc1 | c test
+ready I
+> 511 insert into atacc1 (test) values (3)
+done INSERT 0 1
+ready I
+> 512 drop table atacc1
+done DROP TABLE
+ready I
+> 513 create table atacc1 ( test int )
+done CREATE TABLE
+ready I
+> 514 alter table atacc1 add constraint atacc_test1 primary key (test1)
+error | S ERROR | C 42703 | M column "test1" of relation "atacc1" does not exist
+ready I
+> 515 drop table atacc1
+done DROP TABLE
+ready I
+> 516 create table atacc1 ( test int )
+done CREATE TABLE
+ready I
+> 517 insert into atacc1 (test) values (0)
+done INSERT 0 1
+ready I
+> 518 alter table atacc1 add column test2 int primary key
+error | S ERROR | C 23502 | M column "test2" of relation "atacc1" contains null values | s public | t atacc1 | c test2
+ready I
+> 519 alter table atacc1 add column test2 int default 0 primary key
+done ALTER TABLE
+ready I
+> 520 drop table atacc1
+done DROP TABLE
+ready I
+> 521 create table atacc1 (a int)
+done CREATE TABLE
+ready I
+> 522 insert into atacc1 values(1)
+done INSERT 0 1
+ready I
+> 523 alter table atacc1
+done ALTER TABLE
+ready I
+> 524 drop table atacc1
+done DROP TABLE
+ready I
+> 525 create table atacc1 (a int primary key)
+done CREATE TABLE
+ready I
+> 526 alter table atacc1 add constraint atacc1_fkey foreign key (a) references atacc1 (a) not valid
+done ALTER TABLE
+ready I
+> 527 alter table atacc1 validate constraint atacc1_fkey, alter a type bigint
+done ALTER TABLE
+ready I
+> 528 drop table atacc1
+done DROP TABLE
+ready I
+> 529 create table atacc1 (a bigint, b int)
+done CREATE TABLE
+ready I
+> 530 insert into atacc1 values(1,1)
+done INSERT 0 1
+ready I
+> 531 alter table atacc1 add constraint atacc1_chk check(b = 1) not valid
+done ALTER TABLE
+ready I
+> 532 alter table atacc1 validate constraint atacc1_chk, alter a type int
+done ALTER TABLE
+ready I
+> 533 drop table atacc1
+done DROP TABLE
+ready I
+> 534 create table atacc1 (a bigint, b int)
+done CREATE TABLE
+ready I
+> 535 insert into atacc1 values(1,2)
+done INSERT 0 1
+ready I
+> 536 alter table atacc1 add constraint atacc1_chk check(b = 1) not valid
+done ALTER TABLE
+ready I
+> 537 alter table atacc1 validate constraint atacc1_chk, alter a type int
+error | S ERROR | C 23514 | M check constraint "atacc1_chk" of relation "atacc1" is violated by some row | s public | t atacc1 | n atacc1_chk
+ready I
+> 538 drop table atacc1
+done DROP TABLE
+ready I
+> 539 create table atacc1 ( test int, test2 int)
+done CREATE TABLE
+ready I
+> 540 alter table atacc1 add constraint atacc_test1 primary key (test, test2)
+done ALTER TABLE
+ready I
+> 541 alter table atacc1 add constraint atacc_test2 primary key (test)
+error | S ERROR | C 42P16 | M multiple primary keys for table "atacc1" are not allowed
+ready I
+> 542 insert into atacc1 (test,test2) values (4,4)
+done INSERT 0 1
+ready I
+> 543 insert into atacc1 (test,test2) values (4,4)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "atacc_test1" | D Key (test, test2)=(4, 4) already exists. | s public | t atacc1 | n atacc_test1
+ready I
+> 544 insert into atacc1 (test,test2) values (NULL,3)
+error | S ERROR | C 23502 | M null value in column "test" of relation "atacc1" violates not-null constraint | D Failing row contains (null, 3). | s public | t atacc1 | c test
+ready I
+> 545 insert into atacc1 (test,test2) values (3, NULL)
+error | S ERROR | C 23502 | M null value in column "test2" of relation "atacc1" violates not-null constraint | D Failing row contains (3, null). | s public | t atacc1 | c test2
+ready I
+> 546 insert into atacc1 (test,test2) values (NULL,NULL)
+error | S ERROR | C 23502 | M null value in column "test" of relation "atacc1" violates not-null constraint | D Failing row contains (null, null). | s public | t atacc1 | c test
+ready I
+> 547 insert into atacc1 (test,test2) values (4,5)
+done INSERT 0 1
+ready I
+> 548 insert into atacc1 (test,test2) values (5,4)
+done INSERT 0 1
+ready I
+> 549 insert into atacc1 (test,test2) values (5,5)
+done INSERT 0 1
+ready I
+> 550 drop table atacc1
+done DROP TABLE
+ready I
+> 551 create table atacc1 (test int, test2 int, primary key(test))
+done CREATE TABLE
+ready I
+> 552 insert into atacc1 (test2, test) values (3, 3)
+done INSERT 0 1
+ready I
+> 553 insert into atacc1 (test2, test) values (2, 3)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "atacc1_pkey" | D Key (test)=(3) already exists. | s public | t atacc1 | n atacc1_pkey
+ready I
+> 554 insert into atacc1 (test2, test) values (1, NULL)
+error | S ERROR | C 23502 | M null value in column "test" of relation "atacc1" violates not-null constraint | D Failing row contains (null, 1). | s public | t atacc1 | c test
+ready I
+> 555 drop table atacc1
+done DROP TABLE
+ready I
+> 556 alter table pg_class alter column relname drop not null
+error | S ERROR | C 42501 | M permission denied: "pg_class" is a system catalog
+ready I
+> 557 alter table pg_class alter relname set not null
+error | S ERROR | C 42501 | M permission denied: "pg_class" is a system catalog
+ready I
+> 558 alter table non_existent alter column bar set not null
+error | S ERROR | C 42P01 | M relation "non_existent" does not exist
+ready I
+> 559 alter table non_existent alter column bar drop not null
+error | S ERROR | C 42P01 | M relation "non_existent" does not exist
+ready I
+> 560 create table atacc1 (test int not null)
+done CREATE TABLE
+ready I
+> 561 alter table atacc1 add constraint "atacc1_pkey" primary key (test)
+done ALTER TABLE
+ready I
+> 562 alter table atacc1 alter column test drop not null
+error | S ERROR | C 42P16 | M column "test" is in a primary key
+ready I
+> 563 alter table atacc1 drop constraint "atacc1_pkey"
+done ALTER TABLE
+ready I
+> 564 alter table atacc1 alter column test drop not null
+done ALTER TABLE
+ready I
+> 565 insert into atacc1 values (null)
+done INSERT 0 1
+ready I
+> 566 alter table atacc1 alter test set not null
+error | S ERROR | C 23502 | M column "test" of relation "atacc1" contains null values | s public | t atacc1 | c test
+ready I
+> 567 delete from atacc1
+done DELETE 1
+ready I
+> 568 alter table atacc1 alter test set not null
+done ALTER TABLE
+ready I
+> 569 alter table atacc1 alter bar set not null
+error | S ERROR | C 42703 | M column "bar" of relation "atacc1" does not exist
+ready I
+> 570 alter table atacc1 alter bar drop not null
+error | S ERROR | C 42703 | M column "bar" of relation "atacc1" does not exist
+ready I
+> 571 create view myview as select * from atacc1
+done CREATE VIEW
+ready I
+> 572 alter table myview alter column test drop not null
+error | S ERROR | C 42809 | M ALTER action ALTER COLUMN ... DROP NOT NULL cannot be performed on relation "myview" | D This operation is not supported for views.
+ready I
+> 573 alter table myview alter column test set not null
+error | S ERROR | C 42809 | M ALTER action ALTER COLUMN ... SET NOT NULL cannot be performed on relation "myview" | D This operation is not supported for views.
+ready I
+> 574 drop view myview
+done DROP VIEW
+ready I
+> 575 drop table atacc1
+done DROP TABLE
+ready I
+> 576 create table atacc1 (test_a int, test_b int)
+done CREATE TABLE
+ready I
+> 577 insert into atacc1 values (null, 1)
+done INSERT 0 1
+ready I
+> 578 alter table atacc1 add constraint atacc1_constr_or check(test_a is not null or test_b < 10)
+done ALTER TABLE
+ready I
+> 579 alter table atacc1 alter test_a set not null
+error | S ERROR | C 23502 | M column "test_a" of relation "atacc1" contains null values | s public | t atacc1 | c test_a
+ready I
+> 580 alter table atacc1 drop constraint atacc1_constr_or
+done ALTER TABLE
+ready I
+> 581 alter table atacc1 add constraint atacc1_constr_invalid check(test_a is not null) not valid
+done ALTER TABLE
+ready I
+> 582 alter table atacc1 alter test_a set not null
+error | S ERROR | C 23502 | M column "test_a" of relation "atacc1" contains null values | s public | t atacc1 | c test_a
+ready I
+> 583 alter table atacc1 drop constraint atacc1_constr_invalid
+done ALTER TABLE
+ready I
+> 584 update atacc1 set test_a = 1
+done UPDATE 1
+ready I
+> 585 alter table atacc1 add constraint atacc1_constr_a_valid check(test_a is not null)
+done ALTER TABLE
+ready I
+> 586 alter table atacc1 alter test_a set not null
+done ALTER TABLE
+ready I
+> 587 delete from atacc1
+done DELETE 1
+ready I
+> 588 insert into atacc1 values (2, null)
+done INSERT 0 1
+ready I
+> 589 alter table atacc1 alter test_a drop not null
+done ALTER TABLE
+ready I
+> 590 alter table atacc1 alter test_a set not null, alter test_b set not null
+error | S ERROR | C 23502 | M column "test_b" of relation "atacc1" contains null values | s public | t atacc1 | c test_b
+ready I
+> 591 alter table atacc1 alter test_b set not null, alter test_a set not null
+error | S ERROR | C 23502 | M column "test_b" of relation "atacc1" contains null values | s public | t atacc1 | c test_b
+ready I
+> 592 update atacc1 set test_b = 1
+done UPDATE 1
+ready I
+> 593 alter table atacc1 alter test_b set not null, alter test_a set not null
+done ALTER TABLE
+ready I
+> 594 alter table atacc1 alter test_a drop not null, alter test_b drop not null
+done ALTER TABLE
+ready I
+> 595 alter table atacc1 add constraint atacc1_constr_b_valid check(test_b is not null)
+done ALTER TABLE
+ready I
+> 596 alter table atacc1 alter test_b set not null, alter test_a set not null
+done ALTER TABLE
+ready I
+> 597 drop table atacc1
+done DROP TABLE
+ready I
+> 598 create table parent (a int)
+done CREATE TABLE
+ready I
+> 599 create table child (b varchar(255)) inherits (parent)
+done CREATE TABLE
+ready I
+> 600 alter table parent alter a set not null
+done ALTER TABLE
+ready I
+> 601 insert into parent values (NULL)
+error | S ERROR | C 23502 | M null value in column "a" of relation "parent" violates not-null constraint | D Failing row contains (null). | s public | t parent | c a
+ready I
+> 602 insert into child (a, b) values (NULL, 'foo')
+error | S ERROR | C 23502 | M null value in column "a" of relation "child" violates not-null constraint | D Failing row contains (null, foo). | s public | t child | c a
+ready I
+> 603 alter table parent alter a drop not null
+done ALTER TABLE
+ready I
+> 604 insert into parent values (NULL)
+done INSERT 0 1
+ready I
+> 605 insert into child (a, b) values (NULL, 'foo')
+done INSERT 0 1
+ready I
+> 606 alter table only parent alter a set not null
+error | S ERROR | C 23502 | M column "a" of relation "parent" contains null values | s public | t parent | c a
+ready I
+> 607 alter table child alter a set not null
+error | S ERROR | C 23502 | M column "a" of relation "child" contains null values | s public | t child | c a
+ready I
+> 608 delete from parent
+done DELETE 2
+ready I
+> 609 alter table only parent alter a set not null
+done ALTER TABLE
+ready I
+> 610 insert into parent values (NULL)
+error | S ERROR | C 23502 | M null value in column "a" of relation "parent" violates not-null constraint | D Failing row contains (null). | s public | t parent | c a
+ready I
+> 611 alter table child alter a set not null
+done ALTER TABLE
+ready I
+> 612 insert into child (a, b) values (NULL, 'foo')
+error | S ERROR | C 23502 | M null value in column "a" of relation "child" violates not-null constraint | D Failing row contains (null, foo). | s public | t child | c a
+ready I
+> 613 delete from child
+done DELETE 0
+ready I
+> 614 alter table child alter a set not null
+done ALTER TABLE
+ready I
+> 615 insert into child (a, b) values (NULL, 'foo')
+error | S ERROR | C 23502 | M null value in column "a" of relation "child" violates not-null constraint | D Failing row contains (null, foo). | s public | t child | c a
+ready I
+> 616 drop table child
+done DROP TABLE
+ready I
+> 617 drop table parent
+done DROP TABLE
+ready I
+> 618 create table def_test (
+done CREATE TABLE
+ready I
+> 619 insert into def_test default values
+done INSERT 0 1
+ready I
+> 620 alter table def_test alter column c1 drop default
+done ALTER TABLE
+ready I
+> 621 insert into def_test default values
+done INSERT 0 1
+ready I
+> 622 alter table def_test alter column c2 drop default
+done ALTER TABLE
+ready I
+> 623 insert into def_test default values
+done INSERT 0 1
+ready I
+> 624 alter table def_test alter column c1 set default 10
+done ALTER TABLE
+ready I
+> 625 alter table def_test alter column c2 set default 'new_default'
+done ALTER TABLE
+ready I
+> 626 insert into def_test default values
+done INSERT 0 1
+ready I
+> 627 select * from def_test
+columns c1:23:4:-1:0 c2:25:-1:-1:0
+row 10 | new_default
+row 5 | initial_default
+row null | initial_default
+row null | null
+done SELECT 4
+ready I
+> 628 alter table def_test alter column c1 set default 'wrong_datatype'
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "wrong_datatype"
+ready I
+> 629 alter table def_test alter column c2 set default 20
+done ALTER TABLE
+ready I
+> 630 alter table def_test alter column c3 set default 30
+error | S ERROR | C 42703 | M column "c3" of relation "def_test" does not exist
+ready I
+> 631 create view def_view_test as select * from def_test
+done CREATE VIEW
+ready I
+> 632 create rule def_view_test_ins as
+done CREATE RULE
+ready I
+> 633 insert into def_view_test default values
+done INSERT 0 1
+ready I
+> 634 alter table def_view_test alter column c1 set default 45
+done ALTER TABLE
+ready I
+> 635 insert into def_view_test default values
+done INSERT 0 1
+ready I
+> 636 alter table def_view_test alter column c2 set default 'view_default'
+done ALTER TABLE
+ready I
+> 637 insert into def_view_test default values
+done INSERT 0 1
+ready I
+> 638 select * from def_view_test
+columns c1:23:4:-1:0 c2:25:-1:-1:0
+row 10 | new_default
+row 45 | null
+row 45 | view_default
+row 5 | initial_default
+row null | initial_default
+row null | null
+row null | null
+done SELECT 7
+ready I
+> 639 drop rule def_view_test_ins on def_view_test
+done DROP RULE
+ready I
+> 640 drop view def_view_test
+done DROP VIEW
+ready I
+> 641 drop table def_test
+done DROP TABLE
+ready I
+> 642 alter table pg_class drop column relname
+error | S ERROR | C 42501 | M permission denied: "pg_class" is a system catalog
+ready I
+> 643 alter table nosuchtable drop column bar
+error | S ERROR | C 42P01 | M relation "nosuchtable" does not exist
+ready I
+> 644 create table atacc1 (a int4 not null, b int4, c int4 not null, d int4)
+done CREATE TABLE
+ready I
+> 645 insert into atacc1 values (1, 2, 3, 4)
+done INSERT 0 1
+ready I
+> 646 alter table atacc1 drop a
+done ALTER TABLE
+ready I
+> 647 alter table atacc1 drop a
+error | S ERROR | C 42703 | M column "a" of relation "atacc1" does not exist
+ready I
+> 648 select * from atacc1
+columns b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0
+row 2 | 3 | 4
+done SELECT 1
+ready I
+> 649 select * from atacc1 order by a
+error | S ERROR | C 42703 | M column "a" does not exist | P 31
+ready I
+> 650 select * from atacc1 order by "........pg.dropped.1........"
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" does not exist | P 31
+ready I
+> 651 select * from atacc1 group by a
+error | S ERROR | C 42703 | M column "a" does not exist | P 31
+ready I
+> 652 select * from atacc1 group by "........pg.dropped.1........"
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" does not exist | P 31
+ready I
+> 653 select atacc1.* from atacc1
+columns b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0
+row 2 | 3 | 4
+done SELECT 1
+ready I
+> 654 select a from atacc1
+error | S ERROR | C 42703 | M column "a" does not exist | P 8
+ready I
+> 655 select atacc1.a from atacc1
+error | S ERROR | C 42703 | M column atacc1.a does not exist | P 8
+ready I
+> 656 select b,c,d from atacc1
+columns b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0
+row 2 | 3 | 4
+done SELECT 1
+ready I
+> 657 select a,b,c,d from atacc1
+error | S ERROR | C 42703 | M column "a" does not exist | P 8
+ready I
+> 658 select * from atacc1 where a = 1
+error | S ERROR | C 42703 | M column "a" does not exist | P 28
+ready I
+> 659 select "........pg.dropped.1........" from atacc1
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" does not exist | P 8
+ready I
+> 660 select atacc1."........pg.dropped.1........" from atacc1
+error | S ERROR | C 42703 | M column atacc1.........pg.dropped.1........ does not exist | P 8
+ready I
+> 661 select "........pg.dropped.1........",b,c,d from atacc1
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" does not exist | P 8
+ready I
+> 662 select * from atacc1 where "........pg.dropped.1........" = 1
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" does not exist | P 28
+ready I
+> 663 update atacc1 set a = 3
+error | S ERROR | C 42703 | M column "a" of relation "atacc1" does not exist | P 19
+ready I
+> 664 update atacc1 set b = 2 where a = 3
+error | S ERROR | C 42703 | M column "a" does not exist | P 31
+ready I
+> 665 update atacc1 set "........pg.dropped.1........" = 3
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "atacc1" does not exist | P 19
+ready I
+> 666 update atacc1 set b = 2 where "........pg.dropped.1........" = 3
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" does not exist | P 31
+ready I
+> 667 insert into atacc1 values (10, 11, 12, 13)
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 40
+ready I
+> 668 insert into atacc1 values (default, 11, 12, 13)
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 45
+ready I
+> 669 insert into atacc1 values (11, 12, 13)
+done INSERT 0 1
+ready I
+> 670 insert into atacc1 (a) values (10)
+error | S ERROR | C 42703 | M column "a" of relation "atacc1" does not exist | P 21
+ready I
+> 671 insert into atacc1 (a) values (default)
+error | S ERROR | C 42703 | M column "a" of relation "atacc1" does not exist | P 21
+ready I
+> 672 insert into atacc1 (a,b,c,d) values (10,11,12,13)
+error | S ERROR | C 42703 | M column "a" of relation "atacc1" does not exist | P 21
+ready I
+> 673 insert into atacc1 (a,b,c,d) values (default,11,12,13)
+error | S ERROR | C 42703 | M column "a" of relation "atacc1" does not exist | P 21
+ready I
+> 674 insert into atacc1 (b,c,d) values (11,12,13)
+done INSERT 0 1
+ready I
+> 675 insert into atacc1 ("........pg.dropped.1........") values (10)
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "atacc1" does not exist | P 21
+ready I
+> 676 insert into atacc1 ("........pg.dropped.1........") values (default)
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "atacc1" does not exist | P 21
+ready I
+> 677 insert into atacc1 ("........pg.dropped.1........",b,c,d) values (10,11,12,13)
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "atacc1" does not exist | P 21
+ready I
+> 678 insert into atacc1 ("........pg.dropped.1........",b,c,d) values (default,11,12,13)
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "atacc1" does not exist | P 21
+ready I
+> 679 delete from atacc1 where a = 3
+error | S ERROR | C 42703 | M column "a" does not exist | P 26
+ready I
+> 680 delete from atacc1 where "........pg.dropped.1........" = 3
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" does not exist | P 26
+ready I
+> 681 delete from atacc1
+done DELETE 3
+ready I
+> 682 alter table atacc1 drop bar
+error | S ERROR | C 42703 | M column "bar" of relation "atacc1" does not exist
+ready I
+> 683 alter table atacc1 SET WITHOUT OIDS
+done ALTER TABLE
+ready I
+> 684 alter table atacc1 SET WITH OIDS
+error | S ERROR | C 42601 | M syntax error at or near "WITH" | P 24
+ready I
+> 685 alter table atacc1 drop xmin
+error | S ERROR | C 0A000 | M cannot drop system column "xmin"
+ready I
+> 686 create view myview as select * from atacc1
+done CREATE VIEW
+ready I
+> 687 select * from myview
+columns b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0
+done SELECT 0
+ready I
+> 688 alter table myview drop d
+error | S ERROR | C 42809 | M ALTER action DROP COLUMN cannot be performed on relation "myview" | D This operation is not supported for views.
+ready I
+> 689 drop view myview
+done DROP VIEW
+ready I
+> 690 analyze atacc1(a)
+error | S ERROR | C 42703 | M column "a" of relation "atacc1" does not exist
+ready I
+> 691 analyze atacc1("........pg.dropped.1........")
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "atacc1" does not exist
+ready I
+> 692 vacuum analyze atacc1(a)
+error | S ERROR | C 42703 | M column "a" of relation "atacc1" does not exist
+ready I
+> 693 vacuum analyze atacc1("........pg.dropped.1........")
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "atacc1" does not exist
+ready I
+> 694 comment on column atacc1.a is 'testing'
+error | S ERROR | C 42703 | M column "a" of relation "atacc1" does not exist
+ready I
+> 695 comment on column atacc1."........pg.dropped.1........" is 'testing'
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "atacc1" does not exist
+ready I
+> 696 alter table atacc1 alter a set storage plain
+error | S ERROR | C 42703 | M column "a" of relation "atacc1" does not exist
+ready I
+> 697 alter table atacc1 alter "........pg.dropped.1........" set storage plain
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "atacc1" does not exist
+ready I
+> 698 alter table atacc1 alter a set statistics 0
+error | S ERROR | C 42703 | M column "a" of relation "atacc1" does not exist
+ready I
+> 699 alter table atacc1 alter "........pg.dropped.1........" set statistics 0
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "atacc1" does not exist
+ready I
+> 700 alter table atacc1 alter a set default 3
+error | S ERROR | C 42703 | M column "a" of relation "atacc1" does not exist
+ready I
+> 701 alter table atacc1 alter "........pg.dropped.1........" set default 3
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "atacc1" does not exist
+ready I
+> 702 alter table atacc1 alter a drop default
+error | S ERROR | C 42703 | M column "a" of relation "atacc1" does not exist
+ready I
+> 703 alter table atacc1 alter "........pg.dropped.1........" drop default
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "atacc1" does not exist
+ready I
+> 704 alter table atacc1 alter a set not null
+error | S ERROR | C 42703 | M column "a" of relation "atacc1" does not exist
+ready I
+> 705 alter table atacc1 alter "........pg.dropped.1........" set not null
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "atacc1" does not exist
+ready I
+> 706 alter table atacc1 alter a drop not null
+error | S ERROR | C 42703 | M column "a" of relation "atacc1" does not exist
+ready I
+> 707 alter table atacc1 alter "........pg.dropped.1........" drop not null
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "atacc1" does not exist
+ready I
+> 708 alter table atacc1 rename a to x
+error | S ERROR | C 42703 | M column "a" does not exist
+ready I
+> 709 alter table atacc1 rename "........pg.dropped.1........" to x
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" does not exist
+ready I
+> 710 alter table atacc1 add primary key(a)
+error | S ERROR | C 42703 | M column "a" of relation "atacc1" does not exist
+ready I
+> 711 alter table atacc1 add primary key("........pg.dropped.1........")
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "atacc1" does not exist
+ready I
+> 712 alter table atacc1 add unique(a)
+error | S ERROR | C 42703 | M column "a" named in key does not exist
+ready I
+> 713 alter table atacc1 add unique("........pg.dropped.1........")
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" named in key does not exist
+ready I
+> 714 alter table atacc1 add check (a > 3)
+error | S ERROR | C 42703 | M column "a" does not exist
+ready I
+> 715 alter table atacc1 add check ("........pg.dropped.1........" > 3)
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" does not exist
+ready I
+> 716 create table atacc2 (id int4 unique)
+done CREATE TABLE
+ready I
+> 717 alter table atacc1 add foreign key (a) references atacc2(id)
+error | S ERROR | C 42703 | M column "a" referenced in foreign key constraint does not exist
+ready I
+> 718 alter table atacc1 add foreign key ("........pg.dropped.1........") references atacc2(id)
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" referenced in foreign key constraint does not exist
+ready I
+> 719 alter table atacc2 add foreign key (id) references atacc1(a)
+error | S ERROR | C 42703 | M column "a" referenced in foreign key constraint does not exist
+ready I
+> 720 alter table atacc2 add foreign key (id) references atacc1("........pg.dropped.1........")
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" referenced in foreign key constraint does not exist
+ready I
+> 721 drop table atacc2
+done DROP TABLE
+ready I
+> 722 create index "testing_idx" on atacc1(a)
+error | S ERROR | C 42703 | M column "a" does not exist
+ready I
+> 723 create index "testing_idx" on atacc1("........pg.dropped.1........")
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" does not exist
+ready I
+> 724 insert into atacc1 values (21, 22, 23)
+done INSERT 0 1
+ready I
+> 725 create table attest1 as select * from atacc1
+done SELECT 1
+ready I
+> 726 select * from attest1
+columns b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0
+row 21 | 22 | 23
+done SELECT 1
+ready I
+> 727 drop table attest1
+done DROP TABLE
+ready I
+> 728 select * into attest2 from atacc1
+done SELECT 1
+ready I
+> 729 select * from attest2
+columns b:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0
+row 21 | 22 | 23
+done SELECT 1
+ready I
+> 730 drop table attest2
+done DROP TABLE
+ready I
+> 731 alter table atacc1 drop c
+done ALTER TABLE
+ready I
+> 732 alter table atacc1 drop d
+done ALTER TABLE
+ready I
+> 733 alter table atacc1 drop b
+done ALTER TABLE
+ready I
+> 734 select * from atacc1
+columns
+row 
+done SELECT 1
+ready I
+> 735 drop table atacc1
+done DROP TABLE
+ready I
+> 736 create table atacc1 (id serial primary key, value int check (value < 10))
+done CREATE TABLE
+ready I
+> 737 insert into atacc1(value) values (100)
+error | S ERROR | C 23514 | M new row for relation "atacc1" violates check constraint "atacc1_value_check" | D Failing row contains (1, 100). | s public | t atacc1 | n atacc1_value_check
+ready I
+> 738 alter table atacc1 drop column value
+done ALTER TABLE
+ready I
+> 739 alter table atacc1 add column value int check (value < 10)
+done ALTER TABLE
+ready I
+> 740 insert into atacc1(value) values (100)
+error | S ERROR | C 23514 | M new row for relation "atacc1" violates check constraint "atacc1_value_check" | D Failing row contains (2, 100). | s public | t atacc1 | n atacc1_value_check
+ready I
+> 741 insert into atacc1(id, value) values (null, 0)
+error | S ERROR | C 23502 | M null value in column "id" of relation "atacc1" violates not-null constraint | D Failing row contains (null, 0). | s public | t atacc1 | c id
+ready I
+> 742 drop table atacc1
+done DROP TABLE
+ready I
+> 743 create table parent (a int, b int, c int)
+done CREATE TABLE
+ready I
+> 744 insert into parent values (1, 2, 3)
+done INSERT 0 1
+ready I
+> 745 alter table parent drop a
+done ALTER TABLE
+ready I
+> 746 create table child (d varchar(255)) inherits (parent)
+done CREATE TABLE
+ready I
+> 747 insert into child values (12, 13, 'testing')
+done INSERT 0 1
+ready I
+> 748 select * from parent
+columns b:23:4:-1:0 c:23:4:-1:0
+row 12 | 13
+row 2 | 3
+done SELECT 2
+ready I
+> 749 select * from child
+columns b:23:4:-1:0 c:23:4:-1:0 d:1043:-1:259:0
+row 12 | 13 | testing
+done SELECT 1
+ready I
+> 750 alter table parent drop c
+done ALTER TABLE
+ready I
+> 751 select * from parent
+columns b:23:4:-1:0
+row 12
+row 2
+done SELECT 2
+ready I
+> 752 select * from child
+columns b:23:4:-1:0 d:1043:-1:259:0
+row 12 | testing
+done SELECT 1
+ready I
+> 753 drop table child
+done DROP TABLE
+ready I
+> 754 drop table parent
+done DROP TABLE
+ready I
+> 755 create table parent (a float8, b numeric(10,4), c text collate "C")
+done CREATE TABLE
+ready I
+> 756 create table child (a float4) inherits (parent)
+notice | S NOTICE | C 00000 | M merging column "a" with inherited definition
+error | S ERROR | C 42804 | M column "a" has a type conflict | D double precision versus real
+ready I
+> 757 create table child (b decimal(10,7)) inherits (parent)
+notice | S NOTICE | C 00000 | M moving and merging column "b" with inherited definition | D User-specified column moved to the position of the inherited column.
+error | S ERROR | C 42804 | M column "b" has a type conflict | D numeric(10,4) versus numeric(10,7)
+ready I
+> 758 create table child (c text collate "POSIX") inherits (parent)
+notice | S NOTICE | C 00000 | M moving and merging column "c" with inherited definition | D User-specified column moved to the position of the inherited column.
+error | S ERROR | C 42P21 | M column "c" has a collation conflict | D "C" versus "POSIX"
+ready I
+> 759 create table child (a double precision, b decimal(10,4)) inherits (parent)
+notice | S NOTICE | C 00000 | M merging column "a" with inherited definition
+notice | S NOTICE | C 00000 | M merging column "b" with inherited definition
+done CREATE TABLE
+ready I
+> 760 drop table child
+done DROP TABLE
+ready I
+> 761 drop table parent
+done DROP TABLE
+ready I
+> 762 create table attest (a int4, b int4, c int4)
+done CREATE TABLE
+ready I
+> 763 insert into attest values (1,2,3)
+done INSERT 0 1
+ready I
+> 764 alter table attest drop a
+done ALTER TABLE
+ready I
+> 765 copy attest to stdout
+copy out 0 0,0
+data 2\t3\n
+copied
+done COPY 1
+ready I
+> 766 copy attest(a) to stdout
+error | S ERROR | C 42703 | M column "a" of relation "attest" does not exist
+ready I
+> 767 copy attest("........pg.dropped.1........") to stdout
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "attest" does not exist
+ready I
+> 768 copy attest from stdin;
+copy in 0 0,0
+error | S ERROR | C 22P04 | M extra data after last expected column | W COPY attest, line 1: "10	11	12"
+ready I
+> 769 select * from attest
+columns b:23:4:-1:0 c:23:4:-1:0
+row 2 | 3
+done SELECT 1
+ready I
+> 770 copy attest from stdin;
+copy in 0 0,0
+done COPY 1
+ready I
+> 771 select * from attest
+columns b:23:4:-1:0 c:23:4:-1:0
+row 2 | 3
+row 21 | 22
+done SELECT 2
+ready I
+> 772 copy attest(a) from stdin;
+error | S ERROR | C 42703 | M column "a" of relation "attest" does not exist
+ready I
+> 773 copy attest("........pg.dropped.1........") from stdin;
+error | S ERROR | C 42703 | M column "........pg.dropped.1........" of relation "attest" does not exist
+ready I
+> 774 copy attest(b,c) from stdin;
+copy in 0 0,0
+done COPY 1
+ready I
+> 775 select * from attest
+columns b:23:4:-1:0 c:23:4:-1:0
+row 2 | 3
+row 21 | 22
+row 31 | 32
+done SELECT 3
+ready I
+> 776 drop table attest
+done DROP TABLE
+ready I
+> 777 create table dropColumn (a int, b int, e int)
+done CREATE TABLE
+ready I
+> 778 create table dropColumnChild (c int) inherits (dropColumn)
+done CREATE TABLE
+ready I
+> 779 create table dropColumnAnother (d int) inherits (dropColumnChild)
+done CREATE TABLE
+ready I
+> 780 alter table dropColumnchild drop column a
+error | S ERROR | C 42P16 | M cannot drop inherited column "a"
+ready I
+> 781 alter table only dropColumnChild drop column b
+error | S ERROR | C 42P16 | M cannot drop inherited column "b"
+ready I
+> 782 alter table only dropColumn drop column e
+done ALTER TABLE
+ready I
+> 783 alter table dropColumnChild drop column c
+done ALTER TABLE
+ready I
+> 784 alter table dropColumn drop column a
+done ALTER TABLE
+ready I
+> 785 create table renameColumn (a int)
+done CREATE TABLE
+ready I
+> 786 create table renameColumnChild (b int) inherits (renameColumn)
+done CREATE TABLE
+ready I
+> 787 create table renameColumnAnother (c int) inherits (renameColumnChild)
+done CREATE TABLE
+ready I
+> 788 alter table renameColumnChild rename column a to d
+error | S ERROR | C 42P16 | M cannot rename inherited column "a"
+ready I
+> 789 alter table only renameColumnChild rename column a to d
+error | S ERROR | C 42P16 | M inherited column "a" must be renamed in child tables too
+ready I
+> 790 alter table only renameColumn rename column a to d
+error | S ERROR | C 42P16 | M inherited column "a" must be renamed in child tables too
+ready I
+> 791 alter table renameColumn rename column a to d
+done ALTER TABLE
+ready I
+> 792 alter table renameColumnChild rename column b to a
+done ALTER TABLE
+ready I
+> 793 alter table if exists doesnt_exist_tab rename column a to d
+notice | S NOTICE | C 00000 | M relation "doesnt_exist_tab" does not exist, skipping
+done ALTER TABLE
+ready I
+> 794 alter table if exists doesnt_exist_tab rename column b to a
+notice | S NOTICE | C 00000 | M relation "doesnt_exist_tab" does not exist, skipping
+done ALTER TABLE
+ready I
+> 795 alter table renameColumn add column w int
+done ALTER TABLE
+ready I
+> 796 alter table only renameColumn add column x int
+error | S ERROR | C 42P16 | M column must be added to child tables too
+ready I
+> 797 create table p1 (f1 int, f2 int)
+done CREATE TABLE
+ready I
+> 798 create table c1 (f1 int not null) inherits(p1)
+notice | S NOTICE | C 00000 | M merging column "f1" with inherited definition
+done CREATE TABLE
+ready I
+> 799 alter table c1 drop column f1
+error | S ERROR | C 42P16 | M cannot drop inherited column "f1"
+ready I
+> 800 alter table p1 drop column f1
+done ALTER TABLE
+ready I
+> 801 select f1 from c1
+columns f1:23:4:-1:0
+done SELECT 0
+ready I
+> 802 alter table c1 drop column f1
+done ALTER TABLE
+ready I
+> 803 select f1 from c1
+error | S ERROR | C 42703 | M column "f1" does not exist | H Perhaps you meant to reference the column "c1.f2". | P 8
+ready I
+> 804 drop table p1 cascade
+notice | S NOTICE | C 00000 | M drop cascades to table c1
+done DROP TABLE
+ready I
+> 805 create table p1 (f1 int, f2 int)
+done CREATE TABLE
+ready I
+> 806 create table c1 () inherits(p1)
+done CREATE TABLE
+ready I
+> 807 alter table c1 drop column f1
+error | S ERROR | C 42P16 | M cannot drop inherited column "f1"
+ready I
+> 808 alter table p1 drop column f1
+done ALTER TABLE
+ready I
+> 809 select f1 from c1
+error | S ERROR | C 42703 | M column "f1" does not exist | H Perhaps you meant to reference the column "c1.f2". | P 8
+ready I
+> 810 drop table p1 cascade
+notice | S NOTICE | C 00000 | M drop cascades to table c1
+done DROP TABLE
+ready I
+> 811 create table p1 (f1 int, f2 int)
+done CREATE TABLE
+ready I
+> 812 create table c1 () inherits(p1)
+done CREATE TABLE
+ready I
+> 813 alter table c1 drop column f1
+error | S ERROR | C 42P16 | M cannot drop inherited column "f1"
+ready I
+> 814 alter table only p1 drop column f1
+done ALTER TABLE
+ready I
+> 815 alter table c1 drop column f1
+done ALTER TABLE
+ready I
+> 816 drop table p1 cascade
+notice | S NOTICE | C 00000 | M drop cascades to table c1
+done DROP TABLE
+ready I
+> 817 create table p1 (f1 int, f2 int)
+done CREATE TABLE
+ready I
+> 818 create table c1 (f1 int not null) inherits(p1)
+notice | S NOTICE | C 00000 | M merging column "f1" with inherited definition
+done CREATE TABLE
+ready I
+> 819 alter table c1 drop column f1
+error | S ERROR | C 42P16 | M cannot drop inherited column "f1"
+ready I
+> 820 alter table only p1 drop column f1
+done ALTER TABLE
+ready I
+> 821 alter table c1 drop column f1
+done ALTER TABLE
+ready I
+> 822 drop table p1 cascade
+notice | S NOTICE | C 00000 | M drop cascades to table c1
+done DROP TABLE
+ready I
+> 823 create table p1(id int, name text)
+done CREATE TABLE
+ready I
+> 824 create table p2(id2 int, name text, height int)
+done CREATE TABLE
+ready I
+> 825 create table c1(age int) inherits(p1,p2)
+notice | S NOTICE | C 00000 | M merging multiple inherited definitions of column "name"
+done CREATE TABLE
+ready I
+> 826 create table gc1() inherits (c1)
+done CREATE TABLE
+ready I
+> 827 select relname, attname, attinhcount, attislocal
+columns relname:19:64:-1:0 attname:19:64:-1:0 attinhcount:21:2:-1:0 attislocal:16:1:-1:0
+row c1 | id | 1 | f
+row c1 | name | 2 | f
+row c1 | id2 | 1 | f
+row c1 | height | 1 | f
+row c1 | age | 0 | t
+row gc1 | id | 1 | f
+row gc1 | name | 1 | f
+row gc1 | id2 | 1 | f
+row gc1 | height | 1 | f
+row gc1 | age | 1 | f
+row p1 | id | 0 | t
+row p1 | name | 0 | t
+row p2 | id2 | 0 | t
+row p2 | name | 0 | t
+row p2 | height | 0 | t
+done SELECT 15
+ready I
+> 828 alter table only p1 drop column name
+done ALTER TABLE
+ready I
+> 829 alter table p2 drop column name
+done ALTER TABLE
+ready I
+> 830 alter table gc1 drop column name
+error | S ERROR | C 42P16 | M cannot drop inherited column "name"
+ready I
+> 831 alter table c1 drop column name
+done ALTER TABLE
+ready I
+> 832 alter table gc1 drop column name
+error | S ERROR | C 42703 | M column "name" of relation "gc1" does not exist
+ready I
+> 833 alter table p2 drop column height
+done ALTER TABLE
+ready I
+> 834 create table dropColumnExists ()
+done CREATE TABLE
+ready I
+> 835 alter table dropColumnExists drop column non_existing
+error | S ERROR | C 42703 | M column "non_existing" of relation "dropcolumnexists" does not exist
+ready I
+> 836 alter table dropColumnExists drop column if exists non_existing
+notice | S NOTICE | C 00000 | M column "non_existing" of relation "dropcolumnexists" does not exist, skipping
+done ALTER TABLE
+ready I
+> 837 select relname, attname, attinhcount, attislocal
+columns relname:19:64:-1:0 attname:19:64:-1:0 attinhcount:21:2:-1:0 attislocal:16:1:-1:0
+row c1 | id | 1 | f
+row c1 | id2 | 1 | f
+row c1 | age | 0 | t
+row gc1 | id | 1 | f
+row gc1 | id2 | 1 | f
+row gc1 | age | 1 | f
+row p1 | id | 0 | t
+row p2 | id2 | 0 | t
+done SELECT 8
+ready I
+> 838 drop table p1, p2 cascade
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to table c1\ndrop cascades to table gc1
+done DROP TABLE
+ready I
+> 839 create table depth0()
+done CREATE TABLE
+ready I
+> 840 create table depth1(c text) inherits (depth0)
+done CREATE TABLE
+ready I
+> 841 create table depth2() inherits (depth1)
+done CREATE TABLE
+ready I
+> 842 alter table depth0 add c text
+notice | S NOTICE | C 00000 | M merging definition of column "c" for child "depth1"
+done ALTER TABLE
+ready I
+> 843 select attrelid::regclass, attname, attinhcount, attislocal
+columns attrelid:2205:4:-1:0 attname:19:64:-1:0 attinhcount:21:2:-1:0 attislocal:16:1:-1:0
+row depth0 | c | 0 | t
+row depth1 | c | 1 | t
+row depth2 | c | 1 | f
+done SELECT 3
+ready I
+> 844 create table p1 (f1 int)
+done CREATE TABLE
+ready I
+> 845 create table c1 (f2 text, f3 int) inherits (p1)
+done CREATE TABLE
+ready I
+> 846 alter table p1 add column a1 int check (a1 > 0)
+done ALTER TABLE
+ready I
+> 847 alter table p1 add column f2 text
+notice | S NOTICE | C 00000 | M merging definition of column "f2" for child "c1"
+done ALTER TABLE
+ready I
+> 848 insert into p1 values (1,2,'abc')
+done INSERT 0 1
+ready I
+> 849 insert into c1 values(11,'xyz',33,0)
+error | S ERROR | C 23514 | M new row for relation "c1" violates check constraint "p1_a1_check" | D Failing row contains (11, xyz, 33, 0). | s public | t c1 | n p1_a1_check
+ready I
+> 850 insert into c1 values(11,'xyz',33,22)
+done INSERT 0 1
+ready I
+> 851 select * from p1
+columns f1:23:4:-1:0 a1:23:4:-1:0 f2:25:-1:-1:0
+row 1 | 2 | abc
+row 11 | 22 | xyz
+done SELECT 2
+ready I
+> 852 update p1 set a1 = a1 + 1, f2 = upper(f2)
+done UPDATE 2
+ready I
+> 853 select * from p1
+columns f1:23:4:-1:0 a1:23:4:-1:0 f2:25:-1:-1:0
+row 1 | 3 | ABC
+row 11 | 23 | XYZ
+done SELECT 2
+ready I
+> 854 drop table p1 cascade
+notice | S NOTICE | C 00000 | M drop cascades to table c1
+done DROP TABLE
+ready I
+> 855 create domain mytype as text
+done CREATE DOMAIN
+ready I
+> 856 create temp table foo (f1 text, f2 mytype, f3 text)
+done CREATE TABLE
+ready I
+> 857 insert into foo values('bb','cc','dd')
+done INSERT 0 1
+ready I
+> 858 select * from foo
+columns f1:25:-1:-1:0 f2:25:-1:-1:0 f3:25:-1:-1:0
+row bb | cc | dd
+done SELECT 1
+ready I
+> 859 drop domain mytype cascade
+notice | S NOTICE | C 00000 | M drop cascades to column f2 of table foo
+done DROP DOMAIN
+ready I
+> 860 select * from foo
+columns f1:25:-1:-1:0 f3:25:-1:-1:0
+row bb | dd
+done SELECT 1
+ready I
+> 861 insert into foo values('qq','rr')
+done INSERT 0 1
+ready I
+> 862 select * from foo
+columns f1:25:-1:-1:0 f3:25:-1:-1:0
+row bb | dd
+row qq | rr
+done SELECT 2
+ready I
+> 863 update foo set f3 = 'zz'
+done UPDATE 2
+ready I
+> 864 select * from foo
+columns f1:25:-1:-1:0 f3:25:-1:-1:0
+row bb | zz
+row qq | zz
+done SELECT 2
+ready I
+> 865 select f3,max(f1) from foo group by f3
+columns f3:25:-1:-1:0 max:25:-1:-1:0
+row zz | qq
+done SELECT 1
+ready I
+> 866 alter table foo alter f1 TYPE integer
+error | S ERROR | C 42804 | M column "f1" cannot be cast automatically to type integer | H You might need to specify "USING f1::integer".
+ready I
+> 867 alter table foo alter f1 TYPE varchar(10)
+done ALTER TABLE
+ready I
+> 868 create table anothertab (atcol1 serial8, atcol2 boolean,
+done CREATE TABLE
+ready I
+> 869 insert into anothertab (atcol1, atcol2) values (default, true)
+done INSERT 0 1
+ready I
+> 870 insert into anothertab (atcol1, atcol2) values (default, false)
+done INSERT 0 1
+ready I
+> 871 select * from anothertab
+columns atcol1:20:8:-1:0 atcol2:16:1:-1:0
+row 1 | t
+row 2 | f
+done SELECT 2
+ready I
+> 872 alter table anothertab alter column atcol1 type boolean
+error | S ERROR | C 42804 | M column "atcol1" cannot be cast automatically to type boolean | H You might need to specify "USING atcol1::boolean".
+ready I
+> 873 alter table anothertab alter column atcol1 type boolean using atcol1::int
+error | S ERROR | C 42804 | M result of USING clause for column "atcol1" cannot be cast automatically to type boolean | H You might need to add an explicit cast.
+ready I
+> 874 alter table anothertab alter column atcol1 type integer
+done ALTER TABLE
+ready I
+> 875 select * from anothertab
+columns atcol1:23:4:-1:0 atcol2:16:1:-1:0
+row 1 | t
+row 2 | f
+done SELECT 2
+ready I
+> 876 insert into anothertab (atcol1, atcol2) values (45, null)
+error | S ERROR | C 23514 | M new row for relation "anothertab" violates check constraint "anothertab_chk" | D Failing row contains (45, null). | s public | t anothertab | n anothertab_chk
+ready I
+> 877 insert into anothertab (atcol1, atcol2) values (default, null)
+done INSERT 0 1
+ready I
+> 878 select * from anothertab
+columns atcol1:23:4:-1:0 atcol2:16:1:-1:0
+row 1 | t
+row 2 | f
+row 3 | null
+done SELECT 3
+ready I
+> 879 alter table anothertab alter column atcol2 type text
+done ALTER TABLE
+ready I
+> 880 select * from anothertab
+columns atcol1:23:4:-1:0 atcol2:25:-1:-1:0
+row 1 | IT WAS TRUE
+row 2 | IT WAS FALSE
+row 3 | IT WAS NULL!
+done SELECT 3
+ready I
+> 881 alter table anothertab alter column atcol1 type boolean
+error | S ERROR | C 42804 | M default for column "atcol1" cannot be cast automatically to type boolean
+ready I
+> 882 alter table anothertab alter column atcol1 drop default
+done ALTER TABLE
+ready I
+> 883 alter table anothertab alter column atcol1 type boolean
+error | S ERROR | C 42883 | M operator does not exist: boolean <= integer | H No operator matches the given name and argument types. You might need to add explicit type casts.
+ready I
+> 884 alter table anothertab drop constraint anothertab_chk
+done ALTER TABLE
+ready I
+> 885 alter table anothertab drop constraint anothertab_chk
+error | S ERROR | C 42704 | M constraint "anothertab_chk" of relation "anothertab" does not exist
+ready I
+> 886 alter table anothertab drop constraint IF EXISTS anothertab_chk
+notice | S NOTICE | C 00000 | M constraint "anothertab_chk" of relation "anothertab" does not exist, skipping
+done ALTER TABLE
+ready I
+> 887 alter table anothertab alter column atcol1 type boolean
+done ALTER TABLE
+ready I
+> 888 select * from anothertab
+columns atcol1:16:1:-1:0 atcol2:25:-1:-1:0
+row f | IT WAS NULL!
+row f | IT WAS TRUE
+row t | IT WAS FALSE
+done SELECT 3
+ready I
+> 889 drop table anothertab
+done DROP TABLE
+ready I
+> 890 create table anothertab(f1 int primary key, f2 int unique,
+done CREATE TABLE
+ready I
+> 891 alter table anothertab
+done ALTER TABLE
+ready I
+> 892 alter table anothertab
+done ALTER TABLE
+ready I
+> 893 alter table anothertab
+done ALTER TABLE
+ready I
+> 894 alter table anothertab
+done ALTER TABLE
+ready I
+> 895 create index on anothertab(f2,f3)
+done CREATE INDEX
+ready I
+> 896 create unique index on anothertab(f4)
+done CREATE INDEX
+ready I
+> 897 alter table anothertab alter column f1 type bigint
+done ALTER TABLE
+ready I
+> 898 alter table anothertab
+done ALTER TABLE
+ready I
+> 899 alter table anothertab alter column f5 type bigint
+done ALTER TABLE
+ready I
+> 900 drop table anothertab
+done DROP TABLE
+ready I
+> 901 create table another (f1 int, f2 text, f3 text)
+done CREATE TABLE
+ready I
+> 902 insert into another values(1, 'one', 'uno')
+done INSERT 0 1
+ready I
+> 903 insert into another values(2, 'two', 'due')
+done INSERT 0 1
+ready I
+> 904 insert into another values(3, 'three', 'tre')
+done INSERT 0 1
+ready I
+> 905 select * from another
+columns f1:23:4:-1:0 f2:25:-1:-1:0 f3:25:-1:-1:0
+row 1 | one | uno
+row 2 | two | due
+row 3 | three | tre
+done SELECT 3
+ready I
+> 906 alter table another
+done ALTER TABLE
+ready I
+> 907 select * from another
+columns f1:25:-1:-1:0 f2:20:8:-1:0
+row one and uno more | 10
+row three and tre more | 30
+row two and due more | 20
+done SELECT 3
+ready I
+> 908 drop table another
+done DROP TABLE
+ready I
+> 909 begin
+done BEGIN
+ready T
+> 910 create table skip_wal_skip_rewrite_index (c varchar(10) primary key)
+done CREATE TABLE
+ready T
+> 911 alter table skip_wal_skip_rewrite_index alter c type varchar(20)
+done ALTER TABLE
+ready T
+> 912 commit
+done COMMIT
+ready I
+> 913 create table at_tab1 (a int, b text)
+done CREATE TABLE
+ready I
+> 914 create table at_tab2 (x int, y at_tab1)
+done CREATE TABLE
+ready I
+> 915 alter table at_tab1 alter column b type varchar
+error | S ERROR | C 0A000 | M cannot alter table "at_tab1" because column "at_tab2.y" uses its row type
+ready I
+> 916 drop table at_tab2
+done DROP TABLE
+ready I
+> 917 create table at_tab2 (x int, y text, check((x,y)::at_tab1 = (1,'42')::at_tab1))
+done CREATE TABLE
+ready I
+> 918 alter table at_tab1 alter column b type varchar
+error | S ERROR | C 0A000 | M cannot alter table "at_tab1" because constraint at_tab2_check on table at_tab2 uses its row type
+ready I
+> 919 drop table at_tab1, at_tab2
+done DROP TABLE
+ready I
+> 920 create table at_tab1 (a int, b text) partition by list(a)
+done CREATE TABLE
+ready I
+> 921 create table at_tab2 (x int, y at_tab1)
+done CREATE TABLE
+ready I
+> 922 alter table at_tab1 alter column b type varchar
+error | S ERROR | C 0A000 | M cannot alter table "at_tab1" because column "at_tab2.y" uses its row type
+ready I
+> 923 drop table at_tab1, at_tab2
+done DROP TABLE
+ready I
+> 924 create table at_partitioned (a int, b text) partition by range (a)
+done CREATE TABLE
+ready I
+> 925 create table at_part_1 partition of at_partitioned for values from (0) to (1000)
+done CREATE TABLE
+ready I
+> 926 insert into at_partitioned values (512, '0.123')
+done INSERT 0 1
+ready I
+> 927 create table at_part_2 (b text, a int)
+done CREATE TABLE
+ready I
+> 928 insert into at_part_2 values ('1.234', 1024)
+done INSERT 0 1
+ready I
+> 929 create index on at_partitioned (b)
+done CREATE INDEX
+ready I
+> 930 create index on at_partitioned (a)
+done CREATE INDEX
+ready I
+> 931 alter table at_partitioned attach partition at_part_2 for values from (1000) to (2000)
+done ALTER TABLE
+ready I
+> 932 alter table at_partitioned alter column b type numeric using b::numeric
+done ALTER TABLE
+ready I
+> 933 drop table at_partitioned
+done DROP TABLE
+ready I
+> 934 create table at_partitioned(id int, name varchar(64), unique (id, name))
+done CREATE TABLE
+ready I
+> 935 comment on constraint at_partitioned_id_name_key on at_partitioned is 'parent constraint'
+done COMMENT
+ready I
+> 936 comment on index at_partitioned_id_name_key is 'parent index'
+done COMMENT
+ready I
+> 937 create table at_partitioned_0 partition of at_partitioned
+done CREATE TABLE
+ready I
+> 938 comment on constraint at_partitioned_0_id_name_key on at_partitioned_0 is 'child 0 constraint'
+done COMMENT
+ready I
+> 939 comment on index at_partitioned_0_id_name_key is 'child 0 index'
+done COMMENT
+ready I
+> 940 create table at_partitioned_1 partition of at_partitioned
+done CREATE TABLE
+ready I
+> 941 comment on constraint at_partitioned_1_id_name_key on at_partitioned_1 is 'child 1 constraint'
+done COMMENT
+ready I
+> 942 comment on index at_partitioned_1_id_name_key is 'child 1 index'
+done COMMENT
+ready I
+> 943 insert into at_partitioned values(1, 'foo')
+done INSERT 0 1
+ready I
+> 944 insert into at_partitioned values(3, 'bar')
+done INSERT 0 1
+ready I
+> 945 create temp table old_oids as
+done SELECT 6
+ready I
+> 946 select relname,
+columns relname:19:64:-1:0 orig_oid:16:1:-1:0 storage:25:-1:-1:0 desc:25:-1:-1:0
+row at_partitioned | t | none | null
+row at_partitioned_0 | t | own | null
+row at_partitioned_0_id_name_key | t | own | child 0 index
+row at_partitioned_1 | t | own | null
+row at_partitioned_1_id_name_key | t | own | child 1 index
+row at_partitioned_id_name_key | t | none | parent index
+done SELECT 6
+ready I
+> 947 select conname, obj_description(oid, 'pg_constraint') as desc
+columns conname:19:64:-1:0 desc:25:-1:-1:0
+row at_partitioned_0_id_name_key | child 0 constraint
+row at_partitioned_1_id_name_key | child 1 constraint
+row at_partitioned_id_name_key | parent constraint
+done SELECT 3
+ready I
+> 948 alter table at_partitioned alter column name type varchar(127)
+done ALTER TABLE
+ready I
+> 949 select relname,
+columns relname:19:64:-1:0 orig_oid:16:1:-1:0 storage:25:-1:-1:0 desc:25:-1:-1:0
+row at_partitioned | t | none | null
+row at_partitioned_0 | t | own | null
+row at_partitioned_0_id_name_key | f | own | null
+row at_partitioned_1 | t | own | null
+row at_partitioned_1_id_name_key | f | own | null
+row at_partitioned_id_name_key | f | none | parent index
+done SELECT 6
+ready I
+> 950 select conname, obj_description(oid, 'pg_constraint') as desc
+columns conname:19:64:-1:0 desc:25:-1:-1:0
+row at_partitioned_0_id_name_key | null
+row at_partitioned_1_id_name_key | null
+row at_partitioned_id_name_key | parent constraint
+done SELECT 3
+ready I
+> 951 drop table at_partitioned
+done DROP TABLE
+ready I
+> 952 create temp table recur1 (f1 int)
+done CREATE TABLE
+ready I
+> 953 alter table recur1 add column f2 recur1
+error | S ERROR | C 42P16 | M composite type recur1 cannot be made a member of itself
+ready I
+> 954 alter table recur1 add column f2 recur1[]
+error | S ERROR | C 42P16 | M composite type recur1 cannot be made a member of itself
+ready I
+> 955 create domain array_of_recur1 as recur1[]
+done CREATE DOMAIN
+ready I
+> 956 alter table recur1 add column f2 array_of_recur1
+error | S ERROR | C 42P16 | M composite type recur1 cannot be made a member of itself
+ready I
+> 957 create temp table recur2 (f1 int, f2 recur1)
+done CREATE TABLE
+ready I
+> 958 alter table recur1 add column f2 recur2
+error | S ERROR | C 42P16 | M composite type recur1 cannot be made a member of itself
+ready I
+> 959 alter table recur1 add column f2 int
+done ALTER TABLE
+ready I
+> 960 alter table recur1 alter column f2 type recur2
+error | S ERROR | C 42P16 | M composite type recur1 cannot be made a member of itself
+ready I
+> 961 create table test_storage (a text, c text storage plain)
+done CREATE TABLE
+ready I
+> 962 select reltoastrelid <> 0 as has_toast_table
+columns has_toast_table:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 963 alter table test_storage alter a set storage plain
+done ALTER TABLE
+ready I
+> 964 alter table test_storage add b int default random()::int
+done ALTER TABLE
+ready I
+> 965 select reltoastrelid <> 0 as has_toast_table
+columns has_toast_table:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 966 alter table test_storage alter a set storage default
+done ALTER TABLE
+ready I
+> 967 select reltoastrelid <> 0 as has_toast_table
+columns has_toast_table:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 968 create table test_storage_failed (a text, b int storage extended)
+error | S ERROR | C 0A000 | M column data type integer can only have storage PLAIN
+ready I
+> 969 create index test_storage_idx on test_storage (b, a)
+done CREATE INDEX
+ready I
+> 970 alter table test_storage alter column a set storage external
+done ALTER TABLE
+ready I
+> 971 CREATE TABLE test_inh_check (a float check (a > 10.2), b float)
+done CREATE TABLE
+ready I
+> 972 CREATE TABLE test_inh_check_child() INHERITS(test_inh_check)
+done CREATE TABLE
+ready I
+> 973 select relname, conname, coninhcount, conislocal, connoinherit
+columns relname:19:64:-1:0 conname:19:64:-1:0 coninhcount:21:2:-1:0 conislocal:16:1:-1:0 connoinherit:16:1:-1:0
+row test_inh_check | test_inh_check_a_check | 0 | t | f
+row test_inh_check_child | test_inh_check_a_check | 1 | f | f
+done SELECT 2
+ready I
+> 974 ALTER TABLE test_inh_check ALTER COLUMN a TYPE numeric
+done ALTER TABLE
+ready I
+> 975 select relname, conname, coninhcount, conislocal, connoinherit
+columns relname:19:64:-1:0 conname:19:64:-1:0 coninhcount:21:2:-1:0 conislocal:16:1:-1:0 connoinherit:16:1:-1:0
+row test_inh_check | test_inh_check_a_check | 0 | t | f
+row test_inh_check_child | test_inh_check_a_check | 1 | f | f
+done SELECT 2
+ready I
+> 976 ALTER TABLE test_inh_check ADD CONSTRAINT bnoinherit CHECK (b > 100) NO INHERIT
+done ALTER TABLE
+ready I
+> 977 ALTER TABLE test_inh_check_child ADD CONSTRAINT blocal CHECK (b < 1000)
+done ALTER TABLE
+ready I
+> 978 ALTER TABLE test_inh_check_child ADD CONSTRAINT bmerged CHECK (b > 1)
+done ALTER TABLE
+ready I
+> 979 ALTER TABLE test_inh_check ADD CONSTRAINT bmerged CHECK (b > 1)
+notice | S NOTICE | C 00000 | M merging constraint "bmerged" with inherited definition
+done ALTER TABLE
+ready I
+> 980 select relname, conname, coninhcount, conislocal, connoinherit
+columns relname:19:64:-1:0 conname:19:64:-1:0 coninhcount:21:2:-1:0 conislocal:16:1:-1:0 connoinherit:16:1:-1:0
+row test_inh_check | bmerged | 0 | t | f
+row test_inh_check | bnoinherit | 0 | t | t
+row test_inh_check | test_inh_check_a_check | 0 | t | f
+row test_inh_check_child | blocal | 0 | t | f
+row test_inh_check_child | bmerged | 1 | t | f
+row test_inh_check_child | test_inh_check_a_check | 1 | f | f
+done SELECT 6
+ready I
+> 981 ALTER TABLE test_inh_check ALTER COLUMN b TYPE numeric
+notice | S NOTICE | C 00000 | M merging constraint "bmerged" with inherited definition
+done ALTER TABLE
+ready I
+> 982 select relname, conname, coninhcount, conislocal, connoinherit
+columns relname:19:64:-1:0 conname:19:64:-1:0 coninhcount:21:2:-1:0 conislocal:16:1:-1:0 connoinherit:16:1:-1:0
+row test_inh_check | bmerged | 0 | t | f
+row test_inh_check | bnoinherit | 0 | t | t
+row test_inh_check | test_inh_check_a_check | 0 | t | f
+row test_inh_check_child | blocal | 0 | t | f
+row test_inh_check_child | bmerged | 1 | t | f
+row test_inh_check_child | test_inh_check_a_check | 1 | f | f
+done SELECT 6
+ready I
+> 983 CREATE TABLE test_type_diff (f1 int)
+done CREATE TABLE
+ready I
+> 984 CREATE TABLE test_type_diff_c (extra smallint) INHERITS (test_type_diff)
+done CREATE TABLE
+ready I
+> 985 ALTER TABLE test_type_diff ADD COLUMN f2 int
+done ALTER TABLE
+ready I
+> 986 INSERT INTO test_type_diff_c VALUES (1, 2, 3)
+done INSERT 0 1
+ready I
+> 987 ALTER TABLE test_type_diff ALTER COLUMN f2 TYPE bigint USING f2::bigint
+done ALTER TABLE
+ready I
+> 988 CREATE TABLE test_type_diff2 (int_two int2, int_four int4, int_eight int8)
+done CREATE TABLE
+ready I
+> 989 CREATE TABLE test_type_diff2_c1 (int_four int4, int_eight int8, int_two int2)
+done CREATE TABLE
+ready I
+> 990 CREATE TABLE test_type_diff2_c2 (int_eight int8, int_two int2, int_four int4)
+done CREATE TABLE
+ready I
+> 991 CREATE TABLE test_type_diff2_c3 (int_two int2, int_four int4, int_eight int8)
+done CREATE TABLE
+ready I
+> 992 ALTER TABLE test_type_diff2_c1 INHERIT test_type_diff2
+done ALTER TABLE
+ready I
+> 993 ALTER TABLE test_type_diff2_c2 INHERIT test_type_diff2
+done ALTER TABLE
+ready I
+> 994 ALTER TABLE test_type_diff2_c3 INHERIT test_type_diff2
+done ALTER TABLE
+ready I
+> 995 INSERT INTO test_type_diff2_c1 VALUES (1, 2, 3)
+done INSERT 0 1
+ready I
+> 996 INSERT INTO test_type_diff2_c2 VALUES (4, 5, 6)
+done INSERT 0 1
+ready I
+> 997 INSERT INTO test_type_diff2_c3 VALUES (7, 8, 9)
+done INSERT 0 1
+ready I
+> 998 ALTER TABLE test_type_diff2 ALTER COLUMN int_four TYPE int8 USING int_four::int8
+done ALTER TABLE
+ready I
+> 999 ALTER TABLE test_type_diff2 ALTER COLUMN int_four TYPE int4 USING (pg_column_size(test_type_diff2))
+error | S ERROR | C 0A000 | M cannot convert whole-row table reference | D USING expression contains a whole-row table reference.
+ready I
+> 1000 CREATE TABLE check_fk_presence_1 (id int PRIMARY KEY, t text)
+done CREATE TABLE
+ready I
+> 1001 CREATE TABLE check_fk_presence_2 (id int REFERENCES check_fk_presence_1, t text)
+done CREATE TABLE
+ready I
+> 1002 BEGIN
+done BEGIN
+ready T
+> 1003 ALTER TABLE check_fk_presence_2 DROP CONSTRAINT check_fk_presence_2_id_fkey
+done ALTER TABLE
+ready T
+> 1004 ANALYZE check_fk_presence_2
+done ANALYZE
+ready T
+> 1005 ROLLBACK
+done ROLLBACK
+ready I
+> 1006 DROP TABLE check_fk_presence_1, check_fk_presence_2
+done DROP TABLE
+ready I
+> 1007 create table at_base_table(id int, stuff text)
+done CREATE TABLE
+ready I
+> 1008 insert into at_base_table values (23, 'skidoo')
+done INSERT 0 1
+ready I
+> 1009 create view at_view_1 as select * from at_base_table bt
+done CREATE VIEW
+ready I
+> 1010 create view at_view_2 as select *, to_json(v1) as j from at_view_1 v1
+done CREATE VIEW
+ready I
+> 1011 explain (verbose, costs off) select * from at_view_2
+columns QUERY PLAN:25:-1:-1:0
+row   Output: bt.id, bt.stuff, to_json(ROW(bt.id, bt.stuff))
+row Seq Scan on public.at_base_table bt
+done EXPLAIN
+ready I
+> 1012 select * from at_view_2
+columns id:23:4:-1:0 stuff:25:-1:-1:0 j:114:-1:-1:0
+row 23 | skidoo | {"id":23,"stuff":"skidoo"}
+done SELECT 1
+ready I
+> 1013 create or replace view at_view_1 as select *, 2+2 as more from at_base_table bt
+done CREATE VIEW
+ready I
+> 1014 explain (verbose, costs off) select * from at_view_2
+columns QUERY PLAN:25:-1:-1:0
+row   Output: bt.id, bt.stuff, to_json(ROW(bt.id, bt.stuff, 4))
+row Seq Scan on public.at_base_table bt
+done EXPLAIN
+ready I
+> 1015 select * from at_view_2
+columns id:23:4:-1:0 stuff:25:-1:-1:0 j:114:-1:-1:0
+row 23 | skidoo | {"id":23,"stuff":"skidoo","more":4}
+done SELECT 1
+ready I
+> 1016 drop view at_view_2
+done DROP VIEW
+ready I
+> 1017 drop view at_view_1
+done DROP VIEW
+ready I
+> 1018 drop table at_base_table
+done DROP TABLE
+ready I
+> 1019 begin
+done BEGIN
+ready T
+> 1020 create temp table t1 as select * from int8_tbl
+done SELECT 5
+ready T
+> 1021 create temp view v1 as select 1::int8 as q1
+done CREATE VIEW
+ready T
+> 1022 create temp view v2 as select * from v1
+done CREATE VIEW
+ready T
+> 1023 create or replace temp view v1 with (security_barrier = true)
+done CREATE VIEW
+ready T
+> 1024 create temp table log (q1 int8, q2 int8)
+done CREATE TABLE
+ready T
+> 1025 create rule v1_upd_rule as on update to v1
+done CREATE RULE
+ready T
+> 1026 update v2 set q1 = q1 + 1 where q1 = 123
+done UPDATE 2
+ready T
+> 1027 select * from t1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 124 | 456
+row 124 | 4567890123456789
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done SELECT 5
+ready T
+> 1028 select * from log
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 124 | 456
+row 124 | 4567890123456789
+done SELECT 2
+ready T
+> 1029 rollback
+done ROLLBACK
+ready I
+> 1030 CREATE FUNCTION check_ddl_rewrite(p_tablename regclass, p_ddl text)
+done CREATE FUNCTION
+ready I
+> 1031 CREATE TABLE rewrite_test(col text)
+done CREATE TABLE
+ready I
+> 1032 INSERT INTO rewrite_test VALUES ('something')
+done INSERT 0 1
+ready I
+> 1033 INSERT INTO rewrite_test VALUES (NULL)
+done INSERT 0 1
+ready I
+> 1034 SELECT check_ddl_rewrite('rewrite_test', $$
+columns check_ddl_rewrite:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 1035 SELECT check_ddl_rewrite('rewrite_test', $$
+columns check_ddl_rewrite:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 1036 SELECT check_ddl_rewrite('rewrite_test', $$
+columns check_ddl_rewrite:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 1037 SELECT check_ddl_rewrite('rewrite_test', $$
+columns check_ddl_rewrite:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 1038 SELECT check_ddl_rewrite('rewrite_test', $$
+columns check_ddl_rewrite:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 1039 SELECT check_ddl_rewrite('rewrite_test', $$
+columns check_ddl_rewrite:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 1040 DROP FUNCTION check_ddl_rewrite(regclass, text)
+done DROP FUNCTION
+ready I
+> 1041 DROP TABLE rewrite_test
+done DROP TABLE
+ready I
+> 1042 drop type lockmodes
+error | S ERROR | C 42704 | M type "lockmodes" does not exist
+ready I
+> 1043 create type lockmodes as enum (
+done CREATE TYPE
+ready I
+> 1044 drop view my_locks
+error | S ERROR | C 42P01 | M view "my_locks" does not exist
+ready I
+> 1045 create or replace view my_locks as
+done CREATE VIEW
+ready I
+> 1046 create table alterlock (f1 int primary key, f2 text)
+done CREATE TABLE
+ready I
+> 1047 insert into alterlock values (1, 'foo')
+done INSERT 0 1
+ready I
+> 1048 create table alterlock2 (f3 int primary key, f1 int)
+done CREATE TABLE
+ready I
+> 1049 insert into alterlock2 values (1, 1)
+done INSERT 0 1
+ready I
+> 1050 begin
+done BEGIN
+ready T
+> 1051 alter table alterlock alter column f2 set statistics 150
+done ALTER TABLE
+ready T
+> 1052 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+row alterlock | ShareUpdateExclusiveLock
+done SELECT 1
+ready T
+> 1053 rollback
+done ROLLBACK
+ready I
+> 1054 begin
+done BEGIN
+ready T
+> 1055 alter table alterlock cluster on alterlock_pkey
+done ALTER TABLE
+ready T
+> 1056 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+row alterlock | ShareUpdateExclusiveLock
+row alterlock_pkey | ShareUpdateExclusiveLock
+done SELECT 2
+ready T
+> 1057 commit
+done COMMIT
+ready I
+> 1058 begin
+done BEGIN
+ready T
+> 1059 alter table alterlock set without cluster
+done ALTER TABLE
+ready T
+> 1060 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+row alterlock | ShareUpdateExclusiveLock
+done SELECT 1
+ready T
+> 1061 commit
+done COMMIT
+ready I
+> 1062 begin
+done BEGIN
+ready T
+> 1063 alter table alterlock set (fillfactor = 100)
+done ALTER TABLE
+ready T
+> 1064 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+row alterlock | ShareUpdateExclusiveLock
+row pg_toast | ShareUpdateExclusiveLock
+done SELECT 2
+ready T
+> 1065 commit
+done COMMIT
+ready I
+> 1066 begin
+done BEGIN
+ready T
+> 1067 alter table alterlock reset (fillfactor)
+done ALTER TABLE
+ready T
+> 1068 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+row alterlock | ShareUpdateExclusiveLock
+row pg_toast | ShareUpdateExclusiveLock
+done SELECT 2
+ready T
+> 1069 commit
+done COMMIT
+ready I
+> 1070 begin
+done BEGIN
+ready T
+> 1071 alter table alterlock set (toast.autovacuum_enabled = off)
+done ALTER TABLE
+ready T
+> 1072 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+row alterlock | ShareUpdateExclusiveLock
+row pg_toast | ShareUpdateExclusiveLock
+done SELECT 2
+ready T
+> 1073 commit
+done COMMIT
+ready I
+> 1074 begin
+done BEGIN
+ready T
+> 1075 alter table alterlock set (autovacuum_enabled = off)
+done ALTER TABLE
+ready T
+> 1076 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+row alterlock | ShareUpdateExclusiveLock
+row pg_toast | ShareUpdateExclusiveLock
+done SELECT 2
+ready T
+> 1077 commit
+done COMMIT
+ready I
+> 1078 begin
+done BEGIN
+ready T
+> 1079 alter table alterlock alter column f2 set (n_distinct = 1)
+done ALTER TABLE
+ready T
+> 1080 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+row alterlock | ShareUpdateExclusiveLock
+done SELECT 1
+ready T
+> 1081 rollback
+done ROLLBACK
+ready I
+> 1082 begin
+done BEGIN
+ready T
+> 1083 alter table alterlock set (autovacuum_enabled = off, fillfactor = 80)
+done ALTER TABLE
+ready T
+> 1084 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+row alterlock | ShareUpdateExclusiveLock
+row pg_toast | ShareUpdateExclusiveLock
+done SELECT 2
+ready T
+> 1085 commit
+done COMMIT
+ready I
+> 1086 begin
+done BEGIN
+ready T
+> 1087 alter table alterlock alter column f2 set storage extended
+done ALTER TABLE
+ready T
+> 1088 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+row alterlock | AccessExclusiveLock
+done SELECT 1
+ready T
+> 1089 rollback
+done ROLLBACK
+ready I
+> 1090 begin
+done BEGIN
+ready T
+> 1091 alter table alterlock alter column f2 set default 'x'
+done ALTER TABLE
+ready T
+> 1092 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+row alterlock | AccessExclusiveLock
+done SELECT 1
+ready T
+> 1093 rollback
+done ROLLBACK
+ready I
+> 1094 begin
+done BEGIN
+ready T
+> 1095 create trigger ttdummy
+error | S ERROR | C 42883 | M function ttdummy() does not exist
+ready E
+> 1096 select * from my_locks order by 1
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 1097 rollback
+done ROLLBACK
+ready I
+> 1098 begin
+done BEGIN
+ready T
+> 1099 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+done SELECT 0
+ready T
+> 1100 alter table alterlock2 add foreign key (f1) references alterlock (f1)
+done ALTER TABLE
+ready T
+> 1101 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+row alterlock | ShareRowExclusiveLock
+row alterlock2 | ShareRowExclusiveLock
+row alterlock2_pkey | AccessShareLock
+row alterlock_pkey | AccessShareLock
+done SELECT 4
+ready T
+> 1102 rollback
+done ROLLBACK
+ready I
+> 1103 begin
+done BEGIN
+ready T
+> 1104 alter table alterlock2
+done ALTER TABLE
+ready T
+> 1105 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+row alterlock | ShareRowExclusiveLock
+row alterlock2 | ShareRowExclusiveLock
+row alterlock_pkey | AccessShareLock
+done SELECT 3
+ready T
+> 1106 commit
+done COMMIT
+ready I
+> 1107 begin
+done BEGIN
+ready T
+> 1108 alter table alterlock2 validate constraint alterlock2nv
+done ALTER TABLE
+ready T
+> 1109 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+row alterlock | RowShareLock
+row alterlock2 | ShareUpdateExclusiveLock
+row alterlock2_pkey | AccessShareLock
+row alterlock_pkey | AccessShareLock
+done SELECT 4
+ready T
+> 1110 rollback
+done ROLLBACK
+ready I
+> 1111 create or replace view my_locks as
+done CREATE VIEW
+ready I
+> 1112 alter table my_locks set (autovacuum_enabled = false)
+error | S ERROR | C 22023 | M unrecognized parameter "autovacuum_enabled"
+ready I
+> 1113 alter view my_locks set (autovacuum_enabled = false)
+error | S ERROR | C 22023 | M unrecognized parameter "autovacuum_enabled"
+ready I
+> 1114 alter table my_locks reset (autovacuum_enabled)
+done ALTER TABLE
+ready I
+> 1115 alter view my_locks reset (autovacuum_enabled)
+done ALTER VIEW
+ready I
+> 1116 begin
+done BEGIN
+ready T
+> 1117 alter view my_locks set (security_barrier=off)
+done ALTER VIEW
+ready T
+> 1118 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+row my_locks | AccessExclusiveLock
+done SELECT 1
+ready T
+> 1119 alter view my_locks reset (security_barrier)
+done ALTER VIEW
+ready T
+> 1120 rollback
+done ROLLBACK
+ready I
+> 1121 begin
+done BEGIN
+ready T
+> 1122 alter table my_locks set (security_barrier=off)
+done ALTER TABLE
+ready T
+> 1123 select * from my_locks order by 1
+columns relname:19:64:-1:0 max_lockmode:166092:4:-1:0
+row my_locks | AccessExclusiveLock
+done SELECT 1
+ready T
+> 1124 alter table my_locks reset (security_barrier)
+done ALTER TABLE
+ready T
+> 1125 rollback
+done ROLLBACK
+ready I
+> 1126 drop table alterlock2
+done DROP TABLE
+ready I
+> 1127 drop table alterlock
+done DROP TABLE
+ready I
+> 1128 drop view my_locks
+done DROP VIEW
+ready I
+> 1129 drop type lockmodes
+done DROP TYPE
+ready I
+> 1130 create function test_strict(text) returns text as
+done CREATE FUNCTION
+ready I
+> 1131 select test_strict(NULL)
+columns test_strict:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 1132 alter function test_strict(text) called on null input
+done ALTER FUNCTION
+ready I
+> 1133 select test_strict(NULL)
+columns test_strict:25:-1:-1:0
+row got passed a null
+done SELECT 1
+ready I
+> 1134 create function non_strict(text) returns text as
+done CREATE FUNCTION
+ready I
+> 1135 select non_strict(NULL)
+columns non_strict:25:-1:-1:0
+row got passed a null
+done SELECT 1
+ready I
+> 1136 alter function non_strict(text) returns null on null input
+done ALTER FUNCTION
+ready I
+> 1137 select non_strict(NULL)
+columns non_strict:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 1138 create schema alter1
+done CREATE SCHEMA
+ready I
+> 1139 create schema alter2
+done CREATE SCHEMA
+ready I
+> 1140 create table alter1.t1(f1 serial primary key, f2 int check (f2 > 0))
+done CREATE TABLE
+ready I
+> 1141 create view alter1.v1 as select * from alter1.t1
+done CREATE VIEW
+ready I
+> 1142 create function alter1.plus1(int) returns int as 'select $1+1' language sql
+done CREATE FUNCTION
+ready I
+> 1143 create domain alter1.posint integer check (value > 0)
+done CREATE DOMAIN
+ready I
+> 1144 create type alter1.ctype as (f1 int, f2 text)
+done CREATE TYPE
+ready I
+> 1145 create function alter1.same(alter1.ctype, alter1.ctype) returns boolean language sql
+done CREATE FUNCTION
+ready I
+> 1146 create operator alter1.=(procedure = alter1.same, leftarg  = alter1.ctype, rightarg = alter1.ctype)
+done CREATE OPERATOR
+ready I
+> 1147 create operator class alter1.ctype_hash_ops default for type alter1.ctype using hash as
+done CREATE OPERATOR CLASS
+ready I
+> 1148 create conversion alter1.latin1_to_utf8 for 'latin1' to 'utf8' from iso8859_1_to_utf8
+done CREATE CONVERSION
+ready I
+> 1149 create text search parser alter1.prs(start = prsd_start, gettoken = prsd_nexttoken, end = prsd_end, lextypes = prsd_lextype)
+done CREATE TEXT SEARCH PARSER
+ready I
+> 1150 create text search configuration alter1.cfg(parser = alter1.prs)
+done CREATE TEXT SEARCH CONFIGURATION
+ready I
+> 1151 create text search template alter1.tmpl(init = dsimple_init, lexize = dsimple_lexize)
+done CREATE TEXT SEARCH TEMPLATE
+ready I
+> 1152 create text search dictionary alter1.dict(template = alter1.tmpl)
+done CREATE TEXT SEARCH DICTIONARY
+ready I
+> 1153 insert into alter1.t1(f2) values(11)
+done INSERT 0 1
+ready I
+> 1154 insert into alter1.t1(f2) values(12)
+done INSERT 0 1
+ready I
+> 1155 alter table alter1.t1 set schema alter1
+done ALTER TABLE
+ready I
+> 1156 alter table alter1.t1 set schema alter2
+done ALTER TABLE
+ready I
+> 1157 alter table alter1.v1 set schema alter2
+done ALTER TABLE
+ready I
+> 1158 alter function alter1.plus1(int) set schema alter2
+done ALTER FUNCTION
+ready I
+> 1159 alter domain alter1.posint set schema alter2
+done ALTER DOMAIN
+ready I
+> 1160 alter operator class alter1.ctype_hash_ops using hash set schema alter2
+done ALTER OPERATOR CLASS
+ready I
+> 1161 alter operator family alter1.ctype_hash_ops using hash set schema alter2
+done ALTER OPERATOR FAMILY
+ready I
+> 1162 alter operator alter1.=(alter1.ctype, alter1.ctype) set schema alter2
+done ALTER OPERATOR
+ready I
+> 1163 alter function alter1.same(alter1.ctype, alter1.ctype) set schema alter2
+done ALTER FUNCTION
+ready I
+> 1164 alter type alter1.ctype set schema alter1
+done ALTER TYPE
+ready I
+> 1165 alter type alter1.ctype set schema alter2
+done ALTER TYPE
+ready I
+> 1166 alter conversion alter1.latin1_to_utf8 set schema alter2
+done ALTER CONVERSION
+ready I
+> 1167 alter text search parser alter1.prs set schema alter2
+done ALTER TEXT SEARCH PARSER
+ready I
+> 1168 alter text search configuration alter1.cfg set schema alter2
+done ALTER TEXT SEARCH CONFIGURATION
+ready I
+> 1169 alter text search template alter1.tmpl set schema alter2
+done ALTER TEXT SEARCH TEMPLATE
+ready I
+> 1170 alter text search dictionary alter1.dict set schema alter2
+done ALTER TEXT SEARCH DICTIONARY
+ready I
+> 1171 drop schema alter1
+done DROP SCHEMA
+ready I
+> 1172 insert into alter2.t1(f2) values(13)
+done INSERT 0 1
+ready I
+> 1173 insert into alter2.t1(f2) values(14)
+done INSERT 0 1
+ready I
+> 1174 select * from alter2.t1
+columns f1:23:4:-1:0 f2:23:4:-1:0
+row 1 | 11
+row 2 | 12
+row 3 | 13
+row 4 | 14
+done SELECT 4
+ready I
+> 1175 select * from alter2.v1
+columns f1:23:4:-1:0 f2:23:4:-1:0
+row 1 | 11
+row 2 | 12
+row 3 | 13
+row 4 | 14
+done SELECT 4
+ready I
+> 1176 select alter2.plus1(41)
+columns plus1:23:4:-1:0
+row 42
+done SELECT 1
+ready I
+> 1177 drop schema alter2 cascade
+notice | S NOTICE | C 00000 | M drop cascades to 13 other objects | D drop cascades to table alter2.t1\ndrop cascades to view alter2.v1\ndrop cascades to function alter2.plus1(integer)\ndrop cascades to type alter2.posint\ndrop cascades to type alter2.ctype\ndrop cascades to function alter2.same(alter2.ctype,alter2.ctype)\ndrop cascades to operator alter2.=(alter2.ctype,alter2.ctype)\ndrop cascades to operator family alter2.ctype_hash_ops for access method hash\ndrop cascades to conversion alter2.latin1_to_utf8\ndrop cascades to text search parser alter2.prs\ndrop cascades to text search configuration alter2.cfg\ndrop cascades to text search template alter2.tmpl\ndrop cascades to text search dictionary alter2.dict
+done DROP SCHEMA
+ready I
+> 1178 CREATE TYPE test_type AS (a int)
+done CREATE TYPE
+ready I
+> 1179 ALTER TYPE nosuchtype ADD ATTRIBUTE b text
+error | S ERROR | C 42P01 | M relation "nosuchtype" does not exist
+ready I
+> 1180 ALTER TYPE test_type ADD ATTRIBUTE b text
+done ALTER TYPE
+ready I
+> 1181 ALTER TYPE test_type ADD ATTRIBUTE b text
+error | S ERROR | C 42701 | M column "b" of relation "test_type" already exists
+ready I
+> 1182 ALTER TYPE test_type ALTER ATTRIBUTE b SET DATA TYPE varchar
+done ALTER TYPE
+ready I
+> 1183 ALTER TYPE test_type ALTER ATTRIBUTE b SET DATA TYPE integer
+done ALTER TYPE
+ready I
+> 1184 ALTER TYPE test_type DROP ATTRIBUTE b
+done ALTER TYPE
+ready I
+> 1185 ALTER TYPE test_type DROP ATTRIBUTE c
+error | S ERROR | C 42703 | M column "c" of relation "test_type" does not exist
+ready I
+> 1186 ALTER TYPE test_type DROP ATTRIBUTE IF EXISTS c
+notice | S NOTICE | C 00000 | M column "c" of relation "test_type" does not exist, skipping
+done ALTER TYPE
+ready I
+> 1187 ALTER TYPE test_type DROP ATTRIBUTE a, ADD ATTRIBUTE d boolean
+done ALTER TYPE
+ready I
+> 1188 ALTER TYPE test_type RENAME ATTRIBUTE a TO aa
+error | S ERROR | C 42703 | M column "a" does not exist
+ready I
+> 1189 ALTER TYPE test_type RENAME ATTRIBUTE d TO dd
+done ALTER TYPE
+ready I
+> 1190 DROP TYPE test_type
+done DROP TYPE
+ready I
+> 1191 CREATE TYPE test_type2 AS (a int, b text)
+done CREATE TYPE
+ready I
+> 1192 CREATE TABLE test_tbl2 OF test_type2
+done CREATE TABLE
+ready I
+> 1193 CREATE TABLE test_tbl2_subclass () INHERITS (test_tbl2)
+done CREATE TABLE
+ready I
+> 1194 ALTER TYPE test_type2 ADD ATTRIBUTE c text
+error | S ERROR | C 2BP01 | M cannot alter type "test_type2" because it is the type of a typed table | H Use ALTER ... CASCADE to alter the typed tables too.
+ready I
+> 1195 ALTER TYPE test_type2 ADD ATTRIBUTE c text CASCADE
+done ALTER TYPE
+ready I
+> 1196 ALTER TYPE test_type2 ALTER ATTRIBUTE b TYPE varchar
+error | S ERROR | C 2BP01 | M cannot alter type "test_type2" because it is the type of a typed table | H Use ALTER ... CASCADE to alter the typed tables too.
+ready I
+> 1197 ALTER TYPE test_type2 ALTER ATTRIBUTE b TYPE varchar CASCADE
+done ALTER TYPE
+ready I
+> 1198 ALTER TYPE test_type2 DROP ATTRIBUTE b
+error | S ERROR | C 2BP01 | M cannot alter type "test_type2" because it is the type of a typed table | H Use ALTER ... CASCADE to alter the typed tables too.
+ready I
+> 1199 ALTER TYPE test_type2 DROP ATTRIBUTE b CASCADE
+done ALTER TYPE
+ready I
+> 1200 ALTER TYPE test_type2 RENAME ATTRIBUTE a TO aa
+error | S ERROR | C 2BP01 | M cannot alter type "test_type2" because it is the type of a typed table | H Use ALTER ... CASCADE to alter the typed tables too.
+ready I
+> 1201 ALTER TYPE test_type2 RENAME ATTRIBUTE a TO aa CASCADE
+done ALTER TYPE
+ready I
+> 1202 DROP TABLE test_tbl2_subclass, test_tbl2
+done DROP TABLE
+ready I
+> 1203 DROP TYPE test_type2
+done DROP TYPE
+ready I
+> 1204 CREATE TYPE test_typex AS (a int, b text)
+done CREATE TYPE
+ready I
+> 1205 CREATE TABLE test_tblx (x int, y test_typex check ((y).a > 0))
+done CREATE TABLE
+ready I
+> 1206 ALTER TYPE test_typex DROP ATTRIBUTE a
+error | S ERROR | C 2BP01 | M cannot drop column a of composite type test_typex because other objects depend on it | D constraint test_tblx_y_check on table test_tblx depends on column a of composite type test_typex | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 1207 ALTER TYPE test_typex DROP ATTRIBUTE a CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to constraint test_tblx_y_check on table test_tblx
+done ALTER TYPE
+ready I
+> 1208 DROP TABLE test_tblx
+done DROP TABLE
+ready I
+> 1209 DROP TYPE test_typex
+done DROP TYPE
+ready I
+> 1210 CREATE TYPE test_type3 AS (a int)
+done CREATE TYPE
+ready I
+> 1211 CREATE TABLE test_tbl3 (c) AS SELECT '(1)'::test_type3
+done SELECT 1
+ready I
+> 1212 ALTER TYPE test_type3 DROP ATTRIBUTE a, ADD ATTRIBUTE b int
+done ALTER TYPE
+ready I
+> 1213 CREATE TYPE test_type_empty AS ()
+done CREATE TYPE
+ready I
+> 1214 DROP TYPE test_type_empty
+done DROP TYPE
+ready I
+> 1215 CREATE TYPE tt_t0 AS (z inet, x int, y numeric(8,2))
+done CREATE TYPE
+ready I
+> 1216 ALTER TYPE tt_t0 DROP ATTRIBUTE z
+done ALTER TYPE
+ready I
+> 1217 CREATE TABLE tt0 (x int NOT NULL, y numeric(8,2))
+done CREATE TABLE
+ready I
+> 1218 CREATE TABLE tt1 (x int, y bigint)
+done CREATE TABLE
+ready I
+> 1219 CREATE TABLE tt2 (x int, y numeric(9,2))
+done CREATE TABLE
+ready I
+> 1220 CREATE TABLE tt3 (y numeric(8,2), x int)
+done CREATE TABLE
+ready I
+> 1221 CREATE TABLE tt4 (x int)
+done CREATE TABLE
+ready I
+> 1222 CREATE TABLE tt5 (x int, y numeric(8,2), z int)
+done CREATE TABLE
+ready I
+> 1223 CREATE TABLE tt6 () INHERITS (tt0)
+done CREATE TABLE
+ready I
+> 1224 CREATE TABLE tt7 (x int, q text, y numeric(8,2))
+done CREATE TABLE
+ready I
+> 1225 ALTER TABLE tt7 DROP q
+done ALTER TABLE
+ready I
+> 1226 ALTER TABLE tt0 OF tt_t0
+done ALTER TABLE
+ready I
+> 1227 ALTER TABLE tt1 OF tt_t0
+error | S ERROR | C 42804 | M table "tt1" has different type for column "y"
+ready I
+> 1228 ALTER TABLE tt2 OF tt_t0
+error | S ERROR | C 42804 | M table "tt2" has different type for column "y"
+ready I
+> 1229 ALTER TABLE tt3 OF tt_t0
+error | S ERROR | C 42804 | M table has column "y" where type requires "x"
+ready I
+> 1230 ALTER TABLE tt4 OF tt_t0
+error | S ERROR | C 42804 | M table is missing column "y"
+ready I
+> 1231 ALTER TABLE tt5 OF tt_t0
+error | S ERROR | C 42804 | M table has extra column "z"
+ready I
+> 1232 ALTER TABLE tt6 OF tt_t0
+error | S ERROR | C 42809 | M typed tables cannot inherit
+ready I
+> 1233 ALTER TABLE tt7 OF tt_t0
+done ALTER TABLE
+ready I
+> 1234 CREATE TYPE tt_t1 AS (x int, y numeric(8,2))
+done CREATE TYPE
+ready I
+> 1235 ALTER TABLE tt7 OF tt_t1
+done ALTER TABLE
+ready I
+> 1236 ALTER TABLE tt7 NOT OF
+done ALTER TABLE
+ready I
+> 1237 CREATE TABLE test_drop_constr_parent (c text CHECK (c IS NOT NULL))
+done CREATE TABLE
+ready I
+> 1238 CREATE TABLE test_drop_constr_child () INHERITS (test_drop_constr_parent)
+done CREATE TABLE
+ready I
+> 1239 ALTER TABLE ONLY test_drop_constr_parent DROP CONSTRAINT "test_drop_constr_parent_c_check"
+done ALTER TABLE
+ready I
+> 1240 INSERT INTO test_drop_constr_child (c) VALUES (NULL)
+error | S ERROR | C 23514 | M new row for relation "test_drop_constr_child" violates check constraint "test_drop_constr_parent_c_check" | D Failing row contains (null). | s public | t test_drop_constr_child | n test_drop_constr_parent_c_check
+ready I
+> 1241 DROP TABLE test_drop_constr_parent CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to table test_drop_constr_child
+done DROP TABLE
+ready I
+> 1242 ALTER TABLE IF EXISTS tt8 ADD COLUMN f int
+notice | S NOTICE | C 00000 | M relation "tt8" does not exist, skipping
+done ALTER TABLE
+ready I
+> 1243 ALTER TABLE IF EXISTS tt8 ADD CONSTRAINT xxx PRIMARY KEY(f)
+notice | S NOTICE | C 00000 | M relation "tt8" does not exist, skipping
+done ALTER TABLE
+ready I
+> 1244 ALTER TABLE IF EXISTS tt8 ADD CHECK (f BETWEEN 0 AND 10)
+notice | S NOTICE | C 00000 | M relation "tt8" does not exist, skipping
+done ALTER TABLE
+ready I
+> 1245 ALTER TABLE IF EXISTS tt8 ALTER COLUMN f SET DEFAULT 0
+notice | S NOTICE | C 00000 | M relation "tt8" does not exist, skipping
+done ALTER TABLE
+ready I
+> 1246 ALTER TABLE IF EXISTS tt8 RENAME COLUMN f TO f1
+notice | S NOTICE | C 00000 | M relation "tt8" does not exist, skipping
+done ALTER TABLE
+ready I
+> 1247 ALTER TABLE IF EXISTS tt8 SET SCHEMA alter2
+notice | S NOTICE | C 00000 | M relation "tt8" does not exist, skipping
+done ALTER TABLE
+ready I
+> 1248 CREATE TABLE tt8(a int)
+done CREATE TABLE
+ready I
+> 1249 CREATE SCHEMA alter2
+done CREATE SCHEMA
+ready I
+> 1250 ALTER TABLE IF EXISTS tt8 ADD COLUMN f int
+done ALTER TABLE
+ready I
+> 1251 ALTER TABLE IF EXISTS tt8 ADD CONSTRAINT xxx PRIMARY KEY(f)
+done ALTER TABLE
+ready I
+> 1252 ALTER TABLE IF EXISTS tt8 ADD CHECK (f BETWEEN 0 AND 10)
+done ALTER TABLE
+ready I
+> 1253 ALTER TABLE IF EXISTS tt8 ALTER COLUMN f SET DEFAULT 0
+done ALTER TABLE
+ready I
+> 1254 ALTER TABLE IF EXISTS tt8 RENAME COLUMN f TO f1
+done ALTER TABLE
+ready I
+> 1255 ALTER TABLE IF EXISTS tt8 SET SCHEMA alter2
+done ALTER TABLE
+ready I
+> 1256 DROP TABLE alter2.tt8
+done DROP TABLE
+ready I
+> 1257 DROP SCHEMA alter2
+done DROP SCHEMA
+ready I
+> 1258 CREATE TABLE tt9(c integer)
+done CREATE TABLE
+ready I
+> 1259 ALTER TABLE tt9 ADD CHECK(c > 1)
+done ALTER TABLE
+ready I
+> 1260 ALTER TABLE tt9 ADD CHECK(c > 2)
+done ALTER TABLE
+ready I
+> 1261 ALTER TABLE tt9 ADD CONSTRAINT foo CHECK(c > 3)
+done ALTER TABLE
+ready I
+> 1262 ALTER TABLE tt9 ADD CONSTRAINT foo CHECK(c > 4)
+error | S ERROR | C 42710 | M constraint "foo" for relation "tt9" already exists
+ready I
+> 1263 ALTER TABLE tt9 ADD UNIQUE(c)
+done ALTER TABLE
+ready I
+> 1264 ALTER TABLE tt9 ADD UNIQUE(c)
+done ALTER TABLE
+ready I
+> 1265 ALTER TABLE tt9 ADD CONSTRAINT tt9_c_key UNIQUE(c)
+error | S ERROR | C 42P07 | M relation "tt9_c_key" already exists
+ready I
+> 1266 ALTER TABLE tt9 ADD CONSTRAINT foo UNIQUE(c)
+error | S ERROR | C 42710 | M constraint "foo" for relation "tt9" already exists
+ready I
+> 1267 ALTER TABLE tt9 ADD CONSTRAINT tt9_c_key CHECK(c > 5)
+error | S ERROR | C 42710 | M constraint "tt9_c_key" for relation "tt9" already exists
+ready I
+> 1268 ALTER TABLE tt9 ADD CONSTRAINT tt9_c_key2 CHECK(c > 6)
+done ALTER TABLE
+ready I
+> 1269 ALTER TABLE tt9 ADD UNIQUE(c)
+done ALTER TABLE
+ready I
+> 1270 DROP TABLE tt9
+done DROP TABLE
+ready I
+> 1271 CREATE TABLE comment_test (
+done CREATE TABLE
+ready I
+> 1272 CREATE INDEX comment_test_index ON comment_test(indexed_col)
+done CREATE INDEX
+ready I
+> 1273 COMMENT ON COLUMN comment_test.id IS 'Column ''id'' on comment_test'
+done COMMENT
+ready I
+> 1274 COMMENT ON INDEX comment_test_index IS 'Simple index on comment_test'
+done COMMENT
+ready I
+> 1275 COMMENT ON CONSTRAINT comment_test_positive_col_check ON comment_test IS 'CHECK constraint on comment_test.positive_col'
+done COMMENT
+ready I
+> 1276 COMMENT ON CONSTRAINT comment_test_pk ON comment_test IS 'PRIMARY KEY constraint of comment_test'
+done COMMENT
+ready I
+> 1277 COMMENT ON INDEX comment_test_pk IS 'Index backing the PRIMARY KEY of comment_test'
+done COMMENT
+ready I
+> 1278 SELECT col_description('comment_test'::regclass, 1) as comment
+columns comment:25:-1:-1:0
+row Column 'id' on comment_test
+done SELECT 1
+ready I
+> 1279 SELECT indexrelid::regclass::text as index, obj_description(indexrelid, 'pg_class') as comment FROM pg_index where indrelid = 'comment_test'::regclass ORDER BY 1, 2
+columns index:25:-1:-1:0 comment:25:-1:-1:0
+row comment_test_index | Simple index on comment_test
+row comment_test_pk | Index backing the PRIMARY KEY of comment_test
+done SELECT 2
+ready I
+> 1280 SELECT conname as constraint, obj_description(oid, 'pg_constraint') as comment FROM pg_constraint where conrelid = 'comment_test'::regclass ORDER BY 1, 2
+columns constraint:19:64:-1:0 comment:25:-1:-1:0
+row comment_test_pk | PRIMARY KEY constraint of comment_test
+row comment_test_positive_col_check | CHECK constraint on comment_test.positive_col
+done SELECT 2
+ready I
+> 1281 ALTER TABLE comment_test ALTER COLUMN indexed_col SET DATA TYPE int
+done ALTER TABLE
+ready I
+> 1282 ALTER TABLE comment_test ALTER COLUMN indexed_col SET DATA TYPE text
+done ALTER TABLE
+ready I
+> 1283 ALTER TABLE comment_test ALTER COLUMN id SET DATA TYPE int
+done ALTER TABLE
+ready I
+> 1284 ALTER TABLE comment_test ALTER COLUMN id SET DATA TYPE text
+done ALTER TABLE
+ready I
+> 1285 ALTER TABLE comment_test ALTER COLUMN positive_col SET DATA TYPE int
+done ALTER TABLE
+ready I
+> 1286 ALTER TABLE comment_test ALTER COLUMN positive_col SET DATA TYPE bigint
+done ALTER TABLE
+ready I
+> 1287 SELECT col_description('comment_test'::regclass, 1) as comment
+columns comment:25:-1:-1:0
+row Column 'id' on comment_test
+done SELECT 1
+ready I
+> 1288 SELECT indexrelid::regclass::text as index, obj_description(indexrelid, 'pg_class') as comment FROM pg_index where indrelid = 'comment_test'::regclass ORDER BY 1, 2
+columns index:25:-1:-1:0 comment:25:-1:-1:0
+row comment_test_index | Simple index on comment_test
+row comment_test_pk | Index backing the PRIMARY KEY of comment_test
+done SELECT 2
+ready I
+> 1289 SELECT conname as constraint, obj_description(oid, 'pg_constraint') as comment FROM pg_constraint where conrelid = 'comment_test'::regclass ORDER BY 1, 2
+columns constraint:19:64:-1:0 comment:25:-1:-1:0
+row comment_test_pk | PRIMARY KEY constraint of comment_test
+row comment_test_positive_col_check | CHECK constraint on comment_test.positive_col
+done SELECT 2
+ready I
+> 1290 CREATE TABLE comment_test_child (
+done CREATE TABLE
+ready I
+> 1291 CREATE INDEX comment_test_child_fk ON comment_test_child(id)
+done CREATE INDEX
+ready I
+> 1292 COMMENT ON COLUMN comment_test_child.id IS 'Column ''id'' on comment_test_child'
+done COMMENT
+ready I
+> 1293 COMMENT ON INDEX comment_test_child_fk IS 'Index backing the FOREIGN KEY of comment_test_child'
+done COMMENT
+ready I
+> 1294 COMMENT ON CONSTRAINT comment_test_child_fk ON comment_test_child IS 'FOREIGN KEY constraint of comment_test_child'
+done COMMENT
+ready I
+> 1295 ALTER TABLE comment_test ALTER COLUMN id SET DATA TYPE text
+done ALTER TABLE
+ready I
+> 1296 ALTER TABLE comment_test ALTER COLUMN id SET DATA TYPE int USING id::integer
+error | S ERROR | C 42804 | M foreign key constraint "comment_test_child_fk" cannot be implemented | D Key columns "id" and "id" are of incompatible types: text and integer.
+ready I
+> 1297 SELECT col_description('comment_test_child'::regclass, 1) as comment
+columns comment:25:-1:-1:0
+row Column 'id' on comment_test_child
+done SELECT 1
+ready I
+> 1298 SELECT indexrelid::regclass::text as index, obj_description(indexrelid, 'pg_class') as comment FROM pg_index where indrelid = 'comment_test_child'::regclass ORDER BY 1, 2
+columns index:25:-1:-1:0 comment:25:-1:-1:0
+row comment_test_child_fk | Index backing the FOREIGN KEY of comment_test_child
+done SELECT 1
+ready I
+> 1299 SELECT conname as constraint, obj_description(oid, 'pg_constraint') as comment FROM pg_constraint where conrelid = 'comment_test_child'::regclass ORDER BY 1, 2
+columns constraint:19:64:-1:0 comment:25:-1:-1:0
+row comment_test_child_fk | FOREIGN KEY constraint of comment_test_child
+done SELECT 1
+ready I
+> 1300 CREATE TEMP TABLE filenode_mapping AS
+done SELECT 0
+ready I
+> 1301 SELECT m.* FROM filenode_mapping m LEFT JOIN pg_class c ON c.oid = m.oid
+columns oid:26:4:-1:0 mapped_oid:2205:4:-1:0 reltablespace:26:4:-1:0 relfilenode:26:4:-1:0 relname:19:64:-1:0
+done SELECT 0
+ready I
+> 1302 SHOW allow_system_table_mods
+columns allow_system_table_mods:25:-1:-1:0
+row off
+done SHOW
+ready I
+> 1303 CREATE TABLE pg_catalog.new_system_table()
+error | S ERROR | C 42501 | M permission denied to create "pg_catalog.new_system_table" | D System catalog modifications are currently disallowed.
+ready I
+> 1304 CREATE TABLE new_system_table(id serial primary key, othercol text)
+done CREATE TABLE
+ready I
+> 1305 ALTER TABLE new_system_table SET SCHEMA pg_catalog
+done ALTER TABLE
+ready I
+> 1306 ALTER TABLE new_system_table SET SCHEMA public
+done ALTER TABLE
+ready I
+> 1307 ALTER TABLE new_system_table SET SCHEMA pg_catalog
+done ALTER TABLE
+ready I
+> 1308 ALTER TABLE new_system_table SET SCHEMA pg_catalog
+done ALTER TABLE
+ready I
+> 1309 ALTER TABLE new_system_table RENAME TO old_system_table
+done ALTER TABLE
+ready I
+> 1310 CREATE INDEX old_system_table__othercol ON old_system_table (othercol)
+done CREATE INDEX
+ready I
+> 1311 INSERT INTO old_system_table(othercol) VALUES ('somedata'), ('otherdata')
+done INSERT 0 2
+ready I
+> 1312 UPDATE old_system_table SET id = -id
+done UPDATE 2
+ready I
+> 1313 DELETE FROM old_system_table WHERE othercol = 'somedata'
+done DELETE 1
+ready I
+> 1314 TRUNCATE old_system_table
+done TRUNCATE TABLE
+ready I
+> 1315 ALTER TABLE old_system_table DROP CONSTRAINT new_system_table_pkey
+done ALTER TABLE
+ready I
+> 1316 ALTER TABLE old_system_table DROP COLUMN othercol
+done ALTER TABLE
+ready I
+> 1317 DROP TABLE old_system_table
+done DROP TABLE
+ready I
+> 1318 CREATE UNLOGGED TABLE unlogged1(f1 SERIAL PRIMARY KEY, f2 TEXT)
+done CREATE TABLE
+ready I
+> 1319 SELECT relname, relkind, relpersistence FROM pg_class WHERE relname ~ '^unlogged1'
+columns relname:19:64:-1:0 relkind:18:1:-1:0 relpersistence:18:1:-1:0
+row unlogged1 | r | u
+row unlogged1 toast index | i | u
+row unlogged1 toast table | t | u
+row unlogged1_f1_seq | S | u
+row unlogged1_pkey | i | u
+done SELECT 5
+ready I
+> 1320 CREATE UNLOGGED TABLE unlogged2(f1 SERIAL PRIMARY KEY, f2 INTEGER REFERENCES unlogged1)
+done CREATE TABLE
+ready I
+> 1321 CREATE UNLOGGED TABLE unlogged3(f1 SERIAL PRIMARY KEY, f2 INTEGER REFERENCES unlogged3)
+done CREATE TABLE
+ready I
+> 1322 ALTER TABLE unlogged3 SET LOGGED
+done ALTER TABLE
+ready I
+> 1323 ALTER TABLE unlogged2 SET LOGGED
+error | S ERROR | C 42P16 | M could not change table "unlogged2" to logged because it references unlogged table "unlogged1" | s public | t unlogged2 | n unlogged2_f2_fkey
+ready I
+> 1324 ALTER TABLE unlogged1 SET LOGGED
+done ALTER TABLE
+ready I
+> 1325 SELECT relname, relkind, relpersistence FROM pg_class WHERE relname ~ '^unlogged1'
+columns relname:19:64:-1:0 relkind:18:1:-1:0 relpersistence:18:1:-1:0
+row unlogged1 | r | p
+row unlogged1 toast index | i | p
+row unlogged1 toast table | t | p
+row unlogged1_f1_seq | S | p
+row unlogged1_pkey | i | p
+done SELECT 5
+ready I
+> 1326 ALTER TABLE unlogged1 SET LOGGED
+done ALTER TABLE
+ready I
+> 1327 DROP TABLE unlogged3
+done DROP TABLE
+ready I
+> 1328 DROP TABLE unlogged2
+done DROP TABLE
+ready I
+> 1329 DROP TABLE unlogged1
+done DROP TABLE
+ready I
+> 1330 CREATE TABLE logged1(f1 SERIAL PRIMARY KEY, f2 TEXT)
+done CREATE TABLE
+ready I
+> 1331 SELECT relname, relkind, relpersistence FROM pg_class WHERE relname ~ '^logged1'
+columns relname:19:64:-1:0 relkind:18:1:-1:0 relpersistence:18:1:-1:0
+row logged1 | r | p
+row logged1 toast index | i | p
+row logged1 toast table | t | p
+row logged1_f1_seq | S | p
+row logged1_pkey | i | p
+done SELECT 5
+ready I
+> 1332 CREATE TABLE logged2(f1 SERIAL PRIMARY KEY, f2 INTEGER REFERENCES logged1)
+done CREATE TABLE
+ready I
+> 1333 CREATE TABLE logged3(f1 SERIAL PRIMARY KEY, f2 INTEGER REFERENCES logged3)
+done CREATE TABLE
+ready I
+> 1334 ALTER TABLE logged1 SET UNLOGGED
+error | S ERROR | C 42P16 | M could not change table "logged1" to unlogged because it references logged table "logged2" | s public | t logged1 | n logged2_f2_fkey
+ready I
+> 1335 ALTER TABLE logged3 SET UNLOGGED
+done ALTER TABLE
+ready I
+> 1336 ALTER TABLE logged2 SET UNLOGGED
+done ALTER TABLE
+ready I
+> 1337 ALTER TABLE logged1 SET UNLOGGED
+done ALTER TABLE
+ready I
+> 1338 SELECT relname, relkind, relpersistence FROM pg_class WHERE relname ~ '^logged1'
+columns relname:19:64:-1:0 relkind:18:1:-1:0 relpersistence:18:1:-1:0
+row logged1 | r | u
+row logged1 toast index | i | u
+row logged1 toast table | t | u
+row logged1_f1_seq | S | u
+row logged1_pkey | i | u
+done SELECT 5
+ready I
+> 1339 ALTER TABLE logged1 SET UNLOGGED
+done ALTER TABLE
+ready I
+> 1340 DROP TABLE logged3
+done DROP TABLE
+ready I
+> 1341 DROP TABLE logged2
+done DROP TABLE
+ready I
+> 1342 DROP TABLE logged1
+done DROP TABLE
+ready I
+> 1343 CREATE TABLE test_add_column(c1 integer)
+done CREATE TABLE
+ready I
+> 1344 ALTER TABLE test_add_column
+done ALTER TABLE
+ready I
+> 1345 ALTER TABLE test_add_column
+error | S ERROR | C 42701 | M column "c2" of relation "test_add_column" already exists
+ready I
+> 1346 ALTER TABLE ONLY test_add_column
+error | S ERROR | C 42701 | M column "c2" of relation "test_add_column" already exists
+ready I
+> 1347 ALTER TABLE test_add_column
+notice | S NOTICE | C 42701 | M column "c2" of relation "test_add_column" already exists, skipping
+done ALTER TABLE
+ready I
+> 1348 ALTER TABLE ONLY test_add_column
+notice | S NOTICE | C 42701 | M column "c2" of relation "test_add_column" already exists, skipping
+done ALTER TABLE
+ready I
+> 1349 ALTER TABLE test_add_column
+error | S ERROR | C 42701 | M column "c2" of relation "test_add_column" already exists
+ready I
+> 1350 ALTER TABLE test_add_column
+notice | S NOTICE | C 42701 | M column "c2" of relation "test_add_column" already exists, skipping
+done ALTER TABLE
+ready I
+> 1351 ALTER TABLE test_add_column
+notice | S NOTICE | C 42701 | M column "c2" of relation "test_add_column" already exists, skipping
+notice | S NOTICE | C 42701 | M column "c3" of relation "test_add_column" already exists, skipping
+done ALTER TABLE
+ready I
+> 1352 ALTER TABLE test_add_column
+notice | S NOTICE | C 42701 | M column "c2" of relation "test_add_column" already exists, skipping
+notice | S NOTICE | C 42701 | M column "c3" of relation "test_add_column" already exists, skipping
+done ALTER TABLE
+ready I
+> 1353 ALTER TABLE test_add_column
+notice | S NOTICE | C 42701 | M column "c4" of relation "test_add_column" already exists, skipping
+done ALTER TABLE
+ready I
+> 1354 ALTER TABLE test_add_column
+done ALTER TABLE
+ready I
+> 1355 ALTER TABLE test_add_column
+notice | S NOTICE | C 42701 | M column "c5" of relation "test_add_column" already exists, skipping
+done ALTER TABLE
+ready I
+> 1356 ALTER TABLE test_add_column
+done ALTER TABLE
+ready I
+> 1357 ALTER TABLE test_add_column
+notice | S NOTICE | C 42701 | M column "c6" of relation "test_add_column" already exists, skipping
+done ALTER TABLE
+ready I
+> 1358 ALTER TABLE test_add_column
+done ALTER TABLE
+ready I
+> 1359 ALTER TABLE test_add_column
+notice | S NOTICE | C 00000 | M column "c6" of relation "test_add_column" does not exist, skipping
+done ALTER TABLE
+ready I
+> 1360 DROP TABLE test_add_column
+done DROP TABLE
+ready I
+> 1361 CREATE TABLE ataddindex(f1 INT)
+done CREATE TABLE
+ready I
+> 1362 INSERT INTO ataddindex VALUES (42), (43)
+done INSERT 0 2
+ready I
+> 1363 CREATE UNIQUE INDEX ataddindexi0 ON ataddindex(f1)
+done CREATE INDEX
+ready I
+> 1364 ALTER TABLE ataddindex
+done ALTER TABLE
+ready I
+> 1365 DROP TABLE ataddindex
+done DROP TABLE
+ready I
+> 1366 CREATE TABLE ataddindex(f1 VARCHAR(10))
+done CREATE TABLE
+ready I
+> 1367 INSERT INTO ataddindex(f1) VALUES ('foo'), ('a')
+done INSERT 0 2
+ready I
+> 1368 ALTER TABLE ataddindex
+done ALTER TABLE
+ready I
+> 1369 DROP TABLE ataddindex
+done DROP TABLE
+ready I
+> 1370 CREATE TABLE ataddindex(id int, ref_id int)
+done CREATE TABLE
+ready I
+> 1371 ALTER TABLE ataddindex
+done ALTER TABLE
+ready I
+> 1372 DROP TABLE ataddindex
+done DROP TABLE
+ready I
+> 1373 CREATE TABLE ataddindex(id int, ref_id int)
+done CREATE TABLE
+ready I
+> 1374 ALTER TABLE ataddindex
+done ALTER TABLE
+ready I
+> 1375 DROP TABLE ataddindex
+done DROP TABLE
+ready I
+> 1376 CREATE TABLE atnotnull1 ()
+done CREATE TABLE
+ready I
+> 1377 ALTER TABLE atnotnull1
+done ALTER TABLE
+ready I
+> 1378 ALTER TABLE atnotnull1
+done ALTER TABLE
+ready I
+> 1379 CREATE TABLE partitioned (
+done CREATE TABLE
+ready I
+> 1380 ALTER TABLE partitioned DROP COLUMN a
+error | S ERROR | C 42P16 | M cannot drop column "a" because it is part of the partition key of relation "partitioned"
+ready I
+> 1381 ALTER TABLE partitioned ALTER COLUMN a TYPE char(5)
+error | S ERROR | C 42P16 | M cannot alter column "a" because it is part of the partition key of relation "partitioned"
+ready I
+> 1382 ALTER TABLE partitioned DROP COLUMN b
+error | S ERROR | C 42P16 | M cannot drop column "b" because it is part of the partition key of relation "partitioned"
+ready I
+> 1383 ALTER TABLE partitioned ALTER COLUMN b TYPE char(5)
+error | S ERROR | C 42P16 | M cannot alter column "b" because it is part of the partition key of relation "partitioned"
+ready I
+> 1384 ALTER TABLE partitioned SET (fillfactor=100)
+error | S ERROR | C 42809 | M cannot specify storage parameters for a partitioned table | H Specify storage parameters for its leaf partitions instead.
+ready I
+> 1385 CREATE TABLE nonpartitioned (
+done CREATE TABLE
+ready I
+> 1386 ALTER TABLE partitioned INHERIT nonpartitioned
+error | S ERROR | C 42809 | M cannot change inheritance of partitioned table
+ready I
+> 1387 ALTER TABLE nonpartitioned INHERIT partitioned
+error | S ERROR | C 42809 | M cannot inherit from partitioned table "partitioned"
+ready I
+> 1388 ALTER TABLE partitioned ADD CONSTRAINT chk_a CHECK (a > 0) NO INHERIT
+error | S ERROR | C 42P16 | M cannot add NO INHERIT constraint to partitioned table "partitioned"
+ready I
+> 1389 DROP TABLE partitioned, nonpartitioned
+done DROP TABLE
+ready I
+> 1390 CREATE TABLE unparted (
+done CREATE TABLE
+ready I
+> 1391 CREATE TABLE fail_part (like unparted)
+done CREATE TABLE
+ready I
+> 1392 ALTER TABLE unparted ATTACH PARTITION fail_part FOR VALUES IN ('a')
+error | S ERROR | C 42P17 | M table "unparted" is not partitioned
+ready I
+> 1393 DROP TABLE unparted, fail_part
+done DROP TABLE
+ready I
+> 1394 CREATE TABLE list_parted (
+done CREATE TABLE
+ready I
+> 1395 CREATE TABLE fail_part (LIKE list_parted)
+done CREATE TABLE
+ready I
+> 1396 ALTER TABLE list_parted ATTACH PARTITION fail_part FOR VALUES FROM (1) TO (10)
+error | S ERROR | C 42P16 | M invalid bound specification for a list partition | P 63
+ready I
+> 1397 DROP TABLE fail_part
+done DROP TABLE
+ready I
+> 1398 ALTER TABLE list_parted ATTACH PARTITION nonexistent FOR VALUES IN (1)
+error | S ERROR | C 42P01 | M relation "nonexistent" does not exist
+ready I
+> 1399 CREATE ROLE regress_test_me
+done CREATE ROLE
+ready I
+> 1400 CREATE ROLE regress_test_not_me
+error | S ERROR | C 42710 | M role "regress_test_not_me" already exists
+ready I
+> 1401 CREATE TABLE not_owned_by_me (LIKE list_parted)
+done CREATE TABLE
+ready I
+> 1402 ALTER TABLE not_owned_by_me OWNER TO regress_test_not_me
+done ALTER TABLE
+ready I
+> 1403 SET SESSION AUTHORIZATION regress_test_me
+done SET
+parameter session_authorization=regress_test_me
+parameter is_superuser=off
+ready I
+> 1404 CREATE TABLE owned_by_me (
+error | S ERROR | C 42501 | M permission denied for schema public | P 14
+ready I
+> 1405 ALTER TABLE owned_by_me ATTACH PARTITION not_owned_by_me FOR VALUES IN (1)
+error | S ERROR | C 42P01 | M relation "owned_by_me" does not exist
+ready I
+> 1406 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 1407 DROP TABLE owned_by_me, not_owned_by_me
+error | S ERROR | C 42P01 | M table "owned_by_me" does not exist
+ready I
+> 1408 DROP ROLE regress_test_not_me
+error | S ERROR | C 2BP01 | M role "regress_test_not_me" cannot be dropped because some objects depend on it | D owner of table not_owned_by_me
+ready I
+> 1409 DROP ROLE regress_test_me
+done DROP ROLE
+ready I
+> 1410 CREATE TABLE parent (LIKE list_parted)
+done CREATE TABLE
+ready I
+> 1411 CREATE TABLE child () INHERITS (parent)
+done CREATE TABLE
+ready I
+> 1412 ALTER TABLE list_parted ATTACH PARTITION child FOR VALUES IN (1)
+error | S ERROR | C 42809 | M cannot attach inheritance child as partition
+ready I
+> 1413 ALTER TABLE list_parted ATTACH PARTITION parent FOR VALUES IN (1)
+error | S ERROR | C 42809 | M cannot attach inheritance parent as partition
+ready I
+> 1414 DROP TABLE child
+done DROP TABLE
+ready I
+> 1415 ALTER TABLE parent ADD CONSTRAINT check_a CHECK (a > 0)
+done ALTER TABLE
+ready I
+> 1416 ALTER TABLE list_parted ATTACH PARTITION parent FOR VALUES IN (1)
+done ALTER TABLE
+ready I
+> 1417 INSERT INTO parent VALUES (1)
+done INSERT 0 1
+ready I
+> 1418 UPDATE parent SET a = 2 WHERE a = 1
+error | S ERROR | C 23514 | M new row for relation "parent" violates partition constraint | D Failing row contains (2, null). | s public | t parent
+ready I
+> 1419 DROP TABLE parent CASCADE
+done DROP TABLE
+ready I
+> 1420 CREATE TEMP TABLE temp_parted (a int) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 1421 CREATE TABLE perm_part (a int)
+done CREATE TABLE
+ready I
+> 1422 ALTER TABLE temp_parted ATTACH PARTITION perm_part FOR VALUES IN (1)
+error | S ERROR | C 42809 | M cannot attach a permanent relation as partition of temporary relation "temp_parted"
+ready I
+> 1423 DROP TABLE temp_parted, perm_part
+done DROP TABLE
+ready I
+> 1424 CREATE TYPE mytype AS (a int)
+done CREATE TYPE
+ready I
+> 1425 CREATE TABLE fail_part OF mytype
+done CREATE TABLE
+ready I
+> 1426 ALTER TABLE list_parted ATTACH PARTITION fail_part FOR VALUES IN (1)
+error | S ERROR | C 42809 | M cannot attach a typed table as partition
+ready I
+> 1427 DROP TYPE mytype CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to table fail_part
+done DROP TYPE
+ready I
+> 1428 CREATE TABLE fail_part (like list_parted, c int)
+done CREATE TABLE
+ready I
+> 1429 ALTER TABLE list_parted ATTACH PARTITION fail_part FOR VALUES IN (1)
+error | S ERROR | C 42804 | M table "fail_part" contains column "c" not found in parent "list_parted" | D The new partition may contain only the columns present in parent.
+ready I
+> 1430 DROP TABLE fail_part
+done DROP TABLE
+ready I
+> 1431 CREATE TABLE fail_part (a int NOT NULL)
+done CREATE TABLE
+ready I
+> 1432 ALTER TABLE list_parted ATTACH PARTITION fail_part FOR VALUES IN (1)
+error | S ERROR | C 42804 | M child table is missing column "b"
+ready I
+> 1433 DROP TABLE fail_part
+done DROP TABLE
+ready I
+> 1434 CREATE TABLE fail_part (
+done CREATE TABLE
+ready I
+> 1435 ALTER TABLE list_parted ATTACH PARTITION fail_part FOR VALUES IN (1)
+error | S ERROR | C 42804 | M child table "fail_part" has different type for column "b"
+ready I
+> 1436 ALTER TABLE fail_part ALTER b TYPE char (2) COLLATE "POSIX"
+done ALTER TABLE
+ready I
+> 1437 ALTER TABLE list_parted ATTACH PARTITION fail_part FOR VALUES IN (1)
+error | S ERROR | C 42P21 | M child table "fail_part" has different collation for column "b"
+ready I
+> 1438 DROP TABLE fail_part
+done DROP TABLE
+ready I
+> 1439 CREATE TABLE fail_part (
+done CREATE TABLE
+ready I
+> 1440 ALTER TABLE list_parted ATTACH PARTITION fail_part FOR VALUES IN (1)
+error | S ERROR | C 42804 | M child table is missing constraint "check_a"
+ready I
+> 1441 ALTER TABLE fail_part ADD CONSTRAINT check_a CHECK (a >= 0)
+done ALTER TABLE
+ready I
+> 1442 ALTER TABLE list_parted ATTACH PARTITION fail_part FOR VALUES IN (1)
+error | S ERROR | C 42804 | M child table "fail_part" has different definition for check constraint "check_a"
+ready I
+> 1443 DROP TABLE fail_part
+done DROP TABLE
+ready I
+> 1444 CREATE TABLE part_1 (
+done CREATE TABLE
+ready I
+> 1445 ALTER TABLE list_parted ATTACH PARTITION part_1 FOR VALUES IN (1)
+done ALTER TABLE
+ready I
+> 1446 SELECT attislocal, attinhcount FROM pg_attribute WHERE attrelid = 'part_1'::regclass AND attnum > 0
+columns attislocal:16:1:-1:0 attinhcount:21:2:-1:0
+row f | 1
+row f | 1
+done SELECT 2
+ready I
+> 1447 SELECT conislocal, coninhcount FROM pg_constraint WHERE conrelid = 'part_1'::regclass AND conname = 'check_a'
+columns conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row f | 1
+done SELECT 1
+ready I
+> 1448 CREATE TABLE fail_part (LIKE part_1 INCLUDING CONSTRAINTS)
+done CREATE TABLE
+ready I
+> 1449 ALTER TABLE list_parted ATTACH PARTITION fail_part FOR VALUES IN (1)
+error | S ERROR | C 42P17 | M partition "fail_part" would overlap partition "part_1" | P 67
+ready I
+> 1450 DROP TABLE fail_part
+done DROP TABLE
+ready I
+> 1451 CREATE TABLE def_part (LIKE list_parted INCLUDING CONSTRAINTS)
+done CREATE TABLE
+ready I
+> 1452 ALTER TABLE list_parted ATTACH PARTITION def_part DEFAULT
+done ALTER TABLE
+ready I
+> 1453 CREATE TABLE fail_def_part (LIKE part_1 INCLUDING CONSTRAINTS)
+done CREATE TABLE
+ready I
+> 1454 ALTER TABLE list_parted ATTACH PARTITION fail_def_part DEFAULT
+error | S ERROR | C 42P17 | M partition "fail_def_part" conflicts with existing default partition "def_part" | P 56
+ready I
+> 1455 CREATE TABLE list_parted2 (
+done CREATE TABLE
+ready I
+> 1456 CREATE TABLE part_2 (LIKE list_parted2)
+done CREATE TABLE
+ready I
+> 1457 INSERT INTO part_2 VALUES (3, 'a')
+done INSERT 0 1
+ready I
+> 1458 ALTER TABLE list_parted2 ATTACH PARTITION part_2 FOR VALUES IN (2)
+error | S ERROR | C 23514 | M partition constraint of relation "part_2" is violated by some row | s public | t part_2
+ready I
+> 1459 DELETE FROM part_2
+done DELETE 1
+ready I
+> 1460 ALTER TABLE list_parted2 ATTACH PARTITION part_2 FOR VALUES IN (2)
+done ALTER TABLE
+ready I
+> 1461 CREATE TABLE list_parted2_def PARTITION OF list_parted2 DEFAULT
+done CREATE TABLE
+ready I
+> 1462 INSERT INTO list_parted2_def VALUES (11, 'z')
+done INSERT 0 1
+ready I
+> 1463 CREATE TABLE part_3 (LIKE list_parted2)
+done CREATE TABLE
+ready I
+> 1464 ALTER TABLE list_parted2 ATTACH PARTITION part_3 FOR VALUES IN (11)
+error | S ERROR | C 23514 | M updated partition constraint for default partition "list_parted2_def" would be violated by some row | s public | t list_parted2_def
+ready I
+> 1465 DELETE FROM list_parted2_def WHERE a = 11
+done DELETE 1
+ready I
+> 1466 ALTER TABLE list_parted2 ATTACH PARTITION part_3 FOR VALUES IN (11)
+done ALTER TABLE
+ready I
+> 1467 CREATE TABLE part_3_4 (
+done CREATE TABLE
+ready I
+> 1468 ALTER TABLE list_parted2 ATTACH PARTITION part_3_4 FOR VALUES IN (3, 4)
+done ALTER TABLE
+ready I
+> 1469 ALTER TABLE list_parted2 DETACH PARTITION part_3_4
+done ALTER TABLE
+ready I
+> 1470 ALTER TABLE part_3_4 ALTER a SET NOT NULL
+done ALTER TABLE
+ready I
+> 1471 ALTER TABLE list_parted2 ATTACH PARTITION part_3_4 FOR VALUES IN (3, 4)
+done ALTER TABLE
+ready I
+> 1472 ALTER TABLE list_parted2_def ADD CONSTRAINT check_a CHECK (a IN (5, 6))
+done ALTER TABLE
+ready I
+> 1473 CREATE TABLE part_55_66 PARTITION OF list_parted2 FOR VALUES IN (55, 66)
+done CREATE TABLE
+ready I
+> 1474 CREATE TABLE range_parted (
+done CREATE TABLE
+ready I
+> 1475 CREATE TABLE part1 (
+done CREATE TABLE
+ready I
+> 1476 INSERT INTO part1 VALUES (1, 10)
+done INSERT 0 1
+ready I
+> 1477 ALTER TABLE range_parted ATTACH PARTITION part1 FOR VALUES FROM (1, 1) TO (1, 10)
+error | S ERROR | C 23514 | M partition constraint of relation "part1" is violated by some row | s public | t part1
+ready I
+> 1478 DELETE FROM part1
+done DELETE 1
+ready I
+> 1479 ALTER TABLE range_parted ATTACH PARTITION part1 FOR VALUES FROM (1, 1) TO (1, 10)
+done ALTER TABLE
+ready I
+> 1480 CREATE TABLE part2 (
+done CREATE TABLE
+ready I
+> 1481 ALTER TABLE range_parted ATTACH PARTITION part2 FOR VALUES FROM (1, 10) TO (1, 20)
+done ALTER TABLE
+ready I
+> 1482 CREATE TABLE partr_def1 PARTITION OF range_parted DEFAULT
+done CREATE TABLE
+ready I
+> 1483 CREATE TABLE partr_def2 (LIKE part1 INCLUDING CONSTRAINTS)
+done CREATE TABLE
+ready I
+> 1484 ALTER TABLE range_parted ATTACH PARTITION partr_def2 DEFAULT
+error | S ERROR | C 42P17 | M partition "partr_def2" conflicts with existing default partition "partr_def1" | P 54
+ready I
+> 1485 INSERT INTO partr_def1 VALUES (2, 10)
+done INSERT 0 1
+ready I
+> 1486 CREATE TABLE part3 (LIKE range_parted)
+done CREATE TABLE
+ready I
+> 1487 ALTER TABLE range_parted ATTACH partition part3 FOR VALUES FROM (2, 10) TO (2, 20)
+error | S ERROR | C 23514 | M updated partition constraint for default partition "partr_def1" would be violated by some row | s public | t partr_def1
+ready I
+> 1488 ALTER TABLE range_parted ATTACH partition part3 FOR VALUES FROM (3, 10) TO (3, 20)
+done ALTER TABLE
+ready I
+> 1489 CREATE TABLE part_5 (
+done CREATE TABLE
+ready I
+> 1490 CREATE TABLE part_5_a PARTITION OF part_5 FOR VALUES IN ('a')
+done CREATE TABLE
+ready I
+> 1491 INSERT INTO part_5_a (a, b) VALUES (6, 'a')
+done INSERT 0 1
+ready I
+> 1492 ALTER TABLE list_parted2 ATTACH PARTITION part_5 FOR VALUES IN (5)
+error | S ERROR | C 23514 | M partition constraint of relation "part_5_a" is violated by some row | s public | t part_5_a
+ready I
+> 1493 DELETE FROM part_5_a WHERE a NOT IN (3)
+done DELETE 1
+ready I
+> 1494 ALTER TABLE part_5 ADD CONSTRAINT check_a CHECK (a IS NOT NULL AND a = 5)
+done ALTER TABLE
+ready I
+> 1495 ALTER TABLE list_parted2 ATTACH PARTITION part_5 FOR VALUES IN (5)
+done ALTER TABLE
+ready I
+> 1496 ALTER TABLE list_parted2 DETACH PARTITION part_5
+done ALTER TABLE
+ready I
+> 1497 ALTER TABLE part_5 DROP CONSTRAINT check_a
+done ALTER TABLE
+ready I
+> 1498 ALTER TABLE part_5 ADD CONSTRAINT check_a CHECK (a IN (5)), ALTER a SET NOT NULL
+done ALTER TABLE
+ready I
+> 1499 ALTER TABLE list_parted2 ATTACH PARTITION part_5 FOR VALUES IN (5)
+done ALTER TABLE
+ready I
+> 1500 CREATE TABLE part_6 (
+done CREATE TABLE
+ready I
+> 1501 ALTER TABLE part_6 DROP c
+done ALTER TABLE
+ready I
+> 1502 ALTER TABLE list_parted2 ATTACH PARTITION part_6 FOR VALUES IN (6)
+done ALTER TABLE
+ready I
+> 1503 CREATE TABLE part_7 (
+done CREATE TABLE
+ready I
+> 1504 CREATE TABLE part_7_a_null (
+done CREATE TABLE
+ready I
+> 1505 ALTER TABLE part_7_a_null DROP c, DROP d, DROP e
+done ALTER TABLE
+ready I
+> 1506 ALTER TABLE part_7 ATTACH PARTITION part_7_a_null FOR VALUES IN ('a', null)
+done ALTER TABLE
+ready I
+> 1507 ALTER TABLE list_parted2 ATTACH PARTITION part_7 FOR VALUES IN (7)
+done ALTER TABLE
+ready I
+> 1508 ALTER TABLE list_parted2 DETACH PARTITION part_7
+done ALTER TABLE
+ready I
+> 1509 ALTER TABLE part_7 DROP CONSTRAINT check_a
+done ALTER TABLE
+ready I
+> 1510 INSERT INTO part_7 (a, b) VALUES (8, null), (9, 'a')
+done INSERT 0 2
+ready I
+> 1511 SELECT tableoid::regclass, a, b FROM part_7 order by a
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:1042:-1:5:0
+row part_7_a_null | 8 | null
+row part_7_a_null | 9 | a
+done SELECT 2
+ready I
+> 1512 ALTER TABLE list_parted2 ATTACH PARTITION part_7 FOR VALUES IN (7)
+error | S ERROR | C 23514 | M partition constraint of relation "part_7_a_null" is violated by some row | s public | t part_7_a_null
+ready I
+> 1513 ALTER TABLE part_5 DROP CONSTRAINT check_a
+done ALTER TABLE
+ready I
+> 1514 CREATE TABLE part5_def PARTITION OF part_5 DEFAULT PARTITION BY LIST(a)
+done CREATE TABLE
+ready I
+> 1515 CREATE TABLE part5_def_p1 PARTITION OF part5_def FOR VALUES IN (5)
+done CREATE TABLE
+ready I
+> 1516 INSERT INTO part5_def_p1 VALUES (5, 'y')
+done INSERT 0 1
+ready I
+> 1517 CREATE TABLE part5_p1 (LIKE part_5)
+done CREATE TABLE
+ready I
+> 1518 ALTER TABLE part_5 ATTACH PARTITION part5_p1 FOR VALUES IN ('y')
+error | S ERROR | C 23514 | M updated partition constraint for default partition "part5_def_p1" would be violated by some row | s public | t part5_def_p1
+ready I
+> 1519 DELETE FROM part5_def_p1 WHERE b = 'y'
+done DELETE 1
+ready I
+> 1520 ALTER TABLE part_5 ATTACH PARTITION part5_p1 FOR VALUES IN ('y')
+done ALTER TABLE
+ready I
+> 1521 ALTER TABLE list_parted2 ATTACH PARTITION part_2 FOR VALUES IN (2)
+error | S ERROR | C 42809 | M "part_2" is already a partition
+ready I
+> 1522 ALTER TABLE part_5 ATTACH PARTITION list_parted2 FOR VALUES IN ('b')
+error | S ERROR | C 42P07 | M circular inheritance not allowed | D "part_5" is already a child of "list_parted2".
+ready I
+> 1523 ALTER TABLE list_parted2 ATTACH PARTITION list_parted2 FOR VALUES IN (0)
+error | S ERROR | C 42P07 | M circular inheritance not allowed | D "list_parted2" is already a child of "list_parted2".
+ready I
+> 1524 CREATE TABLE quuux (a int, b text) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 1525 CREATE TABLE quuux_default PARTITION OF quuux DEFAULT PARTITION BY LIST (b)
+done CREATE TABLE
+ready I
+> 1526 CREATE TABLE quuux_default1 PARTITION OF quuux_default (
+done CREATE TABLE
+ready I
+> 1527 CREATE TABLE quuux1 (a int, b text)
+done CREATE TABLE
+ready I
+> 1528 ALTER TABLE quuux ATTACH PARTITION quuux1 FOR VALUES IN (1)
+done ALTER TABLE
+ready I
+> 1529 CREATE TABLE quuux2 (a int, b text)
+done CREATE TABLE
+ready I
+> 1530 ALTER TABLE quuux ATTACH PARTITION quuux2 FOR VALUES IN (2)
+done ALTER TABLE
+ready I
+> 1531 DROP TABLE quuux1, quuux2
+done DROP TABLE
+ready I
+> 1532 CREATE TABLE quuux1 PARTITION OF quuux FOR VALUES IN (1)
+done CREATE TABLE
+ready I
+> 1533 CREATE TABLE quuux2 PARTITION OF quuux FOR VALUES IN (2)
+done CREATE TABLE
+ready I
+> 1534 DROP TABLE quuux
+done DROP TABLE
+ready I
+> 1535 CREATE TABLE hash_parted (
+error | S ERROR | C 42704 | M operator class "part_test_int4_ops" does not exist for access method "hash"
+ready I
+> 1536 CREATE TABLE hpart_1 PARTITION OF hash_parted FOR VALUES WITH (MODULUS 4, REMAINDER 0)
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist
+ready I
+> 1537 CREATE TABLE fail_part (LIKE hpart_1)
+error | S ERROR | C 42P01 | M relation "hpart_1" does not exist | P 30
+ready I
+> 1538 ALTER TABLE hash_parted ATTACH PARTITION fail_part FOR VALUES WITH (MODULUS 8, REMAINDER 4)
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist
+ready I
+> 1539 ALTER TABLE hash_parted ATTACH PARTITION fail_part FOR VALUES WITH (MODULUS 8, REMAINDER 0)
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist
+ready I
+> 1540 DROP TABLE fail_part
+error | S ERROR | C 42P01 | M table "fail_part" does not exist
+ready I
+> 1541 CREATE TABLE hpart_2 (LIKE hash_parted)
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist | P 28
+ready I
+> 1542 INSERT INTO hpart_2 VALUES (3, 0)
+error | S ERROR | C 42P01 | M relation "hpart_2" does not exist | P 13
+ready I
+> 1543 ALTER TABLE hash_parted ATTACH PARTITION hpart_2 FOR VALUES WITH (MODULUS 4, REMAINDER 1)
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist
+ready I
+> 1544 DELETE FROM hpart_2
+error | S ERROR | C 42P01 | M relation "hpart_2" does not exist | P 13
+ready I
+> 1545 ALTER TABLE hash_parted ATTACH PARTITION hpart_2 FOR VALUES WITH (MODULUS 4, REMAINDER 1)
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist
+ready I
+> 1546 CREATE TABLE hpart_5 (
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist | P 30
+ready I
+> 1547 CREATE TABLE hpart_5_a PARTITION OF hpart_5 FOR VALUES IN ('1', '2', '3')
+error | S ERROR | C 42P01 | M relation "hpart_5" does not exist
+ready I
+> 1548 INSERT INTO hpart_5_a (a, b) VALUES (7, 1)
+error | S ERROR | C 42P01 | M relation "hpart_5_a" does not exist | P 13
+ready I
+> 1549 ALTER TABLE hash_parted ATTACH PARTITION hpart_5 FOR VALUES WITH (MODULUS 4, REMAINDER 2)
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist
+ready I
+> 1550 DELETE FROM hpart_5_a
+error | S ERROR | C 42P01 | M relation "hpart_5_a" does not exist | P 13
+ready I
+> 1551 ALTER TABLE hash_parted ATTACH PARTITION hpart_5 FOR VALUES WITH (MODULUS 4, REMAINDER 2)
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist
+ready I
+> 1552 CREATE TABLE fail_part(LIKE hash_parted)
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist | P 29
+ready I
+> 1553 ALTER TABLE hash_parted ATTACH PARTITION fail_part FOR VALUES WITH (MODULUS 0, REMAINDER 1)
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist
+ready I
+> 1554 ALTER TABLE hash_parted ATTACH PARTITION fail_part FOR VALUES WITH (MODULUS 8, REMAINDER 8)
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist
+ready I
+> 1555 ALTER TABLE hash_parted ATTACH PARTITION fail_part FOR VALUES WITH (MODULUS 3, REMAINDER 2)
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist
+ready I
+> 1556 DROP TABLE fail_part
+error | S ERROR | C 42P01 | M table "fail_part" does not exist
+ready I
+> 1557 CREATE TABLE regular_table (a int)
+done CREATE TABLE
+ready I
+> 1558 ALTER TABLE regular_table DETACH PARTITION any_name
+error | S ERROR | C 42P17 | M table "regular_table" is not partitioned
+ready I
+> 1559 DROP TABLE regular_table
+done DROP TABLE
+ready I
+> 1560 ALTER TABLE list_parted2 DETACH PARTITION part_4
+error | S ERROR | C 42P01 | M relation "part_4" does not exist
+ready I
+> 1561 ALTER TABLE hash_parted DETACH PARTITION hpart_4
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist
+ready I
+> 1562 CREATE TABLE not_a_part (a int)
+done CREATE TABLE
+ready I
+> 1563 ALTER TABLE list_parted2 DETACH PARTITION not_a_part
+error | S ERROR | C 42P01 | M relation "not_a_part" is not a partition of relation "list_parted2"
+ready I
+> 1564 ALTER TABLE list_parted2 DETACH PARTITION part_1
+error | S ERROR | C 42P01 | M relation "part_1" is not a partition of relation "list_parted2"
+ready I
+> 1565 ALTER TABLE hash_parted DETACH PARTITION not_a_part
+error | S ERROR | C 42P01 | M relation "hash_parted" does not exist
+ready I
+> 1566 DROP TABLE not_a_part
+done DROP TABLE
+ready I
+> 1567 ALTER TABLE list_parted2 DETACH PARTITION part_3_4
+done ALTER TABLE
+ready I
+> 1568 SELECT attinhcount, attislocal FROM pg_attribute WHERE attrelid = 'part_3_4'::regclass AND attnum > 0
+columns attinhcount:21:2:-1:0 attislocal:16:1:-1:0
+row 0 | t
+row 0 | t
+done SELECT 2
+ready I
+> 1569 SELECT coninhcount, conislocal FROM pg_constraint WHERE conrelid = 'part_3_4'::regclass AND conname = 'check_a'
+columns coninhcount:21:2:-1:0 conislocal:16:1:-1:0
+row 0 | t
+done SELECT 1
+ready I
+> 1570 DROP TABLE part_3_4
+done DROP TABLE
+ready I
+> 1571 CREATE TABLE range_parted2 (
+done CREATE TABLE
+ready I
+> 1572 CREATE TABLE part_rp PARTITION OF range_parted2 FOR VALUES FROM (0) to (100)
+done CREATE TABLE
+ready I
+> 1573 ALTER TABLE range_parted2 DETACH PARTITION part_rp
+done ALTER TABLE
+ready I
+> 1574 DROP TABLE range_parted2
+done DROP TABLE
+ready I
+> 1575 SELECT * from part_rp
+columns a:23:4:-1:0
+done SELECT 0
+ready I
+> 1576 DROP TABLE part_rp
+done DROP TABLE
+ready I
+> 1577 CREATE TABLE range_parted2 (
+done CREATE TABLE
+ready I
+> 1578 CREATE TABLE part_rp PARTITION OF range_parted2 FOR VALUES FROM (0) to (100)
+done CREATE TABLE
+ready I
+> 1579 BEGIN
+done BEGIN
+ready T
+> 1580 ALTER TABLE range_parted2 DETACH PARTITION part_rp CONCURRENTLY
+error | S ERROR | C 25001 | M ALTER TABLE ... DETACH CONCURRENTLY cannot run inside a transaction block
+ready E
+> 1581 COMMIT
+done ROLLBACK
+ready I
+> 1582 CREATE TABLE part_rpd PARTITION OF range_parted2 DEFAULT
+done CREATE TABLE
+ready I
+> 1583 ALTER TABLE range_parted2 DETACH PARTITION part_rp CONCURRENTLY
+error | S ERROR | C 55000 | M cannot detach partitions concurrently when a default partition exists
+ready I
+> 1584 ALTER TABLE range_parted2 DETACH PARTITION part_rpd CONCURRENTLY
+error | S ERROR | C 55000 | M cannot detach partitions concurrently when a default partition exists
+ready I
+> 1585 DROP TABLE part_rpd
+done DROP TABLE
+ready I
+> 1586 ALTER TABLE range_parted2 DETACH PARTITION part_rp CONCURRENTLY
+done ALTER TABLE
+ready I
+> 1587 CREATE TABLE part_rp100 PARTITION OF range_parted2 (CHECK (a>=123 AND a<133 AND a IS NOT NULL)) FOR VALUES FROM (100) to (200)
+done CREATE TABLE
+ready I
+> 1588 ALTER TABLE range_parted2 DETACH PARTITION part_rp100 CONCURRENTLY
+done ALTER TABLE
+ready I
+> 1589 DROP TABLE range_parted2
+done DROP TABLE
+ready I
+> 1590 CREATE TABLE hash_parted2 (a int) PARTITION BY HASH(a)
+done CREATE TABLE
+ready I
+> 1591 CREATE TABLE part_hp PARTITION OF hash_parted2 FOR VALUES WITH (MODULUS 2, REMAINDER 0)
+done CREATE TABLE
+ready I
+> 1592 ALTER TABLE hash_parted2 DETACH PARTITION part_hp CONCURRENTLY
+done ALTER TABLE
+ready I
+> 1593 DROP TABLE hash_parted2
+done DROP TABLE
+ready I
+> 1594 INSERT INTO part_hp VALUES (1)
+done INSERT 0 1
+ready I
+> 1595 DROP TABLE part_hp
+done DROP TABLE
+ready I
+> 1596 ALTER TABLE ONLY list_parted2 ADD COLUMN c int
+error | S ERROR | C 42P16 | M column must be added to child tables too
+ready I
+> 1597 ALTER TABLE ONLY list_parted2 DROP COLUMN b
+error | S ERROR | C 42P16 | M cannot drop column from only the partitioned table when partitions exist | H Do not specify the ONLY keyword.
+ready I
+> 1598 ALTER TABLE part_2 ADD COLUMN c text
+error | S ERROR | C 42809 | M cannot add column to a partition
+ready I
+> 1599 ALTER TABLE part_2 DROP COLUMN b
+error | S ERROR | C 42P16 | M cannot drop inherited column "b"
+ready I
+> 1600 ALTER TABLE part_2 RENAME COLUMN b to c
+error | S ERROR | C 42P16 | M cannot rename inherited column "b"
+ready I
+> 1601 ALTER TABLE part_2 ALTER COLUMN b TYPE text
+error | S ERROR | C 42P16 | M cannot alter inherited column "b"
+ready I
+> 1602 ALTER TABLE ONLY list_parted2 ALTER b SET NOT NULL
+error | S ERROR | C 42P16 | M constraint must be added to child tables too | D Column "b" of relation "part_2" is not already NOT NULL. | H Do not specify the ONLY keyword.
+ready I
+> 1603 ALTER TABLE ONLY list_parted2 ADD CONSTRAINT check_b CHECK (b <> 'zz')
+error | S ERROR | C 42P16 | M constraint must be added to child tables too
+ready I
+> 1604 ALTER TABLE list_parted2 ALTER b SET NOT NULL
+done ALTER TABLE
+ready I
+> 1605 ALTER TABLE ONLY list_parted2 ALTER b DROP NOT NULL
+error | S ERROR | C 42P16 | M cannot remove constraint from only the partitioned table when partitions exist | H Do not specify the ONLY keyword.
+ready I
+> 1606 ALTER TABLE list_parted2 ADD CONSTRAINT check_b CHECK (b <> 'zz')
+done ALTER TABLE
+ready I
+> 1607 ALTER TABLE ONLY list_parted2 DROP CONSTRAINT check_b
+error | S ERROR | C 42P16 | M cannot remove constraint from only the partitioned table when partitions exist | H Do not specify the ONLY keyword.
+ready I
+> 1608 CREATE TABLE parted_no_parts (a int) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 1609 ALTER TABLE ONLY parted_no_parts ALTER a SET NOT NULL
+done ALTER TABLE
+ready I
+> 1610 ALTER TABLE ONLY parted_no_parts ADD CONSTRAINT check_a CHECK (a > 0)
+done ALTER TABLE
+ready I
+> 1611 ALTER TABLE ONLY parted_no_parts ALTER a DROP NOT NULL
+done ALTER TABLE
+ready I
+> 1612 ALTER TABLE ONLY parted_no_parts DROP CONSTRAINT check_a
+done ALTER TABLE
+ready I
+> 1613 DROP TABLE parted_no_parts
+done DROP TABLE
+ready I
+> 1614 ALTER TABLE list_parted2 ALTER b SET NOT NULL, ADD CONSTRAINT check_a2 CHECK (a > 0)
+done ALTER TABLE
+ready I
+> 1615 ALTER TABLE part_2 ALTER b DROP NOT NULL
+error | S ERROR | C 42P16 | M column "b" is marked NOT NULL in parent table
+ready I
+> 1616 ALTER TABLE part_2 DROP CONSTRAINT check_a2
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "check_a2" of relation "part_2"
+ready I
+> 1617 ALTER TABLE list_parted2 add constraint check_b2 check (b <> 'zz') NO INHERIT
+error | S ERROR | C 42P16 | M cannot add NO INHERIT constraint to partitioned table "list_parted2"
+ready I
+> 1618 CREATE TABLE inh_test () INHERITS (part_2)
+error | S ERROR | C 42809 | M cannot inherit from partition "part_2"
+ready I
+> 1619 CREATE TABLE inh_test (LIKE part_2)
+done CREATE TABLE
+ready I
+> 1620 ALTER TABLE inh_test INHERIT part_2
+error | S ERROR | C 42809 | M cannot inherit from a partition
+ready I
+> 1621 ALTER TABLE part_2 INHERIT inh_test
+error | S ERROR | C 42809 | M cannot change inheritance of a partition
+ready I
+> 1622 ALTER TABLE list_parted2 DROP COLUMN b
+error | S ERROR | C 42P16 | M cannot drop column "b" because it is part of the partition key of relation "part_5"
+ready I
+> 1623 ALTER TABLE list_parted2 ALTER COLUMN b TYPE text
+error | S ERROR | C 42P16 | M cannot alter column "b" because it is part of the partition key of relation "part_5"
+ready I
+> 1624 ALTER TABLE list_parted DROP COLUMN b
+done ALTER TABLE
+ready I
+> 1625 SELECT * FROM list_parted
+columns a:23:4:-1:0
+done SELECT 0
+ready I
+> 1626 DROP TABLE list_parted, list_parted2, range_parted
+done DROP TABLE
+ready I
+> 1627 DROP TABLE fail_def_part
+done DROP TABLE
+ready I
+> 1628 DROP TABLE hash_parted
+error | S ERROR | C 42P01 | M table "hash_parted" does not exist
+ready I
+> 1629 create table p (a int, b int) partition by range (a, b)
+done CREATE TABLE
+ready I
+> 1630 create table p1 (b int, a int not null) partition by range (b)
+done CREATE TABLE
+ready I
+> 1631 create table p11 (like p1)
+done CREATE TABLE
+ready I
+> 1632 alter table p11 drop a
+done ALTER TABLE
+ready I
+> 1633 alter table p11 add a int
+done ALTER TABLE
+ready I
+> 1634 alter table p11 drop a
+done ALTER TABLE
+ready I
+> 1635 alter table p11 add a int not null
+done ALTER TABLE
+ready I
+> 1636 select attrelid::regclass, attname, attnum
+columns attrelid:2205:4:-1:0 attname:19:64:-1:0 attnum:21:2:-1:0
+row p | a | 1
+row p1 | a | 2
+row p11 | a | 4
+done SELECT 3
+ready I
+> 1637 alter table p1 attach partition p11 for values from (2) to (5)
+done ALTER TABLE
+ready I
+> 1638 insert into p1 (a, b) values (2, 3)
+done INSERT 0 1
+ready I
+> 1639 alter table p attach partition p1 for values from (1, 2) to (1, 10)
+error | S ERROR | C 23514 | M partition constraint of relation "p11" is violated by some row | s public | t p11
+ready I
+> 1640 drop table p
+done DROP TABLE
+ready I
+> 1641 drop table p1
+done DROP TABLE
+ready I
+> 1642 create table parted_validate_test (a int) partition by list (a)
+done CREATE TABLE
+ready I
+> 1643 create table parted_validate_test_1 partition of parted_validate_test for values in (0, 1)
+done CREATE TABLE
+ready I
+> 1644 alter table parted_validate_test add constraint parted_validate_test_chka check (a > 0) not valid
+done ALTER TABLE
+ready I
+> 1645 alter table parted_validate_test validate constraint parted_validate_test_chka
+done ALTER TABLE
+ready I
+> 1646 drop table parted_validate_test
+done DROP TABLE
+ready I
+> 1647 CREATE TABLE attmp(i integer)
+done CREATE TABLE
+ready I
+> 1648 INSERT INTO attmp VALUES (1)
+done INSERT 0 1
+ready I
+> 1649 ALTER TABLE attmp ALTER COLUMN i SET (n_distinct = 1, n_distinct_inherited = 2)
+done ALTER TABLE
+ready I
+> 1650 ALTER TABLE attmp ALTER COLUMN i RESET (n_distinct_inherited)
+done ALTER TABLE
+ready I
+> 1651 ANALYZE attmp
+done ANALYZE
+ready I
+> 1652 DROP TABLE attmp
+done DROP TABLE
+ready I
+> 1653 DROP USER regress_alter_table_user1
+done DROP ROLE
+ready I
+> 1654 create table defpart_attach_test (a int) partition by list (a)
+done CREATE TABLE
+ready I
+> 1655 create table defpart_attach_test1 partition of defpart_attach_test for values in (1)
+done CREATE TABLE
+ready I
+> 1656 create table defpart_attach_test_d (b int, a int)
+done CREATE TABLE
+ready I
+> 1657 alter table defpart_attach_test_d drop b
+done ALTER TABLE
+ready I
+> 1658 insert into defpart_attach_test_d values (1), (2)
+done INSERT 0 2
+ready I
+> 1659 alter table defpart_attach_test attach partition defpart_attach_test_d default
+error | S ERROR | C 23514 | M partition constraint of relation "defpart_attach_test_d" is violated by some row | s public | t defpart_attach_test_d
+ready I
+> 1660 delete from defpart_attach_test_d where a = 1
+done DELETE 1
+ready I
+> 1661 alter table defpart_attach_test_d add check (a > 1)
+done ALTER TABLE
+ready I
+> 1662 alter table defpart_attach_test attach partition defpart_attach_test_d default
+done ALTER TABLE
+ready I
+> 1663 create table defpart_attach_test_2 (like defpart_attach_test_d)
+done CREATE TABLE
+ready I
+> 1664 alter table defpart_attach_test attach partition defpart_attach_test_2 for values in (2)
+error | S ERROR | C 23514 | M updated partition constraint for default partition "defpart_attach_test_d" would be violated by some row | s public | t defpart_attach_test_d
+ready I
+> 1665 drop table defpart_attach_test
+done DROP TABLE
+ready I
+> 1666 create table perm_part_parent (a int) partition by list (a)
+done CREATE TABLE
+ready I
+> 1667 create temp table temp_part_parent (a int) partition by list (a)
+done CREATE TABLE
+ready I
+> 1668 create table perm_part_child (a int)
+done CREATE TABLE
+ready I
+> 1669 create temp table temp_part_child (a int)
+done CREATE TABLE
+ready I
+> 1670 alter table temp_part_parent attach partition perm_part_child default
+error | S ERROR | C 42809 | M cannot attach a permanent relation as partition of temporary relation "temp_part_parent"
+ready I
+> 1671 alter table perm_part_parent attach partition temp_part_child default
+error | S ERROR | C 42809 | M cannot attach a temporary relation as partition of permanent relation "perm_part_parent"
+ready I
+> 1672 alter table temp_part_parent attach partition temp_part_child default
+done ALTER TABLE
+ready I
+> 1673 drop table perm_part_parent cascade
+done DROP TABLE
+ready I
+> 1674 drop table temp_part_parent cascade
+done DROP TABLE
+ready I
+> 1675 create table tab_part_attach (a int) partition by list (a)
+done CREATE TABLE
+ready I
+> 1676 create or replace function func_part_attach() returns trigger
+done CREATE FUNCTION
+ready I
+> 1677 create trigger trig_part_attach before insert on tab_part_attach
+done CREATE TRIGGER
+ready I
+> 1678 insert into tab_part_attach values (1)
+error | S ERROR | C 55006 | M cannot ALTER TABLE "tab_part_attach" because it is being used by active queries in this session | W SQL statement "alter table tab_part_attach attach partition tab_part_attach_1 for values in (1)"\nPL/pgSQL function func_part_attach() line 4 at EXECUTE
+ready I
+> 1679 drop table tab_part_attach
+done DROP TABLE
+ready I
+> 1680 drop function func_part_attach()
+done DROP FUNCTION
+ready I
+> 1681 create function at_test_sql_partop (int4, int4) returns int language sql
+done CREATE FUNCTION
+ready I
+> 1682 create operator class at_test_sql_partop for type int4 using btree as
+done CREATE OPERATOR CLASS
+ready I
+> 1683 create table at_test_sql_partop (a int) partition by range (a at_test_sql_partop)
+done CREATE TABLE
+ready I
+> 1684 create table at_test_sql_partop_1 (a int)
+done CREATE TABLE
+ready I
+> 1685 alter table at_test_sql_partop attach partition at_test_sql_partop_1 for values from (0) to (10)
+done ALTER TABLE
+ready I
+> 1686 drop table at_test_sql_partop
+done DROP TABLE
+ready I
+> 1687 drop operator class at_test_sql_partop using btree
+done DROP OPERATOR CLASS
+ready I
+> 1688 drop function at_test_sql_partop
+done DROP FUNCTION
+ready I
+> 1689 create table bar1 (a integer, b integer not null default 1)
+done CREATE TABLE
+ready I
+> 1690 create table bar2 (a integer)
+done CREATE TABLE
+ready I
+> 1691 insert into bar2 values (1)
+done INSERT 0 1
+ready I
+> 1692 alter table bar2 add column b integer not null default 1
+done ALTER TABLE
+ready I
+> 1693 alter table bar1 attach partition bar2 default
+done ALTER TABLE
+ready I
+> 1694 select * from bar1
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+done SELECT 1
+ready I
+> 1695 create function xtrig()
+done CREATE FUNCTION
+ready I
+> 1696 create trigger xtrig
+done CREATE TRIGGER
+ready I
+> 1697 update bar1 set a = a + 1
+notice | S INFO | C 00000 | M a=1, b=1 | W PL/pgSQL function xtrig() line 6 at RAISE
+done UPDATE 1
+ready I
+> 1698 create table attbl (p1 int constraint pk_attbl primary key)
+done CREATE TABLE
+ready I
+> 1699 create table atref (c1 int references attbl(p1))
+done CREATE TABLE
+ready I
+> 1700 cluster attbl using pk_attbl
+done CLUSTER
+ready I
+> 1701 alter table attbl alter column p1 set data type bigint
+done ALTER TABLE
+ready I
+> 1702 alter table atref alter column c1 set data type bigint
+done ALTER TABLE
+ready I
+> 1703 drop table attbl, atref
+done DROP TABLE
+ready I
+> 1704 create table attbl (p1 int constraint pk_attbl primary key)
+done CREATE TABLE
+ready I
+> 1705 alter table attbl replica identity using index pk_attbl
+done ALTER TABLE
+ready I
+> 1706 create table atref (c1 int references attbl(p1))
+done CREATE TABLE
+ready I
+> 1707 alter table attbl alter column p1 set data type bigint
+done ALTER TABLE
+ready I
+> 1708 alter table atref alter column c1 set data type bigint
+done ALTER TABLE
+ready I
+> 1709 drop table attbl, atref
+done DROP TABLE
+ready I
+> 1710 create table alttype_cluster (a int)
+done CREATE TABLE
+ready I
+> 1711 alter table alttype_cluster add primary key (a)
+done ALTER TABLE
+ready I
+> 1712 create index alttype_cluster_ind on alttype_cluster (a)
+done CREATE INDEX
+ready I
+> 1713 alter table alttype_cluster cluster on alttype_cluster_ind
+done ALTER TABLE
+ready I
+> 1714 select indexrelid::regclass, indisclustered from pg_index
+columns indexrelid:2205:4:-1:0 indisclustered:16:1:-1:0
+row alttype_cluster_ind | t
+row alttype_cluster_pkey | f
+done SELECT 2
+ready I
+> 1715 alter table alttype_cluster alter a type bigint
+done ALTER TABLE
+ready I
+> 1716 select indexrelid::regclass, indisclustered from pg_index
+columns indexrelid:2205:4:-1:0 indisclustered:16:1:-1:0
+row alttype_cluster_ind | t
+row alttype_cluster_pkey | f
+done SELECT 2
+ready I
+> 1717 alter table alttype_cluster cluster on alttype_cluster_pkey
+done ALTER TABLE
+ready I
+> 1718 select indexrelid::regclass, indisclustered from pg_index
+columns indexrelid:2205:4:-1:0 indisclustered:16:1:-1:0
+row alttype_cluster_ind | f
+row alttype_cluster_pkey | t
+done SELECT 2
+ready I
+> 1719 alter table alttype_cluster alter a type int
+done ALTER TABLE
+ready I
+> 1720 select indexrelid::regclass, indisclustered from pg_index
+columns indexrelid:2205:4:-1:0 indisclustered:16:1:-1:0
+row alttype_cluster_ind | f
+row alttype_cluster_pkey | t
+done SELECT 2
+ready I
+> 1721 drop table alttype_cluster
+done DROP TABLE
+ready I
+> 1722 create table target_parted (a int, b int) partition by list (a)
+done CREATE TABLE
+ready I
+> 1723 create table attach_parted (a int, b int) partition by list (b)
+done CREATE TABLE
+ready I
+> 1724 create table attach_parted_part1 partition of attach_parted for values in (1)
+done CREATE TABLE
+ready I
+> 1725 insert into attach_parted_part1 values (1, 1)
+done INSERT 0 1
+ready I
+> 1726 alter table target_parted attach partition attach_parted for values in (1)
+done ALTER TABLE
+ready I
+> 1727 insert into attach_parted_part1 values (2, 1)
+error | S ERROR | C 23514 | M new row for relation "attach_parted_part1" violates partition constraint | D Failing row contains (2, 1). | s public | t attach_parted_part1
+ready I
+> 1728 alter table target_parted detach partition attach_parted
+done ALTER TABLE
+ready I
+> 1729 insert into attach_parted_part1 values (2, 1)
+done INSERT 0 1
+ready I
+> 1730 create schema alter1
+done CREATE SCHEMA
+ready I
+> 1731 create schema alter2
+done CREATE SCHEMA
+ready I
+> 1732 create table alter1.t1 (a int)
+done CREATE TABLE
+ready I
+> 1733 set client_min_messages = 'ERROR'
+done SET
+ready I
+> 1734 create publication pub1 for table alter1.t1, tables in schema alter2
+done CREATE PUBLICATION
+ready I
+> 1735 reset client_min_messages
+done RESET
+ready I
+> 1736 alter table alter1.t1 set schema alter2
+done ALTER TABLE
+ready I
+> 1737 drop publication pub1
+done DROP PUBLICATION
+ready I
+> 1738 drop schema alter1 cascade
+done DROP SCHEMA
+ready I
+> 1739 drop schema alter2 cascade
+notice | S NOTICE | C 00000 | M drop cascades to table alter2.t1
+done DROP SCHEMA
+ready I

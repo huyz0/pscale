@@ -27,6 +27,8 @@ pub fn table() -> TableRef {
             Field::new("s", SqlType::TEXT, true),
         ],
         primary_key: vec![0],
+        short: None,
+        heap: 0,
     }
 }
 

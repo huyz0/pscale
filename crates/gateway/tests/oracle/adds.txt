@@ -1,0 +1,275 @@
+# ALTER TABLE ... ADD COLUMN.
+create table t (a int primary key, b text)
+insert into t select i, 'b' || i from generate_series(1, 5) i
+alter table t add c int
+alter table t add column d text default 'dee', add e int not null default 7
+select * from t order by a
+insert into t (a) values (6) returning *
+insert into t values (7, 'b7', 1, 'd7', 8), (8, null, null, null, 9)
+select * from t where e = 7 order by a
+select count(*), count(c), count(d), sum(e), min(d), max(e) from t
+select d, count(*) from t group by d order by d
+update t set c = a where a < 3 returning *
+update t set e = e + 1 where d = 'dee'
+select a, e from t order by a
+delete from t where a = 5 returning *
+select * from t where a = 4
+select * from t where a in (3, 4, 7) order by a desc
+select x.a, y.e from t x join t y on y.a = x.a + 1 order by 1
+# The default changes, the rows from before do not.
+alter table t alter d set default 'new', alter e drop default
+insert into t (a, e) values (9, 1) returning *
+select a, d from t order by a
+alter table t alter d drop default
+select a, d from t order by a
+# Named already, or as what every row has.
+alter table t add a int
+alter table t add if not exists a text default 1/0
+alter table t add column if not exists a int unique, add f bool default true
+alter table t add xmin int
+alter table t add if not exists ctid int
+alter table t add g int, add g int
+alter table t add column g nothing
+alter table t add g void
+alter table t add g int null not null
+alter table t add g int default 1 default 2
+alter table t add g int default 'x'
+alter table t add g int default b
+alter table t add g int default (select 1)
+alter table t add g int default 1/0
+alter table t add g date default '2024-13-45'
+alter table t add g int default 5 check (g > 9)
+alter table t add g int check (g > 9)
+alter table t drop g
+alter table t add g int not null
+alter table t add g numeric(4,1) default 12.345, add h varchar(3) default 'abcdef'
+alter table t add g numeric(4,1) default 12.345, add h char(4) default 'ab', add i float4 default 1.5, add j date default '2024-02-29', add k int[] default '{1,2,3}', add l jsonb default '{"b": 1, "a": [2]}', add m uuid default 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', add n bytea default '\x0102', add o interval default '1 day 2 hours', add p timestamptz default '2024-01-01 00:00+00', add q inet default '10.0.0.1', add r bit(3) default B'101'
+select * from t order by a
+select a from t where l @> '{"a": [2]}' and k[2] = 2 order by a
+select attname, attnum, attnotnull, atthasdef from pg_attribute where attrelid = 't'::regclass and attnum > 0 order by attnum
+# Dropped again, and added again under the same name.
+alter table t drop column d, add d int default 3
+select a, d from t order by a
+alter table t drop column c, drop column e
+select * from t where a = 1
+insert into t (a, b, d) values (20, 'b20', 4)
+select a, b, f, d from t where a in (1, 20) order by a
+drop table t
+
+# Without a primary key: the columns come after the hidden one.
+create table h (a int, b int)
+insert into h values (1, 10), (2, 20)
+alter table h add c text default 'c', add d int
+select tableoid::regclass, a from h order by a
+insert into h values (3, 30, 'x', 4)
+insert into h (a) values (4)
+select * from h order by a
+update h set d = a where c = 'c'
+select * from h order by a
+delete from h where a = 2
+alter table h drop column b
+insert into h values (5, 'y', 6)
+select * from h order by a
+alter table h add check (d > 0), add unique (d)
+alter table h alter c set default 'z'
+insert into h values (6, default, 6)
+insert into h values (7, default, 7)
+select attname, attnum, atttypid from pg_attribute where attrelid = 'h'::regclass and attnum > 0 order by attnum
+select relnatts from pg_class where relname = 'h'
+select tableoid::regclass, count(*) from h group by tableoid
+select h.tableoid::regclass, x.a from (values (1), (99)) x (a) left join h on h.a = x.a order by 2
+select conname, conkey, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'h'::regclass order by 1
+select a.attname, d.adnum, pg_get_expr(d.adbin, d.adrelid) from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum where d.adrelid = 'h'::regclass
+select indkey, pg_get_indexdef(indexrelid) from pg_index where indrelid = 'h'::regclass
+drop table h
+
+# Constraints that come with the column.
+create table k (a int primary key)
+insert into k values (1)
+alter table k add b int unique
+alter table k add c int default 5 unique check (c < 10)
+insert into k values (2, null, 5)
+insert into k values (2, null, 10)
+insert into k values (2, null, 6)
+alter table k add d int default 1 unique
+alter table k add d int constraint dd unique constraint dc check (d <> 3)
+insert into k values (3, 3, 3, 3)
+insert into k values (3, 3, 3, 2)
+insert into k values (4, 4, 4, 2)
+alter table k add e int primary key
+alter table k add e int default 1, add constraint both unique (d, e), add check (e < 2), alter e set not null
+insert into k values (5, 5, 7, 2, 1)
+insert into k values (5, 5, 7, 8, 2)
+select * from k order by a
+drop table k
+
+# Each row its own: serial, identity and what is volatile.
+create table s (a int primary key, b text)
+insert into s select i, 'b' || i from generate_series(1, 4) i
+alter table s add c serial
+select * from s order by a
+insert into s (a) values (5) returning *
+alter table s add d int generated always as identity (start 100 increment 10), add e bigserial unique
+select * from s order by a
+insert into s (a) values (6) returning *
+insert into s (a, d) values (7, 1)
+alter table s add f int default nextval('s_c_seq') * 2 check (f > 0)
+select a, f from s order by a
+alter table s add g int default (random() * 0)::int unique
+alter table s add g int default (random() * 0)::int check (g > 0)
+alter table s add g int default nullif((random() * 0)::int, 0) not null
+alter table s add g int default (random() * 0)::int not null, add h int default 9
+select a, g, h from s order by a
+update s set b = 'new' where a = 1 returning *
+select pg_get_serial_sequence('s', 'c'), pg_get_serial_sequence('s', 'd')
+alter table s add i int default nextval('s_c_seq'), alter i set default 0
+select count(distinct i), min(i) > 0 from s
+insert into s (a) values (8) returning i
+drop table s
+alter table s add c serial
+create table s (a int)
+alter table s add c serial, add c int
+alter table s add c serial
+insert into s values (1) returning *
+drop table s
+
+# In a transaction, and undone.
+create table u (a int primary key)
+insert into u values (1), (2)
+begin
+alter table u add b int default 4
+select * from u order by a
+insert into u values (3)
+savepoint p
+alter table u add c text default 'c'
+select * from u order by a
+rollback to p
+select * from u order by a
+alter table u add c int default 6
+update u set c = 7 where a = 1
+commit
+select * from u order by a
+begin
+alter table u add d int unique default (random() * 0)::int + 1 check (d > 0)
+rollback
+begin
+alter table u add d int default (random() * 0)::int + 1 check (d > 0)
+select * from u order by a
+rollback
+select * from u order by a
+
+# Statements that are prepared, and one that waits for a writer.
+alter table u add d int default 8
+insert into u values (4, 4, 4, 4)
+\parse r select * from u where a = $1
+\parse w insert into u (a, b) values ($1, $2) returning b
+\sync
+\bind - r ['1']
+\execute - 0
+\sync
+alter table u add e int default 9
+\bind - w ['5' '5']
+\execute - 0
+\sync
+@B begin
+@B insert into u (a) values (10)
+& alter table u add f int default 11
+@B insert into u (a) values (11)
+@B commit
+?
+select * from u order by a
+drop table u
+
+# An index of a new column, and one that was there.
+create table x (a int primary key, b int)
+create index on x (b)
+insert into x select i, i % 10 from generate_series(1, 1000) i
+alter table x add c int default 5, add d int
+create index xc on x (c)
+create index xd on x (d, c)
+insert into x select i, i % 10, i % 7, i from generate_series(1001, 1100) i
+set enable_seqscan = off
+select count(*), sum(b) from x where c = 5
+select count(*) from x where d is null
+select a, c, d from x where d between 1010 and 1012 order by d
+select a, b, c from x where b = 3 order by a limit 3
+update x set d = a where b = 3 and a < 100
+select a, d, c from x where d < 60 order by d
+reset enable_seqscan
+select c, count(*) from x group by c order by c
+drop table x
+create table x (a int)
+alter table only x add column b int default 1
+alter table if exists nowhere add b int
+alter table x add b2 int default 1, drop column a
+select * from x
+drop table x
+
+# Of several columns that are always their sequences', the table's first is told of.
+create table y (a int, b int generated always as identity, c int)
+alter table y add d int generated always as identity
+insert into y (c, d, b) values (1, 1, 1)
+insert into y (d, b) values (1, default), (default, 1)
+insert into y (d, b) select 1, 1
+insert into y (d, b) overriding user value values (7, 7) returning *
+insert into y (d, b) overriding system value values (7, 7) returning *
+update y set d = 1, b = 1
+update y set d = 1, b = default
+drop table y
+
+# Values that are long, for many rows.
+create table z (a int primary key, b int)
+insert into z select i, i from generate_series(1, 1500) i
+alter table z add c text default repeat('x', 300000)
+alter table z add check (a > 0), alter b set not null
+select count(*), min(length(c)), max(length(c)) from z
+update z set b = 0 where a = 700 returning a, b, length(c)
+alter table z drop c, add e text default repeat('y', 10000), add d serial check (d > 0)
+select count(distinct d), min(length(e)), max(length(e)) from z
+drop table z
+# COPY of rows from before a column was added, and into the table since.
+create table ca (a int, b text)
+insert into ca values (1, 'x'), (2, null)
+alter table ca add column c int default 7, add column d text
+copy ca to stdout
+copy ca (d, c) to stdout
+copy (select c, a from ca where c = 7 order by a) to stdout with (format csv, header)
+\copying '3\ty\t\\N\tz\n4\tw\t9\t\\N\n' done
+copy ca from stdin
+\copying '5\n6\n' done
+copy ca (a) from stdin
+alter table ca drop column b, add column e bool default true check (e or a > 1)
+\copying '7\t8\tq\tf\n' done
+copy ca from stdin
+\copying '0\t8\tq\tf\n' done
+copy ca from stdin
+\copying '8\t1\n9\t2\n' done
+copy ca (a, c) from stdin where c > 1
+begin
+alter table ca add column f int default 12 not null
+copy ca to stdout
+\copying '10\n' done
+copy ca (a) from stdin
+copy ca (a, f) to stdout
+rollback
+copy ca to stdout
+drop table ca
+create table ja (k int primary key, gone text, v int)
+create table jb (k int, gone text, v int)
+insert into ja select i, 'a' || i, i * 10 from generate_series(1, 5) i
+insert into jb select i, 'b' || i, i * 100 from generate_series(1, 5) i
+alter table ja add column w int default 7, drop column gone
+alter table jb drop column gone, add column w text default 'late', add column n int
+update ja set v = ja.v + jb.v, w = ja.w + 1 from jb where ja.k = jb.k and jb.w = 'late' and ja.w = 7 and ja.k < 3 returning *
+update jb set n = ja.w, w = jb.w || ja.k from ja where ja.k = jb.k and ja.k > 1 returning jb.*, ja.w
+delete from jb using ja where jb.k = ja.k and ja.w = 8 and jb.n is not distinct from 8 returning *
+insert into ja (k, v) values (9, 9)
+delete from ja using jb where ja.w = 7 and jb.w = 'late3' and jb.k = ja.k returning ja.*, jb.w
+select * from ja order by k
+select * from jb order by k
+begin
+update ja set v = 0 where k = 4
+@B & update ja set v = ja.v + jb.v, w = ja.w + jb.v from jb where ja.k = jb.k and ja.k = 4 and jb.w like 'late%' returning *
+commit
+@B ?
+select a.attname, d.refobjsubid, d.deptype from pg_depend d join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid where d.refobjid in ('ja'::regclass, 'jb'::regclass) and d.refobjsubid > 0 order by d.refobjid::regclass::text, 2, 1

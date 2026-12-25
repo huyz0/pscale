@@ -274,6 +274,8 @@ fn kept_strings_never_take_memory_past_the_budget() {
             Field::new("s", SqlType::TEXT, false),
         ],
         primary_key: vec![0],
+        short: None,
+        heap: 0,
     };
     let rows: Vec<Vec<Datum>> = (0..20_000)
         .map(|i| vec![Datum::Int8(i), Datum::Text("x".repeat(1_000).into())])
@@ -375,6 +377,8 @@ fn a_hash_join_table_never_takes_memory_past_its_budget() {
         name: "l".into(),
         columns: vec![Field::new("id", SqlType::INT8, false)],
         primary_key: vec![0],
+        short: None,
+        heap: 0,
     };
     let probe: Vec<Vec<Datum>> = (0..10).map(|i| vec![Datum::Int8(i)]).collect();
     src.insert(&l, &probe).unwrap();

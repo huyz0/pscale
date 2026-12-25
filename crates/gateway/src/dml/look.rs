@@ -51,10 +51,11 @@ impl Target<'_> {
     /// Whether a row with `key` in the way of one to insert is for `ON CONFLICT`: it is the primary
     /// key or the entry of an arbiter.
     pub(super) fn is_arbiter(&self, key: &[u8]) -> bool {
-        match index_of(key) {
-            0 => self.key_arbitrates(),
-            id => self.arbiters().any(|i| i.id == id),
+        if self.is_row(key) {
+            return self.key_arbitrates();
         }
+        let id = index_of(key);
+        self.arbiters().any(|i| i.id == id)
     }
 
     /// Whether the primary key is an arbiter.
@@ -83,6 +84,7 @@ impl Target<'_> {
             held: self.st.budget.reservation(),
         };
         let (db, table) = (self.st.db, &self.table.rows);
+        let heap = table.stored_under()?;
         let mut key = Vec::new();
         if self.key_arbitrates() {
             let mut keys = Vec::with_capacity(rows.len());
@@ -118,7 +120,7 @@ impl Target<'_> {
             let mut at = Vec::new();
             let entries = self.look_up(&keys, &mut room, |i, entry, value| {
                 let mut key = Vec::new();
-                row_of_entry(&mut key, entry, value)?;
+                row_of_entry(&mut key, heap, entry, value)?;
                 at.push((i, key));
                 Ok(0)
             });

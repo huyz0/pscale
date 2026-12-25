@@ -22,6 +22,7 @@ impl Catalog for Hidden {
             name: "".into(),
             ty: SqlType::new(INT8),
             not_null: true,
+            old_nulls: false,
             default: None,
             identity: None,
             stats: None,

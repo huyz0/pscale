@@ -9,13 +9,15 @@ use pscale_store::Txn;
 use pscale_txn::LockMode;
 
 use crate::define::{Notice, error, schema_known, undefined};
-use crate::depend::shown;
+use crate::depend::{index_called, shown};
 use crate::key;
 use crate::numbers::OwnNumbers;
 use crate::relations::{Kind, Relation};
 use crate::sequence::called;
 use crate::snapshot::{Snapshot, Table};
-use crate::stored::{At, CHECKS, COLUMNS, INDEXES, PLACES, SEARCHES, TABLES, corrupt, id_datum};
+use crate::stored::{
+    At, CHECKS, COLUMNS, HEAPS, INDEXES, PLACES, SEARCHES, TABLES, corrupt, id_datum,
+};
 use crate::{Database, Error};
 
 /// What is said of a relation `name` that is not there: a notice or an error.
@@ -44,6 +46,12 @@ pub(crate) fn missing(kind: &str, name: &TableName, if_exists: bool) -> Result<N
             )
         }
     })
+}
+
+/// What an `ALTER ... IF EXISTS` says of a relation that is not there, whatever is missing.
+pub(crate) fn skipped(name: &TableName) -> Notice {
+    let name = &name.name;
+    Notice::plain(format!("relation \"{name}\" does not exist, skipping"))
 }
 
 /// The error for `found`, which is not `a` table or whatever a `DROP` is of.
@@ -96,6 +104,11 @@ impl Database {
             let name = shown(path, &table.def.schema, &table.def.name);
             dropped.push(format!("table {name}"));
             of.push((*id, format!("table {name}")));
+            let index = |id, name| (id, index_called(path, &table.def.schema, name));
+            let key = (table.primary_key_id).zip(table.primary_key_name.as_deref());
+            of.extend(key.map(|(id, name)| index(id, name)));
+            of.extend(table.indexes.iter().map(|i| index(i.id, &i.name)));
+            of.extend(table.searches.iter().map(|i| index(i.id, &i.name)));
             all.push((table, sequences));
         }
         let uses = self.uses_of(txn, &of, &gone, path).await?;
@@ -143,6 +156,11 @@ impl Database {
                 None => notices.push(missing("index", t, d.if_exists)?),
             }
         }
+        let called = |(r, name): &(Relation, &str)| (r.id, index_called(path, &r.schema, name));
+        let of: Vec<_> = drop.iter().map(called).collect();
+        let uses = self.uses_of(txn, &of, &[], path).await?;
+        let gone: Vec<String> = of.into_iter().map(|(_, name)| name).collect();
+        self.let_go(txn, d.cascade, &gone, &uses, notices).await?;
         for (found, name) in &drop {
             let table = self.table(txn, found.table).await?;
             self.drop_of(txn, found, name, &table, path).await?;
@@ -162,7 +180,6 @@ impl Database {
         table: &Table,
         path: &[String],
     ) -> Result<(), Error> {
-        let key = [id_datum(found.table), id_datum(found.id)];
         let search = table.searches.iter().any(|i| i.id == found.id);
         if table.primary_key_id == Some(found.id) || table.unique_constraints.contains(name) {
             let def = &table.def;
@@ -180,40 +197,59 @@ impl Database {
         }
         match search {
             true => {
-                self.release(txn, &found.schema, name).await?;
-                txn.write(&SEARCHES.key(self.id(), &key)?, None)?;
-                self.mark(txn, found.id)?;
+                self.forget_search(txn, (found.table, &found.schema), (found.id, name))
+                    .await?;
             }
             false => {
-                self.forget_index(
-                    txn,
-                    (found.table, &found.schema, found.group),
-                    (found.id, name),
-                )
-                .await?
+                self.forget_index(txn, table, (found.id, name)).await?;
             }
         }
         self.fence(txn, (found.table, found.group)).await
     }
 
-    /// Drops an ordered index, given by its id and name, of a table (its id, schema and group) that
-    /// is locked against everybody. What SERIALIZABLE transactions read of it tells which writes they
-    /// missed, and later writes of the table no longer meet it: it counts as read of the table's rows
-    /// from now on, as `index_drop` has it. A spread database tests what was read at `COMMIT`: there
-    /// the key that is written has been read by all who read of the index.
-    pub(crate) async fn forget_index(
+    /// Drops a search index, given by its id and name, of a table, by its id and schema.
+    pub(crate) async fn forget_search(
         &self,
         txn: &Txn,
-        (table, schema, group): (u32, &str, u64),
+        (table, schema): (u32, &str),
         (id, name): (u32, &str),
     ) -> Result<(), Error> {
         self.release(txn, schema, name).await?;
-        let key = INDEXES.key(self.id(), &[id_datum(table), id_datum(id)])?;
+        let key = [id_datum(table), id_datum(id)];
+        txn.write(&SEARCHES.key(self.id(), &key)?, None)?;
+        self.mark(txn, id)
+    }
+
+    /// Drops an ordered index, given by its id and name, of a table that is locked against everybody. What SERIALIZABLE transactions read of it tells which writes they
+    /// missed, and later writes of the table no longer meet it: it counts as read of the table's rows
+    /// from now on, as `index_drop` has it.
+    pub(crate) async fn forget_index(
+        &self,
+        txn: &Txn,
+        table: &Table,
+        (id, name): (u32, &str),
+    ) -> Result<(), Error> {
+        let (of, heap) = (table.def.id, table.rows.stored_under()?);
+        self.release(txn, &table.def.schema, name).await?;
+        let key = INDEXES.key(self.id(), &[id_datum(of), id_datum(id)])?;
         txn.write(&key, None)?;
         self.mark(txn, id)?;
+        self.read_as_rows(txn, (of, table.group), (id, heap)).await
+    }
+
+    /// What SERIALIZABLE transactions read of index `id` of a table, or of its rows that were stored
+    /// under that number, counts from now on as read of the rows that are stored under `heap`. A spread
+    /// database tests what was read at `COMMIT`: there the key that is written has been read by all who
+    /// read of the index.
+    pub(crate) async fn read_as_rows(
+        &self,
+        txn: &Txn,
+        (table, group): (u32, u64),
+        (id, heap): (u32, u32),
+    ) -> Result<(), Error> {
         let (mut index, mut rows) = (Vec::new(), Vec::new());
         key::begin(&mut index, self.id(), table, id);
-        key::begin(&mut rows, self.id(), table, 0);
+        key::begin(&mut rows, self.id(), table, heap);
         if self.is_spread() {
             txn.at(group).await?.write(&index, Some(&[])).await?;
         } else {
@@ -256,6 +292,11 @@ impl Database {
         if table.group != self.home() {
             txn.write(&PLACES.key(db, &[id_datum(id)])?, None)?;
             self.fence(txn, (id, table.group)).await?;
+        }
+        self.forget_added_before(txn, id, usize::MAX).await?;
+        if table.def.heap != 0 {
+            txn.write(&HEAPS.key(db, &[id_datum(id)])?, None)?;
+            self.mark(txn, table.def.heap)?;
         }
         for n in (0..).take(table.def.columns.len()) {
             txn.write(&COLUMNS.key(db, &[id_datum(id), Datum::Int4(n)])?, None)?;

@@ -31,6 +31,10 @@ impl Ssi {
         index: &[u8],
         rows: &[u8],
     ) -> Result<(), OverBudget> {
+        if index == rows {
+            // They are where they were.
+            return Ok(());
+        }
         let from = (Bound::Included(index), Bound::Unbounded);
         let points = self.points.range::<[u8], _>(from);
         let points = points.take_while(|(k, _)| k.starts_with(index));
@@ -62,10 +66,15 @@ impl Ssi {
 
     /// Has `id`, which read `key` of an index whose drop is not committed yet, read all of the rows.
     pub(crate) fn read_dropped(&mut self, id: TxnId, key: &[u8]) -> Result<(), OverBudget> {
-        match self.dropped(key).map(|d| d.rows.clone()) {
-            Some(rows) => self.read_rows(id, &rows),
-            None => Ok(()),
+        let Some(mut of) = self.dropped(key) else {
+            return Ok(());
+        };
+        // The rows may have been stored anew since.
+        while let Some(later) = self.dropped(&of.rows) {
+            of = later;
         }
+        let rows = of.rows.clone();
+        self.read_rows(id, &rows)
     }
 
     /// A SIREAD lock on every key that begins with `rows`, once for each transaction.

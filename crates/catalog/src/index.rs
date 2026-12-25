@@ -110,7 +110,7 @@ impl Database {
         let given = c.name.as_deref();
         let made_up = (&*table.def.name, names, "idx");
         let taken = self
-            .claim_index(txn, schema, given, made_up, ids, &[])
+            .claim_index(txn, schema, given, made_up, ids, &|_| false)
             .await?;
         match (taken, given) {
             (Some(name), _) => Ok(Ok((id, name))),
@@ -165,7 +165,12 @@ impl Database {
         Ok(None)
     }
 
-    fn put_search(&self, txn: &Txn, table: u32, index: &SearchIndex) -> Result<(), Error> {
+    pub(crate) fn put_search(
+        &self,
+        txn: &Txn,
+        table: u32,
+        index: &SearchIndex,
+    ) -> Result<(), Error> {
         let config = match index.holds {
             Holds::Lexemes(config) => config,
             Holds::Vector(_) => None,
