@@ -9,7 +9,7 @@ use std::sync::Arc;
 use pscale_exec::batch::Batch;
 use pscale_exec::ops::{Ready, Run};
 use pscale_exec::plan::{InitValue, JoinKind, KeyPart, PhysicalPlan, Query};
-use pscale_sql::plan::program::WRITTEN_ROWS;
+use pscale_sql::plan::program::{COPIED_ROWS, WRITTEN_ROWS};
 use pscale_store::blocking;
 
 use crate::error::Result;
@@ -89,7 +89,9 @@ fn may_take_long(p: &PhysicalPlan) -> bool {
         return false;
     }
     match p {
-        PhysicalPlan::SeqScan { table, .. } if table.id == WRITTEN_ROWS => false,
+        PhysicalPlan::SeqScan { table, .. } if matches!(table.id, WRITTEN_ROWS | COPIED_ROWS) => {
+            false
+        }
         // What it reads is an init value, looked at by itself.
         PhysicalPlan::Common { .. }
         | PhysicalPlan::Values { .. }

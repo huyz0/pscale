@@ -4,7 +4,7 @@
 //! body. The writer reserves the length, writes the body in place and patches
 //! the length, so no message is built in a buffer of its own.
 
-use crate::engine::{Field, TxStatus};
+use crate::engine::{Field, Format, TxStatus};
 use crate::error::PgError;
 
 /// Output is written to the transport once it holds this much.
@@ -275,6 +275,29 @@ impl Out {
             });
         }
         self.end(at);
+    }
+
+    /// `G` or `H`, `CopyInResponse` or `CopyOutResponse`: all columns have the same format.
+    pub fn copy_response(&mut self, tag: u8, format: Format, columns: usize) {
+        let at = self.begin(tag);
+        self.buf.push(format as u8);
+        self.i16(columns as i16);
+        for _ in 0..columns {
+            self.i16(format as i16);
+        }
+        self.end(at);
+    }
+
+    /// `d`, `CopyData`.
+    pub fn copy_data(&mut self, data: &[u8]) {
+        let at = self.begin(b'd');
+        self.buf.extend_from_slice(data);
+        self.end(at);
+    }
+
+    /// `c`, `CopyDone`.
+    pub fn copy_done(&mut self) {
+        self.empty(b'c');
     }
 
     /// `C`, `CommandComplete`: the command and, when it counts rows, the count.

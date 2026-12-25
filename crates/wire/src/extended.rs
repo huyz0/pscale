@@ -7,12 +7,11 @@ use std::io;
 use std::sync::Arc;
 
 use crate::conn::{Connection, Flow, IDLE_BUFFER, Slot, Step, Transport};
-use crate::engine::{Field, Format, Params, Progress, Service, Session, TxStatus};
+use crate::engine::{Field, Format, Params, Service, Session, TxStatus};
 use crate::error::{PgError, Severity, code};
 use crate::failure::{Failure, no_portal, no_statement};
 use crate::frontend::{self, Header, Msg, Target};
 use crate::movable::moved;
-use crate::output::Output;
 
 impl<S: Service> Connection<S> {
     pub(crate) async fn ready_message<T: Transport>(
@@ -20,6 +19,11 @@ impl<S: Service> Connection<S> {
         pos: &mut usize,
         io: &mut T,
     ) -> io::Result<Step> {
+        if self.copying.is_some()
+            && let Some(stop) = self.not_of_copy(*pos)
+        {
+            return Ok(stop);
+        }
         let (tag, len) = match frontend::header(&self.input[*pos..], self.config.max_message_bytes)
         {
             Header::Partial => return Ok(Step::Wait),
@@ -39,7 +43,10 @@ impl<S: Service> Connection<S> {
         *pos = start + len;
         // A cancel that arrived before this message was read in full cancels
         // nothing: Postgres drops it at the end of `ReadCommand`.
-        self.cancel.clear();
+        // Those of a `COPY`'s rows are all of one statement.
+        if self.copying.is_none() {
+            self.cancel.clear();
+        }
         // `Flush` and stray copy messages change nothing.
         self.at_ready &= matches!(tag, b'H' | b'd' | b'c' | b'f');
         if self.skip_until_sync && tag != b'S' && tag != b'X' {
@@ -51,7 +58,15 @@ impl<S: Service> Connection<S> {
         // The body is moved out of `self.input` for the length of this message only,
         // so handlers can borrow it beside `self`; it goes back before returning.
         let input = std::mem::take(&mut self.input);
-        let result = self.handle(tag, &input[start..start + len], io).await;
+        let body = &input[start..start + len];
+        let (result, extended) = match self.copying.take() {
+            None => (self.handle(tag, body, io).await, frontend::is_extended(tag)),
+            Some(copying) => {
+                let extended = copying.is_extended();
+                let r = self.copy_message(copying, tag, body, io).await;
+                (r.map(|()| None), extended)
+            }
+        };
         self.input = input;
         let flow = match result {
             Ok(flow) => flow,
@@ -68,7 +83,7 @@ impl<S: Service> Connection<S> {
                 if let Some(session) = self.session.as_mut() {
                     session.error_sent();
                 }
-                if frontend::is_extended(tag) {
+                if extended {
                     self.skip_until_sync = true;
                     self.out.skipping = true;
                 } else {
@@ -81,7 +96,7 @@ impl<S: Service> Connection<S> {
         Ok(flow.map_or(Step::More, Step::Stop))
     }
 
-    fn ready(&mut self, status: TxStatus) {
+    pub(crate) fn ready(&mut self, status: TxStatus) {
         if let Some(session) = self.session.as_mut() {
             let out = &mut self.out;
             session.changed_parameters(&mut |name, value| out.parameter_status(name, value));
@@ -176,7 +191,7 @@ impl<S: Service> Connection<S> {
         }
     }
 
-    fn session_mut(&mut self) -> &mut S::Session {
+    pub(crate) fn session_mut(&mut self) -> &mut S::Session {
         self.session
             .as_mut()
             .unwrap_or_else(|| unreachable!("a ready connection has a session"))
@@ -189,31 +204,8 @@ impl<S: Service> Connection<S> {
         if !sql.bytes().all(|b| b.is_ascii_whitespace() || b == b';') {
             self.unnamed_portal = None;
         }
-        let Self {
-            session,
-            out,
-            prepared,
-            movable,
-            ..
-        } = self;
-        let session = session.as_mut().unwrap_or_else(|| unreachable!());
-        let mut portal = session.query(sql).await?;
-        loop {
-            let mut output = Output::simple(out);
-            let progress = session.next(&mut portal, u64::MAX, &mut output).await;
-            prepared.follow(session, movable.then_some(&mut out.state));
-            let progress = progress?;
-            if out.is_full() {
-                io.send(out).await?;
-                out.clear();
-            }
-            if progress == Progress::Done {
-                break;
-            }
-        }
-        let status = self.tx_status();
-        self.ready(status);
-        Ok(())
+        let portal = self.session_mut().query(sql).await?;
+        self.run_query(portal, io).await
     }
 
     async fn parse(&mut self, name: &str, sql: &str, types: &[u8]) -> Result<(), Failure> {
@@ -409,57 +401,11 @@ impl<S: Service> Connection<S> {
         max_rows: i32,
         io: &mut T,
     ) -> Result<(), Failure> {
-        let Self {
-            session,
-            out,
-            portals,
-            unnamed_portal,
-            prepared,
-            movable,
-            ..
-        } = self;
-        let slot = if name.is_empty() {
-            unnamed_portal.as_mut()
-        } else {
-            portals.get_mut(name)
-        };
-        let slot = slot.ok_or_else(|| no_portal(name))?;
-        if let (Some(c), Some(_)) = (slot.bad_code, &slot.desc.fields) {
-            return Err(PgError::error(*b"22023", format!("unsupported format code: {c}")).into());
-        }
-        let session = session.as_mut().unwrap_or_else(|| unreachable!());
-        let mut left = if max_rows <= 0 {
+        let left = if max_rows <= 0 {
             u64::MAX
         } else {
             max_rows as u64
         };
-        let result = loop {
-            let mut output = Output::portal(out, &slot.formats);
-            match session.next(&mut slot.portal, left, &mut output).await {
-                Ok(progress) => {
-                    left = left.saturating_sub(output.rows());
-                    if out.is_full() {
-                        io.send(out).await?;
-                        out.clear();
-                    }
-                    if progress == Progress::Done {
-                        // With as many rows as were asked for, more may follow.
-                        slot.ran = left > 0;
-                        break Ok(());
-                    }
-                }
-                Err(e) => break Err(e),
-            }
-        };
-        prepared.follow(session, movable.then_some(&mut out.state));
-        if result.is_err() {
-            // A failed portal cannot run again.
-            if name.is_empty() {
-                self.unnamed_portal = None;
-            } else {
-                self.portals.remove(name);
-            }
-        }
-        Ok(result?)
+        self.run_portal(name, left, io).await
     }
 }

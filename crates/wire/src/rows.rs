@@ -10,6 +10,8 @@
 //! `byteaout` with `bytea_output = hex`, `float8out` with
 //! `extra_float_digits = 1`); binary output matches their `*send` functions.
 
+pub mod copy;
+
 use crate::engine::Format;
 use pscale_float::{FLOAT_LEN, float8_out};
 
@@ -139,10 +141,10 @@ impl Cursor<'_> {
     }
 }
 
-/// Writes a length-prefixed signed decimal, as `int2out`, `int4out` and `int8out` write it.
+/// Writes a signed decimal into the tail of `buf`, as `int2out`, `int4out` and `int8out` write it,
+/// returning where it starts.
 #[inline]
-fn text_i64(out: &mut Cursor<'_>, v: i64) {
-    let mut buf = [0u8; 21];
+fn signed(v: i64, buf: &mut [u8; 21]) -> usize {
     let mut at = 1 + digits(
         v.unsigned_abs(),
         (&mut buf[1..])
@@ -153,6 +155,14 @@ fn text_i64(out: &mut Cursor<'_>, v: i64) {
         at -= 1;
         buf[at] = b'-';
     }
+    at
+}
+
+/// Writes a length-prefixed signed decimal.
+#[inline]
+fn text_i64(out: &mut Cursor<'_>, v: i64) {
+    let mut buf = [0u8; 21];
+    let at = signed(v, &mut buf);
     out.len(21 - at);
     out.put(&buf[at..]);
 }

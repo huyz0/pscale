@@ -2,15 +2,28 @@
 
 use std::ops::Range;
 
-use pscale_txn::RowOps;
+use pscale_exec::batch::{Batch, Column};
+use pscale_exec::ops::Run;
+use pscale_exec::row::decode_into;
+use pscale_exec::types::{Datum, Field};
+use pscale_txn::{RowOp, RowOps};
 
-use crate::error::Failure;
+use super::Target;
+use crate::error::{Failure, Result};
 
 /// A list this large is run before more rows are added.
 const LIST_BYTES: usize = 256 << 10;
 
 /// A list with more room than this is not kept for the session's next statement.
 const KEPT_BYTES: usize = 8 << 10;
+
+/// Where a row is read again if it cannot go the common way.
+pub(crate) enum Source<'a> {
+    /// The batch that it is in, and the run that gave it.
+    Batch(&'a Batch, &'a mut Run),
+    /// The first of its operations, which inserts it.
+    Stored,
+}
 
 /// What rows ask of the store.
 #[derive(Default)]
@@ -45,7 +58,7 @@ impl List {
     }
 
     /// Whether it is to run before more rows are added.
-    pub(super) fn is_full(&self) -> bool {
+    pub(crate) fn is_full(&self) -> bool {
         self.ops.bytes() + self.kept >= LIST_BYTES
     }
 
@@ -70,6 +83,25 @@ impl List {
         let rows = self.rows.capacity() * size_of::<Row>();
         self.ops.capacity() + rows + row.iter().sum::<usize>() + entries.sum::<usize>()
     }
+}
+
+impl Target<'_> {
+    /// `row`, one of `source`.
+    pub(super) fn row(&self, source: &Source<'_>, row: &Row, ops: &RowOps) -> Result<Vec<Datum>> {
+        match (source, ops.get(row.ops.start)) {
+            (Source::Batch(batch, _), _) => Ok(batch.row(row.at)),
+            (Source::Stored, RowOp::Insert(_, value)) => decoded(value, &self.table.rows.columns),
+            (Source::Stored, op) => unreachable!("{op:?} inserts no row"),
+        }
+    }
+}
+
+/// The values of an encoded row of `columns`.
+pub(super) fn decoded(value: &[u8], columns: &[Field]) -> Result<Vec<Datum>> {
+    let empty = columns.iter().map(|c| Column::with_capacity(c.ty, 1));
+    let mut row = empty.collect::<std::result::Result<Vec<_>, _>>()?;
+    decode_into(value, columns, &vec![true; columns.len()], &mut row)?;
+    Ok(Batch::new(row, 1).row(0))
 }
 
 #[cfg(test)]

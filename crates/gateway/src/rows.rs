@@ -13,15 +13,20 @@ use pscale_exec::scalar::time::{format_time, format_timetz};
 use pscale_exec::scalar::timestamptz::format_timestamptz;
 use pscale_exec::scalar::{ByteaOutput, Style, format_interval};
 use pscale_exec::types::array::ArrayRef;
-use pscale_exec::types::{Numeric, TimeTz, TypeKind};
+use pscale_exec::types::{TimeTz, TypeKind};
 use pscale_sql::OutputColumn;
 use pscale_wire::{Field, Format, Output};
 
 use crate::arrays;
 use crate::bits;
+use crate::copy::CopyOut;
 use crate::error::Result;
 use crate::nets;
 use crate::vectors;
+
+mod numeric;
+
+pub(crate) use numeric::numeric_send;
 
 /// What one column needs beside the batch's own buffers, kept from batch to batch.
 #[derive(Default)]
@@ -48,20 +53,29 @@ pub(crate) struct Sender {
 }
 
 impl Sender {
-    /// Sends `n` of `batch`'s live rows, from the `from`th on. The text of arrays and
-    /// documents counts against `budget`: it can be far longer than they are.
+    /// Sends `n` of `batch`'s live rows, from the `from`th on, as those of a query, or of a `COPY` as
+    /// `copy` says. The text of arrays and documents counts against `budget`: it can be far longer
+    /// than they are.
     pub(crate) fn send(
         &mut self,
         batch: &Batch,
         (from, n): (usize, usize),
         style: &Style,
-        formats: &[Format],
+        (formats, copy): (&[Format], Option<&CopyOut>),
         budget: &MemoryBudget,
         out: &mut Output<'_>,
     ) -> Result<()> {
         // What the texts of those take, until they are sent.
         let mut held = Vec::new();
-        let sent = self.write(batch, (from, n), style, formats, budget, &mut held, out);
+        let sent = self.write(
+            batch,
+            (from, n),
+            style,
+            (formats, copy),
+            budget,
+            &mut held,
+            out,
+        );
         // A session keeps what an ordinary batch needs.
         if !held.is_empty() {
             for s in &mut self.columns {
@@ -82,11 +96,16 @@ impl Sender {
         batch: &Batch,
         (from, n): (usize, usize),
         style: &Style,
-        formats: &[Format],
+        (formats, copy): (&[Format], Option<&CopyOut>),
         budget: &'b MemoryBudget,
         held: &mut Vec<Printer<'b>>,
         out: &mut Output<'_>,
     ) -> Result<()> {
+        let formats = match copy {
+            None => formats,
+            Some(copy) if copy.is_binary() => &[Format::Binary],
+            Some(_) => &[],
+        };
         self.rows.clear();
         let selection = match &batch.sel {
             Some(sel) => Some(&sel[from..from + n]),
@@ -111,11 +130,16 @@ impl Sender {
                 s.column(c, selection, style, Format::pick(formats, i), printer, held)
             })
             .collect::<Result<_>>()?;
-        out.batch(&pscale_wire::Batch {
+        let batch = pscale_wire::Batch {
             columns: &columns,
             rows: batch.len,
             selection,
-        });
+        };
+        match copy {
+            None => out.batch(&batch),
+            Some(_) if batch.is_empty() => {}
+            Some(copy) => out.copy_rows(&batch, &copy.style()),
+        }
         Ok(())
     }
 }
@@ -419,58 +443,6 @@ fn bytes<'a, T>(
         offsets.push(data.len() as u32);
     }
     pscale_wire::Values::Bytea { offsets, data }
-}
-
-/// `numeric_send`: how many digits in base 10,000, the first one's weight, the sign, the digits
-/// after the point, then the digits.
-pub(crate) fn numeric_send(n: Numeric, out: &mut Vec<u8>) {
-    let mut head = |count: usize, weight: i16, sign: u16, scale: u16| {
-        out.extend_from_slice(&(count as u16).to_be_bytes());
-        out.extend_from_slice(&weight.to_be_bytes());
-        out.extend_from_slice(&sign.to_be_bytes());
-        out.extend_from_slice(&scale.to_be_bytes());
-    };
-    if n.is_special() {
-        let sign = match n.mantissa {
-            0 => 0xC000,
-            1 => 0xD000,
-            _ => 0xF000,
-        };
-        return head(0, 0, sign, if n.is_nan() { 0 } else { 0x20 });
-    }
-    // The digits from the last, whose group may be part filled by the scale.
-    let scale = usize::from(n.scale);
-    let mut groups = [0u16; 12];
-    let (mut used, mut rest) = (0, n.mantissa.unsigned_abs());
-    let partial = scale % 4;
-    if partial > 0 {
-        let unit = 10u128.pow(partial as u32);
-        groups[0] = (rest % unit) as u16 * 10u16.pow(4 - partial as u32);
-        rest /= unit;
-        used = 1;
-    }
-    while rest > 0 {
-        groups[used] = (rest % 10_000) as u16;
-        rest /= 10_000;
-        used += 1;
-    }
-    // Zero groups at the end are not sent; the first of a number is none.
-    let low = groups[..used].iter().take_while(|g| **g == 0).count();
-    let digits = &groups[low..used];
-    let weight = if digits.is_empty() {
-        0
-    } else {
-        used as i16 - 1 - scale.div_ceil(4) as i16
-    };
-    head(
-        digits.len(),
-        weight,
-        if n.mantissa < 0 { 0x4000 } else { 0 },
-        n.scale,
-    );
-    for d in digits.iter().rev() {
-        out.extend_from_slice(&d.to_be_bytes());
-    }
 }
 
 /// The columns as `RowDescription` tells them.

@@ -4,7 +4,10 @@ use pscale_wire::{
     Block as Resumed, Format, Output, Params, PgError, Progress, StatementDesc, TxStatus,
 };
 
+use pscale_exec::batch::Batch;
+
 use super::Session;
+use crate::answer::{Rows, Tag};
 use crate::error::Failure;
 use crate::portal::{Portal, Run, Simple, Statement};
 
@@ -32,6 +35,7 @@ impl pscale_wire::Session for Session {
             rest: self.split(sql)?,
             sql: sql.into(),
             rows: None,
+            copy: None,
         }))))
     }
 
@@ -61,6 +65,35 @@ impl pscale_wire::Session for Session {
             Run::Bound(p) => self.next_bound(p, max, out).await,
         };
         r.map_err(Failure::into)
+    }
+
+    async fn copy_data(
+        &mut self,
+        portal: &mut Portal,
+        data: &[u8],
+        out: &mut Output<'_>,
+    ) -> Answer<()> {
+        if let (Some(copy), _) = portal.copy() {
+            self.copy_more(copy, Some(data), out).await?;
+        }
+        Ok(())
+    }
+
+    async fn copy_done(&mut self, portal: &mut Portal, out: &mut Output<'_>) -> Answer<()> {
+        if let (copy @ Some(_), rows) = portal.copy()
+            && let Some(mut c) = copy.take()
+        {
+            let count = self.copy_more(&mut c, None, out).await?;
+            *rows = Some(Rows::kept(Batch::empty(), Tag::Wrote("COPY", Some(count))));
+        }
+        Ok(())
+    }
+
+    fn copy_failed(&self, portal: &Portal, e: PgError) -> PgError {
+        match portal.reads() {
+            Some(copy) => copy.within(e.into()).into(),
+            None => e,
+        }
     }
 
     async fn sync(&mut self) -> Answer<()> {

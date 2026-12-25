@@ -54,17 +54,13 @@ pub(crate) fn decode(params: Params<'_>, of: &[SqlType], env: &Env<'_>) -> Resul
                 "" => "unnamed portal".into(),
                 name => format!("portal \"{name}\""),
             };
-            let mut context = format!("{portal} parameter ${}{shown}", i + 1);
-            if let Some(inner) = &e.0.context {
-                context = format!("{inner}\n{context}");
-            }
-            e.0.with_context(context).into()
+            e.within(format!("{portal} parameter ${}{shown}", i + 1))
         })
     };
     params.iter().zip(of).enumerate().map(one).collect()
 }
 
-fn utf8(v: &[u8]) -> Result<&str> {
+pub(crate) fn utf8(v: &[u8]) -> Result<&str> {
     let bad = |at: usize| {
         // `report_invalid_encoding` shows the bytes of the bad character.
         let len = char_len(v[at]).min(v.len() - at);
@@ -81,7 +77,7 @@ fn utf8(v: &[u8]) -> Result<&str> {
         )
     };
     match std::str::from_utf8(v) {
-        Ok(s) => match v.iter().position(|b| *b == 0) {
+        Ok(s) => match memchr::memchr(0, v) {
             None => Ok(s),
             Some(at) => bad(at),
         },
@@ -114,6 +110,8 @@ pub(crate) enum Of {
     Param(usize),
     /// An element of an array.
     Element(usize),
+    /// A value that `COPY` reads.
+    Copied,
 }
 
 impl Of {
@@ -122,6 +120,7 @@ impl Of {
         let message = match self {
             Of::Param(n) => format!("incorrect binary data format in bind parameter {n}"),
             Of::Element(n) => format!("improper binary format in array element {n}"),
+            Of::Copied => "incorrect binary data format".to_string(),
         };
         fail(b"22P03", message)
     }

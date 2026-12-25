@@ -102,15 +102,6 @@ why = '''not supported yet, and refused as such'''
 
 [[difference]]
 file = '''statements'''
-line = '''copy w to stdout'''
-ours = '''
-error | S ERROR | C 0A000 | M COPY is not supported
-ready I
-'''
-why = '''not supported yet, and refused as such'''
-
-[[difference]]
-file = '''statements'''
 line = '''vacuum'''
 ours = '''
 error | S ERROR | C 0A000 | M VACUUM is not supported
@@ -682,3 +673,44 @@ done SELECT 1
 ready I
 '''
 why = '''no notice that a query has no words: a function has no way to send one'''
+
+[[difference]]
+file = '''copies'''
+line = '''copy r (id) from stdin with (freeze)'''
+ours = '''
+copy in 0 0
+done COPY 1
+ready I
+'''
+why = '''FREEZE changes nothing here, so it is allowed for a table of any age'''
+
+[[difference]]
+file = '''copies'''
+line = '''delete from r'''
+ours = '''
+done DELETE 1
+ready I
+'''
+why = '''the row that FREEZE let in'''
+
+[[difference]]
+file = '''copies'''
+line = '''copy soft (rt) from stdin (on_error ignore)'''
+step = 327
+ours = '''
+copy in 0 0
+error | S ERROR | C 42601 | M syntax error at end of input | W invalid type name "int4("\nCOPY soft, line 1, column rt: "int4("
+ready I
+'''
+why = '''no position, which in Postgres is one in the type's name, not in the statement'''
+
+[[difference]]
+file = '''copies'''
+line = '''copy soft (ts) from stdin (on_error ignore)'''
+step = 347
+ours = '''
+copy in 0 0
+error | S ERROR | C 42601 | M syntax error at end of input | W invalid type name "int4("\nCOPY soft, line 1, column ts: "{int4(}"
+ready I
+'''
+why = '''no position, which in Postgres is one in the type's name, not in the statement'''

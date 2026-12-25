@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use super::{Binder, OutputColumn, Settings, dml};
-use crate::catalog::{TableDef, ViewDef};
+use crate::catalog::{Catalog, TableDef, ViewDef};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{Expr, Rel, Value};
 use crate::plan::generic::for_each_rel_expr;
@@ -11,9 +11,22 @@ use crate::qualified::qualified;
 use crate::types::REGCLASS;
 
 /// What a name in `FROM` stands for.
-pub(super) enum Relation {
+#[derive(Clone, Debug)]
+pub enum Relation {
+    /// A table.
     Table(Arc<TableDef>),
+    /// A view.
     View(Arc<ViewDef>),
+}
+
+/// What `name` stands for, in `schema` or, if that is empty, where `settings` say to look.
+pub fn relation(
+    catalog: &dyn Catalog,
+    settings: &Settings,
+    schema: &str,
+    name: &str,
+) -> SqlResult<Relation> {
+    Binder::new(catalog, settings, "").relation(schema, name, -1)
 }
 
 impl Binder<'_> {

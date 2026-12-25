@@ -11,6 +11,7 @@ use std::sync::Arc;
 use pscale_crypto::SecureRandom;
 
 use crate::budget::MemoryBudget;
+use crate::copy::Copying;
 use crate::engine::{CancelFlag, Format, Service, Session, StatementDesc, TxStatus};
 use crate::error::{PgError, code};
 use crate::out::Out;
@@ -113,6 +114,8 @@ pub struct Connection<S: Service> {
     pub(crate) spare: (Vec<i16>, Vec<Format>),
     pub(crate) param_types: Vec<u32>,
     pub(crate) skip_until_sync: bool,
+    /// What reads rows from the client, if something does.
+    pub(crate) copying: Option<Copying<S>>,
     /// Whether the session may go on at another node.
     pub(crate) movable: bool,
     /// Whether nothing was handled since the last `ReadyForQuery`.
@@ -143,6 +146,7 @@ impl<S: Service> Connection<S> {
             spare: (Vec::new(), Vec::new()),
             param_types: Vec::new(),
             skip_until_sync: false,
+            copying: None,
             movable: false,
             at_ready: false,
             budget: None,

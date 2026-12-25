@@ -7,7 +7,7 @@ use std::cmp::Ordering;
 
 use super::Style;
 use super::bits::Bits;
-pub use super::cast::{assign_cast, cast, char_cut, float8_to_float4, length_excess, parse};
+pub use super::cast::{assign_cast, cast, char_cut, float8_to_float4, input, length_excess, parse};
 pub(crate) use super::cast::{float_to_int, numeric_to_int, to_float8};
 use super::datetime;
 pub use super::like::like;

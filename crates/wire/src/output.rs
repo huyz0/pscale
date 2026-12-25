@@ -5,6 +5,7 @@
 use crate::engine::{Field, Format};
 use crate::error::PgError;
 use crate::out::Out;
+use crate::rows::copy::{self, CopyStyle};
 use crate::rows::{self, Batch};
 
 /// The result writer [`crate::Session::next`] is handed.
@@ -54,6 +55,53 @@ impl<'o> Output<'o> {
     /// One `DataRow` per row of `batch`.
     pub fn batch(&mut self, batch: &Batch<'_>) {
         self.rows += rows::encode(self.out.raw(), batch, self.formats) as u64;
+    }
+
+    /// `CopyInResponse`: `columns` columns are read, before [`Progress::CopyIn`].
+    ///
+    /// [`Progress::CopyIn`]: crate::Progress::CopyIn
+    pub fn copy_in(&mut self, format: Format, columns: usize) {
+        self.out.copy_response(b'G', format, columns);
+    }
+
+    /// `CopyOutResponse`: rows of `columns` columns follow.
+    pub fn copy_out(&mut self, format: Format, columns: usize) {
+        self.out.copy_response(b'H', format, columns);
+    }
+
+    /// One `CopyData` per row of `batch`.
+    pub fn copy_rows(&mut self, batch: &Batch<'_>, style: &CopyStyle<'_>) {
+        self.rows += copy::encode(self.out.raw(), batch, style) as u64;
+    }
+
+    /// One `CopyData` with the names of the columns as a row, which does not count as one.
+    pub fn copy_names(&mut self, names: &[&str], style: &CopyStyle<'_>) {
+        let ends: Vec<[u32; 2]> = names.iter().map(|n| [0, n.len() as u32]).collect();
+        let columns: Vec<_> = (names.iter().zip(&ends))
+            .map(|(name, offsets)| rows::Column {
+                values: rows::Values::Text {
+                    offsets,
+                    data: name.as_bytes(),
+                },
+                validity: None,
+            })
+            .collect();
+        let batch = Batch {
+            columns: &columns,
+            rows: 1,
+            selection: None,
+        };
+        copy::encode(self.out.raw(), &batch, style);
+    }
+
+    /// One `CopyData` of what is no row.
+    pub fn copy_data(&mut self, data: &[u8]) {
+        self.out.copy_data(data);
+    }
+
+    /// `CopyDone`.
+    pub fn copy_done(&mut self) {
+        self.out.copy_done();
     }
 
     /// `CommandComplete`: `command` and, for commands that count rows, the count.

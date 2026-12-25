@@ -33,7 +33,7 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - AC-407: a database whose system tables nobody reads holds no memory for them; what one statement makes counts against its budget.
 - AC-410: `COPY FROM STDIN` in text, CSV and binary loads what Postgres loads, over all its options in FR-Q4, and refuses with its codes, messages and `CONTEXT` lines; all of it or nothing.
 - AC-411: `COPY TO STDOUT` of a table, some columns and a query sends Postgres's bytes in the three formats.
-- AC-412: `COPY` in either direction of 1 GiB holds under 64 MiB beyond the table's own rows; a client that stops sending, fails or cancels leaves the session usable.
+- AC-412: `COPY` of 1 GiB out, and of as much in as one transaction may write (FR-X7), holds under 64 MiB beyond the rows; so does a line that never ends, which is refused. A client that stops sending, fails or cancels leaves the session usable.
 - AC-420: cursors and `PREPARE` answer as Postgres's `portals.sql` and `prepare.sql` for all that the server supports, the rest refused with `0A000`; a holdable cursor outlives its transaction.
 - AC-430: `EXPLAIN` in text and JSON parses with the readers of pgAdmin, pganalyze and `auto_explain`'s viewers; its nodes are those that run, and `ANALYZE`'s row counts are the true ones.
 - AC-440: each recorded tool runs its introspection, a migration and a round of reads and writes against the server; each step that fails is listed with the feature it needs, and the list only shrinks.
@@ -44,7 +44,7 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 
 - AC-400: `crates/node/tests/psql/`, scripts recorded from Postgres. AC-401, AC-403 to AC-405: `crates/gateway/tests/oracle/`, seen failing first.
 - AC-402, AC-406: one schema defined in both servers, then `select *` of every system table and view; ids are replaced by the names of what they stand for.
-- AC-410, AC-411, AC-420: oracle transcripts, and Postgres's `copy.sql`, `copy2.sql`, `copyselect.sql`, `portals.sql` and `prepare.sql` in the regress harness. AC-412: a memory test as AC-106's.
+- AC-410, AC-411, AC-420: oracle transcripts, and Postgres's `copy.sql`, `copy2.sql`, `copyselect.sql`, `portals.sql` and `prepare.sql` in the regress harness. AC-412: `crates/gateway/tests/stream.rs`, as AC-106's.
 - AC-430: plans parsed by a test that knows the keys Postgres writes, and by the readers' own parsers where those can be had.
 - AC-440, AC-441: a script (M3.146) that runs the real tools, each at a pinned version, and the queries recorded from them as an oracle corpus in the gate.
 

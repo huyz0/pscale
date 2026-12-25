@@ -278,15 +278,21 @@ ready I
 > 68 CREATE TABLE itest9 (a int GENERATED ALWAYS AS IDENTITY, b text, c bigint)
 done CREATE TABLE
 ready I
-> 69 COPY itest9 FROM stdin
-error | S ERROR | C 57014 | M COPY from stdin failed: no data | W COPY itest9, line 1
+> 69 COPY itest9 FROM stdin;
+copy in 0 0,0,0
+done COPY 2
 ready I
-> 70 COPY itest9 (b, c) FROM stdin
-error | S ERROR | C 57014 | M COPY from stdin failed: no data | W COPY itest9, line 1
+> 70 COPY itest9 (b, c) FROM stdin;
+copy in 0 0,0
+done COPY 2
 ready I
 > 71 SELECT * FROM itest9 ORDER BY c
 columns a:23:4:-1:0 b:25:-1:-1:0 c:20:8:-1:0
-done SELECT 0
+row 100 | foo | 200
+row 101 | bar | 201
+row 1 | foo2 | 202
+row 2 | bar2 | 203
+done SELECT 4
 ready I
 > 72 ALTER TABLE itest4 ALTER COLUMN a DROP IDENTITY
 done ALTER TABLE

@@ -28,6 +28,23 @@ impl Failure {
         self
     }
 
+    /// The same, its position counted from `before` characters earlier on.
+    pub(crate) fn moved(mut self, before: u32) -> Self {
+        if let Some(p) = &mut self.0.position {
+            *p += before;
+        }
+        self
+    }
+
+    /// The same, where `context` says, which is behind what it says itself of where it is.
+    pub(crate) fn within(self, context: String) -> Self {
+        let context = match &self.0.context {
+            Some(inner) => format!("{inner}\n{context}"),
+            None => context,
+        };
+        self.0.with_context(context).into()
+    }
+
     /// The same with a hint.
     pub(crate) fn with_hint(mut self, hint: &'static str) -> Self {
         self.0.hint = Some(hint.into());

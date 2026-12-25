@@ -72,7 +72,7 @@ impl Target<'_> {
         Err(self.violation(e, None, Some(name)))
     }
 
-    fn check_nulls(&self, row: &[Datum]) -> Result<()> {
+    pub(super) fn check_nulls(&self, row: &[Datum]) -> Result<()> {
         let columns = &self.table.def.columns;
         let bad = columns
             .iter()

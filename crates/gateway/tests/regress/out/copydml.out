@@ -1,0 +1,210 @@
+> 0 create table copydml_test (id serial, t text)
+done CREATE TABLE
+ready I
+> 1 insert into copydml_test (t) values ('a')
+done INSERT 0 1
+ready I
+> 2 insert into copydml_test (t) values ('b')
+done INSERT 0 1
+ready I
+> 3 insert into copydml_test (t) values ('c')
+done INSERT 0 1
+ready I
+> 4 insert into copydml_test (t) values ('d')
+done INSERT 0 1
+ready I
+> 5 insert into copydml_test (t) values ('e')
+done INSERT 0 1
+ready I
+> 6 copy (insert into copydml_test (t) values ('f') returning id) to stdout
+copy out 0 0
+data 6\n
+copied
+done COPY 1
+ready I
+> 7 copy (update copydml_test set t = 'g' where t = 'f' returning id) to stdout
+copy out 0 0
+data 6\n
+copied
+done COPY 1
+ready I
+> 8 copy (delete from copydml_test where t = 'g' returning id) to stdout
+copy out 0 0
+data 6\n
+copied
+done COPY 1
+ready I
+> 9 insert into insert select * from 
+error | S ERROR | C 42601 | M syntax error at end of input | P 34
+ready I
+> 10 insert into update select * from 
+error | S ERROR | C 42601 | M syntax error at end of input | P 34
+ready I
+> 11 insert into delete select * from 
+error | S ERROR | C 42601 | M syntax error at end of input | P 34
+ready I
+> 12 copy (insert into copydml_test default values) to stdout
+error | S ERROR | C 0A000 | M COPY query must have a RETURNING clause
+ready I
+> 13 copy (update copydml_test set t = 'g') to stdout
+error | S ERROR | C 0A000 | M COPY query must have a RETURNING clause
+ready I
+> 14 copy (delete from copydml_test) to stdout
+error | S ERROR | C 0A000 | M COPY query must have a RETURNING clause
+ready I
+> 15 create rule qqq as on insert to copydml_test do instead nothing
+done CREATE RULE
+ready I
+> 16 copy (insert into copydml_test default values) to stdout
+error | S ERROR | C 0A000 | M DO INSTEAD NOTHING rules are not supported for COPY
+ready I
+> 17 drop rule qqq on copydml_test
+done DROP RULE
+ready I
+> 18 create rule qqq as on insert to copydml_test do also delete from copydml_test
+done CREATE RULE
+ready I
+> 19 copy (insert into copydml_test default values) to stdout
+error | S ERROR | C 0A000 | M DO ALSO rules are not supported for COPY
+ready I
+> 20 drop rule qqq on copydml_test
+done DROP RULE
+ready I
+> 21 create rule qqq as on insert to copydml_test do instead (delete from copydml_test; delete from copydml_test)
+done CREATE RULE
+ready I
+> 22 copy (insert into copydml_test default values) to stdout
+error | S ERROR | C 0A000 | M multi-statement DO INSTEAD rules are not supported for COPY
+ready I
+> 23 drop rule qqq on copydml_test
+done DROP RULE
+ready I
+> 24 create rule qqq as on insert to copydml_test where new.t <> 'f' do instead delete from copydml_test
+done CREATE RULE
+ready I
+> 25 copy (insert into copydml_test default values) to stdout
+error | S ERROR | C 0A000 | M conditional DO INSTEAD rules are not supported for COPY
+ready I
+> 26 drop rule qqq on copydml_test
+done DROP RULE
+ready I
+> 27 create rule qqq as on update to copydml_test do instead nothing
+done CREATE RULE
+ready I
+> 28 copy (update copydml_test set t = 'f') to stdout
+error | S ERROR | C 0A000 | M DO INSTEAD NOTHING rules are not supported for COPY
+ready I
+> 29 drop rule qqq on copydml_test
+done DROP RULE
+ready I
+> 30 create rule qqq as on update to copydml_test do also delete from copydml_test
+done CREATE RULE
+ready I
+> 31 copy (update copydml_test set t = 'f') to stdout
+error | S ERROR | C 0A000 | M DO ALSO rules are not supported for COPY
+ready I
+> 32 drop rule qqq on copydml_test
+done DROP RULE
+ready I
+> 33 create rule qqq as on update to copydml_test do instead (delete from copydml_test; delete from copydml_test)
+done CREATE RULE
+ready I
+> 34 copy (update copydml_test set t = 'f') to stdout
+error | S ERROR | C 0A000 | M multi-statement DO INSTEAD rules are not supported for COPY
+ready I
+> 35 drop rule qqq on copydml_test
+done DROP RULE
+ready I
+> 36 create rule qqq as on update to copydml_test where new.t <> 'f' do instead delete from copydml_test
+done CREATE RULE
+ready I
+> 37 copy (update copydml_test set t = 'f') to stdout
+error | S ERROR | C 0A000 | M conditional DO INSTEAD rules are not supported for COPY
+ready I
+> 38 drop rule qqq on copydml_test
+done DROP RULE
+ready I
+> 39 create rule qqq as on delete to copydml_test do instead nothing
+done CREATE RULE
+ready I
+> 40 copy (delete from copydml_test) to stdout
+error | S ERROR | C 0A000 | M DO INSTEAD NOTHING rules are not supported for COPY
+ready I
+> 41 drop rule qqq on copydml_test
+done DROP RULE
+ready I
+> 42 create rule qqq as on delete to copydml_test do also insert into copydml_test default values
+done CREATE RULE
+ready I
+> 43 copy (delete from copydml_test) to stdout
+error | S ERROR | C 0A000 | M DO ALSO rules are not supported for COPY
+ready I
+> 44 drop rule qqq on copydml_test
+done DROP RULE
+ready I
+> 45 create rule qqq as on delete to copydml_test do instead (insert into copydml_test default values; insert into copydml_test default values)
+done CREATE RULE
+ready I
+> 46 copy (delete from copydml_test) to stdout
+error | S ERROR | C 0A000 | M multi-statement DO INSTEAD rules are not supported for COPY
+ready I
+> 47 drop rule qqq on copydml_test
+done DROP RULE
+ready I
+> 48 create rule qqq as on delete to copydml_test where old.t <> 'f' do instead insert into copydml_test default values
+done CREATE RULE
+ready I
+> 49 copy (delete from copydml_test) to stdout
+error | S ERROR | C 0A000 | M conditional DO INSTEAD rules are not supported for COPY
+ready I
+> 50 drop rule qqq on copydml_test
+done DROP RULE
+ready I
+> 51 create rule qqq as on insert to copydml_test do instead notify copydml_test
+done CREATE RULE
+ready I
+> 52 copy (insert into copydml_test default values) to stdout
+error | S ERROR | C 0A000 | M COPY query must not be a utility command
+ready I
+> 53 drop rule qqq on copydml_test
+done DROP RULE
+ready I
+> 54 create function qqq_trig() returns trigger as $$
+done CREATE FUNCTION
+ready I
+> 55 create trigger qqqbef before insert or update or delete on copydml_test
+done CREATE TRIGGER
+ready I
+> 56 create trigger qqqaf after insert or update or delete on copydml_test
+done CREATE TRIGGER
+ready I
+> 57 copy (insert into copydml_test (t) values ('f') returning id) to stdout
+copy out 0 0
+notice | S NOTICE | C 00000 | M BEFORE INSERT 7 | W PL/pgSQL function qqq_trig() line 4 at RAISE
+data 7\n
+copied
+notice | S NOTICE | C 00000 | M AFTER INSERT 7 | W PL/pgSQL function qqq_trig() line 4 at RAISE
+done COPY 1
+ready I
+> 58 copy (update copydml_test set t = 'g' where t = 'f' returning id) to stdout
+copy out 0 0
+notice | S NOTICE | C 00000 | M BEFORE UPDATE 7 | W PL/pgSQL function qqq_trig() line 4 at RAISE
+data 7\n
+copied
+notice | S NOTICE | C 00000 | M AFTER UPDATE 7 | W PL/pgSQL function qqq_trig() line 4 at RAISE
+done COPY 1
+ready I
+> 59 copy (delete from copydml_test where t = 'g' returning id) to stdout
+copy out 0 0
+notice | S NOTICE | C 00000 | M BEFORE DELETE 7 | W PL/pgSQL function qqq_trig() line 7 at RAISE
+data 7\n
+copied
+notice | S NOTICE | C 00000 | M AFTER DELETE 7 | W PL/pgSQL function qqq_trig() line 7 at RAISE
+done COPY 1
+ready I
+> 60 drop table copydml_test
+done DROP TABLE
+ready I
+> 61 drop function qqq_trig()
+done DROP FUNCTION
+ready I

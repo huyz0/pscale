@@ -6,10 +6,12 @@
 //! its table's lock, then its rows' locks, and keeps every index entry with its row.
 
 mod ahead;
+mod answer;
 mod arrays;
 mod bits;
 mod block;
 mod command;
+mod copy;
 mod databases;
 mod dml;
 mod error;

@@ -335,7 +335,10 @@ fn rounded(d: Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
 /// goes to a column: one too long is refused, not cut, and the fields of an
 /// `interval` say what a number without a unit counts. A cast of a text
 /// reads it first and applies the modifier then, as [`parse`] does.
-pub(crate) fn input(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
+pub fn input(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
+    if to.typmod < 0 {
+        return parse(s, to, env);
+    }
     let one = to.element().unwrap_or(to);
     let bits = one.max_bits().is_some();
     if !bits && (one.kind != TypeKind::Interval || one.typmod < 0) {

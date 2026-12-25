@@ -32,6 +32,11 @@ impl ColumnDef {
     pub fn is_hidden(&self) -> bool {
         self.name.is_empty()
     }
+
+    /// Whether a row that is not told its value has something else than a null there.
+    pub fn has_default(&self) -> bool {
+        self.default.is_some() || self.identity.is_some()
+    }
 }
 
 /// What an identity column takes its numbers from.

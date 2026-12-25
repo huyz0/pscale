@@ -7,13 +7,15 @@
 //! `\parse name [oid ..] query`, `\bind portal statement [value ..] [format ..]` (a value is
 //! `null`, `'text'` or `x'hex'`, the last sent as binary), `\describe s|p name`,
 //! `\execute portal rows`, `\close s|p name`, `\flush`, and `\sync`, which reads the answers;
-//! `-` is the unnamed one. `\connect name=value ..` starts the session with settings, `\cancel`
+//! `-` is the unnamed one. `\copying` is followed by the messages that the next `COPY FROM STDIN`
+//! is sent: data as `'text'`, with `\t`, `\n`, `\r` and `\\` in it, or `x'hex'`, and `done`,
+//! `fail`, `flush`, `sync` or `query`. `\connect name=value ..` starts the session with settings, `\cancel`
 //! cancels what it runs, `\quit` ends it.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use super::client::Client;
+use super::client::{Client, message};
 
 /// One step and what answered it.
 pub struct Step {
@@ -156,6 +158,53 @@ fn extended(c: &mut Client, verb: &str, args: &str) -> Vec<String> {
     Vec::new()
 }
 
+/// The messages of `\copying`.
+fn copying(s: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut rest = s.trim_start();
+    while !rest.is_empty() {
+        if rest.starts_with(['\'', 'x']) {
+            let end = rest.match_indices('\'').nth(1).expect("data ends").0 + 1;
+            let value = values(&rest[..end]).remove(0).1.unwrap();
+            let data = match rest.starts_with('x') {
+                true => value,
+                false => unescaped(&value),
+            };
+            out.extend(message(b'd', &data));
+            rest = rest[end..].trim_start();
+            continue;
+        }
+        let (word, after) = rest.split_once(' ').unwrap_or((rest, ""));
+        out.extend(match word {
+            "done" => message(b'c', b""),
+            "fail" => message(b'f', b"told to\0"),
+            "flush" => message(b'H', b""),
+            "sync" => message(b'S', b""),
+            "query" => message(b'Q', b"select 1\0"),
+            other => panic!("no message {other} while copying"),
+        });
+        rest = after.trim_start();
+    }
+    out
+}
+
+fn unescaped(v: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut all = v.iter();
+    while let Some(c) = all.next() {
+        out.push(match (c, c == &b'\\') {
+            (_, true) => match all.next().expect("something is escaped") {
+                b't' => b'\t',
+                b'n' => b'\n',
+                b'r' => b'\r',
+                c => *c,
+            },
+            (c, false) => *c,
+        });
+    }
+    out
+}
+
 /// How long a query that waits for another session is watched before it is said to wait.
 const WAITS: Duration = Duration::from_millis(250);
 
@@ -221,11 +270,17 @@ pub fn run(addr: &str, text: &str, theirs: &[Step]) -> Vec<Step> {
             } else {
                 vec!["waits".into()]
             }
+        } else if let Some(messages) = act.strip_prefix("\\copying ") {
+            c.copied.push_back(copying(messages));
+            vec![]
         } else if let Some(m) = act.strip_prefix('\\') {
             let (verb, args) = m.split_once(' ').unwrap_or((m, ""));
             extended(c, verb, args)
         } else {
-            c.query(act)
+            let answer = c.query(act);
+            // A copy that was refused left them.
+            c.copied.clear();
+            answer
         };
         out.push(Step { line, answer });
     }

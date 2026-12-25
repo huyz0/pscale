@@ -3,6 +3,7 @@
 use super::*;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::ops::parse;
+use pscale_exec::types::Numeric;
 use pscale_exec::types::array::{Dim, build};
 use pscale_exec::types::{Datum, SqlType};
 use pscale_wire::Out;
@@ -32,7 +33,14 @@ fn a_long_text_is_not_kept_whether_it_is_sent_or_refused() {
         let batch = Batch::new(sizes.iter().map(|n| column(*n)).collect(), 1);
         let mut out = Out::default();
         let mut out = Output::simple(&mut out);
-        let sent = sender.send(&batch, (0, 1), &Style::default(), &[], &budget, &mut out);
+        let sent = sender.send(
+            &batch,
+            (0, 1),
+            &Style::default(),
+            (&[], None),
+            &budget,
+            &mut out,
+        );
         assert!(sender.columns.iter().all(|s| s.text.capacity() <= KEPT));
         assert!(sender.columns.iter().all(|s| s.data.capacity() <= KEPT));
         assert_eq!(budget.used(), 0);
@@ -65,7 +73,7 @@ fn a_long_document_is_counted_as_it_is_written() {
         let mut out = Out::default();
         let mut out = Output::simple(&mut out);
         let style = Style::default();
-        let sent = sender.send(&batch, (0, 1), &style, formats, &budget, &mut out);
+        let sent = sender.send(&batch, (0, 1), &style, (formats, None), &budget, &mut out);
         assert_eq!(sent.map_err(|e| e.0.code), expected);
         assert!(sender.columns.iter().all(|s| s.data.capacity() <= KEPT));
         assert_eq!(budget.used(), 0);
@@ -93,7 +101,7 @@ fn the_text_of_bits_is_counted_and_not_kept() {
             &batch,
             (0, 1),
             &Style::default(),
-            formats,
+            (formats, None),
             &budget,
             &mut out,
         );

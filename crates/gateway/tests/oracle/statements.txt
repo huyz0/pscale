@@ -83,7 +83,6 @@ truncate w
 alter table w add b int
 create view v as select 1
 explain select 1
-copy w to stdout
 vacuum
 analyze
 listen x
