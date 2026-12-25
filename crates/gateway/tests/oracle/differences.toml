@@ -644,3 +644,41 @@ error | S ERROR | C 0A000 | M pg_get_viewdef in wide lines is not supported yet
 ready I
 '''
 why = '''a system view's text is recorded, in the two forms that tools ask for'''
+
+[[difference]]
+file = '''searches'''
+line = '''create table k (v tsvector primary key)'''
+ours = '''
+error | S ERROR | C 0A000 | M a key of type tsvector is not supported
+ready I
+'''
+why = '''only its order would come of it: a search needs gin (docs/milestones/M10/text/SPEC.md)'''
+
+[[difference]]
+file = '''searches'''
+line = '''create table k2 (q tsquery unique)'''
+ours = '''
+error | S ERROR | C 0A000 | M a key of type tsquery is not supported
+ready I
+'''
+why = '''only its order would come of it: a search needs gin (docs/milestones/M10/text/SPEC.md)'''
+
+[[difference]]
+file = '''searches'''
+line = '''create index on d (v)'''
+ours = '''
+error | S ERROR | C 0A000 | M a key of type tsvector is not supported
+ready I
+'''
+why = '''only its order would come of it: a search needs gin (docs/milestones/M10/text/SPEC.md)'''
+
+[[difference]]
+file = '''searches'''
+line = '''select to_tsquery('the'), plainto_tsquery(''), ''::tsquery'''
+ours = '''
+columns to_tsquery:3615:-1:-1:0 plainto_tsquery:3615:-1:-1:0 tsquery:3615:-1:-1:0
+row  |  | 
+done SELECT 1
+ready I
+'''
+why = '''no notice that a query has no words: a function has no way to send one'''

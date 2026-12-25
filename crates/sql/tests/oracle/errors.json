@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "2f85eabecbe82b403cbc3d489e5e412b62141e654227ff7bdbe6cb429524e088", "cases": [
+{"server_version": 170012, "corpus_sha256": "ab3ec939cca8c34c56696efa0169824e088e33ded16fa91b6517437082c3e642", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -625,5 +625,24 @@
 {"mode": "describe", "sql": "with x as (select a from t for update) select * from x", "describe": {"columns": [["a", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "with x as (values (1, 2), (3)) select * from x", "error": {"code": "42601", "message": "VALUES lists must all be the same length", "position": 28}},
 {"mode": "describe", "sql": "with x as (select 1 as a) select x.xmin from x", "error": {"code": "42703", "message": "column x.xmin does not exist", "position": 34}},
-{"mode": "describe", "sql": "select s.ctid from (select a from t) s", "error": {"code": "42703", "message": "column s.ctid does not exist", "position": 8}}
+{"mode": "describe", "sql": "select s.ctid from (select a from t) s", "error": {"code": "42703", "message": "column s.ctid does not exist", "position": 8}},
+{"mode": "error", "sql": "select 'a'::tsvector @@ 1", "error": {"code": "42883", "message": "operator does not exist: tsvector @@ integer", "position": 22, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "error", "sql": "select 'a'::tsvector + 'b'::tsvector", "error": {"code": "42883", "message": "operator does not exist: tsvector + tsvector", "position": 22, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "error", "sql": "select a::tsvector from t", "error": {"code": "42846", "message": "cannot cast type integer to tsvector", "position": 9}},
+{"mode": "error", "sql": "select 'a'::tsvector::int4", "error": {"code": "42846", "message": "cannot cast type tsvector to integer", "position": 21}},
+{"mode": "error", "sql": "select 'a'::tsvector::tsquery", "error": {"code": "42846", "message": "cannot cast type tsvector to tsquery", "position": 21}},
+{"mode": "error", "sql": "select sum('a'::tsvector)", "error": {"code": "42883", "message": "function sum(tsvector) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "error", "sql": "select setweight('a'::tsvector)", "error": {"code": "42883", "message": "function setweight(tsvector) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "error", "sql": "select to_tsquery(a) from t", "error": {"code": "42883", "message": "function to_tsquery(integer) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "error", "sql": "select 'a'::tsvector like 'a'", "error": {"code": "42883", "message": "operator does not exist: tsvector ~~ unknown", "position": 22, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "error", "sql": "select 'a'::tsvector(3)", "error": {"code": "42601", "message": "type modifier is not allowed for type \"tsvector\"", "position": 13}},
+{"mode": "error", "sql": "select ts_headline(1, 'x')", "error": {"code": "42883", "message": "function ts_headline(integer, unknown) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "error", "sql": "select ts_rewrite('a'::tsquery, 1, 2)", "error": {"code": "42883", "message": "function ts_rewrite(tsquery, integer, integer) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "error", "sql": "select ts_lexize('english_stem')", "error": {"code": "42883", "message": "function ts_lexize(unknown) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "error", "sql": "select * from ts_parse('default')", "error": {"code": "42883", "message": "function ts_parse(unknown) does not exist", "position": 15, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "error", "sql": "select * from ts_token_type()", "error": {"code": "42883", "message": "function ts_token_type() does not exist", "position": 15, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "error", "sql": "select * from ts_debug('english', 'a', 'b')", "error": {"code": "42883", "message": "function ts_debug(unknown, unknown, unknown) does not exist", "position": 15, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "error", "sql": "select * from ts_parse('default', 'a') as p(a, b, c)", "error": {"code": "42P10", "message": "table \"p\" has 2 columns available but 3 columns specified", "position": null}},
+{"mode": "error", "sql": "select nope from ts_debug('a')", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
+{"mode": "error", "sql": "select * from unnest('a'::tsquery)", "error": {"code": "42883", "message": "function unnest(tsquery) does not exist", "position": 15, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}}
 ]}

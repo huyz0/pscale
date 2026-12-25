@@ -2,9 +2,9 @@
 """Records what Postgres 17 makes of values of tsvector and tsquery, for crates/text/tests/oracle/values.tsv.
 
     export PGORACLE="host=/tmp/pg17 port=5417 user=postgres dbname=postgres"
-    python3 scripts/text-values.py <count> [seed] > values.tsv
+    python3 scripts/text-values.py <count> [seed [names]] > values.tsv
 
-For each expression in OPERATIONS, <count> random cases, some of them broken,
+For each expression in OPERATIONS, or those of these names, <count> random cases, some of them broken,
 and with the seeds 1 and 2 some at the limits. A line a case, escaped as COPY
 does it: the expression's name, three arguments, and the answer as text, or
 `ERROR`, the SQLSTATE and the message.
@@ -53,6 +53,8 @@ OPERATIONS = {
     "plainto": ("tc", "plainto_tsquery($2::regconfig, $1)::text"),
     "phraseto": ("tc", "phraseto_tsquery($2::regconfig, $1)::text"),
     "websearch": ("sc", "websearch_to_tsquery($2::regconfig, $1)::text"),
+    "ts_rewrite": ("RRR", "ts_rewrite($1::tsquery, $2::tsquery, $3::tsquery)::text"),
+    "ts_headline": ("HHH", "ts_headline('english', $1, $2::tsquery, $3)"),
 }
 # Some have their first eight bytes in common.
 LEXEMES = "a b c d ab abc b1 é éa z A the abcdefg abcdefgh abcdefghi abcdefghj abcdefghij".split()
@@ -171,6 +173,82 @@ def query_message(r):
     return message(r, parts(r.choice([0, 1, 2, 3])) if r.random() < 0.95 else [])
 
 
+def rewritten(r):
+    """A query, a part of it as it may be written too, and what is to be there."""
+    def tree(depth):
+        if depth == 0 or r.random() < 0.2:
+            return r.choice("aabbcd") + r.choice([""] * 8 + [":*", ":A", ":b"])
+        by = r.choice("&&&|||<<!")
+        if by == "!":
+            return [by, tree(depth - 1)]
+        if by == "<":
+            return [r.choice(["<->", "<2>"]), tree(depth - 1), tree(depth - 1)]
+        return [by] + [tree(depth - 1) for _ in range(r.choice([2, 2, 3, 3, 4, 5, 8]))]
+
+    def written(t):
+        if isinstance(t, str):
+            return t
+        if t[0] == "!":
+            return f"!({written(t[1])})"
+        sides = [written(side) for side in t[1:]]
+        while len(sides) > 1:
+            at = r.randrange(len(sides) - 1) if t[0] in "&|" else 0
+            sides[at:at + 2] = [f"({sides[at]} {t[0]} {sides[at + 1]})"]
+        return sides[0]
+
+    def shuffled(t):
+        if isinstance(t, str) or t[0] not in "&|":
+            return t if isinstance(t, str) else [t[0], *map(shuffled, t[1:])]
+        sides = [shuffled(side) for side in t[1:]]
+        some = r.sample(sides, r.choice([len(sides), r.randint(2, len(sides))]))
+        return [t[0], *some]
+
+    def part(t):
+        while not isinstance(t, str) and r.random() < 0.6:
+            t = r.choice(t[1:])
+        return shuffled(t)
+
+    all = tree(r.choice([0, 1, 2, 3]))
+    old = part(all) if r.random() < 0.9 else tree(r.choice([0, 1]))
+    new = r.choice(["", "z", written(tree(1)), written(tree(2)), written(old)])
+    return [written(all), written(old) if r.random() < 0.98 else "", new]
+
+
+def headline(r):
+    """A text, a query that finds some of it, and how it is to look."""
+    words = r.sample(["the", "of", "cat", "cats", "running", "run", "dog", "fish", "bird", "stone", "river", "to", "a", "it",
+                      "x@y.com", "1.5", "42", "-3", "foo-bar", "well-known", "www.a.com/x?y", "http://b.org/z", "<b>", "<br/>",
+                      "&amp;", "état", "10.2.3", "3e5"], r.choice([3, 6, 12, 28]))
+    text = "".join(r.choice(words) + r.choice([" "] * 8 + [", ", ". ", "\n", "-", ""])
+                   for _ in range(r.choice([0, 1, 3, 10, 40, 40, 100, 250])))
+
+    def asked(depth):
+        if depth == 0 or r.random() < 0.2:
+            some = {"cats": "cat", "running": "run", "the": "cat", "of": "c:*", "to": "'r':*", "foo-bar": "bar", "well-known": "known",
+                    "http://b.org/z": "b.org", "état": "'é':*", "<b>": "b", "-3": "dog:*", "stone": "stone:A"}
+            word = r.choice(words) if r.random() < 0.8 else r.choice(["cat", "fish", "42", "1.5"])
+            return "'" + word + "'" if word not in some else some[word]
+        if r.random() < 0.1:
+            return "!" + asked(depth - 1)
+        return f"({asked(depth - 1)} {r.choice(['&', '&', '|', '|', '<->', '<2>', '<3>'])} {asked(depth - 1)})"
+
+    options = [r.choice([
+        f"MaxWords={r.choice([1, 2, 3, 5, 8, 20, 100, 0, -1])}", f"MinWords={r.choice([1, 2, 3, 5, 14, 40, 0])}",
+        f"ShortWord={r.choice([0, 1, 3, 5, 20, -1])}", f"MaxFragments={r.choice([0, 1, 2, 3, 10, -1])}",
+        f"MaxFragments={r.choice([1, 2, 5])}", f"MaxWords={r.choice([4, 7, 9])}, MinWords={r.choice([1, 2, 3])}",
+        "HighlightAll=" + r.choice(["true", "on", "off", "TRUE", "1", "yes", "01", "tru"]), "StartSel=<, StopSel=>",
+        "StartSel='<<', StopSel=\"it's\"", "startsel = 007 , stopsel=+5", "FragmentDelimiter='##'", 'fragmentdelimiter=" | "'])
+        for _ in range(r.choice([0, 1, 1, 2, 3]))]
+    options = r.choice([", ", ",", " "]).join(options)
+    if r.random() < 0.1:
+        at = r.randint(0, len(options))
+        options = options[:at] + r.choice(list("'\",= \\Ex\n0") + ["''", '""', "\\\\", "= E'a'", "x=1", "MaxWords=9999999999",
+                                                            "MaxWords=0x10", "MaxWords=1_0", '"MaxWords"=30']) + options[at:]
+    return [text, asked(r.choice([0, 0, 1, 1, 2, 3])) if r.random() < 0.98 else "", options]
+
+
+# Those whose arguments depend on each other.
+TOGETHER = {"R": rewritten, "H": headline}
 KINDS = {
     "m": vector_message, "M": query_message,
     "v": vector, "V": vector, "q": query, "Q": query, "t": prose, "T": asked, "s": web,
@@ -232,6 +310,18 @@ def large():
     yield "to_tsvector", " ".join(f"w{n}" for n in range(200000)), "simple", ""
     yield "plainto", " ".join(f"w{n}" for n in range(17000)), "simple", ""
     yield "phraseto", " ".join(f"w{n}" for n in range(17000)), "simple", ""
+    many = " ".join(f"w{n % 7000}" for n in range(20000))
+    for q in ("w1 & w6999", "w5999 <-> w6000", "w16 <-> w6000", "(w1 & w2) | (w3 & w4) | (w5 <2> w7)", "w:*", "w1 & !w2"):
+        yield "ts_headline", many, q, ""
+        yield "ts_headline", many, q, "MaxFragments=20, MaxWords=9, MinWords=2"
+    yield "ts_headline", many, "w1", "HighlightAll=1"
+    yield "ts_headline", "x" * 2048 + " " * 2100 + "a cat" + "y" * 2047, "cat", ""
+    yield "ts_headline", "a cat", "cat", "StartSel=" + "x" * 32767
+    yield "ts_headline", "a cat", "cat", "StopSel=" + "x" * 32768
+    most = " | ".join(f"(a <-> b{n})" for n in range(500))
+    yield "ts_rewrite", most, "a", " & ".join("x" * 2047 for _ in range(2))
+    yield "ts_rewrite", most, "b7", "a & b"
+    yield "ts_rewrite", most, "a", "z:*A"
 
 
 def escaped(text):
@@ -240,13 +330,15 @@ def escaped(text):
     return text
 
 
-def main(count, seed=1):
+def main(count, seed=1, *only):
     r = random.Random(int(seed))
-    rows = [*special()] if int(seed) == 1 else [*large()] if int(seed) == 2 else []
-    for name, (kinds, _) in OPERATIONS.items():
+    rows = [] if only else [*special()] if int(seed) == 1 else [*large()] if int(seed) == 2 else []
+    for name in only or OPERATIONS:
+        kinds = OPERATIONS[name][0]
         cases = set()
         for _ in range(int(count) * (4 if name in ("match", "query_cmp") else 1)):
-            case = [KINDS[k](r) for k in kinds] + [""] * (3 - len(kinds))
+            together = TOGETHER.get(kinds[0])
+            case = together(r) if together else [KINDS[k](r) for k in kinds] + [""] * (3 - len(kinds))
             if kinds in ("vV", "qQ") and r.random() < 0.5:
                 case[1] = similar(r, case[0])
             cases.add(tuple(case))

@@ -340,3 +340,39 @@ fn an_idle_block_holds_only_what_its_portals_read() {
     c.until_ready();
     assert!(rewrite(20), "the portal is closed");
 }
+
+/// Each byte of a query's text or message becomes a part of many more.
+#[test]
+fn a_parameter_that_takes_more_memory_than_a_query_may_is_refused() {
+    let settings = Settings {
+        query_memory: 1 << 20,
+        ..Settings::default()
+    };
+    let server = server::start(settings);
+    let mut c = login(&server, "o").unwrap();
+    let mut run = |format: u16, value: &[u8]| {
+        c.send(b'P', b"\0select numnode($1)\0\0\x01\0\0\x0e\x1f");
+        let mut bind = b"\0\0\0\x01".to_vec();
+        bind.extend(format.to_be_bytes());
+        bind.extend([0, 1]);
+        bind.extend((value.len() as u32).to_be_bytes());
+        bind.extend(value);
+        c.send(b'B', &[&bind[..], &[0, 0]].concat());
+        c.send(b'E', b"\0\0\0\0\0");
+        c.send(b'S', b"");
+        c.until_ready().join("\n")
+    };
+    let text = |n: usize| format!("a{}", "&a".repeat(n)).into_bytes();
+    let binary = |n: u32| {
+        let not = [2, 1].repeat(n as usize);
+        [&(n + 1).to_be_bytes()[..], &not, b"\x01\0\0a\0"].concat()
+    };
+    assert!(run(0, &text(99)).contains("row 199\n"));
+    assert!(run(1, &binary(99)).contains("row 100\n"));
+    assert!(run(0, &text(100_000)).contains("| C 53200 |"));
+    assert!(run(1, &binary(100_000)).contains("| C 53200 |"));
+    // The element 0 is -0's equal in an array too.
+    c.query("create extension if not exists vector");
+    let found = c.query("select array_position(array['[1]', '[0]'::vector], '[-0]')");
+    assert_eq!(found[1], "row 2");
+}

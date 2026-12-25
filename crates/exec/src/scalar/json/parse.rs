@@ -8,7 +8,7 @@ use crate::types::jsonb::{Builder, Item, MAX_DEPTH, Shape};
 
 /// What is made of a text while it is parsed. A string comes as part of the
 /// text, or, if it had escapes, as bytes that do not last.
-trait Sink<'a> {
+pub(super) trait Sink<'a> {
     fn begin(&mut self, shape: Shape) -> Result<()>;
     fn end(&mut self, shape: Shape);
     /// A key.
@@ -66,7 +66,7 @@ impl Nest {
 }
 
 /// `pg_parse_json`, which keeps its place in containers itself.
-fn parse<'a>(lexer: &mut Lexer<'a>, sink: &mut impl Sink<'a>) -> Result<()> {
+pub(super) fn parse<'a>(lexer: &mut Lexer<'a>, sink: &mut impl Sink<'a>) -> Result<()> {
     let mut around = Nest::default();
     lexer.next()?;
     'value: loop {
@@ -222,7 +222,8 @@ pub(super) fn check_escapes(text: &[u8]) -> Result<()> {
 
 /// Writes a text again, without blanks and without the pairs of objects
 /// whose value is null.
-struct Stripped<'o, 'b> {
+struct Copied<'o, 'b, C> {
+    change: C,
     out: &'o mut Out<'b>,
     /// Whether the container has something in it.
     any: bool,
@@ -231,7 +232,41 @@ struct Stripped<'o, 'b> {
     key: Option<(usize, bool)>,
 }
 
-impl Stripped<'_, '_> {
+/// What is changed on the way.
+trait Change {
+    /// Whether a pair whose value is null is left out.
+    const STRIPS: bool;
+    /// Appends a string that is no key.
+    fn string(&mut self, lexer: &Lexer<'_>, out: &mut Out<'_>) -> Result<()> {
+        put_string(lexer, out)
+    }
+}
+
+struct Strip;
+
+impl Change for Strip {
+    const STRIPS: bool = true;
+}
+
+impl<F: FnMut(&[u8], &mut Out<'_>) -> Result<()>> Change for F {
+    const STRIPS: bool = false;
+
+    fn string(&mut self, lexer: &Lexer<'_>, out: &mut Out<'_>) -> Result<()> {
+        let (Ok(s) | Err(s)) = lexer.string();
+        self(s, out)
+    }
+}
+
+#[inline]
+fn put_string(lexer: &Lexer<'_>, out: &mut Out<'_>) -> Result<()> {
+    match lexer.string() {
+        // Nothing in it needs an escape.
+        Ok(_) => out.put(lexer.bytes()),
+        Err(s) => print_string(s, out),
+    }
+}
+
+impl<C> Copied<'_, '_, C> {
     /// Before a value, or a key.
     #[inline]
     fn next(&mut self) -> Result<()> {
@@ -243,7 +278,7 @@ impl Stripped<'_, '_> {
     }
 }
 
-impl<'a> Sink<'a> for Stripped<'_, '_> {
+impl<'a, C: Change> Sink<'a> for Copied<'_, '_, C> {
     #[inline]
     fn begin(&mut self, shape: Shape) -> Result<()> {
         self.next()?;
@@ -260,7 +295,8 @@ impl<'a> Sink<'a> for Stripped<'_, '_> {
     #[inline]
     fn key(&mut self, lexer: &Lexer<'a>) -> Result<()> {
         let before = (self.out.len(), self.any);
-        self.string(lexer)?;
+        self.next()?;
+        put_string(lexer, self.out)?;
         self.key = Some(before);
         self.out.byte(b':')
     }
@@ -268,11 +304,7 @@ impl<'a> Sink<'a> for Stripped<'_, '_> {
     #[inline]
     fn string(&mut self, lexer: &Lexer<'a>) -> Result<()> {
         self.next()?;
-        match lexer.string() {
-            // Nothing in it needs an escape.
-            Ok(_) => self.out.put(lexer.bytes()),
-            Err(s) => print_string(s, self.out),
-        }
+        self.change.string(lexer, self.out)
     }
 
     #[inline]
@@ -283,7 +315,8 @@ impl<'a> Sink<'a> for Stripped<'_, '_> {
 
     #[inline]
     fn word(&mut self, word: Token) -> Result<()> {
-        if word == Token::Null
+        if C::STRIPS
+            && word == Token::Null
             && let Some((at, any)) = self.key.take()
         {
             self.out.cut(at);
@@ -303,10 +336,25 @@ impl<'a> Sink<'a> for Stripped<'_, '_> {
 pub(crate) fn strip_nulls(text: &[u8], out: &mut Out<'_>) -> Result<()> {
     // What is written is never longer.
     out.spare(text.len())?;
-    let mut stripped = Stripped {
+    copy(text, Strip, out)
+}
+
+/// Appends the document without blanks, each string but the keys as `change`
+/// appends it, with its quotes.
+pub(crate) fn change_strings(
+    text: &[u8],
+    change: impl FnMut(&[u8], &mut Out<'_>) -> Result<()>,
+    out: &mut Out<'_>,
+) -> Result<()> {
+    copy(text, change, out)
+}
+
+fn copy(text: &[u8], change: impl Change, out: &mut Out<'_>) -> Result<()> {
+    let mut copied = Copied {
+        change,
         out,
         any: false,
         key: None,
     };
-    parse(&mut Lexer::new(text, true), &mut stripped)
+    parse(&mut Lexer::new(text, true), &mut copied)
 }

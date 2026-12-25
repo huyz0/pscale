@@ -17,6 +17,7 @@ use super::{bytes, mac, numeric, text, time, timestamptz};
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::BinaryOp;
 use crate::func::kernel::LONGEST;
+use crate::scalar::search;
 use crate::types::array::{self, ArrayRef};
 use crate::types::{Datum, Numeric, TypeKind, bpchar_trim, float8_cmp, jsonb, packed};
 
@@ -174,6 +175,7 @@ pub fn cmp(a: &Datum, b: &Datum) -> Ordering {
         (Datum::Packed(TypeKind::Vector, x), Datum::Packed(_, y)) => {
             Vector::of(x).cmp(&Vector::of(y))
         }
+        (Datum::Packed(k, x), Datum::Packed(_, y)) if search::is(*k) => search::compare(*k, x, y),
         (Datum::Packed(TypeKind::Int2Vector, x), Datum::Packed(_, y)) => array::compare(x, y),
         (Datum::Packed(TypeKind::OidVector, x), Datum::Packed(_, y)) => {
             packed::compare::numbers(x, y)
@@ -293,6 +295,7 @@ pub fn packed_out(kind: TypeKind, b: &[u8], out: &mut String) {
         TypeKind::Bit | TypeKind::Varbit => Bits::of(b).write(out),
         TypeKind::Vector => Vector::of(b).write(out),
         TypeKind::Int2Vector | TypeKind::OidVector => super::regs::write_vector(b, out),
+        _ if search::is(kind) => search::write(kind, b, out),
         _ => Net::of(b).write(kind == TypeKind::Cidr, out),
     }
 }

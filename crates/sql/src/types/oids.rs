@@ -51,6 +51,10 @@ pub const JSONB: Oid = 3802;
 pub const BIT: Oid = 1560;
 /// `varbit`.
 pub const VARBIT: Oid = 1562;
+/// `tsvector`.
+pub const TSVECTOR: Oid = 3614;
+/// `tsquery`.
+pub const TSQUERY: Oid = 3615;
 /// `cidr`.
 pub const CIDR: Oid = 650;
 /// `name`.

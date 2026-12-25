@@ -49,6 +49,8 @@ use lazy::RefLazy;
 pub use lazy::run;
 #[path = "refeval_records.rs"]
 mod records;
+#[path = "refeval_search.rs"]
+mod search;
 #[path = "refeval_sets.rs"]
 mod sets;
 

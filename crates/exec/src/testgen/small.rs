@@ -4,7 +4,30 @@ use super::Rng;
 use crate::scalar::bits_made::Writer;
 use crate::scalar::net::Net;
 use crate::scalar::regs::vector;
+use crate::scalar::search;
 use crate::types::{Datum, TypeKind};
+
+/// Texts of `tsvector`s.
+const VECTORS: [&str; 7] = [
+    "",
+    "a",
+    "b",
+    "a:1",
+    "a:1A",
+    "a b:2,3B 'c d'",
+    "abcdefghij:7 é",
+];
+/// Texts of `tsquery`s.
+const QUERIES: [&str; 8] = [
+    "",
+    "a",
+    "b",
+    "a:*A",
+    "!a",
+    "a & b",
+    "a <-> b",
+    "'c d' | (b & !é)",
+];
 
 /// A value of `kind`, often one of those at an edge.
 pub(super) fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
@@ -41,6 +64,16 @@ pub(super) fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
                 v.to_le_bytes()
             });
             Datum::Packed(kind, each.collect())
+        }
+        // Many that are of one length, or equal but for weights and stars.
+        TypeKind::Tsvector | TypeKind::Tsquery => {
+            let text = match kind {
+                TypeKind::Tsvector => rng.pick(&VECTORS),
+                _ => rng.pick(&QUERIES),
+            };
+            let mut b = Vec::new();
+            search::read(kind, text, &mut b).expect("a search");
+            Datum::Packed(kind, b.into())
         }
         TypeKind::Macaddr => Datum::Word(
             kind,

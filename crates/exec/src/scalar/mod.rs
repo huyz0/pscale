@@ -46,6 +46,7 @@ pub mod ops;
 pub(crate) mod patterns;
 pub(crate) mod prng;
 pub mod regs;
+pub mod search;
 pub mod session;
 pub mod text;
 pub mod time;
@@ -74,6 +75,8 @@ pub struct Style {
     pub interval: IntervalStyle,
     /// `TimeZone`.
     pub zone: tz::Zone,
+    /// `default_text_search_config`.
+    pub search: search::Configuration,
     /// What the objects of the catalog are called.
     pub names: regs::Named,
 }
@@ -89,6 +92,7 @@ impl Style {
         float_digits: 1,
         interval: IntervalStyle::Postgres,
         zone: tz::Zone::GMT,
+        search: search::Configuration::Of(search::Language::English),
         names: regs::Named(None),
     };
 

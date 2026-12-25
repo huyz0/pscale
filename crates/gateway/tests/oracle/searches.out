@@ -1,0 +1,937 @@
+> create table d (id int primary key, body text, v tsvector, q tsquery, vs tsvector[], qs tsquery[])
+done CREATE TABLE
+ready I
+> insert into d values (1, 'The quick brown foxes jumped over the lazy dogs', null, 'fox & dog', '{"''a'':1 b",null}', '{a,"b | c"}')
+done INSERT 0 1
+ready I
+> insert into d values (2, 'A database stores rows, and the databases'' indexes find them', null, 'database <-> store', '{}', null)
+done INSERT 0 1
+ready I
+> insert into d values (3, 'Les bases de données stockent des lignes. 42 3.14 http://example.com/a?b=c user@example.com', null, '!cat', null, null)
+done INSERT 0 1
+ready I
+> insert into d values (4, null, 'b:2A,1 a:3 ''it''''s'' "x"', '!z', array['z:1'::tsvector, ''], '{}'), (5, '', '', null, null, null)
+done INSERT 0 2
+ready I
+> insert into d (id, v) values (6, 'a:b')
+error | S ERROR | C 42601 | M syntax error in tsvector: "a:b" | P 34
+ready I
+> insert into d (id, v) values (6, '''a')
+error | S ERROR | C 42601 | M syntax error in tsvector: "'a" | P 34
+ready I
+> insert into d (id, v) values (6, 7)
+error | S ERROR | C 42804 | M column "v" is of type tsvector but expression is of type integer | H You will need to rewrite or cast the expression. | P 34
+ready I
+> insert into d (id, v) values (6, 'plain'::text)
+error | S ERROR | C 42804 | M column "v" is of type tsvector but expression is of type text | H You will need to rewrite or cast the expression. | P 34
+ready I
+> insert into d (id, q) values (6, 'a b')
+error | S ERROR | C 42601 | M syntax error in tsquery: "a b" | P 34
+ready I
+> insert into d (id, q) values (6, 'a &')
+error | S ERROR | C 42601 | M no operand in tsquery: "a &" | P 34
+ready I
+> insert into d (id, q) values (6, '(a')
+error | S ERROR | C 42601 | M syntax error in tsquery: "(a" | P 34
+ready I
+> insert into d (id, q) values (6, 'a:*x')
+error | S ERROR | C 42601 | M syntax error in tsquery: "a:*x" | P 34
+ready I
+> insert into d (id, vs) values (6, '{a:b}')
+error | S ERROR | C 42601 | M syntax error in tsvector: "a:b" | P 35
+ready I
+> update d set v = to_tsvector(body) where body is not null
+done UPDATE 4
+ready I
+> select id, v, q, vs, qs from d order by id
+columns id:23:4:-1:0 v:3614:-1:-1:0 q:3615:-1:-1:0 vs:3643:-1:-1:0 qs:3645:-1:-1:0
+row 1 | 'brown':3 'dog':9 'fox':4 'jump':5 'lazi':8 'quick':2 | 'fox' & 'dog' | {"'a':1 'b'",NULL} | {'a',"'b' | 'c'"}
+row 2 | 'databas':2,7 'find':9 'index':8 'row':4 'store':3 | 'database' <-> 'store' | {} | null
+row 3 | '/a?b=c':12 '3.14':9 '42':8 'base':2 'de':3 'des':6 'donné':4 'example.com':11 'example.com/a?b=c':10 'les':1 'lign':7 'stockent':5 'user@example.com':13 | !'cat' | null | null
+row 4 | '"x"' 'a':3 'b':1,2A 'it''s' | !'z' | {'z':1,""} | {}
+row 5 |  | null | null | null
+done SELECT 5
+ready I
+> select v, id from d order by v, id
+columns v:3614:-1:-1:0 id:23:4:-1:0
+row  | 5
+row '"x"' 'a':3 'b':1,2A 'it''s' | 4
+row 'databas':2,7 'find':9 'index':8 'row':4 'store':3 | 2
+row 'brown':3 'dog':9 'fox':4 'jump':5 'lazi':8 'quick':2 | 1
+row '/a?b=c':12 '3.14':9 '42':8 'base':2 'de':3 'des':6 'donné':4 'example.com':11 'example.com/a?b=c':10 'les':1 'lign':7 'stockent':5 'user@example.com':13 | 3
+done SELECT 5
+ready I
+> select q, id from d order by q desc, id
+columns q:3615:-1:-1:0 id:23:4:-1:0
+row null | 5
+row 'database' <-> 'store' | 2
+row 'fox' & 'dog' | 1
+row !'cat' | 3
+row !'z' | 4
+done SELECT 5
+ready I
+> select id from d where v @@ q order by id
+columns id:23:4:-1:0
+row 1
+row 3
+row 4
+done SELECT 3
+ready I
+> select id, v @@ q, q @@ v, v @@@ q, v @@ 'dog', v @@ to_tsquery('databases') from d order by id
+columns id:23:4:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row 1 | t | t | t | t | f
+row 2 | f | f | f | f | t
+row 3 | t | t | t | f | f
+row 4 | t | t | t | f | f
+row 5 | null | null | null | f | f
+done SELECT 5
+ready I
+> select id from d where v @@ to_tsquery('english', 'database & (row | cat)') order by id
+columns id:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> select id from d where body @@ 'lazy dogs' order by id
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select id from d where body @@ to_tsquery('jump') order by id
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select 'a fat cat' @@ 'cats', 'a fat cat'::text @@ 'fat cats'::text, 'a b' @@ 'a & b'::tsquery, 'a:1 b:2'::tsvector @@ 'a <-> b'
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t | f | t
+done SELECT 1
+ready I
+> select 'fat cats'::varchar @@ 'cat'::text
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select 1 @@ 'a'::tsquery
+error | S ERROR | C 42883 | M operator does not exist: integer @@ tsquery | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 10
+ready I
+> select id, ts_rank(v, 'database'), ts_rank_cd(v, 'database & row', 2) from d where v @@ 'database' order by 2 desc, id
+columns id:23:4:-1:0 ts_rank:700:4:-1:0 ts_rank_cd:700:4:-1:0
+done SELECT 0
+ready I
+> select id, ts_rank('{0.1,0.2,0.4,1.0}', v, 'b'), ts_rank_cd('{0.1,0.2,0.4,1.0}'::real[], v, 'b', 1) from d order by id
+columns id:23:4:-1:0 ts_rank:700:4:-1:0 ts_rank_cd:700:4:-1:0
+row 1 | 0 | 0
+row 2 | 0 | 0
+row 3 | 0 | 0
+row 4 | 0.6687198 | 0.6139217
+row 5 | 0 | 0
+done SELECT 5
+ready I
+> select ts_rank('{1,2}', 'a:1'::tsvector, 'a')
+error | S ERROR | C 2202E | M array of weight is too short
+ready I
+> select id, length(v), strip(v), setweight(v, 'A'), setweight(v, 'c', '{b}') from d order by id
+columns id:23:4:-1:0 length:23:4:-1:0 strip:3614:-1:-1:0 setweight:3614:-1:-1:0 setweight:3614:-1:-1:0
+row 1 | 6 | 'brown' 'dog' 'fox' 'jump' 'lazi' 'quick' | 'brown':3A 'dog':9A 'fox':4A 'jump':5A 'lazi':8A 'quick':2A | 'brown':3 'dog':9 'fox':4 'jump':5 'lazi':8 'quick':2
+row 2 | 5 | 'databas' 'find' 'index' 'row' 'store' | 'databas':2A,7A 'find':9A 'index':8A 'row':4A 'store':3A | 'databas':2,7 'find':9 'index':8 'row':4 'store':3
+row 3 | 13 | '/a?b=c' '3.14' '42' 'base' 'de' 'des' 'donné' 'example.com' 'example.com/a?b=c' 'les' 'lign' 'stockent' 'user@example.com' | '/a?b=c':12A '3.14':9A '42':8A 'base':2A 'de':3A 'des':6A 'donné':4A 'example.com':11A 'example.com/a?b=c':10A 'les':1A 'lign':7A 'stockent':5A 'user@example.com':13A | '/a?b=c':12 '3.14':9 '42':8 'base':2 'de':3 'des':6 'donné':4 'example.com':11 'example.com/a?b=c':10 'les':1 'lign':7 'stockent':5 'user@example.com':13
+row 4 | 4 | '"x"' 'a' 'b' 'it''s' | '"x"' 'a':3A 'b':1A,2A 'it''s' | '"x"' 'a':3 'b':1C,2C 'it''s'
+row 5 | 0 |  |  | 
+done SELECT 5
+ready I
+> select setweight('a:1'::tsvector, 'e')
+error | S ERROR | C 22023 | M unrecognized weight: "e"
+ready I
+> select tsvector_to_array(v) from d where id = 4
+columns tsvector_to_array:1009:-1:-1:0
+row {"\"x\"",a,b,it's}
+done SELECT 1
+ready I
+> select array_to_tsvector('{b,a,b}'), array_to_tsvector(array['a',null])
+error | S ERROR | C 22004 | M lexeme array may not contain nulls
+ready I
+> select ts_delete('a:1 b:2 c:3'::tsvector, 'b'), ts_delete('a:1 b:2 c:3'::tsvector, array['a','c']), ts_filter('a:1A b:2B c:3'::tsvector, '{a,b}')
+columns ts_delete:3614:-1:-1:0 ts_delete:3614:-1:-1:0 ts_filter:3614:-1:-1:0
+row 'a':1 'c':3 | 'b':2 | 'a':1A 'b':2B
+done SELECT 1
+ready I
+> select 'a:1 b:2'::tsvector || 'a:3 c:1A', 'a | b'::tsquery || 'c', 'a | b'::tsquery && 'c', !! 'a & b'::tsquery, 'a'::tsquery <-> 'b & c', tsquery_phrase('a', 'b', 3)
+columns ?column?:3614:-1:-1:0 ?column?:3615:-1:-1:0 ?column?:3615:-1:-1:0 ?column?:3615:-1:-1:0 ?column?:3615:-1:-1:0 tsquery_phrase:3615:-1:-1:0
+row 'a':1,5 'b':2 'c':3A | 'a' | 'b' | 'c' | ( 'a' | 'b' ) & 'c' | !( 'a' & 'b' ) | 'a' <-> ( 'b' & 'c' ) | 'a' <3> 'b'
+done SELECT 1
+ready I
+> select 'a & b'::tsquery @> 'a', 'a'::tsquery <@ 'a & b', numnode('a & (b | c)'), querytree('a & !b'), querytree('!b')
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 numnode:23:4:-1:0 querytree:25:-1:-1:0 querytree:25:-1:-1:0
+row t | t | 5 | 'a' | T
+done SELECT 1
+ready I
+> select 'a:1'::tsvector = 'a:1', 'a:1'::tsvector < 'b:1', 'a'::tsquery = 'a:A', 'a'::tsquery <> 'b', 'a:1'::tsvector >= 'a:2'
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t | t | t | t
+done SELECT 1
+ready I
+> select 'a & b', 'a & b'::tsquery, plainto_tsquery('The fat rats'), phraseto_tsquery('The fat rats'), websearch_to_tsquery('"fat rats" -cat or dog')
+columns ?column?:25:-1:-1:0 tsquery:3615:-1:-1:0 plainto_tsquery:3615:-1:-1:0 phraseto_tsquery:3615:-1:-1:0 websearch_to_tsquery:3615:-1:-1:0
+row a & b | 'a' & 'b' | 'fat' & 'rat' | 'fat' <-> 'rat' | 'fat' <-> 'rat' & !'cat' | 'dog'
+done SELECT 1
+ready I
+> select plainto_tsquery('english', null), to_tsquery('a &')
+columns plainto_tsquery:3615:-1:-1:0 to_tsquery:3615:-1:-1:0
+error | S ERROR | C 42601 | M no operand in tsquery: "a &"
+ready I
+> select to_tsvector('simple', 'The Fat Rats'), to_tsvector('pg_catalog.french', 'les bases'), to_tsvector('simple'::regconfig, 'x')
+columns to_tsvector:3614:-1:-1:0 to_tsvector:3614:-1:-1:0 to_tsvector:3614:-1:-1:0
+row 'fat':2 'rats':3 'the':1 | 'bas':2 'le':1 | 'x':1
+done SELECT 1
+ready I
+> select to_tsvector('nope', 'x')
+error | S ERROR | C 42704 | M text search configuration "nope" does not exist | P 20
+ready I
+> select to_tsvector('public.english', 'x')
+error | S ERROR | C 42704 | M text search configuration "public.english" does not exist | P 20
+ready I
+> select to_tsvector(99, 'x')
+error | S ERROR | C XX000 | M cache lookup failed for text search configuration 99
+ready I
+> select to_tsvector('{"a": "the cats", "b": ["fat", 1]}'::json), to_tsvector('english', '{"a": "the cats", "b": ["fat", 1]}'::jsonb)
+columns to_tsvector:3614:-1:-1:0 to_tsvector:3614:-1:-1:0
+row 'cat':2 'fat':4 | 'cat':2 'fat':4
+done SELECT 1
+ready I
+> select jsonb_to_tsvector('english', '{"a": "the cats", "b": [true, 1]}', '["string", "numeric"]'), json_to_tsvector('{"a": "x"}', '"key"')
+columns jsonb_to_tsvector:3614:-1:-1:0 json_to_tsvector:3614:-1:-1:0
+row '1':4 'cat':2 | 
+done SELECT 1
+ready I
+> select jsonb_to_tsvector('{"a": 1}', '"nope"')
+columns jsonb_to_tsvector:3614:-1:-1:0
+error | S ERROR | C 22023 | M wrong flag in flag array: "nope" | H Possible values are: "string", "numeric", "boolean", "key", and "all".
+ready I
+> select 'a:1'::tsvector::text, 'a'::tsquery::varchar(2), 'a:1 b'::text::tsvector, 'a & b'::varchar::tsquery, 'a'::tsvector::tsquery
+error | S ERROR | C 42846 | M cannot cast type tsvector to tsquery | P 122
+ready I
+> select 'a:1'::tsvector::text, 'a'::tsquery::varchar(2), 'a:1 b'::text::tsvector, 'a & b'::varchar::tsquery
+columns text:25:-1:-1:0 varchar:1043:-1:6:0 tsvector:3614:-1:-1:0 tsquery:3615:-1:-1:0
+row 'a':1 | 'a | 'a':1 'b' | 'a' & 'b'
+done SELECT 1
+ready I
+> select 'a'::pg_catalog.tsvector, tsquery 'a', tsvector 'b a'
+columns tsvector:3614:-1:-1:0 tsquery:3615:-1:-1:0 tsvector:3614:-1:-1:0
+row 'a' | 'a' | 'a' 'b'
+done SELECT 1
+ready I
+> select distinct q is null, coalesce(v, 'none') from d order by 2
+columns ?column?:16:1:-1:0 coalesce:3614:-1:-1:0
+row t | 
+row f | '"x"' 'a':3 'b':1,2A 'it''s'
+row f | 'databas':2,7 'find':9 'index':8 'row':4 'store':3
+row f | 'brown':3 'dog':9 'fox':4 'jump':5 'lazi':8 'quick':2
+row f | '/a?b=c':12 '3.14':9 '42':8 'base':2 'de':3 'des':6 'donné':4 'example.com':11 'example.com/a?b=c':10 'les':1 'lign':7 'stockent':5 'user@example.com':13
+done SELECT 5
+ready I
+> select v, count(*) from d group by v order by v
+columns v:3614:-1:-1:0 count:20:8:-1:0
+row  | 1
+row '"x"' 'a':3 'b':1,2A 'it''s' | 1
+row 'databas':2,7 'find':9 'index':8 'row':4 'store':3 | 1
+row 'brown':3 'dog':9 'fox':4 'jump':5 'lazi':8 'quick':2 | 1
+row '/a?b=c':12 '3.14':9 '42':8 'base':2 'de':3 'des':6 'donné':4 'example.com':11 'example.com/a?b=c':10 'les':1 'lign':7 'stockent':5 'user@example.com':13 | 1
+done SELECT 5
+ready I
+> select q, count(*) from d group by q order by q
+columns q:3615:-1:-1:0 count:20:8:-1:0
+row !'z' | 1
+row !'cat' | 1
+row 'fox' & 'dog' | 1
+row 'database' <-> 'store' | 1
+row null | 1
+done SELECT 5
+ready I
+> select x.id, y.id from d x join d y on x.v = y.v where x.id <= y.id order by 1, 2
+columns id:23:4:-1:0 id:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+done SELECT 5
+ready I
+> select max(v) from d
+error | S ERROR | C 42883 | M function max(tsvector) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select min(q) from d
+error | S ERROR | C 42883 | M function min(tsquery) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select array_agg(v order by id) from d where id > 3
+columns array_agg:3643:-1:-1:0
+row {"'\"x\"' 'a':3 'b':1,2A 'it''s'",""}
+done SELECT 1
+ready I
+> select string_agg(v::text, ';' order by id) from d
+columns string_agg:25:-1:-1:0
+row 'brown':3 'dog':9 'fox':4 'jump':5 'lazi':8 'quick':2;'databas':2,7 'find':9 'index':8 'row':4 'store':3;'/a?b=c':12 '3.14':9 '42':8 'base':2 'de':3 'des':6 'donné':4 'example.com':11 'example.com/a?b=c':10 'les':1 'lign':7 'stockent':5 'user@example.com':13;'"x"' 'a':3 'b':1,2A 'it''s';
+done SELECT 1
+ready I
+> select id, case when id > 4 then 'x'::tsvector else v end from d where id > 3 order by id
+columns id:23:4:-1:0 v:3614:-1:-1:0
+row 4 | '"x"' 'a':3 'b':1,2A 'it''s'
+row 5 | 'x'
+done SELECT 2
+ready I
+> select id, nullif(v, ''), v is distinct from '' from d where id > 3 order by id
+columns id:23:4:-1:0 nullif:3614:-1:-1:0 ?column?:16:1:-1:0
+row 4 | '"x"' 'a':3 'b':1,2A 'it''s' | t
+row 5 | null | f
+done SELECT 2
+ready I
+> select * from (values ('a:1'::tsvector, 1), ('b', 2)) x(v, n) where v in ('b', 'c')
+columns v:3614:-1:-1:0 n:23:4:-1:0
+row 'b' | 2
+done SELECT 1
+ready I
+> select get_current_ts_config()
+columns get_current_ts_config:3734:4:-1:0
+row english
+done SELECT 1
+ready I
+> show default_text_search_config
+columns default_text_search_config:25:-1:-1:0
+row pg_catalog.english
+done SHOW
+ready I
+> set default_text_search_config = 'French'
+done SET
+ready I
+> show default_text_search_config
+columns default_text_search_config:25:-1:-1:0
+row pg_catalog.french
+done SHOW
+ready I
+> select get_current_ts_config(), to_tsvector('les chats mangent'), 'les chats' @@ 'chat', plainto_tsquery('les chats')
+columns get_current_ts_config:3734:4:-1:0 to_tsvector:3614:-1:-1:0 ?column?:16:1:-1:0 plainto_tsquery:3615:-1:-1:0
+row french | 'chat':2 'le':1 'mangent':3 | t | 'le' & 'chat'
+done SELECT 1
+ready I
+> select to_tsvector(body) from d where id = 3
+columns to_tsvector:3614:-1:-1:0
+row '/a?b=c':12 '3.14':9 '42':8 'bas':2 'don':4 'example.com':11 'example.com/a?b=c':10 'le':1 'lign':7 'stockent':5 'user@example.com':13
+done SELECT 1
+ready I
+> set default_text_search_config = 'simple'
+done SET
+ready I
+> select to_tsvector(body) from d where id = 3
+columns to_tsvector:3614:-1:-1:0
+row '/a?b=c':12 '3.14':9 '42':8 'bases':2 'de':3 'des':6 'données':4 'example.com':11 'example.com/a?b=c':10 'les':1 'lignes':7 'stockent':5 'user@example.com':13
+done SELECT 1
+ready I
+> set default_text_search_config = 'nope'
+error | S ERROR | C 22023 | M invalid value for parameter "default_text_search_config": "nope"
+ready I
+> set default_text_search_config = 'public.french'
+error | S ERROR | C 22023 | M invalid value for parameter "default_text_search_config": "public.french"
+ready I
+> set default_text_search_config = 'a.b.c'
+error | S ERROR | C 0A000 | M cross-database references are not implemented: a.b.c
+ready I
+> set default_text_search_config = 'a.b.c.d'
+error | S ERROR | C 42601 | M improper qualified name (too many dotted names): a.b.c.d
+ready I
+> set default_text_search_config = ''
+error | S ERROR | C 22023 | M invalid value for parameter "default_text_search_config": ""
+ready I
+> set default_text_search_config = '"French"'
+error | S ERROR | C 22023 | M invalid value for parameter "default_text_search_config": ""French""
+ready I
+> set default_text_search_config = ' pg_catalog . "danish" '
+done SET
+ready I
+> show default_text_search_config
+columns default_text_search_config:25:-1:-1:0
+row pg_catalog.danish
+done SHOW
+ready I
+> set default_text_search_config = 'pg_catalog..danish'
+error | S ERROR | C 22023 | M invalid value for parameter "default_text_search_config": "pg_catalog..danish"
+ready I
+> set default_text_search_config = 3748
+error | S ERROR | C 22023 | M invalid value for parameter "default_text_search_config": "3748"
+ready I
+> set default_text_search_config = a, b
+error | S ERROR | C 22023 | M SET default_text_search_config takes only one argument
+ready I
+> select set_config('default_text_search_config', 'german', false), current_setting('default_text_search_config')
+columns set_config:25:-1:-1:0 current_setting:25:-1:-1:0
+row pg_catalog.german | pg_catalog.german
+done SELECT 1
+ready I
+> select to_tsvector('die Katzen')
+columns to_tsvector:3614:-1:-1:0
+row 'katz':2
+done SELECT 1
+ready I
+> reset default_text_search_config
+done RESET
+ready I
+> begin
+done BEGIN
+ready T
+> set local default_text_search_config = 'simple'
+done SET
+ready T
+> select to_tsvector('the cats')
+columns to_tsvector:3614:-1:-1:0
+row 'cats':2 'the':1
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> select to_tsvector('the cats')
+columns to_tsvector:3614:-1:-1:0
+row 'cat':2
+done SELECT 1
+ready I
+> \parse conf [] select to_tsvector('the cats'), to_tsvector($1), 'the cats' @@ $2::text
+> \describe s conf
+> \bind - conf ['the cats' 'cats']
+> \execute - 0
+> \sync
+parsed
+parameters 25 25
+columns to_tsvector:3614:-1:-1:0 to_tsvector:3614:-1:-1:0 ?column?:16:1:-1:0
+bound
+row 'cat':2 | 'cat':2 | t
+done SELECT 1
+ready I
+> set default_text_search_config = 'simple'
+done SET
+ready I
+> \bind - conf ['the cats' 'cats']
+> \execute - 0
+> \sync
+bound
+row 'cats':2 'the':1 | 'cats':2 'the':1 | t
+done SELECT 1
+ready I
+> reset default_text_search_config
+done RESET
+ready I
+> \parse vec [3614] select $1 as v
+> \describe s vec
+> \bind - vec ['b:2A a']
+> \describe p -
+> \execute - 0
+> \bind - vec ['b:2A a'] [1]
+> \execute - 0
+> \bind - vec [x'000000026200000161000001c002']
+> \execute - 0
+> \sync
+parsed
+parameters 3614
+columns v:3614:-1:-1:0
+bound
+columns v:3614:-1:-1:0
+row 'a' 'b':2A
+done SELECT 1
+bound
+row \x000000026100000062000001c002
+done SELECT 1
+error | S ERROR | C XX000 | M invalid tsvector: empty lexeme | W unnamed portal parameter $1
+ready I
+> \bind - vec [x'00000002610000016200000001c002']
+> \execute - 0
+> \bind - vec [x'00000002610000006200' x'']
+> \execute - 0
+> \sync
+error | S ERROR | C XX000 | M invalid tsvector: empty lexeme | W unnamed portal parameter $1
+ready I
+> \bind - vec [x'000000026100000062000001c002']
+> \execute - 0
+> \bind - vec [x'000000026100000062000001c002'] [1]
+> \execute - 0
+> \sync
+bound
+row 'a' 'b':2A
+done SELECT 1
+bound
+row \x000000026100000062000001c002
+done SELECT 1
+ready I
+> \bind - vec [x'00000001610000000000']
+> \execute - 0
+> \sync
+error | S ERROR | C 22P03 | M incorrect binary data format in bind parameter 1 | W unnamed portal parameter $1
+ready I
+> \bind - vec [x'0000000161000001']
+> \execute - 0
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
+ready I
+> \bind - vec [x'00000001']
+> \execute - 0
+> \sync
+error | S ERROR | C 08P01 | M invalid string in message | W unnamed portal parameter $1
+ready I
+> \bind - vec [x'ffffffff']
+> \execute - 0
+> \sync
+error | S ERROR | C XX000 | M invalid size of tsvector | W unnamed portal parameter $1
+ready I
+> \bind - vec [x'00000000']
+> \execute - 0
+> \bind - vec [x'']
+> \execute - 0
+> \sync
+bound
+row 
+done SELECT 1
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
+ready I
+> \bind - vec [null] [1]
+> \execute - 0
+> \sync
+bound
+row null
+done SELECT 1
+ready I
+> \parse que [3615] select $1 as q
+> \describe s que
+> \bind - que ['a & b:*A | !c <2> d'] [1]
+> \execute - 0
+> \bind - que [x'00000003020201000061000100006200']
+> \execute - 0
+> \sync
+parsed
+parameters 3615
+columns q:3615:-1:-1:0
+bound
+row \x00000008020302040002010000640002010100006300020201080162000100006100
+done SELECT 1
+bound
+row 'b' & 'a'
+done SELECT 1
+ready I
+> \bind - que [x'00000001010000610000']
+> \execute - 0
+> \sync
+error | S ERROR | C 22P03 | M incorrect binary data format in bind parameter 1 | W unnamed portal parameter $1
+ready I
+> \bind - que [x'000000010100006100']
+> \execute - 0
+> \bind - que [x'000000010100006100'] [1]
+> \execute - 0
+> \bind - que [x'00000000'] [1]
+> \execute - 0
+> \sync
+bound
+row 'a'
+done SELECT 1
+bound
+row \x000000010100006100
+done SELECT 1
+bound
+row \x00000000
+done SELECT 1
+ready I
+> \bind - que [x'00000001030000']
+> \execute - 0
+> \sync
+error | S ERROR | C XX000 | M unrecognized tsquery node type: 3 | W unnamed portal parameter $1
+ready I
+> \bind - que [x'0000000101100061']
+> \execute - 0
+> \sync
+error | S ERROR | C 08P01 | M invalid string in message | W unnamed portal parameter $1
+ready I
+> \parse arr [3643] select $1 as a, $1[1] as e
+> \describe s arr
+> \bind - arr ['{"''a'':1 b",null}'] [1]
+> \execute - 0
+> \sync
+parsed
+parameters 3643
+columns a:3643:-1:-1:0 e:3614:-1:-1:0
+error | S ERROR | C 08P01 | M bind message supplies 3 parameters, but prepared statement "arr" requires 1
+ready I
+> \bind - arr [x'000000010000000000000e1e0000000100000001000000080000000161000000']
+> \execute - 0
+> \sync
+bound
+row {'a'} | 'a'
+done SELECT 1
+ready I
+> \parse find [] select id from d where v @@ to_tsquery($1) order by id
+> \describe s find
+> \bind - find ['dogs | rows']
+> \execute - 0
+> \bind - find [null]
+> \execute - 0
+> \sync
+parsed
+parameters 25
+columns id:23:4:-1:0
+bound
+row 1
+row 2
+done SELECT 2
+bound
+done SELECT 0
+ready I
+> select v, q, vs from d where id in (1, 4) order by id
+columns v:3614:-1:-1:0 q:3615:-1:-1:0 vs:3643:-1:-1:0
+row 'brown':3 'dog':9 'fox':4 'jump':5 'lazi':8 'quick':2 | 'fox' & 'dog' | {"'a':1 'b'",NULL}
+row '"x"' 'a':3 'b':1,2A 'it''s' | !'z' | {'z':1,""}
+done SELECT 2
+ready I
+> create table k (v tsvector primary key)
+done CREATE TABLE
+ready I
+> create table k2 (q tsquery unique)
+done CREATE TABLE
+ready I
+> create index on d (v)
+done CREATE INDEX
+ready I
+> create table w (id int primary key, body text, v tsvector default to_tsvector('english', 'the default'))
+done CREATE TABLE
+ready I
+> insert into w (id, body) values (1, 'x'), (2, 'y')
+done INSERT 0 2
+ready I
+> select * from w order by id
+columns id:23:4:-1:0 body:25:-1:-1:0 v:3614:-1:-1:0
+row 1 | x | 'default':2
+row 2 | y | 'default':2
+done SELECT 2
+ready I
+> select id, v from d where v = 'a:1' or v > 'databas' order by id
+columns id:23:4:-1:0 v:3614:-1:-1:0
+row 1 | 'brown':3 'dog':9 'fox':4 'jump':5 'lazi':8 'quick':2
+row 2 | 'databas':2,7 'find':9 'index':8 'row':4 'store':3
+row 3 | '/a?b=c':12 '3.14':9 '42':8 'base':2 'de':3 'des':6 'donné':4 'example.com':11 'example.com/a?b=c':10 'les':1 'lign':7 'stockent':5 'user@example.com':13
+row 4 | '"x"' 'a':3 'b':1,2A 'it''s'
+done SELECT 4
+ready I
+> delete from d where v @@ 'dog'
+done DELETE 1
+ready I
+> select count(*) from d
+columns count:20:8:-1:0
+row 4
+done SELECT 1
+ready I
+> \parse web [25] select id from d where v @@ websearch_to_tsquery($1) order by id
+> \bind - web ['databases -cats']
+> \execute - 0
+> \bind - web ['"databases store"']
+> \execute - 0
+> \sync
+parsed
+bound
+row 2
+done SELECT 1
+bound
+row 2
+done SELECT 1
+ready I
+> select numnode(q), q::text from d where q is not null order by id
+columns numnode:23:4:-1:0 q:25:-1:-1:0
+row 3 | 'database' <-> 'store'
+row 2 | !'cat'
+row 2 | !'z'
+done SELECT 3
+ready I
+> select repeat('a', 2047)::tsvector is not null
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select repeat('a', 2047)::tsvector
+columns repeat:3614:-1:-1:0
+row 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+done SELECT 1
+ready I
+> select to_tsvector(repeat('a', 2047)) is not null
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select to_tsquery('the'), plainto_tsquery(''), ''::tsquery
+notice | S NOTICE | C 00000 | M text-search query doesn't contain lexemes: "" | P 48
+columns to_tsquery:3615:-1:-1:0 plainto_tsquery:3615:-1:-1:0 tsquery:3615:-1:-1:0
+notice | S NOTICE | C 00000 | M text-search query contains only stop words or doesn't contain lexemes, ignored
+notice | S NOTICE | C 00000 | M text-search query doesn't contain lexemes: ""
+row  |  | 
+done SELECT 1
+ready I
+> drop table d
+done DROP TABLE
+ready I
+> create table w2 (id int primary key, body text, q tsquery)
+done CREATE TABLE
+ready I
+> insert into w2 values (1, 'The databases store <b>rows</b> of data-bases, and cats sleep on http://cats.example/x', 'cat & store'), (2, null, 'cat'), (3, '', null), (4, 'Nothing here', 'dog')
+done INSERT 0 4
+ready I
+> select id, ts_headline(body, q), ts_headline('english', body, q, 'MaxWords=6, MinWords=2, StartSel=[, StopSel=]') from w2 order by id
+columns id:23:4:-1:0 ts_headline:25:-1:-1:0 ts_headline:25:-1:-1:0
+row 1 | The databases <b>store</b>  rows  of data-bases, and <b>cats</b> sleep on http://cats.example/x | [store]  rows  of data-bases
+row 2 | null | null
+row 3 | null | null
+row 4 | Nothing here | Nothing here
+done SELECT 4
+ready I
+> select ts_headline('english', body, q, 'MaxWords=2, MinWords=6') from w2 where id = 1
+columns ts_headline:25:-1:-1:0
+error | S ERROR | C 22023 | M MinWords must be less than MaxWords
+ready I
+> select ts_headline('english', body, q, 'Nope=2') from w2 where id = 1
+columns ts_headline:25:-1:-1:0
+error | S ERROR | C 22023 | M unrecognized headline parameter: "Nope"
+ready I
+> select ts_headline('english', body, q, 'MaxWords=x') from w2 where id = 1
+columns ts_headline:25:-1:-1:0
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x"
+ready I
+> select ts_headline('english', '{"a": "the cats", "b": [1, "a cat", null]}'::jsonb, 'cat'), ts_headline('{"a": "the cats",  "b": 1}'::json, 'cat')
+columns ts_headline:3802:-1:-1:0 ts_headline:114:-1:-1:0
+row {"a": "the <b>cats</b>", "b": [1, "a <b>cat</b>", null]} | {"a":"the <b>cats</b>","b":1}
+done SELECT 1
+ready I
+> select ts_rewrite(q, 'cat', 'cat | feline'), ts_rewrite(q, 'dog'::tsquery, 'hound & !cat') from w2 order by id
+columns ts_rewrite:3615:-1:-1:0 ts_rewrite:3615:-1:-1:0
+row 'store' & ( 'cat' | 'feline' ) | 'store' & 'cat'
+row 'cat' | 'feline' | 'cat'
+row null | null
+row 'dog' | 'hound' & !'cat'
+done SELECT 4
+ready I
+> select ts_lexize('english_stem', 'Stores'), ts_lexize('pg_catalog.english_stem', 'the'), ts_lexize('simple', 'The')
+columns ts_lexize:1009:-1:-1:0 ts_lexize:1009:-1:-1:0 ts_lexize:1009:-1:-1:0
+row {store} | {} | {the}
+done SELECT 1
+ready I
+> select ts_lexize('nope', 'a')
+error | S ERROR | C 42704 | M text search dictionary "nope" does not exist | P 18
+ready I
+> select ts_lexize(0::regdictionary, 'a')
+error | S ERROR | C XX000 | M cache lookup failed for text search dictionary 0
+ready I
+> select * from ts_parse('default', 'a cat-dog 1.5 x@y.example')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+row 1 | a
+row 12 |  
+row 16 | cat-dog
+row 11 | cat
+row 12 | -
+row 11 | dog
+row 12 |  
+row 20 | 1.5
+row 12 |  
+row 4 | x@y.example
+done SELECT 10
+ready I
+> select * from ts_parse('pg_catalog.default', 'a') a, ts_parse(' "default" ', 'b') b, ts_parse('Pg_Catalog . DEFAULT', 'c')
+columns tokid:23:4:-1:0 token:25:-1:-1:0 tokid:23:4:-1:0 token:25:-1:-1:0 tokid:23:4:-1:0 token:25:-1:-1:0
+row 1 | a | 1 | b | 1 | c
+done SELECT 1
+ready I
+> select * from ts_parse('defaul', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42704 | M text search parser "defaul" does not exist
+ready I
+> select * from ts_parse('x.default', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 3F000 | M schema "x" does not exist
+ready I
+> select * from ts_parse('public.default', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42704 | M text search parser "public.default" does not exist
+ready I
+> select * from ts_parse('public.simple', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42704 | M text search parser "public.simple" does not exist
+ready I
+> select * from ts_parse('pg_catalog.simple', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42704 | M text search parser "pg_catalog.simple" does not exist
+ready I
+> select * from ts_parse('a.b.c', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 0A000 | M cross-database references are not implemented: a.b.c
+ready I
+> select * from ts_parse('a.b.c.default', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42601 | M improper qualified name (too many dotted names): a.b.c.default
+ready I
+> select * from ts_parse('a..b', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42602 | M invalid name syntax
+ready I
+> select * from ts_parse('', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42602 | M invalid name syntax
+ready I
+> select * from ts_parse('"a"b', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42602 | M invalid name syntax
+ready I
+> select * from ts_parse('12', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42704 | M text search parser "12" does not exist
+ready I
+> select * from ts_parse('-', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42704 | M text search parser "-" does not exist
+ready I
+> select * from ts_parse('"a.b"', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42704 | M text search parser "a.b" does not exist
+ready I
+> select * from ts_parse(5, 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C XX000 | M cache lookup failed for text search parser 5
+ready I
+> select * from ts_parse(null::text, 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+done SELECT 0
+ready I
+> select * from ts_token_type('default')
+columns tokid:23:4:-1:0 alias:25:-1:-1:0 description:25:-1:-1:0
+row 1 | asciiword | Word, all ASCII
+row 2 | word | Word, all letters
+row 3 | numword | Word, letters and digits
+row 4 | email | Email address
+row 5 | url | URL
+row 6 | host | Host
+row 7 | sfloat | Scientific notation
+row 8 | version | Version number
+row 9 | hword_numpart | Hyphenated word part, letters and digits
+row 10 | hword_part | Hyphenated word part, all letters
+row 11 | hword_asciipart | Hyphenated word part, all ASCII
+row 12 | blank | Space symbols
+row 13 | tag | XML tag
+row 14 | protocol | Protocol head
+row 15 | numhword | Hyphenated word, letters and digits
+row 16 | asciihword | Hyphenated word, all ASCII
+row 17 | hword | Hyphenated word, all letters
+row 18 | url_path | URL path
+row 19 | file | File or path name
+row 20 | float | Decimal notation
+row 21 | int | Signed integer
+row 22 | uint | Unsigned integer
+row 23 | entity | XML entity
+done SELECT 23
+ready I
+> select * from ts_token_type('Default') limit 1
+columns tokid:23:4:-1:0 alias:25:-1:-1:0 description:25:-1:-1:0
+row 1 | asciiword | Word, all ASCII
+done SELECT 1
+ready I
+> select * from ts_token_type('nope')
+columns tokid:23:4:-1:0 alias:25:-1:-1:0 description:25:-1:-1:0
+error | S ERROR | C 42704 | M text search parser "nope" does not exist
+ready I
+> select * from ts_token_type(1)
+columns tokid:23:4:-1:0 alias:25:-1:-1:0 description:25:-1:-1:0
+error | S ERROR | C XX000 | M cache lookup failed for text search parser 1
+ready I
+> select * from ts_debug('english', 'The cats of http://cats.example/x?y=1 <b> 42')
+columns alias:25:-1:-1:0 description:25:-1:-1:0 token:25:-1:-1:0 dictionaries:3770:-1:-1:0 dictionary:3769:4:-1:0 lexemes:1009:-1:-1:0
+row asciiword | Word, all ASCII | The | {english_stem} | english_stem | {}
+row blank | Space symbols |   | {} | null | null
+row asciiword | Word, all ASCII | cats | {english_stem} | english_stem | {cat}
+row blank | Space symbols |   | {} | null | null
+row asciiword | Word, all ASCII | of | {english_stem} | english_stem | {}
+row blank | Space symbols |   | {} | null | null
+row protocol | Protocol head | http:// | {} | null | null
+row url | URL | cats.example/x?y=1 | {simple} | simple | {cats.example/x?y=1}
+row host | Host | cats.example | {simple} | simple | {cats.example}
+row url_path | URL path | /x?y=1 | {simple} | simple | {/x?y=1}
+row blank | Space symbols |   | {} | null | null
+row tag | XML tag | <b> | {} | null | null
+row blank | Space symbols |   | {} | null | null
+row uint | Unsigned integer | 42 | {simple} | simple | {42}
+done SELECT 14
+ready I
+> select * from ts_debug('russian', 'The кошки')
+columns alias:25:-1:-1:0 description:25:-1:-1:0 token:25:-1:-1:0 dictionaries:3770:-1:-1:0 dictionary:3769:4:-1:0 lexemes:1009:-1:-1:0
+row asciiword | Word, all ASCII | The | {english_stem} | english_stem | {}
+row blank | Space symbols |   | {} | null | null
+row word | Word, all letters | кошки | {russian_stem} | russian_stem | {кошк}
+done SELECT 3
+ready I
+> select * from ts_debug('simple', 'The кошки')
+columns alias:25:-1:-1:0 description:25:-1:-1:0 token:25:-1:-1:0 dictionaries:3770:-1:-1:0 dictionary:3769:4:-1:0 lexemes:1009:-1:-1:0
+row asciiword | Word, all ASCII | The | {simple} | simple | {the}
+row blank | Space symbols |   | {} | null | null
+row word | Word, all letters | кошки | {simple} | simple | {кошки}
+done SELECT 3
+ready I
+> select * from ts_debug(5::regconfig, 'a')
+columns alias:25:-1:-1:0 description:25:-1:-1:0 token:25:-1:-1:0 dictionaries:3770:-1:-1:0 dictionary:3769:4:-1:0 lexemes:1009:-1:-1:0
+done SELECT 0
+ready I
+> select * from ts_debug('nope', 'a')
+error | S ERROR | C 42704 | M text search configuration "nope" does not exist | P 24
+ready I
+> select set_config('default_text_search_config', 'french', false)
+columns set_config:25:-1:-1:0
+row pg_catalog.french
+done SELECT 1
+ready I
+> select * from ts_debug('les chats')
+columns alias:25:-1:-1:0 description:25:-1:-1:0 token:25:-1:-1:0 dictionaries:3770:-1:-1:0 dictionary:3769:4:-1:0 lexemes:1009:-1:-1:0
+row asciiword | Word, all ASCII | les | {french_stem} | french_stem | {le}
+row blank | Space symbols |   | {} | null | null
+row asciiword | Word, all ASCII | chats | {french_stem} | french_stem | {chat}
+done SELECT 3
+ready I
+> select ts_headline('les chats', 'chat')
+columns ts_headline:25:-1:-1:0
+row les <b>chats</b>
+done SELECT 1
+ready I
+> reset default_text_search_config
+done RESET
+ready I
+> select id, l.* from w2, unnest(to_tsvector(body)) l order by id, lexeme
+columns id:23:4:-1:0 lexeme:25:-1:-1:0 positions:1005:-1:-1:0 weights:1009:-1:-1:0
+row 1 | /x | {15} | {D}
+row 1 | base | {8} | {D}
+row 1 | cat | {10} | {D}
+row 1 | cats.example | {14} | {D}
+row 1 | cats.example/x | {13} | {D}
+row 1 | data | {7} | {D}
+row 1 | data-bas | {6} | {D}
+row 1 | databas | {2} | {D}
+row 1 | row | {4} | {D}
+row 1 | sleep | {11} | {D}
+row 1 | store | {3} | {D}
+row 4 | noth | {1} | {D}
+done SELECT 12
+ready I
+> select * from unnest('a:1A,2 b'::tsvector)
+columns lexeme:25:-1:-1:0 positions:1005:-1:-1:0 weights:1009:-1:-1:0
+row a | {1,2} | {A,D}
+row b | null | null
+done SELECT 2
+ready I
+> \parse heads [25 3615] select ts_headline($1, $2, 'StartSel=<<, StopSel=>>'), (select string_agg(token, '|') from ts_parse('default', $1)) from w2 where id = 1
+> \bind - heads ['a cat' 'cat']
+> \execute - 0
+> \bind - heads [null 'cat']
+> \execute - 0
+> \sync
+parsed
+bound
+row a <<cat>> | a| |cat
+done SELECT 1
+bound
+row null | null
+done SELECT 1
+ready I
+> drop table w2
+done DROP TABLE
+ready I

@@ -183,6 +183,10 @@ kinds! {
     AclItem "aclitem" 1033 1034 16;
     /// pgvector's `vector`, under an OID of pscale's own (OQ-82).
     Vector "vector" 9000 9001 -1;
+    /// `tsvector`: the lexemes of a text.
+    Tsvector "tsvector" 3614 3643 -1;
+    /// `tsquery`: what a search looks for.
+    Tsquery "tsquery" 3615 3645 -1;
     /// `void`, what a function without a result returns: an empty string.
     Void "void" 2278 0 4;
 }

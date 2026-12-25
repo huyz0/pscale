@@ -13,6 +13,9 @@ use crate::error::{ExecError, Result, SqlState};
 use crate::types::array::{ArrayRef, Dim, build, empty};
 use crate::types::{Datum, TypeKind};
 
+/// The number of `default`, the only text search parser there is.
+pub const DEFAULT_PARSER: u32 = 3722;
+
 /// What a session calls the objects of its catalog.
 pub trait Names: Send + Sync {
     /// Appends what the object `oid` prints as, a `kind`; false if there is none.
@@ -21,6 +24,9 @@ pub trait Names: Send + Sync {
     /// The object that `name`, neither `-` nor a number, stands for as a `kind`, or the error
     /// that there is none.
     fn find(&self, kind: TypeKind, name: &str) -> Result<u32>;
+
+    /// The text search parser that `name` stands for, or the error that there is none.
+    fn parser(&self, name: &str) -> Result<u32>;
 
     /// The function `oid` of `pg_proc`, which says something of an object, over `args`; what it
     /// prints of values is in `style`.
@@ -32,6 +38,15 @@ pub trait Names: Send + Sync {
 pub struct Named(pub Option<Arc<dyn Names>>);
 
 impl Named {
+    /// The text search parser of this name.
+    pub(crate) fn parser(&self, name: &str) -> Result<u32> {
+        match &self.0 {
+            Some(names) => names.parser(name),
+            None if name == "default" => Ok(DEFAULT_PARSER),
+            None => Err(ExecError::unsupported("names of parsers outside a server")),
+        }
+    }
+
     /// The function `oid` of `pg_proc`, which says something of an object, over `args`.
     pub(crate) fn call(&self, oid: u32, args: &[Datum], style: &Style) -> Result<Datum> {
         match &self.0 {
@@ -207,6 +222,9 @@ mod tests {
                 "two" => Ok(2),
                 _ => Err(ExecError::new(SqlState::UndefinedTable, name)),
             }
+        }
+        fn parser(&self, name: &str) -> Result<u32> {
+            self.find(TypeKind::Oid, name)
         }
         fn call(&self, oid: u32, args: &[Datum], _: &Style) -> Result<Datum> {
             Ok(Datum::Text(format!("{oid} of {args:?}").into()))

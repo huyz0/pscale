@@ -1947,6 +1947,7 @@ dependencies = [
  "pscale-float",
  "pscale-regex",
  "pscale-sim",
+ "pscale-text",
  "stats_alloc",
  "unicode-normalization",
 ]
@@ -2155,6 +2156,7 @@ dependencies = [
  "prost",
  "pscale-crypto",
  "pscale-exec",
+ "pscale-text",
  "serde_json",
  "stats_alloc",
  "tikv-jemallocator",

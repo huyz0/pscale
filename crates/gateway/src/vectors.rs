@@ -1,6 +1,8 @@
-//! The two forms of pgvector's `vector` on the wire: `vector_out`, `vector_send` and `vector_recv`.
+//! The two forms on the wire of long values: pgvector's `vector`, and `tsvector` and `tsquery`.
 
 use pscale_exec::scalar::array::Printer;
+use pscale_exec::scalar::eval::Env;
+use pscale_exec::scalar::search;
 use pscale_exec::scalar::vector::{Vector, check_dims, check_element};
 use pscale_exec::types::{Datum, TypeKind};
 use pscale_wire::{PgError, Values};
@@ -8,14 +10,14 @@ use pscale_wire::{PgError, Values};
 use crate::error::{Result, fail};
 use crate::params::Of;
 
-/// Appends its dimensions and an unused number of two bytes each, and then its elements.
+/// `vector_send`: its dimensions and an unused number of two bytes each, and then its elements.
 pub(crate) fn send(v: Vector<'_>, out: &mut Vec<u8>) {
     out.extend_from_slice(&(v.dims() as u16).to_be_bytes());
     out.extend_from_slice(&[0; 2]);
     out.extend(v.elements().flat_map(f32::to_be_bytes));
 }
 
-/// Reads what [`send`] writes.
+/// `vector_recv`: what [`send`] writes.
 pub(crate) fn recv(v: &[u8], of: Of) -> Result<Datum> {
     let short = || fail(b"08P01", "insufficient data left in message");
     let Some((&[a, b, c, d], elements)) = v.split_first_chunk() else {
@@ -43,57 +45,105 @@ pub(crate) fn recv(v: &[u8], of: Of) -> Result<Datum> {
     Ok(Datum::Packed(TypeKind::Vector, bytes.into()))
 }
 
+/// `tsvectorrecv` and `tsqueryrecv`.
+pub(crate) fn recv_search(v: &[u8], kind: TypeKind, of: Of, env: &Env<'_>) -> Result<Datum> {
+    let _held = search::reading(env.budget, v.len())?;
+    let mut bytes = Vec::new();
+    match search::receive(kind, v, &mut bytes)? {
+        0 => Ok(Datum::Packed(kind, bytes.into())),
+        _ => of.too_long(),
+    }
+}
+
 /// The most bytes that the text of an element takes, a comma among them: `-1.17549435e-38,`.
 const TEXT: usize = 16;
 
-/// The most bytes that the text of a column takes, whose rows' offsets are `at`, for `rows` of them.
-fn longest(at: &[u32], rows: Option<&[u32]>) -> usize {
-    let bytes = match rows {
+/// The bytes of a column whose rows' offsets are `at`, of `rows` alone if there are some.
+fn size(at: &[u32], rows: Option<&[u32]>) -> usize {
+    match rows {
         Some(rows) => rows.iter().map(|&r| row(at, r as usize).len()).sum(),
         None => (at[at.len() - 1] - at[0]) as usize,
-    };
-    bytes / 4 * TEXT + 2 * rows.map_or(at.len(), <[u32]>::len)
+    }
+}
+
+/// The most bytes that the text of such a column of `vector` takes.
+fn longest(at: &[u32], rows: Option<&[u32]>) -> usize {
+    size(at, rows) / 4 * TEXT + 2 * rows.map_or(at.len(), <[u32]>::len)
 }
 
 fn row(at: &[u32], r: usize) -> std::ops::Range<usize> {
     at[r] as usize..at[r + 1] as usize
 }
 
-/// A column of vectors as text or in binary, of `rows` alone if there are some.
+/// Whether [`column()`] writes values of this kind.
+pub(crate) fn is(kind: TypeKind) -> bool {
+    kind == TypeKind::Vector || search::is(kind)
+}
+
+/// A column of such values as text or in binary, of `rows` alone if there are some.
 pub(crate) fn column<'a, 'b>(
-    from: (&[u32], &[u8]),
+    (kind, at, bytes): (TypeKind, &[u32], &[u8]),
     rows: Option<&[u32]>,
     shown: bool,
     (offsets, text, data): (&'a mut Vec<u32>, &'a mut String, &'a mut Vec<u8>),
     mut printer: Printer<'b>,
     held: &mut Vec<Printer<'b>>,
 ) -> Result<Values<'a>> {
+    let (from, is_vector) = ((at, bytes), kind == TypeKind::Vector);
     if !shown {
-        each(from, rows, (offsets, data), send, Vec::len);
+        match is_vector {
+            true => each(from, rows, (offsets, data), |b, out| {
+                send(Vector::of(b), out)
+            }),
+            false => each(from, rows, (offsets, data), |b, out| {
+                search::send(kind, b, out)
+            }),
+        }
         return Ok(Values::Bytea { offsets, data });
     }
-    let counted = printer.count(longest(from.0, rows));
+    let counted = printer.count(match is_vector {
+        true => longest(at, rows),
+        false => size(at, rows) * search::TEXT,
+    });
     held.push(printer);
     counted?;
-    each(
-        from,
-        rows,
-        (offsets, text),
-        |v, out| v.write(out),
-        String::len,
-    );
+    if !is_vector {
+        each(from, rows, (offsets, data), |b, out| {
+            search::print(kind, b, out)
+        });
+        return Ok(Values::Text { offsets, data });
+    }
+    each(from, rows, (offsets, text), |b, out| {
+        Vector::of(b).write(out)
+    });
     let data = text.as_bytes();
     Ok(Values::Text { offsets, data })
 }
 
-/// Has `write` append each vector of a column to `out`, of `rows` alone if there are some: values are
-/// so long that those that are not sent are worth passing over. `len` is of what `out` holds.
-fn each<T>(
+/// What values are appended to.
+trait Out {
+    fn len(&self) -> usize;
+}
+
+impl Out for Vec<u8> {
+    fn len(&self) -> usize {
+        self.len()
+    }
+}
+
+impl Out for String {
+    fn len(&self) -> usize {
+        self.len()
+    }
+}
+
+/// Has `write` append each value of a column to `out`, of `rows` alone if there are some: values are
+/// so long that those that are not sent are worth passing over.
+fn each<T: Out>(
     (at, data): (&[u32], &[u8]),
     rows: Option<&[u32]>,
     (offsets, out): (&mut Vec<u32>, &mut T),
-    write: impl Fn(Vector<'_>, &mut T),
-    len: impl Fn(&T) -> usize,
+    write: impl Fn(&[u8], &mut T),
 ) {
     offsets.push(0);
     let mut rows = rows.map(|rows| rows.iter().copied().peekable());
@@ -102,12 +152,12 @@ fn each<T>(
             Some(rows) => rows.next_if_eq(&(r as u32)).is_some(),
             None => true,
         };
-        // A null holds no bytes, and no vector is so.
+        // A null holds no bytes, and no value is so.
         let bytes = &data[row(at, r)];
         if sent && !bytes.is_empty() {
-            write(Vector::of(bytes), out);
+            write(bytes, out);
         }
-        offsets.push(len(out) as u32);
+        offsets.push(out.len() as u32);
     }
 }
 
@@ -132,7 +182,7 @@ mod tests {
         let write = |rows: Option<&[u32]>| {
             let (mut offsets, mut out) = (Vec::new(), String::new());
             let to = (&mut offsets, &mut out);
-            each((&at, &data), rows, to, |v, out| v.write(out), String::len);
+            each((&at, &data), rows, to, |b, out| Vector::of(b).write(out));
             assert!(out.len() <= longest(&at, rows), "{out}");
             let one = |w: &[u32]| out[w[0] as usize..w[1] as usize].to_string();
             offsets.windows(2).map(one).collect::<Vec<_>>()

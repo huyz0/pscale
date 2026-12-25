@@ -212,10 +212,32 @@ impl<'a, W: Watch> Reader<'a, '_, W> {
                 return Ok(Some((token, Read::TooLong)));
             }
             if let Some(dictionary) = self.configuration.dictionary(token.kind) {
-                let lexeme = dictionary.lexeme(token.text, &mut self.room.word);
-                return Ok(Some((token, lexeme.map_or(Read::Stop, Read::Lexeme))));
+                return Ok(Some((token, self.reads(dictionary, token))));
             }
         }
+    }
+
+    /// The next token, and what becomes of it if it has a dictionary.
+    pub(crate) fn any(&mut self) -> Result<Option<(Token<'a>, Option<Read<'_>>)>, W::Stop> {
+        let Some(token) = self.parser.next().transpose()? else {
+            return Ok(None);
+        };
+        Ok(Some((token, self.look(token))))
+    }
+
+    #[inline]
+    fn look<'s>(&'s mut self, token: Token<'s>) -> Option<Read<'s>> {
+        if token.text.len() > MAX_LEXEME {
+            return Some(Read::TooLong);
+        }
+        let dictionary = self.configuration.dictionary(token.kind)?;
+        Some(self.reads(dictionary, token))
+    }
+
+    #[inline]
+    fn reads<'s>(&'s mut self, dictionary: Dictionary, token: Token<'s>) -> Read<'s> {
+        let lexeme = dictionary.lexeme(token.text, &mut self.room.word);
+        lexeme.map_or(Read::Stop, Read::Lexeme)
     }
 }
 

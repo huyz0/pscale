@@ -1261,3 +1261,41 @@ with x as (values (1, 2), (3)) select * from x
 with x as (select 1 as a) select x.xmin from x
 --# describe
 select s.ctid from (select a from t) s
+--# error
+select 'a'::tsvector @@ 1
+--# error
+select 'a'::tsvector + 'b'::tsvector
+--# error
+select a::tsvector from t
+--# error
+select 'a'::tsvector::int4
+--# error
+select 'a'::tsvector::tsquery
+--# error
+select sum('a'::tsvector)
+--# error
+select setweight('a'::tsvector)
+--# error
+select to_tsquery(a) from t
+--# error
+select 'a'::tsvector like 'a'
+--# error
+select 'a'::tsvector(3)
+--# error
+select ts_headline(1, 'x')
+--# error
+select ts_rewrite('a'::tsquery, 1, 2)
+--# error
+select ts_lexize('english_stem')
+--# error
+select * from ts_parse('default')
+--# error
+select * from ts_token_type()
+--# error
+select * from ts_debug('english', 'a', 'b')
+--# error
+select * from ts_parse('default', 'a') as p(a, b, c)
+--# error
+select nope from ts_debug('a')
+--# error
+select * from unnest('a'::tsquery)

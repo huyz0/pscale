@@ -43,6 +43,8 @@ pub(super) enum Kind {
     DateStyle,
     TimeZone,
     Encoding,
+    /// The name of a text search configuration.
+    Search,
     /// `SET` is refused: a fact about the server.
     Internal,
     /// `SET` is refused: given when the server starts.
@@ -165,6 +167,12 @@ const OWN: &[Setting] = &[
         },
         "100",
         "Sets the default statistics target.",
+    ),
+    set(
+        "default_text_search_config",
+        Kind::Search,
+        "pg_catalog.english",
+        "Sets default text search configuration.",
     ),
     set(
         "default_transaction_deferrable",

@@ -4395,3 +4395,65 @@ insert into t (a, b) with x as (select 301 as k, 5 as v) select k, v from x retu
 with recursive x(n) as (select 1 union all (select s.v from (with y as materialized (select n from x) select y.n*10+v as v from generate_series(1,3) v, y where y.n<100 order by 1 limit (select case when max(n)=1 then 1 end from y)) s)) select n from x
 --# rows
 with recursive x(n) as (select 1 union all (select s.v from (with y as materialized (select n from x) select y.n*10+v as v from generate_series(1,3) v, y where y.n<100 order by 1 limit (select case when max(n)=1 then 1 else 2 end from y)) s)) select n from x
+--# rows
+select a, c::tsvector v from t where c is null or c <> '' order by c::tsvector desc, a
+--# rows
+select a from t where c @@ 'apple' order by a
+--# rows
+select a, to_tsvector(c) @@ 'appl | cherri', to_tsvector(3748::oid::regconfig, c), to_tsquery(12368::oid::regconfig, c), c @@ to_tsquery('!banana') from t
+--# rows
+select to_tsvector(3748::oid::regconfig, c) v, count(*), min(a) from t group by v
+--# rows
+select distinct plainto_tsquery(3748::oid::regconfig, c) from t
+--# rows
+select x.a, y.a from t x join t y on to_tsvector(x.c) = to_tsvector(y.c)
+--# rows
+select x.a, y.a from t x join t y on plainto_tsquery(x.c) = plainto_tsquery(y.c) and x.a < y.a
+--# rows
+select a, ts_rank(to_tsvector(c || ' and apple pie'), 'appl | pie:*'), ts_rank_cd(to_tsvector(c || ' and apple pie'), 'appl & pie', a) from t
+--# rows
+select array_agg(to_tsvector(c) order by a), string_agg(to_tsvector(c)::text, ',' order by a) from t
+--# rows
+select a, setweight(to_tsvector(c), 'B') || to_tsvector(3748::oid::regconfig, y), length(to_tsvector(y)) from t join u on t.a = u.x
+--# rows
+select a, tsvector_to_array(to_tsvector(c)), ts_delete(to_tsvector(c), 'appl'), ts_filter(setweight(to_tsvector(c), 'a'), '{A}') from t
+--# rows
+select 'a'::tsquery = 'a:B', 'a'::tsquery < 'b', 'a & b'::tsquery @> c::tsquery, numnode(c::tsquery), querytree(c::tsquery) from t where c <> ''
+--# rows
+select y::tsquery from u where y::tsquery in (select 'one'::tsquery union all select 'two:A')
+--# rows
+select v from (select 'a:1'::tsvector v union select 'a:2' union select 'a:1') s
+--# rows
+select max(to_tsvector(c)::text), count(distinct to_tsvector(c)) from t
+--# rows
+select case when a > 5 then to_tsvector(c) else ''::tsvector end, nullif(to_tsvector(c), 'appl:1'), coalesce(to_tsvector(c), 'none') from t
+--# rows
+select to_tsvector(b[1]) @@ 'b', array_to_tsvector(b) from r where k < 4
+--# rows
+select to_tsvector(json_build_object('a', c)), jsonb_to_tsvector(3748::oid::regconfig, jsonb_build_array(c, a), '["string", "numeric"]') from t
+--# rows
+select c::tsquery <-> 'x', tsquery_phrase(c::tsquery, 'x', 2), c::tsquery || 'x', c::tsquery && 'x', !! c::tsquery from t where c <> ''
+--# rows
+select a, ts_headline(c, 'appl | fox | b'), ts_headline(3748::oid::regconfig, c || ' and an apple a day', plainto_tsquery('apple day'), 'MaxFragments=2, MaxWords=5, MinWords=1, StartSel="<", StopSel=">"') from t
+--# rows
+select ts_headline(json_build_object('a', c, 'b', json_build_array(a, c)), 'a | b'), ts_headline(jsonb_build_array(c, a, true), 'a | b', 'HighlightAll=true') from t
+--# rows
+select ts_rewrite(c::tsquery && 'q', 'q', 'r | s'), ts_rewrite(c::tsquery, c::tsquery, '') from t where c <> ''
+--# rows
+select a, p.* from t, ts_parse('default', t.c || ' http://a.example/b?c=1 x-y') p
+--# rows
+select a, p.* from t left join lateral ts_parse(3722, t.c) p on p.tokid = 1
+--# rows
+select count(*), max(alias), min(description) from ts_token_type('default')
+--# rows
+select * from ts_token_type(3722) where tokid between 3 and 9
+--# rows
+select a, alias, token, dictionaries[1]::oid, cardinality(dictionaries), dictionary::oid, lexemes from t, ts_debug(t.c || ' the fox-hounds 42')
+--# rows
+select * from t, ts_debug(null, t.c)
+--# rows
+select a, l.* from t, unnest(setweight(to_tsvector(t.c || ' a apple pie apple'), 'B') || 'plain') with ordinality as l(lexeme, at, weight, n)
+--# rows
+select * from unnest('a:1A,2 b'::tsvector, array[1, 2, 3], 'z'::tsvector)
+--# rows
+select sum(cardinality(positions)) from t, unnest(to_tsvector(t.c)) u where 'A' <> all (weights)

@@ -5,6 +5,7 @@ use std::cmp::Ordering;
 
 use super::call::{Arg, Cx, Sink, array, int};
 use crate::error::{ExecError, Result, SqlState};
+use crate::scalar::search;
 use crate::types::TypeKind;
 use crate::types::array::{ArrayRef, Dim, compare as array_order};
 use crate::types::jsonb;
@@ -112,7 +113,10 @@ pub(super) fn same(kind: TypeKind) -> Result<Same> {
         TypeKind::Numeric => |x, y| packed::compare::numeric(x, y).is_eq(),
         TypeKind::Interval => |x, y| packed::compare::interval(x, y).is_eq(),
         TypeKind::Jsonb => jsonb::equal,
-        _ => |x, y| packed::compare::bpchar(x, y).is_eq(),
+        TypeKind::Vector => |x, y| packed::compare::vector(x, y).is_eq(),
+        TypeKind::Tsquery => |x, y| search::equal(TypeKind::Tsquery, x, y),
+        TypeKind::Bpchar => |x, y| packed::compare::bpchar(x, y).is_eq(),
+        _ => unreachable!("arrays of {kind:?} have no elements to compare"),
     })
 }
 

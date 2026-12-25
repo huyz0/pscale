@@ -78,7 +78,9 @@ impl Step {
             | TypeKind::Varbit
             | TypeKind::Int2Vector
             | TypeKind::OidVector
-            | TypeKind::Vector => Step::Packed(kind),
+            | TypeKind::Vector
+            | TypeKind::Tsvector
+            | TypeKind::Tsquery => Step::Packed(kind),
             TypeKind::Macaddr => Step::Mac,
             TypeKind::Char => Step::Char,
             TypeKind::Array(_) => Step::Array(kind.element().unwrap_or(kind)),

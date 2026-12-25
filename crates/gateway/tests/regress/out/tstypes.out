@@ -1,0 +1,1200 @@
+> 0 SET extra_float_digits = 0
+done SET
+ready I
+> 1 SELECT '1'::tsvector
+columns tsvector:3614:-1:-1:0
+row '1'
+done SELECT 1
+ready I
+> 2 SELECT '1 '::tsvector
+columns tsvector:3614:-1:-1:0
+row '1'
+done SELECT 1
+ready I
+> 3 SELECT ' 1'::tsvector
+columns tsvector:3614:-1:-1:0
+row '1'
+done SELECT 1
+ready I
+> 4 SELECT ' 1 '::tsvector
+columns tsvector:3614:-1:-1:0
+row '1'
+done SELECT 1
+ready I
+> 5 SELECT '1 2'::tsvector
+columns tsvector:3614:-1:-1:0
+row '1' '2'
+done SELECT 1
+ready I
+> 6 SELECT '''1 2'''::tsvector
+columns tsvector:3614:-1:-1:0
+row '1 2'
+done SELECT 1
+ready I
+> 7 SELECT E'''1 \\''2'''::tsvector
+columns tsvector:3614:-1:-1:0
+row '1 ''2'
+done SELECT 1
+ready I
+> 8 SELECT E'''1 \\''2''3'::tsvector
+columns tsvector:3614:-1:-1:0
+row '1 ''2' '3'
+done SELECT 1
+ready I
+> 9 SELECT E'''1 \\''2'' 3'::tsvector
+columns tsvector:3614:-1:-1:0
+row '1 ''2' '3'
+done SELECT 1
+ready I
+> 10 SELECT E'''1 \\''2'' '' 3'' 4 '::tsvector
+columns tsvector:3614:-1:-1:0
+row ' 3' '1 ''2' '4'
+done SELECT 1
+ready I
+> 11 SELECT $$'\\as' ab\c ab\\c AB\\\c ab\\\\c$$::tsvector
+columns tsvector:3614:-1:-1:0
+row 'AB\\c' '\\as' 'ab\\\\c' 'ab\\c' 'abc'
+done SELECT 1
+ready I
+> 12 SELECT tsvectorin(tsvectorout($$'\\as' ab\c ab\\c AB\\\c ab\\\\c$$::tsvector))
+columns tsvectorin:3614:-1:-1:0
+row 'AB\\c' '\\as' 'ab\\\\c' 'ab\\c' 'abc'
+done SELECT 1
+ready I
+> 13 SELECT '''w'':4A,3B,2C,1D,5 a:8'
+columns ?column?:25:-1:-1:0
+row 'w':4A,3B,2C,1D,5 a:8
+done SELECT 1
+ready I
+> 14 SELECT 'a:3A b:2a'::tsvector || 'ba:1234 a:1B'
+columns ?column?:3614:-1:-1:0
+row 'a':3A,4B 'b':2A 'ba':1237
+done SELECT 1
+ready I
+> 15 SELECT $$'' '1' '2'$$::tsvector
+error | S ERROR | C 42601 | M syntax error in tsvector: "'' '1' '2'" | P 8
+ready I
+> 16 SELECT pg_input_is_valid('foo', 'tsvector')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 17 SELECT pg_input_is_valid($$''$$, 'tsvector')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 18 SELECT * FROM pg_input_error_info($$''$$, 'tsvector')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row syntax error in tsvector: "''" | null | null | 42601
+done SELECT 1
+ready I
+> 19 SELECT '1'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1'
+done SELECT 1
+ready I
+> 20 SELECT '1 '::tsquery
+columns tsquery:3615:-1:-1:0
+row '1'
+done SELECT 1
+ready I
+> 21 SELECT ' 1'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1'
+done SELECT 1
+ready I
+> 22 SELECT ' 1 '::tsquery
+columns tsquery:3615:-1:-1:0
+row '1'
+done SELECT 1
+ready I
+> 23 SELECT '''1 2'''::tsquery
+columns tsquery:3615:-1:-1:0
+row '1 2'
+done SELECT 1
+ready I
+> 24 SELECT E'''1 \\''2'''::tsquery
+columns tsquery:3615:-1:-1:0
+row '1 ''2'
+done SELECT 1
+ready I
+> 25 SELECT '!1'::tsquery
+columns tsquery:3615:-1:-1:0
+row !'1'
+done SELECT 1
+ready I
+> 26 SELECT '1|2'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' | '2'
+done SELECT 1
+ready I
+> 27 SELECT '1|!2'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' | !'2'
+done SELECT 1
+ready I
+> 28 SELECT '!1|2'::tsquery
+columns tsquery:3615:-1:-1:0
+row !'1' | '2'
+done SELECT 1
+ready I
+> 29 SELECT '!1|!2'::tsquery
+columns tsquery:3615:-1:-1:0
+row !'1' | !'2'
+done SELECT 1
+ready I
+> 30 SELECT '!(!1|!2)'::tsquery
+columns tsquery:3615:-1:-1:0
+row !( !'1' | !'2' )
+done SELECT 1
+ready I
+> 31 SELECT '!(!1|2)'::tsquery
+columns tsquery:3615:-1:-1:0
+row !( !'1' | '2' )
+done SELECT 1
+ready I
+> 32 SELECT '!(1|!2)'::tsquery
+columns tsquery:3615:-1:-1:0
+row !( '1' | !'2' )
+done SELECT 1
+ready I
+> 33 SELECT '!(1|2)'::tsquery
+columns tsquery:3615:-1:-1:0
+row !( '1' | '2' )
+done SELECT 1
+ready I
+> 34 SELECT '1&2'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' & '2'
+done SELECT 1
+ready I
+> 35 SELECT '!1&2'::tsquery
+columns tsquery:3615:-1:-1:0
+row !'1' & '2'
+done SELECT 1
+ready I
+> 36 SELECT '1&!2'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' & !'2'
+done SELECT 1
+ready I
+> 37 SELECT '!1&!2'::tsquery
+columns tsquery:3615:-1:-1:0
+row !'1' & !'2'
+done SELECT 1
+ready I
+> 38 SELECT '(1&2)'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' & '2'
+done SELECT 1
+ready I
+> 39 SELECT '1&(2)'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' & '2'
+done SELECT 1
+ready I
+> 40 SELECT '!(1)&2'::tsquery
+columns tsquery:3615:-1:-1:0
+row !'1' & '2'
+done SELECT 1
+ready I
+> 41 SELECT '!(1&2)'::tsquery
+columns tsquery:3615:-1:-1:0
+row !( '1' & '2' )
+done SELECT 1
+ready I
+> 42 SELECT '1|2&3'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' | '2' & '3'
+done SELECT 1
+ready I
+> 43 SELECT '1|(2&3)'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' | '2' & '3'
+done SELECT 1
+ready I
+> 44 SELECT '(1|2)&3'::tsquery
+columns tsquery:3615:-1:-1:0
+row ( '1' | '2' ) & '3'
+done SELECT 1
+ready I
+> 45 SELECT '1|2&!3'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' | '2' & !'3'
+done SELECT 1
+ready I
+> 46 SELECT '1|!2&3'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' | !'2' & '3'
+done SELECT 1
+ready I
+> 47 SELECT '!1|2&3'::tsquery
+columns tsquery:3615:-1:-1:0
+row !'1' | '2' & '3'
+done SELECT 1
+ready I
+> 48 SELECT '!1|(2&3)'::tsquery
+columns tsquery:3615:-1:-1:0
+row !'1' | '2' & '3'
+done SELECT 1
+ready I
+> 49 SELECT '!(1|2)&3'::tsquery
+columns tsquery:3615:-1:-1:0
+row !( '1' | '2' ) & '3'
+done SELECT 1
+ready I
+> 50 SELECT '(!1|2)&3'::tsquery
+columns tsquery:3615:-1:-1:0
+row ( !'1' | '2' ) & '3'
+done SELECT 1
+ready I
+> 51 SELECT '1|(2|(4|(5|6)))'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' | '2' | '4' | '5' | '6'
+done SELECT 1
+ready I
+> 52 SELECT '1|2|4|5|6'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' | '2' | '4' | '5' | '6'
+done SELECT 1
+ready I
+> 53 SELECT '1&(2&(4&(5&6)))'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' & '2' & '4' & '5' & '6'
+done SELECT 1
+ready I
+> 54 SELECT '1&2&4&5&6'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' & '2' & '4' & '5' & '6'
+done SELECT 1
+ready I
+> 55 SELECT '1&(2&(4&(5|6)))'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' & '2' & '4' & ( '5' | '6' )
+done SELECT 1
+ready I
+> 56 SELECT '1&(2&(4&(5|!6)))'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' & '2' & '4' & ( '5' | !'6' )
+done SELECT 1
+ready I
+> 57 SELECT E'1&(''2''&('' 4''&(\\|5 | ''6 \\'' !|&'')))'::tsquery
+columns tsquery:3615:-1:-1:0
+row '1' & '2' & ' 4' & ( '|5' | '6 '' !|&' )
+done SELECT 1
+ready I
+> 58 SELECT $$'\\as'$$::tsquery
+columns tsquery:3615:-1:-1:0
+row '\\as'
+done SELECT 1
+ready I
+> 59 SELECT 'a:* & nbb:*ac | doo:a* | goo'::tsquery
+columns tsquery:3615:-1:-1:0
+row 'a':* & 'nbb':*AC | 'doo':*A | 'goo'
+done SELECT 1
+ready I
+> 60 SELECT '!!b'::tsquery
+columns tsquery:3615:-1:-1:0
+row !!'b'
+done SELECT 1
+ready I
+> 61 SELECT '!!!b'::tsquery
+columns tsquery:3615:-1:-1:0
+row !!!'b'
+done SELECT 1
+ready I
+> 62 SELECT '!(!b)'::tsquery
+columns tsquery:3615:-1:-1:0
+row !!'b'
+done SELECT 1
+ready I
+> 63 SELECT 'a & !!b'::tsquery
+columns tsquery:3615:-1:-1:0
+row 'a' & !!'b'
+done SELECT 1
+ready I
+> 64 SELECT '!!a & b'::tsquery
+columns tsquery:3615:-1:-1:0
+row !!'a' & 'b'
+done SELECT 1
+ready I
+> 65 SELECT '!!a & !!b'::tsquery
+columns tsquery:3615:-1:-1:0
+row !!'a' & !!'b'
+done SELECT 1
+ready I
+> 66 SELECT pg_input_is_valid('foo', 'tsquery')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 67 SELECT pg_input_is_valid('foo!', 'tsquery')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 68 SELECT * FROM pg_input_error_info('foo!', 'tsquery')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row syntax error in tsquery: "foo!" | null | null | 42601
+done SELECT 1
+ready I
+> 69 SELECT * FROM pg_input_error_info('a <100000> b', 'tsquery')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row distance in phrase operator must be an integer value between zero and 16384 inclusive | null | null | 22023
+done SELECT 1
+ready I
+> 70 SELECT 'a' < 'b & c'::tsquery as "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 71 SELECT 'a' > 'b & c'::tsquery as "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 72 SELECT 'a | f' < 'b & c'::tsquery as "false"
+columns false:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 73 SELECT 'a | ff' < 'b & c'::tsquery as "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 74 SELECT 'a | f | g' < 'b & c'::tsquery as "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 75 SELECT numnode( 'new'::tsquery )
+columns numnode:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 76 SELECT numnode( 'new & york'::tsquery )
+columns numnode:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> 77 SELECT numnode( 'new & york | qwery'::tsquery )
+columns numnode:23:4:-1:0
+row 5
+done SELECT 1
+ready I
+> 78 SELECT 'foo & bar'::tsquery && 'asd'
+columns ?column?:3615:-1:-1:0
+row 'foo' & 'bar' & 'asd'
+done SELECT 1
+ready I
+> 79 SELECT 'foo & bar'::tsquery || 'asd & fg'
+columns ?column?:3615:-1:-1:0
+row 'foo' & 'bar' | 'asd' & 'fg'
+done SELECT 1
+ready I
+> 80 SELECT 'foo & bar'::tsquery || !!'asd & fg'::tsquery
+columns ?column?:3615:-1:-1:0
+row 'foo' & 'bar' | !( 'asd' & 'fg' )
+done SELECT 1
+ready I
+> 81 SELECT 'foo & bar'::tsquery && 'asd | fg'
+columns ?column?:3615:-1:-1:0
+row 'foo' & 'bar' & ( 'asd' | 'fg' )
+done SELECT 1
+ready I
+> 82 SELECT 'a' <-> 'b & d'::tsquery
+columns ?column?:3615:-1:-1:0
+row 'a' <-> ( 'b' & 'd' )
+done SELECT 1
+ready I
+> 83 SELECT 'a & g' <-> 'b & d'::tsquery
+columns ?column?:3615:-1:-1:0
+row ( 'a' & 'g' ) <-> ( 'b' & 'd' )
+done SELECT 1
+ready I
+> 84 SELECT 'a & g' <-> 'b | d'::tsquery
+columns ?column?:3615:-1:-1:0
+row ( 'a' & 'g' ) <-> ( 'b' | 'd' )
+done SELECT 1
+ready I
+> 85 SELECT 'a & g' <-> 'b <-> d'::tsquery
+columns ?column?:3615:-1:-1:0
+row ( 'a' & 'g' ) <-> ( 'b' <-> 'd' )
+done SELECT 1
+ready I
+> 86 SELECT tsquery_phrase('a <3> g', 'b & d', 10)
+columns tsquery_phrase:3615:-1:-1:0
+row 'a' <3> 'g' <10> ( 'b' & 'd' )
+done SELECT 1
+ready I
+> 87 SELECT 'a b:89  ca:23A,64b d:34c'::tsvector @@ 'd:AC & ca' as "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 88 SELECT 'a b:89  ca:23A,64b d:34c'::tsvector @@ 'd:AC & ca:B' as "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 89 SELECT 'a b:89  ca:23A,64b d:34c'::tsvector @@ 'd:AC & ca:A' as "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 90 SELECT 'a b:89  ca:23A,64b d:34c'::tsvector @@ 'd:AC & ca:C' as "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 91 SELECT 'a b:89  ca:23A,64b d:34c'::tsvector @@ 'd:AC & ca:CB' as "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 92 SELECT 'a b:89  ca:23A,64b d:34c'::tsvector @@ 'd:AC & c:*C' as "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 93 SELECT 'a b:89  ca:23A,64b d:34c'::tsvector @@ 'd:AC & c:*CB' as "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 94 SELECT 'a b:89  ca:23A,64b cb:80c d:34c'::tsvector @@ 'd:AC & c:*C' as "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 95 SELECT 'a b:89  ca:23A,64c cb:80b d:34c'::tsvector @@ 'd:AC & c:*C' as "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 96 SELECT 'a b:89  ca:23A,64c cb:80b d:34c'::tsvector @@ 'd:AC & c:*B' as "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 97 SELECT 'wa:1D wb:2A'::tsvector @@ 'w:*D & w:*A'::tsquery as "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 98 SELECT 'wa:1D wb:2A'::tsvector @@ 'w:*D <-> w:*A'::tsquery as "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 99 SELECT 'wa:1A wb:2D'::tsvector @@ 'w:*D <-> w:*A'::tsquery as "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 100 SELECT 'wa:1A'::tsvector @@ 'w:*A'::tsquery as "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 101 SELECT 'wa:1A'::tsvector @@ 'w:*D'::tsquery as "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 102 SELECT 'wa:1A'::tsvector @@ '!w:*A'::tsquery as "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 103 SELECT 'wa:1A'::tsvector @@ '!w:*D'::tsquery as "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 104 SELECT strip('wa:1A'::tsvector) @@ 'w:*A'::tsquery as "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 105 SELECT strip('wa:1A'::tsvector) @@ 'w:*D'::tsquery as "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 106 SELECT strip('wa:1A'::tsvector) @@ '!w:*A'::tsquery as "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 107 SELECT strip('wa:1A'::tsvector) @@ '!w:*D'::tsquery as "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 108 SELECT 'supernova'::tsvector @@ 'super'::tsquery AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 109 SELECT 'supeanova supernova'::tsvector @@ 'super'::tsquery AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 110 SELECT 'supeznova supernova'::tsvector @@ 'super'::tsquery AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 111 SELECT 'supernova'::tsvector @@ 'super:*'::tsquery AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 112 SELECT 'supeanova supernova'::tsvector @@ 'super:*'::tsquery AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 113 SELECT 'supeznova supernova'::tsvector @@ 'super:*'::tsquery AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 114 SELECT to_tsvector('simple', '1 2 3 1') @@ '1 <-> 2' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 115 SELECT to_tsvector('simple', '1 2 3 1') @@ '1 <2> 2' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 116 SELECT to_tsvector('simple', '1 2 3 1') @@ '1 <-> 3' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 117 SELECT to_tsvector('simple', '1 2 3 1') @@ '1 <2> 3' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 118 SELECT to_tsvector('simple', '1 2 1 2') @@ '1 <3> 2' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 119 SELECT to_tsvector('simple', '1 2 11 3') @@ '1 <-> 3' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 120 SELECT to_tsvector('simple', '1 2 11 3') @@ '1:* <-> 3' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 121 SELECT to_tsvector('simple', '1 2 3 4') @@ '1 <-> 2 <-> 3' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 122 SELECT to_tsvector('simple', '1 2 3 4') @@ '(1 <-> 2) <-> 3' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 123 SELECT to_tsvector('simple', '1 2 3 4') @@ '1 <-> (2 <-> 3)' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 124 SELECT to_tsvector('simple', '1 2 3 4') @@ '1 <2> (2 <-> 3)' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 125 SELECT to_tsvector('simple', '1 2 1 2 3 4') @@ '(1 <-> 2) <-> 3' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 126 SELECT to_tsvector('simple', '1 2 1 2 3 4') @@ '1 <-> 2 <-> 3' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 127 SELECT strip(to_tsvector('simple', '1 2 3 4')) @@ '1 <-> 2 <-> 3' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 128 select to_tsvector('simple', 'q x q y') @@ 'q <-> (x & y)' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 129 select to_tsvector('simple', 'q x') @@ 'q <-> (x | y <-> z)' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 130 select to_tsvector('simple', 'q y') @@ 'q <-> (x | y <-> z)' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 131 select to_tsvector('simple', 'q y z') @@ 'q <-> (x | y <-> z)' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 132 select to_tsvector('simple', 'q y x') @@ 'q <-> (x | y <-> z)' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 133 select to_tsvector('simple', 'q x y') @@ 'q <-> (x | y <-> z)' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 134 select to_tsvector('simple', 'q x') @@ '(x | y <-> z) <-> q' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 135 select to_tsvector('simple', 'x q') @@ '(x | y <-> z) <-> q' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 136 select to_tsvector('simple', 'x y q') @@ '(x | y <-> z) <-> q' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 137 select to_tsvector('simple', 'x y z') @@ '(x | y <-> z) <-> q' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 138 select to_tsvector('simple', 'x y z q') @@ '(x | y <-> z) <-> q' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 139 select to_tsvector('simple', 'y z q') @@ '(x | y <-> z) <-> q' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 140 select to_tsvector('simple', 'y y q') @@ '(x | y <-> z) <-> q' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 141 select to_tsvector('simple', 'y y q') @@ '(!x | y <-> z) <-> q' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 142 select to_tsvector('simple', 'x y q') @@ '(!x | y <-> z) <-> q' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 143 select to_tsvector('simple', 'y y q') @@ '(x | y <-> !z) <-> q' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 144 select to_tsvector('simple', 'x q') @@ '(x | y <-> !z) <-> q' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 145 select to_tsvector('simple', 'x q') @@ '(!x | y <-> z) <-> q' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 146 select to_tsvector('simple', 'z q') @@ '(!x | y <-> z) <-> q' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 147 select to_tsvector('simple', 'x y q') @@ '(!x | y) <-> y <-> q' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 148 select to_tsvector('simple', 'x y q') @@ '(!x | !y) <-> y <-> q' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 149 select to_tsvector('simple', 'x y q') @@ '(x | !y) <-> y <-> q' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 150 select to_tsvector('simple', 'x y q') @@ '(x | !!z) <-> y <-> q' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 151 select to_tsvector('simple', 'x y q y') @@ '!x <-> y' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 152 select to_tsvector('simple', 'x y q y') @@ '!x <-> !y' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 153 select to_tsvector('simple', 'x y q y') @@ '!x <-> !!y' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 154 select to_tsvector('simple', 'x y q y') @@ '!(x <-> y)' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 155 select to_tsvector('simple', 'x y q y') @@ '!(x <2> y)' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 156 select strip(to_tsvector('simple', 'x y q y')) @@ '!x <-> y' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 157 select strip(to_tsvector('simple', 'x y q y')) @@ '!x <-> !y' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 158 select strip(to_tsvector('simple', 'x y q y')) @@ '!x <-> !!y' AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 159 select strip(to_tsvector('simple', 'x y q y')) @@ '!(x <-> y)' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 160 select strip(to_tsvector('simple', 'x y q y')) @@ '!(x <2> y)' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 161 select to_tsvector('simple', 'x y q y') @@ '!foo' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 162 select to_tsvector('simple', '') @@ '!foo' AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 163 SELECT ts_rank(' a:1 s:2C d g'::tsvector, 'a | s')
+columns ts_rank:700:4:-1:0
+row 0.0911891
+done SELECT 1
+ready I
+> 164 SELECT ts_rank(' a:1 sa:2C d g'::tsvector, 'a | s')
+columns ts_rank:700:4:-1:0
+row 0.0303964
+done SELECT 1
+ready I
+> 165 SELECT ts_rank(' a:1 sa:2C d g'::tsvector, 'a | s:*')
+columns ts_rank:700:4:-1:0
+row 0.0911891
+done SELECT 1
+ready I
+> 166 SELECT ts_rank(' a:1 sa:2C d g'::tsvector, 'a | sa:*')
+columns ts_rank:700:4:-1:0
+row 0.0911891
+done SELECT 1
+ready I
+> 167 SELECT ts_rank(' a:1 s:2B d g'::tsvector, 'a | s')
+columns ts_rank:700:4:-1:0
+row 0.151982
+done SELECT 1
+ready I
+> 168 SELECT ts_rank(' a:1 s:2 d g'::tsvector, 'a | s')
+columns ts_rank:700:4:-1:0
+row 0.0607927
+done SELECT 1
+ready I
+> 169 SELECT ts_rank(' a:1 s:2C d g'::tsvector, 'a & s')
+columns ts_rank:700:4:-1:0
+row 0.140153
+done SELECT 1
+ready I
+> 170 SELECT ts_rank(' a:1 s:2B d g'::tsvector, 'a & s')
+columns ts_rank:700:4:-1:0
+row 0.198206
+done SELECT 1
+ready I
+> 171 SELECT ts_rank(' a:1 s:2 d g'::tsvector, 'a & s')
+columns ts_rank:700:4:-1:0
+row 0.0991032
+done SELECT 1
+ready I
+> 172 SELECT ts_rank_cd(' a:1 s:2C d g'::tsvector, 'a | s')
+columns ts_rank_cd:700:4:-1:0
+row 0.3
+done SELECT 1
+ready I
+> 173 SELECT ts_rank_cd(' a:1 sa:2C d g'::tsvector, 'a | s')
+columns ts_rank_cd:700:4:-1:0
+row 0.1
+done SELECT 1
+ready I
+> 174 SELECT ts_rank_cd(' a:1 sa:2C d g'::tsvector, 'a | s:*')
+columns ts_rank_cd:700:4:-1:0
+row 0.3
+done SELECT 1
+ready I
+> 175 SELECT ts_rank_cd(' a:1 sa:2C d g'::tsvector, 'a | sa:*')
+columns ts_rank_cd:700:4:-1:0
+row 0.3
+done SELECT 1
+ready I
+> 176 SELECT ts_rank_cd(' a:1 sa:3C sab:2c d g'::tsvector, 'a | sa:*')
+columns ts_rank_cd:700:4:-1:0
+row 0.5
+done SELECT 1
+ready I
+> 177 SELECT ts_rank_cd(' a:1 s:2B d g'::tsvector, 'a | s')
+columns ts_rank_cd:700:4:-1:0
+row 0.5
+done SELECT 1
+ready I
+> 178 SELECT ts_rank_cd(' a:1 s:2 d g'::tsvector, 'a | s')
+columns ts_rank_cd:700:4:-1:0
+row 0.2
+done SELECT 1
+ready I
+> 179 SELECT ts_rank_cd(' a:1 s:2C d g'::tsvector, 'a & s')
+columns ts_rank_cd:700:4:-1:0
+row 0.133333
+done SELECT 1
+ready I
+> 180 SELECT ts_rank_cd(' a:1 s:2B d g'::tsvector, 'a & s')
+columns ts_rank_cd:700:4:-1:0
+row 0.16
+done SELECT 1
+ready I
+> 181 SELECT ts_rank_cd(' a:1 s:2 d g'::tsvector, 'a & s')
+columns ts_rank_cd:700:4:-1:0
+row 0.1
+done SELECT 1
+ready I
+> 182 SELECT ts_rank_cd(' a:1 s:2A d g'::tsvector, 'a <-> s')
+columns ts_rank_cd:700:4:-1:0
+row 0.181818
+done SELECT 1
+ready I
+> 183 SELECT ts_rank_cd(' a:1 s:2C d g'::tsvector, 'a <-> s')
+columns ts_rank_cd:700:4:-1:0
+row 0.133333
+done SELECT 1
+ready I
+> 184 SELECT ts_rank_cd(' a:1 s:2 d g'::tsvector, 'a <-> s')
+columns ts_rank_cd:700:4:-1:0
+row 0.1
+done SELECT 1
+ready I
+> 185 SELECT ts_rank_cd(' a:1 s:2 d:2A g'::tsvector, 'a <-> s')
+columns ts_rank_cd:700:4:-1:0
+row 0.1
+done SELECT 1
+ready I
+> 186 SELECT ts_rank_cd(' a:1 s:2,3A d:2A g'::tsvector, 'a <2> s:A')
+columns ts_rank_cd:700:4:-1:0
+row 0.0909091
+done SELECT 1
+ready I
+> 187 SELECT ts_rank_cd(' a:1 b:2 s:3A d:2A g'::tsvector, 'a <2> s:A')
+columns ts_rank_cd:700:4:-1:0
+row 0.0909091
+done SELECT 1
+ready I
+> 188 SELECT ts_rank_cd(' a:1 sa:2D sb:2A g'::tsvector, 'a <-> s:*')
+columns ts_rank_cd:700:4:-1:0
+row 0.1
+done SELECT 1
+ready I
+> 189 SELECT ts_rank_cd(' a:1 sa:2A sb:2D g'::tsvector, 'a <-> s:*')
+columns ts_rank_cd:700:4:-1:0
+row 0.1
+done SELECT 1
+ready I
+> 190 SELECT ts_rank_cd(' a:1 sa:2A sb:2D g'::tsvector, 'a <-> s:* <-> sa:A')
+columns ts_rank_cd:700:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 191 SELECT ts_rank_cd(' a:1 sa:2A sb:2D g'::tsvector, 'a <-> s:* <-> sa:B')
+columns ts_rank_cd:700:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 192 SELECT 'a:1 b:2'::tsvector @@ 'a <-> b'::tsquery AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 193 SELECT 'a:1 b:2'::tsvector @@ 'a <0> b'::tsquery AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 194 SELECT 'a:1 b:2'::tsvector @@ 'a <1> b'::tsquery AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 195 SELECT 'a:1 b:2'::tsvector @@ 'a <2> b'::tsquery AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 196 SELECT 'a:1 b:3'::tsvector @@ 'a <-> b'::tsquery AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 197 SELECT 'a:1 b:3'::tsvector @@ 'a <0> b'::tsquery AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 198 SELECT 'a:1 b:3'::tsvector @@ 'a <1> b'::tsquery AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 199 SELECT 'a:1 b:3'::tsvector @@ 'a <2> b'::tsquery AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 200 SELECT 'a:1 b:3'::tsvector @@ 'a <3> b'::tsquery AS "false"
+columns false:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 201 SELECT 'a:1 b:3'::tsvector @@ 'a <0> a:*'::tsquery AS "true"
+columns true:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 202 SELECT strip('w:12B w:13* w:12,5,6 a:1,3* a:3 w asd:1dc asd'::tsvector)
+columns strip:3614:-1:-1:0
+row 'a' 'asd' 'w'
+done SELECT 1
+ready I
+> 203 SELECT strip('base:7 hidden:6 rebel:1 spaceship:2,33A,34B,35C,36D strike:3'::tsvector)
+columns strip:3614:-1:-1:0
+row 'base' 'hidden' 'rebel' 'spaceship' 'strike'
+done SELECT 1
+ready I
+> 204 SELECT strip('base hidden rebel spaceship strike'::tsvector)
+columns strip:3614:-1:-1:0
+row 'base' 'hidden' 'rebel' 'spaceship' 'strike'
+done SELECT 1
+ready I
+> 205 SELECT ts_delete(to_tsvector('english', 'Rebel spaceships, striking from a hidden base'), 'spaceship')
+columns ts_delete:3614:-1:-1:0
+row 'base':7 'hidden':6 'rebel':1 'strike':3
+done SELECT 1
+ready I
+> 206 SELECT ts_delete('base:7 hidden:6 rebel:1 spaceship:2,33A,34B,35C,36D strike:3'::tsvector, 'base')
+columns ts_delete:3614:-1:-1:0
+row 'hidden':6 'rebel':1 'spaceship':2,33A,34B,35C,36 'strike':3
+done SELECT 1
+ready I
+> 207 SELECT ts_delete('base:7 hidden:6 rebel:1 spaceship:2,33A,34B,35C,36D strike:3'::tsvector, 'bas')
+columns ts_delete:3614:-1:-1:0
+row 'base':7 'hidden':6 'rebel':1 'spaceship':2,33A,34B,35C,36 'strike':3
+done SELECT 1
+ready I
+> 208 SELECT ts_delete('base:7 hidden:6 rebel:1 spaceship:2,33A,34B,35C,36D strike:3'::tsvector, 'bases')
+columns ts_delete:3614:-1:-1:0
+row 'base':7 'hidden':6 'rebel':1 'spaceship':2,33A,34B,35C,36 'strike':3
+done SELECT 1
+ready I
+> 209 SELECT ts_delete('base:7 hidden:6 rebel:1 spaceship:2,33A,34B,35C,36D strike:3'::tsvector, 'spaceship')
+columns ts_delete:3614:-1:-1:0
+row 'base':7 'hidden':6 'rebel':1 'strike':3
+done SELECT 1
+ready I
+> 210 SELECT ts_delete('base hidden rebel spaceship strike'::tsvector, 'spaceship')
+columns ts_delete:3614:-1:-1:0
+row 'base' 'hidden' 'rebel' 'strike'
+done SELECT 1
+ready I
+> 211 SELECT ts_delete('base:7 hidden:6 rebel:1 spaceship:2,33A,34B,35C,36D strike:3'::tsvector, ARRAY['spaceship','rebel'])
+columns ts_delete:3614:-1:-1:0
+row 'base':7 'hidden':6 'strike':3
+done SELECT 1
+ready I
+> 212 SELECT ts_delete('base:7 hidden:6 rebel:1 spaceship:2,33A,34B,35C,36D strike:3'::tsvector, ARRAY['spaceships','rebel'])
+columns ts_delete:3614:-1:-1:0
+row 'base':7 'hidden':6 'spaceship':2,33A,34B,35C,36 'strike':3
+done SELECT 1
+ready I
+> 213 SELECT ts_delete('base:7 hidden:6 rebel:1 spaceship:2,33A,34B,35C,36D strike:3'::tsvector, ARRAY['spaceshi','rebel'])
+columns ts_delete:3614:-1:-1:0
+row 'base':7 'hidden':6 'spaceship':2,33A,34B,35C,36 'strike':3
+done SELECT 1
+ready I
+> 214 SELECT ts_delete('base:7 hidden:6 rebel:1 spaceship:2,33A,34B,35C,36D strike:3'::tsvector, ARRAY['spaceship','leya','rebel'])
+columns ts_delete:3614:-1:-1:0
+row 'base':7 'hidden':6 'strike':3
+done SELECT 1
+ready I
+> 215 SELECT ts_delete('base hidden rebel spaceship strike'::tsvector, ARRAY['spaceship','leya','rebel'])
+columns ts_delete:3614:-1:-1:0
+row 'base' 'hidden' 'strike'
+done SELECT 1
+ready I
+> 216 SELECT ts_delete('base hidden rebel spaceship strike'::tsvector, ARRAY['spaceship','leya','rebel','rebel'])
+columns ts_delete:3614:-1:-1:0
+row 'base' 'hidden' 'strike'
+done SELECT 1
+ready I
+> 217 SELECT ts_delete('base hidden rebel spaceship strike'::tsvector, ARRAY['spaceship','leya','rebel', '', NULL])
+columns ts_delete:3614:-1:-1:0
+row 'base' 'hidden' 'strike'
+done SELECT 1
+ready I
+> 218 SELECT unnest('base:7 hidden:6 rebel:1 spaceship:2,33A,34B,35C,36D strike:3'::tsvector)
+columns unnest:2249:-1:-1:0
+row (base,{7},{D})
+row (hidden,{6},{D})
+row (rebel,{1},{D})
+row (spaceship,"{2,33,34,35,36}","{D,A,B,C,D}")
+row (strike,{3},{D})
+done SELECT 5
+ready I
+> 219 SELECT unnest('base hidden rebel spaceship strike'::tsvector)
+columns unnest:2249:-1:-1:0
+row (base,,)
+row (hidden,,)
+row (rebel,,)
+row (spaceship,,)
+row (strike,,)
+done SELECT 5
+ready I
+> 220 SELECT * FROM unnest('base:7 hidden:6 rebel:1 spaceship:2,33A,34B,35C,36D strike:3'::tsvector)
+columns lexeme:25:-1:-1:0 positions:1005:-1:-1:0 weights:1009:-1:-1:0
+row base | {7} | {D}
+row hidden | {6} | {D}
+row rebel | {1} | {D}
+row spaceship | {2,33,34,35,36} | {D,A,B,C,D}
+row strike | {3} | {D}
+done SELECT 5
+ready I
+> 221 SELECT * FROM unnest('base hidden rebel spaceship strike'::tsvector)
+columns lexeme:25:-1:-1:0 positions:1005:-1:-1:0 weights:1009:-1:-1:0
+row base | null | null
+row hidden | null | null
+row rebel | null | null
+row spaceship | null | null
+row strike | null | null
+done SELECT 5
+ready I
+> 222 SELECT lexeme, positions[1] from unnest('base:7 hidden:6 rebel:1 spaceship:2,33A,34B,35C,36D strike:3'::tsvector)
+columns lexeme:25:-1:-1:0 positions:21:2:-1:0
+row base | 7
+row hidden | 6
+row rebel | 1
+row spaceship | 2
+row strike | 3
+done SELECT 5
+ready I
+> 223 SELECT tsvector_to_array('base:7 hidden:6 rebel:1 spaceship:2,33A,34B,35C,36D strike:3'::tsvector)
+columns tsvector_to_array:1009:-1:-1:0
+row {base,hidden,rebel,spaceship,strike}
+done SELECT 1
+ready I
+> 224 SELECT tsvector_to_array('base hidden rebel spaceship strike'::tsvector)
+columns tsvector_to_array:1009:-1:-1:0
+row {base,hidden,rebel,spaceship,strike}
+done SELECT 1
+ready I
+> 225 SELECT array_to_tsvector(ARRAY['base','hidden','rebel','spaceship','strike'])
+columns array_to_tsvector:3614:-1:-1:0
+row 'base' 'hidden' 'rebel' 'spaceship' 'strike'
+done SELECT 1
+ready I
+> 226 SELECT array_to_tsvector(ARRAY['base','hidden','rebel','spaceship', NULL])
+error | S ERROR | C 22004 | M lexeme array may not contain nulls
+ready I
+> 227 SELECT array_to_tsvector(ARRAY['base','hidden','rebel','spaceship', ''])
+error | S ERROR | C 2200F | M lexeme array may not contain empty strings
+ready I
+> 228 SELECT array_to_tsvector(ARRAY['foo','bar','baz','bar'])
+columns array_to_tsvector:3614:-1:-1:0
+row 'bar' 'baz' 'foo'
+done SELECT 1
+ready I
+> 229 SELECT setweight('w:12B w:13* w:12,5,6 a:1,3* a:3 w asd:1dc asd zxc:81,567,222A'::tsvector, 'c')
+columns setweight:3614:-1:-1:0
+row 'a':1C,3C 'asd':1C 'w':5C,6C,12C,13C 'zxc':81C,222C,567C
+done SELECT 1
+ready I
+> 230 SELECT setweight('a:1,3A asd:1C w:5,6,12B,13A zxc:81,222A,567'::tsvector, 'c')
+columns setweight:3614:-1:-1:0
+row 'a':1C,3C 'asd':1C 'w':5C,6C,12C,13C 'zxc':81C,222C,567C
+done SELECT 1
+ready I
+> 231 SELECT setweight('a:1,3A asd:1C w:5,6,12B,13A zxc:81,222A,567'::tsvector, 'c', '{a}')
+columns setweight:3614:-1:-1:0
+row 'a':1C,3C 'asd':1C 'w':5,6,12B,13A 'zxc':81,222A,567
+done SELECT 1
+ready I
+> 232 SELECT setweight('a:1,3A asd:1C w:5,6,12B,13A zxc:81,222A,567'::tsvector, 'c', '{a}')
+columns setweight:3614:-1:-1:0
+row 'a':1C,3C 'asd':1C 'w':5,6,12B,13A 'zxc':81,222A,567
+done SELECT 1
+ready I
+> 233 SELECT setweight('a:1,3A asd:1C w:5,6,12B,13A zxc:81,222A,567'::tsvector, 'c', '{a,zxc}')
+columns setweight:3614:-1:-1:0
+row 'a':1C,3C 'asd':1C 'w':5,6,12B,13A 'zxc':81C,222C,567C
+done SELECT 1
+ready I
+> 234 SELECT setweight('a asd w:5,6,12B,13A zxc'::tsvector, 'c', ARRAY['a', 'zxc', '', NULL])
+columns setweight:3614:-1:-1:0
+row 'a' 'asd' 'w':5,6,12B,13A 'zxc'
+done SELECT 1
+ready I
+> 235 SELECT ts_filter('base:7A empir:17 evil:15 first:11 galact:16 hidden:6A rebel:1A spaceship:2A strike:3A victori:12 won:9'::tsvector, '{a}')
+columns ts_filter:3614:-1:-1:0
+row 'base':7A 'hidden':6A 'rebel':1A 'spaceship':2A 'strike':3A
+done SELECT 1
+ready I
+> 236 SELECT ts_filter('base hidden rebel spaceship strike'::tsvector, '{a}')
+columns ts_filter:3614:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 237 SELECT ts_filter('base hidden rebel spaceship strike'::tsvector, '{a,b,NULL}')
+error | S ERROR | C 22004 | M weight array may not contain nulls
+ready I

@@ -148,6 +148,8 @@ pub(crate) fn unpack(kind: TypeKind, b: &[u8]) -> Datum {
         | TypeKind::Bit
         | TypeKind::Varbit
         | TypeKind::Vector
+        | TypeKind::Tsvector
+        | TypeKind::Tsquery
         | TypeKind::Int2Vector
         | TypeKind::OidVector => Datum::Packed(kind, b.into()),
         TypeKind::Timestamp => Datum::Timestamp(int8()),
@@ -183,6 +185,7 @@ pub(crate) const fn is_bytewise(kind: TypeKind) -> bool {
             | TypeKind::Bpchar
             | TypeKind::Jsonb
             | TypeKind::Vector
+            | TypeKind::Tsquery
             | TypeKind::Array(_)
     )
 }
@@ -258,6 +261,10 @@ macro_rules! with_cmp {
             }
             K::Vector => {
                 let $cmp = c::vector;
+                $body
+            }
+            k if $crate::scalar::search::is(k) => {
+                let $cmp = |a: &[u8], b: &[u8]| $crate::scalar::search::compare(k, a, b);
                 $body
             }
             _ => {

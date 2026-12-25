@@ -9,6 +9,7 @@ use crate::batch::{Column, Sel, Values};
 use crate::error::Result;
 use crate::expr::BinaryOp;
 use crate::scalar::bits::Bits;
+use crate::scalar::search;
 use crate::scalar::vector::Vector;
 use crate::scalar::{numeric, ops};
 use crate::types::{Datum, SqlType, TypeKind, array, bpchar_trim, jsonb, packed};
@@ -211,6 +212,15 @@ fn vector_op(op: BinaryOp, a: &[u8], b: &[u8]) -> bool {
     }
 }
 
+/// Two `tsvector`s or two `tsquery`s.
+fn search_op(op: BinaryOp, kind: TypeKind, a: &[u8], b: &[u8]) -> bool {
+    match op {
+        BinaryOp::Eq => search::equal(kind, a, b),
+        BinaryOp::Ne => !search::equal(kind, a, b),
+        _ => ops::compare(op, search::compare(kind, a, b)),
+    }
+}
+
 /// Monomorphised over the operator so each loop is a plain compare.
 macro_rules! per_op {
     ($op:expr, |$o:ident| $body:expr) => {
@@ -302,6 +312,9 @@ fn col_const(op: BinaryOp, c: &Column, d: &Datum, n: usize, sel: Sel<'_>) -> Res
         (Values::Bytes { .. }, Datum::Packed(TypeKind::Vector, x)) => {
             sparse(n, sel, |i| vector_op(o, c.values.bytes(i), x))
         }
+        (Values::Bytes { .. }, Datum::Packed(k, x)) if search::is(*k) => {
+            sparse(n, sel, |i| search_op(o, *k, c.values.bytes(i), x))
+        }
         (Values::Bytes { .. }, Datum::Packed(TypeKind::OidVector, x)) => {
             sparse(n, sel, |i| numbers_op(o, c.values.bytes(i), x))
         }
@@ -353,6 +366,11 @@ fn col_col(op: BinaryOp, a: &Column, b: &Column, n: usize, sel: Sel<'_>) -> Resu
         (Values::Bytes { .. }, Values::Bytes { .. }) if a.ty.kind == TypeKind::Vector => {
             sparse(n, sel, |i| {
                 vector_op(o, a.values.bytes(i), b.values.bytes(i))
+            })
+        }
+        (Values::Bytes { .. }, Values::Bytes { .. }) if search::is(a.ty.kind) => {
+            sparse(n, sel, |i| {
+                search_op(o, a.ty.kind, a.values.bytes(i), b.values.bytes(i))
             })
         }
         (Values::Bytes { .. }, Values::Bytes { .. }) if a.ty.kind == TypeKind::OidVector => {

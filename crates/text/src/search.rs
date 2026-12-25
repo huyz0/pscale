@@ -89,7 +89,7 @@ pub(crate) fn execute<'a, W: Watch>(
             Item::Operator {
                 operator: Operator::Phrase,
                 ..
-            } => match phrase(query, at, terms, steps)? {
+            } => match phrase(query, at, terms, false, &mut Hit::default(), steps)? {
                 Answer::Maybe if !unsure => Answer::No,
                 answer => answer,
             },
@@ -128,11 +128,13 @@ pub(crate) fn execute<'a, W: Watch>(
     }
 }
 
-/// Whether the phrase that is item `start` of a query is there.
-fn phrase<'a, W: Watch>(
+/// Whether the phrase that is item `start` of a query is there, and if `all`, where: `hit`.
+pub(crate) fn phrase<'a, W: Watch>(
     query: Query<'_>,
     start: usize,
     terms: &impl Terms<'a>,
+    all: bool,
+    hit: &mut Hit<'a>,
     steps: &mut Steps<W>,
 ) -> Result<Answer, W::Stop> {
     enum Open<'a> {
@@ -141,7 +143,7 @@ fn phrase<'a, W: Watch>(
         Right(Operator, i16, Answer, Hit<'a>),
     }
     let mut open: Stack<Open<'a>> = Stack::default();
-    let (mut at, hit) = (start, &mut Hit::default());
+    let mut at = start;
     loop {
         steps.take(1)?;
         *hit = Hit::default();
@@ -217,7 +219,7 @@ fn phrase<'a, W: Watch>(
                         if answer == Answer::No {
                             hit.width = 0;
                         }
-                        let first = open.is_empty();
+                        let first = open.is_empty() && !all;
                         answer = join(operator, i32::from(distance), &before, hit, first);
                     }
                 }
@@ -236,13 +238,13 @@ fn own(hit: &Hit<'_>) -> usize {
 
 /// Which places of two lists count.
 #[derive(Clone, Copy)]
-struct Take {
+pub(crate) struct Take {
     left: bool,
     right: bool,
     both: bool,
 }
 
-const ALL: Take = Take {
+pub(crate) const ALL: Take = Take {
     left: true,
     right: true,
     both: true,
@@ -325,7 +327,12 @@ fn join(
 /// Goes over the places of two lists, each moved, that `take` says, until
 /// `next` answers false.
 #[inline]
-fn merge(sides: [&[Stored]; 2], take: Take, by: [i32; 2], mut next: impl FnMut(i32) -> bool) {
+pub(crate) fn merge(
+    sides: [&[Stored]; 2],
+    take: Take,
+    by: [i32; 2],
+    mut next: impl FnMut(i32) -> bool,
+) {
     let [left, right] = sides;
     let (mut a, mut b) = (0, 0);
     if !take.left && !take.right {

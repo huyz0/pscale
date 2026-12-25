@@ -19,6 +19,7 @@ use crate::batch::{Column, Values};
 use crate::plan::SortKey;
 use crate::scalar::bits::Bits;
 use crate::scalar::numeric;
+use crate::scalar::search;
 use crate::types::{TypeKind, float8_cmp};
 
 /// One sort key: its column and direction.
@@ -159,7 +160,8 @@ pub(super) fn normalized(
         Values::Bytes { .. }
             if !c.ty.kind.is_array()
                 && c.ty.kind.vector_element().is_none()
-                && !matches!(c.ty.kind, TypeKind::Jsonb | TypeKind::Vector) =>
+                && !matches!(c.ty.kind, TypeKind::Jsonb | TypeKind::Vector)
+                && !search::is(c.ty.kind) =>
         {
             let mut longest = 0;
             out.extend(rows.iter().map(|&i| {

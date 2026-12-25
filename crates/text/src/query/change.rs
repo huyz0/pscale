@@ -185,7 +185,7 @@ pub fn key(query: Query<'_>, out: &mut Vec<u8>) {
 
 /// What Postgres orders words by: a CRC-32 whose table is meant for the other
 /// order of bits.
-fn crc(word: &[u8]) -> i32 {
+pub(super) fn crc(word: &[u8]) -> i32 {
     const TABLE: [u32; 256] = {
         let mut table = [0; 256];
         let mut n = 0;

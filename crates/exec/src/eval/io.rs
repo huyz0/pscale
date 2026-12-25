@@ -8,7 +8,10 @@ mod counted;
 
 use std::borrow::Cow;
 
-use counted::{arrays_in, arrays_out, bits_out, json_in, json_out, vectors_in, vectors_out};
+use counted::{
+    arrays_in, arrays_out, bits_out, json_in, json_out, search_in, search_out, vectors_in,
+    vectors_out,
+};
 
 use super::{Val, typed};
 use crate::batch::{Column, Sel, Values, offset};
@@ -20,7 +23,7 @@ use crate::scalar::eval::Env;
 use crate::scalar::net::Net;
 use crate::scalar::{
     bytes, datetime, format_interval, interval, interval_in, mac, money, name, numeric, ops, regs,
-    text, time, timestamptz,
+    search, text, time, timestamptz,
 };
 use crate::types::{Datum, SqlType, TimeTz, TypeKind};
 
@@ -77,6 +80,8 @@ pub(super) fn reads(kind: TypeKind) -> bool {
                 | TypeKind::Money
                 | TypeKind::Char
                 | TypeKind::Vector
+                | TypeKind::Tsvector
+                | TypeKind::Tsquery
         )
         || matches!(
             kind,
@@ -194,6 +199,7 @@ pub(super) fn from_text(
         TypeKind::Bytea => read_bytes(c, n, sel, bytes::parse_bytea)?,
         TypeKind::Bit | TypeKind::Varbit => read_bytes(c, n, sel, bits::parse)?,
         TypeKind::Vector => return vectors_in(c, to, n, sel, env).map(Some),
+        k if search::is(k) => return search_in(c, k, n, sel, env).map(Some),
         TypeKind::Inet | TypeKind::Cidr => read_bytes(c, n, sel, |s, out| {
             Net::parse(s, to.kind).map(|net| net.pack(out))
         })?,
@@ -289,7 +295,7 @@ fn read_bytes(
 }
 
 /// A column written as `text` in the session's output style, every row of
-/// it but those of an array, JSON, bits or a vector not in `sel`, which have no value; `None` for
+/// it but those of an array, JSON, bits, a vector or a search not in `sel`, which have no value; `None` for
 /// other casts.
 pub(super) fn to_text(
     c: &Column,
@@ -315,6 +321,9 @@ pub(super) fn to_text(
     }
     if c.ty.kind == TypeKind::Vector {
         return vectors_out(c, to, n, sel, env).map(Some);
+    }
+    if search::is(c.ty.kind) {
+        return search_out(c, to, n, sel, env).map(Some);
     }
     let style = env.style;
     let digits = style.float_digits;

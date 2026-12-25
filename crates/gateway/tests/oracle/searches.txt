@@ -1,0 +1,248 @@
+# `tsvector` and `tsquery`: columns, casts, operators, functions and the configuration setting, as text and in binary.
+create table d (id int primary key, body text, v tsvector, q tsquery, vs tsvector[], qs tsquery[])
+insert into d values (1, 'The quick brown foxes jumped over the lazy dogs', null, 'fox & dog', '{"''a'':1 b",null}', '{a,"b | c"}')
+insert into d values (2, 'A database stores rows, and the databases'' indexes find them', null, 'database <-> store', '{}', null)
+insert into d values (3, 'Les bases de données stockent des lignes. 42 3.14 http://example.com/a?b=c user@example.com', null, '!cat', null, null)
+insert into d values (4, null, 'b:2A,1 a:3 ''it''''s'' "x"', '!z', array['z:1'::tsvector, ''], '{}'), (5, '', '', null, null, null)
+insert into d (id, v) values (6, 'a:b')
+insert into d (id, v) values (6, '''a')
+insert into d (id, v) values (6, 7)
+insert into d (id, v) values (6, 'plain'::text)
+insert into d (id, q) values (6, 'a b')
+insert into d (id, q) values (6, 'a &')
+insert into d (id, q) values (6, '(a')
+insert into d (id, q) values (6, 'a:*x')
+insert into d (id, vs) values (6, '{a:b}')
+update d set v = to_tsvector(body) where body is not null
+select id, v, q, vs, qs from d order by id
+select v, id from d order by v, id
+select q, id from d order by q desc, id
+select id from d where v @@ q order by id
+select id, v @@ q, q @@ v, v @@@ q, v @@ 'dog', v @@ to_tsquery('databases') from d order by id
+select id from d where v @@ to_tsquery('english', 'database & (row | cat)') order by id
+select id from d where body @@ 'lazy dogs' order by id
+select id from d where body @@ to_tsquery('jump') order by id
+select 'a fat cat' @@ 'cats', 'a fat cat'::text @@ 'fat cats'::text, 'a b' @@ 'a & b'::tsquery, 'a:1 b:2'::tsvector @@ 'a <-> b'
+select 'fat cats'::varchar @@ 'cat'::text
+select 1 @@ 'a'::tsquery
+select id, ts_rank(v, 'database'), ts_rank_cd(v, 'database & row', 2) from d where v @@ 'database' order by 2 desc, id
+select id, ts_rank('{0.1,0.2,0.4,1.0}', v, 'b'), ts_rank_cd('{0.1,0.2,0.4,1.0}'::real[], v, 'b', 1) from d order by id
+select ts_rank('{1,2}', 'a:1'::tsvector, 'a')
+select id, length(v), strip(v), setweight(v, 'A'), setweight(v, 'c', '{b}') from d order by id
+select setweight('a:1'::tsvector, 'e')
+select tsvector_to_array(v) from d where id = 4
+select array_to_tsvector('{b,a,b}'), array_to_tsvector(array['a',null])
+select ts_delete('a:1 b:2 c:3'::tsvector, 'b'), ts_delete('a:1 b:2 c:3'::tsvector, array['a','c']), ts_filter('a:1A b:2B c:3'::tsvector, '{a,b}')
+select 'a:1 b:2'::tsvector || 'a:3 c:1A', 'a | b'::tsquery || 'c', 'a | b'::tsquery && 'c', !! 'a & b'::tsquery, 'a'::tsquery <-> 'b & c', tsquery_phrase('a', 'b', 3)
+select 'a & b'::tsquery @> 'a', 'a'::tsquery <@ 'a & b', numnode('a & (b | c)'), querytree('a & !b'), querytree('!b')
+select 'a:1'::tsvector = 'a:1', 'a:1'::tsvector < 'b:1', 'a'::tsquery = 'a:A', 'a'::tsquery <> 'b', 'a:1'::tsvector >= 'a:2'
+select 'a & b', 'a & b'::tsquery, plainto_tsquery('The fat rats'), phraseto_tsquery('The fat rats'), websearch_to_tsquery('"fat rats" -cat or dog')
+select plainto_tsquery('english', null), to_tsquery('a &')
+select to_tsvector('simple', 'The Fat Rats'), to_tsvector('pg_catalog.french', 'les bases'), to_tsvector('simple'::regconfig, 'x')
+select to_tsvector('nope', 'x')
+select to_tsvector('public.english', 'x')
+select to_tsvector(99, 'x')
+select to_tsvector('{"a": "the cats", "b": ["fat", 1]}'::json), to_tsvector('english', '{"a": "the cats", "b": ["fat", 1]}'::jsonb)
+select jsonb_to_tsvector('english', '{"a": "the cats", "b": [true, 1]}', '["string", "numeric"]'), json_to_tsvector('{"a": "x"}', '"key"')
+select jsonb_to_tsvector('{"a": 1}', '"nope"')
+select 'a:1'::tsvector::text, 'a'::tsquery::varchar(2), 'a:1 b'::text::tsvector, 'a & b'::varchar::tsquery, 'a'::tsvector::tsquery
+select 'a:1'::tsvector::text, 'a'::tsquery::varchar(2), 'a:1 b'::text::tsvector, 'a & b'::varchar::tsquery
+select 'a'::pg_catalog.tsvector, tsquery 'a', tsvector 'b a'
+select distinct q is null, coalesce(v, 'none') from d order by 2
+select v, count(*) from d group by v order by v
+select q, count(*) from d group by q order by q
+select x.id, y.id from d x join d y on x.v = y.v where x.id <= y.id order by 1, 2
+select max(v) from d
+select min(q) from d
+select array_agg(v order by id) from d where id > 3
+select string_agg(v::text, ';' order by id) from d
+select id, case when id > 4 then 'x'::tsvector else v end from d where id > 3 order by id
+select id, nullif(v, ''), v is distinct from '' from d where id > 3 order by id
+select * from (values ('a:1'::tsvector, 1), ('b', 2)) x(v, n) where v in ('b', 'c')
+select get_current_ts_config()
+show default_text_search_config
+set default_text_search_config = 'French'
+show default_text_search_config
+select get_current_ts_config(), to_tsvector('les chats mangent'), 'les chats' @@ 'chat', plainto_tsquery('les chats')
+select to_tsvector(body) from d where id = 3
+set default_text_search_config = 'simple'
+select to_tsvector(body) from d where id = 3
+set default_text_search_config = 'nope'
+set default_text_search_config = 'public.french'
+set default_text_search_config = 'a.b.c'
+set default_text_search_config = 'a.b.c.d'
+set default_text_search_config = ''
+set default_text_search_config = '"French"'
+set default_text_search_config = ' pg_catalog . "danish" '
+show default_text_search_config
+set default_text_search_config = 'pg_catalog..danish'
+set default_text_search_config = 3748
+set default_text_search_config = a, b
+select set_config('default_text_search_config', 'german', false), current_setting('default_text_search_config')
+select to_tsvector('die Katzen')
+reset default_text_search_config
+begin
+set local default_text_search_config = 'simple'
+select to_tsvector('the cats')
+commit
+select to_tsvector('the cats')
+\parse conf [] select to_tsvector('the cats'), to_tsvector($1), 'the cats' @@ $2::text
+\describe s conf
+\bind - conf ['the cats' 'cats']
+\execute - 0
+\sync
+set default_text_search_config = 'simple'
+\bind - conf ['the cats' 'cats']
+\execute - 0
+\sync
+reset default_text_search_config
+\parse vec [3614] select $1 as v
+\describe s vec
+\bind - vec ['b:2A a']
+\describe p -
+\execute - 0
+\bind - vec ['b:2A a'] [1]
+\execute - 0
+\bind - vec [x'000000026200000161000001c002']
+\execute - 0
+\sync
+\bind - vec [x'00000002610000016200000001c002']
+\execute - 0
+\bind - vec [x'00000002610000006200' x'']
+\execute - 0
+\sync
+\bind - vec [x'000000026100000062000001c002']
+\execute - 0
+\bind - vec [x'000000026100000062000001c002'] [1]
+\execute - 0
+\sync
+\bind - vec [x'00000001610000000000']
+\execute - 0
+\sync
+\bind - vec [x'0000000161000001']
+\execute - 0
+\sync
+\bind - vec [x'00000001']
+\execute - 0
+\sync
+\bind - vec [x'ffffffff']
+\execute - 0
+\sync
+\bind - vec [x'00000000']
+\execute - 0
+\bind - vec [x'']
+\execute - 0
+\sync
+\bind - vec [null] [1]
+\execute - 0
+\sync
+\parse que [3615] select $1 as q
+\describe s que
+\bind - que ['a & b:*A | !c <2> d'] [1]
+\execute - 0
+\bind - que [x'00000003020201000061000100006200']
+\execute - 0
+\sync
+\bind - que [x'00000001010000610000']
+\execute - 0
+\sync
+\bind - que [x'000000010100006100']
+\execute - 0
+\bind - que [x'000000010100006100'] [1]
+\execute - 0
+\bind - que [x'00000000'] [1]
+\execute - 0
+\sync
+\bind - que [x'00000001030000']
+\execute - 0
+\sync
+\bind - que [x'0000000101100061']
+\execute - 0
+\sync
+\parse arr [3643] select $1 as a, $1[1] as e
+\describe s arr
+\bind - arr ['{"''a'':1 b",null}'] [1]
+\execute - 0
+\sync
+\bind - arr [x'000000010000000000000e1e0000000100000001000000080000000161000000']
+\execute - 0
+\sync
+\parse find [] select id from d where v @@ to_tsquery($1) order by id
+\describe s find
+\bind - find ['dogs | rows']
+\execute - 0
+\bind - find [null]
+\execute - 0
+\sync
+select v, q, vs from d where id in (1, 4) order by id
+create table k (v tsvector primary key)
+create table k2 (q tsquery unique)
+create index on d (v)
+create table w (id int primary key, body text, v tsvector default to_tsvector('english', 'the default'))
+insert into w (id, body) values (1, 'x'), (2, 'y')
+select * from w order by id
+select id, v from d where v = 'a:1' or v > 'databas' order by id
+delete from d where v @@ 'dog'
+select count(*) from d
+\parse web [25] select id from d where v @@ websearch_to_tsquery($1) order by id
+\bind - web ['databases -cats']
+\execute - 0
+\bind - web ['"databases store"']
+\execute - 0
+\sync
+select numnode(q), q::text from d where q is not null order by id
+select repeat('a', 2047)::tsvector is not null
+select repeat('a', 2047)::tsvector
+select to_tsvector(repeat('a', 2047)) is not null
+select to_tsquery('the'), plainto_tsquery(''), ''::tsquery
+drop table d
+create table w2 (id int primary key, body text, q tsquery)
+insert into w2 values (1, 'The databases store <b>rows</b> of data-bases, and cats sleep on http://cats.example/x', 'cat & store'), (2, null, 'cat'), (3, '', null), (4, 'Nothing here', 'dog')
+select id, ts_headline(body, q), ts_headline('english', body, q, 'MaxWords=6, MinWords=2, StartSel=[, StopSel=]') from w2 order by id
+select ts_headline('english', body, q, 'MaxWords=2, MinWords=6') from w2 where id = 1
+select ts_headline('english', body, q, 'Nope=2') from w2 where id = 1
+select ts_headline('english', body, q, 'MaxWords=x') from w2 where id = 1
+select ts_headline('english', '{"a": "the cats", "b": [1, "a cat", null]}'::jsonb, 'cat'), ts_headline('{"a": "the cats",  "b": 1}'::json, 'cat')
+select ts_rewrite(q, 'cat', 'cat | feline'), ts_rewrite(q, 'dog'::tsquery, 'hound & !cat') from w2 order by id
+select ts_lexize('english_stem', 'Stores'), ts_lexize('pg_catalog.english_stem', 'the'), ts_lexize('simple', 'The')
+select ts_lexize('nope', 'a')
+select ts_lexize(0::regdictionary, 'a')
+select * from ts_parse('default', 'a cat-dog 1.5 x@y.example')
+select * from ts_parse('pg_catalog.default', 'a') a, ts_parse(' "default" ', 'b') b, ts_parse('Pg_Catalog . DEFAULT', 'c')
+select * from ts_parse('defaul', 'a')
+select * from ts_parse('x.default', 'a')
+select * from ts_parse('public.default', 'a')
+select * from ts_parse('public.simple', 'a')
+select * from ts_parse('pg_catalog.simple', 'a')
+select * from ts_parse('a.b.c', 'a')
+select * from ts_parse('a.b.c.default', 'a')
+select * from ts_parse('a..b', 'a')
+select * from ts_parse('', 'a')
+select * from ts_parse('"a"b', 'a')
+select * from ts_parse('12', 'a')
+select * from ts_parse('-', 'a')
+select * from ts_parse('"a.b"', 'a')
+select * from ts_parse(5, 'a')
+select * from ts_parse(null::text, 'a')
+select * from ts_token_type('default')
+select * from ts_token_type('Default') limit 1
+select * from ts_token_type('nope')
+select * from ts_token_type(1)
+select * from ts_debug('english', 'The cats of http://cats.example/x?y=1 <b> 42')
+select * from ts_debug('russian', 'The кошки')
+select * from ts_debug('simple', 'The кошки')
+select * from ts_debug(5::regconfig, 'a')
+select * from ts_debug('nope', 'a')
+select set_config('default_text_search_config', 'french', false)
+select * from ts_debug('les chats')
+select ts_headline('les chats', 'chat')
+reset default_text_search_config
+select id, l.* from w2, unnest(to_tsvector(body)) l order by id, lexeme
+select * from unnest('a:1A,2 b'::tsvector)
+\parse heads [25 3615] select ts_headline($1, $2, 'StartSel=<<, StopSel=>>'), (select string_agg(token, '|') from ts_parse('default', $1)) from w2 where id = 1
+\bind - heads ['a cat' 'cat']
+\execute - 0
+\bind - heads [null 'cat']
+\execute - 0
+\sync
+drop table w2

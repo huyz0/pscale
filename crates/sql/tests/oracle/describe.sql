@@ -1741,3 +1741,39 @@ with x as (select 1 as a) select * from (with y as (select a, 'b'::char(5) as k 
 with x as (values (1, 'a'::varchar(3)), (2, 'b')) select * from x
 --# describe
 with x as (select 1 as a), y as (select a, 2.5 as b from x) select y.*, x.* from y, x
+--# describe
+select 'a'::tsvector, 'a'::tsquery, 'a'::tsvector || 'b', 'a'::tsquery && 'b', !! 'a'::tsquery, 'a'::tsquery <-> 'b'
+--# describe
+select c @@ 'x', c @@ 'x'::tsquery, 'x'::tsvector @@ c::tsquery, 'x' @@ 'x', c::varchar @@ c from t
+--# describe
+select to_tsvector(c), to_tsvector('simple', c), to_tsquery(c), websearch_to_tsquery('english', c) from t
+--# describe
+select $1 @@ $2, to_tsvector($3), to_tsvector('english', $4), $5::tsvector @@ $6
+--# describe
+select ts_rank(to_tsvector(c), $1), ts_rank_cd($2, to_tsvector(c), $3, $4) from t
+--# describe
+select length(to_tsvector(c)), strip(to_tsvector(c)), setweight(to_tsvector(c), 'A'), ts_delete(to_tsvector(c), 'x'), ts_filter(to_tsvector(c), '{a}') from t
+--# describe
+select array['a'::tsvector, 'b'], array_agg(c::tsquery), tsvector_to_array('a') from t
+--# describe
+select case when a = 1 then 'x'::tsvector else 'y' end, coalesce(null, 'a'::tsquery) from t
+--# describe
+select 'a'::tsvector union select c::tsvector from t
+--# describe
+select get_current_ts_config(), numnode($1), querytree($2)
+--# describe
+select ts_headline(c, 'x'), ts_headline('english', c, to_tsquery('x'), 'MaxWords=3'), ts_headline('{}'::json, 'x'), ts_headline('simple', '{}'::jsonb, $1, $2) from t
+--# describe
+select ts_rewrite('a', 'b', 'c'), ts_rewrite($1, 'b', $2), ts_lexize('english_stem', c), ts_lexize($3, $4) from t
+--# describe
+select * from ts_parse('default', $1), ts_token_type('default')
+--# describe
+select * from ts_debug('english', $1) d, ts_debug($2), ts_token_type(3722), ts_parse(3722, 'a')
+--# describe
+select * from unnest('a:1'::tsvector)
+--# describe
+select * from unnest(array[1], 'a:1'::tsvector, '{x}'::text[]) with ordinality
+--# describe
+select (d).token, d.lexemes[1] from ts_debug('simple', 'a b') as d
+--# describe
+select w.* from t, ts_parse('default', t.c) as w(n, word)

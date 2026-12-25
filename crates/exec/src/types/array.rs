@@ -26,6 +26,7 @@ use super::{Datum, TypeKind};
 use crate::error::{ExecError, Result, SqlState};
 use crate::scalar::bits::Bits;
 use crate::scalar::net::Net;
+use crate::scalar::search;
 use crate::scalar::vector::Vector;
 
 /// `MAXDIM`.
@@ -131,6 +132,7 @@ impl<'a> ArrayRef<'a> {
             (Some(b), TypeKind::Inet | TypeKind::Cidr) => Net::checked(b, element).is_some(),
             (Some(b), TypeKind::Bit | TypeKind::Varbit) => Bits::checked(b).is_some(),
             (Some(b), TypeKind::Vector) => Vector::checked(b).is_some(),
+            (Some(b), k) if search::is(k) => search::is_whole(k, b),
             (Some(b), TypeKind::Int2Vector) => {
                 ArrayRef::checked_vector(b, TypeKind::Int2).is_some()
             }
@@ -152,6 +154,8 @@ impl<'a> ArrayRef<'a> {
                     | TypeKind::Bit
                     | TypeKind::Varbit
                     | TypeKind::Vector
+                    | TypeKind::Tsvector
+                    | TypeKind::Tsquery
                     | TypeKind::Int2Vector
                     | TypeKind::OidVector
                     | TypeKind::Macaddr

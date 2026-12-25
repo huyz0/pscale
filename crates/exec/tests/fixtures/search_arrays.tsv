@@ -1,0 +1,1153 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	1
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	1
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	1
+SELECT CAST(array_position(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	1
+SELECT CAST(array_position(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	1
+SELECT CAST(array_position(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	4
+SELECT CAST(array_position(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	5
+SELECT CAST(array_position(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	5
+SELECT CAST(array_position(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	1
+SELECT CAST(array_position(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	1
+SELECT CAST(array_position(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	1
+SELECT CAST(array_position(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	2
+SELECT CAST(array_position(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	2
+SELECT CAST(array_position(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	4
+SELECT CAST(array_position(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	1
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	4
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	4
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	1
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	2
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	5
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	4
+SELECT CAST(array_position(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	2
+SELECT CAST(array_position(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	2
+SELECT CAST(array_position(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	1
+SELECT CAST(array_position(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	1
+SELECT CAST(array_position(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	2
+SELECT CAST(array_position(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	2
+SELECT CAST(array_position(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	2
+SELECT CAST(array_position(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	1
+SELECT CAST(array_position(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	1
+SELECT CAST(array_position(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	4
+SELECT CAST(array_position(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	2
+SELECT CAST(array_position(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	4
+SELECT CAST(array_position(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	4
+SELECT CAST(array_position(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	2
+SELECT CAST(array_position(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	2
+SELECT CAST(array_position(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	1
+SELECT CAST(array_position(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	4
+SELECT CAST(array_position(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	5
+SELECT CAST(array_position(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	4
+SELECT CAST(array_position(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	4
+SELECT CAST(array_position(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	2
+SELECT CAST(array_position(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	1
+SELECT CAST(array_position(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('b'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST(''::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('!a'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a'::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('b'::text AS tsquery), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery), '2'::integer) AS text)	5
+SELECT CAST(array_position(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery), '2'::integer) AS text)	5
+SELECT CAST(array_position(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST(''::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('!a'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a'::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery), '2'::integer) AS text)	5
+SELECT CAST(array_position(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery), '2'::integer) AS text)	5
+SELECT CAST(array_position(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('b'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST(''::text AS tsquery), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('!a'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a'::text AS tsquery), '2'::integer) AS text)	5
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('b'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST(''::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('!a'::text AS tsquery), '2'::integer) AS text)	5
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a'::text AS tsquery), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('b'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST(''::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('!a'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a'::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('b'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST(''::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('!a'::text AS tsquery), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a'::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a:A'::text AS tsquery), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a:*'::text AS tsquery), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('b'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a & b'::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST(''::text AS tsquery), '2'::integer) AS text)	5
+SELECT CAST(array_position(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('!a'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a'::text AS tsquery), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('b'::text AS tsquery), '2'::integer) AS text)	5
+SELECT CAST(array_position(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST(''::text AS tsquery), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('!a'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a'::text AS tsquery), '2'::integer) AS text)	\\N
+SELECT CAST(array_positions(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	{1,2,4,5}
+SELECT CAST(array_positions(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	{1,2,4,5}
+SELECT CAST(array_positions(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	{1,2,4,5}
+SELECT CAST(array_positions(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	{1,2}
+SELECT CAST(array_positions(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	{1,2}
+SELECT CAST(array_positions(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	{5}
+SELECT CAST(array_positions(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	{5}
+SELECT CAST(array_positions(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	{1,2}
+SELECT CAST(array_positions(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	{1,5}
+SELECT CAST(array_positions(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	{1,5}
+SELECT CAST(array_positions(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	{2}
+SELECT CAST(array_positions(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	{2}
+SELECT CAST(array_positions(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	{1,5}
+SELECT CAST(array_positions(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	{1}
+SELECT CAST(array_positions(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	{2}
+SELECT CAST(array_positions(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	{5}
+SELECT CAST(array_positions(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	{2}
+SELECT CAST(array_positions(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	{2}
+SELECT CAST(array_positions(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	{1,4,5}
+SELECT CAST(array_positions(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	{1,4,5}
+SELECT CAST(array_positions(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	{2}
+SELECT CAST(array_positions(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	{2,5}
+SELECT CAST(array_positions(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	{2,5}
+SELECT CAST(array_positions(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	{1}
+SELECT CAST(array_positions(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	{1}
+SELECT CAST(array_positions(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	{2,5}
+SELECT CAST(array_positions(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	{2}
+SELECT CAST(array_positions(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	{2}
+SELECT CAST(array_positions(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	{1,5}
+SELECT CAST(array_positions(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	{5}
+SELECT CAST(array_positions(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	{2}
+SELECT CAST(array_positions(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	{1}
+SELECT CAST(array_positions(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	{}
+SELECT CAST(array_remove(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	{NULL}
+SELECT CAST(array_remove(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	{NULL}
+SELECT CAST(array_remove(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_remove(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_remove(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_remove(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_remove(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_remove(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	{NULL}
+SELECT CAST(array_remove(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	{NULL,'b',"'a':B & 'b':*"}
+SELECT CAST(array_remove(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	{NULL,'b',"'a':B & 'b':*"}
+SELECT CAST(array_remove(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	{'a':A,'a':*,NULL,"'a':B & 'b':*"}
+SELECT CAST(array_remove(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	{'a':A,'a':*,NULL,'b'}
+SELECT CAST(array_remove(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	{'a':A,'a':*,NULL,'b'}
+SELECT CAST(array_remove(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	{'a':A,'a':*,NULL,'b',"'a':B & 'b':*"}
+SELECT CAST(array_remove(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	{'a':A,'a':*,NULL,'b',"'a':B & 'b':*"}
+SELECT CAST(array_remove(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	{NULL,'b',"'a':B & 'b':*"}
+SELECT CAST(array_remove(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	{"'a' & 'b'",NULL,""}
+SELECT CAST(array_remove(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	{"'a' & 'b'",NULL,""}
+SELECT CAST(array_remove(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	{'a':*,"'a' & 'b'",NULL,"",'a':*}
+SELECT CAST(array_remove(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	{'a':*,NULL,"",'a':*}
+SELECT CAST(array_remove(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	{'a':*,NULL,"",'a':*}
+SELECT CAST(array_remove(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	{'a':*,"'a' & 'b'",NULL,'a':*}
+SELECT CAST(array_remove(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	{'a':*,"'a' & 'b'",NULL,"",'a':*}
+SELECT CAST(array_remove(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	{"'a' & 'b'",NULL,""}
+SELECT CAST(array_remove(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	{'b',"",NULL,!'a'}
+SELECT CAST(array_remove(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	{'b',"",NULL,!'a'}
+SELECT CAST(array_remove(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	{"",NULL,'a':A,!'a'}
+SELECT CAST(array_remove(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	{'b',"",NULL,'a':A,!'a'}
+SELECT CAST(array_remove(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	{'b',"",NULL,'a':A,!'a'}
+SELECT CAST(array_remove(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	{'b',NULL,'a':A,!'a'}
+SELECT CAST(array_remove(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	{'b',"",NULL,'a':A}
+SELECT CAST(array_remove(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	{'b',"",NULL,!'a'}
+SELECT CAST(array_remove(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	{"'a' & 'b'",NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_remove(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	{"'a' & 'b'",NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_remove(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	{"'a' & 'b'",'a',NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_remove(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	{'a',NULL}
+SELECT CAST(array_remove(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	{'a',NULL}
+SELECT CAST(array_remove(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	{"'a' & 'b'",'a',NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_remove(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	{"'a' & 'b'",'a',NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_remove(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	{"'a' & 'b'",NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_remove(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	{"'a':B & 'b':*",NULL,!'a'}
+SELECT CAST(array_remove(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	{"'a':B & 'b':*",NULL,!'a'}
+SELECT CAST(array_remove(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	{"'a':B & 'b':*",'a':*,NULL,!'a','a':A}
+SELECT CAST(array_remove(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	{'a':*,NULL,!'a','a':A}
+SELECT CAST(array_remove(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	{'a':*,NULL,!'a','a':A}
+SELECT CAST(array_remove(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	{"'a':B & 'b':*",'a':*,NULL,!'a','a':A}
+SELECT CAST(array_remove(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	{"'a':B & 'b':*",'a':*,NULL,'a':A}
+SELECT CAST(array_remove(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	{"'a':B & 'b':*",NULL,!'a'}
+SELECT CAST(array_remove(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	{"","'a' & 'b'",NULL,""}
+SELECT CAST(array_remove(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	{"","'a' & 'b'",NULL,""}
+SELECT CAST(array_remove(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	{"","'a' & 'b'",NULL,'a':*,""}
+SELECT CAST(array_remove(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	{"",NULL,'a':*,""}
+SELECT CAST(array_remove(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	{"",NULL,'a':*,""}
+SELECT CAST(array_remove(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	{"'a' & 'b'",NULL,'a':*}
+SELECT CAST(array_remove(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	{"","'a' & 'b'",NULL,'a':*,""}
+SELECT CAST(array_remove(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	{"","'a' & 'b'",NULL,""}
+SELECT CAST(array_remove(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery)) AS text)	{!'a',"",NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(array_remove(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery)) AS text)	{!'a',"",NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(array_remove(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('b'::text AS tsquery)) AS text)	{!'a',"",NULL,"'a':B & 'b':*"}
+SELECT CAST(array_remove(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery)) AS text)	{!'a',"",NULL,'b'}
+SELECT CAST(array_remove(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery)) AS text)	{!'a',"",NULL,'b'}
+SELECT CAST(array_remove(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST(''::text AS tsquery)) AS text)	{!'a',NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(array_remove(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('!a'::text AS tsquery)) AS text)	{"",NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(array_remove(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a'::text AS tsquery)) AS text)	{!'a',"",NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(array_replace(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery), CAST('a:*'::text AS tsquery)) AS text)	{'a':*,'a':*,NULL,'a':*,'a':*}
+SELECT CAST(array_replace(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery), CAST('b'::text AS tsquery)) AS text)	{'b','b',NULL,'b','b'}
+SELECT CAST(array_replace(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('b'::text AS tsquery), CAST('a & b'::text AS tsquery)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_replace(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery), CAST('a:B & b:*'::text AS tsquery)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_replace(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery), CAST(''::text AS tsquery)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_replace(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST(''::text AS tsquery), CAST('!a'::text AS tsquery)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_replace(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('!a'::text AS tsquery), CAST('a'::text AS tsquery)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_replace(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('a'::text AS tsquery), CAST('a:A'::text AS tsquery)) AS text)	{'a':A,'a':A,NULL,'a':A,'a':A}
+SELECT CAST(array_replace(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery), CAST('a:*'::text AS tsquery)) AS text)	{'a':*,'a':*,NULL,'b',"'a':B & 'b':*"}
+SELECT CAST(array_replace(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery), CAST('b'::text AS tsquery)) AS text)	{'b','b',NULL,'b',"'a':B & 'b':*"}
+SELECT CAST(array_replace(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('b'::text AS tsquery), CAST('a & b'::text AS tsquery)) AS text)	{'a':A,'a':*,NULL,"'a' & 'b'","'a':B & 'b':*"}
+SELECT CAST(array_replace(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery), CAST('a:B & b:*'::text AS tsquery)) AS text)	{'a':A,'a':*,NULL,'b',"'a':B & 'b':*"}
+SELECT CAST(array_replace(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery), CAST(''::text AS tsquery)) AS text)	{'a':A,'a':*,NULL,'b',""}
+SELECT CAST(array_replace(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST(''::text AS tsquery), CAST('!a'::text AS tsquery)) AS text)	{'a':A,'a':*,NULL,'b',"'a':B & 'b':*"}
+SELECT CAST(array_replace(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('!a'::text AS tsquery), CAST('a'::text AS tsquery)) AS text)	{'a':A,'a':*,NULL,'b',"'a':B & 'b':*"}
+SELECT CAST(array_replace(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('a'::text AS tsquery), CAST('a:A'::text AS tsquery)) AS text)	{'a':A,'a':A,NULL,'b',"'a':B & 'b':*"}
+SELECT CAST(array_replace(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery), CAST('a:*'::text AS tsquery)) AS text)	{'a':*,"'a' & 'b'",NULL,"",'a':*}
+SELECT CAST(array_replace(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery), CAST('b'::text AS tsquery)) AS text)	{'b',"'a' & 'b'",NULL,"",'b'}
+SELECT CAST(array_replace(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('b'::text AS tsquery), CAST('a & b'::text AS tsquery)) AS text)	{'a':*,"'a' & 'b'",NULL,"",'a':*}
+SELECT CAST(array_replace(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery), CAST('a:B & b:*'::text AS tsquery)) AS text)	{'a':*,"'a':B & 'b':*",NULL,"",'a':*}
+SELECT CAST(array_replace(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery), CAST(''::text AS tsquery)) AS text)	{'a':*,"",NULL,"",'a':*}
+SELECT CAST(array_replace(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST(''::text AS tsquery), CAST('!a'::text AS tsquery)) AS text)	{'a':*,"'a' & 'b'",NULL,!'a','a':*}
+SELECT CAST(array_replace(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('!a'::text AS tsquery), CAST('a'::text AS tsquery)) AS text)	{'a':*,"'a' & 'b'",NULL,"",'a':*}
+SELECT CAST(array_replace(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('a'::text AS tsquery), CAST('a:A'::text AS tsquery)) AS text)	{'a':A,"'a' & 'b'",NULL,"",'a':A}
+SELECT CAST(array_replace(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery), CAST('a:*'::text AS tsquery)) AS text)	{'b',"",NULL,'a':*,!'a'}
+SELECT CAST(array_replace(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery), CAST('b'::text AS tsquery)) AS text)	{'b',"",NULL,'b',!'a'}
+SELECT CAST(array_replace(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('b'::text AS tsquery), CAST('a & b'::text AS tsquery)) AS text)	{"'a' & 'b'","",NULL,'a':A,!'a'}
+SELECT CAST(array_replace(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery), CAST('a:B & b:*'::text AS tsquery)) AS text)	{'b',"",NULL,'a':A,!'a'}
+SELECT CAST(array_replace(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery), CAST(''::text AS tsquery)) AS text)	{'b',"",NULL,'a':A,!'a'}
+SELECT CAST(array_replace(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST(''::text AS tsquery), CAST('!a'::text AS tsquery)) AS text)	{'b',!'a',NULL,'a':A,!'a'}
+SELECT CAST(array_replace(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('!a'::text AS tsquery), CAST('a'::text AS tsquery)) AS text)	{'b',"",NULL,'a':A,'a'}
+SELECT CAST(array_replace(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('a'::text AS tsquery), CAST('a:A'::text AS tsquery)) AS text)	{'b',"",NULL,'a':A,!'a'}
+SELECT CAST(array_replace(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery), CAST('a:*'::text AS tsquery)) AS text)	{"'a' & 'b'",'a':*,NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_replace(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery), CAST('b'::text AS tsquery)) AS text)	{"'a' & 'b'",'b',NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_replace(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('b'::text AS tsquery), CAST('a & b'::text AS tsquery)) AS text)	{"'a' & 'b'",'a',NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_replace(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery), CAST('a:B & b:*'::text AS tsquery)) AS text)	{"'a':B & 'b':*",'a',NULL,"'a':B & 'b':*","'a':B & 'b':*"}
+SELECT CAST(array_replace(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery), CAST(''::text AS tsquery)) AS text)	{"",'a',NULL,"",""}
+SELECT CAST(array_replace(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST(''::text AS tsquery), CAST('!a'::text AS tsquery)) AS text)	{"'a' & 'b'",'a',NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_replace(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('!a'::text AS tsquery), CAST('a'::text AS tsquery)) AS text)	{"'a' & 'b'",'a',NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_replace(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('a'::text AS tsquery), CAST('a:A'::text AS tsquery)) AS text)	{"'a' & 'b'",'a':A,NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_replace(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery), CAST('a:*'::text AS tsquery)) AS text)	{"'a':B & 'b':*",'a':*,NULL,!'a','a':*}
+SELECT CAST(array_replace(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery), CAST('b'::text AS tsquery)) AS text)	{"'a':B & 'b':*",'b',NULL,!'a','b'}
+SELECT CAST(array_replace(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('b'::text AS tsquery), CAST('a & b'::text AS tsquery)) AS text)	{"'a':B & 'b':*",'a':*,NULL,!'a','a':A}
+SELECT CAST(array_replace(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery), CAST('a:B & b:*'::text AS tsquery)) AS text)	{"'a':B & 'b':*",'a':*,NULL,!'a','a':A}
+SELECT CAST(array_replace(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery), CAST(''::text AS tsquery)) AS text)	{"",'a':*,NULL,!'a','a':A}
+SELECT CAST(array_replace(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST(''::text AS tsquery), CAST('!a'::text AS tsquery)) AS text)	{"'a':B & 'b':*",'a':*,NULL,!'a','a':A}
+SELECT CAST(array_replace(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('!a'::text AS tsquery), CAST('a'::text AS tsquery)) AS text)	{"'a':B & 'b':*",'a':*,NULL,'a','a':A}
+SELECT CAST(array_replace(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('a'::text AS tsquery), CAST('a:A'::text AS tsquery)) AS text)	{"'a':B & 'b':*",'a':A,NULL,!'a','a':A}
+SELECT CAST(array_replace(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a:A'::text AS tsquery), CAST('a:*'::text AS tsquery)) AS text)	{"","'a' & 'b'",NULL,'a':*,""}
+SELECT CAST(array_replace(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a:*'::text AS tsquery), CAST('b'::text AS tsquery)) AS text)	{"","'a' & 'b'",NULL,'b',""}
+SELECT CAST(array_replace(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('b'::text AS tsquery), CAST('a & b'::text AS tsquery)) AS text)	{"","'a' & 'b'",NULL,'a':*,""}
+SELECT CAST(array_replace(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a & b'::text AS tsquery), CAST('a:B & b:*'::text AS tsquery)) AS text)	{"","'a':B & 'b':*",NULL,'a':*,""}
+SELECT CAST(array_replace(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery), CAST(''::text AS tsquery)) AS text)	{"","",NULL,'a':*,""}
+SELECT CAST(array_replace(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST(''::text AS tsquery), CAST('!a'::text AS tsquery)) AS text)	{!'a',"'a' & 'b'",NULL,'a':*,!'a'}
+SELECT CAST(array_replace(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('!a'::text AS tsquery), CAST('a'::text AS tsquery)) AS text)	{"","'a' & 'b'",NULL,'a':*,""}
+SELECT CAST(array_replace(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('a'::text AS tsquery), CAST('a:A'::text AS tsquery)) AS text)	{"","'a' & 'b'",NULL,'a':A,""}
+SELECT CAST(array_replace(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a:A'::text AS tsquery), CAST('a:*'::text AS tsquery)) AS text)	{!'a',"",NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(array_replace(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a:*'::text AS tsquery), CAST('b'::text AS tsquery)) AS text)	{!'a',"",NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(array_replace(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('b'::text AS tsquery), CAST('a & b'::text AS tsquery)) AS text)	{!'a',"",NULL,"'a':B & 'b':*","'a' & 'b'"}
+SELECT CAST(array_replace(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a & b'::text AS tsquery), CAST('a:B & b:*'::text AS tsquery)) AS text)	{!'a',"",NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(array_replace(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a:B & b:*'::text AS tsquery), CAST(''::text AS tsquery)) AS text)	{!'a',"",NULL,"",'b'}
+SELECT CAST(array_replace(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST(''::text AS tsquery), CAST('!a'::text AS tsquery)) AS text)	{!'a',!'a',NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(array_replace(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('!a'::text AS tsquery), CAST('a'::text AS tsquery)) AS text)	{'a',"",NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(array_replace(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('a'::text AS tsquery), CAST('a:A'::text AS tsquery)) AS text)	{!'a',"",NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(arrayoverlap(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	true
+SELECT CAST(arraycontained(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	false
+SELECT CAST(array_larger(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_larger(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_larger(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_larger(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	{'b'}
+SELECT CAST(array_larger(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	{"'a' & 'b'"}
+SELECT CAST(array_larger(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	{"'a':B & 'b':*"}
+SELECT CAST(array_larger(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_larger(CAST('{"a","a",NULL,"a","a"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	{!'a'}
+SELECT CAST(array_larger(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	{'a':A,'a':*,NULL,'b',"'a':B & 'b':*"}
+SELECT CAST(array_larger(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	{'a':A,'a':*,NULL,'b',"'a':B & 'b':*"}
+SELECT CAST(array_larger(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	{'a':A,'a':*,NULL,'b',"'a':B & 'b':*"}
+SELECT CAST(array_larger(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	{'b'}
+SELECT CAST(array_larger(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	{"'a' & 'b'"}
+SELECT CAST(array_larger(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	{"'a':B & 'b':*"}
+SELECT CAST(array_larger(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	{'a':A,'a':*,NULL,'b',"'a':B & 'b':*"}
+SELECT CAST(array_larger(CAST('{"a:A","a:*",NULL,"b","a:B & b:*"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	{!'a'}
+SELECT CAST(array_larger(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	{'a':*,"'a' & 'b'",NULL,"",'a':*}
+SELECT CAST(array_larger(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	{'a':*,"'a' & 'b'",NULL,"",'a':*}
+SELECT CAST(array_larger(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	{'a':*,"'a' & 'b'",NULL,"",'a':*}
+SELECT CAST(array_larger(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	{'b'}
+SELECT CAST(array_larger(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	{"'a' & 'b'"}
+SELECT CAST(array_larger(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	{"'a':B & 'b':*"}
+SELECT CAST(array_larger(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	{'a':*,"'a' & 'b'",NULL,"",'a':*}
+SELECT CAST(array_larger(CAST('{"a:*","a & b",NULL,"","a:*"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	{!'a'}
+SELECT CAST(array_larger(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	{'b',"",NULL,'a':A,!'a'}
+SELECT CAST(array_larger(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	{'b',"",NULL,'a':A,!'a'}
+SELECT CAST(array_larger(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	{'b',"",NULL,'a':A,!'a'}
+SELECT CAST(array_larger(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	{'b',"",NULL,'a':A,!'a'}
+SELECT CAST(array_larger(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	{"'a' & 'b'"}
+SELECT CAST(array_larger(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	{"'a':B & 'b':*"}
+SELECT CAST(array_larger(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	{'b',"",NULL,'a':A,!'a'}
+SELECT CAST(array_larger(CAST('{"b","",NULL,"a:A","!a"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	{!'a'}
+SELECT CAST(array_larger(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	{"'a' & 'b'",'a',NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_larger(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	{"'a' & 'b'",'a',NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_larger(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	{"'a' & 'b'",'a',NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_larger(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	{"'a' & 'b'",'a',NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_larger(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	{"'a' & 'b'",'a',NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_larger(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	{"'a' & 'b'",'a',NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_larger(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	{"'a' & 'b'",'a',NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_larger(CAST('{"a & b","a",NULL,"a & b","a & b"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	{"'a' & 'b'",'a',NULL,"'a' & 'b'","'a' & 'b'"}
+SELECT CAST(array_larger(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	{"'a':B & 'b':*",'a':*,NULL,!'a','a':A}
+SELECT CAST(array_larger(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	{"'a':B & 'b':*",'a':*,NULL,!'a','a':A}
+SELECT CAST(array_larger(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	{"'a':B & 'b':*",'a':*,NULL,!'a','a':A}
+SELECT CAST(array_larger(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	{"'a':B & 'b':*",'a':*,NULL,!'a','a':A}
+SELECT CAST(array_larger(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	{"'a':B & 'b':*",'a':*,NULL,!'a','a':A}
+SELECT CAST(array_larger(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	{"'a':B & 'b':*",'a':*,NULL,!'a','a':A}
+SELECT CAST(array_larger(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	{"'a':B & 'b':*",'a':*,NULL,!'a','a':A}
+SELECT CAST(array_larger(CAST('{"a:B & b:*","a:*",NULL,"!a","a:A"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	{"'a':B & 'b':*",'a':*,NULL,!'a','a':A}
+SELECT CAST(array_larger(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	{'a'}
+SELECT CAST(array_larger(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	{'a':A}
+SELECT CAST(array_larger(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	{'a':*}
+SELECT CAST(array_larger(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	{'b'}
+SELECT CAST(array_larger(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	{"'a' & 'b'"}
+SELECT CAST(array_larger(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	{"'a':B & 'b':*"}
+SELECT CAST(array_larger(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	{"","'a' & 'b'",NULL,'a':*,""}
+SELECT CAST(array_larger(CAST('{"","a & b",NULL,"a:*",""}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	{!'a'}
+SELECT CAST(array_larger(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a"}'::text AS tsquery[])) AS text)	{!'a',"",NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(array_larger(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a:A"}'::text AS tsquery[])) AS text)	{!'a',"",NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(array_larger(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a:*"}'::text AS tsquery[])) AS text)	{!'a',"",NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(array_larger(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"b"}'::text AS tsquery[])) AS text)	{!'a',"",NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(array_larger(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a & b"}'::text AS tsquery[])) AS text)	{"'a' & 'b'"}
+SELECT CAST(array_larger(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"a:B & b:*"}'::text AS tsquery[])) AS text)	{"'a':B & 'b':*"}
+SELECT CAST(array_larger(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{""}'::text AS tsquery[])) AS text)	{!'a',"",NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(array_larger(CAST('{"!a","",NULL,"a:B & b:*","b"}'::text AS tsquery[]), CAST('{"!a"}'::text AS tsquery[])) AS text)	{!'a',"",NULL,"'a':B & 'b':*",'b'}
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	1
+SELECT CAST(array_position(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	1
+SELECT CAST(array_position(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	2
+SELECT CAST(array_position(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	4
+SELECT CAST(array_position(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	5
+SELECT CAST(array_position(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	1
+SELECT CAST(array_position(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	2
+SELECT CAST(array_position(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	4
+SELECT CAST(array_position(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	4
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	1
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	2
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	5
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	1
+SELECT CAST(array_position(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	2
+SELECT CAST(array_position(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	5
+SELECT CAST(array_position(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	2
+SELECT CAST(array_position(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	1
+SELECT CAST(array_position(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	4
+SELECT CAST(array_position(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	4
+SELECT CAST(array_position(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	2
+SELECT CAST(array_position(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	1
+SELECT CAST(array_position(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	5
+SELECT CAST(array_position(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	4
+SELECT CAST(array_position(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	2
+SELECT CAST(array_position(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	1
+SELECT CAST(array_position(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('b'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a b'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST(''::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a'::text AS tsvector), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('b'::text AS tsvector), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a b'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector), '2'::integer) AS text)	5
+SELECT CAST(array_position(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST(''::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector), '2'::integer) AS text)	5
+SELECT CAST(array_position(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('b'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a b'::text AS tsvector), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST(''::text AS tsvector), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('b'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a b'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST(''::text AS tsvector), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector), '2'::integer) AS text)	5
+SELECT CAST(array_position(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('b'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a b'::text AS tsvector), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST(''::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a'::text AS tsvector), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector), '2'::integer) AS text)	5
+SELECT CAST(array_position(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('b'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a b'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST(''::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('b'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a b'::text AS tsvector), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST(''::text AS tsvector), '2'::integer) AS text)	5
+SELECT CAST(array_position(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('b'::text AS tsvector), '2'::integer) AS text)	5
+SELECT CAST(array_position(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a b'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector), '2'::integer) AS text)	4
+SELECT CAST(array_position(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST(''::text AS tsvector), '2'::integer) AS text)	2
+SELECT CAST(array_position(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_position(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a'::text AS tsvector), '2'::integer) AS text)	\\N
+SELECT CAST(array_positions(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	{1,2,4,5}
+SELECT CAST(array_positions(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	{1}
+SELECT CAST(array_positions(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	{2}
+SELECT CAST(array_positions(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	{5}
+SELECT CAST(array_positions(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	{1,5}
+SELECT CAST(array_positions(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	{2}
+SELECT CAST(array_positions(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	{1}
+SELECT CAST(array_positions(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	{2}
+SELECT CAST(array_positions(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	{5}
+SELECT CAST(array_positions(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	{1,4,5}
+SELECT CAST(array_positions(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	{2}
+SELECT CAST(array_positions(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	{5}
+SELECT CAST(array_positions(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	{2}
+SELECT CAST(array_positions(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	{1}
+SELECT CAST(array_positions(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	{2}
+SELECT CAST(array_positions(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	{1,5}
+SELECT CAST(array_positions(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	{5}
+SELECT CAST(array_positions(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_positions(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	{4}
+SELECT CAST(array_positions(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	{2}
+SELECT CAST(array_positions(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	{1}
+SELECT CAST(array_positions(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	{}
+SELECT CAST(array_remove(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_remove(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_remove(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_remove(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_remove(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_remove(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_remove(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_remove(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	{NULL}
+SELECT CAST(array_remove(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	{'a':1A,NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_remove(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	{'a':1,NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_remove(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	{'a':1,'a':1A,NULL,"'a':1 'b':2"}
+SELECT CAST(array_remove(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	{'a':1,'a':1A,NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_remove(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	{'a':1,'a':1A,NULL,'b'}
+SELECT CAST(array_remove(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	{'a':1,'a':1A,NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_remove(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	{'a':1,'a':1A,NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_remove(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	{'a':1,'a':1A,NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_remove(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	{'a':1A,"'a' 'b'",NULL,"",'a':1A}
+SELECT CAST(array_remove(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	{"'a' 'b'",NULL,""}
+SELECT CAST(array_remove(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	{'a':1A,"'a' 'b'",NULL,"",'a':1A}
+SELECT CAST(array_remove(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	{'a':1A,NULL,"",'a':1A}
+SELECT CAST(array_remove(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	{'a':1A,"'a' 'b'",NULL,"",'a':1A}
+SELECT CAST(array_remove(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	{'a':1A,"'a' 'b'",NULL,'a':1A}
+SELECT CAST(array_remove(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	{'a':1A,"'a' 'b'",NULL,"",'a':1A}
+SELECT CAST(array_remove(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	{'a':1A,"'a' 'b'",NULL,"",'a':1A}
+SELECT CAST(array_remove(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	{'b',"",NULL,"'a':1,2"}
+SELECT CAST(array_remove(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	{'b',"",NULL,'a':1,"'a':1,2"}
+SELECT CAST(array_remove(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	{"",NULL,'a':1,"'a':1,2"}
+SELECT CAST(array_remove(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	{'b',"",NULL,'a':1,"'a':1,2"}
+SELECT CAST(array_remove(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	{'b',"",NULL,'a':1,"'a':1,2"}
+SELECT CAST(array_remove(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	{'b',NULL,'a':1,"'a':1,2"}
+SELECT CAST(array_remove(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	{'b',"",NULL,'a':1}
+SELECT CAST(array_remove(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	{'b',"",NULL,'a':1,"'a':1,2"}
+SELECT CAST(array_remove(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_remove(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_remove(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_remove(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	{'a',NULL}
+SELECT CAST(array_remove(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_remove(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_remove(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_remove(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	{"'a' 'b'",NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_remove(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2"}
+SELECT CAST(array_remove(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	{"'a':1 'b':2",NULL,"'a':1,2",'a':1}
+SELECT CAST(array_remove(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_remove(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_remove(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	{'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_remove(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_remove(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	{"'a':1 'b':2",'a':1A,NULL,'a':1}
+SELECT CAST(array_remove(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_remove(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	{"","'a' 'b'",NULL,'a':1A,""}
+SELECT CAST(array_remove(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	{"","'a' 'b'",NULL,""}
+SELECT CAST(array_remove(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	{"","'a' 'b'",NULL,'a':1A,""}
+SELECT CAST(array_remove(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	{"",NULL,'a':1A,""}
+SELECT CAST(array_remove(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	{"","'a' 'b'",NULL,'a':1A,""}
+SELECT CAST(array_remove(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	{"'a' 'b'",NULL,'a':1A}
+SELECT CAST(array_remove(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	{"","'a' 'b'",NULL,'a':1A,""}
+SELECT CAST(array_remove(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	{"","'a' 'b'",NULL,'a':1A,""}
+SELECT CAST(array_remove(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector)) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_remove(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector)) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_remove(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('b'::text AS tsvector)) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2"}
+SELECT CAST(array_remove(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a b'::text AS tsvector)) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_remove(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector)) AS text)	{"'a':1,2","",NULL,'b'}
+SELECT CAST(array_remove(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST(''::text AS tsvector)) AS text)	{"'a':1,2",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_remove(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector)) AS text)	{"",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_remove(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a'::text AS tsvector)) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_replace(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector), CAST('a:1A'::text AS tsvector)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_replace(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector), CAST('b'::text AS tsvector)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_replace(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('b'::text AS tsvector), CAST('a b'::text AS tsvector)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_replace(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a b'::text AS tsvector), CAST('a:1 b:2'::text AS tsvector)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_replace(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector), CAST(''::text AS tsvector)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_replace(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST(''::text AS tsvector), CAST('a:1,2'::text AS tsvector)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_replace(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector), CAST('a'::text AS tsvector)) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_replace(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('a'::text AS tsvector), CAST('a:1'::text AS tsvector)) AS text)	{'a':1,'a':1,NULL,'a':1,'a':1}
+SELECT CAST(array_replace(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector), CAST('a:1A'::text AS tsvector)) AS text)	{'a':1A,'a':1A,NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_replace(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector), CAST('b'::text AS tsvector)) AS text)	{'a':1,'b',NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_replace(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('b'::text AS tsvector), CAST('a b'::text AS tsvector)) AS text)	{'a':1,'a':1A,NULL,"'a' 'b'","'a':1 'b':2"}
+SELECT CAST(array_replace(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a b'::text AS tsvector), CAST('a:1 b:2'::text AS tsvector)) AS text)	{'a':1,'a':1A,NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_replace(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector), CAST(''::text AS tsvector)) AS text)	{'a':1,'a':1A,NULL,'b',""}
+SELECT CAST(array_replace(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST(''::text AS tsvector), CAST('a:1,2'::text AS tsvector)) AS text)	{'a':1,'a':1A,NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_replace(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector), CAST('a'::text AS tsvector)) AS text)	{'a':1,'a':1A,NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_replace(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('a'::text AS tsvector), CAST('a:1'::text AS tsvector)) AS text)	{'a':1,'a':1A,NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_replace(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector), CAST('a:1A'::text AS tsvector)) AS text)	{'a':1A,"'a' 'b'",NULL,"",'a':1A}
+SELECT CAST(array_replace(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector), CAST('b'::text AS tsvector)) AS text)	{'b',"'a' 'b'",NULL,"",'b'}
+SELECT CAST(array_replace(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('b'::text AS tsvector), CAST('a b'::text AS tsvector)) AS text)	{'a':1A,"'a' 'b'",NULL,"",'a':1A}
+SELECT CAST(array_replace(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a b'::text AS tsvector), CAST('a:1 b:2'::text AS tsvector)) AS text)	{'a':1A,"'a':1 'b':2",NULL,"",'a':1A}
+SELECT CAST(array_replace(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector), CAST(''::text AS tsvector)) AS text)	{'a':1A,"'a' 'b'",NULL,"",'a':1A}
+SELECT CAST(array_replace(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST(''::text AS tsvector), CAST('a:1,2'::text AS tsvector)) AS text)	{'a':1A,"'a' 'b'",NULL,"'a':1,2",'a':1A}
+SELECT CAST(array_replace(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector), CAST('a'::text AS tsvector)) AS text)	{'a':1A,"'a' 'b'",NULL,"",'a':1A}
+SELECT CAST(array_replace(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('a'::text AS tsvector), CAST('a:1'::text AS tsvector)) AS text)	{'a':1A,"'a' 'b'",NULL,"",'a':1A}
+SELECT CAST(array_replace(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector), CAST('a:1A'::text AS tsvector)) AS text)	{'b',"",NULL,'a':1A,"'a':1,2"}
+SELECT CAST(array_replace(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector), CAST('b'::text AS tsvector)) AS text)	{'b',"",NULL,'a':1,"'a':1,2"}
+SELECT CAST(array_replace(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('b'::text AS tsvector), CAST('a b'::text AS tsvector)) AS text)	{"'a' 'b'","",NULL,'a':1,"'a':1,2"}
+SELECT CAST(array_replace(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a b'::text AS tsvector), CAST('a:1 b:2'::text AS tsvector)) AS text)	{'b',"",NULL,'a':1,"'a':1,2"}
+SELECT CAST(array_replace(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector), CAST(''::text AS tsvector)) AS text)	{'b',"",NULL,'a':1,"'a':1,2"}
+SELECT CAST(array_replace(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST(''::text AS tsvector), CAST('a:1,2'::text AS tsvector)) AS text)	{'b',"'a':1,2",NULL,'a':1,"'a':1,2"}
+SELECT CAST(array_replace(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector), CAST('a'::text AS tsvector)) AS text)	{'b',"",NULL,'a':1,'a'}
+SELECT CAST(array_replace(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('a'::text AS tsvector), CAST('a:1'::text AS tsvector)) AS text)	{'b',"",NULL,'a':1,"'a':1,2"}
+SELECT CAST(array_replace(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector), CAST('a:1A'::text AS tsvector)) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_replace(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector), CAST('b'::text AS tsvector)) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_replace(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('b'::text AS tsvector), CAST('a b'::text AS tsvector)) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_replace(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a b'::text AS tsvector), CAST('a:1 b:2'::text AS tsvector)) AS text)	{"'a':1 'b':2",'a',NULL,"'a':1 'b':2","'a':1 'b':2"}
+SELECT CAST(array_replace(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector), CAST(''::text AS tsvector)) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_replace(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST(''::text AS tsvector), CAST('a:1,2'::text AS tsvector)) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_replace(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector), CAST('a'::text AS tsvector)) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_replace(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('a'::text AS tsvector), CAST('a:1'::text AS tsvector)) AS text)	{"'a' 'b'",'a':1,NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_replace(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector), CAST('a:1A'::text AS tsvector)) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1A}
+SELECT CAST(array_replace(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector), CAST('b'::text AS tsvector)) AS text)	{"'a':1 'b':2",'b',NULL,"'a':1,2",'a':1}
+SELECT CAST(array_replace(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('b'::text AS tsvector), CAST('a b'::text AS tsvector)) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_replace(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a b'::text AS tsvector), CAST('a:1 b:2'::text AS tsvector)) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_replace(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector), CAST(''::text AS tsvector)) AS text)	{"",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_replace(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST(''::text AS tsvector), CAST('a:1,2'::text AS tsvector)) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_replace(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector), CAST('a'::text AS tsvector)) AS text)	{"'a':1 'b':2",'a':1A,NULL,'a','a':1}
+SELECT CAST(array_replace(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('a'::text AS tsvector), CAST('a:1'::text AS tsvector)) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_replace(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1'::text AS tsvector), CAST('a:1A'::text AS tsvector)) AS text)	{"","'a' 'b'",NULL,'a':1A,""}
+SELECT CAST(array_replace(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector), CAST('b'::text AS tsvector)) AS text)	{"","'a' 'b'",NULL,'b',""}
+SELECT CAST(array_replace(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('b'::text AS tsvector), CAST('a b'::text AS tsvector)) AS text)	{"","'a' 'b'",NULL,'a':1A,""}
+SELECT CAST(array_replace(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a b'::text AS tsvector), CAST('a:1 b:2'::text AS tsvector)) AS text)	{"","'a':1 'b':2",NULL,'a':1A,""}
+SELECT CAST(array_replace(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector), CAST(''::text AS tsvector)) AS text)	{"","'a' 'b'",NULL,'a':1A,""}
+SELECT CAST(array_replace(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST(''::text AS tsvector), CAST('a:1,2'::text AS tsvector)) AS text)	{"'a':1,2","'a' 'b'",NULL,'a':1A,"'a':1,2"}
+SELECT CAST(array_replace(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector), CAST('a'::text AS tsvector)) AS text)	{"","'a' 'b'",NULL,'a':1A,""}
+SELECT CAST(array_replace(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('a'::text AS tsvector), CAST('a:1'::text AS tsvector)) AS text)	{"","'a' 'b'",NULL,'a':1A,""}
+SELECT CAST(array_replace(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1'::text AS tsvector), CAST('a:1A'::text AS tsvector)) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_replace(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1A'::text AS tsvector), CAST('b'::text AS tsvector)) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_replace(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('b'::text AS tsvector), CAST('a b'::text AS tsvector)) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2","'a' 'b'"}
+SELECT CAST(array_replace(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a b'::text AS tsvector), CAST('a:1 b:2'::text AS tsvector)) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_replace(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1 b:2'::text AS tsvector), CAST(''::text AS tsvector)) AS text)	{"'a':1,2","",NULL,"",'b'}
+SELECT CAST(array_replace(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST(''::text AS tsvector), CAST('a:1,2'::text AS tsvector)) AS text)	{"'a':1,2","'a':1,2",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_replace(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a:1,2'::text AS tsvector), CAST('a'::text AS tsvector)) AS text)	{'a',"",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_replace(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('a'::text AS tsvector), CAST('a:1'::text AS tsvector)) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(arrayoverlap(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arrayoverlap(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arrayoverlap(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontains(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontains(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	true
+SELECT CAST(arraycontained(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	false
+SELECT CAST(arraycontained(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	false
+SELECT CAST(array_larger(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_larger(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	{'a':1}
+SELECT CAST(array_larger(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	{'a':1A}
+SELECT CAST(array_larger(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	{'b'}
+SELECT CAST(array_larger(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	{"'a' 'b'"}
+SELECT CAST(array_larger(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	{"'a':1 'b':2"}
+SELECT CAST(array_larger(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	{'a','a',NULL,'a','a'}
+SELECT CAST(array_larger(CAST('{"a","a",NULL,"a","a"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	{"'a':1,2"}
+SELECT CAST(array_larger(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	{'a':1,'a':1A,NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_larger(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	{'a':1,'a':1A,NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_larger(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	{'a':1,'a':1A,NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_larger(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	{'a':1,'a':1A,NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_larger(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	{"'a' 'b'"}
+SELECT CAST(array_larger(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	{"'a':1 'b':2"}
+SELECT CAST(array_larger(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	{'a':1,'a':1A,NULL,'b',"'a':1 'b':2"}
+SELECT CAST(array_larger(CAST('{"a:1","a:1A",NULL,"b","a:1 b:2"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	{"'a':1,2"}
+SELECT CAST(array_larger(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	{'a':1A,"'a' 'b'",NULL,"",'a':1A}
+SELECT CAST(array_larger(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	{'a':1}
+SELECT CAST(array_larger(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	{'a':1A,"'a' 'b'",NULL,"",'a':1A}
+SELECT CAST(array_larger(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	{'a':1A,"'a' 'b'",NULL,"",'a':1A}
+SELECT CAST(array_larger(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	{"'a' 'b'"}
+SELECT CAST(array_larger(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	{"'a':1 'b':2"}
+SELECT CAST(array_larger(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	{'a':1A,"'a' 'b'",NULL,"",'a':1A}
+SELECT CAST(array_larger(CAST('{"a:1A","a b",NULL,"","a:1A"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	{"'a':1,2"}
+SELECT CAST(array_larger(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	{'b',"",NULL,'a':1,"'a':1,2"}
+SELECT CAST(array_larger(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	{'a':1}
+SELECT CAST(array_larger(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	{'a':1A}
+SELECT CAST(array_larger(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	{'b',"",NULL,'a':1,"'a':1,2"}
+SELECT CAST(array_larger(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	{"'a' 'b'"}
+SELECT CAST(array_larger(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	{"'a':1 'b':2"}
+SELECT CAST(array_larger(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	{'b',"",NULL,'a':1,"'a':1,2"}
+SELECT CAST(array_larger(CAST('{"b","",NULL,"a:1","a:1,2"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	{"'a':1,2"}
+SELECT CAST(array_larger(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_larger(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_larger(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_larger(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_larger(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_larger(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	{"'a':1 'b':2"}
+SELECT CAST(array_larger(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	{"'a' 'b'",'a',NULL,"'a' 'b'","'a' 'b'"}
+SELECT CAST(array_larger(CAST('{"a b","a",NULL,"a b","a b"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	{"'a':1,2"}
+SELECT CAST(array_larger(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_larger(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_larger(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_larger(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_larger(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_larger(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_larger(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_larger(CAST('{"a:1 b:2","a:1A",NULL,"a:1,2","a:1"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	{"'a':1 'b':2",'a':1A,NULL,"'a':1,2",'a':1}
+SELECT CAST(array_larger(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	{'a'}
+SELECT CAST(array_larger(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	{'a':1}
+SELECT CAST(array_larger(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	{'a':1A}
+SELECT CAST(array_larger(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	{'b'}
+SELECT CAST(array_larger(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	{"'a' 'b'"}
+SELECT CAST(array_larger(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	{"'a':1 'b':2"}
+SELECT CAST(array_larger(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	{"","'a' 'b'",NULL,'a':1A,""}
+SELECT CAST(array_larger(CAST('{"","a b",NULL,"a:1A",""}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	{"'a':1,2"}
+SELECT CAST(array_larger(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a"}'::text AS tsvector[])) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_larger(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a:1"}'::text AS tsvector[])) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_larger(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a:1A"}'::text AS tsvector[])) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_larger(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"b"}'::text AS tsvector[])) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_larger(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a b"}'::text AS tsvector[])) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_larger(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a:1 b:2"}'::text AS tsvector[])) AS text)	{"'a':1 'b':2"}
+SELECT CAST(array_larger(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{""}'::text AS tsvector[])) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2",'b'}
+SELECT CAST(array_larger(CAST('{"a:1,2","",NULL,"a:1 b:2","b"}'::text AS tsvector[]), CAST('{"a:1,2"}'::text AS tsvector[])) AS text)	{"'a':1,2","",NULL,"'a':1 'b':2",'b'}

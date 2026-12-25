@@ -12,6 +12,7 @@ memchr = "=2.8.4"
 pscale-crypto = { path = "../crypto" }
 pscale-float = { path = "../float" }
 pscale-regex = { path = "../regex" }
+pscale-text = { path = "../text" }
 unicode-normalization = { version = "0.1.24", default-features = false }
 
 [dev-dependencies]
@@ -78,6 +79,10 @@ harness = false
 
 [[bench]]
 name = "nets"
+harness = false
+
+[[bench]]
+name = "searches"
 harness = false
 
 [[bench]]
