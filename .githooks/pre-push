@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 # The gate before anything reaches GitHub, on what this branch changed since
 # origin/main (scripts/affected.py); CI runs the same script on the PR, and
-# --all on main and nightly.
+# --all on main and nightly. Files that it passed on before are not built and
+# tested again (scripts/gate-passed.py): only the checks of the tree run.
 set -euo pipefail
-exec "$(git rev-parse --show-toplevel)/scripts/gate.sh"
+cd "$(git rev-parse --show-toplevel)"
+. scripts/lib/py.sh
+if py scripts/gate-passed.py has; then
+  scripts/tree-checks.sh --quiet
+  echo "gate: passed before on these files and at least these crates (scripts/gate-passed.py)"
+  exit 0
+fi
+state=$(py scripts/gate-passed.py state)
+scripts/gate.sh
+printf '%s\n' "$state" | py scripts/gate-passed.py add
