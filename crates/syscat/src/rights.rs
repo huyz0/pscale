@@ -454,7 +454,10 @@ impl Path {
                 let there = objects::schemas().get(oid).is_some();
                 (there, listed(("pg_namespace", "nspacl"), &SCHEMAS, oid))
             }
-            Of::Type => (objects::types().get(oid).is_some(), None),
+            Of::Type => {
+                let there = objects::types().get(oid).is_some() || self.directory.has_rows(oid);
+                (there, None)
+            }
             Of::Language => (by_number("pg_language", oid), None),
             Of::Tablespace => (by_number("pg_tablespace", oid), None),
             Of::Database => (true, None),

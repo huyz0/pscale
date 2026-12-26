@@ -48,7 +48,7 @@ pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
             Oid(v.id),
             text(&v.name),
             Oid(schema(&v.schema).unwrap_or_default()),
-            Oid(0),
+            Oid(v.id),
             Oid(0),
             Oid(OWNER),
             Oid(0),

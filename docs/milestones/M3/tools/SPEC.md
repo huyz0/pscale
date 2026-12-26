@@ -87,4 +87,4 @@ A catalog read asks the object store for nothing beyond the database's own catal
 - M3.140: this spec, OQ-90, the types (AC-401). M3.141: `pscale-syscat`, system tables and the functions for psql (AC-400, AC-402 to AC-405, AC-407).
 - M3.142: `COPY` (AC-410 to AC-412). M3.143: cursors and `PREPARE` (AC-420). M3.144: `EXPLAIN` (AC-430).
 - M3.145: `information_schema` and the other views (AC-406). M3.146: the real tools, `pg_dump`, `VACUUM`, `ANALYZE` and `LOCK TABLE` (AC-440 to AC-442). M3.147: speed, mutants, VERIFIED.md (AC-445, AC-446).
-- M3.148: subqueries as values and `LATERAL` (AC-435). M3.149: settings, statistics and extensions as rows (AC-408). M3.150: `DISTINCT ON` (AC-436). M3.151: sizes in bytes and the last functions tools ask for (AC-409).
+- M3.148: subqueries as values and `LATERAL` (AC-435). M3.149: settings, statistics and extensions as rows (AC-408). M3.150: `DISTINCT ON` (AC-436). M3.151: sizes in bytes and the last functions tools ask for (AC-409). M3.152: the row types of tables in `pg_type` (AC-402).

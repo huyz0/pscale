@@ -25,6 +25,7 @@ mod depends;
 mod foreign;
 pub(crate) mod relations;
 pub(crate) mod sequences;
+mod types;
 mod views;
 
 pub(crate) use relations::class;
@@ -282,6 +283,7 @@ pub(crate) fn make(
         ("pg_catalog", "pg_constraint") => relations::constraints(of, wanted, to),
         ("pg_catalog", "pg_attrdef") => defaults::defaults(of, wanted, to),
         ("pg_catalog", "pg_sequence") => sequences::sequences(of, wanted, to),
+        ("pg_catalog", "pg_type") => types::types(of, wanted, to),
         ("pg_catalog", "pg_depend") => depends::depends(of, to),
         ("pg_catalog", "pg_authid") => to(&[
             Datum::Oid(OWNER),
@@ -329,10 +331,11 @@ pub(crate) fn count(table: &Table, catalog: &Snapshot) -> usize {
     match &*table.def.name {
         "pg_class" => 3 * tables + sequences + views,
         "pg_index" | "pg_constraint" => 3 * tables,
-        "pg_depend" => 6 * tables + 3 * sequences + views,
+        "pg_depend" => 7 * tables + 3 * sequences + 2 * views,
         "pg_attribute" => 10 * (tables + views) + 9 * sequences,
         "pg_sequence" => sequences,
         "pg_attrdef" => tables,
+        "pg_type" => tables + views,
         "pg_authid" | "pg_database" => 1,
         _ => 0,
     }

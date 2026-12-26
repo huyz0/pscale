@@ -93,7 +93,7 @@ insert into pg_tables values (1)
 select k, acldefault(k::"char", 10) from unnest('{r,d,c,f}'::text[]) k
 create table held (a int check (1 = 1), b int check (b > a) default 3, c text default null, unique (b, c, a), unique (a))
 create index held_twice on held (b, a)
-select classid::regclass, objsubid, refclassid::regclass, refobjid::regclass::text = 'held', refobjsubid, deptype, count(*) from pg_depend where classid <> 'pg_type'::regclass and deptype <> 'i' and refobjid = 'held'::regclass or objid in ('held'::regclass, 'held_twice'::regclass, 'held_b_c_a_key'::regclass) group by 1, 2, 3, 4, 5, 6 order by 1, 2, 3, 4, 5, 6
+select classid::regclass, objsubid, refclassid::regclass, refobjid::regclass::text = 'held', refobjsubid, deptype, count(*) from pg_depend where classid <> 'pg_type'::regclass and (deptype <> 'i' and refobjid = 'held'::regclass or objid in ('held'::regclass, 'held_twice'::regclass, 'held_b_c_a_key'::regclass)) group by 1, 2, 3, 4, 5, 6 order by 1, 2, 3, 4, 5, 6
 select c.conname, a.attname, d.deptype from pg_depend d join pg_constraint c on c.oid = d.objid and d.classid = 'pg_constraint'::regclass left join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid where c.conrelid = 'held'::regclass order by 1, 2, 3
 select oid, rolname, rolsuper, rolinherit, rolcanlogin from pg_roles where oid < 16384 and oid <> 10 order by oid
 select * from pg_auth_members order by oid
@@ -120,3 +120,41 @@ drop table counted, asks
 select relname from pg_class where relkind = 'S'
 drop sequence alone
 select count(*) from pg_sequence
+# A table's row type.
+create table "Row t" (a int primary key, b text)
+select relname, relkind, reltype <> 0, reltype::regtype, reltype = 0 from pg_class where relname in ('Row t', 'Row t_pkey', 'pg_type') order by 1
+select t.typname, n.nspname, typowner, typlen, typbyval, typtype, typcategory, typispreferred, typisdefined, typdelim, typrelid::regclass, typsubscript, typelem, typinput, typoutput, typreceive, typsend, typmodin, typmodout, typanalyze, typalign, typstorage, typnotnull, typbasetype, typtypmod, typndims, typcollation, typdefaultbin, typdefault, typacl from pg_type t join pg_namespace n on n.oid = typnamespace where typname = 'Row t'
+select typname from pg_type where typrelid = '"Row t"'::regclass and typtype = 'c'
+select '"Row t"'::regtype, 'public."Row t"'::regtype::text, format_type('"Row t"'::regtype, -1), format_type('"Row t"'::regtype, null), pg_type_is_visible('"Row t"'::regtype), has_type_privilege('"Row t"', 'usage'), to_regtype('"Row t"') is not null, to_regtype('"Row t_pkey"')
+select '"Row t_pkey"'::regtype
+select 'row_t'::regtype
+select deptype, refclassid::regclass, refobjid::regclass, refobjsubid from pg_depend where classid = 'pg_type'::regclass and objid = '"Row t"'::regtype
+select c.relname, a.attname from pg_class c join pg_attribute a on a.attrelid = c.oid where c.reltype > 0 and attnum > 0 and c.relname = 'Row t' order by attnum
+set search_path = pg_catalog
+select 'public."Row t"'::regtype, pg_type_is_visible('public."Row t"'::regtype), pg_type_is_visible(3), format_type('public."Row t"'::regtype, 5)
+select '"Row t"'::regtype
+reset search_path
+drop table "Row t"
+# Tables that are called as types are.
+create table path (a int primary key)
+create table pg_class_oid_index (a int)
+select 'public.path'::regtype, 'path'::regtype::oid, pg_type_is_visible('public.path'::regtype), format_type('public.path'::regtype, -1)
+select 'public.path'::regtype::text::regtype = 'public.path'::regtype, 'public.path'::regclass, pg_table_is_visible('path'::regclass)
+select 'pg_class_oid_index'::regtype, 'public.pg_class_oid_index'::regtype, 'public.pg_class_oid_index'::regclass
+select 'public.path(3)'::regtype
+select to_regtype('pg_class(3)')
+set search_path = public, pg_catalog
+select 'path'::regtype, 'pg_catalog.path'::regtype, pg_type_is_visible('pg_catalog.path'::regtype), pg_type_is_visible('path'::regtype)
+select 'pg_catalog.path[]'::regtype, format_type(602, null)
+reset search_path
+drop table path
+drop table public.pg_class_oid_index
+# And a view's.
+create view "Seen t" as select 1 as a, 'x'::text as b
+select reltype::regtype, reltype <> 0 from pg_class where relname = 'Seen t'
+select t.typname, n.nspname, typowner, typlen, typbyval, typtype, typcategory, typisdefined, typrelid::regclass, typinput, typalign, typstorage from pg_type t join pg_namespace n on n.oid = typnamespace where typname = 'Seen t'
+select typname from pg_type where oid = '"Seen t"'::regtype
+select '"Seen t"'::regtype, format_type('"Seen t"'::regtype, -1), pg_type_is_visible('"Seen t"'::regtype), has_type_privilege('"Seen t"', 'usage')
+select deptype, refclassid::regclass, refobjid::regclass, refobjsubid from pg_depend where classid = 'pg_type'::regclass and objid = '"Seen t"'::regtype
+drop view "Seen t"
+select to_regtype('"Seen t"')

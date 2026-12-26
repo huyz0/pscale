@@ -112,13 +112,13 @@ impl Path {
             Ok(is.map_or(Datum::Null, Datum::Bool))
         };
         match oid {
+            2080 => Ok(self.type_is_visible(of).map_or(Datum::Null, Datum::Bool)),
             2079 => {
                 let mut found = Datum::Null;
                 let directory = &self.directory;
                 directory.named_relation(of, &self.schemas, |_, _, is| found = Datum::Bool(is));
                 Ok(found)
             }
-            2080 => visible(objects::types(), false),
             2081 => visible(objects::functions(), true),
             2082 => visible(objects::operators(), true),
             2083 => visible(objects::classes(), true),
@@ -266,7 +266,12 @@ impl Path {
             return "-".to_string();
         }
         let Some(t) = types.get(oid) else {
-            return "???".to_string();
+            match (self.push_type(oid, &mut out), typmod) {
+                (false, _) => out.push_str("???"),
+                (true, Some(n @ 0..)) => out.push_str(&format!("({n})")),
+                _ => {}
+            }
+            return out;
         };
         let (element, _) = t.element_and_array();
         let plain = if element == 0 { oid } else { element };

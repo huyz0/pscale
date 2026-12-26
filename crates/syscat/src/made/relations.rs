@@ -53,7 +53,7 @@ impl Relation<'_> {
             Oid(self.id),
             text(self.name),
             Oid(schema(self.schema).unwrap_or_default()),
-            Oid(0),
+            Oid(if is_table { self.id } else { 0 }),
             Oid(0),
             Oid(OWNER),
             Oid(self.method),

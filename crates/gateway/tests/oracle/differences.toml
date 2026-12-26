@@ -929,3 +929,15 @@ done VACUUM
 ready I
 '''
 why = '''it is a no-op with a notice (FR-O4)'''
+
+[[difference]]
+file = '''views'''
+line = '''select classid::regclass, objsubid, refclassid::regclass, refobjsubid, deptype from pg_depend where objid = 'vf'::regclass'''
+ours = '''
+columns classid:2205:4:-1:0 objsubid:23:4:-1:0 refclassid:2205:4:-1:0 refobjsubid:23:4:-1:0 deptype:18:1:-1:0
+row pg_class | 0 | pg_namespace | 0 | n
+row pg_type | 0 | pg_class | 0 | i
+done SELECT 2
+ready I
+'''
+why = '''the row type of a view has the view's number'''
