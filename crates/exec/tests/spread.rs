@@ -162,6 +162,23 @@ fn operators_over_a_scan_have_helpers() {
     }
 }
 
+/// Each thread would know only which right rows it found a partner for itself.
+#[test]
+fn a_full_join_is_one_threads() {
+    let (src, t, u) = tables(ROWS);
+    let join = |left, right| PhysicalPlan::HashJoin {
+        left: scan(left),
+        right: scan(right),
+        kind: JoinKind::Full,
+        keys: vec![(Expr::Column(0), Expr::Column(0))],
+        residual: Some(Expr::Column(0).binary(BinaryOp::Lt, Expr::Column(2))),
+    };
+    for root in [join(&t, &u), join(&u, &t)] {
+        let q = Query { init: vec![], root };
+        turns("full join", &q, &src);
+    }
+}
+
 /// An init value is computed by the query's thread, when a row first asks for it: until then
 /// nobody helps, and then helpers read it.
 #[test]

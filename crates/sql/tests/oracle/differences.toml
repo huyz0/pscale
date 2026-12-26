@@ -56,10 +56,6 @@ feature = "system columns"
 reason = "ctid, xmin and the rest have no meaning in pscale's storage"
 
 [[refused]]
-feature = "FULL JOIN with USING or NATURAL"
-reason = "the merged column is a COALESCE of both sides; lands with FULL JOIN in the executor"
-
-[[refused]]
 feature = "ORDER BY USING another operator"
 reason = "`<` and `>` are taken; the others need the operator classes, which the catalog tables here do not carry"
 masks = ["42809", "42883"]

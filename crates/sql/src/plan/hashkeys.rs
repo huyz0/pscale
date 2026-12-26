@@ -56,7 +56,7 @@ fn alike(a: TypeKind, b: TypeKind) -> bool {
 
 /// The left and the right key of a conjunct that equates a value of each side, over the
 /// columns of its own side.
-fn keys_of(e: &X, both: &[Field], width: usize) -> Option<(X, X)> {
+pub(super) fn keys_of(e: &X, both: &[Field], width: usize) -> Option<(X, X)> {
     let X::Binary {
         op: BinaryOp::Eq,
         left: a,
@@ -93,7 +93,8 @@ pub(super) fn hashed(p: P) -> P {
     let P::NestedLoopJoin {
         left,
         right,
-        kind: kind @ (JoinKind::Inner | JoinKind::Left | JoinKind::Semi | JoinKind::Anti),
+        kind:
+            kind @ (JoinKind::Inner | JoinKind::Left | JoinKind::Full | JoinKind::Semi | JoinKind::Anti),
         predicate: Some(pred),
     } = p
     else {

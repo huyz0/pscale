@@ -2,7 +2,8 @@
 //! short loop over the rows, whose reads of a large table the processor makes side by side, where
 //! one row after another would wait for each of them.
 
-use super::{Build, Join, KeyCol, NONE};
+use super::keys::KeyCol;
+use super::{Build, Join, NONE};
 use crate::batch::Batch;
 use crate::ops::hash;
 

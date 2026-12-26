@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "b18779b492d63c3356101116c5d20c8f339458cde1f1aa7a7c29c19409497e58", "cases": [
+{"server_version": 170012, "corpus_sha256": "f66335ba27b5a8bcaee9cb121b8e2237294543799ef6a2cafa56777e051a3033", "cases": [
 {"mode": "describe", "sql": "select * from t", "describe": {"columns": [["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1]], "params": []}},
 {"mode": "describe", "sql": "select a, b from t", "describe": {"columns": [["a", 23, -1], ["b", 25, -1]], "params": []}},
 {"mode": "describe", "sql": "select t.a, t.* from t", "describe": {"columns": [["a", 23, -1], ["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1]], "params": []}},
@@ -1029,5 +1029,6 @@
 {"mode": "describe", "sql": "select column4 from u, lateral (values (1, u.*), (2, 3, 'c', 4)) v", "describe": {"columns": [["column4", 1700, -1]], "params": []}},
 {"mode": "describe", "sql": "select g from generate_series(1, 2) g", "describe": {"columns": [["g", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "select g from generate_series(1, 2) with ordinality g", "describe": {"columns": [["g", 23, -1]], "params": []}},
-{"mode": "describe", "sql": "select jsonb_each('{\"a\": 1}'), (jsonb_each('{\"a\": 1}')).value", "describe": {"columns": [["jsonb_each", 2249, -1], ["value", 3802, -1]], "params": []}}
+{"mode": "describe", "sql": "select jsonb_each('{\"a\": 1}'), (jsonb_each('{\"a\": 1}')).value", "describe": {"columns": [["jsonb_each", 2249, -1], ["value", 3802, -1]], "params": []}},
+{"mode": "describe", "sql": "select k from t p full join (select x as a from u) q using (a) group by p.a", "describe": {"columns": [["k", 1042, 9]], "params": []}}
 ]}

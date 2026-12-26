@@ -2139,3 +2139,19 @@ select json '1' = row(1)
 select u.x.y from u
 --# error
 select unnest(row(1, 2))
+--# error
+select a from t p full join (select x as a from u) q using (a) group by p.a
+--# error
+select a from t p full join (select x as a from u) q using (a) group by q.a
+--# error
+select a + 1 from t p full join (select x as a from u) q using (a) group by b
+--# error
+select q.a from t p full join (select x as a from u) q using (a) group by a
+--# error
+select count(*) from t p full join (select x as a from u) q using (a) having a > 1
+--# error
+select (select count(*) from s where k = a) from t p full join (select x as a from u) q using (a) group by p.a
+--# error
+select a from t p left join (select x::int8 as a from u) q using (a) group by q.a
+--# error
+select a from t p full join (select x as a from u) q using (a) group by p.a order by a

@@ -4,9 +4,10 @@
 //! as it does in Postgres, even when no row would reach it.
 
 use pscale_exec::expr::{Expr as X, Folding};
-use pscale_exec::plan::{Joined, PhysicalPlan as P, TableRef};
+use pscale_exec::plan::{JoinKind, Joined, PhysicalPlan as P, TableRef};
 use pscale_exec::types::{Datum, Field, SqlType};
 
+use super::full;
 use super::lower::from_exec;
 use crate::error::SqlResult;
 
@@ -221,17 +222,23 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
             left,
             right,
             predicate,
-            ..
+            kind,
         } => {
             // A constant-false restriction above a join is a gating qual, not one on either
             // side's relation: Postgres still plans subqueries under it.
             finish_in(left, false, folding)?;
             finish_in(right, false, folding)?;
-            fold_opt(
-                predicate,
-                &[schema(left)?, schema(right)?].concat(),
-                folding,
-            )
+            let (left, right) = (&**left, &**right);
+            let mut both = schema(left)?;
+            let width = both.len();
+            both.extend(schema(right)?);
+            fold_opt(predicate, &both, folding)?;
+            // One that gives no row is not planned at all.
+            let nothing = gated || full::is_empty(left) && full::is_empty(right);
+            match *kind == JoinKind::Full && !nothing {
+                true => full::condition(predicate, &both, width),
+                false => Ok(()),
+            }
         }
         P::Insert {
             table,

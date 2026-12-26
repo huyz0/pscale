@@ -5,6 +5,7 @@ use crate::batch::{Batch, Column, Sel};
 use crate::error::Result;
 use crate::ops::basic::{filter_or_defer, reset};
 use crate::ops::{Context, OUT_ROWS};
+use crate::plan::JoinKind;
 
 impl Join {
     /// The pairs in `pl`/`pr` as `out`'s rows, left columns then right,
@@ -55,11 +56,18 @@ impl Join {
             for &i in &self.sel {
                 self.matched[self.pl[i as usize] as usize] = true;
             }
+            if self.kind == JoinKind::Full {
+                let kept = self.sel.iter().map(|&i| self.pr[i as usize]);
+                self.met.these(kept);
+            }
             let s = std::mem::take(&mut self.sel);
             self.sel = out.sel.replace(s).unwrap_or_default();
         } else {
             for &l in &self.pl {
                 self.matched[l as usize] = true;
+            }
+            if self.kind == JoinKind::Full {
+                self.met.these(self.pr.iter().copied());
             }
         }
         Ok(())

@@ -234,10 +234,24 @@ impl Binder<'_> {
         if shown.ty == ty {
             return Ok(None);
         }
-        let from = Expr::Col {
-            id: shown.id,
-            ty: shown.ty,
-        };
+        let e = self.as_merged(shown, ty)?;
+        Ok(Some((self.name_merged(shown, &e), e)))
+    }
+
+    /// The merged column of a full join: the left's value or, where that is null, the right's.
+    pub(crate) fn either_join_col(
+        &mut self,
+        [left, right]: [&super::ScopeCol; 2],
+        ty: crate::types::SqlType,
+    ) -> SqlResult<(crate::ir::ColId, Expr)> {
+        let args = vec![self.as_merged(left, ty)?, self.as_merged(right, ty)?];
+        let e = Expr::Coalesce { args, ty };
+        Ok((self.name_merged(left, &e), e))
+    }
+
+    /// The column `c` as one of type `ty`.
+    fn as_merged(&mut self, c: &super::ScopeCol, ty: crate::types::SqlType) -> SqlResult<Expr> {
+        let from = Expr::Col { id: c.id, ty: c.ty };
         let mut e = self.coerce_implicit(from, ty, -1)?;
         if e.ty() != ty {
             e = Expr::Cast {
@@ -247,12 +261,16 @@ impl Binder<'_> {
                 form: Form::Plain,
             };
         }
+        Ok(e)
+    }
+
+    fn name_merged(&mut self, shown: &super::ScopeCol, e: &Expr) -> crate::ir::ColId {
         // Messages name a merged column by the input column it reads, as Postgres finds that
         // column's Var inside the merged expression.
         let rel = self.names.get(shown.id).0.to_string();
         let id = self.new_col(&rel, &shown.name);
-        self.merged.push(id);
-        Ok(Some((id, e)))
+        self.merged.push((id, e.clone()));
+        id
     }
 }
 

@@ -2,7 +2,7 @@
 //! executed type, nulls, edge values; half of `r`'s keys copied from `l`
 //! so that rows match), one or two key columns of one type, and a
 //! residual of cross-side comparisons that cannot raise, as inner, left,
-//! semi (`EXISTS`) and anti (`NOT EXISTS`) joins. Each runs as a
+//! full, semi (`EXISTS`) and anti (`NOT EXISTS`) joins. Each runs as a
 //! `HashJoin` and as a `NestedLoopJoin`; rows are compared as sorted text.
 //! Postgres's answers for seeds 0..`RECORDED` are in `fixtures/join.tsv`;
 //! `PSCALE_RECORD=1` with `PSCALE_PG17` re-records them, and with
@@ -26,9 +26,10 @@ use pscale_exec::types::{Datum, Field};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/join.tsv");
 const RECORDED: u64 = 250;
-const KINDS: [JoinKind; 4] = [
+const KINDS: [JoinKind; 5] = [
     JoinKind::Inner,
     JoinKind::Left,
+    JoinKind::Full,
     JoinKind::Semi,
     JoinKind::Anti,
 ];
@@ -122,7 +123,7 @@ fn query_sql(c: &Case, kind: JoinKind) -> String {
     }
     let on = on.join(" AND ");
     let shown = match kind {
-        JoinKind::Inner | JoinKind::Left => &both[..],
+        JoinKind::Inner | JoinKind::Left | JoinKind::Full => &both[..],
         _ => &both[..w],
     };
     let cols: Vec<String> = shown
@@ -133,6 +134,7 @@ fn query_sql(c: &Case, kind: JoinKind) -> String {
     match kind {
         JoinKind::Inner => format!("{select} JOIN r ON {on}"),
         JoinKind::Left => format!("{select} LEFT JOIN r ON {on}"),
+        JoinKind::Full => format!("{select} FULL JOIN r ON {on}"),
         JoinKind::Semi => format!("{select} WHERE EXISTS (SELECT 1 FROM r WHERE {on})"),
         JoinKind::Anti => format!("{select} WHERE NOT EXISTS (SELECT 1 FROM r WHERE {on})"),
         JoinKind::NotIn => unreachable!("not one of the kinds drawn"),

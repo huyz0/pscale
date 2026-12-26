@@ -17,6 +17,7 @@ mod fields_read;
 mod first;
 mod join;
 mod join_few;
+mod join_full;
 mod join_gate;
 mod join_left;
 mod late;

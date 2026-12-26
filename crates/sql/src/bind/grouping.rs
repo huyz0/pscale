@@ -12,6 +12,8 @@ use crate::ir::{ArrayForm, ColId, Expr, Rel, WindowCall};
 /// A column read outside the grouping: in the query itself, or from a correlated subquery.
 enum Ungrouped {
     Column(ColId),
+    /// In what a merged column of a join is made of.
+    Merged(ColId),
     Outer(ColId),
     /// A whole row of this item of `FROM`.
     Whole(std::sync::Arc<str>),
@@ -77,6 +79,8 @@ fn direct_of<'a>(u: &Ungrouped, directs: &'a [(usize, Vec<Node>)]) -> Option<Vec
 /// What an expression above an aggregation is rewritten by.
 struct Above<'a> {
     groups: &'a [(ColId, Expr)],
+    /// The groups by what the merged columns in them are, if the query has any.
+    unmerged: &'a [Expr],
     aggs: &'a [(ColId, crate::ir::AggCall)],
     /// The query's window function calls, as they read the aggregation's input.
     calls: &'a [(usize, WindowCall)],
@@ -148,8 +152,12 @@ impl Binder<'_> {
         // then HAVING: an error is placed at the column's reference in that part.
         let directs = std::mem::take(&mut self.scope().directs);
         let mut windows = std::mem::take(&mut self.scope().windows);
+        let has_merged = !self.merged.is_empty();
+        let keys = group_cols.iter().filter(|_| has_merged);
+        let unmerged: Vec<Expr> = keys.map(|(_, e)| self.unmerged(e)).collect();
         let above = Above {
             groups: &group_cols,
+            unmerged: &unmerged,
             aggs: &agg_cols,
             calls: &windows.calls,
             produced: &produced,
@@ -190,6 +198,7 @@ impl Binder<'_> {
                 let e = &agg_cols[i].1.direct[k];
                 let above = Above {
                     groups: &group_cols,
+                    unmerged: &unmerged,
                     aggs: &agg_cols,
                     calls: &[],
                     produced: &produced,
@@ -248,6 +257,17 @@ impl Binder<'_> {
                 ty: g.ty(),
             });
         }
+        if !above.unmerged.is_empty() {
+            let whole = self.reads_merged(e).then(|| self.unmerged(e));
+            let whole = whole.as_ref().unwrap_or(e);
+            let i = above.unmerged.iter().position(|g| self.same(g, whole));
+            if let Some((id, g)) = i.map(|i| &groups[i]) {
+                return Ok(Expr::Col {
+                    id: *id,
+                    ty: g.ty(),
+                });
+            }
+        }
         match e {
             Expr::Agg { index, ty } => {
                 let (id, call) = &above.aggs[*index];
@@ -266,7 +286,15 @@ impl Binder<'_> {
                 }
                 Ok(e.clone())
             }
-            Expr::Col { id, .. } if produced.contains(id) => Err(Ungrouped::Column(*id)),
+            Expr::Col { id, .. } if produced.contains(id) => match self.merged_of(*id) {
+                Some(of) => self
+                    .regroup(&self.unmerged(of), above)
+                    .map_err(|u| match u {
+                        Ungrouped::Column(id) => Ungrouped::Merged(id),
+                        u => u,
+                    }),
+                None => Err(Ungrouped::Column(*id)),
+            },
             _ => {
                 let mut out = e.clone();
                 if let Expr::Subquery {
@@ -275,7 +303,7 @@ impl Binder<'_> {
                     ..
                 } = &mut out
                 {
-                    remap_rel(rel, groups);
+                    remap_rel(rel, groups, &self.merged);
                     let mut free = Vec::new();
                     rel.free_columns(&mut free);
                     if let Some(id) = free.iter().find(|id| produced.contains(id)) {
@@ -306,6 +334,35 @@ impl Binder<'_> {
         }
     }
 
+    /// What the column `id` is made of, if it is a merged one of a join.
+    fn merged_of(&self, id: ColId) -> Option<&Expr> {
+        // Their ids grow.
+        let at = self.merged.binary_search_by_key(&id, |(m, _)| *m).ok()?;
+        Some(&self.merged[at].1)
+    }
+
+    /// Whether `e` reads a merged column.
+    fn reads_merged(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Col { id, .. } => self.merged_of(*id).is_some(),
+            e => e.children().into_iter().any(|c| self.reads_merged(c)),
+        }
+    }
+
+    /// `e` with what merged columns are made of in their place (`flatten_join_alias_vars`).
+    fn unmerged(&self, e: &Expr) -> Expr {
+        if let Expr::Col { id, .. } = e
+            && let Some(of) = self.merged_of(*id)
+        {
+            return self.unmerged(of);
+        }
+        let mut e = e.clone();
+        e.children_mut()
+            .into_iter()
+            .for_each(|c| *c = self.unmerged(c));
+        e
+    }
+
     /// Postgres's grouping error for `u`, at the leftmost reference to its column in `raw`.
     fn ungrouped(&self, u: Ungrouped, raw: &[&Node]) -> SqlError {
         if let Ungrouped::Whole(of) = &u {
@@ -320,12 +377,19 @@ impl Binder<'_> {
             let at = places.min().unwrap_or(-1);
             return self.err_at(SqlState::GROUPING_ERROR, message, at);
         }
-        let (Ungrouped::Column(id) | Ungrouped::Outer(id) | Ungrouped::Direct(id, _)) = u else {
+        let (Ungrouped::Column(id)
+        | Ungrouped::Merged(id)
+        | Ungrouped::Outer(id)
+        | Ungrouped::Direct(id, _)) = u
+        else {
             return SqlError::internal("a whole row is told of above");
         };
         let (rel, col) = self.names.get(id);
         let message = match u {
-            Ungrouped::Column(_) | Ungrouped::Direct(..) | Ungrouped::Whole(_) => format!(
+            Ungrouped::Column(_)
+            | Ungrouped::Merged(_)
+            | Ungrouped::Direct(..)
+            | Ungrouped::Whole(_) => format!(
                 "column \"{rel}.{col}\" must appear in the GROUP BY clause or be used in an aggregate function"
             ),
             Ungrouped::Outer(_) => {
@@ -366,7 +430,7 @@ impl Binder<'_> {
         };
         let at = find(true)
             .or_else(|| find(false))
-            .filter(|_| !self.merged.contains(&id))
+            .filter(|_| !matches!(u, Ungrouped::Merged(_)))
             .unwrap_or(-1);
         let e = self.err_at(SqlState::GROUPING_ERROR, message, at);
         match u {
@@ -380,23 +444,26 @@ impl Binder<'_> {
 
 /// Inside a correlated subquery of an aggregated query, columns of it that are grouped by read the
 /// group's column. Other expressions there are not looked for (`check_ungrouped_columns_walker`).
-fn remap_outer(e: &mut Expr, groups: &[(ColId, Expr)]) {
+fn remap_outer(e: &mut Expr, groups: &[(ColId, Expr)], merged: &[(ColId, Expr)]) {
     if let Expr::Col { id, ty } = e {
         let is = |x: &Expr| matches!(x, Expr::Col { id: of, .. } if of == id);
         if let Some((g, _)) = groups.iter().find(|(_, x)| is(x)) {
             *e = Expr::Col { id: *g, ty: *ty };
+        } else if let Some((_, of)) = merged.iter().find(|(m, _)| m == id) {
+            *e = of.clone();
+            remap_outer(e, groups, merged);
         }
         return;
     }
     if let Expr::Subquery { rel, .. } = e {
-        remap_rel(rel, groups);
+        remap_rel(rel, groups, merged);
     }
     for c in e.children_mut() {
-        remap_outer(c, groups);
+        remap_outer(c, groups, merged);
     }
 }
 
-fn remap_rel(r: &mut Rel, groups: &[(ColId, Expr)]) {
-    r.each_expr_mut(|e| remap_outer(e, groups));
-    r.inputs_mut().for_each(|i| remap_rel(i, groups));
+fn remap_rel(r: &mut Rel, groups: &[(ColId, Expr)], merged: &[(ColId, Expr)]) {
+    r.each_expr_mut(|e| remap_outer(e, groups, merged));
+    r.inputs_mut().for_each(|i| remap_rel(i, groups, merged));
 }

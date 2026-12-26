@@ -88,6 +88,10 @@ join_text|SELECT count(*) FROM strings a JOIN strings b ON a.email = b.email
 join_two_keys|SELECT count(*) FROM facts a JOIN facts b ON a.few = b.few AND a.id = b.uniq
 join_skew|SELECT count(*) FROM facts a JOIN wide b ON a.skew = b.c1
 join_left|SELECT a.id, b.c2 FROM facts a LEFT JOIN wide b ON a.uniq = b.c0
+join_full|SELECT count(*), count(a.id), count(b.id) FROM facts a FULL JOIN facts b ON a.id = b.uniq
+join_full_half|SELECT a.id, b.title FROM facts a FULL JOIN strings b ON a.uniq = b.id + 100000
+join_full_small|SELECT a.id, b.c2 FROM facts a FULL JOIN wide b ON a.uniq = b.c0 + 150000
+join_full_test|SELECT count(*), count(b.id) FROM facts a FULL JOIN facts b ON a.id = b.uniq AND a.few < b.few
 join_numeric|SELECT count(*) FROM facts a JOIN facts b ON a.price = b.price
 join_uuid|SELECT count(*) FROM facts a JOIN facts b ON a.u = b.u
 semi|SELECT count(*) FROM facts a WHERE EXISTS (SELECT 1 FROM wide b WHERE b.c0 = a.uniq)

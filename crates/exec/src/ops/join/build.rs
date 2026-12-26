@@ -2,12 +2,14 @@
 
 use std::sync::Arc;
 
-use super::{Join, key_columns, slots};
+use super::keys::key_columns;
+use super::{Join, slots};
 use crate::batch::{BATCH_ROWS, Batch, Column, Sel};
 use crate::error::Result;
 use crate::memory::Reservation;
 use crate::ops::crew::{Shared, Watch};
 use crate::ops::{BoxedOp, Context};
+use crate::plan::JoinKind;
 use crate::types::Datum;
 
 /// The right side, read whole.
@@ -17,7 +19,8 @@ pub(super) struct Build {
     pub(super) held: Option<Reservation>,
     /// Key columns, one per key.
     pub(super) keys: Vec<Column>,
-    /// Every right column, plus one null row at the end.
+    /// Every right column, plus one null row, plus the rows with a null key that a full join
+    /// gives all the same.
     pub(super) cols: Vec<Column>,
     /// The rows of each hash slot's chain, contiguous: slot `s`'s chain
     /// is `order[starts[s]..starts[s + 1]]`, newest row first, and
@@ -57,11 +60,18 @@ impl Join {
     pub(super) fn build(&mut self, mut right: BoxedOp, all: bool, cx: &Context<'_>) -> Result<()> {
         let mut b = Build::default();
         let r = b.held.insert(self.budget.reservation());
-        b.cols = right
-            .schema()
-            .iter()
-            .map(|f| Column::with_capacity(f.ty, 0))
-            .collect::<Result<_>>()?;
+        let schema = Arc::clone(right.schema());
+        let none = || -> Result<Vec<Column>> {
+            let each = schema.iter().map(|f| Column::with_capacity(f.ty, 0));
+            each.collect()
+        };
+        b.cols = none()?;
+        // A full join's rows with a null key, which have no pair.
+        let full = self.kind == JoinKind::Full;
+        let (mut left_out, mut apart) = (Vec::new(), if full { none()? } else { Vec::new() });
+        // Their memory until they are put behind the others.
+        let mut spare = self.budget.reservation();
+        let mut alone = 0;
         let mut batch = Batch::empty();
         let mut kept = Vec::new();
         let mut watch = Watch::default();
@@ -78,6 +88,20 @@ impl Join {
                 }
             });
             b.null |= kept.len() < sel.len();
+            if full && kept.len() < sel.len() {
+                left_out.clear();
+                sel.for_each(|i| {
+                    if keys.iter().any(|k| !k.is_valid(i)) {
+                        left_out.push(i as u32);
+                    }
+                });
+                let at = Sel::Some(&left_out);
+                for (k, c) in apart.iter_mut().zip(&batch.columns) {
+                    k.reserve_for(c, at, |n| spare.grow(n))?;
+                    k.extend_from(c, at)?;
+                }
+                alone += left_out.len();
+            }
             if kept.is_empty() {
                 continue;
             }
@@ -102,6 +126,20 @@ impl Join {
             }
         }
         let n = b.rows;
+        for c in &mut b.cols {
+            c.push(&Datum::Null)?;
+        }
+        if alone > 0 {
+            for (k, c) in b.cols.iter_mut().zip(&apart) {
+                k.reserve_for(c, Sel::All(alone), |n| r.grow(n))?;
+                k.extend_from(c, Sel::All(alone))?;
+            }
+        }
+        drop((apart, spare));
+        if full {
+            r.grow(n)?;
+            self.met.start(n, alone);
+        }
         let slots = if self.right_keys.is_empty() {
             0
         } else {
@@ -119,9 +157,6 @@ impl Join {
                 }
                 _ => b.slot(slots, self.hash_mask),
             }
-        }
-        for c in &mut b.cols {
-            c.push(&Datum::Null)?;
         }
         self.build = Arc::new(b);
         if self.repeats.is_some_and(|same| !(same && all)) {

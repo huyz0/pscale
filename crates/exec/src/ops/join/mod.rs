@@ -5,7 +5,8 @@
 //! candidate. Candidate pairs are gathered into batches of at most
 //! `OUT_ROWS` rows, left columns then right, and the residual condition
 //! is tested on them. A left join adds each left row no pair kept, its
-//! right columns null (a null row kept after the right's rows); a semi or
+//! right columns null (a null row kept after the right's rows); a full join
+//! does and then gives the right rows no pair kept (`full.rs`); a semi or
 //! anti join narrows the left batch's selection.
 //!
 //! The right side is read only once a left row is (an empty left side
@@ -23,6 +24,8 @@
 mod build;
 mod decide;
 mod few;
+mod full;
+mod keys;
 mod pairs;
 mod probe;
 mod seek;
@@ -32,6 +35,7 @@ use std::sync::Arc;
 
 use self::build::Build;
 use self::few::Ahead;
+use self::keys::KeyCol;
 use super::crew::Shared;
 use super::prefix::first_failure;
 use super::{BoxedOp, Context, Known, Operator, Part, Told, Wanted, hash};
@@ -89,8 +93,10 @@ pub struct Join {
     open: Vec<u32>,
     /// Per left row: a pair of it was kept.
     matched: Vec<bool>,
-    /// Left rows to null-extend, after the pairs (left joins).
+    /// Left rows to null-extend, after the pairs (left and full joins).
     tail: usize,
+    /// The right rows that a full join found a pair for.
+    met: full::Met,
     pl: Vec<u32>,
     pr: Vec<u32>,
     sel: Vec<u32>,
@@ -171,6 +177,7 @@ impl Join {
             open: Vec::new(),
             matched: Vec::new(),
             tail: 0,
+            met: full::Met::default(),
             pl: Vec::new(),
             pr: Vec::new(),
             sel: Vec::new(),
@@ -273,35 +280,6 @@ impl Join {
     }
 }
 
-/// A left key's values.
-enum KeyCol {
-    /// The probe batch's column.
-    Probe(usize),
-    /// Computed over the probe batch.
-    Owned(Column),
-}
-
-impl KeyCol {
-    fn of<'a>(&'a self, probe: &'a Batch) -> &'a Column {
-        match self {
-            KeyCol::Probe(i) => &probe.columns[*i],
-            KeyCol::Owned(c) => c,
-        }
-    }
-}
-
-/// The key expressions' values over `sel` of `batch`, as full columns.
-fn key_columns(
-    keys: &[Expr],
-    batch: &Batch,
-    sel: Sel<'_>,
-    cx: &Context<'_>,
-) -> Result<Vec<Column>> {
-    keys.iter()
-        .map(|e| eval(e, batch, sel, &cx.env)?.into_column(batch.len, sel, &cx.env))
-        .collect()
-}
-
 impl Operator for Join {
     fn schema(&self) -> &Arc<Schema> {
         &self.schema
@@ -342,7 +320,7 @@ impl Operator for Join {
                     None => self.left.next(cx, &mut self.probe)?,
                 };
                 if !more {
-                    return Ok(false);
+                    return self.unmet(cx, out);
                 }
                 if self.probe.rows() == 0 {
                     if self.right.is_some() {
@@ -372,14 +350,14 @@ impl Operator for Join {
                 self.start(cx)?;
             }
             match self.kind {
-                JoinKind::Inner | JoinKind::Left => {
+                JoinKind::Inner | JoinKind::Left | JoinKind::Full => {
                     if self.candidates() {
                         self.gave = true;
                         self.pairs(out)?;
                         self.keep(out, cx)?;
                         return Ok(true);
                     }
-                    if self.kind == JoinKind::Left && self.null_extend() {
+                    if self.kind != JoinKind::Inner && self.null_extend() {
                         self.gave = true;
                         self.pairs(out)?;
                         return Ok(true);
@@ -430,12 +408,14 @@ impl Operator for Join {
     }
 
     fn finds(&self, columns: &[Option<usize>]) -> bool {
-        self.left.finds(&self.of_left(columns))
+        // A right row of a full join has no pair only if no left row at all is one.
+        self.kind != JoinKind::Full && self.left.finds(&self.of_left(columns))
     }
 
     fn again(&mut self) -> bool {
         self.probing = false;
         self.gave = false;
+        self.met.forget();
         self.pkeys.clear();
         (self.pending, self.held, self.ahead) = (None, None, None);
         if let Some(mut right) = self.kept.take() {
@@ -461,7 +441,9 @@ impl Operator for Join {
 
     fn fork(&self, known: &Known) -> Option<BoxedOp> {
         let exprs = self.left_keys.iter().chain(&self.residual);
-        if self.right.is_some() || !exprs.into_iter().all(|e| known.allows(e)) {
+        // Each would know of its own pairs alone.
+        let full = self.kind == JoinKind::Full;
+        if full || self.right.is_some() || !exprs.into_iter().all(|e| known.allows(e)) {
             return None;
         }
         let join = Join::over(

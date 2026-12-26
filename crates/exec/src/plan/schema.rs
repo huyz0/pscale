@@ -435,18 +435,20 @@ fn same_values(a: SqlType, b: SqlType) -> bool {
 }
 
 fn join_schema(l: Schema, r: Schema, kind: JoinKind, cond: Option<&Expr>) -> Result<Schema> {
-    let mut both = l.clone();
-    both.extend(r.iter().cloned().map(|mut f| {
-        if kind == JoinKind::Left {
-            f.nullable = true;
-        }
-        f
-    }));
+    let side = |s: &Schema, nulls: bool| {
+        let each = s.iter().cloned().map(move |mut f| {
+            f.nullable |= nulls;
+            f
+        });
+        each.collect::<Vec<_>>()
+    };
+    let mut both = side(&l, kind == JoinKind::Full);
+    both.extend(side(&r, matches!(kind, JoinKind::Left | JoinKind::Full)));
     if let Some(c) = cond {
         check_fits(c, &both, SqlType::BOOL)?;
     }
     Ok(match kind {
-        JoinKind::Inner | JoinKind::Left => both,
+        JoinKind::Inner | JoinKind::Left | JoinKind::Full => both,
         JoinKind::Semi | JoinKind::Anti | JoinKind::NotIn => l,
     })
 }

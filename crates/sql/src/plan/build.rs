@@ -450,7 +450,7 @@ impl Builder<'_> {
             JoinKind::Left => XJoin::Left,
             JoinKind::Semi => XJoin::Semi,
             JoinKind::Anti => XJoin::Anti,
-            JoinKind::Full => return Err(SqlError::unsupported("FULL JOIN in the executor")),
+            JoinKind::Full => XJoin::Full,
             JoinKind::Right => unreachable!("handled above"),
         };
         let l = self.rel(left)?;

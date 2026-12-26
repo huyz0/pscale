@@ -88,9 +88,6 @@ impl Binder<'_> {
         let mut merged: Vec<(ColId, Expr)> = Vec::new();
         let mut drawn = Vec::new();
         if j.is_natural || !j.using_clause.is_empty() {
-            if kind == JoinKind::Full && !using.is_empty() {
-                return Err(SqlError::unsupported("FULL JOIN with USING or NATURAL"));
-            }
             let mut conds = Vec::new();
             let mut pairs = Vec::with_capacity(using.len());
             for (i, name) in using.iter().enumerate() {
@@ -137,12 +134,21 @@ impl Binder<'_> {
                 // buildMergedJoinVar: a right join shows its right column; an inner join
                 // prefers whichever side needs no coercion, the left when both do or neither.
                 let (left, right) = (l.id, r.id);
+                let either = match kind {
+                    // A full join's row may have either.
+                    JoinKind::Full => Some(self.either_join_col([&l, &r], ty)?),
+                    _ => None,
+                };
                 let mut shown = match kind {
                     JoinKind::Right => r,
                     JoinKind::Inner if l.ty != ty && r.ty == ty => r,
                     _ => l,
                 };
-                if let Some((id, e)) = self.merged_join_col(&shown, ty)? {
+                let made = match either {
+                    None => self.merged_join_col(&shown, ty)?,
+                    made => made,
+                };
+                if let Some((id, e)) = made {
                     merged.push((id, e));
                     shown = ScopeCol {
                         name: shown.name,
