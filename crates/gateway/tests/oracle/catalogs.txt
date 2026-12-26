@@ -158,3 +158,82 @@ select '"Seen t"'::regtype, format_type('"Seen t"'::regtype, -1), pg_type_is_vis
 select deptype, refclassid::regclass, refobjid::regclass, refobjsubid from pg_depend where classid = 'pg_type'::regclass and objid = '"Seen t"'::regtype
 drop view "Seen t"
 select to_regtype('"Seen t"')
+# What another session defines is seen once it is committed, at REPEATABLE READ by the next transaction.
+begin
+select count(*) from pg_class where relname in ('beside', 'beside_pkey')
+@B begin
+@B create table beside (a int primary key)
+@B select count(*) from pg_class where relname in ('beside', 'beside_pkey')
+select count(*) from pg_class where relname in ('beside', 'beside_pkey')
+@B commit
+select count(*) from pg_class where relname in ('beside', 'beside_pkey')
+commit
+begin isolation level repeatable read
+select count(*) from pg_attribute a join pg_class c on c.oid = attrelid where relname = 'beside' and attnum > 0
+@B alter table beside add b int
+@B create table beside_too (a int)
+select count(*) from pg_attribute a join pg_class c on c.oid = attrelid where relname = 'beside' and attnum > 0
+select count(*) from pg_class where relname like 'beside%'
+commit
+select count(*) from pg_attribute a join pg_class c on c.oid = attrelid where relname = 'beside' and attnum > 0
+select count(*) from pg_class where relname like 'beside%'
+begin isolation level repeatable read
+select relname, relnatts from pg_class where relname like 'beside%' order by 1
+@B drop table beside_too
+@B alter table beside drop column b, add c text default 'x'
+@B create view beside_view as select a from beside
+@B comment on table beside is 'later'
+select relname, relnatts from pg_class where relname like 'beside%' order by 1
+select attname, atttypid::regtype, attnotnull, atthasdef from pg_attribute a join pg_class c on c.oid = attrelid where relname = 'beside' and attnum > 0 order by attnum
+select tablename from pg_tables where tablename like 'beside%' order by 1
+select viewname from pg_views where viewname like 'beside%'
+select column_name from information_schema.columns where table_name = 'beside' order by 1
+select relname, description from pg_class c left join pg_description d on d.objoid = c.oid where relname = 'beside'
+rollback
+select relname, relnatts from pg_class where relname like 'beside%' order by 1
+# One's own definitions are shown at once, whatever they stand on.
+begin isolation level repeatable read
+select relnatts from pg_class where relname = 'beside'
+@B alter table beside add d int
+@B create table beside_new (a int primary key)
+@B create table beside_old (a int)
+alter table beside add e int
+create index beside_by on beside_new (a)
+alter table beside_old rename to beside_older
+create table beside_refers (a int references beside_new)
+select attname from pg_attribute a join pg_class c on c.oid = attrelid where relname = 'beside' and attname = 'e'
+select relname from pg_class where relname in ('beside_by', 'beside_refers') order by 1
+select relname from pg_class where relname in ('beside_new', 'beside_older') order by 1
+rollback
+drop table beside_new, beside_old
+drop table beside cascade
+# To read them is no conflict at SERIALIZABLE.
+create table ta (a int)
+create table tu (a int)
+begin isolation level serializable
+select count(*) from ta
+@C begin isolation level serializable
+@C select count(*) from ta
+@B begin isolation level serializable
+@B alter table tu add x int
+@B commit
+select count(*) from pg_class where relname = 'tu'
+select count(*) from pg_attribute where attrelid = 'tu'::regclass and attnum > 0
+insert into ta values (1)
+commit
+@C commit
+drop table ta, tu
+# Once it defined something, a transaction sees the newest catalog (OQ-90).
+create table aside (a int)
+create table aside_too (a int)
+begin isolation level repeatable read
+select relname from pg_class where relname like 'aside%' order by 1
+create table aside_own (a int, b int)
+@B drop table aside_too
+@B alter table aside add b int
+@B create table aside_new (a int)
+select relname, relnatts from pg_class where relname like 'aside%' order by 1
+alter table aside_own rename to aside_mine
+select relname from pg_class where relname like 'aside%' and relname <> 'aside_too' order by 1
+rollback
+drop table aside, aside_new

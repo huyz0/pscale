@@ -4,7 +4,7 @@ use std::pin::pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use pscale_catalog::Snapshot;
+use pscale_catalog::{Database, Dated, Snapshot};
 use pscale_exec::batch::Batch;
 use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::ops::{Helpers, Ready, Run, Settings, Watch};
@@ -72,6 +72,8 @@ pub(crate) struct Statement {
     ahead: Option<Arc<Ahead>>,
     pub(crate) db: u64,
     pub(crate) catalog: Arc<Snapshot>,
+    dated: Option<Arc<Dated>>,
+    data: Arc<Database>,
     /// Its tables may lie in several groups.
     spread: bool,
     directory: Arc<Directory>,
@@ -118,6 +120,8 @@ impl Statement {
             db: self.db,
             ahead: self.ahead.clone(),
             catalog: Arc::clone(&self.catalog),
+            dated: self.dated.clone(),
+            data: Arc::clone(&self.data),
             spread: self.spread,
             directory: Arc::clone(&self.directory),
             budget: self.budget.clone(),
@@ -266,6 +270,8 @@ impl Session {
             ahead: seen.ahead.take().map(Arc::new),
             db: self.db.data.id(),
             catalog: Arc::clone(&seen.catalog),
+            dated: self.block.catalog.dated(),
+            data: Arc::clone(&self.db.data),
             spread: self.db.data.is_spread(),
             directory: self.gucs.directory(),
             style: self.gucs.get().style.clone(),

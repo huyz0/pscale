@@ -8,6 +8,7 @@ use pscale_store::{Sight, Txn};
 
 use crate::Error;
 use crate::database::{Database, private_version};
+use crate::dated::Dated;
 use crate::snapshot::{Later, Snapshot};
 use crate::stored::{At, COLUMNS, HEAPS, INDEXES, SEARCHES, TABLES, id_datum};
 
@@ -81,6 +82,8 @@ pub struct TxnCatalog {
     changes: u64,
     /// The last private catalog and what it was made from.
     private: Option<(Basis, Arc<Snapshot>)>,
+    /// The catalog of its one snapshot, if the last statement got a newer one and nothing was defined.
+    dated: Option<Arc<Dated>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -101,6 +104,12 @@ impl TxnCatalog {
     /// Whether plans made now must not be shared with other sessions.
     pub fn is_private(&self) -> bool {
         self.changes > 0
+    }
+
+    /// The catalog of the transaction's one snapshot, if [`at`](Self::at) answered a newer one last. None
+    /// once it defined something itself, as that may be a part of what is newer.
+    pub fn dated(&self) -> Option<Arc<Dated>> {
+        self.dated.clone()
     }
 
     /// What [`at`](Self::at) answers, if that takes no read: nothing was defined since the last
@@ -183,6 +192,11 @@ impl TxnCatalog {
             let later = later(db, txn, &loaded, (snapshot, defined)).await?;
             let hidden = loaded.hiding(private_version(), &later);
             let hidden = Arc::new(hidden);
+            self.dated = match self.dated.take() {
+                _ if defined || committed <= snapshot => None,
+                Some(d) => Some(d),
+                None => Some(Arc::new(Dated::new(view))),
+            };
             self.private = Some((basis, Arc::clone(&hidden)));
             return Ok(hidden);
         }

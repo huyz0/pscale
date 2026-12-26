@@ -1230,3 +1230,29 @@ error | S ERROR | C 0A000 | M the operator class oid_ops over the type integer i
 ready I
 '''
 why = '''the class compares values of this type in an order that no index has here'''
+
+[[difference]]
+file = '''catalogs'''
+line = '''select relname, relnatts from pg_class where relname like 'aside%' order by 1'''
+ours = '''
+columns relname:19:64:-1:0 relnatts:21:2:-1:0
+row aside | 2
+row aside_new | 1
+row aside_own | 2
+done SELECT 3
+ready T
+'''
+why = '''a transaction that ran a definition sees the newest catalog, on which that may stand, and no mix of two times (OQ-90)'''
+
+[[difference]]
+file = '''catalogs'''
+line = '''select relname from pg_class where relname like 'aside%' and relname <> 'aside_too' order by 1'''
+ours = '''
+columns relname:19:64:-1:0
+row aside
+row aside_mine
+row aside_new
+done SELECT 3
+ready T
+'''
+why = '''a transaction that ran a definition sees the newest catalog, on which that may stand, and no mix of two times (OQ-90)'''
