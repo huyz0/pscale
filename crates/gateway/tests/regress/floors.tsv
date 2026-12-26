@@ -13,7 +13,7 @@ copy	35	34
 copy2	54	190
 copydml	16	3
 copyselect	35	0
-create_index	256	153
+create_index	270	154
 date	265	0
 delete	10	0
 float4	85	1
@@ -24,7 +24,7 @@ horology	388	0
 identity	165	62
 inet	93	4
 insert	46	207
-insert_conflict	118	89
+insert_conflict	120	85
 int2	69	0
 int4	97	0
 int8	163	0

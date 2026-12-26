@@ -10,6 +10,7 @@ use pscale_exec::batch::Column;
 use pscale_exec::row::{self, Decoder};
 use pscale_exec::types::{Datum, Field, SqlType, TypeKind};
 use pscale_exec::{ExecError, SqlState};
+use pscale_sql::IndexDef;
 use pscale_store::{Chunk, Txn};
 use pscale_txn::View;
 
@@ -460,6 +461,21 @@ pub(crate) fn text(s: &str) -> Datum {
 pub(crate) fn ordinals(columns: &[usize]) -> Datum {
     let all: Vec<String> = columns.iter().map(usize::to_string).collect();
     text(&all.join(","))
+}
+
+/// The columns of an index, with their operator classes behind those that have one of another than
+/// their type's: `1,2 text_pattern_ops`.
+pub(crate) fn keys(index: &IndexDef) -> Datum {
+    let class = |n: usize| index.classes.get(n).copied().flatten();
+    let all = index
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(n, c)| match class(n) {
+            Some(class) => format!("{c} {class}"),
+            None => c.to_string(),
+        });
+    text(&all.collect::<Vec<_>>().join(","))
 }
 
 #[cfg(test)]

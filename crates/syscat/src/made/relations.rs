@@ -332,10 +332,7 @@ pub(super) fn indexes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
                     TypeKind::OidVector,
                     types().map(|ty| Oid(storage(ty).collation)),
                 )?,
-                numbers(
-                    TypeKind::OidVector,
-                    types().map(|ty| Oid(class(i.method, ty, i.class))),
-                )?,
+                numbers(TypeKind::OidVector, i.classes(t).map(Oid))?,
                 numbers(TypeKind::Int2Vector, types().map(|_| Int2(0)))?,
                 expression.map_or(Null, |e| text(&e.to_string())),
                 Null,

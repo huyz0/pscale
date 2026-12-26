@@ -4167,6 +4167,10 @@ of other names. Who makes something in a schema locks its row against `DROP` and
 a name may now be another table's. The sequence of a column is always in its table's schema: `SEQUENCE NAME` with another one fails as in Postgres, which looks for the
 table there, and is refused where Postgres would find one of that name and give the sequence to it.
 
+**Operator classes** of a B-tree index are kept by name behind the column in the index's row, only where they are not the type's own. Django makes an index of `varchar_pattern_ops` beside each unique text
+column for `LIKE`, and none of its migrations ran without. Text is compared by its bytes here, so such an index has the order of any other and every query may use either: the class matters to the
+catalogs and to dumps alone. A class that Postgres takes for its type but that has another order (`oid_ops` over `int4`, `bpchar_ops` over `text`) is refused.
+
 **Not chosen**
 - *Stored system tables,* as Postgres has: 10 million databases would each hold the same 3 MB, and each definition would write a dozen more rows.
 - *A cache of the made rows by database and version:* a definition's change is rare, but so is a catalog query after the first; the maker is linear in the objects of the database. Reopened by the bound below.

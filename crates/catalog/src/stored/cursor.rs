@@ -1,6 +1,7 @@
 //! A row of the catalog read back.
 
 use pscale_exec::types::Datum;
+use pscale_sql::utility::btree_class;
 
 use super::corrupt;
 use crate::Error;
@@ -88,4 +89,23 @@ impl Cursor {
         some.map(|n| n.parse().ok().filter(|n| *n < width).ok_or_else(corrupt))
             .collect()
     }
+
+    /// The columns of an index and their operator classes, as [`super::keys`] writes them.
+    pub(crate) fn keys(&mut self, width: usize) -> Result<Keys, Error> {
+        let all = self.text()?;
+        let mut keys = (Vec::new(), Vec::new());
+        for key in all.split(',') {
+            let (column, class) = match key.split_once(' ') {
+                Some((c, class)) => (c, Some(btree_class(class).ok_or_else(corrupt)?)),
+                None => (key, None),
+            };
+            let column = column.parse().ok().filter(|n| *n < width);
+            keys.0.push(column.ok_or_else(corrupt)?);
+            keys.1.push(class);
+        }
+        Ok(keys)
+    }
 }
+
+/// Columns by ordinal, and their operator classes where they are not their types' own.
+type Keys = (Vec<usize>, Vec<Option<&'static str>>);

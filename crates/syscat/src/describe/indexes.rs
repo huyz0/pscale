@@ -115,8 +115,7 @@ impl Path {
         let seen = self.directory.seen()?;
         let t = seen.table_of(oid)?;
         let i = made::indexes(t).find(|i| i.id == oid)?;
-        let key = |(&c, ty): (&usize, u32)| {
-            let given = class(i.method, ty, i.class);
+        let key = |((&c, ty), given): ((&usize, u32), u32)| {
             let expression = i.expression(t, pretty);
             Key {
                 number: if expression.is_some() { 0 } else { t.attnum(c) },
@@ -139,7 +138,10 @@ impl Path {
             unique: i.unique,
             primary: i.primary,
             method: method(i.method),
-            keys: i.columns.iter().zip(i.types(t)).map(key).collect(),
+            keys: { i.columns.iter().zip(i.types(t)) }
+                .zip(i.classes(t))
+                .map(key)
+                .collect(),
             included: i.columns[i.keys..].iter().map(included).collect(),
             options: i.options.clone(),
         })

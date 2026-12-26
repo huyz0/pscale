@@ -329,11 +329,13 @@ impl Snapshot {
             if c.flag()? {
                 constraints.entry(table).or_default().insert(name.clone());
             }
+            let (of, classes) = c.keys(width)?;
             indexes.entry(table).or_default().push(IndexDef {
                 id,
                 name,
                 unique,
-                columns: c.ordinals(width)?,
+                columns: of,
+                classes,
             });
         }
         let mut searches: BTreeMap<u32, Vec<SearchIndex>> = BTreeMap::new();

@@ -1194,3 +1194,39 @@ done SELECT 10
 ready I
 '''
 why = '''of a view and a sequence a view needs all: only of a table it is written down which columns it reads'''
+
+[[difference]]
+file = '''classes'''
+line = '''alter table t alter c type text'''
+ours = '''
+error | S ERROR | C 0A000 | M the operator class bpchar_pattern_ops over the type text is not supported
+ready I
+'''
+why = '''the class compares values of this type in an order that no index has here'''
+
+[[difference]]
+file = '''classes'''
+line = '''alter table t alter c type varchar'''
+ours = '''
+error | S ERROR | C 0A000 | M the operator class bpchar_pattern_ops over the type character varying is not supported
+ready I
+'''
+why = '''the class compares values of this type in an order that no index has here'''
+
+[[difference]]
+file = '''classes'''
+line = '''create index on t (h varbit_ops)'''
+ours = '''
+error | S ERROR | C 0A000 | M the operator class varbit_ops over the type bit is not supported
+ready I
+'''
+why = '''the class compares values of this type in an order that no index has here'''
+
+[[difference]]
+file = '''classes'''
+line = '''create index on u (d oid_ops)'''
+ours = '''
+error | S ERROR | C 0A000 | M the operator class oid_ops over the type integer is not supported
+ready I
+'''
+why = '''the class compares values of this type in an order that no index has here'''

@@ -174,6 +174,7 @@ impl MemCatalog {
                 i.idxname.clone()
             },
             columns: cols,
+            classes: Vec::new(),
             unique: i.unique,
         });
         self.put(t);
