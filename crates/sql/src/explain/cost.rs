@@ -7,7 +7,7 @@ use std::sync::Arc;
 use pscale_exec::expr::{BinaryOp, Expr as X, UnaryOp};
 use pscale_exec::plan::{SetCall, TableRef};
 use pscale_exec::sets::SetFunc;
-use pscale_exec::types::{Datum, Field};
+use pscale_exec::types::{Datum, Field, SqlType, TypeKind};
 
 use crate::catalog::TableDef;
 
@@ -321,6 +321,18 @@ impl Cost {
     }
 }
 
+/// The most bytes of a value of a type with a length, its header's among them (`type_maximum_size`).
+fn longest(kind: TypeKind, ty: SqlType) -> Option<i32> {
+    let of = |n: i32| (n >= 0).then_some(n);
+    match kind {
+        TypeKind::Varchar | TypeKind::Bpchar => of(ty.typmod - 4)?.checked_mul(4)?.checked_add(4),
+        // Four digits take two bytes.
+        TypeKind::Numeric => ty.precision_scale().map(|(p, _)| 8 + (p + 6) / 4 * 2),
+        TypeKind::Bit | TypeKind::Varbit => of(ty.typmod)?.checked_add(7).map(|n| n / 8 + 8),
+        _ => None,
+    }
+}
+
 /// The mean bytes of a row of `fields` (`get_typavgwidth`).
 pub(super) fn width(fields: &[Field]) -> f64 {
     let one = |f: &Field| {
@@ -328,15 +340,14 @@ pub(super) fn width(fields: &[Field]) -> f64 {
         if kind.typlen() > 0 {
             return f64::from(kind.typlen());
         }
-        let ty = crate::types::SqlType {
-            oid: kind.oid(),
-            typmod: f.ty.typmod,
-        };
-        match ty.char_length() {
-            Some(n) if n <= 32 => f64::from(n),
-            Some(n) if n < 1000 => 32.0 + f64::from(n - 32) * 0.5,
-            _ => 32.0,
-        }
+        // A character may take four bytes, and BPCHAR always has all of its.
+        let most = longest(kind, f.ty);
+        f64::from(match most {
+            Some(n) if kind == TypeKind::Bpchar || n <= 32 => n,
+            Some(n) if n < 1000 => 32 + (n - 32) / 2,
+            Some(_) => 516,
+            None => 32,
+        })
     };
     // The sum of none would be -0.
     fields.iter().map(one).fold(0.0, |all, w| all + w)
@@ -352,3 +363,7 @@ pub(super) fn value(e: Option<&X>) -> Option<f64> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+#[path = "cost_tests.rs"]
+mod tests;
