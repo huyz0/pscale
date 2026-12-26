@@ -1,0 +1,190 @@
+permutation merge1 c1 select2 c2
+step merge1: MERGE INTO target t USING (SELECT 1 as key, 'merge1' as val) s ON s.key = t.key WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.val) WHEN MATCHED THEN UPDATE set val = t.val || ' updated by merge1';
+answer merge1
+  done MERGE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step select2: SELECT * FROM target;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  row 1 | merge1
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation merge1 c1 merge2 select2 c2
+step merge1: MERGE INTO target t USING (SELECT 1 as key, 'merge1' as val) s ON s.key = t.key WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.val) WHEN MATCHED THEN UPDATE set val = t.val || ' updated by merge1';
+answer merge1
+  done MERGE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step merge2: MERGE INTO target t USING (SELECT 1 as key, 'merge2' as val) s ON s.key = t.key WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.val) WHEN MATCHED THEN UPDATE set val = t.val || ' updated by merge2';
+answer merge2
+  done MERGE 1
+  ready T
+step select2: SELECT * FROM target;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  row 1 | merge1 updated by merge2
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation insert1 merge2 c1 select2 c2
+step insert1: INSERT INTO target VALUES (1, 'insert1');
+answer insert1
+  done INSERT 0 1
+  ready T
+step merge2: MERGE INTO target t USING (SELECT 1 as key, 'merge2' as val) s ON s.key = t.key WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.val) WHEN MATCHED THEN UPDATE set val = t.val || ' updated by merge2';
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer merge2
+  error | S ERROR | C 23505 | M duplicate key value violates unique constraint "target_pkey" | D Key (key)=(1) already exists. | s public | t target | n target_pkey
+  ready E
+step select2: SELECT * FROM target;
+answer select2
+  error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I
+permutation merge1 merge2 c1 select2 c2
+step merge1: MERGE INTO target t USING (SELECT 1 as key, 'merge1' as val) s ON s.key = t.key WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.val) WHEN MATCHED THEN UPDATE set val = t.val || ' updated by merge1';
+answer merge1
+  done MERGE 1
+  ready T
+step merge2: MERGE INTO target t USING (SELECT 1 as key, 'merge2' as val) s ON s.key = t.key WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.val) WHEN MATCHED THEN UPDATE set val = t.val || ' updated by merge2';
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer merge2
+  error | S ERROR | C 23505 | M duplicate key value violates unique constraint "target_pkey" | D Key (key)=(1) already exists. | s public | t target | n target_pkey
+  ready E
+step select2: SELECT * FROM target;
+answer select2
+  error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I
+permutation merge1 merge2 a1 select2 c2
+step merge1: MERGE INTO target t USING (SELECT 1 as key, 'merge1' as val) s ON s.key = t.key WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.val) WHEN MATCHED THEN UPDATE set val = t.val || ' updated by merge1';
+answer merge1
+  done MERGE 1
+  ready T
+step merge2: MERGE INTO target t USING (SELECT 1 as key, 'merge2' as val) s ON s.key = t.key WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.val) WHEN MATCHED THEN UPDATE set val = t.val || ' updated by merge2';
+waits
+step a1: ABORT;
+answer a1
+  done ROLLBACK
+  ready I
+answer merge2
+  done MERGE 1
+  ready T
+step select2: SELECT * FROM target;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  row 1 | merge2
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation delete1 insert1 c1 merge2 select2 c2
+step delete1: DELETE FROM target WHERE key = 1;
+answer delete1
+  done DELETE 0
+  ready T
+step insert1: INSERT INTO target VALUES (1, 'insert1');
+answer insert1
+  done INSERT 0 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step merge2: MERGE INTO target t USING (SELECT 1 as key, 'merge2' as val) s ON s.key = t.key WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.val) WHEN MATCHED THEN UPDATE set val = t.val || ' updated by merge2';
+answer merge2
+  done MERGE 1
+  ready T
+step select2: SELECT * FROM target;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  row 1 | insert1 updated by merge2
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation delete1 insert1 merge2 c1 select2 c2
+step delete1: DELETE FROM target WHERE key = 1;
+answer delete1
+  done DELETE 0
+  ready T
+step insert1: INSERT INTO target VALUES (1, 'insert1');
+answer insert1
+  done INSERT 0 1
+  ready T
+step merge2: MERGE INTO target t USING (SELECT 1 as key, 'merge2' as val) s ON s.key = t.key WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.val) WHEN MATCHED THEN UPDATE set val = t.val || ' updated by merge2';
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer merge2
+  error | S ERROR | C 23505 | M duplicate key value violates unique constraint "target_pkey" | D Key (key)=(1) already exists. | s public | t target | n target_pkey
+  ready E
+step select2: SELECT * FROM target;
+answer select2
+  error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I
+permutation delete1 insert1 merge2i c1 select2 c2
+step delete1: DELETE FROM target WHERE key = 1;
+answer delete1
+  done DELETE 0
+  ready T
+step insert1: INSERT INTO target VALUES (1, 'insert1');
+answer insert1
+  done INSERT 0 1
+  ready T
+step merge2i: MERGE INTO target t USING (SELECT 1 as key, 'merge2' as val) s ON s.key = t.key WHEN MATCHED THEN UPDATE set val = t.val || ' updated by merge2';
+answer merge2i
+  done MERGE 0
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step select2: SELECT * FROM target;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  row 1 | insert1
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I

@@ -11,6 +11,8 @@ use crate::run::Statement;
 pub(crate) struct Written {
     rows: Vec<Vec<u8>>,
     held: Reservation,
+    /// Of those of a recheck: whether the first, what the changed row was joined to, stands for none.
+    pub(crate) is_alone: bool,
 }
 
 impl Written {
@@ -18,7 +20,13 @@ impl Written {
         Written {
             rows: Vec::new(),
             held: st.budget.reservation(),
+            is_alone: false,
         }
+    }
+
+    /// Says that the changed row behind the first was joined to none.
+    pub(crate) fn alone(&mut self) {
+        self.is_alone = true;
     }
 
     pub(crate) fn push(&mut self, row: Vec<u8>) -> Result<()> {

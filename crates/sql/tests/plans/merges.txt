@@ -1,0 +1,162 @@
+# MERGE: which rows of either side its source has, and what is known of them early.
+merge into t using u on t.a = u.x when matched then update set b = u.z
+  Merge on public.t  (cost=4.00..28.50 rows=0 width=0)
+    ->  Hash Join  (cost=4.00..28.50 rows=200 width=56)
+          Output: t.a, t.b, t.c, u.x, u.z, 0, u.z
+          Hash Cond: (t.a = u.x)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+          ->  Hash  (cost=0.00..4.00 rows=200 width=8)
+                Output: u.x, u.z
+                ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=8)
+                      Output: u.x, u.z
+                      Index Cond: (u.x = t.a)
+merge into t using u on t.a = u.x when matched and u.z > 3 then delete when matched then update set b = t.b + 1, c = u.y
+  Merge on public.t  (cost=4.00..29.00 rows=0 width=0)
+    ->  Hash Join  (cost=4.00..29.00 rows=200 width=120)
+          Output: t.a, t.b, t.c, u.x, u.y, u.z, CASE WHEN (u.z > 3) THEN 0 ELSE 1 END, CASE WHEN (CASE WHEN (u.z > 3) THEN 0 ELSE 1 END = 1) THEN (t.b + 1) ELSE t.b END, u.y
+          Hash Cond: (t.a = u.x)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+          ->  Hash  (cost=0.00..4.00 rows=200 width=40)
+                Output: u.x, u.y, u.z
+                ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=40)
+                      Output: u.x, u.y, u.z
+                      Index Cond: (u.x = t.a)
+merge into t using u on t.a = u.x when not matched then insert (a, b) values (u.x, u.z)
+  Merge on public.t  (cost=19.00..28.25 rows=0 width=0)
+    ->  Hash Anti Join  (cost=19.00..28.25 rows=100 width=92)
+          Output: NULL::integer, NULL::integer, NULL::text, u.x, u.z, 0, u.x, u.z, NULL::text
+          Hash Cond: (u.x = t.a)
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=8)
+                Output: u.x, u.z
+          ->  Hash  (cost=0.00..19.00 rows=1000 width=4)
+                Output: t.a
+                ->  Index Scan using t_pkey on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: t.a
+                      Index Cond: (t.a = u.x)
+merge into t using u on t.a = u.x when not matched by source then delete
+  Merge on public.t  (cost=4.50..39.00 rows=0 width=0)
+    ->  Hash Left Join  (cost=4.50..39.00 rows=1000 width=49)
+          Output: t.a, t.b, t.c, u.x, (true), CASE WHEN (true IS NULL) THEN 0 ELSE NULL::integer END
+          Hash Cond: (t.a = u.x)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+          ->  Hash  (cost=0.00..4.50 rows=200 width=5)
+                Output: u.x, (true)
+                ->  Index Scan using u_x on public.u  (cost=0.00..4.50 rows=200 width=5)
+                      Output: u.x, true
+                      Index Cond: (u.x = t.a)
+merge into t using u on t.a = u.x when not matched by source and t.b = 1 then update set b = 2 when not matched then insert (a) values (u.x) when matched then do nothing returning merge_action(), t.a, u.y
+  Merge on public.t  (cost=4.50..46.50 rows=0 width=0)
+    Output: CASE WHEN (? = 1) THEN 'INSERT'::text WHEN (? = 0) THEN 'UPDATE'::text ELSE NULL END, t.a, ?
+    ->  Hash Full Join  (cost=4.50..46.50 rows=1000 width=121)
+          Output: t.a, t.b, t.c, u.x, u.y, (true), CASE WHEN (t.a IS NULL) THEN 1 WHEN (true IS NULL) THEN CASE WHEN (t.b = 1) THEN 0 ELSE NULL END ELSE NULL::integer END, CASE WHEN (CASE WHEN (t.a IS NULL) THEN 1 WHEN (true IS NULL) THEN CASE WHEN (t.b = 1) THEN 0 ELSE NULL END ELSE NULL::integer END = 1) THEN u.x ELSE t.a END, CASE WHEN (CASE WHEN (t.a IS NULL) THEN 1 WHEN (true IS NULL) THEN CASE WHEN (t.b = 1) THEN 0 ELSE NULL END ELSE NULL::integer END = 0) THEN 2 WHEN (CASE WHEN (t.a IS NULL) THEN 1 WHEN (true IS NULL) THEN CASE WHEN (t.b = 1) THEN 0 ELSE NULL END ELSE NULL::integer END = 1) THEN NULL::integer ELSE t.b END, CASE WHEN (CASE WHEN (t.a IS NULL) THEN 1 WHEN (true IS NULL) THEN CASE WHEN (t.b = 1) THEN 0 ELSE NULL END ELSE NULL::integer END = 1) THEN NULL::text ELSE t.c END
+          Hash Cond: (t.a = u.x)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+          ->  Hash  (cost=0.00..4.50 rows=200 width=37)
+                Output: u.x, u.y, (true)
+                ->  Seq Scan on public.u  (cost=0.00..4.50 rows=200 width=37)
+                      Output: u.x, u.y, true
+merge into t using u on t.a = u.x when matched then delete when not matched then do nothing when not matched by source then do nothing
+  Merge on public.t  (cost=4.00..28.50 rows=0 width=0)
+    ->  Hash Join  (cost=4.00..28.50 rows=200 width=48)
+          Output: t.a, t.b, t.c, u.x, 0
+          Hash Cond: (t.a = u.x)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+          ->  Hash  (cost=0.00..4.00 rows=200 width=4)
+                Output: u.x
+                ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+                      Index Cond: (u.x = t.a)
+merge into t using u on t.a = u.x and u.z = 5 and t.b > 7 when matched then delete
+  Merge on public.t  (cost=4.65..51.33 rows=0 width=0)
+    ->  Hash Join  (cost=4.65..51.33 rows=1 width=52)
+          Output: t.a, t.b, t.c, u.x, u.z, 0
+          Hash Cond: (t.a = u.x)
+          ->  Index Scan using t_b on public.t  (cost=0.15..45.98 rows=333 width=40)
+                Output: t.a, t.b, t.c
+                Index Cond: (t.b > 7)
+          ->  Hash  (cost=0.00..4.50 rows=1 width=8)
+                Output: u.x, u.z
+                ->  Index Scan using u_x on public.u  (cost=0.00..4.50 rows=1 width=8)
+                      Output: u.x, u.z
+                      Index Cond: (u.x = t.a)
+                      Filter: (u.z = 5)
+merge into t using u on t.a = u.x and u.z = 5 and t.b > 7 when not matched then insert (a) values (u.x)
+  Merge on public.t  (cost=45.98..53.81 rows=0 width=0)
+    ->  Hash Anti Join  (cost=45.98..53.81 rows=100 width=88)
+          Output: NULL::integer, NULL::integer, NULL::text, u.x, 0, u.x, NULL::integer, NULL::text
+          Hash Cond: (u.x = t.a)
+          Join Filter: (u.z = 5)
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=8)
+                Output: u.x, u.z
+          ->  Hash  (cost=0.15..45.98 rows=333 width=4)
+                Output: t.a
+                ->  Index Scan using t_b on public.t  (cost=0.15..45.98 rows=333 width=4)
+                      Output: t.a
+                      Index Cond: (t.b > 7)
+merge into t using u on t.a = u.x and u.z = 5 and t.b > 7 when not matched by source then delete
+  Merge on public.t  (cost=4.50..38.51 rows=0 width=0)
+    ->  Hash Left Join  (cost=4.50..38.51 rows=1000 width=53)
+          Output: t.a, t.b, t.c, u.x, u.z, (true), CASE WHEN (true IS NULL) THEN 0 ELSE NULL::integer END
+          Hash Cond: (t.a = u.x)
+          Join Filter: (t.b > 7)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+          ->  Hash  (cost=0.00..4.50 rows=1 width=9)
+                Output: u.x, u.z, (true)
+                ->  Index Scan using u_x on public.u  (cost=0.00..4.50 rows=1 width=9)
+                      Output: u.x, u.z, true
+                      Index Cond: (u.x = t.a)
+                      Filter: (u.z = 5)
+merge into t using few on t.a = few.k and t.a = 4 when matched then update set a = few.k + 1
+  Merge on public.t  (cost=1.19..9.23 rows=0 width=0)
+    ->  Hash Join  (cost=1.19..9.23 rows=1 width=52)
+          Output: t.a, t.b, t.c, few.k, 0, (few.k + 1)
+          Hash Cond: (t.a = few.k)
+          ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=40)
+                Output: t.a, t.b, t.c
+                Index Cond: (t.a = 4)
+          ->  Hash  (cost=0.00..1.04 rows=1 width=4)
+                Output: few.k
+                ->  Seq Scan on public.few  (cost=0.00..1.04 rows=1 width=4)
+                      Output: few.k
+                      Filter: (few.k = 4)
+merge into t using few on false when matched then delete when not matched then insert (a) values (few.k)
+  Merge on public.t  (cost=0.00..53.78 rows=0 width=0)
+    ->  Nested Loop Left Join  (cost=0.00..53.78 rows=1500 width=88)
+          Output: t.a, t.b, t.c, few.k, CASE WHEN (t.a IS NULL) THEN 1 ELSE 0 END, few.k, NULL::integer, NULL::text
+          Join Filter: false
+          ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                Output: few.k
+          ->  Materialize  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                      Output: t.a, t.b, t.c
+merge into t using (select x, max(z) as m from u group by x) s on t.a = s.x when matched and t.b < (select count(*) from few) then update set b = s.m when not matched and exists (select from few where few.k = s.x) then insert (a, b) values (s.x, s.m)
+  Merge on public.t  (cost=24.00..240.00 rows=0 width=0)
+    InitPlan 3
+      ->  Aggregate  (cost=1.04..1.05 rows=1 width=8)
+            Output: count(*)
+            ->  Seq Scan on public.few few_1  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few_1.k
+    ->  Hash Left Join  (cost=24.00..240.00 rows=200 width=92)
+          Output: t.a, t.b, t.c, u.x, (max(u.z)), CASE WHEN (t.a IS NULL) THEN CASE WHEN EXISTS(SubPlan 2) THEN 1 ELSE NULL END ELSE CASE WHEN ((t.b)::bigint < (InitPlan 3).col1) THEN 0 ELSE NULL END END, CASE WHEN (CASE WHEN (t.a IS NULL) THEN CASE WHEN EXISTS(SubPlan 2) THEN 1 ELSE NULL END ELSE CASE WHEN ((t.b)::bigint < (InitPlan 3).col1) THEN 0 ELSE NULL END END = 1) THEN u.x ELSE t.a END, (max(u.z)), CASE WHEN (CASE WHEN (t.a IS NULL) THEN CASE WHEN EXISTS(SubPlan 2) THEN 1 ELSE NULL END ELSE CASE WHEN ((t.b)::bigint < (InitPlan 3).col1) THEN 0 ELSE NULL END END = 1) THEN NULL::text ELSE t.c END
+          Hash Cond: (u.x = t.a)
+          ->  HashAggregate  (cost=5.00..7.00 rows=200 width=8)
+                Output: u.x, max(u.z)
+                Group Key: u.x
+                ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=8)
+                      Output: u.x, u.z
+          ->  Hash  (cost=0.00..19.00 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+                ->  Index Scan using t_pkey on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                      Output: t.a, t.b, t.c
+                      Index Cond: (t.a = u.x)
+          SubPlan 2
+            ->  Seq Scan on public.few  (cost=0.00..1.04 rows=1 width=4)
+                  Output: few.k
+                  Filter: (few.k = u.x)

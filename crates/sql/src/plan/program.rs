@@ -6,11 +6,11 @@ use std::sync::Arc;
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::ops::Ready;
-use pscale_exec::plan::{
-    self, InitValue, Joined, KeyPart, PhysicalPlan as P, Query, TableRef, range_tests,
-};
+use pscale_exec::plan::{self, InitValue, Joined, Merge, PhysicalPlan as P, Query, TableRef};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::{Datum, Field};
+
+use test::test_of;
 
 use super::PlanSettings;
 use crate::bind::copy::{CopyFrom, copy_from};
@@ -21,6 +21,7 @@ use crate::error::{SqlError, SqlResult};
 use crate::types::SqlType;
 use crate::utility::Given as Written;
 
+mod test;
 mod with;
 
 /// The table id a [`Write::recheck`] query reads the one changed row under.
@@ -98,6 +99,9 @@ pub enum WriteKind {
     Update(Vec<usize>),
     /// The source yields the old rows, and what they are joined to.
     Delete,
+    /// The source yields what it does for an update of these columns, and the last thing that a row is
+    /// joined to is the number of what is done with it, as [`Merge`] has it.
+    Merge(Vec<usize>, Merge),
 }
 
 /// A writing statement.
@@ -313,13 +317,18 @@ impl Program {
                 returning,
                 check,
                 joined: j,
+                merge,
             } => {
                 joined = j;
                 let width = table.columns.len() + width(j);
                 let source = with_values(source, width, assignments, check.as_ref());
                 checked = check.is_some();
                 let columns = assignments.iter().map(|(c, _)| *c).collect();
-                (WriteKind::Update(columns), table, source, returning)
+                let kind = match merge {
+                    Some(m) => WriteKind::Merge(columns, (**m).clone()),
+                    None => WriteKind::Update(columns),
+                };
+                (kind, table, source, returning)
             }
             P::Delete {
                 table,
@@ -443,55 +452,5 @@ fn target(p: &mut P, table: u64) -> SqlResult<&mut P> {
         // A condition that is never true leaves no scan.
         P::Values { .. } => Ok(p),
         _ => Err(SqlError::internal("a write without a scan of its table")),
-    }
-}
-
-/// Everything a scan tests of its rows: its filter and what its key or range fixes.
-fn test_of(scan: &P) -> Option<X> {
-    let mut all = Vec::new();
-    let filter = match scan {
-        P::SeqScan { filter, .. } => filter,
-        P::PkGet {
-            table, key, filter, ..
-        } => {
-            let one = |(c, v): (&usize, &X)| KeyPart::One(v.clone()).test(table, *c);
-            all.extend(table.primary_key.iter().zip(key).map(one));
-            filter
-        }
-        P::IndexProbe {
-            table,
-            index,
-            key,
-            filter,
-            ..
-        } => {
-            for (c, part) in index.columns.iter().zip(key) {
-                all.push(part.test(table, *c));
-            }
-            filter
-        }
-        P::IndexScan {
-            table,
-            index,
-            lo,
-            hi,
-            not_null,
-            filter,
-            ..
-        } => {
-            all = range_tests((table, index), (lo.as_ref(), hi.as_ref()), *not_null);
-            filter
-        }
-        _ => &None,
-    };
-    match filter {
-        Some(X::And(v)) => all.extend(v.iter().cloned()),
-        Some(e) => all.push(e.clone()),
-        None => {}
-    }
-    match all.len() {
-        0 => None,
-        1 => all.pop(),
-        _ => Some(X::And(all)),
     }
 }

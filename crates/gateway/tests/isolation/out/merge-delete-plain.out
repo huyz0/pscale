@@ -1,0 +1,213 @@
+permutation delete c1 select2 c2
+step delete: DELETE FROM target t WHERE t.key = 1;
+answer delete
+  done DELETE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step select2: SELECT * FROM target ORDER BY key;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  done SELECT 0
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation delete c1 update2 select2 c2
+step delete: DELETE FROM target t WHERE t.key = 1;
+answer delete
+  done DELETE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step update2: UPDATE target t SET val = t.val || ' updated by update2' WHERE t.key = 1;
+answer update2
+  done UPDATE 0
+  ready T
+step select2: SELECT * FROM target ORDER BY key;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  done SELECT 0
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation delete c1 merge2 select2 c2
+step delete: DELETE FROM target t WHERE t.key = 1;
+answer delete
+  done DELETE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step merge2: MERGE INTO target t USING (SELECT 1 as key, 'merge2' as val) s ON s.key = t.key WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.val) WHEN MATCHED THEN UPDATE set key = t.key + 1, val = t.val || ' updated by ' || s.val;
+answer merge2
+  done MERGE 1
+  ready T
+step select2: SELECT * FROM target ORDER BY key;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  row 1 | merge2
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation delete c1 merge_delete2 select2 c2
+step delete: DELETE FROM target t WHERE t.key = 1;
+answer delete
+  done DELETE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step merge_delete2: MERGE INTO target t USING (SELECT 1 as key, 'merge_delete2' as val) s ON s.key = t.key WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.val) WHEN MATCHED THEN DELETE;
+answer merge_delete2
+  done MERGE 1
+  ready T
+step select2: SELECT * FROM target ORDER BY key;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  row 1 | merge_delete2
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation delete update2 c1 select2 c2
+step delete: DELETE FROM target t WHERE t.key = 1;
+answer delete
+  done DELETE 1
+  ready T
+step update2: UPDATE target t SET val = t.val || ' updated by update2' WHERE t.key = 1;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer update2
+  done UPDATE 0
+  ready T
+step select2: SELECT * FROM target ORDER BY key;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  done SELECT 0
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation delete merge2 c1 select2 c2
+step delete: DELETE FROM target t WHERE t.key = 1;
+answer delete
+  done DELETE 1
+  ready T
+step merge2: MERGE INTO target t USING (SELECT 1 as key, 'merge2' as val) s ON s.key = t.key WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.val) WHEN MATCHED THEN UPDATE set key = t.key + 1, val = t.val || ' updated by ' || s.val;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer merge2
+  done MERGE 1
+  ready T
+step select2: SELECT * FROM target ORDER BY key;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  row 1 | merge2
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation delete merge_delete2 c1 select2 c2
+step delete: DELETE FROM target t WHERE t.key = 1;
+answer delete
+  done DELETE 1
+  ready T
+step merge_delete2: MERGE INTO target t USING (SELECT 1 as key, 'merge_delete2' as val) s ON s.key = t.key WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.val) WHEN MATCHED THEN DELETE;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer merge_delete2
+  done MERGE 1
+  ready T
+step select2: SELECT * FROM target ORDER BY key;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  row 1 | merge_delete2
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation delete merge_wnmbs_src2 c1 select2 c2
+step delete: DELETE FROM target t WHERE t.key = 1;
+answer delete
+  done DELETE 1
+  ready T
+step merge_wnmbs_src2: MERGE INTO target t     USING (SELECT 2 AS key, 'merge2' AS val) s ON t.key = s.key     WHEN MATCHED THEN UPDATE SET key = t.key + 1, val = t.val || ' match updated by ' || s.val     WHEN NOT MATCHED BY SOURCE THEN UPDATE SET key = t.key + 1, val = t.val || ' not matched by source'     WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.val)     RETURNING merge_action(), t.*;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer merge_wnmbs_src2
+  columns merge_action:25:-1:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row INSERT | 2 | merge2
+  done MERGE 1
+  ready T
+step select2: SELECT * FROM target ORDER BY key;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  row 2 | merge2
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation update delete merge_wnmbs_src2 c1 select2 c2
+step update: UPDATE target t SET val = t.val || ' update1' WHERE t.key = 1;
+answer update
+  done UPDATE 1
+  ready T
+step delete: DELETE FROM target t WHERE t.key = 1;
+answer delete
+  done DELETE 1
+  ready T
+step merge_wnmbs_src2: MERGE INTO target t     USING (SELECT 2 AS key, 'merge2' AS val) s ON t.key = s.key     WHEN MATCHED THEN UPDATE SET key = t.key + 1, val = t.val || ' match updated by ' || s.val     WHEN NOT MATCHED BY SOURCE THEN UPDATE SET key = t.key + 1, val = t.val || ' not matched by source'     WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.val)     RETURNING merge_action(), t.*;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer merge_wnmbs_src2
+  columns merge_action:25:-1:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row INSERT | 2 | merge2
+  done MERGE 1
+  ready T
+step select2: SELECT * FROM target ORDER BY key;
+answer select2
+  columns key:23:4:-1:0 val:25:-1:-1:0
+  row 2 | merge2
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I

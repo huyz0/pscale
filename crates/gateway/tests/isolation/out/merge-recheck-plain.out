@@ -1,0 +1,223 @@
+permutation update1 merge_status c2 select1 c1
+step update1: UPDATE target t SET balance = balance + 10, val = t.val || ' updated by update1' WHERE t.key = 1;
+answer update1
+  done UPDATE 1
+  ready T
+step merge_status: MERGE INTO target t   USING (SELECT 1 as key) s   ON s.key = t.key   WHEN MATCHED AND status = 's1' THEN 	UPDATE SET status = 's2', val = t.val || ' when1'   WHEN MATCHED AND status = 's2' THEN 	UPDATE SET status = 's3', val = t.val || ' when2'   WHEN MATCHED AND status = 's3' THEN 	UPDATE SET status = 's4', val = t.val || ' when3';
+waits
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer merge_status
+  done MERGE 1
+  ready T
+step select1: SELECT * FROM target ORDER BY key;
+answer select1
+  columns key:23:4:-1:0 balance:23:4:-1:0 status:25:-1:-1:0 val:25:-1:-1:0
+  row 1 | 170 | s2 | setup updated by update1 when1
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation update2 merge_status c2 select1 c1
+step update2: UPDATE target t SET status = 's2', val = t.val || ' updated by update2' WHERE t.key = 1;
+answer update2
+  done UPDATE 1
+  ready T
+step merge_status: MERGE INTO target t   USING (SELECT 1 as key) s   ON s.key = t.key   WHEN MATCHED AND status = 's1' THEN 	UPDATE SET status = 's2', val = t.val || ' when1'   WHEN MATCHED AND status = 's2' THEN 	UPDATE SET status = 's3', val = t.val || ' when2'   WHEN MATCHED AND status = 's3' THEN 	UPDATE SET status = 's4', val = t.val || ' when3';
+waits
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer merge_status
+  done MERGE 1
+  ready T
+step select1: SELECT * FROM target ORDER BY key;
+answer select1
+  columns key:23:4:-1:0 balance:23:4:-1:0 status:25:-1:-1:0 val:25:-1:-1:0
+  row 1 | 160 | s3 | setup updated by update2 when2
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation update3 merge_status c2 select1 c1
+step update3: UPDATE target t SET status = 's3', val = t.val || ' updated by update3' WHERE t.key = 1;
+answer update3
+  done UPDATE 1
+  ready T
+step merge_status: MERGE INTO target t   USING (SELECT 1 as key) s   ON s.key = t.key   WHEN MATCHED AND status = 's1' THEN 	UPDATE SET status = 's2', val = t.val || ' when1'   WHEN MATCHED AND status = 's2' THEN 	UPDATE SET status = 's3', val = t.val || ' when2'   WHEN MATCHED AND status = 's3' THEN 	UPDATE SET status = 's4', val = t.val || ' when3';
+waits
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer merge_status
+  done MERGE 1
+  ready T
+step select1: SELECT * FROM target ORDER BY key;
+answer select1
+  columns key:23:4:-1:0 balance:23:4:-1:0 status:25:-1:-1:0 val:25:-1:-1:0
+  row 1 | 160 | s4 | setup updated by update3 when3
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation update5 merge_status c2 select1 c1
+step update5: UPDATE target t SET status = 's5', val = t.val || ' updated by update5' WHERE t.key = 1;
+answer update5
+  done UPDATE 1
+  ready T
+step merge_status: MERGE INTO target t   USING (SELECT 1 as key) s   ON s.key = t.key   WHEN MATCHED AND status = 's1' THEN 	UPDATE SET status = 's2', val = t.val || ' when1'   WHEN MATCHED AND status = 's2' THEN 	UPDATE SET status = 's3', val = t.val || ' when2'   WHEN MATCHED AND status = 's3' THEN 	UPDATE SET status = 's4', val = t.val || ' when3';
+waits
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer merge_status
+  done MERGE 0
+  ready T
+step select1: SELECT * FROM target ORDER BY key;
+answer select1
+  columns key:23:4:-1:0 balance:23:4:-1:0 status:25:-1:-1:0 val:25:-1:-1:0
+  row 1 | 160 | s5 | setup updated by update5
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation update_bal1 merge_bal c2 select1 c1
+step update_bal1: UPDATE target t SET balance = 50, val = t.val || ' updated by update_bal1' WHERE t.key = 1;
+answer update_bal1
+  done UPDATE 1
+  ready T
+step merge_bal: MERGE INTO target t   USING (SELECT 1 as key) s   ON s.key = t.key   WHEN MATCHED AND balance < 100 THEN 	UPDATE SET balance = balance * 2, val = t.val || ' when1'   WHEN MATCHED AND balance < 200 THEN 	UPDATE SET balance = balance * 4, val = t.val || ' when2'   WHEN MATCHED AND balance < 300 THEN 	UPDATE SET balance = balance * 8, val = t.val || ' when3';
+waits
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer merge_bal
+  done MERGE 1
+  ready T
+step select1: SELECT * FROM target ORDER BY key;
+answer select1
+  columns key:23:4:-1:0 balance:23:4:-1:0 status:25:-1:-1:0 val:25:-1:-1:0
+  row 1 | 100 | s1 | setup updated by update_bal1 when1
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation update1 update6 merge_bal c2 select1 c1
+step update1: UPDATE target t SET balance = balance + 10, val = t.val || ' updated by update1' WHERE t.key = 1;
+answer update1
+  done UPDATE 1
+  ready T
+step update6: UPDATE target t SET balance = balance - 100, val = t.val || ' updated by update6' WHERE t.key = 1;
+answer update6
+  done UPDATE 1
+  ready T
+step merge_bal: MERGE INTO target t   USING (SELECT 1 as key) s   ON s.key = t.key   WHEN MATCHED AND balance < 100 THEN 	UPDATE SET balance = balance * 2, val = t.val || ' when1'   WHEN MATCHED AND balance < 200 THEN 	UPDATE SET balance = balance * 4, val = t.val || ' when2'   WHEN MATCHED AND balance < 300 THEN 	UPDATE SET balance = balance * 8, val = t.val || ' when3';
+waits
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer merge_bal
+  done MERGE 1
+  ready T
+step select1: SELECT * FROM target ORDER BY key;
+answer select1
+  columns key:23:4:-1:0 balance:23:4:-1:0 status:25:-1:-1:0 val:25:-1:-1:0
+  row 1 | 140 | s1 | setup updated by update1 updated by update6 when1
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation update7 update6 merge_bal c2 select1 c1
+step update7: UPDATE target t SET balance = 350, val = t.val || ' updated by update7' WHERE t.key = 1;
+answer update7
+  done UPDATE 1
+  ready T
+step update6: UPDATE target t SET balance = balance - 100, val = t.val || ' updated by update6' WHERE t.key = 1;
+answer update6
+  done UPDATE 1
+  ready T
+step merge_bal: MERGE INTO target t   USING (SELECT 1 as key) s   ON s.key = t.key   WHEN MATCHED AND balance < 100 THEN 	UPDATE SET balance = balance * 2, val = t.val || ' when1'   WHEN MATCHED AND balance < 200 THEN 	UPDATE SET balance = balance * 4, val = t.val || ' when2'   WHEN MATCHED AND balance < 300 THEN 	UPDATE SET balance = balance * 8, val = t.val || ' when3';
+waits
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer merge_bal
+  done MERGE 1
+  ready T
+step select1: SELECT * FROM target ORDER BY key;
+answer select1
+  columns key:23:4:-1:0 balance:23:4:-1:0 status:25:-1:-1:0 val:25:-1:-1:0
+  row 1 | 2000 | s1 | setup updated by update7 updated by update6 when3
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation update1 merge_delete c2 select1 c1
+step update1: UPDATE target t SET balance = balance + 10, val = t.val || ' updated by update1' WHERE t.key = 1;
+answer update1
+  done UPDATE 1
+  ready T
+step merge_delete: MERGE INTO target t   USING (SELECT 1 as key) s   ON s.key = t.key   WHEN MATCHED AND balance < 100 THEN 	UPDATE SET balance = balance * 2, val = t.val || ' when1'   WHEN MATCHED AND balance < 200 THEN     DELETE;
+waits
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer merge_delete
+  done MERGE 1
+  ready T
+step select1: SELECT * FROM target ORDER BY key;
+answer select1
+  columns key:23:4:-1:0 balance:23:4:-1:0 status:25:-1:-1:0 val:25:-1:-1:0
+  done SELECT 0
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+permutation update_bal1 merge_delete c2 select1 c1
+step update_bal1: UPDATE target t SET balance = 50, val = t.val || ' updated by update_bal1' WHERE t.key = 1;
+answer update_bal1
+  done UPDATE 1
+  ready T
+step merge_delete: MERGE INTO target t   USING (SELECT 1 as key) s   ON s.key = t.key   WHEN MATCHED AND balance < 100 THEN 	UPDATE SET balance = balance * 2, val = t.val || ' when1'   WHEN MATCHED AND balance < 200 THEN     DELETE;
+waits
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer merge_delete
+  done MERGE 1
+  ready T
+step select1: SELECT * FROM target ORDER BY key;
+answer select1
+  columns key:23:4:-1:0 balance:23:4:-1:0 status:25:-1:-1:0 val:25:-1:-1:0
+  row 1 | 100 | s1 | setup updated by update_bal1 when1
+  done SELECT 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I

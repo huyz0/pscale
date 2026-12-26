@@ -13,6 +13,7 @@ use super::{Binder, Statement};
 use crate::catalog::{CheckOption, TableDef, ViewDef};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr};
+use pscale_exec::plan::Action;
 
 /// How many nodes the views may add to a statement's expressions, all together.
 const MOST_ADDED: usize = 1 << 17;
@@ -23,6 +24,8 @@ pub(super) enum Does {
     Insert,
     Update,
     Delete,
+    /// `MERGE`: the first thing that it does, if anything, and whether any of it gives rows values.
+    Merge(Option<Action>, bool),
 }
 
 /// One view that is written through.
@@ -77,18 +80,33 @@ pub(super) struct Sets {
 impl Does {
     /// `error_view_not_updatable`.
     fn refused(self, view: &str, why: Why) -> SqlError {
-        let (does, doing, event) = match self {
-            Does::Insert => ("insert into", "inserting into", "INSERT"),
-            Does::Update => ("update", "updating", "UPDATE"),
-            Does::Delete => ("delete from", "deleting from", "DELETE"),
+        let action = match self {
+            Does::Insert => Action::Insert,
+            Does::Update => Action::Update,
+            Does::Delete => Action::Delete,
+            Does::Merge(Some(first), _) => first,
+            Does::Merge(None, _) => {
+                return SqlError::unsupported("MERGE that does nothing to such a view");
+            }
+        };
+        let (does, doing, event) = match action {
+            Action::Insert => ("insert into", "inserting into", "INSERT"),
+            Action::Update => ("update", "updating", "UPDATE"),
+            Action::Delete => ("delete from", "deleting from", "DELETE"),
         };
         let e = format!("cannot {does} view \"{view}\"");
-        SqlError::new(SqlState::OBJECT_NOT_IN_PREREQUISITE_STATE, e)
-            .with_detail(why)
-            .with_hint(format!(
+        let hint = match self {
+            Does::Merge(..) => format!(
+                "To enable {doing} the view using MERGE, provide an INSTEAD OF {event} trigger."
+            ),
+            _ => format!(
                 "To enable {doing} the view, provide an INSTEAD OF {event} trigger or an \
                  unconditional ON {event} DO INSTEAD rule."
-            ))
+            ),
+        };
+        SqlError::new(SqlState::OBJECT_NOT_IN_PREREQUISITE_STATE, e)
+            .with_detail(why)
+            .with_hint(hint)
     }
 }
 
@@ -136,11 +154,12 @@ impl Route {
         SqlError::new(SqlState::SYNTAX_ERROR, e)
     }
 
-    /// Why nothing can be written to the columns `sets` of the view, if so.
-    pub(super) fn refuses(&self, mut sets: Vec<Sets>) -> Option<SqlError> {
+    /// Why nothing can be written to the view's columns, if so: `all` is what each of the statement's
+    /// writes sets, and whether it inserts.
+    pub(super) fn refuses(&self, mut all: Vec<(bool, Vec<Sets>)>) -> Option<SqlError> {
         for (n, layer) in self.layers.iter().enumerate() {
             let columns = &layer.table.columns;
-            if self.does == Does::Insert {
+            for (_, sets) in all.iter_mut().filter(|(inserts, _)| *inserts) {
                 for (column, c) in columns.iter().enumerate() {
                     let given = |s: &Sets| s.column == column && !s.only_default;
                     if c.default.is_some() && !sets.iter().any(given) {
@@ -153,9 +172,11 @@ impl Route {
                 }
             }
             let bad = |s: &Sets| Some((s.column, layer.base[s.column].err()?));
-            if let Some((at, why)) = sets.iter().filter_map(bad).min_by_key(|b| b.0) {
+            let sets = all.iter().flat_map(|(_, sets)| sets);
+            if let Some((at, why)) = sets.filter_map(bad).min_by_key(|b| b.0) {
                 let does = match self.does {
                     Does::Insert => "insert into",
+                    Does::Merge(..) => "merge into",
                     _ => "update",
                 };
                 let (column, view) = (&columns[at].name, &layer.table.name);
@@ -163,16 +184,18 @@ impl Route {
                 let e = SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, e);
                 return Some(e.with_detail(why));
             }
-            for s in &mut sets {
-                s.column = layer.base[s.column].unwrap_or_default();
-            }
-            let given: Vec<&Sets> = sets.iter().filter(|s| !s.only_default).collect();
-            let twice = given.iter().enumerate().find(|(i, s)| {
-                let same = |b: &&Sets| b.column == s.column && !(b.part && s.part);
-                given[..*i].iter().any(same)
-            });
-            if let Some((_, s)) = twice {
-                return Some(self.twice(n, s.column));
+            for (_, sets) in &mut all {
+                for s in &mut *sets {
+                    s.column = layer.base[s.column].unwrap_or_default();
+                }
+                let given: Vec<&Sets> = sets.iter().filter(|s| !s.only_default).collect();
+                let twice = given.iter().enumerate().find(|(i, s)| {
+                    let same = |b: &&Sets| b.column == s.column && !(b.part && s.part);
+                    given[..*i].iter().any(same)
+                });
+                if let Some((_, s)) = twice {
+                    return Some(self.twice(n, s.column));
+                }
             }
         }
         self.stop.clone()
@@ -298,13 +321,14 @@ impl Binder<'_> {
             stop: None,
         };
         let (mut next, mut met) = (Arc::clone(view), Vec::new());
+        let sets = !matches!(does, Does::Delete | Does::Merge(_, false));
         loop {
             if met.contains(&next.id) {
                 route.stop = Some(super::relation::recursion(&next.name));
                 return Ok(route);
             }
             met.push(next.id);
-            let simple = match self.simple_view(&next, does != Does::Delete)? {
+            let simple = match self.simple_view(&next, sets)? {
                 Ok(simple) => simple,
                 Err(why) => {
                     route.stop = Some(does.refused(&next.name, why));

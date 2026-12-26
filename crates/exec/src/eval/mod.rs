@@ -125,7 +125,11 @@ fn add_up(offsets: &mut [u32]) {
 
 /// Evaluates `e` over the rows `sel` of `batch`.
 pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Result<Val<'b>> {
-    let ty = || e.ty(&schema_of(batch));
+    let ty = || {
+        let plain = e.plain_ty(&|i| batch.columns[i].ty);
+        debug_assert!(plain.is_none_or(|t| e.ty(&schema_of(batch)).is_ok_and(|ty| ty == t)));
+        plain.map_or_else(|| e.ty(&schema_of(batch)), Ok)
+    };
     Ok(match e {
         Expr::Column(i) => Val::Col(Cow::Borrowed(&batch.columns[*i])),
         // No row reads it: a constant is not computed, so it raises nothing, as row at a time.

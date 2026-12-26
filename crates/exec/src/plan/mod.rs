@@ -17,7 +17,7 @@ mod test;
 
 pub use beside::{Beside, Test};
 pub use init::{Gives, InitValue, Known, Query, Recursion, Subplan};
-pub use joined::{Joined, OnConflict};
+pub use joined::{Action, Joined, Merge, OnConflict};
 pub use locks::{IfHeld, Leaf, LookAgain, RowLock, Strength};
 pub use refs::{IndexRef, Match, Measure, NearRef, RankRef, Weighing, WordsRef};
 pub use table::TableRef;
@@ -434,7 +434,7 @@ pub enum PhysicalPlan {
         /// `ON CONFLICT`.
         conflict: Option<Box<OnConflict>>,
     },
-    /// `UPDATE`: the source yields whole rows of the table, as read, and then `joined`'s columns.
+    /// `UPDATE` or `MERGE`: the source yields whole rows of the table, as read, and then `joined`'s columns.
     Update {
         /// The table.
         table: TableRef,
@@ -448,6 +448,8 @@ pub enum PhysicalPlan {
         check: Option<Expr>,
         /// With `FROM`.
         joined: Option<Box<Joined>>,
+        /// Of a `MERGE`: each row says what is done with it, and has the values of all that do.
+        merge: Option<Box<Merge>>,
     },
     /// `DELETE`: the source yields whole rows of the table, as read, and then `joined`'s columns.
     Delete {

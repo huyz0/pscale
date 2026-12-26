@@ -92,6 +92,7 @@ impl Binder<'_> {
             N::InsertStmt(s) => b.insert(s)?,
             N::UpdateStmt(s) => b.update(s)?,
             N::DeleteStmt(s) => b.delete(s)?,
+            N::MergeStmt(s) => b.merge(s)?,
             other => return Err(SqlError::unsupported(names::statement(other))),
         };
         let params = b.finish_params()?;

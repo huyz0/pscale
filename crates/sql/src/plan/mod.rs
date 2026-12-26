@@ -2,6 +2,7 @@
 
 mod beside;
 mod build;
+mod choice;
 mod estimate;
 mod every;
 mod fields;
@@ -189,7 +190,7 @@ pub(crate) fn compose_over(p: P, mut exprs: Vec<(X, String)>) -> P {
         }
         p => Box::new(p),
     };
-    P::Project { input, exprs }
+    choice::over(input, exprs)
 }
 
 /// Replaces each column of `e` by the one `f` gives.

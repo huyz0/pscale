@@ -159,6 +159,7 @@ pub(crate) fn names(kind: &WriteKind) -> (&'static str, &'static str) {
         WriteKind::Insert => ("INSERT", "INSERT 0"),
         WriteKind::Update(_) => ("UPDATE", "UPDATE"),
         WriteKind::Delete => ("DELETE", "DELETE"),
+        WriteKind::Merge(..) => ("MERGE", "MERGE"),
     }
 }
 

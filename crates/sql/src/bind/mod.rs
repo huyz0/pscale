@@ -28,6 +28,8 @@ mod integer;
 mod join;
 mod lateral;
 pub(crate) mod locks;
+mod merge;
+pub use merge::Merge;
 mod missing;
 mod named_cast;
 pub(crate) mod names;
@@ -145,7 +147,7 @@ pub enum Statement {
         /// one, -1 for the first.
         options: Vec<String>,
     },
-    /// `UPDATE`.
+    /// `UPDATE`, and `MERGE`.
     Update {
         /// The table.
         table: Arc<TableDef>,
@@ -163,6 +165,8 @@ pub enum Statement {
         check: Option<Expr>,
         /// Likewise.
         options: Vec<String>,
+        /// Of a `MERGE`: each row of `source` says what is done with it.
+        merge: Option<Merge>,
     },
     /// `DELETE`.
     Delete {
@@ -248,6 +252,8 @@ pub(crate) struct Binder<'a> {
     /// full join, and what of: an error about one has no position, as the input column Postgres
     /// reports sits inside that.
     pub merged: Vec<(ColId, crate::ir::Expr)>,
+    /// What `MERGE_ACTION()` is, and at which level, while a `RETURNING` that may call it is bound.
+    merge_action: Option<(usize, crate::ir::Expr)>,
     /// Slots whose literals a decision compared ([`Binder::same`]): bound as plain constants.
     pub pinned: std::cell::RefCell<Vec<u32>>,
     /// Whether there is a `<@>`.
@@ -331,6 +337,7 @@ impl<'a> Binder<'a> {
             reads_field: false,
             agg_calls: Vec::new(),
             merged: Vec::new(),
+            merge_action: None,
             pinned: std::cell::RefCell::default(),
             ranks: false,
             views: Vec::new(),

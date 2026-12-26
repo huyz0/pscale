@@ -5,6 +5,7 @@
 //! them. The store stops at the first operation that must wait or has another answer; that one is
 //! finished alone, and the list goes on behind it, so the effects and the errors come row by row.
 
+mod add;
 mod alone;
 mod beside;
 mod conflict;
@@ -13,6 +14,7 @@ mod entries;
 mod filled;
 mod list;
 mod look;
+mod merge;
 mod recheck;
 mod refused;
 mod row;
@@ -22,6 +24,7 @@ use pscale_catalog::Table;
 use pscale_catalog::key::PREFIX;
 use pscale_exec::batch::Batch;
 use pscale_exec::ops::Run;
+use pscale_exec::plan::Action;
 use pscale_exec::types::{Datum, Field};
 use pscale_sql::plan::program::{Write, WriteKind};
 use pscale_store::{At, StoreError};
@@ -34,11 +37,11 @@ pub(crate) use copied::Asked;
 pub(crate) use filled::fill;
 use list::Row;
 pub(crate) use list::{List, Source};
-use look::{Ahead, InTheWay};
+use look::Ahead;
 use seen::{Seen, Stretch};
 
 use crate::error::{Failure, Result, concurrent_update};
-use crate::foreign::{After, Columns, Refs, Watch};
+use crate::foreign::{After, Columns, Gone, Refs, Watch};
 use crate::pace::Pace;
 use crate::run::Statement;
 use crate::written::Written;
@@ -69,6 +72,8 @@ pub(crate) struct Target<'a> {
     /// The foreign keys that it has to do with, and what they leave to be done.
     watch: Watch<'a>,
     after: After,
+    /// The same for the rows that a `MERGE` deletes.
+    deleted: Option<After>,
 }
 
 /// What a write did.
@@ -79,8 +84,8 @@ pub(crate) struct Wrote {
     pub(crate) rows: Option<Written>,
     /// The run of its source, whose init values its `RETURNING` goes on with.
     pub(crate) source: Run,
-    /// What is to be done for foreign keys, if anything is.
-    pub(crate) after: Option<After>,
+    /// What is to be done for foreign keys.
+    pub(crate) after: Vec<After>,
 }
 
 /// Runs `w` with the room of `list`, and with the init values of `values`, which it takes.
@@ -107,11 +112,13 @@ pub(crate) async fn write(
         // What `ON CONFLICT` sees in the way of the next rows.
         let mut ahead = Ahead::default();
         while i < batch.rows() {
-            batch.row_into(i, |c| needs.as_ref().is_none_or(|n| n[c]), &mut row);
-            if w.conflict.is_some() && ahead.rows.len() == 0 {
-                ahead = t.look(&batch, i).await?;
-            }
-            let failed = t.add(list, i, &mut row, ahead.rows.next().flatten());
+            let failed = !t.leaves(&batch, i) && {
+                batch.row_into(i, |c| needs.as_ref().is_none_or(|n| n[c]), &mut row);
+                if w.conflict.is_some() && ahead.rows.len() == 0 {
+                    ahead = t.look(&batch, i).await?;
+                }
+                t.add(list, i, &mut row, ahead.rows.next().flatten())
+            };
             i += 1;
             // The last before the source goes on, which may fail.
             let full = list.is_full() || t.waits_for(list) || stretch.is_full(list.rows.len());
@@ -123,7 +130,9 @@ pub(crate) async fn write(
             }
         }
     }
-    let after = Some(t.after).filter(|a| !a.is_empty());
+    // A key that a row gives up is free for another only then, so what is deleted comes first.
+    let after = t.deleted.into_iter().chain([t.after]);
+    let after = after.filter(|a| !a.is_empty()).collect();
     Ok(Wrote {
         count: t.count,
         rows: t.written,
@@ -156,9 +165,20 @@ impl<'a> Target<'a> {
             }
             WriteKind::Update(columns) => (Columns::These(columns), Columns::These(columns)),
             WriteKind::Delete => (Columns::None, Columns::All),
+            WriteKind::Merge(_, m) => (
+                match m.actions.contains(&Action::Insert) {
+                    true => Columns::All,
+                    false => Columns::These(&m.updates),
+                },
+                match m.actions.contains(&Action::Delete) {
+                    true => Columns::All,
+                    false => Columns::These(&m.updates),
+                },
+            ),
         };
+        let merges = matches!(w.kind, WriteKind::Merge(..));
         let watch = Watch::new(st, table, gives, takes).await?;
-        if updates.is_some() || matches!(w.kind, WriteKind::Update(_)) {
+        if updates.is_some() || merges || matches!(w.kind, WriteKind::Update(_)) {
             keyed.extend(&table.rows.primary_key);
             for i in table.indexes.iter().filter(|i| i.unique) {
                 keyed.extend(&i.columns);
@@ -181,6 +201,7 @@ impl<'a> Target<'a> {
             now: 0,
             refused: false,
             after: After::new(st, table.def.id, w.kind == WriteKind::Delete, &watch),
+            deleted: merges.then(|| After::new(st, table.def.id, true, &watch)),
             watch,
         })
     }
@@ -206,102 +227,6 @@ impl Target<'_> {
             }
             needs
         })
-    }
-
-    /// Adds the operations of `row`, the one at `at` in its batch, to `list`; true if it fails
-    /// after them. `way` is the row that is in its way, if one was seen.
-    pub(crate) fn add(
-        &mut self,
-        list: &mut List,
-        at: usize,
-        row: &mut Vec<Datum>,
-        way: Option<InTheWay>,
-    ) -> bool {
-        let (from, refs) = (list.ops.len(), list.refs.len());
-        let beside = self.beside(row);
-        let (mut seen, mut met, mut gone) = (None, None, None);
-        let added = match &self.write.kind {
-            WriteKind::Insert => {
-                let broken = self.broken(row);
-                if self.table.has_row_id() {
-                    self.put_row_id(row);
-                }
-                match way {
-                    None => { self.insert(list, row, &broken) }
-                        .and_then(|()| self.refer(list, row, None))
-                        .and_then(|()| self.check_views(row, &broken)),
-                    Some(way) => {
-                        { self.check(row, &broken) }.map(|()| met = Some(self.leave(list, way)))
-                    }
-                }
-                .map(|()| false)
-            }
-            WriteKind::Update(columns) => {
-                let broken = self.broken(row);
-                let (old, new) = split(std::mem::take(row), self.table.rows.columns.len(), columns);
-                // Before the lock: a row refused as the snapshot has it waits for nobody.
-                let checked = self.check(&new, &broken);
-                checked
-                    .and_then(|()| self.key(&old, &mut list.key))
-                    .and_then(|()| self.find(&list.key, &mut seen))
-                    .and_then(|again| {
-                        if again {
-                            return Ok(true);
-                        }
-                        let mode = self.mode(&old, &new);
-                        list.ops.push(RowOp::Lock(&list.key, mode));
-                        self.update(list, (&old, &new), mode)?;
-                        self.refer(list, &new, Some(&old))?;
-                        self.check_views(&new, &broken)?;
-                        gone = self.gone(&old, Some(&new));
-                        *row = new;
-                        Ok(false)
-                    })
-            }
-            WriteKind::Delete => { self.key(row, &mut list.key) }
-                .and_then(|()| self.find(&list.key, &mut seen))
-                .and_then(|again| {
-                    if again {
-                        return Ok(true);
-                    }
-                    list.ops.push(RowOp::Lock(&list.key, LockMode::Update));
-                    gone = self.gone(row, None);
-                    self.delete(list, row)?;
-                    Ok(false)
-                }),
-        };
-        let kept = match added {
-            Ok(true) => return false,
-            Ok(false) if met.is_some() => Ok(None),
-            Ok(false) => self.kept(list, std::mem::take(row), beside),
-            Err(e) => Err(e),
-        };
-        let (kept, failure) = match kept {
-            Ok(kept) => (kept, None),
-            Err(e) => (None, Some(e)),
-        };
-        let failed = failure.is_some();
-        list.push(Row {
-            at,
-            ops: from..list.ops.len(),
-            failure,
-            met,
-            kept,
-            seen,
-            refs: refs..list.refs.len(),
-            gone,
-        });
-        failed
-    }
-
-    /// Notes that a joined write found the row under `key`, and where in `at`; whether it had
-    /// before.
-    fn find(&mut self, key: &[u8], at: &mut Option<u32>) -> Result<bool> {
-        let Some(seen) = &mut self.seen else {
-            return Ok(false);
-        };
-        *at = seen.take(key)?;
-        Ok(at.is_none())
     }
 
     /// The row found at `place` was not written, nor were those behind it in the list, `rest`,
@@ -366,7 +291,7 @@ impl Target<'_> {
                     return Err(e);
                 }
                 self.keep(row.kept)?;
-                self.after.lose(row.gone)?;
+                self.lose(row.gone)?;
             }
             let Some(row) = rows.peek() else {
                 break;
@@ -411,12 +336,12 @@ impl Target<'_> {
             }
             from = match ended? {
                 Alone::Done => done + 1,
-                Alone::Row(written) => {
-                    self.count += u64::from(written);
+                Alone::Row { wrote, took } => {
+                    self.count += wrote;
                     let (end, at, seen) = (row.ops.end, row.at, row.seen);
                     refs.forget(row.refs.clone());
                     rows.next();
-                    if !written && self.not_written(seen, &mut rows, refs) {
+                    if !took && self.not_written(seen, &mut rows, refs) {
                         next = Some(at + 1);
                         break;
                     }
@@ -428,6 +353,15 @@ impl Target<'_> {
         self.look_referred(list).await?;
         list.clear();
         Ok(next)
+    }
+
+    /// Notes what a row that was written has no more.
+    fn lose(&mut self, gone: Option<Gone>) -> Result<()> {
+        let deletes = gone.as_ref().is_some_and(|g| g.new.is_none());
+        match self.deleted.as_mut().filter(|_| deletes) {
+            Some(after) => after.lose(gone),
+            None => self.after.lose(gone),
+        }
     }
 
     /// Finds what the rows of `list`, which are written, refer to.

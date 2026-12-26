@@ -199,7 +199,7 @@ impl Reader {
 impl TableSource for Reader {
     fn scan(&self, table: &TableRef) -> Result<Box<dyn RowCursor + Send>> {
         let kept = match u32::try_from(table.id) {
-            Ok(BESIDE_ROW) => Some(0..1),
+            Ok(BESIDE_ROW) => Some(0..usize::from(!self.rows.is_alone)),
             // Behind the one that they are joined to: `ALTER TABLE` tests many at once.
             Ok(CHANGED_ROW) => Some(1..self.rows.len()),
             Ok(COPIED_ROWS | MET_ROWS | WRITTEN_ROWS) => Some(0..self.rows.len()),

@@ -2,6 +2,7 @@
 
 use std::pin::pin;
 
+use pscale_exec::plan::Action;
 use pscale_exec::types::Datum;
 use pscale_sql::plan::program::WriteKind;
 use pscale_txn::{Current, Insert, LockMode, RowOp};
@@ -14,8 +15,23 @@ use crate::error::{Failure, Result, concurrent_update};
 pub(super) enum Alone {
     /// Done as it would have been in the list.
     Done,
-    /// The whole row is done, and whether it was written.
-    Row(bool),
+    /// The whole row is done.
+    Row {
+        /// How many rows were written.
+        wrote: u64,
+        /// Whether that which was found is one of them: if not, another row may still change it.
+        took: bool,
+    },
+}
+
+impl Alone {
+    /// The row that was found was written, or none.
+    fn row(written: bool) -> Self {
+        Alone::Row {
+            wrote: written.into(),
+            took: written,
+        }
+    }
 }
 
 impl Target<'_> {
@@ -27,16 +43,20 @@ impl Target<'_> {
         source: &mut Source<'_>,
     ) -> Result<Alone> {
         let beside = self.beside(&mut row);
+        if let (RowOp::Lock(key, mode), WriteKind::Merge(..)) = (op, &self.write.kind) {
+            let found = self.lock(key, mode).await?;
+            return self.merge_again(found, mode, &beside, source).await;
+        }
         match (op, &self.write.kind) {
             (RowOp::Lock(key, mode), kind) => match self.lock(key, mode).await? {
                 Current::Same => Ok(Alone::Done),
-                Current::Deleted | Current::SelfModified | Current::Held => Ok(Alone::Row(false)),
+                Current::Deleted | Current::SelfModified | Current::Held => Ok(Alone::row(false)),
                 Current::Changed(now) => {
                     let Some(row) = self.recheck(&now, &beside, source).await? else {
-                        return Ok(Alone::Row(false));
+                        return Ok(Alone::row(false));
                     };
                     self.changed(&now, mode, row, kind).await?;
-                    Ok(Alone::Row(true))
+                    Ok(Alone::row(true))
                 }
             },
             (RowOp::Insert(key, value), kind) => {
@@ -46,11 +66,14 @@ impl Target<'_> {
                 // It broke no `CHECK`, or it would not have come to be inserted.
                 let broken = self.broken(&mut row);
                 if self.table.has_row_id() && self.is_row(key) {
-                    self.with_next_id(row, &broken).await?;
-                    return Ok(Alone::Row(true));
+                    if let WriteKind::Merge(columns, _) = kind {
+                        row = split(row, self.table.rows.columns.len(), columns).1;
+                    }
+                    self.with_next_id(row, beside, &broken).await?;
+                    return Ok(Alone::row(true));
                 }
                 let row = match kind {
-                    WriteKind::Update(columns) => {
+                    WriteKind::Update(columns) | WriteKind::Merge(columns, _) => {
                         split(row, self.table.rows.columns.len(), columns).1
                     }
                     _ => row,
@@ -77,10 +100,11 @@ impl Target<'_> {
     ) -> Result<()> {
         let broken = self.broken(&mut row);
         let beside = self.beside(&mut row);
+        let deletes = self.action(&beside) == Some(Action::Delete);
         let mut list = List::default();
         list.key.extend_from_slice(now);
         let (row, added) = match kind {
-            WriteKind::Update(columns) => {
+            WriteKind::Update(columns) | WriteKind::Merge(columns, _) if !deletes => {
                 let (old, new) = split(row, self.table.rows.columns.len(), columns);
                 let needs = self.mode(&old, &new);
                 if mode != LockMode::Update && needs == LockMode::Update {
@@ -94,20 +118,29 @@ impl Target<'_> {
                 (new, added)
             }
             _ => {
+                row.truncate(self.table.rows.columns.len());
+                if mode != LockMode::Update {
+                    list.ops.push(RowOp::Object(now, LockMode::Update));
+                }
                 let gone = self.gone(&row, None);
                 let added = self.delete(&mut list, &row).map(|()| gone);
                 (row, added)
             }
         };
         self.run_one(&list, 0, &row).await?;
-        self.after.lose(added?)?;
+        self.lose(added?)?;
         self.look_referred(&mut list).await?;
         self.keep(self.kept(&list, row, beside)?)
     }
 
     /// Inserts `row` under a row id that no row has: an id from before a restart with the clock
     /// set back is passed over.
-    pub(super) async fn with_next_id(&mut self, mut row: Vec<Datum>, broken: &Datum) -> Result<()> {
+    pub(super) async fn with_next_id(
+        &mut self,
+        mut row: Vec<Datum>,
+        beside: Vec<Datum>,
+        broken: &Datum,
+    ) -> Result<()> {
         let mut list = List::default();
         loop {
             list.clear();
@@ -126,7 +159,8 @@ impl Target<'_> {
                 self.run_one(&list, 0, &row).await?;
                 added?;
                 self.look_referred(&mut list).await?;
-                return self.keep(self.written.is_some().then_some(list.value));
+                let kept = self.kept(&list, row, beside)?;
+                return self.keep(kept);
             }
         }
     }

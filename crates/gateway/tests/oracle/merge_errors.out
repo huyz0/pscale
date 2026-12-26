@@ -1,0 +1,244 @@
+> create table t (k int primary key, v int not null, w varchar(3) check (w <> 'no'), id int generated always as identity, u int unique)
+done CREATE TABLE
+ready I
+> create table s (k int, d int, w text)
+done CREATE TABLE
+ready I
+> insert into t (k, v, w) values (1, 10, 'a'), (2, 20, 'b'), (3, 30, 'c')
+done INSERT 0 3
+ready I
+> insert into s values (2, 200, 'x'), (3, null, 'long'), (4, 400, 'no'), (5, 500, 'ok')
+done INSERT 0 4
+ready I
+> merge into none using s on true when matched then delete
+error | S ERROR | C 42P01 | M relation "none" does not exist | P 12
+ready I
+> merge into t using none on true when matched then delete
+error | S ERROR | C 42P01 | M relation "none" does not exist | P 20
+ready I
+> merge into t using s on t.k = s.k when matched then delete when matched then do nothing
+error | S ERROR | C 42601 | M unreachable WHEN clause specified after unconditional WHEN clause
+ready I
+> merge into t using s on t.k = s.k when not matched then do nothing when not matched by target and true then do nothing
+error | S ERROR | C 42601 | M unreachable WHEN clause specified after unconditional WHEN clause
+ready I
+> merge into t using s on t.k when matched then delete
+error | S ERROR | C 21000 | M MERGE command cannot affect row a second time | H Ensure that not more than one source row matches any one target row.
+ready I
+> merge into t using s on t.k = s.k when matched and s.d then delete
+error | S ERROR | C 42804 | M argument of WHEN must be type boolean, not type integer | P 52
+ready I
+> merge into t using s on t.k = s.k when matched and count(*) > 1 then delete
+error | S ERROR | C 42803 | M aggregate functions are not allowed in MERGE WHEN conditions | P 52
+ready I
+> merge into t using s on count(*) = 1 when matched then delete
+error | S ERROR | C 42803 | M aggregate functions are not allowed in JOIN conditions | P 25
+ready I
+> merge into t using s on t.k = s.k when matched and row_number() over () > 1 then delete
+error | S ERROR | C 42P20 | M window functions are not allowed in MERGE WHEN conditions | P 52
+ready I
+> merge into t using s on t.k = s.k when matched and generate_series(1, 2) > 1 then delete
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in MERGE WHEN conditions | P 52
+ready I
+> merge into t using s on t.k = s.k when matched then update set v = generate_series(1, 2)
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in UPDATE | P 68
+ready I
+> merge into t using s on t.k = s.k when matched then update set v = sum(s.d)
+error | S ERROR | C 42803 | M aggregate functions are not allowed in UPDATE | P 68
+ready I
+> merge into t using s on t.k = s.k when not matched then insert values (generate_series(1, 2))
+error | S ERROR | C 0A000 | M set-valued function called in context that cannot accept a set | P 72
+ready I
+> merge into t using s on t.k = s.k when not matched then insert values (max(s.k), 1)
+error | S ERROR | C 42803 | M aggregate functions are not allowed in VALUES | P 72
+ready I
+> merge into t using s on t.k = s.k when not matched then insert values (t.k, 1)
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "t" | D There is an entry for table "t", but it cannot be referenced from this part of the query. | P 72
+ready I
+> merge into t using s on t.k = s.k when not matched and t.v = 1 then insert values (1, 1)
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "t" | D There is an entry for table "t", but it cannot be referenced from this part of the query. | P 56
+ready I
+> merge into t using s on t.k = s.k when not matched and v = 1 then insert values (1, 1)
+error | S ERROR | C 42703 | M column "v" does not exist | D There is a column named "v" in table "t", but it cannot be referenced from this part of the query. | P 56
+ready I
+> merge into t using s on t.k = s.k when not matched by source and s.d = 1 then delete
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "s" | D There is an entry for table "s", but it cannot be referenced from this part of the query. | P 66
+ready I
+> merge into t using s on t.k = s.k when not matched by source and d = 1 then delete
+error | S ERROR | C 42703 | M column "d" does not exist | D There is a column named "d" in table "s", but it cannot be referenced from this part of the query. | P 66
+ready I
+> merge into t using s on t.k = s.k when not matched by source then update set v = d
+error | S ERROR | C 42703 | M column "d" does not exist | D There is a column named "d" in table "s", but it cannot be referenced from this part of the query. | P 82
+ready I
+> merge into t using s on t.k = s.k when matched then update set nothing = 1
+error | S ERROR | C 42703 | M column "nothing" of relation "t" does not exist | P 64
+ready I
+> merge into t using s on t.k = s.k when matched then update set t.v = 1
+error | S ERROR | C 42703 | M column "t" of relation "t" does not exist | H SET target columns cannot be qualified with the relation name. | P 64
+ready I
+> merge into t using s on t.k = s.k when matched then update set v = 1, v = 2
+error | S ERROR | C 42601 | M multiple assignments to same column "v"
+ready I
+> merge into t using s on t.k = s.k when matched and w = 'x' then delete
+error | S ERROR | C 42702 | M column reference "w" is ambiguous | P 52
+ready I
+> merge into t using s on t.k = s.k when matched then update set v = 'x'
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | P 68
+ready I
+> merge into t using s on t.k = s.k when matched then update set v = now()
+error | S ERROR | C 42804 | M column "v" is of type integer but expression is of type timestamp with time zone | H You will need to rewrite or cast the expression. | P 68
+ready I
+> merge into t using s on t.k = s.k when matched then update set id = 4
+error | S ERROR | C 428C9 | M column "id" can only be updated to DEFAULT | D Column "id" is an identity column defined as GENERATED ALWAYS.
+ready I
+> merge into t using s on t.k = s.k when not matched then insert (k, k) values (1, 2)
+error | S ERROR | C 42701 | M column "k" specified more than once | P 68
+ready I
+> merge into t using s on t.k = s.k when not matched then insert (k, x) values (1, 2)
+error | S ERROR | C 42703 | M column "x" of relation "t" does not exist | P 68
+ready I
+> merge into t using s on t.k = s.k when not matched then insert (k) values (1, 2)
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 79
+ready I
+> merge into t using s on t.k = s.k when not matched then insert (k, v) values (1)
+error | S ERROR | C 42601 | M INSERT has more target columns than expressions | P 68
+ready I
+> merge into t using s on t.k = s.k when not matched then insert values (1, 2, 'a', 4, 5, 6)
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 89
+ready I
+> merge into t using s on t.k = s.k when not matched then insert (k, v, id) values (1, 2, 3)
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "id" | D Column "id" is an identity column defined as GENERATED ALWAYS. | H Use OVERRIDING SYSTEM VALUE to override.
+ready I
+> merge into t using s on t.k = s.k when not matched then insert values (1), (2)
+error | S ERROR | C 42601 | M syntax error at or near "," | P 74
+ready I
+> merge into t using s on t.k = s.k when not matched then insert select 1
+error | S ERROR | C 42601 | M syntax error at or near "select" | P 64
+ready I
+> merge into t using s on t.k = s.k when matched then insert values (1)
+error | S ERROR | C 42601 | M syntax error at or near "insert" | P 53
+ready I
+> merge into t using s on t.k = s.k when not matched then delete
+error | S ERROR | C 42601 | M syntax error at or near "delete" | P 57
+ready I
+> merge into t using s on t.k = s.k when not matched then update set v = 1
+error | S ERROR | C 42601 | M syntax error at or near "update" | P 57
+ready I
+> merge into t using s on t.k = s.k when not matched by source then insert values (1)
+error | S ERROR | C 42601 | M syntax error at or near "insert" | P 67
+ready I
+> merge into t using s on t.k = s.k
+error | S ERROR | C 42601 | M syntax error at end of input | P 34
+ready I
+> merge into t using s when matched then delete
+error | S ERROR | C 42601 | M syntax error at or near "when" | P 22
+ready I
+> merge into t on true when matched then delete
+error | S ERROR | C 42601 | M syntax error at or near "on" | P 14
+ready I
+> merge into t using t on true when matched then delete
+error | S ERROR | C 42712 | M name "t" specified more than once | D The name is used both as MERGE target table and data source.
+ready I
+> merge into t using s as t on true when matched then delete
+error | S ERROR | C 42712 | M name "t" specified more than once | D The name is used both as MERGE target table and data source.
+ready I
+> merge into t using (select t.k) x on true when matched then delete
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "t" | D There is an entry for table "t", but it cannot be referenced from this part of the query. | P 28
+ready I
+> merge into t using lateral (select t.k) x on true when matched then delete
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "t" | D There is an entry for table "t", but it cannot be referenced from this part of the query. | P 36
+ready I
+> merge into t using s on t.k = s.k when matched then delete returning merge_action(1)
+error | S ERROR | C 42601 | M syntax error at or near "1" | P 83
+ready I
+> merge into t using s on t.k = s.k when matched then delete returning count(*)
+error | S ERROR | C 42803 | M aggregate functions are not allowed in RETURNING | P 70
+ready I
+> merge into t using s on t.k = s.k when matched then delete returning x
+error | S ERROR | C 42703 | M column "x" does not exist | P 70
+ready I
+> merge into t using s on t.k = s.k and merge_action() = 'x' when matched then delete
+error | S ERROR | C 42601 | M MERGE_ACTION() can only be used in the RETURNING list of a MERGE command | P 39
+ready I
+> merge into t using s on t.k = s.k when matched and merge_action() = 'x' then delete
+error | S ERROR | C 42601 | M MERGE_ACTION() can only be used in the RETURNING list of a MERGE command | P 52
+ready I
+> select merge_action()
+error | S ERROR | C 42601 | M MERGE_ACTION() can only be used in the RETURNING list of a MERGE command | P 8
+ready I
+> insert into s values (1) returning merge_action()
+error | S ERROR | C 42601 | M MERGE_ACTION() can only be used in the RETURNING list of a MERGE command | P 36
+ready I
+> with recursive x as (select 1 as a) merge into t using x on t.k = x.a when matched then delete
+error | S ERROR | C 42601 | M WITH RECURSIVE is not supported for MERGE statement
+ready I
+> create sequence q
+done CREATE SEQUENCE
+ready I
+> merge into q using s on true when matched then delete
+error | S ERROR | C 0A000 | M cannot execute MERGE on relation "q" | D This operation is not supported for sequences.
+ready I
+> prepare p as merge into t using s on t.k = $1 when matched then delete
+done PREPARE
+ready I
+> execute p
+error | S ERROR | C 42601 | M wrong number of parameters for prepared statement "p" | D Expected 1 parameters but got 0.
+ready I
+> execute p ('x')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | P 12
+ready I
+> merge into t using s on t.k = s.k when matched and s.k = 3 then update set w = s.w
+error | S ERROR | C 22001 | M value too long for type character varying(3)
+ready I
+> merge into t using s on t.k = s.k when matched then update set v = s.d
+error | S ERROR | C 23502 | M null value in column "v" of relation "t" violates not-null constraint | D Failing row contains (3, null, c, 3, null). | s public | t t | c v
+ready I
+> merge into t using s on t.k = s.k when not matched and s.k = 4 then insert (k, v, w) values (s.k, s.d, s.w)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_w_check" | D Failing row contains (4, 400, no, 4, null). | s public | t t | n t_w_check
+ready I
+> merge into t using s on t.k = s.k when not matched and s.k = 5 then insert (k) values (s.k)
+error | S ERROR | C 23502 | M null value in column "v" of relation "t" violates not-null constraint | D Failing row contains (5, null, null, 5, null). | s public | t t | c v
+ready I
+> merge into t using s on t.k = s.k when not matched and s.k = 5 then insert (k, v) values (1, 1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> merge into t using s on t.k = s.k when matched then update set k = 1
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> merge into t using s on t.k = s.k when matched then update set u = 7
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u_key" | D Key (u)=(7) already exists. | s public | t t | n t_u_key
+ready I
+> merge into t using s on t.k = s.k when not matched then insert (k, v, u) values (s.k, 1, 1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u_key" | D Key (u)=(1) already exists. | s public | t t | n t_u_key
+ready I
+> merge into t using s on true when matched and t.k = 1 then update set v = 1
+error | S ERROR | C 21000 | M MERGE command cannot affect row a second time | H Ensure that not more than one source row matches any one target row.
+ready I
+> merge into t using s on true when matched and t.k = 1 then delete
+error | S ERROR | C 21000 | M MERGE command cannot affect row a second time | H Ensure that not more than one source row matches any one target row.
+ready I
+> merge into t using s on true when matched and t.k = 1 and s.k = 2 then delete when matched and t.k = 1 then do nothing
+done MERGE 1
+ready I
+> select k, v, w, u from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:1043:-1:7:0 u:23:4:-1:0
+row 2 | 20 | b | null
+row 3 | 30 | c | null
+done SELECT 2
+ready I
+> merge into t using s on t.k = s.k when not matched and s.k = 5 then insert (k, v, id) overriding system value values (s.k, 1, 77)
+done MERGE 1
+ready I
+> merge into t using s on t.k = s.k + 2 when not matched then insert (k, v, id) overriding user value values (s.k + 2, 1, 78)
+done MERGE 3
+ready I
+> select k, v, w, id > 3 from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:1043:-1:7:0 ?column?:16:1:-1:0
+row 2 | 20 | b | f
+row 3 | 30 | c | f
+row 4 | 1 | null | t
+row 5 | 1 | null | t
+row 6 | 1 | null | t
+row 7 | 1 | null | t
+done SELECT 6
+ready I

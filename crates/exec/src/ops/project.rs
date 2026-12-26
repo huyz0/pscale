@@ -12,26 +12,16 @@ use crate::expr::Expr;
 use crate::scalar::eval::Env;
 use crate::types::{Datum, Schema};
 
-/// The select list: one column per expression over the input's columns.
-pub struct Project {
-    input: BoxedOp,
+/// A select list and what is known of it, made once for a plan that is run many times.
+#[derive(Debug)]
+pub(crate) struct List {
     exprs: Vec<Expr>,
-    schema: Arc<Schema>,
-    batch: Batch,
     /// Per output column: the input column it moves, or `usize::MAX` for
     /// a computed one.
     picks: Vec<usize>,
     /// Per output column: whether its input column is picked again, so it
     /// is cloned rather than moved.
     shared: Vec<bool>,
-    /// Computed columns, refilled per batch.
-    computed: Vec<Option<Column>>,
-    /// An error held back until more rows are asked for.
-    pending: Option<ExecError>,
-    /// Rows of `batch` still to compute, `piece` at a time, where they did
-    /// not fit in the query's memory together.
-    rest: Vec<u32>,
-    piece: usize,
     /// The expressions computed together, row by row: with several calls
     /// that draw random numbers, the order they draw in is the rows'.
     together: Vec<usize>,
@@ -40,9 +30,8 @@ pub struct Project {
     acts: bool,
 }
 
-impl Project {
-    /// `exprs` over `input`'s columns.
-    pub fn new(input: BoxedOp, exprs: Vec<Expr>, schema: impl Into<Arc<Schema>>) -> Project {
+impl List {
+    pub(super) fn new(exprs: Vec<Expr>) -> List {
         let picks: Vec<usize> = exprs
             .iter()
             .map(|e| match e {
@@ -65,16 +54,63 @@ impl Project {
         } else {
             Vec::new()
         };
-        Project {
-            together,
-            acts,
-            computed: Vec::with_capacity(exprs.len()),
-            input,
+        List {
             exprs,
-            schema: schema.into(),
-            batch: Batch::empty(),
             picks,
             shared,
+            together,
+            acts,
+        }
+    }
+
+    /// What is computed, and which of it row by row: nothing that acts if `apart`, when each may be
+    /// computed for all rows before the next.
+    fn computed(&self, apart: bool) -> (&[Expr], &[usize]) {
+        let together = match self.acts && apart {
+            true => &[],
+            false => &self.together[..],
+        };
+        (&self.exprs, together)
+    }
+
+    pub(super) fn exprs(&self) -> &[Expr] {
+        &self.exprs
+    }
+}
+
+/// The select list: one column per expression over the input's columns.
+pub struct Project {
+    input: BoxedOp,
+    list: Arc<List>,
+    schema: Arc<Schema>,
+    batch: Batch,
+    /// Computed columns, refilled per batch.
+    computed: Vec<Option<Column>>,
+    /// An error held back until more rows are asked for.
+    pending: Option<ExecError>,
+    /// Rows of `batch` still to compute, `piece` at a time, where they did
+    /// not fit in the query's memory together.
+    rest: Vec<u32>,
+    piece: usize,
+    /// Whether an expression acts and is not known to do so whatever the order of the rows.
+    acts: bool,
+}
+
+impl Project {
+    /// `exprs` over `input`'s columns.
+    pub fn new(input: BoxedOp, exprs: Vec<Expr>, schema: impl Into<Arc<Schema>>) -> Project {
+        Project::of(input, Arc::new(List::new(exprs)), schema.into())
+    }
+
+    /// `list` over `input`'s columns.
+    pub(super) fn of(input: BoxedOp, list: Arc<List>, schema: Arc<Schema>) -> Project {
+        Project {
+            input,
+            computed: Vec::with_capacity(list.exprs.len()),
+            acts: list.acts,
+            list,
+            schema,
+            batch: Batch::empty(),
             pending: None,
             rest: Vec::new(),
             piece: 0,
@@ -97,9 +133,9 @@ impl Project {
         let row: Vec<u32> = self.rest.pop().into_iter().collect();
         let columns = self.batch.columns.iter().map(|c| c.gather(&row));
         let row = Batch::new(columns.collect(), 1);
-        let exprs = (&self.exprs[..], &self.together[..]);
+        let exprs = self.list.computed(!self.acts);
         compute(exprs, &row, Sel::All(1), &cx.env, &mut self.computed)?;
-        let columns = self.computed.drain(..).zip(&self.picks);
+        let columns = self.computed.drain(..).zip(&self.list.picks);
         let columns = columns.map(|(c, &i)| c.unwrap_or_else(|| row.columns[i].clone()));
         *out = Batch::new(columns.collect(), 1);
         Ok(true)
@@ -109,7 +145,7 @@ impl Project {
 impl Project {
     /// The input's columns that these output columns are.
     fn below(&self, columns: &[Option<usize>]) -> Vec<Option<usize>> {
-        let below = |c: &Option<usize>| match self.exprs.get((*c)?) {
+        let below = |c: &Option<usize>| match self.list.exprs.get((*c)?) {
             Some(Expr::Column(i)) => Some(*i),
             _ => None,
         };
@@ -128,8 +164,8 @@ impl Operator for Project {
 
     fn cut(&mut self, mut cut: Cut) {
         // An expression could fail on a row that is not wanted, and has to.
-        if self.exprs.iter().all(|e| matches!(e, Expr::Column(_))) {
-            cut.column = self.picks[cut.column];
+        if self.list.exprs.iter().all(|e| matches!(e, Expr::Column(_))) {
+            cut.column = self.list.picks[cut.column];
             self.input.cut(cut);
         }
     }
@@ -161,7 +197,7 @@ impl Operator for Project {
         let n = self.batch.len;
         // Plain column references move (or, read twice, clone); the rest
         // evaluate over the live rows, all before any column moves.
-        let (exprs, batch, env) = ((&self.exprs[..], &self.together[..]), &self.batch, &cx.env);
+        let (exprs, batch, env) = (self.list.computed(!self.acts), &self.batch, &cx.env);
         if let Err(e) = compute(exprs, batch, batch.live(), env, &mut self.computed) {
             // The columns before the one that failed hold their memory.
             self.computed.clear();
@@ -191,13 +227,13 @@ impl Operator for Project {
         }
         // The input columns are read again for the rows that are left.
         let last = self.rest.is_empty();
-        out.columns.truncate(self.exprs.len());
-        for k in 0..self.exprs.len() {
+        out.columns.truncate(self.list.exprs.len());
+        for k in 0..self.list.exprs.len() {
             match self.computed[k].take() {
                 Some(c) => set(out, k, c),
                 None => {
-                    let i = self.picks[k];
-                    if self.shared[k] || !last {
+                    let i = self.list.picks[k];
+                    if self.list.shared[k] || !last {
                         let c = self.batch.columns[i].clone();
                         set(out, k, c);
                     } else if k < out.columns.len()
@@ -205,8 +241,10 @@ impl Operator for Project {
                     {
                         std::mem::swap(&mut out.columns[k], &mut self.batch.columns[i]);
                     } else {
-                        let c = self.batch.columns[i].clone();
-                        set(out, k, c);
+                        // `out` has no column to give for it.
+                        let c = &mut self.batch.columns[i];
+                        let empty = Column::with_capacity(c.ty, 0)?;
+                        set(out, k, std::mem::replace(c, empty));
                     }
                 }
             }
@@ -235,18 +273,17 @@ impl Operator for Project {
 
     fn all(&mut self) {
         if self.acts {
-            if !takes_apart(&self.exprs) {
+            if !takes_apart(&self.list.exprs) {
                 return;
             }
             self.acts = false;
-            self.together.clear();
         }
         self.input.all();
     }
 
     fn finds(&self, columns: &[Option<usize>]) -> bool {
         // Each row makes such a call, whether it is wanted or not.
-        !self.exprs.iter().any(Expr::is_volatile) && self.input.finds(&self.below(columns))
+        !self.list.exprs.iter().any(Expr::is_volatile) && self.input.finds(&self.below(columns))
     }
 
     fn only(&mut self, keys: &Wanted) -> Result<()> {
@@ -259,12 +296,12 @@ impl Operator for Project {
     }
 
     fn fork(&self, known: &Known) -> Option<BoxedOp> {
-        if !self.exprs.iter().all(|e| known.allows(e)) {
+        if !self.list.exprs.iter().all(|e| known.allows(e)) {
             return None;
         }
         let input = self.input.fork(known)?;
         let schema = Arc::clone(&self.schema);
-        Some(Box::new(Project::new(input, self.exprs.clone(), schema)))
+        Some(Box::new(Project::of(input, Arc::clone(&self.list), schema)))
     }
 
     fn split(&mut self) -> Result<Vec<Part>> {

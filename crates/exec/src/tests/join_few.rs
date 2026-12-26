@@ -208,6 +208,27 @@ fn keys_go_down_to_the_table_they_are_of() {
     assert_eq!(got, (1, vec![3, 2], vec![(1, 2)]));
 }
 
+/// A projection that turns the columns round asks for the table's own column.
+#[test]
+fn keys_go_down_to_the_column_they_are_of() {
+    let mut source = MemSource::new();
+    let large = numbers(&mut source, 1, (0..LARGE).map(Some));
+    let few = numbers(&mut source, 2, [Some(12), Some(13)].into_iter());
+    let mut by_v = keyed(&large);
+    if let PhysicalPlan::Keyed { index: i, .. } = &mut by_v {
+        *i = index(2, vec![1], false);
+    }
+    let turned = PhysicalPlan::Project {
+        input: Box::new(by_v),
+        exprs: vec![
+            (Expr::col(1), "v".to_owned()),
+            (Expr::col(0), "k".to_owned()),
+        ],
+    };
+    let got = read(source, &join(turned, scan(&few), JoinKind::Inner));
+    assert_eq!(got, (100, vec![2], vec![(1, 2)]));
+}
+
 /// No row on the side read first: the other is not read.
 #[test]
 fn no_keys_read_nothing() {

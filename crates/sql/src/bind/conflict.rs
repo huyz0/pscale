@@ -157,6 +157,7 @@ impl Binder<'_> {
                     row,
                     check,
                     options: Vec::new(),
+                    merge: None,
                 }),
             }),
         })

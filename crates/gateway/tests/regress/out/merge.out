@@ -1,0 +1,2497 @@
+> 0 CREATE USER regress_merge_privs
+done CREATE ROLE
+ready I
+> 1 CREATE USER regress_merge_no_privs
+done CREATE ROLE
+ready I
+> 2 CREATE USER regress_merge_none
+done CREATE ROLE
+ready I
+> 3 DROP TABLE IF EXISTS target
+notice | S NOTICE | C 00000 | M table "target" does not exist, skipping
+done DROP TABLE
+ready I
+> 4 DROP TABLE IF EXISTS source
+notice | S NOTICE | C 00000 | M table "source" does not exist, skipping
+done DROP TABLE
+ready I
+> 5 CREATE TABLE target (tid integer, balance integer)
+done CREATE TABLE
+ready I
+> 6 CREATE TABLE source (sid integer, delta integer) -- no index
+done CREATE TABLE
+ready I
+> 7 INSERT INTO target VALUES (1, 10)
+done INSERT 0 1
+ready I
+> 8 INSERT INTO target VALUES (2, 20)
+done INSERT 0 1
+ready I
+> 9 INSERT INTO target VALUES (3, 30)
+done INSERT 0 1
+ready I
+> 10 SELECT t.ctid is not null as matched, t.*, s.* FROM source s FULL OUTER JOIN target t ON s.sid = t.tid ORDER BY t.tid, s.sid
+columns matched:16:1:-1:0 tid:23:4:-1:0 balance:23:4:-1:0 sid:23:4:-1:0 delta:23:4:-1:0
+row t | 1 | 10 | null | null
+row t | 2 | 20 | null | null
+row t | 3 | 30 | null | null
+done SELECT 3
+ready I
+> 11 ALTER TABLE target OWNER TO regress_merge_privs
+done ALTER TABLE
+ready I
+> 12 ALTER TABLE source OWNER TO regress_merge_privs
+done ALTER TABLE
+ready I
+> 13 CREATE TABLE target2 (tid integer, balance integer)
+done CREATE TABLE
+ready I
+> 14 CREATE TABLE source2 (sid integer, delta integer)
+done CREATE TABLE
+ready I
+> 15 ALTER TABLE target2 OWNER TO regress_merge_no_privs
+done ALTER TABLE
+ready I
+> 16 ALTER TABLE source2 OWNER TO regress_merge_no_privs
+done ALTER TABLE
+ready I
+> 17 GRANT INSERT ON target TO regress_merge_no_privs
+done GRANT
+ready I
+> 18 SET SESSION AUTHORIZATION regress_merge_privs
+done SET
+parameter session_authorization=regress_merge_privs
+parameter is_superuser=off
+ready I
+> 19 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on source s
+row               ->  Seq Scan on target t
+row               Sort Key: s.sid
+row               Sort Key: t.tid
+row         ->  Sort
+row         ->  Sort
+row         Merge Cond: (t.tid = s.sid)
+row   ->  Merge Join
+row Merge on target t
+done EXPLAIN
+ready I
+> 20 MERGE INTO target t RANDOMWORD
+error | S ERROR | C 42601 | M syntax error at or near "RANDOMWORD" | P 21
+ready I
+> 21 MERGE INTO target t
+error | S ERROR | C 42601 | M syntax error at or near "INSERT" | P 75
+ready I
+> 22 MERGE INTO target t
+error | S ERROR | C 42601 | M syntax error at or near "INSERT" | P 89
+ready I
+> 23 MERGE INTO target t
+error | S ERROR | C 42601 | M syntax error at or near "INTO" | P 86
+ready I
+> 24 MERGE INTO target t
+error | S ERROR | C 42601 | M syntax error at or near "," | P 98
+ready I
+> 25 MERGE INTO target t
+error | S ERROR | C 42601 | M syntax error at or near "SELECT" | P 86
+ready I
+> 26 MERGE INTO target t
+error | S ERROR | C 42601 | M syntax error at or near "UPDATE" | P 79
+ready I
+> 27 MERGE INTO target t
+error | S ERROR | C 42601 | M syntax error at or near "UPDATE" | P 89
+ready I
+> 28 MERGE INTO target t
+error | S ERROR | C 42601 | M syntax error at or near "target" | P 82
+ready I
+> 29 MERGE INTO target
+error | S ERROR | C 42712 | M name "target" specified more than once | D The name is used both as MERGE target table and data source.
+ready I
+> 30 WITH foo AS (
+error | S ERROR | C 0A000 | M WITH query "foo" does not have a RETURNING clause | P 101
+ready I
+> 31 COPY (
+error | S ERROR | C 0A000 | M COPY query must have a RETURNING clause
+ready I
+> 32 CREATE MATERIALIZED VIEW mv AS SELECT * FROM target
+done SELECT 3
+ready I
+> 33 MERGE INTO mv t
+error | S ERROR | C 0A000 | M cannot execute MERGE on relation "mv" | D This operation is not supported for materialized views.
+ready I
+> 34 DROP MATERIALIZED VIEW mv
+done DROP MATERIALIZED VIEW
+ready I
+> 35 SET SESSION AUTHORIZATION regress_merge_none
+done SET
+parameter session_authorization=regress_merge_none
+ready I
+> 36 MERGE INTO target
+error | S ERROR | C 42501 | M permission denied for table target
+ready I
+> 37 SET SESSION AUTHORIZATION regress_merge_privs
+done SET
+parameter session_authorization=regress_merge_privs
+ready I
+> 38 MERGE INTO target
+error | S ERROR | C 42501 | M permission denied for table source2
+ready I
+> 39 GRANT INSERT ON target TO regress_merge_no_privs
+done GRANT
+ready I
+> 40 SET SESSION AUTHORIZATION regress_merge_no_privs
+done SET
+parameter session_authorization=regress_merge_no_privs
+ready I
+> 41 MERGE INTO target
+error | S ERROR | C 42501 | M permission denied for table target
+ready I
+> 42 GRANT UPDATE ON target2 TO regress_merge_privs
+done GRANT
+ready I
+> 43 SET SESSION AUTHORIZATION regress_merge_privs
+done SET
+parameter session_authorization=regress_merge_privs
+ready I
+> 44 MERGE INTO target2
+error | S ERROR | C 42501 | M permission denied for table target2
+ready I
+> 45 MERGE INTO target2
+error | S ERROR | C 42501 | M permission denied for table target2
+ready I
+> 46 MERGE INTO target t
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "t" | D There is an entry for table "t", but it cannot be referenced from this part of the query. | P 55
+ready I
+> 47 MERGE INTO target
+done MERGE 0
+ready I
+> 48 MERGE INTO target t
+done MERGE 0
+ready I
+> 49 MERGE INTO target t
+done MERGE 0
+ready I
+> 50 BEGIN
+done BEGIN
+ready T
+> 51 MERGE INTO target t
+done MERGE 0
+ready T
+> 52 ROLLBACK
+done ROLLBACK
+ready I
+> 53 INSERT INTO source VALUES (4, 40)
+done INSERT 0 1
+ready I
+> 54 SELECT * FROM source ORDER BY sid
+columns sid:23:4:-1:0 delta:23:4:-1:0
+row 4 | 40
+done SELECT 1
+ready I
+> 55 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+done SELECT 3
+ready I
+> 56 MERGE INTO target t
+done MERGE 0
+ready I
+> 57 MERGE INTO target t
+done MERGE 0
+ready I
+> 58 MERGE INTO target t
+done MERGE 0
+ready I
+> 59 BEGIN
+done BEGIN
+ready T
+> 60 MERGE INTO target t
+done MERGE 1
+ready T
+> 61 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+row null | null
+done SELECT 4
+ready T
+> 62 ROLLBACK
+done ROLLBACK
+ready I
+> 63 BEGIN
+done BEGIN
+ready T
+> 64 MERGE INTO target t
+columns merge_action:25:-1:-1:0 tid:23:4:-1:0 balance:23:4:-1:0
+row DELETE | 1 | 10
+row DELETE | 2 | 20
+row DELETE | 3 | 30
+row INSERT | 4 | 40
+done MERGE 4
+ready T
+> 65 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 4 | 40
+done SELECT 1
+ready T
+> 66 ROLLBACK
+done ROLLBACK
+ready I
+> 67 INSERT INTO target SELECT generate_series(1000,2500), 0
+done INSERT 0 1501
+ready I
+> 68 ALTER TABLE target ADD PRIMARY KEY (tid)
+done ALTER TABLE
+ready I
+> 69 ANALYZE target
+done ANALYZE
+ready I
+> 70 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on target t
+row         ->  Hash
+row         ->  Seq Scan on source s
+row         Hash Cond: (s.sid = t.tid)
+row   ->  Hash Join
+row Merge on target t
+done EXPLAIN
+ready I
+> 71 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on target t
+row         ->  Hash
+row         ->  Seq Scan on source s
+row         Hash Cond: (s.sid = t.tid)
+row   ->  Hash Join
+row Merge on target t
+done EXPLAIN
+ready I
+> 72 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on target t
+row         ->  Hash
+row         ->  Seq Scan on source s
+row         Hash Cond: (s.sid = t.tid)
+row   ->  Hash Left Join
+row Merge on target t
+done EXPLAIN
+ready I
+> 73 DELETE FROM target WHERE tid > 100
+done DELETE 1501
+ready I
+> 74 ANALYZE target
+done ANALYZE
+ready I
+> 75 INSERT INTO source VALUES (2, 5)
+done INSERT 0 1
+ready I
+> 76 INSERT INTO source VALUES (3, 20)
+done INSERT 0 1
+ready I
+> 77 SELECT * FROM source ORDER BY sid
+columns sid:23:4:-1:0 delta:23:4:-1:0
+row 2 | 5
+row 3 | 20
+row 4 | 40
+done SELECT 3
+ready I
+> 78 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+done SELECT 3
+ready I
+> 79 BEGIN
+done BEGIN
+ready T
+> 80 MERGE INTO target t
+done MERGE 2
+ready T
+> 81 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 0
+row 3 | 0
+done SELECT 3
+ready T
+> 82 ROLLBACK
+done ROLLBACK
+ready I
+> 83 BEGIN
+done BEGIN
+ready T
+> 84 MERGE INTO target t
+done MERGE 2
+ready T
+> 85 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+done SELECT 1
+ready T
+> 86 ROLLBACK
+done ROLLBACK
+ready I
+> 87 BEGIN
+done BEGIN
+ready T
+> 88 MERGE INTO target t
+done MERGE 0
+ready T
+> 89 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+done SELECT 3
+ready T
+> 90 ROLLBACK
+done ROLLBACK
+ready I
+> 91 BEGIN
+done BEGIN
+ready T
+> 92 MERGE INTO target t
+done MERGE 1
+ready T
+> 93 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+row 4 | null
+done SELECT 4
+ready T
+> 94 ROLLBACK
+done ROLLBACK
+ready I
+> 95 INSERT INTO source VALUES (2, 5)
+done INSERT 0 1
+ready I
+> 96 SELECT * FROM source ORDER BY sid
+columns sid:23:4:-1:0 delta:23:4:-1:0
+row 2 | 5
+row 2 | 5
+row 3 | 20
+row 4 | 40
+done SELECT 4
+ready I
+> 97 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+done SELECT 3
+ready I
+> 98 BEGIN
+done BEGIN
+ready T
+> 99 MERGE INTO target t
+error | S ERROR | C 21000 | M MERGE command cannot affect row a second time | H Ensure that not more than one source row matches any one target row.
+ready E
+> 100 ROLLBACK
+done ROLLBACK
+ready I
+> 101 BEGIN
+done BEGIN
+ready T
+> 102 MERGE INTO target t
+error | S ERROR | C 21000 | M MERGE command cannot affect row a second time | H Ensure that not more than one source row matches any one target row.
+ready E
+> 103 ROLLBACK
+done ROLLBACK
+ready I
+> 104 DELETE FROM source WHERE sid = 2
+done DELETE 2
+ready I
+> 105 INSERT INTO source VALUES (2, 5)
+done INSERT 0 1
+ready I
+> 106 SELECT * FROM source ORDER BY sid
+columns sid:23:4:-1:0 delta:23:4:-1:0
+row 2 | 5
+row 3 | 20
+row 4 | 40
+done SELECT 3
+ready I
+> 107 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+done SELECT 3
+ready I
+> 108 INSERT INTO source VALUES (4, 40)
+done INSERT 0 1
+ready I
+> 109 BEGIN
+done BEGIN
+ready T
+> 110 MERGE INTO target t
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "target_pkey" | D Key (tid)=(4) already exists. | s public | t target | n target_pkey
+ready E
+> 111 SELECT * FROM target ORDER BY tid
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 112 ROLLBACK
+done ROLLBACK
+ready I
+> 113 DELETE FROM source WHERE sid = 4
+done DELETE 2
+ready I
+> 114 INSERT INTO source VALUES (4, 40)
+done INSERT 0 1
+ready I
+> 115 SELECT * FROM source ORDER BY sid
+columns sid:23:4:-1:0 delta:23:4:-1:0
+row 2 | 5
+row 3 | 20
+row 4 | 40
+done SELECT 3
+ready I
+> 116 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+done SELECT 3
+ready I
+> 117 alter table target drop CONSTRAINT target_pkey
+done ALTER TABLE
+ready I
+> 118 alter table target alter column tid drop not null
+done ALTER TABLE
+ready I
+> 119 BEGIN
+done BEGIN
+ready T
+> 120 MERGE INTO target t
+done MERGE 3
+ready T
+> 121 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 0
+row 3 | 0
+row 4 | 4
+done SELECT 4
+ready T
+> 122 ROLLBACK
+done ROLLBACK
+ready I
+> 123 BEGIN
+done BEGIN
+ready T
+> 124 MERGE INTO target t
+done MERGE 3
+ready T
+> 125 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 0
+row 3 | 0
+row 4 | 4
+done SELECT 4
+ready T
+> 126 ROLLBACK
+done ROLLBACK
+ready I
+> 127 BEGIN
+done BEGIN
+ready T
+> 128 MERGE INTO target t
+done MERGE 2
+ready T
+> 129 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 25
+row 3 | 50
+done SELECT 3
+ready T
+> 130 ROLLBACK
+done ROLLBACK
+ready I
+> 131 BEGIN
+done BEGIN
+ready T
+> 132 MERGE INTO target t
+done MERGE 1
+ready T
+> 133 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+row 4 | 40
+done SELECT 4
+ready T
+> 134 ROLLBACK
+done ROLLBACK
+ready I
+> 135 INSERT INTO source VALUES (5, 50)
+done INSERT 0 1
+ready I
+> 136 INSERT INTO source VALUES (5, 50)
+done INSERT 0 1
+ready I
+> 137 BEGIN
+done BEGIN
+ready T
+> 138 MERGE INTO target t
+done MERGE 3
+ready T
+> 139 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+row 4 | 40
+row 5 | 50
+row 5 | 50
+done SELECT 6
+ready T
+> 140 ROLLBACK
+done ROLLBACK
+ready I
+> 141 DELETE FROM source WHERE sid = 5
+done DELETE 2
+ready I
+> 142 BEGIN
+done BEGIN
+ready T
+> 143 MERGE INTO target t
+done MERGE 1
+ready T
+> 144 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+row 4 | 40
+done SELECT 4
+ready T
+> 145 ROLLBACK
+done ROLLBACK
+ready I
+> 146 MERGE INTO target t
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "t" | D There is an entry for table "t", but it cannot be referenced from this part of the query. | P 109
+ready I
+> 147 BEGIN
+done BEGIN
+ready T
+> 148 MERGE INTO target t
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "t" | D There is an entry for table "t", but it cannot be referenced from this part of the query. | P 109
+ready E
+> 149 SELECT * FROM target ORDER BY tid
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 150 ROLLBACK
+done ROLLBACK
+ready I
+> 151 BEGIN
+done BEGIN
+ready T
+> 152 MERGE INTO target t
+done MERGE 3
+ready T
+> 153 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 25
+row 3 | 50
+row 4 | 40
+done SELECT 4
+ready T
+> 154 ROLLBACK
+done ROLLBACK
+ready I
+> 155 BEGIN
+done BEGIN
+ready T
+> 156 MERGE INTO target t
+error | S ERROR | C 42601 | M unreachable WHEN clause specified after unconditional WHEN clause
+ready E
+> 157 ROLLBACK
+done ROLLBACK
+ready I
+> 158 CREATE TABLE wq_target (tid integer not null, balance integer DEFAULT -1)
+done CREATE TABLE
+ready I
+> 159 CREATE TABLE wq_source (balance integer, sid integer)
+done CREATE TABLE
+ready I
+> 160 INSERT INTO wq_source (sid, balance) VALUES (1, 100)
+done INSERT 0 1
+ready I
+> 161 BEGIN
+done BEGIN
+ready T
+> 162 MERGE INTO wq_target t
+done MERGE 1
+ready T
+> 163 SELECT * FROM wq_target
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | -1
+done SELECT 1
+ready T
+> 164 ROLLBACK
+done ROLLBACK
+ready I
+> 165 MERGE INTO wq_target t
+done MERGE 0
+ready I
+> 166 SELECT * FROM wq_target
+columns tid:23:4:-1:0 balance:23:4:-1:0
+done SELECT 0
+ready I
+> 167 MERGE INTO wq_target t
+done MERGE 0
+ready I
+> 168 SELECT * FROM wq_target
+columns tid:23:4:-1:0 balance:23:4:-1:0
+done SELECT 0
+ready I
+> 169 BEGIN
+done BEGIN
+ready T
+> 170 MERGE INTO wq_target t
+done MERGE 1
+ready T
+> 171 SELECT * FROM wq_target
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | -1
+done SELECT 1
+ready T
+> 172 ROLLBACK
+done ROLLBACK
+ready I
+> 173 BEGIN
+done BEGIN
+ready T
+> 174 MERGE INTO wq_target t
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "t" | D There is an entry for table "t", but it cannot be referenced from this part of the query. | P 80
+ready E
+> 175 SELECT * FROM wq_target
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 176 ROLLBACK
+done ROLLBACK
+ready I
+> 177 MERGE INTO wq_target t
+done MERGE 1
+ready I
+> 178 SELECT * FROM wq_target
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | -1
+done SELECT 1
+ready I
+> 179 MERGE INTO wq_target t
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "s" | D There is an entry for table "s", but it cannot be referenced from this part of the query. | P 90
+ready I
+> 180 MERGE INTO wq_target t
+done MERGE 0
+ready I
+> 181 SELECT * FROM wq_source
+columns balance:23:4:-1:0 sid:23:4:-1:0
+row 100 | 1
+done SELECT 1
+ready I
+> 182 MERGE INTO wq_target t
+done MERGE 1
+ready I
+> 183 SELECT * FROM wq_target
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 99
+done SELECT 1
+ready I
+> 184 MERGE INTO wq_target t
+done MERGE 0
+ready I
+> 185 SELECT * FROM wq_target
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 99
+done SELECT 1
+ready I
+> 186 MERGE INTO wq_target t
+done MERGE 0
+ready I
+> 187 SELECT * FROM wq_target
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 99
+done SELECT 1
+ready I
+> 188 MERGE INTO wq_target t
+done MERGE 1
+ready I
+> 189 SELECT * FROM wq_target
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 199
+done SELECT 1
+ready I
+> 190 MERGE INTO wq_target t
+done MERGE 0
+ready I
+> 191 SELECT * FROM wq_target
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 199
+done SELECT 1
+ready I
+> 192 MERGE INTO wq_target t
+done MERGE 1
+ready I
+> 193 SELECT * FROM wq_target
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 299
+done SELECT 1
+ready I
+> 194 BEGIN
+done BEGIN
+ready T
+> 195 MERGE INTO wq_target t
+done MERGE 1
+ready T
+> 196 SELECT * FROM wq_target
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 399
+done SELECT 1
+ready T
+> 197 ROLLBACK
+done ROLLBACK
+ready I
+> 198 MERGE INTO wq_target t
+done MERGE 1
+ready I
+> 199 MERGE INTO wq_target t
+error | S ERROR | C 42P10 | M cannot use system column "xmin" in MERGE WHEN condition | P 76
+ready I
+> 200 MERGE INTO wq_target t
+done MERGE 1
+ready I
+> 201 SELECT * FROM wq_target
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 499
+done SELECT 1
+ready I
+> 202 DROP TABLE wq_target, wq_source
+done DROP TABLE
+ready I
+> 203 create or replace function merge_trigfunc () returns trigger
+done CREATE FUNCTION
+ready I
+> 204 CREATE TRIGGER merge_bsi BEFORE INSERT ON target FOR EACH STATEMENT EXECUTE PROCEDURE merge_trigfunc ()
+done CREATE TRIGGER
+ready I
+> 205 CREATE TRIGGER merge_bsu BEFORE UPDATE ON target FOR EACH STATEMENT EXECUTE PROCEDURE merge_trigfunc ()
+done CREATE TRIGGER
+ready I
+> 206 CREATE TRIGGER merge_bsd BEFORE DELETE ON target FOR EACH STATEMENT EXECUTE PROCEDURE merge_trigfunc ()
+done CREATE TRIGGER
+ready I
+> 207 CREATE TRIGGER merge_asi AFTER INSERT ON target FOR EACH STATEMENT EXECUTE PROCEDURE merge_trigfunc ()
+done CREATE TRIGGER
+ready I
+> 208 CREATE TRIGGER merge_asu AFTER UPDATE ON target FOR EACH STATEMENT EXECUTE PROCEDURE merge_trigfunc ()
+done CREATE TRIGGER
+ready I
+> 209 CREATE TRIGGER merge_asd AFTER DELETE ON target FOR EACH STATEMENT EXECUTE PROCEDURE merge_trigfunc ()
+done CREATE TRIGGER
+ready I
+> 210 CREATE TRIGGER merge_bri BEFORE INSERT ON target FOR EACH ROW EXECUTE PROCEDURE merge_trigfunc ()
+done CREATE TRIGGER
+ready I
+> 211 CREATE TRIGGER merge_bru BEFORE UPDATE ON target FOR EACH ROW EXECUTE PROCEDURE merge_trigfunc ()
+done CREATE TRIGGER
+ready I
+> 212 CREATE TRIGGER merge_brd BEFORE DELETE ON target FOR EACH ROW EXECUTE PROCEDURE merge_trigfunc ()
+done CREATE TRIGGER
+ready I
+> 213 CREATE TRIGGER merge_ari AFTER INSERT ON target FOR EACH ROW EXECUTE PROCEDURE merge_trigfunc ()
+done CREATE TRIGGER
+ready I
+> 214 CREATE TRIGGER merge_aru AFTER UPDATE ON target FOR EACH ROW EXECUTE PROCEDURE merge_trigfunc ()
+done CREATE TRIGGER
+ready I
+> 215 CREATE TRIGGER merge_ard AFTER DELETE ON target FOR EACH ROW EXECUTE PROCEDURE merge_trigfunc ()
+done CREATE TRIGGER
+ready I
+> 216 BEGIN
+done BEGIN
+ready T
+> 217 UPDATE target SET balance = 0 WHERE tid = 3
+notice | S NOTICE | C 00000 | M BEFORE UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE UPDATE ROW trigger row: (3,30) -> (3,0) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER UPDATE ROW trigger row: (3,30) -> (3,0) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+done UPDATE 1
+ready T
+> 218 MERGE INTO target t
+notice | S NOTICE | C 00000 | M BEFORE INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE DELETE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE DELETE ROW trigger row: (3,0) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE UPDATE ROW trigger row: (2,20) -> (2,15) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE INSERT ROW trigger row: (4,40) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER DELETE ROW trigger row: (3,0) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER UPDATE ROW trigger row: (2,20) -> (2,15) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER INSERT ROW trigger row: (4,40) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER DELETE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+done MERGE 3
+ready T
+> 219 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 15
+row 4 | 40
+done SELECT 3
+ready T
+> 220 ROLLBACK
+done ROLLBACK
+ready I
+> 221 BEGIN
+done BEGIN
+ready T
+> 222 DELETE FROM SOURCE WHERE sid = 2
+done DELETE 1
+ready T
+> 223 MERGE INTO target t
+notice | S NOTICE | C 00000 | M BEFORE INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE DELETE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE UPDATE ROW trigger row: (3,30) -> (3,10) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE INSERT ROW trigger row: (4,40) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE DELETE ROW trigger row: (2,20) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE UPDATE ROW trigger row: (1,10) -> (1,0) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER UPDATE ROW trigger row: (3,30) -> (3,10) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER INSERT ROW trigger row: (4,40) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER DELETE ROW trigger row: (2,20) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER UPDATE ROW trigger row: (1,10) -> (1,0) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER DELETE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+columns merge_action:25:-1:-1:0 tid:23:4:-1:0 balance:23:4:-1:0
+row DELETE | 2 | 20
+row INSERT | 4 | 40
+row UPDATE | 1 | 0
+row UPDATE | 3 | 10
+done MERGE 4
+ready T
+> 224 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 0
+row 3 | 10
+row 4 | 40
+done SELECT 3
+ready T
+> 225 ROLLBACK
+done ROLLBACK
+ready I
+> 226 create or replace function skip_merge_op() returns trigger
+done CREATE FUNCTION
+ready I
+> 227 SELECT * FROM target full outer join source on (sid = tid)
+columns tid:23:4:-1:0 balance:23:4:-1:0 sid:23:4:-1:0 delta:23:4:-1:0
+row 1 | 10 | null | null
+row 2 | 20 | 2 | 5
+row 3 | 30 | 3 | 20
+row null | null | 4 | 40
+done SELECT 4
+ready I
+> 228 create trigger merge_skip BEFORE INSERT OR UPDATE or DELETE
+done CREATE TRIGGER
+ready I
+> 229 DO $$
+notice | S NOTICE | C 00000 | M BEFORE INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING source AS s\nON t.tid = s.sid\nWHEN MATCHED AND s.sid = 3 THEN UPDATE SET balance = t.balance + s.delta\nWHEN MATCHED THEN DELETE\nWHEN NOT MATCHED THEN INSERT VALUES (sid, delta)"\nPL/pgSQL function inline_code_block line 5 at SQL statement
+notice | S NOTICE | C 00000 | M BEFORE UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING source AS s\nON t.tid = s.sid\nWHEN MATCHED AND s.sid = 3 THEN UPDATE SET balance = t.balance + s.delta\nWHEN MATCHED THEN DELETE\nWHEN NOT MATCHED THEN INSERT VALUES (sid, delta)"\nPL/pgSQL function inline_code_block line 5 at SQL statement
+notice | S NOTICE | C 00000 | M BEFORE DELETE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING source AS s\nON t.tid = s.sid\nWHEN MATCHED AND s.sid = 3 THEN UPDATE SET balance = t.balance + s.delta\nWHEN MATCHED THEN DELETE\nWHEN NOT MATCHED THEN INSERT VALUES (sid, delta)"\nPL/pgSQL function inline_code_block line 5 at SQL statement
+notice | S NOTICE | C 00000 | M BEFORE UPDATE ROW trigger row: (3,30) -> (3,50) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING source AS s\nON t.tid = s.sid\nWHEN MATCHED AND s.sid = 3 THEN UPDATE SET balance = t.balance + s.delta\nWHEN MATCHED THEN DELETE\nWHEN NOT MATCHED THEN INSERT VALUES (sid, delta)"\nPL/pgSQL function inline_code_block line 5 at SQL statement
+notice | S NOTICE | C 00000 | M BEFORE DELETE ROW trigger row: (2,20) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING source AS s\nON t.tid = s.sid\nWHEN MATCHED AND s.sid = 3 THEN UPDATE SET balance = t.balance + s.delta\nWHEN MATCHED THEN DELETE\nWHEN NOT MATCHED THEN INSERT VALUES (sid, delta)"\nPL/pgSQL function inline_code_block line 5 at SQL statement
+notice | S NOTICE | C 00000 | M BEFORE INSERT ROW trigger row: (4,40) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING source AS s\nON t.tid = s.sid\nWHEN MATCHED AND s.sid = 3 THEN UPDATE SET balance = t.balance + s.delta\nWHEN MATCHED THEN DELETE\nWHEN NOT MATCHED THEN INSERT VALUES (sid, delta)"\nPL/pgSQL function inline_code_block line 5 at SQL statement
+notice | S NOTICE | C 00000 | M AFTER DELETE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING source AS s\nON t.tid = s.sid\nWHEN MATCHED AND s.sid = 3 THEN UPDATE SET balance = t.balance + s.delta\nWHEN MATCHED THEN DELETE\nWHEN NOT MATCHED THEN INSERT VALUES (sid, delta)"\nPL/pgSQL function inline_code_block line 5 at SQL statement
+notice | S NOTICE | C 00000 | M AFTER UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING source AS s\nON t.tid = s.sid\nWHEN MATCHED AND s.sid = 3 THEN UPDATE SET balance = t.balance + s.delta\nWHEN MATCHED THEN DELETE\nWHEN NOT MATCHED THEN INSERT VALUES (sid, delta)"\nPL/pgSQL function inline_code_block line 5 at SQL statement
+notice | S NOTICE | C 00000 | M AFTER INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING source AS s\nON t.tid = s.sid\nWHEN MATCHED AND s.sid = 3 THEN UPDATE SET balance = t.balance + s.delta\nWHEN MATCHED THEN DELETE\nWHEN NOT MATCHED THEN INSERT VALUES (sid, delta)"\nPL/pgSQL function inline_code_block line 5 at SQL statement
+notice | S NOTICE | C 00000 | M Not found | W PL/pgSQL function inline_code_block line 14 at RAISE
+notice | S NOTICE | C 00000 | M ROW_COUNT = 0 | W PL/pgSQL function inline_code_block line 17 at RAISE
+done DO
+ready I
+> 230 SELECT * FROM target FULL OUTER JOIN source ON (sid = tid)
+columns tid:23:4:-1:0 balance:23:4:-1:0 sid:23:4:-1:0 delta:23:4:-1:0
+row 1 | 10 | null | null
+row 2 | 20 | 2 | 5
+row 3 | 30 | 3 | 20
+row null | null | 4 | 40
+done SELECT 4
+ready I
+> 231 DROP TRIGGER merge_skip ON target
+done DROP TRIGGER
+ready I
+> 232 DROP FUNCTION skip_merge_op()
+done DROP FUNCTION
+ready I
+> 233 BEGIN
+done BEGIN
+ready T
+> 234 DO LANGUAGE plpgsql $$
+notice | S NOTICE | C 00000 | M BEFORE UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING source AS s\nON t.tid = s.sid\nWHEN MATCHED AND t.balance > s.delta THEN\n	UPDATE SET balance = t.balance - s.delta"\nPL/pgSQL function inline_code_block line 3 at SQL statement
+notice | S NOTICE | C 00000 | M BEFORE UPDATE ROW trigger row: (3,30) -> (3,10) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING source AS s\nON t.tid = s.sid\nWHEN MATCHED AND t.balance > s.delta THEN\n	UPDATE SET balance = t.balance - s.delta"\nPL/pgSQL function inline_code_block line 3 at SQL statement
+notice | S NOTICE | C 00000 | M BEFORE UPDATE ROW trigger row: (2,20) -> (2,15) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING source AS s\nON t.tid = s.sid\nWHEN MATCHED AND t.balance > s.delta THEN\n	UPDATE SET balance = t.balance - s.delta"\nPL/pgSQL function inline_code_block line 3 at SQL statement
+notice | S NOTICE | C 00000 | M AFTER UPDATE ROW trigger row: (3,30) -> (3,10) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING source AS s\nON t.tid = s.sid\nWHEN MATCHED AND t.balance > s.delta THEN\n	UPDATE SET balance = t.balance - s.delta"\nPL/pgSQL function inline_code_block line 3 at SQL statement
+notice | S NOTICE | C 00000 | M AFTER UPDATE ROW trigger row: (2,20) -> (2,15) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING source AS s\nON t.tid = s.sid\nWHEN MATCHED AND t.balance > s.delta THEN\n	UPDATE SET balance = t.balance - s.delta"\nPL/pgSQL function inline_code_block line 3 at SQL statement
+notice | S NOTICE | C 00000 | M AFTER UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING source AS s\nON t.tid = s.sid\nWHEN MATCHED AND t.balance > s.delta THEN\n	UPDATE SET balance = t.balance - s.delta"\nPL/pgSQL function inline_code_block line 3 at SQL statement
+done DO
+ready T
+> 235 ROLLBACK
+done ROLLBACK
+ready I
+> 236 BEGIN
+done BEGIN
+ready T
+> 237 MERGE INTO target t
+notice | S NOTICE | C 00000 | M BEFORE INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE INSERT ROW trigger row: (9,57) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER INSERT ROW trigger row: (9,57) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+done MERGE 1
+ready T
+> 238 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+row 9 | 57
+done SELECT 4
+ready T
+> 239 ROLLBACK
+done ROLLBACK
+ready I
+> 240 BEGIN
+done BEGIN
+ready T
+> 241 MERGE INTO target t
+notice | S NOTICE | C 00000 | M BEFORE INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE INSERT ROW trigger row: (4,40) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER INSERT ROW trigger row: (4,40) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+done MERGE 1
+ready T
+> 242 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+row 4 | 40
+done SELECT 4
+ready T
+> 243 ROLLBACK
+done ROLLBACK
+ready I
+> 244 BEGIN
+done BEGIN
+ready T
+> 245 MERGE INTO target t
+notice | S NOTICE | C 00000 | M BEFORE INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE INSERT ROW trigger row: (4,40) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER INSERT ROW trigger row: (4,40) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+done MERGE 1
+ready T
+> 246 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+row 4 | 40
+done SELECT 4
+ready T
+> 247 ROLLBACK
+done ROLLBACK
+ready I
+> 248 BEGIN
+done BEGIN
+ready T
+> 249 MERGE INTO target t1
+notice | S NOTICE | C 00000 | M BEFORE INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE UPDATE ROW trigger row: (1,10) -> (1,20) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE UPDATE ROW trigger row: (2,20) -> (2,40) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE UPDATE ROW trigger row: (3,30) -> (3,60) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER UPDATE ROW trigger row: (1,10) -> (1,20) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER UPDATE ROW trigger row: (2,20) -> (2,40) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER UPDATE ROW trigger row: (3,30) -> (3,60) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+done MERGE 3
+ready T
+> 250 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 20
+row 2 | 40
+row 3 | 60
+done SELECT 3
+ready T
+> 251 ROLLBACK
+done ROLLBACK
+ready I
+> 252 BEGIN
+done BEGIN
+ready T
+> 253 MERGE INTO target t
+notice | S NOTICE | C 00000 | M BEFORE INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+done MERGE 0
+ready T
+> 254 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+done SELECT 3
+ready T
+> 255 ROLLBACK
+done ROLLBACK
+ready I
+> 256 BEGIN
+done BEGIN
+ready T
+> 257 MERGE INTO target t
+notice | S NOTICE | C 00000 | M BEFORE INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE INSERT ROW trigger row: (4,40) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER INSERT ROW trigger row: (4,40) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER INSERT STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+done MERGE 1
+ready T
+> 258 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 30
+row 4 | 40
+done SELECT 4
+ready T
+> 259 ROLLBACK
+done ROLLBACK
+ready I
+> 260 BEGIN
+done BEGIN
+ready T
+> 261 CREATE FUNCTION merge_func (p_id integer, p_bal integer)
+done CREATE FUNCTION
+ready T
+> 262 SELECT merge_func(3, 4)
+columns merge_func:23:4:-1:0
+notice | S NOTICE | C 00000 | M BEFORE UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING (SELECT p_id AS sid) AS s\nON t.tid = s.sid\nWHEN MATCHED THEN\n	UPDATE SET balance = t.balance - p_bal"\nPL/pgSQL function merge_func(integer,integer) line 5 at SQL statement
+notice | S NOTICE | C 00000 | M BEFORE UPDATE ROW trigger row: (3,30) -> (3,26) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING (SELECT p_id AS sid) AS s\nON t.tid = s.sid\nWHEN MATCHED THEN\n	UPDATE SET balance = t.balance - p_bal"\nPL/pgSQL function merge_func(integer,integer) line 5 at SQL statement
+notice | S NOTICE | C 00000 | M AFTER UPDATE ROW trigger row: (3,30) -> (3,26) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING (SELECT p_id AS sid) AS s\nON t.tid = s.sid\nWHEN MATCHED THEN\n	UPDATE SET balance = t.balance - p_bal"\nPL/pgSQL function merge_func(integer,integer) line 5 at SQL statement
+notice | S NOTICE | C 00000 | M AFTER UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE\nSQL statement "MERGE INTO target t\nUSING (SELECT p_id AS sid) AS s\nON t.tid = s.sid\nWHEN MATCHED THEN\n	UPDATE SET balance = t.balance - p_bal"\nPL/pgSQL function merge_func(integer,integer) line 5 at SQL statement
+row 1
+done SELECT 1
+ready T
+> 263 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | 26
+done SELECT 3
+ready T
+> 264 ROLLBACK
+done ROLLBACK
+ready I
+> 265 BEGIN
+done BEGIN
+ready T
+> 266 prepare foom as merge into target t using (select 1 as sid) s on (t.tid = s.sid) when matched then update set balance = 1
+done PREPARE
+ready T
+> 267 execute foom
+notice | S NOTICE | C 00000 | M BEFORE UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE UPDATE ROW trigger row: (1,10) -> (1,1) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER UPDATE ROW trigger row: (1,10) -> (1,1) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+done MERGE 1
+ready T
+> 268 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 1
+row 2 | 20
+row 3 | 30
+done SELECT 3
+ready T
+> 269 ROLLBACK
+done ROLLBACK
+ready I
+> 270 BEGIN
+done BEGIN
+ready T
+> 271 PREPARE foom2 (integer, integer) AS
+done PREPARE
+ready T
+> 272 execute foom2 (1, 1)
+notice | S NOTICE | C 00000 | M BEFORE UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M BEFORE UPDATE ROW trigger row: (1,10) -> (1,1) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER UPDATE ROW trigger row: (1,10) -> (1,1) | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+notice | S NOTICE | C 00000 | M AFTER UPDATE STATEMENT trigger | W PL/pgSQL function merge_trigfunc() line 15 at RAISE
+done MERGE 1
+ready T
+> 273 SELECT * FROM target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 1
+row 2 | 20
+row 3 | 30
+done SELECT 3
+ready T
+> 274 ROLLBACK
+done ROLLBACK
+ready I
+> 275 CREATE TABLE sq_target (tid integer NOT NULL, balance integer)
+done CREATE TABLE
+ready I
+> 276 CREATE TABLE sq_source (delta integer, sid integer, balance integer DEFAULT 0)
+done CREATE TABLE
+ready I
+> 277 INSERT INTO sq_target(tid, balance) VALUES (1,100), (2,200), (3,300)
+done INSERT 0 3
+ready I
+> 278 INSERT INTO sq_source(sid, delta) VALUES (1,10), (2,20), (4,40)
+done INSERT 0 3
+ready I
+> 279 BEGIN
+done BEGIN
+ready T
+> 280 MERGE INTO sq_target t
+done MERGE 2
+ready T
+> 281 SELECT * FROM sq_target
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 110
+row 2 | 220
+row 3 | 300
+done SELECT 3
+ready T
+> 282 ROLLBACK
+done ROLLBACK
+ready I
+> 283 CREATE VIEW v AS SELECT * FROM sq_source WHERE sid < 2
+done CREATE VIEW
+ready I
+> 284 BEGIN
+done BEGIN
+ready T
+> 285 MERGE INTO sq_target
+done MERGE 1
+ready T
+> 286 SELECT * FROM sq_target
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 10
+row 2 | 200
+row 3 | 300
+done SELECT 3
+ready T
+> 287 ROLLBACK
+done ROLLBACK
+ready I
+> 288 BEGIN
+done BEGIN
+ready T
+> 289 MERGE INTO sq_target
+error | S ERROR | C 42702 | M column reference "balance" is ambiguous | P 99
+ready E
+> 290 ROLLBACK
+done ROLLBACK
+ready I
+> 291 BEGIN
+done BEGIN
+ready T
+> 292 INSERT INTO sq_source (sid, balance, delta) VALUES (-1, -1, -10)
+done INSERT 0 1
+ready T
+> 293 MERGE INTO sq_target t
+done MERGE 2
+ready T
+> 294 SELECT * FROM sq_target
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row -1 | -11
+row 2 | 200
+row 3 | 300
+done SELECT 3
+ready T
+> 295 ROLLBACK
+done ROLLBACK
+ready I
+> 296 BEGIN
+done BEGIN
+ready T
+> 297 INSERT INTO sq_source (sid, balance, delta) VALUES (-1, -1, -10)
+done INSERT 0 1
+ready T
+> 298 WITH targq AS (
+done MERGE 2
+ready T
+> 299 ROLLBACK
+done ROLLBACK
+ready I
+> 300 SELECT * FROM sq_source ORDER BY sid
+columns delta:23:4:-1:0 sid:23:4:-1:0 balance:23:4:-1:0
+row 10 | 1 | 0
+row 20 | 2 | 0
+row 40 | 4 | 0
+done SELECT 3
+ready I
+> 301 SELECT * FROM sq_target ORDER BY tid
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 100
+row 2 | 200
+row 3 | 300
+done SELECT 3
+ready I
+> 302 BEGIN
+done BEGIN
+ready T
+> 303 CREATE TABLE merge_actions(action text, abbrev text)
+done CREATE TABLE
+ready T
+> 304 INSERT INTO merge_actions VALUES ('INSERT', 'ins'), ('UPDATE', 'upd'), ('DELETE', 'del')
+done INSERT 0 3
+ready T
+> 305 MERGE INTO sq_target t
+columns action:25:-1:-1:0 tid:23:4:-1:0 balance:23:4:-1:0 description:25:-1:-1:0
+row del | 1 | 100 | Removed (1,100)
+row ins | 4 | 40 | Inserted (4,40)
+row upd | 2 | 220 | Added 20 to balance
+done MERGE 3
+ready T
+> 306 ROLLBACK
+done ROLLBACK
+ready I
+> 307 SELECT merge_action() FROM sq_target
+error | S ERROR | C 42601 | M MERGE_ACTION() can only be used in the RETURNING list of a MERGE command | P 8
+ready I
+> 308 UPDATE sq_target SET balance = balance + 1 RETURNING merge_action()
+error | S ERROR | C 42601 | M MERGE_ACTION() can only be used in the RETURNING list of a MERGE command | P 54
+ready I
+> 309 CREATE TABLE sq_target_merge_log (tid integer NOT NULL, last_change text)
+done CREATE TABLE
+ready I
+> 310 INSERT INTO sq_target_merge_log VALUES (1, 'Original value')
+done INSERT 0 1
+ready I
+> 311 BEGIN
+done BEGIN
+ready T
+> 312 WITH m AS (
+columns action:25:-1:-1:0 log_action:25:-1:-1:0 tid:23:4:-1:0 last_change:25:-1:-1:0
+row DELETE | UPDATE | 1 | Removed (1,100)
+row INSERT | INSERT | 4 | Inserted (4,40)
+row UPDATE | INSERT | 2 | Added 20 to balance
+done SELECT 3
+ready T
+> 313 SELECT * FROM sq_target_merge_log ORDER BY tid
+columns tid:23:4:-1:0 last_change:25:-1:-1:0
+row 1 | Removed (1,100)
+row 2 | Added 20 to balance
+row 4 | Inserted (4,40)
+done SELECT 3
+ready T
+> 314 ROLLBACK
+done ROLLBACK
+ready I
+> 315 BEGIN
+done BEGIN
+ready T
+> 316 COPY (
+copy out 0 0,0,0
+data DELETE\t1\t100\n
+data INSERT\t4\t40\n
+data UPDATE\t2\t220\n
+copied
+done COPY 3
+ready T
+> 317 ROLLBACK
+done ROLLBACK
+ready I
+> 318 BEGIN
+done BEGIN
+ready T
+> 319 CREATE FUNCTION merge_into_sq_target(sid int, balance int, delta int,
+done CREATE FUNCTION
+ready T
+> 320 SELECT m.*
+columns action:25:-1:-1:0 tid:23:4:-1:0 new_balance:23:4:-1:0
+row DELETE | 1 | 100
+row INSERT | 4 | 110
+row UPDATE | 3 | 320
+done SELECT 3
+ready T
+> 321 ROLLBACK
+done ROLLBACK
+ready I
+> 322 BEGIN
+done BEGIN
+ready T
+> 323 CREATE FUNCTION merge_sq_source_into_sq_target()
+done CREATE FUNCTION
+ready T
+> 324 SELECT * FROM merge_sq_source_into_sq_target()
+columns action:25:-1:-1:0 tid:23:4:-1:0 balance:23:4:-1:0
+row DELETE | 1 | 100
+row INSERT | 4 | 40
+row UPDATE | 2 | 220
+done SELECT 3
+ready T
+> 325 ROLLBACK
+done ROLLBACK
+ready I
+> 326 BEGIN
+done BEGIN
+ready T
+> 327 CREATE FUNCTION merge_into_sq_target(sid int, balance int, delta int,
+done CREATE FUNCTION
+ready T
+> 328 SELECT m.*
+columns r_action:25:-1:-1:0 r_tid:23:4:-1:0 r_balance:23:4:-1:0
+row DELETE | 1 | 100
+row INSERT | 4 | 110
+row UPDATE | 3 | 320
+done SELECT 3
+ready T
+> 329 ROLLBACK
+done ROLLBACK
+ready I
+> 330 CREATE TABLE ex_mtarget (a int, b int)
+done CREATE TABLE
+ready I
+> 331 CREATE TABLE ex_msource (a int, b int)
+done CREATE TABLE
+ready I
+> 332 INSERT INTO ex_mtarget SELECT i, i*10 FROM generate_series(1,100,2) i
+done INSERT 0 50
+ready I
+> 333 INSERT INTO ex_msource SELECT i, i*10 FROM generate_series(1,100,1) i
+done INSERT 0 100
+ready I
+> 334 CREATE FUNCTION explain_merge(query text) RETURNS SETOF text
+done CREATE FUNCTION
+ready I
+> 335 SELECT explain_merge('
+columns explain_merge:25:-1:-1:0
+row               ->  Seq Scan on ex_msource s (actual rows=100 loops=1)
+row               ->  Seq Scan on ex_mtarget t (actual rows=50 loops=1)
+row               Sort Key: s.a
+row               Sort Key: t.a
+row               Sort Method: quicksort  Memory: xxx
+row               Sort Method: quicksort  Memory: xxx
+row         ->  Sort (actual rows=100 loops=1)
+row         ->  Sort (actual rows=50 loops=1)
+row         Merge Cond: (t.a = s.a)
+row   ->  Merge Join (actual rows=50 loops=1)
+row   Tuples: updated=50
+row Merge on ex_mtarget t (actual rows=0 loops=1)
+done SELECT 12
+ready I
+> 336 SELECT explain_merge('
+columns explain_merge:25:-1:-1:0
+row               ->  Seq Scan on ex_msource s (actual rows=100 loops=1)
+row               ->  Seq Scan on ex_mtarget t (actual rows=50 loops=1)
+row               Sort Key: s.a
+row               Sort Key: t.a
+row               Sort Method: quicksort  Memory: xxx
+row               Sort Method: quicksort  Memory: xxx
+row         ->  Sort (actual rows=100 loops=1)
+row         ->  Sort (actual rows=50 loops=1)
+row         Merge Cond: (t.a = s.a)
+row   ->  Merge Join (actual rows=50 loops=1)
+row   Tuples: updated=5 skipped=45
+row Merge on ex_mtarget t (actual rows=0 loops=1)
+done SELECT 12
+ready I
+> 337 SELECT explain_merge('
+columns explain_merge:25:-1:-1:0
+row               ->  Seq Scan on ex_msource s (actual rows=100 loops=1)
+row               ->  Seq Scan on ex_mtarget t (actual rows=50 loops=1)
+row               Sort Key: s.a
+row               Sort Key: t.a
+row               Sort Method: quicksort  Memory: xxx
+row               Sort Method: quicksort  Memory: xxx
+row         ->  Sort (actual rows=100 loops=1)
+row         ->  Sort (actual rows=50 loops=1)
+row         Merge Cond: (t.a = s.a)
+row   ->  Merge Join (actual rows=50 loops=1)
+row   Tuples: updated=5 deleted=5 skipped=40
+row Merge on ex_mtarget t (actual rows=0 loops=1)
+done SELECT 12
+ready I
+> 338 SELECT explain_merge('
+columns explain_merge:25:-1:-1:0
+row               ->  Seq Scan on ex_msource s (actual rows=100 loops=1)
+row               ->  Seq Scan on ex_mtarget t (actual rows=45 loops=1)
+row               Sort Key: s.a
+row               Sort Key: t.a
+row               Sort Method: quicksort  Memory: xxx
+row               Sort Method: quicksort  Memory: xxx
+row         ->  Sort (actual rows=100 loops=1)
+row         ->  Sort (actual rows=45 loops=1)
+row         Merge Cond: (s.a = t.a)
+row   ->  Merge Left Join (actual rows=100 loops=1)
+row   Tuples: inserted=4 skipped=96
+row Merge on ex_mtarget t (actual rows=0 loops=1)
+done SELECT 12
+ready I
+> 339 SELECT explain_merge('
+columns explain_merge:25:-1:-1:0
+row               ->  Seq Scan on ex_msource s (actual rows=100 loops=1)
+row               ->  Seq Scan on ex_mtarget t (actual rows=49 loops=1)
+row               Sort Key: s.a
+row               Sort Key: t.a
+row               Sort Method: quicksort  Memory: xxx
+row               Sort Method: quicksort  Memory: xxx
+row         ->  Sort (actual rows=100 loops=1)
+row         ->  Sort (actual rows=49 loops=1)
+row         Merge Cond: (s.a = t.a)
+row   ->  Merge Left Join (actual rows=100 loops=1)
+row   Tuples: inserted=10 updated=9 deleted=5 skipped=76
+row Merge on ex_mtarget t (actual rows=0 loops=1)
+done SELECT 12
+ready I
+> 340 SELECT explain_merge('
+columns explain_merge:25:-1:-1:0
+row               ->  Seq Scan on ex_msource s (actual rows=100 loops=1)
+row               ->  Seq Scan on ex_mtarget t (actual rows=54 loops=1)
+row               Sort Key: s.a
+row               Sort Key: t.a
+row               Sort Method: quicksort  Memory: xxx
+row               Sort Method: quicksort  Memory: xxx
+row         ->  Sort (actual rows=100 loops=1)
+row         ->  Sort (actual rows=54 loops=1)
+row         Merge Cond: (t.a = s.a)
+row   ->  Merge Left Join (actual rows=54 loops=1)
+row   Tuples: skipped=54
+row Merge on ex_mtarget t (actual rows=0 loops=1)
+done SELECT 12
+ready I
+> 341 SELECT explain_merge('
+columns explain_merge:25:-1:-1:0
+row               ->  Seq Scan on ex_msource s (actual rows=100 loops=1)
+row               ->  Seq Scan on ex_mtarget t (actual rows=54 loops=1)
+row               Sort Key: s.a
+row               Sort Key: t.a
+row               Sort Method: quicksort  Memory: xxx
+row               Sort Method: quicksort  Memory: xxx
+row         ->  Sort (actual rows=100 loops=1)
+row         ->  Sort (actual rows=54 loops=1)
+row         Merge Cond: (t.a = s.a)
+row   ->  Merge Full Join (actual rows=100 loops=1)
+row   Tuples: skipped=100
+row Merge on ex_mtarget t (actual rows=0 loops=1)
+done SELECT 12
+ready I
+> 342 SELECT explain_merge('
+columns explain_merge:25:-1:-1:0
+row                     Filter: (a < '-1000'::integer)
+row                     Rows Removed by Filter: 54
+row               ->  Seq Scan on ex_msource s (never executed)
+row               ->  Seq Scan on ex_mtarget t (actual rows=0 loops=1)
+row               Sort Key: s.a
+row               Sort Key: t.a
+row               Sort Method: quicksort  Memory: xxx
+row         ->  Sort (actual rows=0 loops=1)
+row         ->  Sort (never executed)
+row         Merge Cond: (t.a = s.a)
+row   ->  Merge Join (actual rows=0 loops=1)
+row Merge on ex_mtarget t (actual rows=0 loops=1)
+done SELECT 12
+ready I
+> 343 DROP TABLE ex_msource, ex_mtarget
+done DROP TABLE
+ready I
+> 344 DROP FUNCTION explain_merge(text)
+done DROP FUNCTION
+ready I
+> 345 CREATE TABLE src (a int, b int, c int, d int)
+done CREATE TABLE
+ready I
+> 346 CREATE TABLE tgt (a int, b int, c int, d int)
+done CREATE TABLE
+ready I
+> 347 CREATE TABLE ref (ab int, cd int)
+done CREATE TABLE
+ready I
+> 348 EXPLAIN (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                         Filter: ((r_1.ab = (s.a + s.b)) AND (r_1.cd = (s.c - s.d)))
+row                         Output: r_1.ab, r_1.cd
+row                       Filter: ((r.ab = (s.a + s.b)) AND (r.cd = (s.c - s.d)))
+row                       Output: r.ab, r.cd
+row                     Output: s.a, s.b, s.c, s.d, s.ctid
+row                   ->  Seq Scan on public.ref r_1
+row                   Output: count(*)
+row                 ->  Seq Scan on public.ref r
+row                 Filter: ((r_2.ab = (s.a + s.b)) AND (r_2.cd = (s.c - s.d)))
+row                 Output: count(*)
+row                 Output: r_2.ab, r_2.cd
+... 23 more lines, ed8d1adb55215d4b
+ready I
+> 349 DROP TABLE src, tgt, ref
+done DROP TABLE
+ready I
+> 350 BEGIN
+done BEGIN
+ready T
+> 351 MERGE INTO sq_target t
+done MERGE 1
+ready T
+> 352 SELECT * FROM sq_target WHERE tid = 1
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 3
+done SELECT 1
+ready T
+> 353 ROLLBACK
+done ROLLBACK
+ready I
+> 354 BEGIN
+done BEGIN
+ready T
+> 355 MERGE INTO sq_target t
+done MERGE 1
+ready T
+> 356 SELECT * FROM sq_target WHERE tid = 1
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 42
+done SELECT 1
+ready T
+> 357 ROLLBACK
+done ROLLBACK
+ready I
+> 358 BEGIN
+done BEGIN
+ready T
+> 359 MERGE INTO sq_target t
+done MERGE 1
+ready T
+> 360 SELECT * FROM sq_target WHERE tid = 1
+columns tid:23:4:-1:0 balance:23:4:-1:0
+row 1 | 42
+done SELECT 1
+ready T
+> 361 ROLLBACK
+done ROLLBACK
+ready I
+> 362 DROP TABLE sq_target, sq_target_merge_log, sq_source CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to view v
+done DROP TABLE
+ready I
+> 363 CREATE TABLE pa_target (tid integer, balance float, val text)
+done CREATE TABLE
+ready I
+> 364 CREATE TABLE part1 PARTITION OF pa_target FOR VALUES IN (1,4)
+done CREATE TABLE
+ready I
+> 365 CREATE TABLE part2 PARTITION OF pa_target FOR VALUES IN (2,5,6)
+done CREATE TABLE
+ready I
+> 366 CREATE TABLE part3 PARTITION OF pa_target FOR VALUES IN (3,8,9)
+done CREATE TABLE
+ready I
+> 367 CREATE TABLE part4 PARTITION OF pa_target DEFAULT
+done CREATE TABLE
+ready I
+> 368 CREATE TABLE pa_source (sid integer, delta float)
+done CREATE TABLE
+ready I
+> 369 INSERT INTO pa_source SELECT id, id * 10  FROM generate_series(1,14) AS id
+done INSERT 0 14
+ready I
+> 370 INSERT INTO pa_target SELECT id, id * 100, 'initial' FROM generate_series(1,15,2) AS id
+done INSERT 0 8
+ready I
+> 371 BEGIN
+done BEGIN
+ready T
+> 372 MERGE INTO pa_target t
+done MERGE 15
+ready T
+> 373 SELECT * FROM pa_target ORDER BY tid, val
+columns tid:23:4:-1:0 balance:701:8:-1:0 val:25:-1:-1:0
+row 1 | 110 | initial updated by merge
+row 2 | 20 | inserted by merge
+row 3 | 330 | initial updated by merge
+row 4 | 40 | inserted by merge
+row 5 | 550 | initial updated by merge
+row 6 | 60 | inserted by merge
+row 7 | 770 | initial updated by merge
+row 8 | 80 | inserted by merge
+row 9 | 990 | initial updated by merge
+row 10 | 100 | inserted by merge
+row 11 | 1210 | initial updated by merge
+row 12 | 120 | inserted by merge
+row 13 | 1430 | initial updated by merge
+row 14 | 140 | inserted by merge
+row 15 | 1500 | initial not matched by source
+done SELECT 15
+ready T
+> 374 ROLLBACK
+done ROLLBACK
+ready I
+> 375 BEGIN
+done BEGIN
+ready T
+> 376 MERGE INTO pa_target t
+done MERGE 21
+ready T
+> 377 SELECT * FROM pa_target ORDER BY tid, val
+columns tid:23:4:-1:0 balance:701:8:-1:0 val:25:-1:-1:0
+row 1 | 110 | initial updated by merge
+row 2 | 20 | inserted by merge
+row 3 | 300 | initial not matched by source
+row 3 | 30 | inserted by merge
+row 4 | 40 | inserted by merge
+row 5 | 500 | initial not matched by source
+row 5 | 50 | inserted by merge
+row 6 | 60 | inserted by merge
+row 7 | 700 | initial not matched by source
+row 7 | 70 | inserted by merge
+row 8 | 80 | inserted by merge
+row 9 | 900 | initial not matched by source
+row 9 | 90 | inserted by merge
+row 10 | 100 | inserted by merge
+row 11 | 1100 | initial not matched by source
+row 11 | 110 | inserted by merge
+row 12 | 120 | inserted by merge
+row 13 | 1300 | initial not matched by source
+row 13 | 130 | inserted by merge
+row 14 | 140 | inserted by merge
+row 15 | 1500 | initial not matched by source
+done SELECT 21
+ready T
+> 378 ROLLBACK
+done ROLLBACK
+ready I
+> 379 BEGIN
+done BEGIN
+ready T
+> 380 CREATE FUNCTION merge_func() RETURNS integer LANGUAGE plpgsql AS $$
+done CREATE FUNCTION
+ready T
+> 381 SELECT merge_func()
+columns merge_func:23:4:-1:0
+row 15
+done SELECT 1
+ready T
+> 382 SELECT * FROM pa_target ORDER BY tid, val
+columns tid:23:4:-1:0 balance:701:8:-1:0 val:25:-1:-1:0
+row 1 | 1500 | initial not matched by source
+row 2 | 110 | initial updated by merge
+row 2 | 20 | inserted by merge
+row 4 | 330 | initial updated by merge
+row 4 | 40 | inserted by merge
+row 6 | 550 | initial updated by merge
+row 6 | 60 | inserted by merge
+row 8 | 770 | initial updated by merge
+row 8 | 80 | inserted by merge
+row 10 | 990 | initial updated by merge
+row 10 | 100 | inserted by merge
+row 12 | 1210 | initial updated by merge
+row 12 | 120 | inserted by merge
+row 14 | 1430 | initial updated by merge
+row 14 | 140 | inserted by merge
+done SELECT 15
+ready T
+> 383 ROLLBACK
+done ROLLBACK
+ready I
+> 384 BEGIN
+done BEGIN
+ready T
+> 385 MERGE INTO pa_target t
+columns merge_action:25:-1:-1:0 tid:23:4:-1:0 balance:701:8:-1:0 val:25:-1:-1:0
+row UPDATE | 2 | 110 | initial updated by merge
+done MERGE 1
+ready T
+> 386 SELECT * FROM pa_target ORDER BY tid
+columns tid:23:4:-1:0 balance:701:8:-1:0 val:25:-1:-1:0
+row 2 | 110 | initial updated by merge
+row 3 | 300 | initial
+row 5 | 500 | initial
+row 7 | 700 | initial
+row 9 | 900 | initial
+row 11 | 1100 | initial
+row 13 | 1300 | initial
+row 15 | 1500 | initial
+done SELECT 8
+ready T
+> 387 ROLLBACK
+done ROLLBACK
+ready I
+> 388 BEGIN
+done BEGIN
+ready T
+> 389 TRUNCATE pa_target
+done TRUNCATE TABLE
+ready T
+> 390 MERGE INTO pa_target t
+done MERGE 1
+ready T
+> 391 SELECT * FROM pa_target ORDER BY tid, val
+columns tid:23:4:-1:0 balance:701:8:-1:0 val:25:-1:-1:0
+row 1 | 10 | inserted by merge
+done SELECT 1
+ready T
+> 392 ROLLBACK
+done ROLLBACK
+ready I
+> 393 DROP TABLE pa_target CASCADE
+done DROP TABLE
+ready I
+> 394 CREATE TABLE pa_target (tid integer, balance float, val text)
+done CREATE TABLE
+ready I
+> 395 CREATE TABLE part1 (tid integer, balance float, val text)
+done CREATE TABLE
+ready I
+> 396 CREATE TABLE part2 (balance float, tid integer, val text)
+done CREATE TABLE
+ready I
+> 397 CREATE TABLE part3 (tid integer, balance float, val text)
+done CREATE TABLE
+ready I
+> 398 CREATE TABLE part4 (extraid text, tid integer, balance float, val text)
+done CREATE TABLE
+ready I
+> 399 ALTER TABLE part4 DROP COLUMN extraid
+done ALTER TABLE
+ready I
+> 400 ALTER TABLE pa_target ATTACH PARTITION part1 FOR VALUES IN (1,4)
+done ALTER TABLE
+ready I
+> 401 ALTER TABLE pa_target ATTACH PARTITION part2 FOR VALUES IN (2,5,6)
+done ALTER TABLE
+ready I
+> 402 ALTER TABLE pa_target ATTACH PARTITION part3 FOR VALUES IN (3,8,9)
+done ALTER TABLE
+ready I
+> 403 ALTER TABLE pa_target ATTACH PARTITION part4 DEFAULT
+done ALTER TABLE
+ready I
+> 404 INSERT INTO pa_target SELECT id, id * 100, 'initial' FROM generate_series(1,15,2) AS id
+done INSERT 0 8
+ready I
+> 405 BEGIN
+done BEGIN
+ready T
+> 406 DO $$
+notice | S NOTICE | C 00000 | M ROW_COUNT = 15 | W PL/pgSQL function inline_code_block line 15 at RAISE
+done DO
+ready T
+> 407 SELECT * FROM pa_target ORDER BY tid, val
+columns tid:23:4:-1:0 balance:701:8:-1:0 val:25:-1:-1:0
+row 1 | 110 | initial updated by merge
+row 2 | 20 | inserted by merge
+row 3 | 330 | initial updated by merge
+row 4 | 40 | inserted by merge
+row 5 | 550 | initial updated by merge
+row 6 | 60 | inserted by merge
+row 7 | 770 | initial updated by merge
+row 8 | 80 | inserted by merge
+row 9 | 990 | initial updated by merge
+row 10 | 100 | inserted by merge
+row 11 | 1210 | initial updated by merge
+row 12 | 120 | inserted by merge
+row 13 | 1430 | initial updated by merge
+row 14 | 140 | inserted by merge
+row 15 | 1500 | initial not matched by source
+done SELECT 15
+ready T
+> 408 ROLLBACK
+done ROLLBACK
+ready I
+> 409 BEGIN
+done BEGIN
+ready T
+> 410 MERGE INTO pa_target t
+done MERGE 20
+ready T
+> 411 SELECT * FROM pa_target ORDER BY tid, val
+columns tid:23:4:-1:0 balance:701:8:-1:0 val:25:-1:-1:0
+row 1 | 110 | initial updated by merge
+row 2 | 20 | inserted by merge
+row 3 | 300 | initial not matched by source
+row 3 | 30 | inserted by merge
+row 4 | 40 | inserted by merge
+row 6 | 60 | inserted by merge
+row 7 | 700 | initial not matched by source
+row 7 | 70 | inserted by merge
+row 8 | 80 | inserted by merge
+row 9 | 900 | initial not matched by source
+row 9 | 90 | inserted by merge
+row 10 | 100 | inserted by merge
+row 11 | 1100 | initial not matched by source
+row 11 | 110 | inserted by merge
+row 12 | 120 | inserted by merge
+row 13 | 1300 | initial not matched by source
+row 13 | 130 | inserted by merge
+row 14 | 140 | inserted by merge
+row 15 | 1500 | initial not matched by source
+done SELECT 19
+ready T
+> 412 ROLLBACK
+done ROLLBACK
+ready I
+> 413 BEGIN
+done BEGIN
+ready T
+> 414 DO $$
+notice | S NOTICE | C 00000 | M ROW_COUNT = 15 | W PL/pgSQL function inline_code_block line 15 at RAISE
+done DO
+ready T
+> 415 SELECT * FROM pa_target ORDER BY tid, val
+columns tid:23:4:-1:0 balance:701:8:-1:0 val:25:-1:-1:0
+row 1 | 1500 | initial not matched by source
+row 2 | 110 | initial updated by merge
+row 2 | 20 | inserted by merge
+row 4 | 330 | initial updated by merge
+row 4 | 40 | inserted by merge
+row 6 | 550 | initial updated by merge
+row 6 | 60 | inserted by merge
+row 8 | 770 | initial updated by merge
+row 8 | 80 | inserted by merge
+row 10 | 990 | initial updated by merge
+row 10 | 100 | inserted by merge
+row 12 | 1210 | initial updated by merge
+row 12 | 120 | inserted by merge
+row 14 | 1430 | initial updated by merge
+row 14 | 140 | inserted by merge
+done SELECT 15
+ready T
+> 416 ROLLBACK
+done ROLLBACK
+ready I
+> 417 BEGIN
+done BEGIN
+ready T
+> 418 CREATE FUNCTION trig_fn() RETURNS trigger LANGUAGE plpgsql AS
+done CREATE FUNCTION
+ready T
+> 419 CREATE TRIGGER del_trig BEFORE DELETE ON pa_target
+done CREATE TRIGGER
+ready T
+> 420 DO $$
+notice | S NOTICE | C 00000 | M ROW_COUNT = 11 | W PL/pgSQL function inline_code_block line 15 at RAISE
+done DO
+ready T
+> 421 SELECT * FROM pa_target ORDER BY tid, val
+columns tid:23:4:-1:0 balance:701:8:-1:0 val:25:-1:-1:0
+row 1 | 100 | initial
+row 2 | 20 | inserted by merge
+row 3 | 300 | initial
+row 4 | 40 | inserted by merge
+row 6 | 550 | initial updated by merge
+row 6 | 60 | inserted by merge
+row 7 | 700 | initial
+row 8 | 80 | inserted by merge
+row 9 | 900 | initial
+row 10 | 100 | inserted by merge
+row 12 | 1210 | initial updated by merge
+row 12 | 120 | inserted by merge
+row 14 | 1430 | initial updated by merge
+row 14 | 140 | inserted by merge
+row 15 | 1500 | initial not matched by source
+done SELECT 15
+ready T
+> 422 ROLLBACK
+done ROLLBACK
+ready I
+> 423 BEGIN
+done BEGIN
+ready T
+> 424 CREATE FUNCTION trig_fn() RETURNS trigger LANGUAGE plpgsql AS
+done CREATE FUNCTION
+ready T
+> 425 CREATE TRIGGER ins_trig BEFORE INSERT ON pa_target
+done CREATE TRIGGER
+ready T
+> 426 DO $$
+notice | S NOTICE | C 00000 | M ROW_COUNT = 4 | W PL/pgSQL function inline_code_block line 15 at RAISE
+done DO
+ready T
+> 427 SELECT * FROM pa_target ORDER BY tid, val
+columns tid:23:4:-1:0 balance:701:8:-1:0 val:25:-1:-1:0
+row 6 | 550 | initial updated by merge
+row 12 | 1210 | initial updated by merge
+row 14 | 1430 | initial updated by merge
+row 15 | 1500 | initial not matched by source
+done SELECT 4
+ready T
+> 428 ROLLBACK
+done ROLLBACK
+ready I
+> 429 BEGIN
+done BEGIN
+ready T
+> 430 ALTER TABLE pa_target ENABLE ROW LEVEL SECURITY
+done ALTER TABLE
+ready T
+> 431 ALTER TABLE pa_target FORCE ROW LEVEL SECURITY
+done ALTER TABLE
+ready T
+> 432 CREATE POLICY pa_target_pol ON pa_target USING (tid != 0)
+done CREATE POLICY
+ready T
+> 433 MERGE INTO pa_target t
+error | S ERROR | C 42501 | M new row violates row-level security policy for table "pa_target"
+ready E
+> 434 ROLLBACK
+done ROLLBACK
+ready I
+> 435 DROP TABLE pa_source
+done DROP TABLE
+ready I
+> 436 DROP TABLE pa_target CASCADE
+done DROP TABLE
+ready I
+> 437 CREATE TABLE pa_target (logts timestamp, tid integer, balance float, val text)
+done CREATE TABLE
+ready I
+> 438 CREATE TABLE part_m01 PARTITION OF pa_target
+done CREATE TABLE
+ready I
+> 439 CREATE TABLE part_m01_odd PARTITION OF part_m01
+done CREATE TABLE
+ready I
+> 440 CREATE TABLE part_m01_even PARTITION OF part_m01
+done CREATE TABLE
+ready I
+> 441 CREATE TABLE part_m02 PARTITION OF pa_target
+done CREATE TABLE
+ready I
+> 442 CREATE TABLE part_m02_odd PARTITION OF part_m02
+done CREATE TABLE
+ready I
+> 443 CREATE TABLE part_m02_even PARTITION OF part_m02
+done CREATE TABLE
+ready I
+> 444 CREATE TABLE pa_source (sid integer, delta float)
+done CREATE TABLE
+ready I
+> 445 INSERT INTO pa_source SELECT id, id * 10  FROM generate_series(1,14) AS id
+done INSERT 0 14
+ready I
+> 446 INSERT INTO pa_target SELECT '2017-01-31', id, id * 100, 'initial' FROM generate_series(1,9,3) AS id
+done INSERT 0 3
+ready I
+> 447 INSERT INTO pa_target SELECT '2017-02-28', id, id * 100, 'initial' FROM generate_series(2,9,3) AS id
+done INSERT 0 3
+ready I
+> 448 BEGIN
+done BEGIN
+ready T
+> 449 MERGE INTO pa_target t
+columns merge_action:25:-1:-1:0 logts:1114:8:-1:0 tid:23:4:-1:0 balance:701:8:-1:0 val:25:-1:-1:0
+row INSERT | 2017-01-15 00:00:00 | 3 | 30 | inserted by merge
+row INSERT | 2017-01-15 00:00:00 | 6 | 60 | inserted by merge
+row INSERT | 2017-01-15 00:00:00 | 9 | 90 | inserted by merge
+row UPDATE | 2017-01-31 00:00:00 | 1 | 110 | initial updated by merge
+row UPDATE | 2017-01-31 00:00:00 | 4 | 440 | initial updated by merge
+row UPDATE | 2017-01-31 00:00:00 | 7 | 770 | initial updated by merge
+row UPDATE | 2017-02-28 00:00:00 | 2 | 220 | initial updated by merge
+row UPDATE | 2017-02-28 00:00:00 | 5 | 550 | initial updated by merge
+row UPDATE | 2017-02-28 00:00:00 | 8 | 880 | initial updated by merge
+done MERGE 9
+ready T
+> 450 SELECT * FROM pa_target ORDER BY tid
+columns logts:1114:8:-1:0 tid:23:4:-1:0 balance:701:8:-1:0 val:25:-1:-1:0
+row 2017-01-31 00:00:00 | 1 | 110 | initial updated by merge
+row 2017-02-28 00:00:00 | 2 | 220 | initial updated by merge
+row 2017-01-15 00:00:00 | 3 | 30 | inserted by merge
+row 2017-01-31 00:00:00 | 4 | 440 | initial updated by merge
+row 2017-02-28 00:00:00 | 5 | 550 | initial updated by merge
+row 2017-01-15 00:00:00 | 6 | 60 | inserted by merge
+row 2017-01-31 00:00:00 | 7 | 770 | initial updated by merge
+row 2017-02-28 00:00:00 | 8 | 880 | initial updated by merge
+row 2017-01-15 00:00:00 | 9 | 90 | inserted by merge
+done SELECT 9
+ready T
+> 451 ROLLBACK
+done ROLLBACK
+ready I
+> 452 DROP TABLE pa_source
+done DROP TABLE
+ready I
+> 453 DROP TABLE pa_target CASCADE
+done DROP TABLE
+ready I
+> 454 CREATE TABLE pa_target (tid integer PRIMARY KEY) PARTITION BY LIST (tid)
+done CREATE TABLE
+ready I
+> 455 CREATE TABLE pa_targetp PARTITION OF pa_target DEFAULT
+done CREATE TABLE
+ready I
+> 456 CREATE TABLE pa_source (sid integer)
+done CREATE TABLE
+ready I
+> 457 INSERT INTO pa_source VALUES (1), (2)
+done INSERT 0 2
+ready I
+> 458 EXPLAIN (VERBOSE, COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                     Output: t_1.tid, t_1.tableoid, t_1.ctid
+row               ->  Seq Scan on public.pa_targetp t_1
+row               Output: s.sid, s.ctid
+row               Output: t_1.tid, t_1.tableoid, t_1.ctid
+row         ->  Hash
+row         ->  Seq Scan on public.pa_source s
+row         Hash Cond: (s.sid = t_1.tid)
+row         Inner Unique: true
+row         Output: s.sid, s.ctid, t_1.tableoid, t_1.ctid
+row   ->  Hash Left Join
+row   Merge on public.pa_targetp t_1
+row Merge on public.pa_target t
+done EXPLAIN
+ready I
+> 459 MERGE INTO pa_target t USING pa_source s ON t.tid = s.sid
+done MERGE 2
+ready I
+> 460 TABLE pa_target
+columns tid:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> 461 DROP TABLE pa_targetp
+done DROP TABLE
+ready I
+> 462 EXPLAIN (VERBOSE, COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                     One-Time Filter: false
+row                     Output: t.tid, t.ctid
+row               ->  Result
+row               Output: s.sid, s.ctid
+row               Output: t.tid, t.ctid
+row         ->  Hash
+row         ->  Seq Scan on public.pa_source s
+row         Hash Cond: (s.sid = t.tid)
+row         Inner Unique: true
+row         Output: s.sid, s.ctid, t.ctid
+row   ->  Hash Left Join
+row Merge on public.pa_target t
+done EXPLAIN
+ready I
+> 463 MERGE INTO pa_target t USING pa_source s ON t.tid = s.sid
+error | S ERROR | C 23514 | M no partition of relation "pa_target" found for row | D Partition key of the failing row contains (tid) = (1). | s public | t pa_target
+ready I
+> 464 DROP TABLE pa_source
+done DROP TABLE
+ready I
+> 465 DROP TABLE pa_target CASCADE
+done DROP TABLE
+ready I
+> 466 CREATE TABLE cj_target (tid integer, balance float, val text)
+done CREATE TABLE
+ready I
+> 467 CREATE TABLE cj_source1 (sid1 integer, scat integer, delta integer)
+done CREATE TABLE
+ready I
+> 468 CREATE TABLE cj_source2 (sid2 integer, sval text)
+done CREATE TABLE
+ready I
+> 469 INSERT INTO cj_source1 VALUES (1, 10, 100)
+done INSERT 0 1
+ready I
+> 470 INSERT INTO cj_source1 VALUES (1, 20, 200)
+done INSERT 0 1
+ready I
+> 471 INSERT INTO cj_source1 VALUES (2, 20, 300)
+done INSERT 0 1
+ready I
+> 472 INSERT INTO cj_source1 VALUES (3, 10, 400)
+done INSERT 0 1
+ready I
+> 473 INSERT INTO cj_source2 VALUES (1, 'initial source2')
+done INSERT 0 1
+ready I
+> 474 INSERT INTO cj_source2 VALUES (2, 'initial source2')
+done INSERT 0 1
+ready I
+> 475 INSERT INTO cj_source2 VALUES (3, 'initial source2')
+done INSERT 0 1
+ready I
+> 476 MERGE INTO cj_target t
+done MERGE 4
+ready I
+> 477 MERGE INTO cj_target t
+done MERGE 3
+ready I
+> 478 MERGE INTO cj_target t
+done MERGE 4
+ready I
+> 479 MERGE INTO cj_target t
+done MERGE 3
+ready I
+> 480 SELECT * FROM cj_target
+columns tid:23:4:-1:0 balance:701:8:-1:0 val:25:-1:-1:0
+row 1 | 110 | initial source2 200
+row 1 | 220 | initial source2 200
+row 2 | 320 | initial source2 300
+row 3 | 400 | initial source2 updated by merge
+done SELECT 4
+ready I
+> 481 MERGE INTO cj_target t
+done MERGE 5
+ready I
+> 482 SELECT * FROM cj_target
+columns tid:23:4:-1:0 balance:701:8:-1:0 val:25:-1:-1:0
+row 1 | 110 | initial source2 200
+row 1 | 220 | initial source2 200
+row 10 | 100 | join input
+row 10 | 400 | join input
+row 2 | 320 | initial source2 300
+row 20 | 200 | join input
+row 20 | 300 | join input
+row 3 | 400 | initial source2 updated by merge
+row null | null | null
+done SELECT 9
+ready I
+> 483 ALTER TABLE cj_source1 RENAME COLUMN sid1 TO sid
+done ALTER TABLE
+ready I
+> 484 ALTER TABLE cj_source2 RENAME COLUMN sid2 TO sid
+done ALTER TABLE
+ready I
+> 485 TRUNCATE cj_target
+done TRUNCATE TABLE
+ready I
+> 486 MERGE INTO cj_target t
+done MERGE 4
+ready I
+> 487 DROP TABLE cj_source2, cj_source1, cj_target
+done DROP TABLE
+ready I
+> 488 CREATE TABLE fs_target (a int, b int, c text)
+done CREATE TABLE
+ready I
+> 489 MERGE INTO fs_target t
+done MERGE 100
+ready I
+> 490 MERGE INTO fs_target t
+done MERGE 50
+ready I
+> 491 SELECT count(*) FROM fs_target
+columns count:20:8:-1:0
+row 100
+done SELECT 1
+ready I
+> 492 DROP TABLE fs_target
+done DROP TABLE
+ready I
+> 493 CREATE TABLE measurement (
+done CREATE TABLE
+ready I
+> 494 CREATE TABLE measurement_y2006m02 (
+done CREATE TABLE
+ready I
+> 495 CREATE TABLE measurement_y2006m03 (
+done CREATE TABLE
+ready I
+> 496 CREATE TABLE measurement_y2007m01 (
+done CREATE TABLE
+ready I
+> 497 ALTER TABLE measurement_y2007m01 DROP COLUMN filler
+done ALTER TABLE
+ready I
+> 498 ALTER TABLE measurement_y2007m01 INHERIT measurement
+done ALTER TABLE
+ready I
+> 499 INSERT INTO measurement VALUES (0, '2005-07-21', 5, 15)
+done INSERT 0 1
+ready I
+> 500 CREATE OR REPLACE FUNCTION measurement_insert_trigger()
+done CREATE FUNCTION
+ready I
+> 501 CREATE TRIGGER insert_measurement_trigger
+done CREATE TRIGGER
+ready I
+> 502 INSERT INTO measurement VALUES (1, '2006-02-10', 35, 10)
+done INSERT 0 0
+ready I
+> 503 INSERT INTO measurement VALUES (1, '2006-02-16', 45, 20)
+done INSERT 0 0
+ready I
+> 504 INSERT INTO measurement VALUES (1, '2006-03-17', 25, 10)
+done INSERT 0 0
+ready I
+> 505 INSERT INTO measurement VALUES (1, '2006-03-27', 15, 40)
+done INSERT 0 0
+ready I
+> 506 INSERT INTO measurement VALUES (1, '2007-01-15', 10, 10)
+done INSERT 0 0
+ready I
+> 507 INSERT INTO measurement VALUES (1, '2007-01-17', 10, 10)
+done INSERT 0 0
+ready I
+> 508 SELECT tableoid::regclass, * FROM measurement ORDER BY city_id, logdate
+columns tableoid:2205:4:-1:0 city_id:23:4:-1:0 logdate:1082:4:-1:0 peaktemp:23:4:-1:0 unitsales:23:4:-1:0
+row measurement | 0 | 2005-07-21 | 5 | 15
+row measurement_y2006m02 | 1 | 2006-02-10 | 35 | 10
+row measurement_y2006m02 | 1 | 2006-02-16 | 45 | 20
+row measurement_y2006m03 | 1 | 2006-03-17 | 25 | 10
+row measurement_y2006m03 | 1 | 2006-03-27 | 15 | 40
+row measurement_y2007m01 | 1 | 2007-01-15 | 10 | 10
+row measurement_y2007m01 | 1 | 2007-01-17 | 10 | 10
+done SELECT 7
+ready I
+> 509 CREATE TABLE new_measurement (LIKE measurement)
+done CREATE TABLE
+ready I
+> 510 INSERT INTO new_measurement VALUES (0, '2005-07-21', 25, 20)
+done INSERT 0 1
+ready I
+> 511 INSERT INTO new_measurement VALUES (1, '2006-03-01', 20, 10)
+done INSERT 0 1
+ready I
+> 512 INSERT INTO new_measurement VALUES (1, '2006-02-16', 50, 10)
+done INSERT 0 1
+ready I
+> 513 INSERT INTO new_measurement VALUES (2, '2006-02-10', 20, 20)
+done INSERT 0 1
+ready I
+> 514 INSERT INTO new_measurement VALUES (1, '2006-03-27', NULL, NULL)
+done INSERT 0 1
+ready I
+> 515 INSERT INTO new_measurement VALUES (1, '2007-01-17', NULL, NULL)
+done INSERT 0 1
+ready I
+> 516 INSERT INTO new_measurement VALUES (1, '2007-01-15', 5, NULL)
+done INSERT 0 1
+ready I
+> 517 INSERT INTO new_measurement VALUES (1, '2007-01-16', 10, 10)
+done INSERT 0 1
+ready I
+> 518 BEGIN
+done BEGIN
+ready T
+> 519 MERGE INTO ONLY measurement m
+done MERGE 1
+ready T
+> 520 SELECT tableoid::regclass, * FROM measurement ORDER BY city_id, logdate, peaktemp
+columns tableoid:2205:4:-1:0 city_id:23:4:-1:0 logdate:1082:4:-1:0 peaktemp:23:4:-1:0 unitsales:23:4:-1:0
+row measurement | 0 | 2005-07-21 | 25 | 35
+row measurement_y2006m02 | 1 | 2006-02-10 | 35 | 10
+row measurement_y2006m02 | 1 | 2006-02-16 | 45 | 20
+row measurement_y2006m02 | 1 | 2006-02-16 | 50 | 10
+row measurement_y2006m03 | 1 | 2006-03-01 | 20 | 10
+row measurement_y2006m03 | 1 | 2006-03-17 | 25 | 10
+row measurement_y2006m03 | 1 | 2006-03-27 | 15 | 40
+row measurement_y2006m03 | 1 | 2006-03-27 | null | null
+row measurement_y2007m01 | 1 | 2007-01-15 | 5 | null
+row measurement_y2007m01 | 1 | 2007-01-15 | 10 | 10
+row measurement_y2007m01 | 1 | 2007-01-16 | 10 | 10
+row measurement_y2007m01 | 1 | 2007-01-17 | 10 | 10
+row measurement_y2007m01 | 1 | 2007-01-17 | null | null
+row measurement_y2006m02 | 2 | 2006-02-10 | 20 | 20
+done SELECT 14
+ready T
+> 521 ROLLBACK
+done ROLLBACK
+ready I
+> 522 MERGE into measurement m
+done MERGE 5
+ready I
+> 523 SELECT tableoid::regclass, * FROM measurement ORDER BY city_id, logdate
+columns tableoid:2205:4:-1:0 city_id:23:4:-1:0 logdate:1082:4:-1:0 peaktemp:23:4:-1:0 unitsales:23:4:-1:0
+row measurement | 0 | 2005-07-21 | 25 | 35
+row measurement_y2006m02 | 1 | 2006-02-10 | 35 | 10
+row measurement_y2006m02 | 1 | 2006-02-16 | 50 | 30
+row measurement_y2006m03 | 1 | 2006-03-01 | 20 | 10
+row measurement_y2006m03 | 1 | 2006-03-17 | 25 | 10
+row measurement_y2007m01 | 1 | 2007-01-15 | 10 | 10
+row measurement_y2007m01 | 1 | 2007-01-16 | 10 | 10
+row measurement_y2006m02 | 2 | 2006-02-10 | 20 | 20
+done SELECT 8
+ready I
+> 524 BEGIN
+done BEGIN
+ready T
+> 525 MERGE INTO new_measurement nm
+done MERGE 1
+ready T
+> 526 SELECT * FROM new_measurement ORDER BY city_id, logdate
+columns city_id:23:4:-1:0 logdate:1082:4:-1:0 peaktemp:23:4:-1:0 unitsales:23:4:-1:0
+row 1 | 2006-02-16 | 50 | 10
+row 1 | 2006-03-01 | 20 | 10
+row 1 | 2006-03-27 | null | null
+row 1 | 2007-01-15 | 5 | null
+row 1 | 2007-01-16 | 10 | 10
+row 1 | 2007-01-17 | null | null
+row 2 | 2006-02-10 | 20 | 20
+done SELECT 7
+ready T
+> 527 ROLLBACK
+done ROLLBACK
+ready I
+> 528 MERGE INTO new_measurement nm
+done MERGE 6
+ready I
+> 529 SELECT * FROM new_measurement ORDER BY city_id, logdate
+columns city_id:23:4:-1:0 logdate:1082:4:-1:0 peaktemp:23:4:-1:0 unitsales:23:4:-1:0
+row 1 | 2006-03-27 | null | null
+row 1 | 2007-01-17 | null | null
+done SELECT 2
+ready I
+> 530 DROP TRIGGER insert_measurement_trigger ON measurement
+done DROP TRIGGER
+ready I
+> 531 ALTER TABLE measurement ADD CONSTRAINT mcheck CHECK (city_id = 0) NO INHERIT
+done ALTER TABLE
+ready I
+> 532 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               Filter: ((city_id = 1) AND (logdate = '2007-01-17'::date))
+row         ->  Result
+row         ->  Seq Scan on measurement_y2007m01 m_1
+row   ->  Nested Loop Left Join
+row   Merge on measurement_y2007m01 m_1
+row Merge on measurement m
+done EXPLAIN
+ready I
+> 533 BEGIN
+done BEGIN
+ready T
+> 534 MERGE INTO measurement m
+done MERGE 1
+ready T
+> 535 SELECT * FROM ONLY measurement ORDER BY city_id, logdate
+columns city_id:23:4:-1:0 logdate:1082:4:-1:0 peaktemp:23:4:-1:0 unitsales:23:4:-1:0
+row 0 | 2005-07-21 | 25 | 35
+row 0 | 2007-01-17 | 25 | 100
+done SELECT 2
+ready T
+> 536 ROLLBACK
+done ROLLBACK
+ready I
+> 537 ALTER TABLE measurement ENABLE ROW LEVEL SECURITY
+done ALTER TABLE
+ready I
+> 538 ALTER TABLE measurement FORCE ROW LEVEL SECURITY
+done ALTER TABLE
+ready I
+> 539 CREATE POLICY measurement_p ON measurement USING (peaktemp IS NOT NULL)
+done CREATE POLICY
+ready I
+> 540 MERGE INTO measurement m
+error | S ERROR | C 42501 | M new row violates row-level security policy for table "measurement"
+ready I
+> 541 MERGE INTO measurement m
+done MERGE 1
+ready I
+> 542 SELECT * FROM ONLY measurement ORDER BY city_id, logdate
+columns city_id:23:4:-1:0 logdate:1082:4:-1:0 peaktemp:23:4:-1:0 unitsales:23:4:-1:0
+row 0 | 2005-07-21 | 25 | 35
+row 0 | 2007-01-17 | 25 | 100
+done SELECT 2
+ready I
+> 543 MERGE INTO measurement m
+columns merge_action:25:-1:-1:0 city_id:23:4:-1:0 logdate:1082:4:-1:0 peaktemp:23:4:-1:0 unitsales:23:4:-1:0
+row INSERT | 0 | 2007-01-18 | 25 | 200
+done MERGE 1
+ready I
+> 544 DROP TABLE measurement, new_measurement CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 3 other objects | D drop cascades to table measurement_y2006m02\ndrop cascades to table measurement_y2006m03\ndrop cascades to table measurement_y2007m01
+done DROP TABLE
+ready I
+> 545 DROP FUNCTION measurement_insert_trigger()
+done DROP FUNCTION
+ready I
+> 546 CREATE TABLE src (a int, b text)
+done CREATE TABLE
+ready I
+> 547 INSERT INTO src VALUES (1, 'src row')
+done INSERT 0 1
+ready I
+> 548 CREATE TABLE tgt (a int, b text)
+done CREATE TABLE
+ready I
+> 549 INSERT INTO tgt VALUES (NULL, 'tgt row')
+done INSERT 0 1
+ready I
+> 550 MERGE INTO tgt USING src ON tgt.a IS NOT DISTINCT FROM src.a
+columns merge_action:25:-1:-1:0 a:23:4:-1:0 b:25:-1:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+row DELETE | null | null | null | tgt row
+done MERGE 1
+ready I
+> 551 SELECT * FROM tgt
+columns a:23:4:-1:0 b:25:-1:-1:0
+done SELECT 0
+ready I
+> 552 DROP TABLE src, tgt
+done DROP TABLE
+ready I
+> 553 CREATE TABLE bug18634t (a int, b int, c text)
+done CREATE TABLE
+ready I
+> 554 INSERT INTO bug18634t VALUES(1, 10, 'tgt1'), (2, 20, 'tgt2')
+done INSERT 0 2
+ready I
+> 555 CREATE VIEW bug18634v AS
+done CREATE VIEW
+ready I
+> 556 CREATE TABLE bug18634s (a int, b int, c text)
+done CREATE TABLE
+ready I
+> 557 INSERT INTO bug18634s VALUES (1, 2, 'src1')
+done INSERT 0 1
+ready I
+> 558 MERGE INTO bug18634v t USING bug18634s s ON s.a = t.a
+columns merge_action:25:-1:-1:0 c:25:-1:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row DELETE | null | 2 | 20 | tgt2
+row UPDATE | src1 | 1 | 2 | tgt1
+done MERGE 2
+ready I
+> 559 SELECT * FROM bug18634t
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 1 | 2 | tgt1
+done SELECT 1
+ready I
+> 560 DROP TABLE bug18634t CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to view bug18634v
+done DROP TABLE
+ready I
+> 561 DROP TABLE bug18634s
+done DROP TABLE
+ready I
+> 562 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 563 MERGE INTO pg_class c
+columns oid:2205:4:-1:0
+row pg_depend
+done MERGE 1
+ready I
+> 564 CREATE VIEW classv AS SELECT * FROM pg_class
+done CREATE VIEW
+ready I
+> 565 MERGE INTO classv c
+columns oid:26:4:-1:0
+row 2608
+done MERGE 1
+ready I
+> 566 DROP TABLE target, target2
+done DROP TABLE
+ready I
+> 567 DROP TABLE source, source2
+done DROP TABLE
+ready I
+> 568 DROP FUNCTION merge_trigfunc()
+done DROP FUNCTION
+ready I
+> 569 DROP USER regress_merge_privs
+done DROP ROLE
+ready I
+> 570 DROP USER regress_merge_no_privs
+done DROP ROLE
+ready I
+> 571 DROP USER regress_merge_none
+done DROP ROLE
+ready I

@@ -317,6 +317,7 @@ fn map_children(p: P, f: &mut impl FnMut(P) -> P) -> P {
             returning,
             check,
             joined,
+            merge,
         } => P::Update {
             table,
             assignments,
@@ -324,6 +325,7 @@ fn map_children(p: P, f: &mut impl FnMut(P) -> P) -> P {
             returning,
             check,
             joined,
+            merge,
         },
         P::Delete {
             table,

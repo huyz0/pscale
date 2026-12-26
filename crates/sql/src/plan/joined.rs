@@ -12,7 +12,7 @@ use super::compose_over;
 use super::inits::fields;
 use super::program::{BESIDE_ROW, CHANGED_ROW};
 use super::subquery::{self, Inits};
-use crate::bind::{Arbiters, DoUpdate, Statement};
+use crate::bind::{Arbiters, DoUpdate, Merge, Statement};
 use crate::catalog::{ColumnDef, TableDef};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, JoinKind, Rel};
@@ -39,6 +39,13 @@ impl Beside {
         while matches!(source, Rel::With { .. }) {
             subquery::hoist_with(source, init);
         }
+        if let Some(merge) = merge_of(stmt) {
+            return Self::merged(stmt, &merge, init);
+        }
+        let source = match stmt {
+            Statement::Update { source, .. } | Statement::Delete { source, .. } => source,
+            _ => return None,
+        };
         if let Rel::Filter { input, pred } = source
             && matches!(**input, Rel::Join { .. })
         {
@@ -84,22 +91,93 @@ impl Beside {
         let read: BTreeSet<ColId> = read.into_iter().collect();
         let mut beside = right.output();
         beside.retain(|(id, _)| read.contains(id));
-        let (ids, columns) = beside.iter().map(|(id, ty)| (*id, column(*ty))).unzip();
-        let changed = TableDef {
-            id: CHANGED_ROW,
-            primary_key: None,
-            indexes: Vec::new(),
-            searches: Vec::new(),
-            rows: Some(1.0),
-            ..(**table).clone()
-        };
-        let others = TableDef {
-            id: BESIDE_ROW,
-            columns,
-            ..changed.clone()
-        };
+        let ids = beside.iter().map(|(id, _)| *id).collect();
+        let (changed, others) = one_row_each(table, cols, (&beside, ids));
         Some(Beside {
-            recheck: Some(over(pred, scan(changed, cols.clone()), scan(others, ids))),
+            recheck: Some(over(pred, changed, others)),
+            cols: beside,
+        })
+    }
+
+    /// That of a `MERGE`: the numbers in its source's last column are beside its rows too. Its source is
+    /// a join, whose left side is the table, with the numbers computed above; the recheck is the same
+    /// over a row or none of either side, and may give two rows, one for each.
+    fn merged(stmt: &mut Statement, merge: &Merge, init: &mut Inits) -> Option<Beside> {
+        let Statement::Update {
+            table,
+            source: Rel::Project { input, exprs },
+            cols,
+            assignments,
+            returning,
+            ..
+        } = stmt
+        else {
+            return None;
+        };
+        if !matches!(**input, Rel::Join { .. }) {
+            // It only inserts: nothing is found that may have changed.
+            let mut read = Vec::new();
+            assignments.iter().for_each(|(_, e)| e.columns(&mut read));
+            returning.iter().for_each(|(_, e)| e.columns(&mut read));
+            let mut beside: Vec<_> = exprs.iter().map(|(id, e)| (*id, e.ty())).collect();
+            beside
+                .retain(|(id, _)| *id == merge.action || (read.contains(id) && !cols.contains(id)));
+            return Some(Beside {
+                cols: beside,
+                recheck: None,
+            });
+        }
+        let Rel::Join {
+            kind,
+            left,
+            right,
+            on,
+        } = &mut **input
+        else {
+            return None;
+        };
+        let (number, numbered) = exprs.last_mut()?;
+        let number = *number;
+        subquery::hoist_expr(numbered, init);
+        on.iter_mut().for_each(|e| subquery::hoist_expr(e, init));
+        if let Rel::Filter { pred, .. } = &mut **left {
+            subquery::hoist_expr(pred, init);
+        }
+        let mut read = Vec::new();
+        assignments.iter().for_each(|(_, e)| e.columns(&mut read));
+        returning.iter().for_each(|(_, e)| e.columns(&mut read));
+        on.iter().for_each(|e| e.columns(&mut read));
+        numbered.columns(&mut read);
+        let read: BTreeSet<ColId> = read.into_iter().collect();
+        let mut beside = right.output();
+        beside.retain(|(id, _)| read.contains(id) || merge.from == Some(*id));
+        beside.push((number, numbered.ty()));
+        // The number that the row had is not read.
+        let ids = { beside.iter() }.map(|(id, _)| match *id == number {
+            true => init.new_col(),
+            false => *id,
+        });
+        let (mut changed, others) = one_row_each(table, cols, (&beside, ids.collect()));
+        if let Rel::Filter { pred, .. } = &**left {
+            changed = Rel::Filter {
+                input: Box::new(changed),
+                pred: pred.clone(),
+            };
+        }
+        let joined = Rel::Join {
+            kind: *kind,
+            left: Box::new(changed),
+            right: Box::new(others),
+            on: on.clone(),
+        };
+        let given = joined.output();
+        let mut exprs = exprs.clone();
+        exprs.retain(|(id, _)| *id == number || given.iter().any(|(g, _)| g == id));
+        Some(Beside {
+            recheck: Some(Rel::Project {
+                input: Box::new(joined),
+                exprs,
+            }),
             cols: beside,
         })
     }
@@ -159,6 +237,36 @@ pub(super) fn layout(cols: &[ColId], beside: Option<&Beside>) -> Vec<ColId> {
         .copied()
         .chain(others.map(|(id, _)| *id))
         .collect()
+}
+
+/// Scans of the changed row of `table`, whose columns are `cols`, and of the values of `beside` that it
+/// was joined to, whose columns get `ids`.
+fn one_row_each(
+    table: &TableDef,
+    cols: &[ColId],
+    (beside, ids): (&[(ColId, SqlType)], Vec<ColId>),
+) -> (Rel, Rel) {
+    let changed = TableDef {
+        id: CHANGED_ROW,
+        primary_key: None,
+        indexes: Vec::new(),
+        searches: Vec::new(),
+        rows: Some(1.0),
+        ..table.clone()
+    };
+    let others = TableDef {
+        id: BESIDE_ROW,
+        columns: beside.iter().map(|(_, ty)| column(*ty)).collect(),
+        ..changed.clone()
+    };
+    (scan(changed, cols.to_vec()), scan(others, ids))
+}
+
+fn merge_of(stmt: &Statement) -> Option<Merge> {
+    match stmt {
+        Statement::Update { merge, .. } => merge.clone(),
+        _ => None,
+    }
 }
 
 fn over(pred: Option<&Expr>, left: Rel, right: Rel) -> Rel {

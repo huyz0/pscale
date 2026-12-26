@@ -6,6 +6,7 @@ harness shares. `out/` is what a Postgres 17.12 answered to them, `setup.sql` th
 `test_setup.sql` they read (columns of type `name` as `text`), `known.tsv` and `floors.tsv` what
 differs and how much matches. `../regress.rs` runs them on the server; the temporary tables of
 `window`, `with` and `returning` are plain ones there, and no table of `with` refers to itself.
+The tables of `merge` are made without `autovacuum_enabled=off`.
 
 `pgvector/` holds files copied unchanged from pgvector 0.8.0, directory `test/sql/`, under the same
 licence as Postgres; their names here begin with `pgvector_`.

@@ -76,6 +76,30 @@ insert into u select g, 'g' || g, null from generate_series(100, 103) g returnin
 insert into u select t.a, l.y, 7 from t left join lateral (select y from u where x = t.a limit 1) l on true where t.a in (3, 4, 11): DML
 insert into u values (generate_series(200, 201), 'v', unnest(array[7, 8, 9])) returning x, z: DML
 insert into u values (null, null, null) returning *: DML
+merge into s using t on k = a when matched then update set w = '2000-01-01', v = c when not matched and a < 9 then insert values (a, 'n' || a) when not matched by source then delete returning merge_action(), s, t.a: DML
+merge into s using t on k = a when not matched and a = 9 then insert values (a, 'far too long a text'): DML
+merge into s using t on k = a when not matched then insert (v) values (c): DML
+merge into t using (s join u on k = x) on a = k when matched and v = 'a' then update set c = v || y when not matched by source and a = 10 then delete returning a, c, k, v, x: DML
+merge into t using (select * from u where false) u on a = x when matched then delete when not matched then insert values (x) when not matched by source and a in (1, 2) then update set b = coalesce(b, 0) + 1 returning a, b, x, y: DML
+merge into t using (select 1) one on false when matched then delete when not matched then insert values (77) returning t: DML
+merge into t using (select 1) one on true when matched and a % 2 = 0 then delete when matched and a < 4 then update set b = null when not matched then insert values (1) returning t.a, t.b: DML
+merge into t using (select distinct on (x) * from u where x is not null order by x, y) u on a = x when matched and z >= 20 then update set b = t.b + z, c = y when matched then delete when not matched then insert (a, b, c) values (x, z, y) when not matched by source and b is null then delete when not matched by source and b > 1000 then update set b = -1 returning merge_action(), t.*, u.*: DML
+merge into t using (select distinct on (x) * from u where x is not null order by x, y) u on a = x when not matched by source and exists (select from s where k = a) then delete when not matched by source then update set d = 1.239, f = not f returning a, d, f, x: DML
+merge into t using (select distinct on (x) * from u where x is not null order by x, y) u on a = x when not matched then insert values (x, z, y, 1.005, 2, true, '2020-01-01', x * 2) returning *: DML
+merge into t using (select max(x) as m from u) u on a = m when matched then delete when not matched then insert (a) values (m) returning a, m: DML
+merge into t using (values (1, 'one'), (4, 'four'), (44, 'more')) as v (p, q) on a = p and b is not null when matched then update set c = q, a = p + 200 when not matched then insert (c, a) values (q, p + 300) returning merge_action(), a, c, p: DML
+merge into t using (values (1, 'one'), (4, 'four'), (44, 'more')) as v (p, q) on a = p when matched and c = 'apple' then do nothing when matched and c = 'Apple' then update set c = q when matched then delete when not matched and q = 'none' then insert values (p) returning t.a, v.q, merge_action() || q: DML
+merge into t using t o on t.a = o.b / 10 and o.a < 3 when matched then update set b = o.a when not matched by source and t.a > 9 then delete: DML
+merge into t using u on a = x and x = 6 when matched then update set b = 1: DML
+merge into t using u on a = x and z = 10 and b = 10 when matched then update set c = 'pushed' when not matched by source and b = 20 then update set c = 'left' returning a, c, y: DML
+merge into t using u on a = x when matched and x = 1 and 1 / (z - 10) = 1 then delete: DML
+merge into t using u on a = x when matched and x = 1 then update set a = 3: DML
+merge into t using u on a = x when matched and x = 1 then update set b = 1 / (z - 10): DML
+merge into t using u on a = x when matched and x = 1 then update set b = z when matched then do nothing returning t.a, u: DML
+merge into t using u on a = x when matched and z > 10 then update set b = z, c = y when not matched then insert (a, b, c) values (x + 100, z, y): DML
+merge into t using u on a = x when matched then delete: DML
+merge into t using u on a = x when not matched and x = 11 then insert values (1): DML
+merge into t using u on a = x when not matched then insert values (x): DML
 select * from (select a, random() < 2 r from t union all select x, true from u) s where r and a < 3: a volatile function outside a session is not supported yet
 select array_shuffle(array[7, 7]), array_sample(array[7, 7, 7], 2), cardinality(array_shuffle(array[1, 2, 3])): a volatile function outside a session is not supported yet
 update s set k = k + 1 where k = 32767: DML
@@ -125,6 +149,7 @@ with n as (select x, max(z) as z from u group by x) update t set b = n.z from n 
 with n as materialized (select x from u where z = 30) delete from t using n where n.x = t.a returning a, n.x: DML
 with n(k, v) as (values (1, 100), (20, 200)) insert into t (a, b) select k, v from n on conflict (a) do update set b = excluded.b + (select sum(v) from n)::int returning a, b: DML
 with recursive x(n) as (select 201 union all select n + 1 from x where n < 204) insert into t (a, b) select n, n * 2 from x returning a, b: DML
+with v as (select a, count(*) as n from t join u on x = a group by a) merge into t using v on t.a = v.a when matched and n > 1 then delete when matched then update set h = n returning t.a, t.h, n: DML
 with x as (select 1 as v) insert into u values ((select v from x), 'w', 3) returning x, y, (select v + 1 from x) as v: DML
 with x as (select a + 100 as a, b from t where a < 4) insert into t (a, b) select a, b from x returning a, b: DML
 with x as (select a from t where a < 3) delete from t where a in (select a from x) returning a: DML

@@ -38,6 +38,13 @@ impl Written {
     }
 }
 
+/// What `transformMergeStmt` says of a target that is one of `these`.
+fn no_merge(name: &str, these: &str) -> SqlError {
+    let e = format!("cannot execute MERGE on relation \"{name}\"");
+    let detail = format!("This operation is not supported for {these}.");
+    SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, e).with_detail(detail)
+}
+
 impl Binder<'_> {
     /// What a statement that `does` something writes to.
     pub(super) fn target(&mut self, r: Option<&RangeVar>, does: Does) -> SqlResult<Written> {
@@ -45,10 +52,19 @@ impl Binder<'_> {
         if !r.inh {
             return Err(SqlError::unsupported("ONLY"));
         }
-        let relation = self.relation(&r.schemaname, &r.relname, r.location)?;
+        let relation = self.relation(&r.schemaname, &r.relname, r.location);
+        let merges = matches!(does, Does::Merge(..));
+        let relation =
+            relation.map_err(|e| match merges && e.code == SqlState::WRONG_OBJECT_TYPE {
+                true => no_merge(&r.relname, "sequences"),
+                false => e,
+            })?;
         let (shown, route) = match relation {
             Relation::Table(t) => {
                 permission(&t)?;
+                if merges && t.is_materialized() {
+                    return Err(no_merge(&t.name, "materialized views"));
+                }
                 self.not_materialized(&t);
                 (t, None)
             }

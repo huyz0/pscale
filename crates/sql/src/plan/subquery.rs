@@ -150,7 +150,7 @@ fn lock_once(e: &mut Expr, init: &mut Inits) {
         .for_each(|c| lock_once(c, init));
 }
 
-fn hoist_expr(e: &mut Expr, init: &mut Inits) {
+pub(super) fn hoist_expr(e: &mut Expr, init: &mut Inits) {
     lock_once(e, init);
     hoist_within(e, init);
 }
