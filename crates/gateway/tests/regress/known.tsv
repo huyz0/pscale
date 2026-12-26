@@ -93,6 +93,7 @@ identity:269	unlogged tables are refused
 insert_conflict:141	the table that inherits from it was refused (INHERITS)
 insert_conflict:144	the table that inherits from it was refused (INHERITS)
 insert_conflict:146	the table that inherits from it was refused (INHERITS)
+insert_conflict:237	the tables of these indexes were refused (RANGE)
 identity:136	the child table was refused (INHERITS)
 identity:137	information_schema is not there yet
 identity:269	sequences are not in the system tables yet
@@ -186,7 +187,6 @@ alter_table:790	the child tables were refused (INHERITS)
 alter_table:804	the child table was refused (INHERITS)
 alter_table:914	a table's rows are no type here
 alter_table:915	a table's rows are no type here
-alter_table:947	the partitioned table was refused
 alter_table:950	the partitioned table was refused
 alter_table:979	the child table was refused (INHERITS)
 alter_table:1241	the child table was refused (INHERITS)
@@ -202,6 +202,7 @@ constraints:169	the deferrable UNIQUE was refused
 foreign_key:305	the parent table was refused (INHERITS)
 foreign_key:574	the partition was refused
 foreign_key:576	the partition was refused
+foreign_key:578	the table that it was to be a partition of was refused (RANGE)
 foreign_key:789	the schema that search_path names was refused
 foreign_key:795	the schema that search_path names was refused
 foreign_key:804	the schema that search_path names was refused
@@ -232,8 +233,6 @@ updatable_views:189	CREATE TRIGGER was refused
 updatable_views:593	the view of system columns was refused
 updatable_views:594	the view of system columns was refused
 updatable_views:595	the view of system columns was refused
-updatable_views:630	the child table and the statements with ONLY were refused
-updatable_views:636	the child table and the statements with ONLY were refused
 updatable_views:644	the child table and the statements with ONLY were refused
 updatable_views:647	the child table was refused (INHERITS)
 updatable_views:651	the views are older ones, which stayed because dropping them was refused
@@ -252,7 +251,6 @@ create_view:305	the setting restrict_nonsystem_relation_kind was refused
 alter_table:638	CREATE RULE was refused
 vacuum:139	the temporary table was refused
 vacuum:141	the temporary table was refused
-vacuum:160	the partitions were refused (PARTITION)
 vacuum:208	a table's file is numbered as the table is
 vacuum:209	no table has a TOAST table
 vacuum:236	the role was refused (SET ROLE), and the owner may

@@ -58,7 +58,7 @@ type MovedAt = (Box<[u8]>, Timestamp);
 /// row took it, until no open transaction has an older snapshot.
 #[derive(Debug, Default)]
 pub(super) struct Moves {
-    /// By old key and commit.
+    /// By old key and commit; an empty key is another partition.
     to: BTreeMap<MovedAt, Option<Box<[u8]>>>,
     order: VecDeque<(Timestamp, Box<[u8]>)>,
     bytes: usize,
@@ -282,6 +282,9 @@ impl Engine {
                 };
                 return Err(self.fail(id, error));
             }
+            if to.as_deref().is_some_and(<[u8]>::is_empty) {
+                return Err(self.fail(id, TxnError::MovedAway));
+            }
             // One that moved and was deleted in the same commit is gone too.
             let Some(to) = to.filter(|to| !self.is_deleted(to, next)) else {
                 self.cancel_wait(id);
@@ -343,7 +346,9 @@ impl Engine {
     /// wrote both, and nothing since: a later row may take `old`, and its insert says so by
     /// itself. An update that keeps the primary key but changes another unique column is noted
     /// too, with `new` the same as `old`: FOR KEY SHARE counts it as a change, as Postgres does
-    /// for every key a foreign key could name. Charged against `max_write_bytes`.
+    /// for every key a foreign key could name. With `new` empty the row is in another partition now, as
+    /// Postgres marks a row that an update takes there: whoever comes for it later is told
+    /// ([`TxnError::MovedAway`]). Charged against `max_write_bytes`.
     pub fn note_move(&mut self, id: TxnId, old: &[u8], new: &[u8]) -> Result<(), TxnError> {
         self.moved(id, old, Some(new))
     }
@@ -371,19 +376,23 @@ impl Engine {
         // row that leaves a key whose first row already left. One row holds a key at a time.
         let mut origin: BTreeMap<Box<[u8]>, Option<Box<[u8]>>> = BTreeMap::new();
         let mut vacated: BTreeSet<Box<[u8]>> = BTreeSet::new();
-        let mut ended = Vec::new();
+        let (mut ended, mut away) = (Vec::new(), Vec::new());
         for (_, old, new) in moves {
             let first = match origin.remove(&old) {
                 Some(first) => first,
                 None => vacated.insert(old.clone()).then_some(old),
             };
             match new {
+                Some(new) if new.is_empty() => away.extend(first),
                 Some(new) => _ = origin.insert(new, first),
                 None => ended.extend(first),
             }
         }
         for old in ended {
             self.moves.insert(old, ts, None);
+        }
+        for old in away {
+            self.moves.insert(old, ts, Some(Box::default()));
         }
         for (new, old) in origin {
             if let Some(old) = old {

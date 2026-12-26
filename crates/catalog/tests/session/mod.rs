@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use common::{Disk, begin, open};
 use pscale_catalog::{
-    Database, Directory, Error, Notice, OwnNumbers, Snapshot, TxnCatalog, entry, key,
+    Database, Directory, Error, Notice, OwnNumbers, Snapshot, Table, TxnCatalog, entry, key,
 };
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::row;
@@ -72,16 +72,9 @@ impl Session {
         let (db, t, p) = (&self.db, &self.txn, path());
         Ok(match command {
             Utility::CreateTable(c) => {
-                let n = db
-                    .create_table(
-                        t,
-                        &c,
-                        &p,
-                        (&self.reads.0, self.reads.1),
-                        &self.own,
-                        self.seen.as_deref(),
-                    )
-                    .await?;
+                let reads = (&self.reads.0, self.reads.1);
+                let seen = self.seen.as_deref();
+                let n = Box::pin(db.create_table(t, &c, &p, reads, &self.own, seen)).await?;
                 n.into_iter().collect()
             }
             Utility::CreateIndex(c) => {
@@ -89,7 +82,7 @@ impl Session {
                     memory: &MemoryBudget::new(1 << 20),
                     style: <&Style>::default(),
                 };
-                let n = db.create_index(t, &c, &p, by).await?;
+                let n = Box::pin(db.create_index(t, &c, &p, by)).await?;
                 n.into_iter().collect()
             }
             Utility::DropTable(d) => {
@@ -193,7 +186,7 @@ impl Session {
                     },
                 };
                 let mut all = Vec::new();
-                db.alter_table(t, &a, by, &mut all).await?;
+                Box::pin(db.alter_table(t, &a, by, &mut all)).await?;
                 all
             }
             Utility::Comment(c) => {
@@ -235,7 +228,12 @@ impl Session {
         let c = self.try_catalog().await?;
         // Dropped while it waited.
         let t = c.by_id(id).ok_or_else(gone)?;
-        let at = self.txn.at(group).await?;
+        self.put(t, values).await
+    }
+
+    /// The row and its entries in every index that `t` has, whose lock it has.
+    pub async fn put(&self, t: &Table, values: &[Datum]) -> Result<(), Error> {
+        let at = self.txn.at(t.group).await?;
         let (mut own, mut k, mut v) = (vec![], vec![], vec![]);
         entry::row_key(&mut own, self.db.id(), &t.rows, values)?;
         row::encode(values, &t.rows.columns, &mut v)?;

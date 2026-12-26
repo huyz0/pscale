@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.52, 2026-12-26 (OQ-106 added). v0.51, 2026-12-26 (OQ-105 added). v0.50, 2026-12-26 (OQ-101 added). v0.49, 2026-12-25 (OQ-99 and OQ-100 added). v0.48, 2026-12-25 (OQ-98 added). v0.47, 2026-12-25 (OQ-92 extended: writes in a `WITH`). v0.46, 2026-12-25 (OQ-92 extended: row locks). v0.45, 2026-12-25 (OQ-92 extended: `ON CONFLICT`). v0.44, 2026-12-25 (OQ-97 added). v0.43, 2026-12-24 (OQ-92 extended: joined writes). v0.42, 2026-12-24 (OQ-92 extended: window functions). v0.41, 2026-12-24 (OQ-92 extended: `WITH`). v0.40, 2026-12-24 (OQ-91 added). v0.39, 2026-12-24 (OQ-90 added). v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.53, 2026-12-26 (OQ-102, OQ-103 and OQ-108 added). v0.52, 2026-12-26 (OQ-106 added). v0.51, 2026-12-26 (OQ-105 added). v0.50, 2026-12-26 (OQ-101 added). v0.49, 2026-12-25 (OQ-99 and OQ-100 added). v0.48, 2026-12-25 (OQ-98 added). v0.47, 2026-12-25 (OQ-92 extended: writes in a `WITH`). v0.46, 2026-12-25 (OQ-92 extended: row locks). v0.45, 2026-12-25 (OQ-92 extended: `ON CONFLICT`). v0.44, 2026-12-25 (OQ-97 added). v0.43, 2026-12-24 (OQ-92 extended: joined writes). v0.42, 2026-12-24 (OQ-92 extended: window functions). v0.41, 2026-12-24 (OQ-92 extended: `WITH`). v0.40, 2026-12-24 (OQ-91 added). v0.39, 2026-12-24 (OQ-90 added). v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -107,6 +107,9 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-99 | **`TRUNCATE` deletes few rows and leaves many behind:** up to 1,000 rows and index entries are deleted, and the catalog stays as it is; the rows of a larger table lie under a new number from then on |
 | OQ-100 | **A constant that one side of a join is held to holds for the other,** which is filtered by it before the join; and a join looks rows up by its keys also among those that a constant leaves of a table, such as one tenant's |
 | OQ-101 | **A drop leaves a mark in front of the rows:** one key in their own group, written by the transaction that drops them. Merges take what is behind it and at last the mark; reads never look for it. The same for indexes and for rows written anew |
+| OQ-102 | **A hash-partitioned table is one table to the planner and many in the catalog:** each partition is a table like any other, with its rows, indexes and lock in its own group, found by Postgres's own hash; partitions of equal remainder lie in one group |
+| OQ-103 | **A reference table has one id and a copy in every group,** set by `pscale.replicate = 'all_groups'`: reads take the copy at hand, writes go to all in the order of the groups |
+| OQ-108 | **A fragment runs in the transaction's own part of a group:** the plan's piece is sent as code that only our nodes write, over the part's channel, and sees the transaction's writes and views there; what the code cannot say is not sent |
 | OQ-105 | **A materialized view is a table that keeps the query it was filled by;** a refresh takes its rows as `TRUNCATE` does and puts the query's there, in one transaction. Nobody who reads waits for it, so `CONCURRENTLY` is the same refresh with Postgres's conditions |
 | OQ-106 | **`MERGE` is one join that gives each row its action,** the new row computed by the batch for whichever action it is, and one write that does what the row says. A row that another transaction changed goes through the same join again, over that row and the source row it carries. `FULL JOIN` is the hash join that remembers which rows of its table found a partner |
 
@@ -4125,6 +4128,7 @@ clients that cannot list nodes.
 - **`COPY FROM` writes each value from the client's bytes straight into the encoded row,** and makes values of the key's columns only. Rows whose columns come in the table's order, with no
   default left to compute and no condition, go to the store as they are, a thousand at a time, by the operations that an `INSERT` asks for. All others are read as a table of one statement whose rows an `INSERT`'s plan
   takes, so defaults, casts and conditions have one implementation.
+- **A row that `COPY FROM ... WHERE` leaves out takes no number of a sequence,** where Postgres computes the defaults first, whose sequence then has a gap.
 - **`COPY` holds no more than a part:** rows that wait for the store are written at 64 KiB of input, as Postgres does, and the beginning of a line is charged to the statement. A line past 16 MiB is refused.
 - **One `COPY FROM` is one transaction and has its limits** (FR-X7): 256 MiB of writes, which the node still holds in memory. FR-Q4's load of 10 GiB waits for writes that go to NVMe and the log
   in chunks (NFR-S4, M4). Cutting a `COPY` into several transactions by itself was not chosen: what fails would leave a part of the rows, which Postgres never does.
@@ -4612,6 +4616,97 @@ system where the catalog may lie in another group than the rows, any node may di
 **It rests on** two things. Whoever writes under a number holds the table's lock, so the rows are in the log before the mark, and no merge has a horizon above a commit that is not folded; and a bucket has whole databases, so a mark and its rows lie in one.
 
 **Reopen if:** a bucket is to be split inside a table, whose upper part would have no mark; or merges that drop large tables take more than a tenth of merging's time, in which case they skip the blocks behind a mark.
+
+### OQ-102: what a hash-partitioned table is made of
+
+**Question.** OQ-26 has a large database colocate by `PARTITION BY HASH`. In Postgres each partition is a table of its own, and a query over the parent is
+an `Append` of a scan of each, with a plan of its own for each. What is a partition here?
+
+**Decision**
+- **In the catalog a partition is a table like any other,** as in Postgres, with columns, constraints, indexes and a group of its own, and one row more that names its parent, modulus and remainder. A definition of the parent is carried out for each.
+  So it is read and written by its name with what there is, a row that does not belong there is refused with `23514`, and `ATTACH` and `DETACH` as a rule move no row: they write or remove that row of the catalog, after `ATTACH` has tested the table's rows and
+  found or built its indexes. A plan has the places of the parent's columns and its key, so the rows of a table that had other columns in between once, or lacks the parent's primary key, are written anew, where Postgres maps the columns of each partition. A table whose columns stand in another order than the parent's is not attached (`0A000`).
+- **To binder, planner and executor the parent is one table,** which has no rows of its own and says by what columns it is divided. Plans do not grow with the number of partitions. The catalog that a statement holds knows which index of each partition stands for which of the parent's.
+- **Storage finds the partition.** A lookup by a key that has the partition columns asks one partition; a scan reads one after the other, or as many at once as it has threads; a range that must keep an order merges them by their keys.
+  A condition that holds the partition columns to constants or parameters leaves one partition, when the statement starts and not when it is planned.
+- **The hash is Postgres's,** to the bit (`hash_bytes_extended` and its kin, the seed of `partbounds.h`, `hash_combine64`), so that rows of a dump by partition go in where they came from, and `satisfies_hash_partition` tells the truth.
+- **Each partition's lock lies in its group.** A statement takes the locks of the partitions it can tell it touches, by constants and parameters in its conditions or in up to 64 rows of `VALUES`, before it takes the view it runs at. A write that comes to one it had not foreseen
+  locks it then. If that partition was defined anew since, the statement begins again when it has written nothing yet, else it gets `40001`, where Postgres goes on: its indexes are those of a plan that no longer holds. `FOR UPDATE` and its kin without a foreseen partition, `COPY` and the actions of foreign keys lock all.
+- **A definition takes the locks of all, or holds none while it waits.** Postgres locks the parent first, where a writer that is inside passes nobody. Here a definition that held partition 2 and waited for 5 would stop the writer that has 5 and comes to 2. So the locks are taken behind a
+  savepoint of the server's own: if one is held, those before it are given back, it is waited for alone, and the others are tried again. Such a wait does not stop who comes later, as that of a row's lock does not: a writer that is inside elsewhere must not queue behind it. That is so for `deadlock_timeout`; then it stands in line there, or writers that overlap for ever would put it off for ever. After eight rounds it waits with what it has and in its turn, so that it is not put off for ever; only then can a deadlock (`40P01`) come of it that Postgres would not have.
+  One partition more, made or attached, takes the parent's lock and that of the table attached, and none of the other partitions': their writers go on, and a row for the new one finds no partition until it is there. Postgres stops them while a partition is made, and lets them pass while one is attached.
+  A leader of an older version does not know such a request, and the definition gets `40001` until that node is upgraded.
+- **Where a partition goes** follows from its modulus and remainder: remainder *r* to number `r mod g` of the *g* groups of the database. That list begins with the database's anchor, is written into the catalog with the first partition that names no group and stays as it is when the server gets more groups, so that tables made
+  before and after meet. `WITH (pscale.group = n)` on a partition is stronger. A dump makes each partition as a table alone and attaches it before its rows come, so `ATTACH` gives a table that never had a row the group of the rule, with the fence of a definition in the one it leaves
+  (whoever still looks there gets `40001`, and who waited there for its lock takes it in the new group too before it goes on). A table with rows, or with deleted ones that an older snapshot may read, stays where it is. Whether two tables are divided alike is asked of where the partitions are, not of this rule.
+- **The partitions of the transaction's own group tell how large the table is** (OQ-76), times what share of the hash they have: the size only orders joins, and asking the others would open a part in every group, or wait for one without a leader, for a statement whose key leads elsewhere.
+- **A row that moves to another partition** is a delete that says so. Who waited for it, or finds it changed under READ COMMITTED, gets `40001` with Postgres's words, also if the partition lies in the same group, where a row whose key changes is otherwise followed.
+- **What Postgres asks for is asked for:** a unique key has all partition columns. It is what makes a unique key a matter of one partition.
+- **`EXPLAIN` shows one scan of the parent,** since the plan has one, where Postgres prints an `Append`. The rows of a divided table lie in the order of the primary key only within a partition: whoever wants them so reads that index, whose pieces are merged.
+- **What makes a partition unlike its parent is refused** (`0A000`): columns, constraints or `NOT NULL` of its own, and foreign keys that refer to one partition. The planner knows the parent's only, and would have to plan for each partition otherwise.
+  So too a `CHECK` or a primary key that the parent lacks, partitions of its own, or, if its rows must be written anew, a view, a comment, a search index or a sequence that goes by its columns' places. A foreign key like one of the parent's under another name stays beside it.
+- **`ALTER TABLE ONLY` writes the parent's row and `ALTER INDEX … ATTACH PARTITION` the link,** as a dump has them. An index of the parent is used once each partition has its part, which is derived and not stored; Postgres leaves `indisvalid` false after some orders of `ATTACH` and `DETACH`. A primary key given to the parent alone keys the rows of all partitions
+  at once, and theirs has no name until `ALTER TABLE ONLY` of the partition gives it: the rows are written once and not twice, and a duplicate is told at the first statement and not at the second.
+- **`DETACH … CONCURRENTLY` is a `DETACH`** outside a transaction block, with the same locks; nothing is ever left to `FINALIZE`. Postgres's waits for old readers between two transactions, where ours read an older catalog: a definition here waits for no reader.
+- **A snapshot from before an `ATTACH`** sees the partition with its rows, as in Postgres, unless they were written anew: then it gets `40001`.
+- **The catalog's format is raised for a database when it gets its first such table** (or reference table), and not before. A node of an older version opens the others as ever and refuses this one, instead of taking the parent for an empty table. New nodes read both formats.
+
+**Evidence** `[src]`, Postgres 17: `compute_partition_hash_value` and `satisfies_hash_partition` (`partitioning/partbounds.c`), `ExecFindPartition` (`executor/execPartition.c`), `ExecOnConflictUpdate` and `ExecUpdate` for rows that moved (`executor/nodeModifyTable.c`). Its planner's time
+grows with the partitions; AC-132 holds ours to that of a plain table. Citus sends a query for each shard and keeps the shards in catalogs of its own `[mem]`.
+
+**Not chosen**
+- *An `Append` over the partitions in the plan:* what Postgres does. Every rule of the planner that finds rows by a key would have to look through it, and 256 partitions would make 256 plans.
+- *Partitions that are pieces of the parent only,* with its index ids: less in the catalog, but each needs names and numbers of its own for tools, and `ATTACH` and `DETACH` would write all rows anew.
+- *Partitions by ranges of a hash that is stored in front of each key:* one table with one lock and nothing to attach or detach, which `pg_dump` files need.
+- *A hash of our own,* which could be twice as fast: at some nanoseconds a row nobody would see it, and a dump by partition would not load.
+
+**Reopen if:** planning over a table with 256 partitions takes more than 1.1 times that over a plain one once `RANGE` and `LIST` are added; a scan over 64 partitions of a group takes more than
+1.1 times one over the same rows in one; or an application's definitions meet `40P01` after their eight rounds.
+
+### OQ-103: how a reference table is kept
+
+**Question.** OQ-26 has a copy of a small table in every group, so that checks of foreign keys and joins stay there. How are the copies one table?
+
+**Decision**
+- **One id in every group.** The keys of the copies are equal and only the group differs, so nothing is translated. The groups that have one are those of the database's list (OQ-102), which does not change.
+- **A read takes the copy of the group at hand:** in a fragment that of its group, else that of the anchor, which always has one. All copies show the same at one timestamp, since a write commits at one timestamp in all.
+- **A write goes to all, in the order of the list.** Writers of one row meet at the first copy. The commit is that of any transaction over groups (OQ-65).
+- **`KEY SHARE` and `SHARE` lock one copy, `NO KEY UPDATE` and `UPDATE` all.** So two that exclude each other always meet at some copy, `NOWAIT` and `SKIP LOCKED` included: a row is locked only if it is in every copy.
+- **The locks of all copies are taken before the first is written, and none is held while one is waited for,** in the way of a definition's locks (OQ-102). Else a `DELETE` that has two copies and waits at the third for a foreign key's check would stop the checking transaction
+  when that writes the same row, where Postgres lets the holder pass. Of the eight rounds the same holds: after them a writer keeps what it has, so on a row that checks never leave alone `40P01` is possible.
+- **The setting is given with `CREATE TABLE`** and only in a spread database. A group that the server gets later is not on the list; nothing of the database lies there but tables that name it, and what runs there reads the anchor's copy.
+
+**Evidence** `[design]`: [routing](design/routing-and-scale-out.md) §4.2, and Aurora Limitless's reference tables, which it cites. A check of a foreign key locks its target until the commit, so without a copy each insert into a partition is a commit in two groups; AC-106 counts them.
+
+**Not chosen**
+- *Copies that follow later,* by the log of one group: a check of a foreign key against an old copy would let a row in whose target is gone.
+- *Every copy asked at once:* two writers of one row would each have some copies and wait for the rest, a deadlock where Postgres has none.
+
+**Reopen if:** more than 15% of a database's commits are in several groups for writes of reference tables; or its copies are to be made for a table that has rows, which needs the copy of a table that is in use.
+
+### OQ-108: how a piece of a plan runs elsewhere
+
+**Question.** OQ-27 has fragments run where the rows are. A transaction has a part in each group already (OQ-69), to which operations on rows go. What is sent, who runs it, and what does it see?
+
+**Decision**
+- **A fragment is one more operation of the part.** The node that leads the group runs it over the transaction's own state there: its writes, its savepoints, the view of the statement or of the cursor, and what SERIALIZABLE remembers of reads. Nothing about a transaction is told twice,
+  and a part that is lost ends a fragment as it ends everything else.
+- **An operator of the executor gathers.** The planner puts it over the largest piece of a plan whose tables are divided alike and joined by the partition columns, or are copied; above it stays what needs all rows. Fragments for groups that this node leads run here as they are.
+- **What goes over the wire is a code of our own** for the operators, expressions and literals that are listed in it, with the ids of functions as Postgres has them. The nodes of a cell may run two versions during an upgrade, and an operation that a node does not know ends the
+  part. So a node asks another once a connection, on a channel of a kind of its own, which version of the code it runs; one that does not know the question closes the channel, which means none. Without a common version the rows are gathered. A plan with something that has no code is not split there. The code never names a database: the part has one, and tables outside the statement's locks are refused.
+- **The rows come as the executor's batches,** by columns, in chunks of about 64 KiB, one asked for ahead as with scans (AC-54). They count against the statement's memory on both sides.
+- **An aggregate is split** only where the parts give the same as the whole, to the bit: those that helper threads split (OQ-70). The others get their rows.
+- **`pscale.fragments`** turns it off for a session or a database. It is there to compare, and for a plan that turns out worse.
+
+**Evidence** `[code]`: `run_rows` of a part and the chunks of its scans (`store/src/part/`), whose own reads and views this uses; partial aggregates in `exec/src/ops/agg/parts.rs`, exact under test since OQ-70. `[mem]`: Citus sends SQL text to
+its workers, CockroachDB flow specifications in protocol buffers.
+
+**Not chosen**
+- *SQL text* for the other node: it would bind and plan again, by a catalog that may be older, and could choose otherwise.
+- *A session of its own* at each node: it would have to be told of the transaction's locks, writes and savepoints.
+- *The executor's structures through a serializer that is derived:* any change of a struct would change what goes over the wire, unnoticed.
+
+**Reopen if:** as OQ-27; or more than a tenth of the plans over divided tables in the recorded files are not split because something has no code.
 
 ### OQ-105: materialized views and tables that a query fills
 

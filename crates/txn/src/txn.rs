@@ -113,6 +113,8 @@ pub(crate) struct Txn {
 pub(crate) struct Waiting {
     pub(crate) key: KeyId,
     pub(crate) mode: LockMode,
+    /// It lets others pass.
+    pub(crate) aside: bool,
     /// The same number later is the same wait, unbroken, short of four billion waits between two.
     pub(crate) number: u32,
 }

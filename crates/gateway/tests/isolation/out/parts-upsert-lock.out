@@ -1,0 +1,39 @@
+permutation s1b s1update_nokey s2locktuple s1c
+step s1b: BEGIN;
+answer s1b
+  done BEGIN
+  ready T
+step s1update_nokey: INSERT INTO parttab (key, col1, col2) VALUES (1, 'a', 'b') ON CONFLICT (key) DO UPDATE SET col1 = 'x', col2 = 'y';
+answer s1update_nokey
+  done INSERT 0 1
+  ready T
+step s2locktuple: SELECT * FROM parttab FOR KEY SHARE;
+answer s2locktuple
+  columns col1:25:-1:-1:0 key:23:4:-1:0 col2:25:-1:-1:0
+  row a | 1 | b
+  done SELECT 1
+  ready I
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+permutation s1b s1update_key s2locktuple s1c
+step s1b: BEGIN;
+answer s1b
+  done BEGIN
+  ready T
+step s1update_key: INSERT INTO parttab (key, col1, col2) VALUES (1, 'a', 'b') ON CONFLICT (key) DO UPDATE SET key=1;
+answer s1update_key
+  done INSERT 0 1
+  ready T
+step s2locktuple: SELECT * FROM parttab FOR KEY SHARE;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2locktuple
+  columns col1:25:-1:-1:0 key:23:4:-1:0 col2:25:-1:-1:0
+  row a | 1 | b
+  done SELECT 1
+  ready I

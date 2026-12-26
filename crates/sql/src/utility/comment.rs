@@ -112,6 +112,7 @@ fn relation(names: Vec<String>) -> SqlResult<TableName> {
     Ok(TableName {
         schema,
         name,
+        only: false,
         position: None,
     })
 }

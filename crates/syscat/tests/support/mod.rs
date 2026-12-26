@@ -50,6 +50,7 @@ fn table(n: u32, id: u32) -> Table {
         short: None,
         heap: 0,
         made: None,
+        divided: None,
     };
     Table {
         rows: table_ref(&def).unwrap(),
@@ -62,6 +63,7 @@ fn table(n: u32, id: u32) -> Table {
         referred: Vec::new(),
         unique_constraints: Default::default(),
         group: 0,
+        part: None,
     }
 }
 

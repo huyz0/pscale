@@ -1,0 +1,32 @@
+# What functions tell of partitions, and the queries that `\d` and `\dP+` of psql ask with them.
+create table t (a int, b int, primary key (a)) partition by hash (a)
+create table t1 partition of t for values with (modulus 3, remainder 1)
+create table t0 partition of t for values with (modulus 3, remainder 0)
+create table lone (a int primary key)
+create table bare (a int) partition by hash (a)
+create index tb on t (b)
+create index only_t on only t (b)
+create index own on t0 (b, a)
+create view v as select * from t
+create sequence s
+select * from pg_partition_tree('t')
+select * from pg_partition_tree('t1')
+select * from pg_partition_tree('bare')
+select * from pg_partition_tree('lone')
+select * from pg_partition_tree('v')
+select * from pg_partition_tree(null)
+select * from pg_partition_tree(1)
+select * from pg_partition_tree('tb')
+select * from pg_partition_tree('t_pkey')
+select * from pg_partition_tree('t1_pkey')
+select * from pg_partition_tree('only_t')
+select * from pg_partition_tree('own')
+select c.name, a.relid from (values ('t'), ('t0'), ('bare'), ('lone'), ('v'), ('s'), ('tb'), ('t0_b_idx'), ('own'), ('lone_pkey'), ('pg_class')) c (name), pg_partition_ancestors(c.name::regclass) with ordinality a (relid, n) order by 1, a.n
+select name, pg_partition_root(name::regclass) from (values ('t'), ('t0'), ('bare'), ('lone'), ('v'), ('s'), ('tb'), ('t0_b_idx'), ('own'), ('lone_pkey'), ('pg_class')) c (name) order by 1
+select pg_partition_root(null), pg_partition_root(1)
+select c.relname, count(*) from pg_class c, pg_partition_tree(c.oid) group by c.relname order by 1
+select sum(pg_table_size(relid)) >= 0 from pg_partition_tree('t')
+alter table t detach partition t0
+select * from pg_partition_tree('t')
+select * from pg_partition_tree('t0')
+select pg_partition_root('t0'), pg_partition_root('t0_pkey')

@@ -145,6 +145,9 @@ impl Scan {
     ) -> Result<Rows> {
         let covered = match &self.access {
             Access::Range { index, .. } | Access::Probe { index, .. } => {
+                if !free {
+                    cursor.keep_order(&self.table, index)?;
+                }
                 cursor.covers(&self.table, index, &self.wanted)
             }
             Access::All | Access::Key(_) => false,

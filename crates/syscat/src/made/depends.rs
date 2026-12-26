@@ -7,6 +7,7 @@ use pscale_exec::types::Datum::{Int4, Oid};
 use pscale_sql::{Needed, TableDef, check_columns, uses};
 
 use super::defaults::default_numbers;
+use super::foreign::whole_of;
 use super::relations::{To, has_default};
 use super::{Index, Of, char, indexes, views};
 use crate::describe::inner;
@@ -37,11 +38,11 @@ fn named_by(def: &TableDef) -> Result<Vec<(u32, u32, u32)>> {
 /// columns of both tables and the index that it goes by; those of each view, on its schema, its row type and its rule on it, that on what its query needs, and
 /// of the defaults of its columns; and those of each sequence, on its schema and the column that it is of.
 pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
-    let mut one = |(class, object, _): Address, on: Address, kind: u8| {
+    let mut one = |(class, object, column): Address, on: Address, kind: u8| {
         to(&[
             Oid(class),
             Oid(object),
-            Int4(0),
+            Int4(column),
             Oid(on.0),
             Oid(on.1),
             Int4(on.2),
@@ -61,10 +62,17 @@ pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
         let namespace = of.schema(&t.def.schema).unwrap_or_default();
         one((CLASS, table, 0), (NAMESPACE, namespace, 0), b'n')?;
         one((TYPE, table, 0), (CLASS, table, 0), b'i')?;
+        for c in t.def.divided.iter().flat_map(|d| &d.columns) {
+            one((CLASS, table, number(*c)), (CLASS, table, 0), b'i')?;
+        }
+        if let Some(part) = &t.part {
+            one((CLASS, table, 0), (CLASS, part.parent, 0), b'a')?;
+        }
         for Index {
             id,
             columns,
             constraint,
+            part_of,
             ..
         } in indexes(t)
         {
@@ -74,6 +82,14 @@ pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
             };
             if constraint {
                 one((CLASS, id, 0), owner, b'i')?;
+            }
+            if let Some(whole) = part_of {
+                one((CLASS, id, 0), (CLASS, whole, 0), b'P')?;
+                one((CLASS, id, 0), (CLASS, table, 0), b'S')?;
+                if constraint {
+                    one(owner, (CONSTRAINT, whole, 0), b'P')?;
+                    one(owner, (CLASS, table, 0), b'S')?;
+                }
             }
             for (i, c) in columns.iter().enumerate() {
                 if !columns[..i].contains(c) {
@@ -114,6 +130,10 @@ pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
             }
         }
         one(key, (CLASS, k.index, 0), b'n')?;
+        if let Some(whole) = whole_of(of, k) {
+            one(key, (CONSTRAINT, whole, 0), b'P')?;
+            one(key, (CLASS, k.table, 0), b'S')?;
+        }
     }
     for v in of.catalog.views() {
         named.extend(named_by(&v.as_table())?);

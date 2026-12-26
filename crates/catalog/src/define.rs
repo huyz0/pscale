@@ -17,14 +17,14 @@ use pscale_store::Txn;
 use pscale_txn::{Insert, LockMode};
 
 use crate::alter::row_id;
+use crate::divide::{may_have_key, no_inherit};
 use crate::names::candidate;
 use crate::numbers::OwnNumbers;
 use crate::relations::{Kind, Relation};
 use crate::sequence::default_text;
-use crate::snapshot::{Snapshot, Table};
+use crate::snapshot::Snapshot;
 use crate::stored::{
-    At, CHECKS, Cursor, INDEXES, PLACES, RELATIONS, TABLES, corrupt, id_datum, keys, number,
-    ordinals, text,
+    CHECKS, Cursor, INDEXES, PLACES, RELATIONS, TABLES, id_datum, keys, number, ordinals, text,
 };
 use crate::{Database, Error};
 
@@ -171,6 +171,29 @@ impl Database {
         }
     }
 
+    /// The same for a table that is to get one partition more: without those that it has, whose writers go on.
+    pub(crate) async fn find_and_lock_parent(
+        &self,
+        txn: &Txn,
+        name: &TableName,
+        path: &[String],
+    ) -> Result<Option<Relation>, Error> {
+        loop {
+            let Some(found) = self.find(txn, name, path).await? else {
+                return Ok(None);
+            };
+            if !found.is_table() || self.part(txn, found.id).await?.is_some() {
+                return self.find_and_lock(txn, name, path, LockMode::Update).await;
+            }
+            let at = (found.id, found.group);
+            self.lock_table(txn, at, LockMode::Update).await?;
+            let now = self.find(txn, name, path).await?;
+            if now.is_some_and(|r| (r.id, r.group) == at) {
+                return Ok(Some(found));
+            }
+        }
+    }
+
     /// The same for an index and the lock of its table.
     pub(crate) async fn find_index_and_lock(
         &self,
@@ -202,9 +225,9 @@ impl Database {
             Kind::Sequence | Kind::View => found.id,
             _ => found.table,
         };
-        self.lock_table(txn, (id, found.group), mode).await?;
+        self.lock_whole(txn, (id, found.group), mode).await?;
         let now = self.find(txn, name, path).await?;
-        Ok(now.is_some_and(|r| r.id == found.id))
+        Ok(now.is_some_and(|r| (r.id, r.group) == (found.id, found.group)))
     }
 
     /// Takes the name given, or the first free one Postgres would make up, unlike those of
@@ -306,6 +329,9 @@ impl Database {
         own: &OwnNumbers,
         seen: Option<&Snapshot>,
     ) -> Result<Option<Notice>, Error> {
+        if t.is_partition() {
+            return self.create_partition(txn, t, path, seen).await;
+        }
         let (db, schema) = (self.id(), self.creation_schema(txn, &t.table, path).await?);
         let (schema, name) = (&*schema, &*t.table.name);
         let id = self.take_id()?;
@@ -324,6 +350,7 @@ impl Database {
         if !free {
             return Err(exists(name));
         }
+        let divided_by = new.divided_by()?;
         // Names of constraints are looked up only to make one up.
         let made_up = new.names_checks();
         let known = match made_up {
@@ -338,7 +365,14 @@ impl Database {
             let mut names = (0..).map(|pass| candidate(name, column, "check", pass));
             names.find(free).unwrap_or_default()
         })?;
-        let group = self.place(id, new.group)?;
+        if divided_by.is_some() && new.checks.iter().any(|c| c.no_inherit) {
+            return Err(no_inherit(name));
+        }
+        let group = match divided_by {
+            // It has no rows, and its lock is for definitions.
+            Some(_) => self.home(),
+            None => self.place(id, new.group)?,
+        };
         if group != self.home() {
             PLACES.put(txn, db, &[id_datum(id), number(group)?])?;
         }
@@ -362,6 +396,13 @@ impl Database {
             .flat_map(|k| &k.columns)
         {
             key_type(columns[*c].ty.oid)?;
+        }
+        for (k, primary) in { new.primary_key.iter().map(|k| (k, true)) }
+            .chain(new.uniques.iter().map(|k| (k, false)))
+        {
+            if let Some(by) = &divided_by {
+                may_have_key((name, &columns), by, &k.columns, primary)?;
+            }
         }
         let others = |n: &str| new.checks.iter().any(|c| c.name == n);
         let taken = |k: &KeyDef| exists(k.name.as_deref().unwrap_or_default());
@@ -413,6 +454,9 @@ impl Database {
         for (i, c) in columns.iter().enumerate() {
             self.put_column(txn, id, i, c)?;
         }
+        if let Some(by) = &divided_by {
+            self.put_divided(txn, id, by).await?;
+        }
         let width = columns.len();
         let expressions = TableDef {
             id,
@@ -427,6 +471,7 @@ impl Database {
             short: None,
             heap: 0,
             made: None,
+            divided: None,
         };
         self.note_uses(txn, &expressions, false)?;
         self.put_table(
@@ -444,13 +489,7 @@ impl Database {
             let table = self.table(txn, id).await?;
             self.add_foreign(txn, &table, k, path).await?;
         }
-        self.bump(txn)?;
+        self.bump(txn).await?;
         Ok(None)
-    }
-
-    /// Table `id` as the newest catalog and this transaction have it.
-    pub(crate) async fn table(&self, txn: &Txn, id: u32) -> Result<Table, Error> {
-        let one = Snapshot::load(txn, self, At::Latest, Some(id), 0).await?;
-        one.into_table(id).ok_or_else(corrupt)
     }
 }

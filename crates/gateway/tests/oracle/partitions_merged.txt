@@ -1,0 +1,78 @@
+# MERGE into tables that are divided by a hash, and materialized views of them.
+create table t (k int, v int, w text default 'dw', primary key (k)) partition by hash (k)
+create table t0 partition of t for values with (modulus 3, remainder 0)
+create table t1 partition of t for values with (modulus 3, remainder 1)
+create table s (k int, d int)
+insert into s select g, g * 10 from generate_series(1, 12) g
+# Some of its rows have no partition yet.
+merge into t using s on t.k = s.k when not matched then insert values (s.k, s.d)
+select count(*) from t
+create table t2 partition of t for values with (modulus 3, remainder 2)
+merge into t using s on t.k = s.k when not matched and s.k < 9 then insert values (s.k, s.d)
+select tableoid::regclass, * from t order by k
+# In place, away, new, and those that the source has not.
+delete from s where k in (2, 5)
+with m as (merge into t using s on t.k = s.k when matched and s.k in (1, 4) then delete when matched then update set v = t.v + s.d when not matched then insert (k, v) values (s.k, 0) when not matched by source then update set w = 'gone' returning merge_action(), t.tableoid::regclass, t.*, s.*) select * from m order by 3, 6
+select tableoid::regclass, * from t order by k
+# To another partition, whichever of the two they come from and go to.
+with m as (merge into t using s on t.k = s.k when matched then update set k = t.k + 100, w = t.tableoid::regclass::text when not matched by source then delete returning merge_action(), t.tableoid::regclass, t.k, t.w, s.k) select * from m order by 3
+select tableoid::regclass, * from t order by k
+select count(*), sum(k) from t0
+select count(*), sum(k) from t1
+select count(*), sum(k) from t2
+# Onto a row that is there.
+insert into t values (7, 7)
+merge into t using s on t.k = s.k + 100 when matched and t.k = 107 then update set k = 7
+merge into t using s on t.k = s.k + 100 when not matched then insert values (7, s.d)
+merge into t using (values (7), (7)) x (a) on t.k = x.a when matched then update set k = 8
+merge into t using (values (7), (7)) x (a) on t.k = x.a when matched then delete
+select k from t order by k
+# By its own name a partition takes only its rows, and gives none away.
+select k, satisfies_hash_partition('t'::regclass, 3, 0, k), satisfies_hash_partition('t'::regclass, 3, 1, k) from generate_series(1, 9) k
+merge into t0 using s on t0.k = s.k when not matched and s.k = 3 then insert values (s.k, s.d)
+merge into t0 using s on t0.k = s.k when not matched and s.k = 2 then insert values (s.k, s.d)
+merge into t0 using s on t0.k = s.k when not matched and satisfies_hash_partition('t'::regclass, 3, 0, s.k) then insert values (s.k, s.d)
+select * from t0 order by k
+merge into t0 using s on t0.k = s.k when matched then update set k = t0.k + 1
+merge into t0 using s on t0.k = s.k when matched then update set v = -1
+select * from t order by k
+# One divided by two columns, one of which has nulls, with an index and what refers to it.
+create table u (a int, b text, c int, unique (a, b)) partition by hash (a, b)
+create table u0 partition of u for values with (modulus 2, remainder 0)
+create table u1 partition of u for values with (modulus 2, remainder 1)
+merge into u using generate_series(1, 9) g on u.a = g when not matched then insert values (g, nullif('b' || g % 4, 'b0'), g)
+with m as (merge into u using s on u.a = s.k and u.b is not null when matched and u.c % 2 = 0 then update set b = null when matched then update set a = null when not matched then insert values (s.k, 'n', s.d) returning merge_action(), u.a, u.b, u.c) select * from m order by 4, 1
+select * from u order by a, b, c
+# From divided tables.
+merge into s using t on t.k = s.k when matched then update set d = t.v when not matched then insert values (t.k, 1)
+select * from s order by k
+merge into t using u on t.k = u.a when matched then update set w = u.b, v = u.c when not matched and u.a is not null then insert values (u.a + 200, u.c)
+merge into t using (select a, max(c) c from u where a is not null group by a) u on t.k = u.a when matched then update set v = u.c when not matched then insert values (u.a + 200, u.c)
+select * from t order by k
+# Its rows refer to those of another table.
+create table r (k int primary key)
+insert into r select generate_series(1, 9)
+create table f (k int, r int references r on delete cascade, n int, primary key (k)) partition by hash (k)
+create table f0 partition of f for values with (modulus 2, remainder 0)
+create table f1 partition of f for values with (modulus 2, remainder 1)
+merge into f using s on f.k = s.k when not matched and s.k < 10 then insert values (s.k, s.k, 0)
+merge into f using s on f.k = s.k when not matched then insert values (s.k, s.k, 0)
+merge into f using s on f.k = s.k when matched and s.k > 4 then update set r = 20
+merge into f using s on f.k = s.k when matched and s.k > 4 then update set k = f.k + 20, r = 1
+merge into r using f on f.r = r.k and f.k < 20 when matched then delete
+select * from f order by k
+# Views of them.
+create materialized view m as select t.tableoid::regclass::text as p, t.k, u.c from t left join u on t.k = u.a
+select count(*), count(c), min(p), max(p) from m
+create unique index on m (k, c)
+insert into t values (1000, 1), (1001, 1), (1002, 1), (1003, 1)
+select count(*) from m
+refresh materialized view m
+select count(*) from m
+delete from t where k > 1000
+refresh materialized view concurrently m
+select k from m where k >= 1000
+create table made as select * from t where k < 400
+select count(*), sum(k) from made
+drop table t cascade
+select * from m

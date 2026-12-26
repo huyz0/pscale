@@ -133,6 +133,7 @@ pub(super) static ASKED: &[Entry] = asked! {
     2507 "pg_get_indexdef" (Oid, Int4, Bool) -> Text;
     3352 "pg_get_partkeydef" (Oid) -> Text;
     3408 "pg_get_partition_constraintdef" (Oid) -> Text;
+    3424 "pg_partition_root" (Regclass) -> Regclass;
     3415 "pg_get_statisticsobjdef" (Oid) -> Text;
     6174 "pg_get_statisticsobjdef_columns" (Oid) -> Text;
     1662 "pg_get_triggerdef" (Oid) -> Text;

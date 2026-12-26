@@ -1,6 +1,9 @@
 //! The catalog as of one version.
 
+mod read;
 mod search;
+
+use self::read::{leave_to_parents, read_divisions, read_foreign, share_identities, whole_indexes};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -11,83 +14,24 @@ use pscale_sql::foreign::{ForeignKey, RefAction};
 use pscale_sql::plan::table_ref;
 use pscale_sql::search::SearchIndex;
 use pscale_sql::types::SqlType;
-use pscale_sql::{CheckDef, ColumnDef, Identity, IndexDef, SequenceDef, TableDef};
+use pscale_sql::{CheckDef, ColumnDef, Division, Identity, IndexDef, SequenceDef, TableDef};
 use pscale_store::Txn;
 
 use crate::comment::Comments;
 use crate::database::is_private;
+use crate::divide::Part;
 use crate::relations::Indexes;
 use crate::schema::Schemas;
 use crate::sequence::read_sequence;
 use crate::stored::{
-    ADDED, At, CHECKS, COLUMNS, Cursor, FOREIGN, HEAPS, INDEXES, PLACES, SEARCHES, SEQUENCES,
-    TABLES, corrupt,
+    ADDED, At, CHECKS, COLUMNS, Cursor, DIVIDED, FOREIGN, HEAPS, INDEXES, PARTS, PLACES, SEARCHES,
+    SEQUENCES, TABLES, corrupt,
 };
+use crate::table::Table;
 use crate::view::{Views, named};
 use crate::{Database, Error};
 
 use search::search_index;
-
-/// A table with what the planner need not know.
-#[derive(Debug)]
-pub struct Table {
-    /// What plans are made from: without the indexes that the reader's snapshot is older than.
-    pub def: Arc<TableDef>,
-    /// Its columns and key, for the executor and for encoding rows.
-    pub rows: TableRef,
-    /// The name of its primary key, unless it is keyed by the hidden row id.
-    pub primary_key_name: Option<String>,
-    /// The id of its primary key, likewise.
-    pub primary_key_id: Option<u32>,
-    /// Every index, all of which a writer keeps up to date.
-    pub indexes: Vec<IndexDef>,
-    /// Every search index, which the search service keeps up to date.
-    pub searches: Vec<SearchIndex>,
-    /// The names of those of its indexes that a `UNIQUE` constraint made.
-    pub unique_constraints: BTreeSet<String>,
-    /// Its foreign keys.
-    pub foreign: Vec<Arc<ForeignKey>>,
-    /// Those that refer to it, its own among them.
-    pub referred: Vec<Arc<ForeignKey>>,
-    /// The group that its rows, its indexes and its lock are in.
-    pub group: u64,
-}
-
-impl Table {
-    /// Whether its key is the hidden row id.
-    pub fn has_row_id(&self) -> bool {
-        self.primary_key_name.is_none()
-    }
-
-    /// Whether a constraint of it is called `name`.
-    pub fn has_constraint(&self, name: &str) -> bool {
-        self.primary_key_name.as_deref() == Some(name)
-            || self.unique_constraints.contains(name)
-            || self.def.checks.iter().any(|c| c.name == name)
-            || self.foreign.iter().any(|k| k.name == name)
-    }
-
-    /// The place of the hidden row id among its columns, if it has one: the last when the table was
-    /// made.
-    pub fn row_id(&self) -> Option<usize> {
-        let key = self.rows.primary_key.first();
-        key.copied().filter(|_| self.has_row_id())
-    }
-
-    /// The number of the column at `ordinal` (`attnum`), from 1 on: a row id has none.
-    pub fn attnum(&self, ordinal: usize) -> i16 {
-        let row_ids = { self.def.columns[..ordinal].iter() }.filter(|c| c.was_row_id());
-        let own = self.row_id().is_some_and(|id| id < ordinal);
-        (ordinal + 1 - usize::from(own) - row_ids.count()) as i16
-    }
-
-    /// The columns that a statement can name or once could, with their ordinals: all but the row
-    /// id. A dropped one keeps its place, and has no name.
-    pub fn attributes(&self) -> impl Iterator<Item = (usize, &ColumnDef)> {
-        let (id, all) = (self.row_id(), self.def.columns.iter().enumerate());
-        all.filter(move |(i, c)| Some(*i) != id && !c.was_row_id())
-    }
-}
 
 /// What was made after the snapshot that rows are read in, so that it does not hold for them.
 #[derive(Debug, Default)]
@@ -104,6 +48,8 @@ pub(crate) struct Later {
 #[derive(Debug, Default)]
 pub struct Snapshot {
     pub(crate) version: u64,
+    /// The newest version in it that was committed.
+    pub(crate) committed: u64,
     names: BTreeMap<String, BTreeMap<String, Arc<Table>>>,
     ids: BTreeMap<u32, Arc<Table>>,
     pub(crate) indexes: Indexes,
@@ -124,10 +70,17 @@ impl Snapshot {
     pub fn of(version: u64, tables: impl IntoIterator<Item = Table>) -> Snapshot {
         let mut out = Snapshot {
             version,
+            committed: version,
             ..Snapshot::default()
         };
         tables.into_iter().for_each(|t| out.insert(Arc::new(t)));
         out
+    }
+
+    /// The newest version in it that was committed: whatever was defined up to then it knows. That of one which
+    /// one transaction sees has a number that says nothing of this.
+    pub fn committed(&self) -> u64 {
+        self.committed
     }
 
     /// Whether it is what one transaction sees and not one of the versions that were committed.
@@ -143,6 +96,12 @@ impl Snapshot {
     /// The table with this id.
     pub fn by_id(&self, id: u32) -> Option<&Arc<Table>> {
         self.ids.get(&id)
+    }
+
+    /// The partitions of table `of`, in Postgres's order.
+    pub fn parts(&self, of: &Table) -> impl Iterator<Item = &Arc<Table>> {
+        let ids = of.def.divided.iter().flat_map(|d| &d.parts);
+        ids.filter_map(|id| self.by_id(*id))
     }
 
     /// The sequence `name` in `schema`.
@@ -205,6 +164,7 @@ impl Snapshot {
     pub(crate) fn hiding(&self, version: u64, later: &Later) -> Snapshot {
         let mut out = Snapshot {
             version,
+            committed: self.committed,
             sequences: Arc::clone(&self.sequences),
             views: Arc::clone(&self.views),
             comments: Arc::clone(&self.comments),
@@ -212,8 +172,8 @@ impl Snapshot {
             ..Snapshot::default()
         };
         for t in self.tables() {
-            let mut shown = Vec::with_capacity(t.indexes.len());
-            for i in &t.indexes {
+            let mut shown = Vec::with_capacity(t.def.indexes.len());
+            for i in &t.def.indexes {
                 if !later.indexes.contains(&(t.def.id, i.id)) {
                     shown.push(i.clone());
                 }
@@ -222,7 +182,7 @@ impl Snapshot {
             searches.retain(|i| !later.indexes.contains(&(t.def.id, i.id)));
             let nulls = later.not_null.range((t.def.id, 0)..=(t.def.id, usize::MAX));
             let nulls: Vec<usize> = nulls.map(|n| n.1).collect();
-            let all = (shown.len(), searches.len()) == (t.indexes.len(), t.searches.len());
+            let all = (shown.len(), searches.len()) == (t.def.indexes.len(), t.searches.len());
             let gone = later.heaps.contains(&t.def.id);
             out.insert(if all && nulls.is_empty() && !gone {
                 Arc::clone(t)
@@ -252,10 +212,17 @@ impl Snapshot {
                     foreign: t.foreign.clone(),
                     referred: t.referred.clone(),
                     group: t.group,
+                    part: t.part.clone(),
                 })
             });
         }
         out
+    }
+
+    /// Whether `id` is a table, and `p` makes it a partition of one that is divided.
+    fn is_part(&self, id: u32, p: &Part) -> bool {
+        let parent = self.by_id(p.parent);
+        self.by_id(id).is_some() && parent.is_some_and(|t| t.is_divided())
     }
 
     /// Reads the catalog of `of` as `at` sees it, or table `only` of it.
@@ -361,14 +328,20 @@ impl Snapshot {
                 no_inherit: c.flag()?,
             });
         }
+        let (mut divided, parts) = read_divisions(txn, db, at, only).await?;
         let (views, mut made) = Views::load(txn, db, (at, only), &mut columns).await?;
         let (mut foreign, mut referred) = read_foreign(txn, db, at, only).await?;
+        if only.is_none() {
+            leave_to_parents(&foreign, &mut referred, &parts);
+        }
         let mut out = Snapshot {
             version,
+            committed: version,
             sequences: Arc::new(sequences),
             views: Arc::new(views),
             ..Snapshot::default()
         };
+        let mut tables = Vec::new();
         for row in TABLES.all(txn, db, at, only).await?.iter() {
             let mut c = Cursor::new(row);
             let id = c.id()?;
@@ -389,6 +362,16 @@ impl Snapshot {
             let short = short.transpose()?.transpose()?.map(Arc::new);
             let primary_key = Some(c.ordinals(columns.len())?);
             let indexes = indexes.remove(&id).unwrap_or_default();
+            let divided = divided.remove(&id).map(|by| {
+                let mut own = Vec::new();
+                for (part, p) in parts.iter().filter(|(_, p)| p.parent == id) {
+                    own.push((p.share, *part));
+                }
+                match by.iter().all(|c| *c < width) {
+                    true => Ok(Arc::new(Division::new(by, own))),
+                    false => Err(corrupt()),
+                }
+            });
             let searches = searches.remove(&id).unwrap_or_default();
             let mut checks = checks.remove(&id).unwrap_or_default();
             checks.sort_by(|a, b| a.name.cmp(&b.name));
@@ -400,15 +383,19 @@ impl Snapshot {
                 name,
                 columns,
                 primary_key,
-                indexes: indexes.clone(),
+                indexes: whole_indexes(&indexes, id, &parts),
                 searches: searches.clone(),
                 checks,
                 rows: None,
                 short,
-                heap: heaps.remove(&id).unwrap_or_default(),
+                heap: match divided.is_some() {
+                    true => TableRef::DIVIDED,
+                    false => heaps.remove(&id).unwrap_or_default(),
+                },
+                divided: divided.transpose()?,
                 made,
             };
-            out.insert(Arc::new(Table {
+            tables.push(Table {
                 // The planner alone minds that nobody may read it yet.
                 rows: TableRef {
                     heap: def.heap,
@@ -423,7 +410,12 @@ impl Snapshot {
                 foreign: foreign.remove(&id).unwrap_or_default(),
                 referred: referred.remove(&id).unwrap_or_default(),
                 group: groups.get(&id).copied().unwrap_or(of.home()),
-            }));
+                part: parts.get(&id).cloned(),
+            });
+        }
+        share_identities(&mut tables);
+        for t in tables {
+            out.insert(Arc::new(t));
         }
         // What is left belongs to no table.
         let left = [
@@ -437,6 +429,8 @@ impl Snapshot {
             heaps.is_empty(),
             made.is_empty(),
             identities.is_empty(),
+            divided.is_empty(),
+            only.is_some() || parts.iter().all(|(id, p)| out.is_part(*id, p)),
         ];
         if left.contains(&false) {
             return Err(corrupt());
@@ -447,43 +441,4 @@ impl Snapshot {
         }
         Ok(out)
     }
-}
-
-/// Foreign keys by one of their tables.
-type ByTable = BTreeMap<u32, Vec<Arc<ForeignKey>>>;
-
-/// The foreign keys by the table whose rows refer, and by the one referred to: of table `only` just those
-/// that it has.
-async fn read_foreign(
-    txn: &Txn,
-    db: u64,
-    at: At,
-    only: Option<u32>,
-) -> Result<(ByTable, ByTable), Error> {
-    let (mut own, mut referred) = (ByTable::new(), ByTable::new());
-    for row in FOREIGN.all(txn, db, at, only).await?.iter() {
-        let mut c = Cursor::new(row);
-        let action = |s: String| RefAction::of_letter(&s).ok_or_else(corrupt);
-        let k = Arc::new(ForeignKey {
-            table: c.id()?,
-            id: c.id()?,
-            name: c.text()?,
-            columns: c.ordinals(usize::MAX)?,
-            of: c.id()?,
-            keys: c.ordinals(usize::MAX)?,
-            index: c.id()?,
-            full: c.flag()?,
-            on_update: action(c.text()?)?,
-            on_delete: action(c.text()?)?,
-            set: c.ordinals(usize::MAX)?,
-            deferrable: c.flag()?,
-            deferred: c.flag()?,
-            valid: c.flag()?,
-        });
-        referred.entry(k.of).or_default().push(Arc::clone(&k));
-        own.entry(k.table).or_default().push(k);
-    }
-    // They are looked after by age, whatever tables they are of.
-    referred.values_mut().for_each(|v| v.sort_by_key(|k| k.id));
-    Ok((own, referred))
 }

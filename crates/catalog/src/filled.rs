@@ -113,7 +113,7 @@ impl Database {
             self.put_made(txn, &view, c.fills)?;
             self.put_query(txn, id, &new.query)?;
         }
-        self.bump(txn)?;
+        self.bump(txn).await?;
         Ok(Ok(id))
     }
 
@@ -165,7 +165,7 @@ impl Database {
             changed = true;
         }
         if changed {
-            self.bump(txn)?;
+            self.bump(txn).await?;
         }
         Ok(Emptied {
             table: found.id,

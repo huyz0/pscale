@@ -11,7 +11,7 @@ use pscale_catalog::{Database, Dated, Snapshot, key};
 use pscale_exec::interrupt::Reason;
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::{KeyEnd, Matched, Near, RowCursor, Sought, TableSource, ToLock};
-use pscale_exec::plan::{Beside, IndexRef, NearRef, RowLock, TableRef};
+use pscale_exec::plan::{Beside, IndexRef, NearRef, Pin, RowLock, TableRef};
 use pscale_exec::scalar::search::Configuration;
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
@@ -30,6 +30,7 @@ mod asked;
 mod beside;
 mod broad;
 mod chunks;
+mod divided;
 mod found;
 mod group;
 mod keys;
@@ -149,8 +150,13 @@ impl Reader {
         range: key::KeyRange,
         rest: Option<Several>,
     ) -> Result<Chunks> {
-        // Rows on their way from another node, if any may be.
-        let held = self.spread.then(|| self.budget.reservation());
+        // Rows on their way from another node, if any may be, or of partitions, of which many may be read at once.
+        let is_part = || {
+            let t = u32::try_from(table.id).ok();
+            t.and_then(|id| self.catalog.by_id(id))
+                .is_some_and(|t| t.part.is_some())
+        };
+        let held = (self.spread || is_part()).then(|| self.budget.reservation());
         Ok(Chunks::new(
             self.rows_of(table)?,
             self.view,
@@ -197,6 +203,15 @@ impl Reader {
 }
 
 impl TableSource for Reader {
+    fn part(
+        &self,
+        table: &TableRef,
+        pins: &[Pin],
+        indexes: &mut [&mut IndexRef],
+    ) -> Result<Option<TableRef>> {
+        divided::part(self, table, pins, indexes)
+    }
+
     fn scan(&self, table: &TableRef) -> Result<Box<dyn RowCursor + Send>> {
         let kept = match u32::try_from(table.id) {
             Ok(BESIDE_ROW) => Some(0..usize::from(!self.rows.is_alone)),
@@ -212,6 +227,9 @@ impl TableSource for Reader {
         if let Some(system) = self.system(table)? {
             return system.scan(table);
         }
+        if table.is_divided() {
+            return divided::scan(self, table);
+        }
         let all = key::all(&self.prefix(table, 0)?);
         let rows = Rows::of(self.chunks(table, all, None)?);
         Ok(self.completed(table, Box::new(rows)))
@@ -220,6 +238,9 @@ impl TableSource for Reader {
     fn get(&self, table: &TableRef, values: &[Datum], row: &mut Vec<u8>) -> Result<bool> {
         if let Some(system) = self.system(table)? {
             return system.get(table, values, row);
+        }
+        if table.is_divided() {
+            return divided::get(self, table, values, row);
         }
         let mut k = self.prefix(table, 0)?;
         if !key::find(&mut k, values)? {
@@ -249,6 +270,9 @@ impl TableSource for Reader {
         if let Some(system) = self.system(table)? {
             return system.probe(table, keys);
         }
+        if table.is_divided() {
+            return divided::probe(self, table, index, keys);
+        }
         let whole = keys.first().map(Vec::len) == Some(index.columns.len());
         let keys = Keys::new(&self.prefix(table, index.id)?, keys)?;
         if index.id == 0 && whole || keys.left().len() == 0 {
@@ -272,6 +296,9 @@ impl TableSource for Reader {
     ) -> Result<Box<dyn RowCursor + Send>> {
         if let Some(system) = self.system(table)? {
             return system.range(table, lo, hi);
+        }
+        if table.is_divided() {
+            return divided::range(self, table, index, (lo, hi));
         }
         let range = key::range(&self.prefix(table, index.id)?, lo, hi)?;
         let chunks = self.chunks(table, range, None)?;

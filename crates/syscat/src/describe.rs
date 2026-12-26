@@ -18,6 +18,7 @@ use crate::objects::{self, Objects, PG_CATALOG};
 use crate::tables::{self, FIRST_OWN};
 use crate::tsv::unescape;
 
+mod divided;
 mod exprs;
 mod foreign;
 mod functions;
@@ -173,8 +174,11 @@ impl Path {
             2098 => some(self.function_definition(of)?),
             1643 => some(self.index(of, 0, false)),
             2507 => some(self.index(of, sub, pretty(2))),
-            // Nothing is partitioned, has extended statistics or triggers.
-            3352 | 3408 | 3415 | 6174 | 1662 | 2730 | 3403 => Ok(Datum::Null),
+            3352 => some(self.partition_key(of)),
+            3408 => some(self.partition_constraint(of)),
+            3424 => Ok(self.divided_root(of).map_or(Datum::Null, divided::regclass)),
+            // Nothing has extended statistics or triggers.
+            3415 | 6174 | 1662 | 2730 | 3403 => Ok(Datum::Null),
             1642 => Ok(text(match self.role_name(of) {
                 Some(name) => name.to_string(),
                 None => format!("unknown (OID={of})"),

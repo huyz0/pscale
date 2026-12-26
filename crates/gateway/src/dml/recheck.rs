@@ -20,11 +20,12 @@ impl Target<'_> {
         beside: &[Datum],
         source: &mut Source<'_>,
     ) -> Result<Option<Vec<Datum>>> {
-        let now = self.at.read_latest(key, |r| r.map(<[u8]>::to_vec));
+        let now = self.at(key).read_latest(key, |r| r.map(<[u8]>::to_vec));
         let now = self.st.stop.unless(pin!(now)).await?;
         let Some(now) = now else {
             return Ok(None);
         };
+        let now = self.table_of(key).rows.whole(now)?;
         Ok(self.again((Some(now), beside), source, 1).await?.pop())
     }
 
@@ -38,8 +39,9 @@ impl Target<'_> {
     ) -> Result<Vec<Vec<Datum>>> {
         let mut now = None;
         if let Some(key) = key {
-            let read = self.at.read_latest(key, |r| r.map(<[u8]>::to_vec));
-            now = self.st.stop.unless(pin!(read)).await?;
+            let read = self.at(key).read_latest(key, |r| r.map(<[u8]>::to_vec));
+            let read = self.st.stop.unless(pin!(read)).await?;
+            now = read.map(|r| self.table_of(key).rows.whole(r)).transpose()?;
         }
         self.again((now, beside), source, 2).await
     }
@@ -63,7 +65,7 @@ impl Target<'_> {
             changed.alone();
         }
         if let Some(now) = now {
-            changed.push(self.table.rows.whole(now)?)?;
+            changed.push(now)?;
         }
         let mut run = self.st.run(query, changed)?;
         let mut batch = Batch::empty();

@@ -11,7 +11,7 @@ milestone spec, and owns an AC range so ids never collide: **Two-phase commit** 
 the group that leads their database), **Spread databases** AC-45..59 (one database's tables in several
 groups), **Serializable across groups**
 AC-60..79 (timestamp ordering, OQ-16, OQ-79), **Small databases** AC-80..89 (what one that is whole in a group pays for
-the cluster, OQ-83), later parts (splits, colocation, distributed queries) from AC-90. A part adds its row below when its spec is written.
+the cluster, OQ-83), **Distributed joins** AC-90..139 (colocation, reference tables, fragments, OQ-102, OQ-103, OQ-108), later parts (splits, automatic spread) from AC-140. A part adds its row below when its spec is written.
 
 ## Parts
 
@@ -22,3 +22,4 @@ the cluster, OQ-83), later parts (splits, colocation, distributed queries) from 
 | [spread-databases](spread-databases/SPEC.md) | SQL transactions over tables in several groups (OQ-69) | `pscale-txn`, `pscale-store`, `pscale-catalog`, `pscale-gateway` |
 | [serializable](serializable/SPEC.md) | SERIALIZABLE in a spread database (OQ-79) | `pscale-txn`, `pscale-store`, `pscale-gateway` |
 | [whole](whole/SPEC.md) | A small database in a large cluster (OQ-83) | `pscale-raft`, `pscale-wire`, `pscale-relay`, `pscale-node` |
+| [joins](joins/SPEC.md) | Hash partitions, reference tables, query fragments (OQ-102, OQ-103, OQ-108) | `pscale-exec`, `pscale-sql`, `pscale-catalog`, `pscale-gateway`, `pscale-store`, `pscale-node`, `pscale-syscat` |

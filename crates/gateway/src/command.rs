@@ -11,7 +11,7 @@ use pscale_catalog::{Notice, Snapshot};
 use pscale_exec::batch::Batch;
 use pscale_sql::SqlError;
 use pscale_sql::types::TEXT;
-use pscale_sql::utility::{Action, TableName, Utility};
+use pscale_sql::utility::{Action, Detached, TableName, Utility};
 use pscale_syscat::is_built_in;
 use pscale_wire::{Field, PgError, Severity};
 
@@ -238,6 +238,9 @@ impl Session {
             }
             Utility::AlterTable(a) => {
                 self.check_writable(tag)?;
+                if let [(_, Action::Detach(_, Detached::Concurrently))] = &a.steps[..] {
+                    self.alone("ALTER TABLE ... DETACH CONCURRENTLY")?;
+                }
                 let gone = a.steps.iter().filter_map(|(_, s)| match s {
                     Action::DropConstraint { name, .. } => Some(&**name),
                     _ => None,

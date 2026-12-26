@@ -201,6 +201,15 @@ mutant GroupDeadlock GroupDeadlock.cfg OneVictim Grants FALSE
 derive GroupDeadlockEnds.cfg "$work/ends.cfg" Yields FALSE
 tlc GroupDeadlock "$work/ends.cfg" violated:property GroupDeadlock-Yields=FALSE
 
+# Locks of the partitions of a divided table (OQ-102): two writers and two definitions.
+tlc PartLocks model/PartLocks.cfg ok PartLocks
+for rule in GiveBack Aside; do
+  mutant PartLocks PartLocks.cfg NoneOfIt "$rule" FALSE
+done
+for rule in Compare Fences; do
+  mutant PartLocks PartLocks.cfg Knows "$rule" FALSE
+done
+
 # SERIALIZABLE in a spread database (OQ-79): two transactions and a lost leader,
 # and three transactions.
 tlc SerialPrepare model/SerialPrepare.cfg ok SerialPrepare

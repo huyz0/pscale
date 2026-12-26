@@ -194,8 +194,9 @@ fn prepare(c: &mut Client, load: Load, count: u64, n: u64) -> bool {
     let name = match load {
         Load::Prepared(name, _) => name,
         Load::Shape(s) => {
-            s.setup().iter().for_each(|sql| run(c, sql));
-            return !s.setup().is_empty();
+            let all = s.setup();
+            all.iter().for_each(|sql| run(c, sql));
+            return !all.is_empty();
         }
     };
     match name {

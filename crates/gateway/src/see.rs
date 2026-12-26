@@ -4,12 +4,15 @@ use std::pin::pin;
 use std::sync::{Arc, PoisonError};
 
 use pscale_catalog::Snapshot;
+use pscale_exec::types::Datum;
+use pscale_sql::Division;
 use pscale_sql::plan::Program;
 use pscale_store::Txn;
 use pscale_txn::{LockMode, View};
 
 use crate::ahead::{self, Ahead};
 use crate::error::Result;
+use crate::foresee;
 use crate::locks::Locked;
 use crate::portal::Plan;
 use crate::run::Text;
@@ -40,6 +43,7 @@ impl Session {
             txn: &seen.txn,
             stop: &self.stop,
             db: self.db.data.id(),
+            home: self.db.data.home(),
             spread: self.db.data.is_spread(),
         }
     }
@@ -122,6 +126,23 @@ impl Session {
         })
     }
 
+    /// Table `id` and its group or, if it is divided, the one partition that `find` says a statement comes
+    /// to, as far as the catalog kept here knows.
+    fn known_leaf(
+        &self,
+        id: u64,
+        find: impl FnOnce(&Division) -> Option<[usize; 1]>,
+    ) -> Option<(u64, u64)> {
+        let catalog = self.db.data.cached();
+        let table = u32::try_from(id).ok().and_then(|id| catalog.by_id(id));
+        let Some(by) = table.and_then(|t| t.def.divided.as_deref()) else {
+            return Some((id, self.db.data.known_group(id as u32)?));
+        };
+        let [at] = find(by)?;
+        let part = catalog.by_id(by.parts[at])?;
+        Some((part.def.id.into(), part.group))
+    }
+
     /// [`see`](Self::see) for a prepared write, or a query that locks rows, with its first table locked
     /// first: what it locks is known before the catalog is read, and need not be read twice. `None` for anything else, and in a
     /// transaction that may not write: that is said first.
@@ -133,35 +154,51 @@ impl Session {
         let written = |p: &Plan| match p.prepared.program() {
             Ok((program @ Program::Write(w), literals)) if p.prepared.is_planned_under(bind) => {
                 // One that this transaction made may have no group known here.
-                let group = self.db.data.known_group(w.table.id as u32)?;
+                let (id, group) = match w.table.is_divided() {
+                    false => (w.table.id, self.db.data.known_group(w.table.id as u32)?),
+                    true => self.known_leaf(w.table.id, |by| {
+                        let params: Vec<Datum> = params.iter().chain(literals).cloned().collect();
+                        <[usize; 1]>::try_from(foresee::written(w, by, &params)).ok()
+                    })?,
+                };
                 let elsewhere = group != self.db.data.home();
                 let row = elsewhere.then(|| {
                     let param = |n: usize| params.iter().chain(literals).nth(n.checked_sub(1)?);
                     let param = |n| param(n).cloned();
-                    ahead::key_of(self.db.data.id(), ahead::root(program), param)
+                    let part = |id, pins: &_| {
+                        foresee::stored(foresee::part(&self.db.data.cached(), id, pins)?)
+                    };
+                    ahead::key_of(self.db.data.id(), ahead::root(program), param, part)
                 });
                 let row = row.flatten().filter(|(table, _)| *table == w.table.id);
                 Some((
-                    (w.table.id, group, LockMode::Share),
+                    (id, w.table.id, group, LockMode::Share),
                     row.map(|(_, key)| (key, ahead::lock_of(w))),
                 ))
             }
-            Ok((Program::Read(q), _)) if p.prepared.is_planned_under(bind) => {
+            Ok((Program::Read(q), literals)) if p.prepared.is_planned_under(bind) => {
                 let (table, _) = q.locks().first()?;
-                let group = self.db.data.known_group(*table as u32)?;
-                Some(((*table, group, LockMode::KeyShare), None))
+                let (id, group) = self.known_leaf(*table, |by| {
+                    let params: Vec<Datum> = params.iter().chain(literals).cloned().collect();
+                    foresee::read(q, *table, by, &params).map(|at| [at])
+                })?;
+                Some(((id, *table, group, LockMode::KeyShare), None))
             }
             _ => None,
         };
         let written = written(&p.lock().unwrap_or_else(PoisonError::into_inner));
-        let Some(((id, group, mode), row)) = written else {
+        let Some(((id, table, group, mode), row)) = written else {
             return Ok(None);
         };
         if self.block.modes().read_only {
             return Ok(None);
         }
         let mut locked = Locked::default();
-        locked.add(id, mode);
+        locked.add((id, group), mode);
+        if id != table {
+            // One that is divided has no lock, and is in the anchor group.
+            locked.add((table, self.db.data.home()), mode);
+        }
         let lock = ((id as u32, group), mode);
         Ok(Some((self.look(Some(lock), row).await?, locked)))
     }

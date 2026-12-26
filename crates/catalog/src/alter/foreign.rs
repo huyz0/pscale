@@ -10,8 +10,9 @@ use pscale_store::Txn;
 use super::{Change, no_constraint};
 use crate::define::error;
 use crate::foreign::comparable;
-use crate::snapshot::{Snapshot, Table};
+use crate::snapshot::Snapshot;
 use crate::stored::corrupt;
+use crate::table::Table;
 use crate::{Database, Error};
 
 impl Change<'_> {

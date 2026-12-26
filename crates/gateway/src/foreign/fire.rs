@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, VecDeque};
 use std::pin::pin;
 use std::sync::Arc;
 
-use pscale_catalog::Snapshot;
+use pscale_catalog::{Snapshot, Table};
 use pscale_exec::memory::Reservation;
 use pscale_exec::types::Datum;
 use pscale_sql::SqlError;
@@ -15,10 +15,11 @@ use super::act::Act;
 use super::again::{TOGETHER, look_again};
 use super::defer::Only;
 use super::left::Left;
-use super::refer::{Pending, Refers, Watch, key_of};
+use super::refer::{Pending, Refers, key_of};
 use super::still;
 use super::words::{looking, not_as_seen};
 use crate::error::Result;
+use crate::locks;
 use crate::run::Statement;
 use crate::session::Session;
 
@@ -72,12 +73,13 @@ pub(crate) struct After {
 }
 
 impl After {
-    pub(crate) fn new(st: &Statement, table: u32, deletes: bool, watch: &Watch<'_>) -> Self {
+    /// Of a write that [may take away](super::Watch::referred) values of `referred`.
+    pub(crate) fn new(st: &Statement, table: u32, deletes: bool, referred: &[usize]) -> Self {
         After {
             table,
             pending: Pending::new(st.budget.reservation()),
             deletes,
-            referred: watch.referred.clone(),
+            referred: referred.to_vec(),
             gone: Arc::default(),
             only: None,
             held: Arc::new(st.budget.reservation()),
@@ -263,7 +265,7 @@ impl Session {
             return Ok(());
         };
         if !action.only_tests() {
-            let at = st.stop.unless(pin!(st.txn.at(child.group))).await?;
+            let at = st.stop.unless(pin!(st.txn.at(found.group))).await?;
             let own = st.stop.unless(pin!(at.wrote(&found.row))).await?;
             if one && !own {
                 return Err(act.told(not_as_seen()));
@@ -278,13 +280,19 @@ impl Session {
 
     /// Locks table `id` for a write of its rows, and sees what is there then.
     async fn lock_child(&mut self, id: u32) -> Result<crate::see::Seen> {
-        let seen = self.see().await?;
-        let Some(group) = seen.catalog.by_id(id).map(|t| t.group) else {
-            return Ok(seen);
-        };
-        let lock = Box::pin((self.db.data).lock_table(&seen.txn, (id, group), LockMode::Share));
-        self.stop.unless(pin!(lock)).await?;
-        self.see().await
+        let mut seen = self.see().await?;
+        let mut locked = Vec::new();
+        while seen.catalog.by_id(id).is_some() {
+            // One of its partitions may have been attached meanwhile, or it itself, and be elsewhere.
+            let all = locks::whole(&seen.catalog, id.into());
+            if all.iter().all(|t| locked.contains(t)) {
+                break;
+            }
+            let some = Box::pin(self.lock_whole(&seen, id.into(), LockMode::Share));
+            locked.extend(some.await?);
+            seen = self.see().await?;
+        }
+        Ok(seen)
     }
 
     /// Rows whose references were not there when they were written.
@@ -297,9 +305,10 @@ impl Session {
         let mut later = Pending::new(a.held.another());
         {
             let st = self.statement(&mut seen, Arc::default());
-            let table = catalog.by_id(a.table).ok_or_else(lost)?;
             let mut refers: Vec<Refers<'_>> = Vec::new();
-            let mut asked = Vec::new();
+            // Each with the table that its row is in.
+            let mut tables: Vec<&Table> = Vec::new();
+            let mut asked: Vec<(usize, &[u8])> = Vec::new();
             for (id, row) in a.pending.iter() {
                 let Some((child, k)) = key_of(&catalog, a.table, id) else {
                     continue;
@@ -312,16 +321,17 @@ impl Session {
                     Some(at) => at,
                     None => {
                         refers.push(Refers::new(&st, k, child).await?);
+                        tables.push(child);
                         refers.len() - 1
                     }
                 };
                 asked.push((at, row));
                 if asked.len() == TOGETHER {
-                    look_again(&st, table, &refers, &asked).await?;
+                    look_again(&st, &tables, &refers, &asked).await?;
                     asked.clear();
                 }
             }
-            look_again(&st, table, &refers, &asked).await?;
+            look_again(&st, &tables, &refers, &asked).await?;
         }
         self.wait(After {
             pending: later,

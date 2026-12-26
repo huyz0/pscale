@@ -14,8 +14,9 @@ use crate::define::{Notice, error};
 use crate::key;
 use crate::numbers::OwnNumbers;
 use crate::relations::Relation;
-use crate::snapshot::{Snapshot, Table};
+use crate::snapshot::Snapshot;
 use crate::stored::{At, corrupt};
+use crate::table::Table;
 use crate::{Database, Error};
 
 /// The most rows and index entries of a table that are deleted one by one, and the most bytes of keys.
@@ -44,12 +45,19 @@ impl Database {
             };
             is_table(&found, name)?;
             is_free(found.id, &name.name, in_use)?;
+            if name.only && self.table(txn, found.id).await?.is_divided() {
+                let e = "cannot truncate only a partitioned table";
+                let hint = "Do not specify the ONLY keyword, or use TRUNCATE ONLY on the partitions directly.";
+                let e = SqlError::new(SqlState::WRONG_OBJECT_TYPE, e);
+                return Err(e.with_hint(hint).into());
+            }
             if !all.contains(&found.id) {
                 all.push(found.id);
             }
         }
         self.referring(txn, &mut all, t.cascade, in_use, notices)
             .await?;
+        self.with_parts(txn, &mut all).await?;
         let mut changed = false;
         if t.restart {
             for id in &all {
@@ -58,6 +66,9 @@ impl Database {
         }
         for id in &all {
             let table = self.table(txn, *id).await?;
+            if table.is_divided() {
+                continue;
+            }
             if self.delete_few(txn, &table).await? {
                 continue;
             }
@@ -70,7 +81,7 @@ impl Database {
             changed = true;
         }
         if changed {
-            self.bump(txn)?;
+            self.bump(txn).await?;
         }
         Ok(changed)
     }
@@ -114,7 +125,7 @@ impl Database {
             }
             for id in more {
                 let group = known.by_id(id).ok_or_else(corrupt)?.group;
-                self.lock_table(txn, (id, group), LockMode::Update).await?;
+                self.lock_whole(txn, (id, group), LockMode::Update).await?;
                 // It may have gone while its lock was waited for.
                 let known = Box::pin(Snapshot::newest(txn, self)).await?;
                 if let Some(t) = known.by_id(id) {

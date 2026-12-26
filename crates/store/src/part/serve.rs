@@ -302,6 +302,8 @@ impl Served {
                 chunk.put(out);
             }
             Op::LockObject(key, mode) => part.lock_object(key, mode).await?,
+            Op::LockAside(key, mode) => part.lock_object_aside(key, mode).await?,
+            Op::TryLock(key, mode) => part.try_lock_object(key, mode)?.put(out),
             Op::LockNewest(key, mode, row) => {
                 let (newest, read) = part.lock_newest((key, mode), now, row).await?;
                 newest.put(out);

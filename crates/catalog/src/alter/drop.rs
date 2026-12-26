@@ -8,8 +8,8 @@ use super::{Change, no_constraint};
 use crate::Error;
 use crate::define::{Notice, error};
 use crate::depend::{Dependent, Target, index_called, shown};
-use crate::snapshot::Table;
 use crate::stored::corrupt;
+use crate::table::Table;
 use crate::view::part_of;
 
 impl Change<'_> {

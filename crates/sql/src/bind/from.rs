@@ -86,7 +86,7 @@ impl Binder<'_> {
             .as_ref()
             .map_or(r.relname.clone(), |a| a.aliasname.clone());
         let table = match relation {
-            Relation::Table(table) => table,
+            Relation::Table(table) => super::relation::named(table, r),
             Relation::View(view) if self.calls.is_some() && self.scopes.len() == 1 => {
                 self.view_as_table(&view)?
             }

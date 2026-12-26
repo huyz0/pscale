@@ -13,7 +13,7 @@ use super::{BoxedOp, Context, Node, Watch};
 use crate::batch::{Batch, Column};
 use crate::error::{ExecError, Result};
 use crate::memory::{MemoryBudget, Reservation};
-use crate::plan::{IndexRef, PhysicalPlan, TableRef};
+use crate::plan::{IndexRef, PhysicalPlan, Pin, TableRef};
 use crate::types::Datum;
 
 type Cursor = Box<dyn RowCursor + Send>;
@@ -188,6 +188,15 @@ impl<'a> First<'a> {
 }
 
 impl TableSource for First<'_> {
+    fn part(
+        &self,
+        table: &TableRef,
+        pins: &[Pin],
+        indexes: &mut [&mut IndexRef],
+    ) -> Result<Option<TableRef>> {
+        self.of.part(table, pins, indexes)
+    }
+
     fn scan(&self, table: &TableRef) -> Result<Cursor> {
         self.some(self.of.scan(table)?)
     }

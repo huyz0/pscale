@@ -294,7 +294,7 @@ impl Database {
         };
         let open = false;
         self.put_schema(txn, name, Some(Schema { id, owner, open }))?;
-        self.bump(txn)?;
+        self.bump(txn).await?;
         Ok(None)
     }
 
@@ -303,7 +303,7 @@ impl Database {
         // Who makes something in it goes on.
         let s = self.changeable(txn, name, LockMode::NoKeyUpdate).await?;
         self.put_schema(txn, name, Some(Schema { owner, ..s }))?;
-        self.bump(txn)
+        self.bump(txn).await
     }
 
     /// Schema `name`, which this transaction may change from now on.
@@ -329,7 +329,7 @@ impl Database {
             .members(name)
             .filter_map(|id| self.lock_of(&known, id))
         {
-            self.lock_table(txn, of, LockMode::Update).await?;
+            self.lock_whole(txn, of, LockMode::Update).await?;
         }
         Snapshot::newest(txn, self).await
     }

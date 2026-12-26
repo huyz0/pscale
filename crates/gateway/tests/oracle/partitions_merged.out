@@ -1,0 +1,380 @@
+> create table t (k int, v int, w text default 'dw', primary key (k)) partition by hash (k)
+done CREATE TABLE
+ready I
+> create table t0 partition of t for values with (modulus 3, remainder 0)
+done CREATE TABLE
+ready I
+> create table t1 partition of t for values with (modulus 3, remainder 1)
+done CREATE TABLE
+ready I
+> create table s (k int, d int)
+done CREATE TABLE
+ready I
+> insert into s select g, g * 10 from generate_series(1, 12) g
+done INSERT 0 12
+ready I
+> merge into t using s on t.k = s.k when not matched then insert values (s.k, s.d)
+error | S ERROR | C 23514 | M no partition of relation "t" found for row | D Partition key of the failing row contains (k) = (1). | s public | t t
+ready I
+> select count(*) from t
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> create table t2 partition of t for values with (modulus 3, remainder 2)
+done CREATE TABLE
+ready I
+> merge into t using s on t.k = s.k when not matched and s.k < 9 then insert values (s.k, s.d)
+done MERGE 8
+ready I
+> select tableoid::regclass, * from t order by k
+columns tableoid:2205:4:-1:0 k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row t2 | 1 | 10 | dw
+row t0 | 2 | 20 | dw
+row t1 | 3 | 30 | dw
+row t0 | 4 | 40 | dw
+row t2 | 5 | 50 | dw
+row t0 | 6 | 60 | dw
+row t1 | 7 | 70 | dw
+row t0 | 8 | 80 | dw
+done SELECT 8
+ready I
+> delete from s where k in (2, 5)
+done DELETE 2
+ready I
+> with m as (merge into t using s on t.k = s.k when matched and s.k in (1, 4) then delete when matched then update set v = t.v + s.d when not matched then insert (k, v) values (s.k, 0) when not matched by source then update set w = 'gone' returning merge_action(), t.tableoid::regclass, t.*, s.*) select * from m order by 3, 6
+columns merge_action:25:-1:-1:0 tableoid:2205:4:-1:0 k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0 k:23:4:-1:0 d:23:4:-1:0
+row DELETE | t2 | 1 | 10 | dw | 1 | 10
+row UPDATE | t0 | 2 | 20 | gone | null | null
+row UPDATE | t1 | 3 | 60 | dw | 3 | 30
+row DELETE | t0 | 4 | 40 | dw | 4 | 40
+row UPDATE | t2 | 5 | 50 | gone | null | null
+row UPDATE | t0 | 6 | 120 | dw | 6 | 60
+row UPDATE | t1 | 7 | 140 | dw | 7 | 70
+row UPDATE | t0 | 8 | 160 | dw | 8 | 80
+row INSERT | t2 | 9 | 0 | dw | 9 | 90
+row INSERT | t1 | 10 | 0 | dw | 10 | 100
+row INSERT | t2 | 11 | 0 | dw | 11 | 110
+row INSERT | t2 | 12 | 0 | dw | 12 | 120
+done SELECT 12
+ready I
+> select tableoid::regclass, * from t order by k
+columns tableoid:2205:4:-1:0 k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row t0 | 2 | 20 | gone
+row t1 | 3 | 60 | dw
+row t2 | 5 | 50 | gone
+row t0 | 6 | 120 | dw
+row t1 | 7 | 140 | dw
+row t0 | 8 | 160 | dw
+row t2 | 9 | 0 | dw
+row t1 | 10 | 0 | dw
+row t2 | 11 | 0 | dw
+row t2 | 12 | 0 | dw
+done SELECT 10
+ready I
+> with m as (merge into t using s on t.k = s.k when matched then update set k = t.k + 100, w = t.tableoid::regclass::text when not matched by source then delete returning merge_action(), t.tableoid::regclass, t.k, t.w, s.k) select * from m order by 3
+columns merge_action:25:-1:-1:0 tableoid:2205:4:-1:0 k:23:4:-1:0 w:25:-1:-1:0 k:23:4:-1:0
+row DELETE | t0 | 2 | gone | null
+row DELETE | t2 | 5 | gone | null
+row UPDATE | t2 | 103 | t1 | 3
+row UPDATE | t2 | 106 | t0 | 6
+row UPDATE | t2 | 107 | t1 | 7
+row UPDATE | t0 | 108 | t0 | 8
+row UPDATE | t1 | 109 | t2 | 9
+row UPDATE | t1 | 110 | t1 | 10
+row UPDATE | t0 | 111 | t2 | 11
+row UPDATE | t0 | 112 | t2 | 12
+done SELECT 10
+ready I
+> select tableoid::regclass, * from t order by k
+columns tableoid:2205:4:-1:0 k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row t2 | 103 | 60 | t1
+row t2 | 106 | 120 | t0
+row t2 | 107 | 140 | t1
+row t0 | 108 | 160 | t0
+row t1 | 109 | 0 | t2
+row t1 | 110 | 0 | t1
+row t0 | 111 | 0 | t2
+row t0 | 112 | 0 | t2
+done SELECT 8
+ready I
+> select count(*), sum(k) from t0
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 3 | 331
+done SELECT 1
+ready I
+> select count(*), sum(k) from t1
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 2 | 219
+done SELECT 1
+ready I
+> select count(*), sum(k) from t2
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 3 | 316
+done SELECT 1
+ready I
+> insert into t values (7, 7)
+done INSERT 0 1
+ready I
+> merge into t using s on t.k = s.k + 100 when matched and t.k = 107 then update set k = 7
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t1_pkey" | D Key (k)=(7) already exists. | s public | t t1 | n t1_pkey
+ready I
+> merge into t using s on t.k = s.k + 100 when not matched then insert values (7, s.d)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t1_pkey" | D Key (k)=(7) already exists. | s public | t t1 | n t1_pkey
+ready I
+> merge into t using (values (7), (7)) x (a) on t.k = x.a when matched then update set k = 8
+error | S ERROR | C 21000 | M MERGE command cannot affect row a second time | H Ensure that not more than one source row matches any one target row.
+ready I
+> merge into t using (values (7), (7)) x (a) on t.k = x.a when matched then delete
+error | S ERROR | C 21000 | M MERGE command cannot affect row a second time | H Ensure that not more than one source row matches any one target row.
+ready I
+> select k from t order by k
+columns k:23:4:-1:0
+row 7
+row 103
+row 106
+row 107
+row 108
+row 109
+row 110
+row 111
+row 112
+done SELECT 9
+ready I
+> select k, satisfies_hash_partition('t'::regclass, 3, 0, k), satisfies_hash_partition('t'::regclass, 3, 1, k) from generate_series(1, 9) k
+columns k:23:4:-1:0 satisfies_hash_partition:16:1:-1:0 satisfies_hash_partition:16:1:-1:0
+row 1 | f | f
+row 2 | t | f
+row 3 | f | t
+row 4 | t | f
+row 5 | f | f
+row 6 | t | f
+row 7 | f | t
+row 8 | t | f
+row 9 | f | f
+done SELECT 9
+ready I
+> merge into t0 using s on t0.k = s.k when not matched and s.k = 3 then insert values (s.k, s.d)
+error | S ERROR | C 23514 | M new row for relation "t0" violates partition constraint | D Failing row contains (3, 30, dw). | s public | t t0
+ready I
+> merge into t0 using s on t0.k = s.k when not matched and s.k = 2 then insert values (s.k, s.d)
+done MERGE 0
+ready I
+> merge into t0 using s on t0.k = s.k when not matched and satisfies_hash_partition('t'::regclass, 3, 0, s.k) then insert values (s.k, s.d)
+done MERGE 3
+ready I
+> select * from t0 order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 4 | 40 | dw
+row 6 | 60 | dw
+row 8 | 80 | dw
+row 108 | 160 | t0
+row 111 | 0 | t2
+row 112 | 0 | t2
+done SELECT 6
+ready I
+> merge into t0 using s on t0.k = s.k when matched then update set k = t0.k + 1
+error | S ERROR | C 23514 | M new row for relation "t0" violates partition constraint | D Failing row contains (5, 40, dw). | s public | t t0
+ready I
+> merge into t0 using s on t0.k = s.k when matched then update set v = -1
+done MERGE 3
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 4 | -1 | dw
+row 6 | -1 | dw
+row 7 | 7 | dw
+row 8 | -1 | dw
+row 103 | 60 | t1
+row 106 | 120 | t0
+row 107 | 140 | t1
+row 108 | 160 | t0
+row 109 | 0 | t2
+row 110 | 0 | t1
+row 111 | 0 | t2
+row 112 | 0 | t2
+done SELECT 12
+ready I
+> create table u (a int, b text, c int, unique (a, b)) partition by hash (a, b)
+done CREATE TABLE
+ready I
+> create table u0 partition of u for values with (modulus 2, remainder 0)
+done CREATE TABLE
+ready I
+> create table u1 partition of u for values with (modulus 2, remainder 1)
+done CREATE TABLE
+ready I
+> merge into u using generate_series(1, 9) g on u.a = g when not matched then insert values (g, nullif('b' || g % 4, 'b0'), g)
+done MERGE 9
+ready I
+> with m as (merge into u using s on u.a = s.k and u.b is not null when matched and u.c % 2 = 0 then update set b = null when matched then update set a = null when not matched then insert values (s.k, 'n', s.d) returning merge_action(), u.a, u.b, u.c) select * from m order by 4, 1
+columns merge_action:25:-1:-1:0 a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row UPDATE | null | b1 | 1
+row UPDATE | null | b3 | 3
+row UPDATE | 6 | null | 6
+row UPDATE | null | b3 | 7
+row UPDATE | null | b1 | 9
+row INSERT | 4 | n | 40
+row INSERT | 8 | n | 80
+row INSERT | 10 | n | 100
+row INSERT | 11 | n | 110
+row INSERT | 12 | n | 120
+done SELECT 10
+ready I
+> select * from u order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 2 | b2 | 2
+row 4 | n | 40
+row 4 | null | 4
+row 5 | b1 | 5
+row 6 | null | 6
+row 8 | n | 80
+row 8 | null | 8
+row 10 | n | 100
+row 11 | n | 110
+row 12 | n | 120
+row null | b1 | 1
+row null | b1 | 9
+row null | b3 | 3
+row null | b3 | 7
+done SELECT 14
+ready I
+> merge into s using t on t.k = s.k when matched then update set d = t.v when not matched then insert values (t.k, 1)
+done MERGE 12
+ready I
+> select * from s order by k
+columns k:23:4:-1:0 d:23:4:-1:0
+row 1 | 10
+row 3 | 30
+row 4 | -1
+row 6 | -1
+row 7 | 7
+row 8 | -1
+row 9 | 90
+row 10 | 100
+row 11 | 110
+row 12 | 120
+row 103 | 1
+row 106 | 1
+row 107 | 1
+row 108 | 1
+row 109 | 1
+row 110 | 1
+row 111 | 1
+row 112 | 1
+done SELECT 18
+ready I
+> merge into t using u on t.k = u.a when matched then update set w = u.b, v = u.c when not matched and u.a is not null then insert values (u.a + 200, u.c)
+error | S ERROR | C 21000 | M MERGE command cannot affect row a second time | H Ensure that not more than one source row matches any one target row.
+ready I
+> merge into t using (select a, max(c) c from u where a is not null group by a) u on t.k = u.a when matched then update set v = u.c when not matched then insert values (u.a + 200, u.c)
+done MERGE 8
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 4 | 40 | dw
+row 6 | 6 | dw
+row 7 | 7 | dw
+row 8 | 80 | dw
+row 103 | 60 | t1
+row 106 | 120 | t0
+row 107 | 140 | t1
+row 108 | 160 | t0
+row 109 | 0 | t2
+row 110 | 0 | t1
+row 111 | 0 | t2
+row 112 | 0 | t2
+row 202 | 2 | dw
+row 205 | 5 | dw
+row 210 | 100 | dw
+row 211 | 110 | dw
+row 212 | 120 | dw
+done SELECT 17
+ready I
+> create table r (k int primary key)
+done CREATE TABLE
+ready I
+> insert into r select generate_series(1, 9)
+done INSERT 0 9
+ready I
+> create table f (k int, r int references r on delete cascade, n int, primary key (k)) partition by hash (k)
+done CREATE TABLE
+ready I
+> create table f0 partition of f for values with (modulus 2, remainder 0)
+done CREATE TABLE
+ready I
+> create table f1 partition of f for values with (modulus 2, remainder 1)
+done CREATE TABLE
+ready I
+> merge into f using s on f.k = s.k when not matched and s.k < 10 then insert values (s.k, s.k, 0)
+done MERGE 7
+ready I
+> merge into f using s on f.k = s.k when not matched then insert values (s.k, s.k, 0)
+error | S ERROR | C 23503 | M insert or update on table "f1" violates foreign key constraint "f_r_fkey" | D Key (r)=(10) is not present in table "r". | s public | t f1 | n f_r_fkey
+ready I
+> merge into f using s on f.k = s.k when matched and s.k > 4 then update set r = 20
+error | S ERROR | C 23503 | M insert or update on table "f1" violates foreign key constraint "f_r_fkey" | D Key (r)=(20) is not present in table "r". | s public | t f1 | n f_r_fkey
+ready I
+> merge into f using s on f.k = s.k when matched and s.k > 4 then update set k = f.k + 20, r = 1
+done MERGE 4
+ready I
+> merge into r using f on f.r = r.k and f.k < 20 when matched then delete
+done MERGE 3
+ready I
+> select * from f order by k
+columns k:23:4:-1:0 r:23:4:-1:0 n:23:4:-1:0
+done SELECT 0
+ready I
+> create materialized view m as select t.tableoid::regclass::text as p, t.k, u.c from t left join u on t.k = u.a
+done SELECT 19
+ready I
+> select count(*), count(c), min(p), max(p) from m
+columns count:20:8:-1:0 count:20:8:-1:0 min:25:-1:-1:0 max:25:-1:-1:0
+row 19 | 5 | public.t0 | public.t2
+done SELECT 1
+ready I
+> create unique index on m (k, c)
+done CREATE INDEX
+ready I
+> insert into t values (1000, 1), (1001, 1), (1002, 1), (1003, 1)
+done INSERT 0 4
+ready I
+> select count(*) from m
+columns count:20:8:-1:0
+row 19
+done SELECT 1
+ready I
+> refresh materialized view m
+done REFRESH MATERIALIZED VIEW
+ready I
+> select count(*) from m
+columns count:20:8:-1:0
+row 23
+done SELECT 1
+ready I
+> delete from t where k > 1000
+done DELETE 3
+ready I
+> refresh materialized view concurrently m
+done REFRESH MATERIALIZED VIEW
+ready I
+> select k from m where k >= 1000
+columns k:23:4:-1:0
+row 1000
+done SELECT 1
+ready I
+> create table made as select * from t where k < 400
+done SELECT 17
+ready I
+> select count(*), sum(k) from made
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 17 | 1931
+done SELECT 1
+ready I
+> drop table t cascade
+notice | S NOTICE | C 00000 | M drop cascades to materialized view m
+done DROP TABLE
+ready I
+> select * from m
+error | S ERROR | C 42P01 | M relation "m" does not exist | P 15
+ready I

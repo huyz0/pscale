@@ -2,7 +2,9 @@
 //! on is told to the caller, which has the executor to test them with.
 
 mod add;
+mod check;
 mod drop;
+mod follow;
 mod foreign;
 mod identity;
 mod key;
@@ -13,6 +15,7 @@ mod view;
 
 use std::sync::Arc;
 
+use pscale_exec::divide::Share;
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::scalar::Style;
 use pscale_sql::utility::{Action, AlterTable, Kind as Called, Pass, TableName, is_system_column};
@@ -21,6 +24,7 @@ use pscale_store::Txn;
 use pscale_txn::LockMode;
 
 pub use self::add::{Fill, Filled};
+use self::follow::Follow;
 use self::identity::identity;
 pub(crate) use self::key::row_id;
 use self::retype::Types;
@@ -30,8 +34,9 @@ use crate::names::candidate;
 use crate::numbers::OwnNumbers;
 use crate::relations::{Kind, Relation};
 use crate::remove::skipped;
-use crate::snapshot::{Snapshot, Table};
+use crate::snapshot::Snapshot;
 use crate::stored::{CHECKS, corrupt, id_datum};
+use crate::table::Table;
 use crate::{Building, Database, Error};
 
 /// For whom a definition is changed.
@@ -56,7 +61,7 @@ pub struct Asker<'a> {
 }
 
 impl<'a> Asker<'a> {
-    fn building(&self) -> Building<'a> {
+    pub(crate) fn building(&self) -> Building<'a> {
         Building {
             memory: self.memory,
             style: self.style,
@@ -77,6 +82,8 @@ pub struct Altered {
     pub not_null: Vec<usize>,
     /// The new checks by id, in the order in which they were added.
     pub checks: Vec<u32>,
+    /// The columns by which a table that is attached is divided, and its share: all rows are to be of it.
+    pub share: Option<(Vec<usize>, Share)>,
     /// The foreign keys, each by its table and id, whose rows are to be tested.
     pub foreign: Vec<(u32, u32)>,
     /// The new indexes by id whose entries are made only once the rows are written.
@@ -99,6 +106,13 @@ struct Change<'a> {
     out: Altered,
     /// The constraints of new columns, which are still to be made.
     made: Vec<(Pass, Action)>,
+    /// Whether its partitions have its rows.
+    divided: bool,
+    /// The names of the checks and foreign keys that it has made, and the ids of the keys.
+    named: Vec<String>,
+    keys: Vec<u32>,
+    /// What the parent went through, if this is one of its partitions and does the same.
+    follow: Option<Follow>,
 }
 
 /// The error of a column that is not there.
@@ -158,14 +172,22 @@ impl Database {
         a: &AlterTable,
         by: Asker<'_>,
         notices: &mut Vec<Notice>,
-    ) -> Result<Altered, Error> {
-        let found = self
-            .find_and_lock(txn, &a.table, by.path, LockMode::Update)
-            .await?;
+    ) -> Result<Vec<Altered>, Error> {
+        if let (Called::Index, [(_, Action::Attach(part, _))]) = (a.of, &a.steps[..]) {
+            Box::pin(self.attach_index(txn, &a.table, part, &by)).await?;
+            return Ok(Vec::new());
+        }
+        let found = match &a.steps[..] {
+            [(_, Action::Attach(..))] => self.find_and_lock_parent(txn, &a.table, by.path).await?,
+            _ => {
+                self.find_and_lock(txn, &a.table, by.path, LockMode::Update)
+                    .await?
+            }
+        };
         let Some(found) = found else {
             if a.if_exists {
                 notices.push(skipped(&a.table));
-                return Ok(Altered::default());
+                return Ok(Vec::new());
             }
             return Err(self.undefined(txn, "relation", &a.table).await);
         };
@@ -193,40 +215,25 @@ impl Database {
                 .with_detail(found.kind().unfit())
                 .into());
         }
-        let mut change = Change {
-            db: self,
-            txn,
-            of: a,
-            by,
-            id: found.id,
-            found: match found.has_rows() {
-                true => Some(Arc::new(self.table(txn, found.id).await?)),
-                false => None,
-            },
-            types: Types::default(),
-            notices,
-            out: Altered::default(),
-            made: Vec::new(),
+        let table = match found.has_rows() {
+            true => Some(Arc::new(self.table(txn, found.id).await?)),
+            false => None,
         };
-        change.read_types().await?;
-        for (pass, step) in &a.steps {
-            if *pass > Pass::Columns {
-                change.after_types().await?;
-            }
-            change.catch_up(*pass).await?;
-            change.step(step).await?;
+        if let (Some(of), [(_, Action::Attach(part, Some(bound)))]) = (&table, &a.steps[..]) {
+            let done = Box::pin(self.attach(txn, of, (part, bound), &by));
+            return Ok(vec![done.await?]);
         }
-        change.after_types().await?;
-        change.catch_up(Pass::Rest).await?;
-        let out = change.out;
-        if found.has_rows() {
-            self.sweep_comments(txn, found.id).await?;
+        if let (Some(of), [(_, Action::Detach(part, how))]) = (&table, &a.steps[..]) {
+            let part = Box::pin(self.detach(txn, of, (part, *how), by.path)).await?;
+            return Box::pin(self.leave_key(txn, a, by, part, notices)).await;
         }
+        if let Some(of) = table.as_ref().filter(|t| t.is_divided()) {
+            return self.alter_whole(txn, a, by, Arc::clone(of), notices).await;
+        }
+        let change = Change::new((self, txn), a, by, (found.id, table), notices);
+        let (out, _) = change.run().await?;
         self.changed(txn, &found).await?;
-        Ok(Altered {
-            table: found.id,
-            ..out
-        })
+        Ok(vec![out])
     }
 
     /// Makes what was done to the relation `of` a new version of the catalog.
@@ -234,7 +241,7 @@ impl Database {
         if !matches!(of.kind(), Kind::Sequence | Kind::View) {
             self.fence(txn, (of.table, of.group)).await?;
         }
-        self.bump(txn)
+        self.bump(txn).await
     }
 }
 
@@ -242,6 +249,59 @@ impl Database {
 pub(crate) fn not_a(name: &TableName, kind: &str) -> Error {
     let e = format!("\"{}\" is not {kind}", name.name);
     error(SqlState::WRONG_OBJECT_TYPE, e)
+}
+
+impl<'a> Change<'a> {
+    /// Of the relation with the id given, and what it is if that is a table.
+    fn new(
+        (db, txn): (&'a Database, &'a Txn),
+        of: &'a AlterTable,
+        by: Asker<'a>,
+        (id, found): (u32, Option<Arc<Table>>),
+        notices: &'a mut Vec<Notice>,
+    ) -> Self {
+        Change {
+            db,
+            txn,
+            of,
+            by,
+            id,
+            divided: found.as_ref().is_some_and(|t| t.is_divided()),
+            found,
+            types: Types::default(),
+            notices,
+            out: Altered {
+                table: id,
+                ..Altered::default()
+            },
+            made: Vec::new(),
+            named: Vec::new(),
+            keys: Vec::new(),
+            follow: None,
+        }
+    }
+
+    /// Does all that the command says.
+    async fn run(mut self) -> Result<(Altered, follow::Made), Error> {
+        self.read_types().await?;
+        for (pass, step) in &self.of.steps {
+            if *pass > Pass::Columns {
+                self.after_types().await?;
+            }
+            self.catch_up(*pass).await?;
+            self.step(step).await?;
+        }
+        self.after_types().await?;
+        self.catch_up(Pass::Rest).await?;
+        if self.found.is_some() {
+            self.db.sweep_comments(self.txn, self.id).await?;
+        }
+        let made = follow::Made {
+            named: self.named,
+            keys: self.keys,
+        };
+        Ok((self.out, made))
+    }
 }
 
 impl Change<'_> {
@@ -269,7 +329,12 @@ impl Change<'_> {
         }
         let table = self.db.table(self.txn, self.id).await?;
         let def = &table.def;
-        match step {
+        self.may(&table, step)?;
+        self.may_unlike(&table, step).await?;
+        let Some(step) = self.followed(&table, step).await? else {
+            return Ok(());
+        };
+        match &*step {
             Action::AddColumn {
                 column,
                 if_not_exists,
@@ -299,7 +364,7 @@ impl Change<'_> {
                     .await
             }
             Action::Retype(name, _) => self.retype(&table, name).await,
-            Action::SetDefault(..) => self.new_default(def, step).await,
+            Action::SetDefault(..) => self.new_default(def, &step).await,
             Action::DropDefault(name) => {
                 let at = column(def, name)?;
                 if def.columns[at].identity.is_some() {
@@ -355,11 +420,12 @@ impl Change<'_> {
                 self.add_key(&table, *primary, name.as_deref(), (columns, *at))
                     .await
             }
-            Action::AddCheck { .. } => self.add_check(&table, step).await,
+            Action::AddCheck { .. } => self.add_check(&table, &step).await,
             Action::AddForeign(new) => {
                 let k = { self.db }
                     .add_foreign(self.txn, &table, new, self.by.path)
                     .await?;
+                self.named.push(k.name.clone());
                 if k.valid {
                     self.out.foreign.push((k.table, k.id));
                 }
@@ -373,6 +439,8 @@ impl Change<'_> {
             Action::Validate(name) => self.validate(&table, name),
             Action::SetStatistics(name) => column(def, name).map(|_| ()),
             Action::Owner(_) | Action::Options { .. } => Ok(()),
+            // Each is all that its command does.
+            Action::Attach(..) | Action::Detach(..) => Err(corrupt()),
         }
     }
 
@@ -424,75 +492,5 @@ impl Change<'_> {
 
     fn check_key(&self, c: &CheckDef) -> Result<Vec<u8>, Error> {
         CHECKS.key(self.db.id(), &[id_datum(self.id), id_datum(c.id)])
-    }
-
-    /// `ATAddCheckConstraint`.
-    async fn add_check(&mut self, table: &Table, step: &Action) -> Result<(), Error> {
-        let Action::AddCheck {
-            name,
-            condition,
-            not_valid,
-            no_inherit,
-        } = step
-        else {
-            return Err(corrupt());
-        };
-        let (db, txn, def) = (self.db, self.txn, &*table.def);
-        let under = (self.by.style, self.by.now);
-        let (expr, reads) = self.of.check_text(condition, def, under)?;
-        let name = match name {
-            Some(n) if table.has_constraint(n) => return Err(constraint_exists(n, def)),
-            Some(n) => n.clone(),
-            None => {
-                let mut reads = reads.iter().map(|c| &*def.columns[*c].name);
-                let one = reads.next().filter(|_| reads.next().is_none());
-                let known = Box::pin(Snapshot::newest(txn, db)).await?;
-                let mut names = (0..).map(|n| candidate(&def.name, one.as_slice(), "check", n));
-                let free = |n: &String| !known.has_constraint(&def.schema, n);
-                names.find(free).unwrap_or_default()
-            }
-        };
-        let check = CheckDef {
-            id: db.take_id()?,
-            name,
-            expr,
-            valid: !not_valid,
-            no_inherit: *no_inherit,
-        };
-        db.put_check(txn, self.id, &check)?;
-        if check.valid {
-            self.out.checks.push(check.id);
-        }
-        let mut new = def.clone();
-        new.checks.push(check);
-        self.uses(def, &new).await
-    }
-
-    /// `ATExecValidateConstraint`.
-    fn validate(&mut self, table: &Table, name: &str) -> Result<(), Error> {
-        let def = &*table.def;
-        if let Some(c) = def.checks.iter().find(|c| c.name == name) {
-            if c.valid {
-                return Ok(());
-            }
-            self.out.checks.push(c.id);
-            let valid = CheckDef {
-                valid: true,
-                ..c.clone()
-            };
-            return self.db.put_check(self.txn, self.id, &valid);
-        }
-        if let Some(k) = table.foreign.iter().find(|k| k.name == name) {
-            return self.validate_foreign(k);
-        }
-        if table.has_constraint(name) {
-            let e = format!(
-                "constraint \"{name}\" of relation \"{}\" is not a foreign key or check constraint",
-                def.name
-            );
-            return Err(error(SqlState::WRONG_OBJECT_TYPE, e));
-        }
-        let e = no_constraint(name, def);
-        Err(error(SqlState::UNDEFINED_OBJECT, e))
     }
 }

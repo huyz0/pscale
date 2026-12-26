@@ -13,6 +13,7 @@ impl Target<'_> {
     /// Inserts `row`, which has its row id.
     pub(super) fn insert(&self, list: &mut List, row: &[Datum], broken: &Datum) -> Result<()> {
         self.check(row, broken)?;
+        self.check_share(row)?;
         self.value(row, &mut list.value)?;
         self.key(row, &mut list.to)?;
         if self.write.conflict.is_none() {
@@ -54,6 +55,25 @@ impl Target<'_> {
         self.index(list, Some(old), Some(new), |_| true)
     }
 
+    /// `ExecCrossPartitionUpdate`: takes `old`, locked under `list.key`, out of its partition and puts it as
+    /// `new` in that of the leaf `to`, which the row at hand is of from then on.
+    pub(super) fn take_over(
+        &mut self,
+        list: &mut List,
+        (old, new): (&[Datum], &[Datum]),
+        to: usize,
+    ) -> Result<()> {
+        list.ops.push(RowOp::Delete(&list.key));
+        // Who comes for it is told that it is elsewhere, and does not follow it.
+        list.ops.push(RowOp::Moved(&list.key, b""));
+        self.index(list, Some(old), None, |_| true)?;
+        self.on = to;
+        self.value(new, &mut list.value)?;
+        self.key(new, &mut list.to)?;
+        list.ops.push(RowOp::Insert(&list.to, &list.value));
+        self.index(list, None, Some(new), |_| true)
+    }
+
     /// Deletes `row`, locked under `list.key`.
     pub(super) fn delete(&self, list: &mut List, row: &[Datum]) -> Result<()> {
         list.ops.push(RowOp::Delete(&list.key));
@@ -65,6 +85,7 @@ impl Target<'_> {
     }
 
     /// Notes what `new`, stored under `list.to`, refers to; `old` is what it was, under `list.key`.
+    #[inline]
     pub(super) fn refer(
         &self,
         list: &mut List,
@@ -76,7 +97,8 @@ impl Target<'_> {
         }
         let old = old.filter(|_| list.key == list.to);
         let (refs, to) = (&mut list.refs, &list.to[..]);
-        self.watch.refer(self.st, refs, (to, new), old)
+        self.watch
+            .refer(self.st, refs, (to, new), (old, self.refers()))
     }
 
     /// What others may refer to of `old`, which is `new` from now on, or no more.

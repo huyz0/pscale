@@ -21,6 +21,7 @@ mod error;
 mod explain;
 mod filled;
 mod foreign;
+mod foresee;
 mod guc;
 mod host;
 mod locks;

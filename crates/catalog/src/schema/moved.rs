@@ -10,8 +10,9 @@ use crate::alter::not_a;
 use crate::define::{Notice, error};
 use crate::relations::{Kind, VIEW, as_table};
 use crate::remove::skipped;
-use crate::snapshot::{Snapshot, Table};
+use crate::snapshot::Snapshot;
 use crate::stored::corrupt;
+use crate::table::Table;
 use crate::{Database, Error};
 
 impl Database {
@@ -31,7 +32,7 @@ impl Database {
         for id in known.members(from) {
             self.move_relation(txn, &known, id, to).await?;
         }
-        self.bump(txn)
+        self.bump(txn).await
     }
 
     /// `ALTER ... SET SCHEMA`.
@@ -95,7 +96,7 @@ impl Database {
             known = Snapshot::newest(txn, self).await?;
         }
         self.move_relation(txn, &known, found.id, &to).await?;
-        self.bump(txn)?;
+        self.bump(txn).await?;
         Ok(None)
     }
 

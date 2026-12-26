@@ -1,0 +1,248 @@
+permutation b2 y2 i1 x2 z2 c2 s3
+step b2: BEGIN;
+answer b2
+  done BEGIN
+  ready T
+step y2: INSERT INTO p SELECT i, 'two' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 2, i);
+answer y2
+  done INSERT 0 14
+  ready T
+step i1: CREATE INDEX p_b ON p (b);
+waits
+step x2: INSERT INTO p SELECT i, 'nil' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 0, i);
+answer x2
+  done INSERT 0 14
+  ready T
+step z2: INSERT INTO p SELECT i, 'one' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 1, i);
+answer z2
+  done INSERT 0 13
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer i1
+  done CREATE INDEX
+  ready I
+step s3: SELECT b, count(*), min(a), max(a) FROM p WHERE b > '' GROUP BY b ORDER BY b;
+answer s3
+  columns b:25:-1:-1:0 count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+  row nil | 14 | 20 | 60
+  row old | 9 | 1 | 9
+  row one | 13 | 21 | 59
+  row two | 14 | 22 | 56
+  done SELECT 4
+  ready I
+permutation b2 z2 i1 y2 x2 c2 s3
+step b2: BEGIN;
+answer b2
+  done BEGIN
+  ready T
+step z2: INSERT INTO p SELECT i, 'one' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 1, i);
+answer z2
+  done INSERT 0 13
+  ready T
+step i1: CREATE INDEX p_b ON p (b);
+waits
+step y2: INSERT INTO p SELECT i, 'two' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 2, i);
+answer y2
+  done INSERT 0 14
+  ready T
+step x2: INSERT INTO p SELECT i, 'nil' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 0, i);
+answer x2
+  done INSERT 0 14
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer i1
+  done CREATE INDEX
+  ready I
+step s3: SELECT b, count(*), min(a), max(a) FROM p WHERE b > '' GROUP BY b ORDER BY b;
+answer s3
+  columns b:25:-1:-1:0 count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+  row nil | 14 | 20 | 60
+  row old | 9 | 1 | 9
+  row one | 13 | 21 | 59
+  row two | 14 | 22 | 56
+  done SELECT 4
+  ready I
+permutation b2 x2 i1 y2 z2 r2 s3
+step b2: BEGIN;
+answer b2
+  done BEGIN
+  ready T
+step x2: INSERT INTO p SELECT i, 'nil' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 0, i);
+answer x2
+  done INSERT 0 14
+  ready T
+step i1: CREATE INDEX p_b ON p (b);
+waits
+step y2: INSERT INTO p SELECT i, 'two' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 2, i);
+answer y2
+  done INSERT 0 14
+  ready T
+step z2: INSERT INTO p SELECT i, 'one' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 1, i);
+answer z2
+  done INSERT 0 13
+  ready T
+step r2: ROLLBACK;
+answer r2
+  done ROLLBACK
+  ready I
+answer i1
+  done CREATE INDEX
+  ready I
+step s3: SELECT b, count(*), min(a), max(a) FROM p WHERE b > '' GROUP BY b ORDER BY b;
+answer s3
+  columns b:25:-1:-1:0 count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+  row old | 9 | 1 | 9
+  done SELECT 1
+  ready I
+permutation b2 z2 t1 x2 y2 c2 s3
+step b2: BEGIN;
+answer b2
+  done BEGIN
+  ready T
+step z2: INSERT INTO p SELECT i, 'one' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 1, i);
+answer z2
+  done INSERT 0 13
+  ready T
+step t1: TRUNCATE p;
+waits
+step x2: INSERT INTO p SELECT i, 'nil' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 0, i);
+answer x2
+  done INSERT 0 14
+  ready T
+step y2: INSERT INTO p SELECT i, 'two' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 2, i);
+answer y2
+  done INSERT 0 14
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer t1
+  done TRUNCATE TABLE
+  ready I
+step s3: SELECT b, count(*), min(a), max(a) FROM p WHERE b > '' GROUP BY b ORDER BY b;
+answer s3
+  columns b:25:-1:-1:0 count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+  done SELECT 0
+  ready I
+permutation b2 y2 a1 z2 x2 c2 s3
+step b2: BEGIN;
+answer b2
+  done BEGIN
+  ready T
+step y2: INSERT INTO p SELECT i, 'two' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 2, i);
+answer y2
+  done INSERT 0 14
+  ready T
+step a1: ALTER TABLE p ADD CONSTRAINT c CHECK (a < 100);
+waits
+step z2: INSERT INTO p SELECT i, 'one' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 1, i);
+answer z2
+  done INSERT 0 13
+  ready T
+step x2: INSERT INTO p SELECT i, 'nil' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 0, i);
+answer x2
+  done INSERT 0 14
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer a1
+  done ALTER TABLE
+  ready I
+step s3: SELECT b, count(*), min(a), max(a) FROM p WHERE b > '' GROUP BY b ORDER BY b;
+answer s3
+  columns b:25:-1:-1:0 count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+  row nil | 14 | 20 | 60
+  row old | 9 | 1 | 9
+  row one | 13 | 21 | 59
+  row two | 14 | 22 | 56
+  done SELECT 4
+  ready I
+permutation b1 i1 b2 y2 c1 z2 x2 c2 s3
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step i1: CREATE INDEX p_b ON p (b);
+answer i1
+  done CREATE INDEX
+  ready T
+step b2: BEGIN;
+answer b2
+  done BEGIN
+  ready T
+step y2: INSERT INTO p SELECT i, 'two' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 2, i);
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer y2
+  done INSERT 0 14
+  ready T
+step z2: INSERT INTO p SELECT i, 'one' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 1, i);
+answer z2
+  done INSERT 0 13
+  ready T
+step x2: INSERT INTO p SELECT i, 'nil' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 0, i);
+answer x2
+  done INSERT 0 14
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step s3: SELECT b, count(*), min(a), max(a) FROM p WHERE b > '' GROUP BY b ORDER BY b;
+answer s3
+  columns b:25:-1:-1:0 count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+  row nil | 14 | 20 | 60
+  row old | 9 | 1 | 9
+  row one | 13 | 21 | 59
+  row two | 14 | 22 | 56
+  done SELECT 4
+  ready I
+permutation b1 t1 b2 z2 c1 x2 c2 s3
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step t1: TRUNCATE p;
+answer t1
+  done TRUNCATE TABLE
+  ready T
+step b2: BEGIN;
+answer b2
+  done BEGIN
+  ready T
+step z2: INSERT INTO p SELECT i, 'one' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 1, i);
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer z2
+  done INSERT 0 13
+  ready T
+step x2: INSERT INTO p SELECT i, 'nil' FROM generate_series(20, 60) i WHERE satisfies_hash_partition('p'::regclass, 3, 0, i);
+answer x2
+  done INSERT 0 14
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step s3: SELECT b, count(*), min(a), max(a) FROM p WHERE b > '' GROUP BY b ORDER BY b;
+answer s3
+  columns b:25:-1:-1:0 count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+  row nil | 14 | 20 | 60
+  row one | 13 | 21 | 59
+  done SELECT 2
+  ready I

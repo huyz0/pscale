@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use pscale_catalog::Snapshot;
-use pscale_sql::{Catalog, Constraint, TableDef, ViewDef};
+use pscale_sql::{Catalog, Constraint, Division, TableDef, ViewDef};
 use pscale_store::{Txn, Weight};
 
 use super::{InGroup, key, slice};
@@ -61,6 +61,8 @@ pub(crate) struct Sized<'a> {
     pub(crate) txn: &'a Arc<Txn>,
     pub(crate) stop: &'a Arc<Stop>,
     pub(crate) db: u64,
+    /// The group that the transaction began in.
+    pub(crate) home: u64,
     /// Whether its tables may be in several groups.
     pub(crate) spread: bool,
 }
@@ -85,6 +87,35 @@ impl Sized<'_> {
 }
 
 impl Sized<'_> {
+    /// What the partitions of the transaction's own group tell about all of them, whose rows a hash has
+    /// spread. The others are not asked: a statement may want none of theirs, and one of their groups may
+    /// have no leader. Without any at home the first one tells.
+    fn weigh_parts(&self, by: &Division) -> Option<Weight> {
+        let parts: Vec<_> = { by.parts.iter().zip(by.shares.all()) }
+            .filter_map(|(id, share)| {
+                Some((self.catalog.by_id(*id)?, 1.0 / f64::from(share.modulus)))
+            })
+            .collect();
+        let at_home = |group| !self.spread || group == self.home;
+        let mut asked: Vec<_> = { parts.iter() }.filter(|p| at_home(p.0.group)).collect();
+        if asked.is_empty() {
+            asked.extend(parts.first());
+        }
+        let (mut found, mut share) = (Weight { keys: 0, own: 0 }, 0.0);
+        for (part, its) in asked {
+            let one = self.weigh((part.def.id, part.def.heap))?;
+            found.keys += one.keys;
+            found.own += one.own;
+            share += its;
+        }
+        // Without partitions it is 0 by 0, which makes 0 rows.
+        let times = parts.iter().map(|p| p.1).sum::<f64>() / share;
+        Some(Weight {
+            keys: (found.keys as f64 * times) as usize,
+            own: (found.own as f64 * times) as usize,
+        })
+    }
+
     fn whole(&self) -> pscale_syscat::Whole<'_> {
         pscale_syscat::Whole(self.catalog)
     }
@@ -145,7 +176,11 @@ impl Catalog for Sized<'_> {
         {
             return Some(s.rows);
         }
-        let Some(Weight { keys, own }) = self.weigh((table.id, table.heap)) else {
+        let weight = match &table.divided {
+            None => self.weigh((table.id, table.heap)),
+            Some(d) => self.weigh_parts(d),
+        };
+        let Some(Weight { keys, own }) = weight else {
             return known.map(|s| s.rows);
         };
         let of = |rows: usize| (rows as f64).max(SMALL);

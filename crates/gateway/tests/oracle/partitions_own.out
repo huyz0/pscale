@@ -1,0 +1,430 @@
+> create table t (a int, b int) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table t0 partition of t for values with (modulus 3, remainder 0)
+done CREATE TABLE
+ready I
+> create table t1 partition of t for values with (modulus 3, remainder 1)
+done CREATE TABLE
+ready I
+> create table t2 partition of t for values with (modulus 3, remainder 2)
+done CREATE TABLE
+ready I
+> insert into t select i, i from generate_series(1, 20) i
+done INSERT 0 20
+ready I
+> create table o (x int)
+done CREATE TABLE
+ready I
+> insert into o select generate_series(1, 20)
+done INSERT 0 20
+ready I
+> select x, l.b from o, lateral (select b from t where a = x order by b limit 1) l order by 1
+columns x:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+row 6 | 6
+row 7 | 7
+row 8 | 8
+row 9 | 9
+row 10 | 10
+row 11 | 11
+row 12 | 12
+row 13 | 13
+row 14 | 14
+row 15 | 15
+row 16 | 16
+row 17 | 17
+row 18 | 18
+row 19 | 19
+row 20 | 20
+done SELECT 20
+ready I
+> select x, l.b from o left join lateral (select sum(b) b from t where a = x) l on true order by 1
+columns x:23:4:-1:0 b:20:8:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+row 6 | 6
+row 7 | 7
+row 8 | 8
+row 9 | 9
+row 10 | 10
+row 11 | 11
+row 12 | 12
+row 13 | 13
+row 14 | 14
+row 15 | 15
+row 16 | 16
+row 17 | 17
+row 18 | 18
+row 19 | 19
+row 20 | 20
+done SELECT 20
+ready I
+> select x, (select max(b) from t where a = x) from o order by 1
+columns x:23:4:-1:0 max:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+row 6 | 6
+row 7 | 7
+row 8 | 8
+row 9 | 9
+row 10 | 10
+row 11 | 11
+row 12 | 12
+row 13 | 13
+row 14 | 14
+row 15 | 15
+row 16 | 16
+row 17 | 17
+row 18 | 18
+row 19 | 19
+row 20 | 20
+done SELECT 20
+ready I
+> select x, (select count(*) from t where a = x + 1 and b > 3) from o order by 1
+columns x:23:4:-1:0 count:20:8:-1:0
+row 1 | 0
+row 2 | 0
+row 3 | 1
+row 4 | 1
+row 5 | 1
+row 6 | 1
+row 7 | 1
+row 8 | 1
+row 9 | 1
+row 10 | 1
+row 11 | 1
+row 12 | 1
+row 13 | 1
+row 14 | 1
+row 15 | 1
+row 16 | 1
+row 17 | 1
+row 18 | 1
+row 19 | 1
+row 20 | 0
+done SELECT 20
+ready I
+> select x from o where exists (select from t where a = x and b % 2 = 0 limit 1) order by 1
+columns x:23:4:-1:0
+row 2
+row 4
+row 6
+row 8
+row 10
+row 12
+row 14
+row 16
+row 18
+row 20
+done SELECT 10
+ready I
+> select x, l.b from o, lateral (select t.b from t join t u on u.a = t.a where t.a = x offset 0) l order by 1
+columns x:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+row 6 | 6
+row 7 | 7
+row 8 | 8
+row 9 | 9
+row 10 | 10
+row 11 | 11
+row 12 | 12
+row 13 | 13
+row 14 | 14
+row 15 | 15
+row 16 | 16
+row 17 | 17
+row 18 | 18
+row 19 | 19
+row 20 | 20
+done SELECT 20
+ready I
+> create index on t (a, b)
+done CREATE INDEX
+ready I
+> analyze t
+done ANALYZE
+ready I
+> select x, l.b from o, lateral (select b from t where a = x order by b limit 1) l order by 1
+columns x:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+row 6 | 6
+row 7 | 7
+row 8 | 8
+row 9 | 9
+row 10 | 10
+row 11 | 11
+row 12 | 12
+row 13 | 13
+row 14 | 14
+row 15 | 15
+row 16 | 16
+row 17 | 17
+row 18 | 18
+row 19 | 19
+row 20 | 20
+done SELECT 20
+ready I
+> select x, l.b from o, lateral (select b from t where a = x and b >= x order by a, b limit 1) l order by 1
+columns x:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+row 6 | 6
+row 7 | 7
+row 8 | 8
+row 9 | 9
+row 10 | 10
+row 11 | 11
+row 12 | 12
+row 13 | 13
+row 14 | 14
+row 15 | 15
+row 16 | 16
+row 17 | 17
+row 18 | 18
+row 19 | 19
+row 20 | 20
+done SELECT 20
+ready I
+> select x, (select count(*) from t where a = x or a = x + 1) from o order by 1
+columns x:23:4:-1:0 count:20:8:-1:0
+row 1 | 2
+row 2 | 2
+row 3 | 2
+row 4 | 2
+row 5 | 2
+row 6 | 2
+row 7 | 2
+row 8 | 2
+row 9 | 2
+row 10 | 2
+row 11 | 2
+row 12 | 2
+row 13 | 2
+row 14 | 2
+row 15 | 2
+row 16 | 2
+row 17 | 2
+row 18 | 2
+row 19 | 2
+row 20 | 1
+done SELECT 20
+ready I
+> delete from o where x = (select max(b) from t where a = x and b > 10)
+done DELETE 10
+ready I
+> select * from o order by 1
+columns x:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+row 10
+done SELECT 10
+ready I
+> update o set x = (select sum(-b) from t where a = x)
+done UPDATE 10
+ready I
+> select * from o order by 1
+columns x:23:4:-1:0
+row -10
+row -9
+row -8
+row -7
+row -6
+row -5
+row -4
+row -3
+row -2
+row -1
+done SELECT 10
+ready I
+> drop table o, t
+done DROP TABLE
+ready I
+> create table f (id int primary key, p int, q text) partition by hash (id)
+done CREATE TABLE
+ready I
+> create table f0 partition of f for values with (modulus 1, remainder 0)
+done CREATE TABLE
+ready I
+> create unique index on f0 (p)
+done CREATE INDEX
+ready I
+> create index f0_q on f0 (q)
+done CREATE INDEX
+ready I
+> insert into f values (1, 5, 'x')
+done INSERT 0 1
+ready I
+> delete from f
+done DELETE 1
+ready I
+> insert into f values (1, 5, 'y')
+done INSERT 0 1
+ready I
+> set enable_seqscan = off
+done SET
+ready I
+> select * from f0 where p = 5
+columns id:23:4:-1:0 p:23:4:-1:0 q:25:-1:-1:0
+row 1 | 5 | y
+done SELECT 1
+ready I
+> select * from f0 where q = 'x'
+columns id:23:4:-1:0 p:23:4:-1:0 q:25:-1:-1:0
+done SELECT 0
+ready I
+> delete from f where id = 1
+done DELETE 1
+ready I
+> insert into f values (2, 5, 'z')
+done INSERT 0 1
+ready I
+> insert into f values (3, 5, 'z')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "f0_p_idx" | D Key (p)=(5) already exists. | s public | t f0 | n f0_p_idx
+ready I
+> update f set p = 6
+done UPDATE 1
+ready I
+> insert into f values (3, 5, 'z')
+done INSERT 0 1
+ready I
+> delete from f using (values (3)) v (i) where id = i
+done DELETE 1
+ready I
+> insert into f values (4, 5, 'z')
+done INSERT 0 1
+ready I
+> drop table f
+done DROP TABLE
+ready I
+> create table g (a int, b int) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table g0 partition of g for values with (modulus 1, remainder 0)
+done CREATE TABLE
+ready I
+> create unique index on g0 (b)
+done CREATE INDEX
+ready I
+> create table r (id int primary key)
+done CREATE TABLE
+ready I
+> insert into r values (5)
+done INSERT 0 1
+ready I
+> \copying '1\t5\n' done
+> copy g from stdin
+copy in 0 0,0
+done COPY 1
+ready I
+> select * from g0 where b = 5
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 5
+done SELECT 1
+ready I
+> \copying '2\t5\n' done
+> copy g from stdin
+copy in 0 0,0
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "g0_b_idx" | D Key (b)=(5) already exists. | W COPY g, line 1 | s public | t g0 | n g0_b_idx
+ready I
+> alter table g0 add foreign key (b) references r
+done ALTER TABLE
+ready I
+> \copying '2\t6\n' done
+> copy g from stdin
+copy in 0 0,0
+error | S ERROR | C 23503 | M insert or update on table "g0" violates foreign key constraint "g0_b_fkey" | D Key (b)=(6) is not present in table "r". | s public | t g0 | n g0_b_fkey
+ready I
+> insert into g values (2, 6)
+error | S ERROR | C 23503 | M insert or update on table "g0" violates foreign key constraint "g0_b_fkey" | D Key (b)=(6) is not present in table "r". | s public | t g0 | n g0_b_fkey
+ready I
+> select * from g
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 5
+done SELECT 1
+ready I
+> delete from r
+error | S ERROR | C 23503 | M update or delete on table "r" violates foreign key constraint "g0_b_fkey" on table "g0" | D Key (id)=(5) is still referenced from table "g0". | s public | t g0 | n g0_b_fkey
+ready I
+> delete from g
+done DELETE 1
+ready I
+> delete from r
+done DELETE 1
+ready I
+> drop table g, r
+done DROP TABLE
+ready I
+> create table p (id int primary key)
+done CREATE TABLE
+ready I
+> create table f (id int primary key, p int references p) partition by hash (id)
+done CREATE TABLE
+ready I
+> create table f0 partition of f for values with (modulus 1, remainder 0)
+done CREATE TABLE
+ready I
+> alter table f0 drop constraint f_p_fkey
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "f_p_fkey" of relation "f0"
+ready I
+> alter table f0 drop constraint f_p_fkey cascade
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "f_p_fkey" of relation "f0"
+ready I
+> alter table f0 alter constraint f_p_fkey deferrable
+error | S ERROR | C XX000 | M cannot alter constraint "f_p_fkey" on relation "f0" | D Constraint "f_p_fkey" is derived from constraint "f_p_fkey" of relation "f". | H You may alter the constraint it derives from instead.
+ready I
+> alter table only f0 drop constraint f_p_fkey
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "f_p_fkey" of relation "f0"
+ready I
+> alter table f0 drop constraint if exists f_p_fkey
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "f_p_fkey" of relation "f0"
+ready I
+> insert into f values (1, 1)
+error | S ERROR | C 23503 | M insert or update on table "f0" violates foreign key constraint "f_p_fkey" | D Key (p)=(1) is not present in table "p". | s public | t f0 | n f_p_fkey
+ready I
+> alter table f alter constraint f_p_fkey deferrable
+done ALTER TABLE
+ready I
+> alter table f drop constraint f_p_fkey
+done ALTER TABLE
+ready I
+> insert into f values (1, 1)
+done INSERT 0 1
+ready I
+> alter table f0 add constraint own foreign key (id) references p
+error | S ERROR | C 23503 | M insert or update on table "f0" violates foreign key constraint "own" | D Key (id)=(1) is not present in table "p". | s public | t f0 | n own
+ready I
+> alter table f0 drop constraint own
+error | S ERROR | C 42704 | M constraint "own" of relation "f0" does not exist
+ready I
+> drop table f, p
+done DROP TABLE
+ready I

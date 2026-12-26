@@ -30,6 +30,8 @@ struct Index {
     included: Vec<Key>,
     /// `name=value`, with commas between them.
     options: Option<String>,
+    /// Whether its table is divided, whose partitions have indexes of their own.
+    divided: bool,
 }
 
 struct Key {
@@ -95,6 +97,7 @@ fn built_in(oid: u32) -> Option<Index> {
         keys: keys.collect(),
         included: Vec::new(),
         options: None,
+        divided: false,
     })
 }
 
@@ -144,6 +147,7 @@ impl Path {
                 .collect(),
             included: i.columns[i.keys..].iter().map(included).collect(),
             options: i.options.clone(),
+            divided: t.is_divided(),
         })
     }
 
@@ -157,6 +161,9 @@ impl Path {
         }
         let unique = if i.unique { "UNIQUE " } else { "" };
         let mut out = format!("CREATE {unique}INDEX {} ON ", quote_ident(&i.name));
+        if i.divided {
+            out.push_str("ONLY ");
+        }
         let visible = || self.directory.relation(&self.schemas(), &i.table) == Some(i.of);
         self.push_schema(pretty && visible(), i.schema, &mut out);
         out.push_str(&format!("{} USING {} (", quote_ident(&i.table), i.method));

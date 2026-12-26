@@ -1,0 +1,418 @@
+permutation pa_merge1 c1 pa_merge2c_dup a2
+step pa_merge1: MERGE INTO pa_target t   USING (SELECT 1 as key, 'pa_merge1' as val) s   ON s.key = t.key   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, s.val)   WHEN MATCHED THEN     UPDATE set val = t.val || ' updated by ' || s.val;
+answer pa_merge1
+  done MERGE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step pa_merge2c_dup: MERGE INTO pa_target t   USING (VALUES (1), (1)) v(a)   ON t.key = v.a   WHEN MATCHED THEN 	UPDATE set val = t.val || ' updated by pa_merge2c_dup';  -- should fail
+answer pa_merge2c_dup
+  error | S ERROR | C 21000 | M MERGE command cannot affect row a second time | H Ensure that not more than one source row matches any one target row.
+  ready E
+step a2: ABORT;
+answer a2
+  done ROLLBACK
+  ready I
+permutation pa_merge1 pa_merge2a c1 pa_select2 c2
+step pa_merge1: MERGE INTO pa_target t   USING (SELECT 1 as key, 'pa_merge1' as val) s   ON s.key = t.key   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, s.val)   WHEN MATCHED THEN     UPDATE set val = t.val || ' updated by ' || s.val;
+answer pa_merge1
+  done MERGE 1
+  ready T
+step pa_merge2a: WITH m AS (MERGE INTO pa_target t   USING (SELECT 1 as key, 'pa_merge2a' as val) s   ON s.key = t.key   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, s.val)   WHEN MATCHED THEN 	UPDATE set key = t.key + 2, val = t.val || ' updated by ' || s.val   WHEN NOT MATCHED BY SOURCE THEN 	UPDATE set key = t.key + 2, val = t.val || ' source not matched by pa_merge2a'   RETURNING merge_action(), t.*)   SELECT * FROM m ORDER BY key;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer pa_merge2a
+  columns merge_action:25:-1:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row UPDATE | 3 | initial updated by pa_merge1 updated by pa_merge2a
+  row UPDATE | 4 | initial source not matched by pa_merge2a
+  done SELECT 2
+  ready T
+step pa_select2: SELECT tableoid::regclass, * FROM pa_target ORDER BY key, val;
+answer pa_select2
+  columns tableoid:2205:4:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row part2 | 3 | initial updated by pa_merge1 updated by pa_merge2a
+  row part2 | 4 | initial source not matched by pa_merge2a
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation pa_merge1 pa_merge2a a1 pa_select2 c2
+step pa_merge1: MERGE INTO pa_target t   USING (SELECT 1 as key, 'pa_merge1' as val) s   ON s.key = t.key   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, s.val)   WHEN MATCHED THEN     UPDATE set val = t.val || ' updated by ' || s.val;
+answer pa_merge1
+  done MERGE 1
+  ready T
+step pa_merge2a: WITH m AS (MERGE INTO pa_target t   USING (SELECT 1 as key, 'pa_merge2a' as val) s   ON s.key = t.key   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, s.val)   WHEN MATCHED THEN 	UPDATE set key = t.key + 2, val = t.val || ' updated by ' || s.val   WHEN NOT MATCHED BY SOURCE THEN 	UPDATE set key = t.key + 2, val = t.val || ' source not matched by pa_merge2a'   RETURNING merge_action(), t.*)   SELECT * FROM m ORDER BY key;
+waits
+step a1: ABORT;
+answer a1
+  done ROLLBACK
+  ready I
+answer pa_merge2a
+  columns merge_action:25:-1:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row UPDATE | 3 | initial updated by pa_merge2a
+  row UPDATE | 4 | initial source not matched by pa_merge2a
+  done SELECT 2
+  ready T
+step pa_select2: SELECT tableoid::regclass, * FROM pa_target ORDER BY key, val;
+answer pa_select2
+  columns tableoid:2205:4:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row part2 | 3 | initial updated by pa_merge2a
+  row part2 | 4 | initial source not matched by pa_merge2a
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation pa_merge2 pa_merge2a c1 pa_select2 c2
+step pa_merge2: MERGE INTO pa_target t   USING (SELECT 1 as key, 'pa_merge2' as val) s   ON s.key = t.key   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, s.val)   WHEN MATCHED THEN     UPDATE set key = t.key + 2, val = t.val || ' updated by ' || s.val;
+answer pa_merge2
+  done MERGE 1
+  ready T
+step pa_merge2a: WITH m AS (MERGE INTO pa_target t   USING (SELECT 1 as key, 'pa_merge2a' as val) s   ON s.key = t.key   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, s.val)   WHEN MATCHED THEN 	UPDATE set key = t.key + 2, val = t.val || ' updated by ' || s.val   WHEN NOT MATCHED BY SOURCE THEN 	UPDATE set key = t.key + 2, val = t.val || ' source not matched by pa_merge2a'   RETURNING merge_action(), t.*)   SELECT * FROM m ORDER BY key;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer pa_merge2a
+  error | S ERROR | C 40001 | M tuple to be locked was already moved to another partition due to concurrent update
+  ready E
+step pa_select2: SELECT tableoid::regclass, * FROM pa_target ORDER BY key, val;
+answer pa_select2
+  error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I
+permutation pa_merge2 pa_merge2a a1 pa_select2 c2
+step pa_merge2: MERGE INTO pa_target t   USING (SELECT 1 as key, 'pa_merge2' as val) s   ON s.key = t.key   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, s.val)   WHEN MATCHED THEN     UPDATE set key = t.key + 2, val = t.val || ' updated by ' || s.val;
+answer pa_merge2
+  done MERGE 1
+  ready T
+step pa_merge2a: WITH m AS (MERGE INTO pa_target t   USING (SELECT 1 as key, 'pa_merge2a' as val) s   ON s.key = t.key   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, s.val)   WHEN MATCHED THEN 	UPDATE set key = t.key + 2, val = t.val || ' updated by ' || s.val   WHEN NOT MATCHED BY SOURCE THEN 	UPDATE set key = t.key + 2, val = t.val || ' source not matched by pa_merge2a'   RETURNING merge_action(), t.*)   SELECT * FROM m ORDER BY key;
+waits
+step a1: ABORT;
+answer a1
+  done ROLLBACK
+  ready I
+answer pa_merge2a
+  columns merge_action:25:-1:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row UPDATE | 3 | initial updated by pa_merge2a
+  row UPDATE | 4 | initial source not matched by pa_merge2a
+  done SELECT 2
+  ready T
+step pa_select2: SELECT tableoid::regclass, * FROM pa_target ORDER BY key, val;
+answer pa_select2
+  columns tableoid:2205:4:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row part2 | 3 | initial updated by pa_merge2a
+  row part2 | 4 | initial source not matched by pa_merge2a
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation pa_merge2 c1 pa_merge2a pa_select2 c2
+step pa_merge2: MERGE INTO pa_target t   USING (SELECT 1 as key, 'pa_merge2' as val) s   ON s.key = t.key   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, s.val)   WHEN MATCHED THEN     UPDATE set key = t.key + 2, val = t.val || ' updated by ' || s.val;
+answer pa_merge2
+  done MERGE 1
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step pa_merge2a: WITH m AS (MERGE INTO pa_target t   USING (SELECT 1 as key, 'pa_merge2a' as val) s   ON s.key = t.key   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, s.val)   WHEN MATCHED THEN 	UPDATE set key = t.key + 2, val = t.val || ' updated by ' || s.val   WHEN NOT MATCHED BY SOURCE THEN 	UPDATE set key = t.key + 2, val = t.val || ' source not matched by pa_merge2a'   RETURNING merge_action(), t.*)   SELECT * FROM m ORDER BY key;
+answer pa_merge2a
+  columns merge_action:25:-1:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row INSERT | 1 | pa_merge2a
+  row UPDATE | 4 | initial source not matched by pa_merge2a
+  row UPDATE | 5 | initial updated by pa_merge2 source not matched by pa_merge2a
+  done SELECT 3
+  ready T
+step pa_select2: SELECT tableoid::regclass, * FROM pa_target ORDER BY key, val;
+answer pa_select2
+  columns tableoid:2205:4:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row part1 | 1 | pa_merge2a
+  row part2 | 4 | initial source not matched by pa_merge2a
+  row part2 | 5 | initial updated by pa_merge2 source not matched by pa_merge2a
+  done SELECT 3
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation pa_merge3 pa_merge2b_when c1 pa_select2 c2
+step pa_merge3: MERGE INTO pa_target t   USING (SELECT 1 as key, 'pa_merge2' as val) s   ON s.key = t.key   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, s.val)   WHEN MATCHED THEN     UPDATE set val = 'prefix ' || t.val;
+answer pa_merge3
+  done MERGE 1
+  ready T
+step pa_merge2b_when: MERGE INTO pa_target t   USING (SELECT 1 as key, 'pa_merge2b_when' as val) s   ON s.key = t.key   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, s.val)   WHEN MATCHED AND t.val like 'initial%' THEN 	UPDATE set key = t.key + 2, val = t.val || ' updated by ' || s.val;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer pa_merge2b_when
+  done MERGE 0
+  ready T
+step pa_select2: SELECT tableoid::regclass, * FROM pa_target ORDER BY key, val;
+answer pa_select2
+  columns tableoid:2205:4:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row part1 | 1 | prefix initial
+  row part1 | 2 | initial
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation pa_merge1 pa_merge2b_when c1 pa_select2 c2
+step pa_merge1: MERGE INTO pa_target t   USING (SELECT 1 as key, 'pa_merge1' as val) s   ON s.key = t.key   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, s.val)   WHEN MATCHED THEN     UPDATE set val = t.val || ' updated by ' || s.val;
+answer pa_merge1
+  done MERGE 1
+  ready T
+step pa_merge2b_when: MERGE INTO pa_target t   USING (SELECT 1 as key, 'pa_merge2b_when' as val) s   ON s.key = t.key   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, s.val)   WHEN MATCHED AND t.val like 'initial%' THEN 	UPDATE set key = t.key + 2, val = t.val || ' updated by ' || s.val;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer pa_merge2b_when
+  done MERGE 1
+  ready T
+step pa_select2: SELECT tableoid::regclass, * FROM pa_target ORDER BY key, val;
+answer pa_select2
+  columns tableoid:2205:4:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row part1 | 2 | initial
+  row part2 | 3 | initial updated by pa_merge1 updated by pa_merge2b_when
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation pa_merge1 pa_merge2c_dup c1 a2
+step pa_merge1: MERGE INTO pa_target t   USING (SELECT 1 as key, 'pa_merge1' as val) s   ON s.key = t.key   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, s.val)   WHEN MATCHED THEN     UPDATE set val = t.val || ' updated by ' || s.val;
+answer pa_merge1
+  done MERGE 1
+  ready T
+step pa_merge2c_dup: MERGE INTO pa_target t   USING (VALUES (1), (1)) v(a)   ON t.key = v.a   WHEN MATCHED THEN 	UPDATE set val = t.val || ' updated by pa_merge2c_dup';  -- should fail
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer pa_merge2c_dup
+  error | S ERROR | C 21000 | M MERGE command cannot affect row a second time | H Ensure that not more than one source row matches any one target row.
+  ready E
+step a2: ABORT;
+answer a2
+  done ROLLBACK
+  ready I
+permutation pa_update pa_merge2d c1 pa_select2 c2
+step pa_update: UPDATE pa_target SET val = val || ' updated by pa_update' WHERE key = 1;
+answer pa_update
+  done UPDATE 1
+  ready T
+step pa_merge2d: MERGE INTO pa_target t   USING (VALUES (1), (5)) s (key)   ON s.key = t.key   WHEN MATCHED AND t.val = 'initial' THEN 	DELETE   WHEN MATCHED THEN 	UPDATE SET val = t.val || ' and kept'   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, 'inserted');
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer pa_merge2d
+  done MERGE 2
+  ready T
+step pa_select2: SELECT tableoid::regclass, * FROM pa_target ORDER BY key, val;
+answer pa_select2
+  columns tableoid:2205:4:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row part1 | 1 | initial updated by pa_update and kept
+  row part1 | 2 | initial
+  row part2 | 5 | inserted
+  done SELECT 3
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation pa_update pa_merge2d a1 pa_select2 c2
+step pa_update: UPDATE pa_target SET val = val || ' updated by pa_update' WHERE key = 1;
+answer pa_update
+  done UPDATE 1
+  ready T
+step pa_merge2d: MERGE INTO pa_target t   USING (VALUES (1), (5)) s (key)   ON s.key = t.key   WHEN MATCHED AND t.val = 'initial' THEN 	DELETE   WHEN MATCHED THEN 	UPDATE SET val = t.val || ' and kept'   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, 'inserted');
+waits
+step a1: ABORT;
+answer a1
+  done ROLLBACK
+  ready I
+answer pa_merge2d
+  done MERGE 2
+  ready T
+step pa_select2: SELECT tableoid::regclass, * FROM pa_target ORDER BY key, val;
+answer pa_select2
+  columns tableoid:2205:4:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row part1 | 2 | initial
+  row part2 | 5 | inserted
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation pa_move pa_merge2d c1 pa_select2 c2
+step pa_move: UPDATE pa_target SET key = 3 WHERE key = 1;
+answer pa_move
+  done UPDATE 1
+  ready T
+step pa_merge2d: MERGE INTO pa_target t   USING (VALUES (1), (5)) s (key)   ON s.key = t.key   WHEN MATCHED AND t.val = 'initial' THEN 	DELETE   WHEN MATCHED THEN 	UPDATE SET val = t.val || ' and kept'   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, 'inserted');
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer pa_merge2d
+  error | S ERROR | C 40001 | M tuple to be locked was already moved to another partition due to concurrent update
+  ready E
+step pa_select2: SELECT tableoid::regclass, * FROM pa_target ORDER BY key, val;
+answer pa_select2
+  error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+  ready E
+step c2: COMMIT;
+answer c2
+  done ROLLBACK
+  ready I
+permutation pa_move pa_merge2d a1 pa_select2 c2
+step pa_move: UPDATE pa_target SET key = 3 WHERE key = 1;
+answer pa_move
+  done UPDATE 1
+  ready T
+step pa_merge2d: MERGE INTO pa_target t   USING (VALUES (1), (5)) s (key)   ON s.key = t.key   WHEN MATCHED AND t.val = 'initial' THEN 	DELETE   WHEN MATCHED THEN 	UPDATE SET val = t.val || ' and kept'   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, 'inserted');
+waits
+step a1: ABORT;
+answer a1
+  done ROLLBACK
+  ready I
+answer pa_merge2d
+  done MERGE 2
+  ready T
+step pa_select2: SELECT tableoid::regclass, * FROM pa_target ORDER BY key, val;
+answer pa_select2
+  columns tableoid:2205:4:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row part1 | 2 | initial
+  row part2 | 5 | inserted
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation pa_delete pa_merge2d c1 pa_select2 c2
+step pa_delete: DELETE FROM pa_target WHERE key = 1;
+answer pa_delete
+  done DELETE 1
+  ready T
+step pa_merge2d: MERGE INTO pa_target t   USING (VALUES (1), (5)) s (key)   ON s.key = t.key   WHEN MATCHED AND t.val = 'initial' THEN 	DELETE   WHEN MATCHED THEN 	UPDATE SET val = t.val || ' and kept'   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, 'inserted');
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer pa_merge2d
+  done MERGE 2
+  ready T
+step pa_select2: SELECT tableoid::regclass, * FROM pa_target ORDER BY key, val;
+answer pa_select2
+  columns tableoid:2205:4:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row part1 | 1 | inserted
+  row part1 | 2 | initial
+  row part2 | 5 | inserted
+  done SELECT 3
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation pa_delete pa_merge2d a1 pa_select2 c2
+step pa_delete: DELETE FROM pa_target WHERE key = 1;
+answer pa_delete
+  done DELETE 1
+  ready T
+step pa_merge2d: MERGE INTO pa_target t   USING (VALUES (1), (5)) s (key)   ON s.key = t.key   WHEN MATCHED AND t.val = 'initial' THEN 	DELETE   WHEN MATCHED THEN 	UPDATE SET val = t.val || ' and kept'   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, 'inserted');
+waits
+step a1: ABORT;
+answer a1
+  done ROLLBACK
+  ready I
+answer pa_merge2d
+  done MERGE 2
+  ready T
+step pa_select2: SELECT tableoid::regclass, * FROM pa_target ORDER BY key, val;
+answer pa_select2
+  columns tableoid:2205:4:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row part1 | 2 | initial
+  row part2 | 5 | inserted
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation pa_insert pa_merge2d c1 pa_select2 c2
+step pa_insert: INSERT INTO pa_target VALUES (5, 'new');
+answer pa_insert
+  done INSERT 0 1
+  ready T
+step pa_merge2d: MERGE INTO pa_target t   USING (VALUES (1), (5)) s (key)   ON s.key = t.key   WHEN MATCHED AND t.val = 'initial' THEN 	DELETE   WHEN MATCHED THEN 	UPDATE SET val = t.val || ' and kept'   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, 'inserted');
+answer pa_merge2d
+  done MERGE 2
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step pa_select2: SELECT tableoid::regclass, * FROM pa_target ORDER BY key, val;
+answer pa_select2
+  columns tableoid:2205:4:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row part1 | 2 | initial
+  row part2 | 5 | inserted
+  row part2 | 5 | new
+  done SELECT 3
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation pa_insert pa_merge2d a1 pa_select2 c2
+step pa_insert: INSERT INTO pa_target VALUES (5, 'new');
+answer pa_insert
+  done INSERT 0 1
+  ready T
+step pa_merge2d: MERGE INTO pa_target t   USING (VALUES (1), (5)) s (key)   ON s.key = t.key   WHEN MATCHED AND t.val = 'initial' THEN 	DELETE   WHEN MATCHED THEN 	UPDATE SET val = t.val || ' and kept'   WHEN NOT MATCHED THEN 	INSERT VALUES (s.key, 'inserted');
+answer pa_merge2d
+  done MERGE 2
+  ready T
+step a1: ABORT;
+answer a1
+  done ROLLBACK
+  ready I
+step pa_select2: SELECT tableoid::regclass, * FROM pa_target ORDER BY key, val;
+answer pa_select2
+  columns tableoid:2205:4:-1:0 key:23:4:-1:0 val:25:-1:-1:0
+  row part1 | 2 | initial
+  row part2 | 5 | inserted
+  done SELECT 2
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I

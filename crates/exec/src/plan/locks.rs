@@ -31,7 +31,8 @@ pub enum IfHeld {
 pub struct RowLock {
     /// The table.
     pub table: TableRef,
-    /// The columns of the input that are the table's primary key.
+    /// The columns of the input that are the table's primary key; those of the partition key that it lacks
+    /// follow, if the table is divided.
     pub key: Vec<usize>,
     /// How strong it is.
     pub strength: Strength,

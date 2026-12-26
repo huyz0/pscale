@@ -1,0 +1,446 @@
+permutation b1 i1 n2 c1 s3 a3
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step i1: CREATE INDEX p0_b ON p0 (b);
+answer i1
+  done CREATE INDEX
+  ready T
+step n2: INSERT INTO p SELECT i, 'new' FROM generate_series(12, 12) i RETURNING a, b;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer n2
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  done INSERT 0 1
+  ready I
+step s3: SELECT a, b FROM p0 WHERE b IN ('old', 'new', 'set') ORDER BY b, a;
+answer s3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  row 1 | old
+  row 2 | old
+  done SELECT 3
+  ready I
+step a3: SELECT a, b FROM p ORDER BY a;
+answer a3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | old
+  row 2 | old
+  row 3 | old
+  row 4 | old
+  row 5 | old
+  row 6 | old
+  row 12 | new
+  done SELECT 7
+  ready I
+permutation b1 i1 n2 r1 s3 a3
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step i1: CREATE INDEX p0_b ON p0 (b);
+answer i1
+  done CREATE INDEX
+  ready T
+step n2: INSERT INTO p SELECT i, 'new' FROM generate_series(12, 12) i RETURNING a, b;
+waits
+step r1: ROLLBACK;
+answer r1
+  done ROLLBACK
+  ready I
+answer n2
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  done INSERT 0 1
+  ready I
+step s3: SELECT a, b FROM p0 WHERE b IN ('old', 'new', 'set') ORDER BY b, a;
+answer s3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  row 1 | old
+  row 2 | old
+  done SELECT 3
+  ready I
+step a3: SELECT a, b FROM p ORDER BY a;
+answer a3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | old
+  row 2 | old
+  row 3 | old
+  row 4 | old
+  row 5 | old
+  row 6 | old
+  row 12 | new
+  done SELECT 7
+  ready I
+permutation b1 i1 k2 c1 s3 a3
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step i1: CREATE INDEX p0_b ON p0 (b);
+answer i1
+  done CREATE INDEX
+  ready T
+step k2: INSERT INTO p VALUES (12, 'new') RETURNING a, b;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer k2
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  done INSERT 0 1
+  ready I
+step s3: SELECT a, b FROM p0 WHERE b IN ('old', 'new', 'set') ORDER BY b, a;
+answer s3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  row 1 | old
+  row 2 | old
+  done SELECT 3
+  ready I
+step a3: SELECT a, b FROM p ORDER BY a;
+answer a3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | old
+  row 2 | old
+  row 3 | old
+  row 4 | old
+  row 5 | old
+  row 6 | old
+  row 12 | new
+  done SELECT 7
+  ready I
+permutation b1 u1 n2 c1 s3 a3
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step u1: CREATE UNIQUE INDEX p0_u ON p0 (b, a);
+answer u1
+  done CREATE INDEX
+  ready T
+step n2: INSERT INTO p SELECT i, 'new' FROM generate_series(12, 12) i RETURNING a, b;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer n2
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  done INSERT 0 1
+  ready I
+step s3: SELECT a, b FROM p0 WHERE b IN ('old', 'new', 'set') ORDER BY b, a;
+answer s3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  row 1 | old
+  row 2 | old
+  done SELECT 3
+  ready I
+step a3: SELECT a, b FROM p ORDER BY a;
+answer a3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | old
+  row 2 | old
+  row 3 | old
+  row 4 | old
+  row 5 | old
+  row 6 | old
+  row 12 | new
+  done SELECT 7
+  ready I
+permutation b1 u1 w2 c1 s3 a3
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step u1: CREATE UNIQUE INDEX p0_u ON p0 (b, a);
+answer u1
+  done CREATE INDEX
+  ready T
+step w2: UPDATE p SET b = 'set' WHERE b = 'old' AND a IN (1, 2, 12) RETURNING a, b;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer w2
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | set
+  row 2 | set
+  done UPDATE 2
+  ready I
+step s3: SELECT a, b FROM p0 WHERE b IN ('old', 'new', 'set') ORDER BY b, a;
+answer s3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | set
+  row 2 | set
+  done SELECT 2
+  ready I
+step a3: SELECT a, b FROM p ORDER BY a;
+answer a3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | set
+  row 2 | set
+  row 3 | old
+  row 4 | old
+  row 5 | old
+  row 6 | old
+  done SELECT 6
+  ready I
+permutation b1 t1 n2 c1 s3 a3
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step t1: TRUNCATE p0;
+answer t1
+  done TRUNCATE TABLE
+  ready T
+step n2: INSERT INTO p SELECT i, 'new' FROM generate_series(12, 12) i RETURNING a, b;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer n2
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  done INSERT 0 1
+  ready I
+step s3: SELECT a, b FROM p0 WHERE b IN ('old', 'new', 'set') ORDER BY b, a;
+answer s3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  done SELECT 1
+  ready I
+step a3: SELECT a, b FROM p ORDER BY a;
+answer a3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 3 | old
+  row 4 | old
+  row 5 | old
+  row 6 | old
+  row 12 | new
+  done SELECT 5
+  ready I
+permutation x2 b1 i1 n2 c1 c2 s3 a3
+step x2: BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT count(*) FROM p;
+answer x2
+  done BEGIN
+  columns count:20:8:-1:0
+  row 6
+  done SELECT 1
+  ready T
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step i1: CREATE INDEX p0_b ON p0 (b);
+answer i1
+  done CREATE INDEX
+  ready T
+step n2: INSERT INTO p SELECT i, 'new' FROM generate_series(12, 12) i RETURNING a, b;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer n2
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step s3: SELECT a, b FROM p0 WHERE b IN ('old', 'new', 'set') ORDER BY b, a;
+answer s3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  row 1 | old
+  row 2 | old
+  done SELECT 3
+  ready I
+step a3: SELECT a, b FROM p ORDER BY a;
+answer a3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | old
+  row 2 | old
+  row 3 | old
+  row 4 | old
+  row 5 | old
+  row 6 | old
+  row 12 | new
+  done SELECT 7
+  ready I
+permutation x2 b1 i1 c1 n2 c2 s3 a3
+step x2: BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT count(*) FROM p;
+answer x2
+  done BEGIN
+  columns count:20:8:-1:0
+  row 6
+  done SELECT 1
+  ready T
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step i1: CREATE INDEX p0_b ON p0 (b);
+answer i1
+  done CREATE INDEX
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step n2: INSERT INTO p SELECT i, 'new' FROM generate_series(12, 12) i RETURNING a, b;
+answer n2
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step s3: SELECT a, b FROM p0 WHERE b IN ('old', 'new', 'set') ORDER BY b, a;
+answer s3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  row 1 | old
+  row 2 | old
+  done SELECT 3
+  ready I
+step a3: SELECT a, b FROM p ORDER BY a;
+answer a3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | old
+  row 2 | old
+  row 3 | old
+  row 4 | old
+  row 5 | old
+  row 6 | old
+  row 12 | new
+  done SELECT 7
+  ready I
+permutation x2 o1 b1 i1 n2 c1 c2 s3 a3
+step x2: BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT count(*) FROM p;
+answer x2
+  done BEGIN
+  columns count:20:8:-1:0
+  row 6
+  done SELECT 1
+  ready T
+step o1: CREATE INDEX p0_o ON p0 (a);
+answer o1
+  done CREATE INDEX
+  ready I
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step i1: CREATE INDEX p0_b ON p0 (b);
+answer i1
+  done CREATE INDEX
+  ready T
+step n2: INSERT INTO p SELECT i, 'new' FROM generate_series(12, 12) i RETURNING a, b;
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer n2
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  done INSERT 0 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step s3: SELECT a, b FROM p0 WHERE b IN ('old', 'new', 'set') ORDER BY b, a;
+answer s3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  row 1 | old
+  row 2 | old
+  done SELECT 3
+  ready I
+step a3: SELECT a, b FROM p ORDER BY a;
+answer a3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | old
+  row 2 | old
+  row 3 | old
+  row 4 | old
+  row 5 | old
+  row 6 | old
+  row 12 | new
+  done SELECT 7
+  ready I
+permutation x2 o1 n2 b1 i1 c2 c1 s3 a3
+step x2: BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT count(*) FROM p;
+answer x2
+  done BEGIN
+  columns count:20:8:-1:0
+  row 6
+  done SELECT 1
+  ready T
+step o1: CREATE INDEX p0_o ON p0 (a);
+answer o1
+  done CREATE INDEX
+  ready I
+step n2: INSERT INTO p SELECT i, 'new' FROM generate_series(12, 12) i RETURNING a, b;
+answer n2
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  done INSERT 0 1
+  ready T
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step i1: CREATE INDEX p0_b ON p0 (b);
+waits
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer i1
+  done CREATE INDEX
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step s3: SELECT a, b FROM p0 WHERE b IN ('old', 'new', 'set') ORDER BY b, a;
+answer s3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 12 | new
+  row 1 | old
+  row 2 | old
+  done SELECT 3
+  ready I
+step a3: SELECT a, b FROM p ORDER BY a;
+answer a3
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | old
+  row 2 | old
+  row 3 | old
+  row 4 | old
+  row 5 | old
+  row 6 | old
+  row 12 | new
+  done SELECT 7
+  ready I

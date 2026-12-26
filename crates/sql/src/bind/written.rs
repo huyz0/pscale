@@ -49,9 +49,6 @@ impl Binder<'_> {
     /// What a statement that `does` something writes to.
     pub(super) fn target(&mut self, r: Option<&RangeVar>, does: Does) -> SqlResult<Written> {
         let r = r.ok_or_else(|| SqlError::new(SqlState::SYNTAX_ERROR, "missing target table"))?;
-        if !r.inh {
-            return Err(SqlError::unsupported("ONLY"));
-        }
         let relation = self.relation(&r.schemaname, &r.relname, r.location);
         let merges = matches!(does, Does::Merge(..));
         let relation =
@@ -66,7 +63,7 @@ impl Binder<'_> {
                     return Err(no_merge(&t.name, "materialized views"));
                 }
                 self.not_materialized(&t);
-                (t, None)
+                (super::relation::named(t, r), None)
             }
             Relation::View(v) => {
                 let shown = self.view_as_table(&v)?;

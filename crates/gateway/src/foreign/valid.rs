@@ -22,6 +22,10 @@ impl Session {
         let Some((child, k)) = key_of(&catalog, table, id) else {
             return Ok(());
         };
+        if child.is_divided() {
+            // Its partitions have keys of their own, which are tested.
+            return Ok(());
+        }
         let st = self.statement(&mut seen, Arc::default());
         let refers = Refers::new(&st, k, child).await?;
         let at = st.stop.unless(pin!(st.txn.at(child.group))).await?;

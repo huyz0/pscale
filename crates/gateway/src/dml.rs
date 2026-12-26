@@ -12,6 +12,7 @@ mod conflict;
 mod copied;
 mod entries;
 mod filled;
+mod leaf;
 mod list;
 mod look;
 mod merge;
@@ -27,16 +28,16 @@ use pscale_exec::ops::Run;
 use pscale_exec::plan::Action;
 use pscale_exec::types::{Datum, Field};
 use pscale_sql::plan::program::{Write, WriteKind};
-use pscale_store::{At, StoreError};
+use pscale_store::StoreError;
 use pscale_txn::{LockMode, RowOp, RowOps};
-use std::pin::pin;
 
 use alone::Alone;
 use conflict::{Claimed, Met};
 pub(crate) use copied::Asked;
 pub(crate) use filled::fill;
-use list::Row;
+use leaf::{Leaf, Place, Within};
 pub(crate) use list::{List, Source};
+use list::{Row, split};
 use look::Ahead;
 use seen::{Seen, Stretch};
 
@@ -49,12 +50,22 @@ use crate::written::Written;
 /// The table of a write, and how its rows are keyed.
 pub(crate) struct Target<'a> {
     st: &'a Statement,
-    /// The rows of its group.
-    at: At<'a>,
-    table: &'a Table,
+    /// The table that the statement names.
+    root: &'a Table,
     write: &'a Write,
-    /// The columns that a primary key or a unique index has.
-    keyed: Vec<usize>,
+    /// The tables that its rows are in, and which one the row at hand is in.
+    leaves: Vec<Leaf<'a>>,
+    on: usize,
+    /// Which leaf each of its partitions is, if it is divided.
+    parts: Vec<Option<u32>>,
+    /// Whether all leaves are in one group.
+    one_group: bool,
+    /// Where the next row is and goes.
+    place: Place,
+    within: Option<Within<'a>>,
+    /// The columns that it gives values, and those that it takes them from.
+    gives: Columns<'a>,
+    takes: Columns<'a>,
     /// The rows written, encoded, when `RETURNING` reads them.
     written: Option<Written>,
     /// What those rows consist of, if they are joined to others: the table's columns and theirs.
@@ -117,6 +128,9 @@ pub(crate) async fn write(
                 if w.conflict.is_some() && ahead.rows.len() == 0 {
                     ahead = t.look(&batch, i).await?;
                 }
+                if t.is_divided() {
+                    t.find_place(&row).await?;
+                }
                 t.add(list, i, &mut row, ahead.rows.next().flatten())
             };
             i += 1;
@@ -156,7 +170,6 @@ impl<'a> Target<'a> {
 
     /// The target of `w`, which writes `table`.
     pub(crate) async fn new(st: &'a Statement, w: &'a Write, table: &'a Table) -> Result<Self> {
-        let mut keyed = Vec::new();
         let updates = w.conflict.as_ref().and_then(|c| c.update.as_ref());
         let (gives, takes) = match &w.kind {
             WriteKind::Insert => {
@@ -177,19 +190,24 @@ impl<'a> Target<'a> {
             ),
         };
         let merges = matches!(w.kind, WriteKind::Merge(..));
-        let watch = Watch::new(st, table, gives, takes).await?;
-        if updates.is_some() || merges || matches!(w.kind, WriteKind::Update(_)) {
-            keyed.extend(&table.rows.primary_key);
-            for i in table.indexes.iter().filter(|i| i.unique) {
-                keyed.extend(&i.columns);
-            }
+        let mut watch = Watch::default();
+        let mut leaves = Vec::new();
+        if !table.is_divided() {
+            leaves.push(Leaf::new(st, w, table, (gives, takes), &mut watch).await?);
         }
         Ok(Target {
             st,
-            at: st.stop.unless(pin!(st.txn.at(table.group))).await?,
-            table,
+            root: table,
             write: w,
-            keyed,
+            leaves,
+            on: 0,
+            parts: { table.def.divided.as_ref() }
+                .map_or_else(Vec::new, |d| vec![None; d.parts.len()]),
+            one_group: true,
+            place: Place::default(),
+            within: Within::new(st, table)?,
+            gives,
+            takes,
             written: w.returning.is_some().then(|| Written::new(st)),
             columns: match w.beside.is_empty() {
                 true => Vec::new(),
@@ -200,35 +218,19 @@ impl<'a> Target<'a> {
             count: 0,
             now: 0,
             refused: false,
-            after: After::new(st, table.def.id, w.kind == WriteKind::Delete, &watch),
-            deleted: merges.then(|| After::new(st, table.def.id, true, &watch)),
+            after: After::new(
+                st,
+                table.def.id,
+                w.kind == WriteKind::Delete,
+                &watch.referred,
+            ),
+            deleted: merges.then(|| After::new(st, table.def.id, true, &watch.referred)),
             watch,
         })
     }
 }
 
 impl Target<'_> {
-    /// The columns of the source that the write reads; `None` for all. A delete only has to find
-    /// the row and its index entries.
-    fn needs(&self) -> Option<Vec<bool>> {
-        let finds = matches!(self.write.kind, WriteKind::Delete) && self.written.is_none();
-        finds.then(|| {
-            let width = self.table.rows.columns.len() + self.write.beside.len();
-            let mut needs = vec![false; width];
-            let indexed = self.table.indexes.iter().flat_map(|i| &i.columns);
-            let keys = self
-                .table
-                .rows
-                .primary_key
-                .iter()
-                .chain(&self.watch.referred);
-            for c in keys.chain(indexed) {
-                needs[*c] = true;
-            }
-            needs
-        })
-    }
-
     /// The row found at `place` was not written, nor were those behind it in the list, `rest`,
     /// asked for.
     fn not_written(
@@ -276,6 +278,7 @@ impl Target<'_> {
             while let Some(row) = rows.next_if(|r| r.ops.end <= done) {
                 if let Some(now) = row.met {
                     let seen = ops.get(row.ops.start);
+                    self.turn_to(seen.key());
                     let (batch, run) = source.batch();
                     self.meet(seen.key(), now, (batch, row.at), run).await?;
                     continue;
@@ -298,6 +301,7 @@ impl Target<'_> {
             };
             self.now = row.at;
             r.map_err(|e| failed(ops, done, e))?;
+            self.turn_to(ops.get(done).key());
             if row.met.is_some() {
                 let end = row.ops.end;
                 let met = rows.next().map(|r| (r.at, r.met));
@@ -370,31 +374,14 @@ impl Target<'_> {
         list.refs.look(self.st, refers, left).await
     }
 
-    /// Runs `ops` from `from` on as far as they go at once ([`pscale_store::Txn::run_rows`]), which
-    /// may read files.
-    async fn ask(
-        &self,
-        ops: &RowOps,
-        from: usize,
-    ) -> Result<(usize, std::result::Result<(), StoreError>)> {
-        let ran = self.at.run_rows(self.st.view, ops, from);
-        let ran = async { Ok::<_, Failure>(ran.await) };
-        self.st.stop.unless(pin!(ran)).await
-    }
-
     /// `HeapDetermineColumnsInfo`: a row lock that lets others refer to the row suffices unless a
     /// key column changes.
     fn mode(&self, old: &[Datum], new: &[Datum]) -> LockMode {
-        if self.keyed.iter().any(|c| old[*c] != new[*c]) {
+        if self.keyed().iter().any(|c| old[*c] != new[*c]) {
             LockMode::Update
         } else {
             LockMode::NoKeyUpdate
         }
-    }
-
-    /// Whether `key` is a row's, not an index entry's.
-    fn is_row(&self, key: &[u8]) -> bool {
-        index_of(key) == self.table.rows.heap
     }
 }
 
@@ -410,14 +397,4 @@ fn failed(ops: &RowOps, at: usize, e: StoreError) -> Failure {
         true => concurrent_update(e),
         false => e.into(),
     }
-}
-
-/// An update's source row as the old row and the new one.
-fn split(mut row: Vec<Datum>, width: usize, columns: &[usize]) -> (Vec<Datum>, Vec<Datum>) {
-    let values = row.split_off(width);
-    let mut new = row.clone();
-    for (c, v) in columns.iter().zip(values) {
-        new[*c] = v;
-    }
-    (row, new)
 }

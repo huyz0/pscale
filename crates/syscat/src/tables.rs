@@ -116,6 +116,7 @@ fn all() -> &'static Tables {
                 short: None,
                 heap: 0,
                 made: None,
+                divided: None,
             };
             // Every column has a type that is supported.
             let Ok(rows) = table_ref(&def) else { continue };

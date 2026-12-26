@@ -1,0 +1,343 @@
+permutation b2 w2 a1 c2 s3
+step b2: BEGIN;
+answer b2
+  done BEGIN
+  ready T
+step w2: INSERT INTO p1 SELECT i, 'two' FROM generate_series(20, 30) i WHERE satisfies_hash_partition('p'::regclass, 2, 1, i);
+answer w2
+  done INSERT 0 5
+  ready T
+step a1: ALTER TABLE p ATTACH PARTITION p1 FOR VALUES WITH (MODULUS 2, REMAINDER 1);
+waits
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer a1
+  done ALTER TABLE
+  ready I
+step s3: SELECT tableoid::regclass, b, count(*), sum(a) FROM p GROUP BY 1, 2 ORDER BY 1, 2;
+answer s3
+  columns tableoid:2205:4:-1:0 b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  row p0 | old | 2 | 3
+  row p1 | old | 7 | 42
+  row p1 | two | 5 | 116
+  done SELECT 3
+  ready I
+permutation b2 w2 a1 o2 c2 s3
+step b2: BEGIN;
+answer b2
+  done BEGIN
+  ready T
+step w2: INSERT INTO p1 SELECT i, 'two' FROM generate_series(20, 30) i WHERE satisfies_hash_partition('p'::regclass, 2, 1, i);
+answer w2
+  done INSERT 0 5
+  ready T
+step a1: ALTER TABLE p ATTACH PARTITION p1 FOR VALUES WITH (MODULUS 2, REMAINDER 1);
+waits
+step o2: INSERT INTO p SELECT i, 'two' FROM generate_series(20, 30) i WHERE satisfies_hash_partition('p'::regclass, 2, 0, i);
+answer o2
+  done INSERT 0 6
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer a1
+  done ALTER TABLE
+  ready I
+step s3: SELECT tableoid::regclass, b, count(*), sum(a) FROM p GROUP BY 1, 2 ORDER BY 1, 2;
+answer s3
+  columns tableoid:2205:4:-1:0 b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  row p0 | old | 2 | 3
+  row p0 | two | 6 | 159
+  row p1 | old | 7 | 42
+  row p1 | two | 5 | 116
+  done SELECT 4
+  ready I
+permutation b1 a1 o2 c1 s3
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step a1: ALTER TABLE p ATTACH PARTITION p1 FOR VALUES WITH (MODULUS 2, REMAINDER 1);
+answer a1
+  done ALTER TABLE
+  ready T
+step o2: INSERT INTO p SELECT i, 'two' FROM generate_series(20, 30) i WHERE satisfies_hash_partition('p'::regclass, 2, 0, i);
+answer o2
+  done INSERT 0 6
+  ready I
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step s3: SELECT tableoid::regclass, b, count(*), sum(a) FROM p GROUP BY 1, 2 ORDER BY 1, 2;
+answer s3
+  columns tableoid:2205:4:-1:0 b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  row p0 | old | 2 | 3
+  row p0 | two | 6 | 159
+  row p1 | old | 7 | 42
+  done SELECT 3
+  ready I
+permutation b2 o2 a1 c2 s3
+step b2: BEGIN;
+answer b2
+  done BEGIN
+  ready T
+step o2: INSERT INTO p SELECT i, 'two' FROM generate_series(20, 30) i WHERE satisfies_hash_partition('p'::regclass, 2, 0, i);
+answer o2
+  done INSERT 0 6
+  ready T
+step a1: ALTER TABLE p ATTACH PARTITION p1 FOR VALUES WITH (MODULUS 2, REMAINDER 1);
+answer a1
+  done ALTER TABLE
+  ready I
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step s3: SELECT tableoid::regclass, b, count(*), sum(a) FROM p GROUP BY 1, 2 ORDER BY 1, 2;
+answer s3
+  columns tableoid:2205:4:-1:0 b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  row p0 | old | 2 | 3
+  row p0 | two | 6 | 159
+  row p1 | old | 7 | 42
+  done SELECT 3
+  ready I
+permutation b2 wrong2 a1 c2 s3
+step b2: BEGIN;
+answer b2
+  done BEGIN
+  ready T
+step wrong2: INSERT INTO p1 SELECT i, 'two' FROM generate_series(20, 30) i WHERE satisfies_hash_partition('p'::regclass, 2, 0, i);
+answer wrong2
+  done INSERT 0 6
+  ready T
+step a1: ALTER TABLE p ATTACH PARTITION p1 FOR VALUES WITH (MODULUS 2, REMAINDER 1);
+waits
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer a1
+  error | S ERROR | C 23514 | M partition constraint of relation "p1" is violated by some row | s public | t p1
+  ready I
+step s3: SELECT tableoid::regclass, b, count(*), sum(a) FROM p GROUP BY 1, 2 ORDER BY 1, 2;
+answer s3
+  columns tableoid:2205:4:-1:0 b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  row p0 | old | 2 | 3
+  done SELECT 1
+  ready I
+permutation b1 a1 w2 c1 s3
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step a1: ALTER TABLE p ATTACH PARTITION p1 FOR VALUES WITH (MODULUS 2, REMAINDER 1);
+answer a1
+  done ALTER TABLE
+  ready T
+step w2: INSERT INTO p1 SELECT i, 'two' FROM generate_series(20, 30) i WHERE satisfies_hash_partition('p'::regclass, 2, 1, i);
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer w2
+  done INSERT 0 5
+  ready I
+step s3: SELECT tableoid::regclass, b, count(*), sum(a) FROM p GROUP BY 1, 2 ORDER BY 1, 2;
+answer s3
+  columns tableoid:2205:4:-1:0 b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  row p0 | old | 2 | 3
+  row p1 | old | 7 | 42
+  row p1 | two | 5 | 116
+  done SELECT 3
+  ready I
+permutation b1 a1 wrong2 c1 s3
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step a1: ALTER TABLE p ATTACH PARTITION p1 FOR VALUES WITH (MODULUS 2, REMAINDER 1);
+answer a1
+  done ALTER TABLE
+  ready T
+step wrong2: INSERT INTO p1 SELECT i, 'two' FROM generate_series(20, 30) i WHERE satisfies_hash_partition('p'::regclass, 2, 0, i);
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer wrong2
+  error | S ERROR | C 23514 | M new row for relation "p1" violates partition constraint | D Failing row contains (23, two). | s public | t p1
+  ready I
+step s3: SELECT tableoid::regclass, b, count(*), sum(a) FROM p GROUP BY 1, 2 ORDER BY 1, 2;
+answer s3
+  columns tableoid:2205:4:-1:0 b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  row p0 | old | 2 | 3
+  row p1 | old | 7 | 42
+  done SELECT 2
+  ready I
+permutation b1 a1 all2 r1 s3
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step a1: ALTER TABLE p ATTACH PARTITION p1 FOR VALUES WITH (MODULUS 2, REMAINDER 1);
+answer a1
+  done ALTER TABLE
+  ready T
+step all2: INSERT INTO p SELECT i, 'all' FROM generate_series(40, 50) i;
+answer all2
+  error | S ERROR | C 23514 | M no partition of relation "p" found for row | D Partition key of the failing row contains (a) = (40). | s public | t p
+  ready I
+step r1: ROLLBACK;
+answer r1
+  done ROLLBACK
+  ready I
+step s3: SELECT tableoid::regclass, b, count(*), sum(a) FROM p GROUP BY 1, 2 ORDER BY 1, 2;
+answer s3
+  columns tableoid:2205:4:-1:0 b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  row p0 | old | 2 | 3
+  done SELECT 1
+  ready I
+permutation b2 o2 d1 c2 s3
+step b2: BEGIN;
+answer b2
+  done BEGIN
+  ready T
+step o2: INSERT INTO p SELECT i, 'two' FROM generate_series(20, 30) i WHERE satisfies_hash_partition('p'::regclass, 2, 0, i);
+answer o2
+  done INSERT 0 6
+  ready T
+step d1: ALTER TABLE p DETACH PARTITION p0;
+waits
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+answer d1
+  done ALTER TABLE
+  ready I
+step s3: SELECT tableoid::regclass, b, count(*), sum(a) FROM p GROUP BY 1, 2 ORDER BY 1, 2;
+answer s3
+  columns tableoid:2205:4:-1:0 b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  done SELECT 0
+  ready I
+permutation b1 d1 o2 c1 s3
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step d1: ALTER TABLE p DETACH PARTITION p0;
+answer d1
+  done ALTER TABLE
+  ready T
+step o2: INSERT INTO p SELECT i, 'two' FROM generate_series(20, 30) i WHERE satisfies_hash_partition('p'::regclass, 2, 0, i);
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer o2
+  error | S ERROR | C 23514 | M no partition of relation "p" found for row | D Partition key of the failing row contains (a) = (23). | s public | t p
+  ready I
+step s3: SELECT tableoid::regclass, b, count(*), sum(a) FROM p GROUP BY 1, 2 ORDER BY 1, 2;
+answer s3
+  columns tableoid:2205:4:-1:0 b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  done SELECT 0
+  ready I
+permutation b1 d1 o2 r1 s3
+step b1: BEGIN;
+answer b1
+  done BEGIN
+  ready T
+step d1: ALTER TABLE p DETACH PARTITION p0;
+answer d1
+  done ALTER TABLE
+  ready T
+step o2: INSERT INTO p SELECT i, 'two' FROM generate_series(20, 30) i WHERE satisfies_hash_partition('p'::regclass, 2, 0, i);
+waits
+step r1: ROLLBACK;
+answer r1
+  done ROLLBACK
+  ready I
+answer o2
+  done INSERT 0 6
+  ready I
+step s3: SELECT tableoid::regclass, b, count(*), sum(a) FROM p GROUP BY 1, 2 ORDER BY 1, 2;
+answer s3
+  columns tableoid:2205:4:-1:0 b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  row p0 | old | 2 | 3
+  row p0 | two | 6 | 159
+  done SELECT 2
+  ready I
+permutation bs2 a1 r2 q2 c2 s3
+step bs2: BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT 1;
+answer bs2
+  done BEGIN
+  columns ?column?:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step a1: ALTER TABLE p ATTACH PARTITION p1 FOR VALUES WITH (MODULUS 2, REMAINDER 1);
+answer a1
+  done ALTER TABLE
+  ready I
+step r2: SELECT b, count(*), sum(a) FROM p GROUP BY b ORDER BY b;
+answer r2
+  columns b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  row old | 9 | 45
+  done SELECT 1
+  ready T
+step q2: SELECT b, count(*), sum(a) FROM p1 GROUP BY b ORDER BY b;
+answer q2
+  columns b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  row old | 7 | 42
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step s3: SELECT tableoid::regclass, b, count(*), sum(a) FROM p GROUP BY 1, 2 ORDER BY 1, 2;
+answer s3
+  columns tableoid:2205:4:-1:0 b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  row p0 | old | 2 | 3
+  row p1 | old | 7 | 42
+  done SELECT 2
+  ready I
+permutation bs2 d1 r2 z2 c2 s3
+step bs2: BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT 1;
+answer bs2
+  done BEGIN
+  columns ?column?:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step d1: ALTER TABLE p DETACH PARTITION p0;
+answer d1
+  done ALTER TABLE
+  ready I
+step r2: SELECT b, count(*), sum(a) FROM p GROUP BY b ORDER BY b;
+answer r2
+  columns b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  done SELECT 0
+  ready T
+step z2: SELECT b, count(*), sum(a) FROM p0 GROUP BY b ORDER BY b;
+answer z2
+  columns b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  row old | 2 | 3
+  done SELECT 1
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step s3: SELECT tableoid::regclass, b, count(*), sum(a) FROM p GROUP BY 1, 2 ORDER BY 1, 2;
+answer s3
+  columns tableoid:2205:4:-1:0 b:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+  done SELECT 0
+  ready I

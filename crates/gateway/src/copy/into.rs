@@ -11,8 +11,8 @@ use pscale_exec::types::{Datum, SqlType};
 use pscale_sql::SqlState;
 use pscale_sql::plan::program::Write;
 
+use super::context::LONGEST;
 use super::context::{At, cut, too_big};
-use super::from::LONGEST;
 use crate::dml::{Asked, List, Source, Target};
 use crate::error::{Failure, Result};
 use crate::pace::Pace;
@@ -85,7 +85,7 @@ impl Pending {
     pub(super) fn add(
         &mut self,
         to: &Destination,
-        target: &Target<'_>,
+        target: &mut Target<'_>,
         (row, keys): (&Writer, &[Datum]),
         (line, text): (u64, Option<&str>),
     ) -> Result<()> {
@@ -181,6 +181,13 @@ impl Pending {
         while pace.step(&mut run, &mut batch).map_err(evaluating)? {
             for i in 0..batch.rows() {
                 batch.row_into(i, |_| true, &mut row);
+                if target.is_divided() {
+                    let placed = target.find_place(&row).await;
+                    placed.map_err(|failure| Stopped {
+                        failure,
+                        passed: Some(passed),
+                    })?;
+                }
                 let failed = target.add(&mut self.list, i, &mut row, None);
                 if failed || self.list.is_full() || i + 1 == batch.rows() {
                     let wrote = target

@@ -13,7 +13,7 @@ impl Target<'_> {
         match self.write.beside.len() {
             0 => Vec::new(),
             n => {
-                let width = self.table.rows.columns.len();
+                let width = self.root.rows.columns.len();
                 row.drain(width..width + n).collect()
             }
         }

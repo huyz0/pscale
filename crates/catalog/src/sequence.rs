@@ -103,6 +103,7 @@ impl Database {
         let of = TableName {
             schema: Some(schema.to_string()),
             name: table.to_string(),
+            only: false,
             position: None,
         };
         let schema = match &new.name {
@@ -228,7 +229,7 @@ impl Database {
             s.owner = self.owner(txn, &s, by, path).await?;
         }
         self.put_sequence(txn, &s, None)?;
-        self.bump(txn)?;
+        self.bump(txn).await?;
         Ok(None)
     }
 
@@ -253,7 +254,7 @@ impl Database {
         };
         self.change_sequence(txn, &mut s, &a.options, path, own)
             .await?;
-        self.bump(txn)?;
+        self.bump(txn).await?;
         Ok(None)
     }
 
@@ -418,7 +419,7 @@ impl Database {
             self.remove_sequence(txn, s, own).await?;
         }
         if !drop.is_empty() {
-            self.bump(txn)?;
+            self.bump(txn).await?;
         }
         Ok(())
     }

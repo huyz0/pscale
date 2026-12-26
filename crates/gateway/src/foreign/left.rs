@@ -40,13 +40,35 @@ pub(super) struct Left<'a> {
 pub(super) struct Found {
     /// Which of those that are gone it refers to.
     pub(super) gone: usize,
-    /// The row's key.
+    /// The row's key, and the group that it is in.
     pub(super) row: Vec<u8>,
+    pub(super) group: u64,
 }
 
 impl Left<'_> {
     /// The first of `gone` that a row refers to, and one such row.
     pub(super) async fn find(&self, st: &Statement, gone: &[&Gone]) -> Result<Option<Found>> {
+        if !self.child.is_divided() {
+            return self.find_in(st, gone).await;
+        }
+        let mut first: Option<Found> = None;
+        for child in st.catalog.parts(self.child) {
+            let own = child.foreign.iter().find(|k| k.name == self.key.name);
+            let own = Left {
+                key: own.ok_or_else(super::fire::lost)?,
+                child,
+                ..*self
+            };
+            let found = own.find_in(st, gone).await?;
+            let is_first = |f: &Found| first.as_ref().is_none_or(|one| f.gone < one.gone);
+            if let Some(found) = found.filter(is_first) {
+                first = Some(found);
+            }
+        }
+        Ok(first)
+    }
+
+    async fn find_in(&self, st: &Statement, gone: &[&Gone]) -> Result<Option<Found>> {
         let own = Keying::own(self.key, self.parent, self.of)?;
         let there = Keying::to_parent(self.key, self.child, self.parent)?;
         let at = st.stop.unless(pin!(st.txn.at(self.child.group))).await?;
@@ -85,7 +107,12 @@ impl Left<'_> {
                         false => row_of_entry(&mut row, heap, entry, value)?,
                     }
                     if self.refers(st, by, &row, &key).await? {
-                        return Ok(Some(Found { gone: i, row }));
+                        let group = self.child.group;
+                        return Ok(Some(Found {
+                            gone: i,
+                            row,
+                            group,
+                        }));
                     }
                 }
                 if !chunk.more() {
@@ -129,7 +156,8 @@ impl Left<'_> {
                     && self.refers(st, by, rows.key(n), &there).await?
                 {
                     let row = rows.key(n).to_vec();
-                    found = Some(Found { gone, row });
+                    let group = self.child.group;
+                    found = Some(Found { gone, row, group });
                 }
             }
         }

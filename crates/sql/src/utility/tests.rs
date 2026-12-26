@@ -7,6 +7,7 @@ use pscale_exec::scalar::datetime::DateStyle;
 mod alter;
 mod checks;
 mod comment;
+mod divide;
 mod filled;
 mod foreign;
 mod schema;
@@ -200,6 +201,7 @@ fn an_index_and_a_drop() {
         Utility::CreateIndex(Box::new(CreateIndex {
             name: Some("i".into()),
             table: TableName {
+                only: false,
                 schema: Some("s".into()),
                 name: "t".into(),
                 position: Some(40),
@@ -303,7 +305,6 @@ fn what_is_not_supported_says_so() {
         "create unlogged table t (a int)",
         "create table t ()",
         "create table t (a int) inherits (u)",
-        "create table t (a int) partition by hash (a)",
         "create table t (a int) tablespace x",
         "create table t (a int) with (autovacuum_enabled = off)",
         "create table t (like u)",

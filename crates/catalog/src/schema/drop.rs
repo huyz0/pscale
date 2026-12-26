@@ -56,7 +56,8 @@ impl Database {
             known = self.hold_members(txn, name).await?;
         }
         let gone = drop.iter().flat_map(|(name, _)| known.members(name));
-        let gone: Vec<u32> = gone.collect();
+        let mut gone: Vec<u32> = gone.collect();
+        self.with_parts(txn, &mut gone).await?;
         let members = gone.iter().filter_map(|id| member(&known, *id, path));
         let members = members.collect();
         let uses = self.uses_of_members(txn, members, path).await?;
@@ -76,7 +77,7 @@ impl Database {
             self.forget_schema_comment(txn, s.id).await?;
             self.end_schema(txn, name, s.id)?;
         }
-        self.bump(txn)
+        self.bump(txn).await
     }
 }
 

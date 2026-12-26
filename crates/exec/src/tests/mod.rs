@@ -27,6 +27,7 @@ mod nearest;
 mod not_in;
 mod numeric;
 mod ops;
+mod part;
 mod plan;
 mod plan_init;
 mod plan_sql;

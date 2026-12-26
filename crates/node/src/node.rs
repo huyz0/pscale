@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 use std::{io, thread};
@@ -114,6 +114,7 @@ pub struct Node {
     seats: Arc<Seats>,
     /// The groups it has a voter of.
     groups: BTreeMap<GroupId, Store>,
+    asked: Arc<AtomicU64>,
     _network: Option<Arc<Network>>,
     _tasks: JoinSet<()>,
 }
@@ -137,6 +138,7 @@ impl Node {
             pool: Arc::clone(&pool),
             seats: seats(config.own_threads, &pool),
             groups: BTreeMap::new(),
+            asked: Arc::default(),
             _network: None,
             _tasks: JoinSet::new(),
         };
@@ -228,6 +230,7 @@ impl Node {
             let nodes = c.file.nodes.keys().copied();
             Links::new(c.node, nodes.filter(|n| *n != c.node).collect())
         };
+        self.asked = links.asked();
         let cluster = Cluster {
             node: c.node,
             uptime: Box::new(Uptime),
@@ -343,6 +346,11 @@ impl Node {
     /// Its clients whose sessions have a thread of their own now.
     pub fn own_threads(&self) -> usize {
         self.seats.taken()
+    }
+
+    /// How many messages went from transactions here to their parts on other nodes, so far.
+    pub fn asked(&self) -> u64 {
+        self.asked.load(Ordering::Relaxed)
     }
 
     /// Where it listens for clients.

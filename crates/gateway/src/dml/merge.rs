@@ -30,7 +30,7 @@ impl Target<'_> {
     /// Whether nothing is done with the row `at` of `batch`.
     pub(super) fn leaves(&self, batch: &Batch, at: usize) -> bool {
         self.merge().is_some() && {
-            let last = self.table.rows.columns.len() + self.write.beside.len() - 1;
+            let last = self.root.rows.columns.len() + self.write.beside.len() - 1;
             let at = batch.sel.as_ref().map_or(at, |s| s[at] as usize);
             batch.columns[last].datum(at).is_null()
         }
@@ -66,7 +66,7 @@ impl Target<'_> {
             Current::Deleted => None,
         };
         let mut rows = self.recheck_all(now.as_deref(), beside, source).await?;
-        let width = self.table.rows.columns.len();
+        let width = self.root.rows.columns.len();
         let last = width + self.write.beside.len();
         // The target's row first.
         let inserts = |row: &Vec<Datum>| self.action(&row[width..last]) == Some(Action::Insert);
@@ -92,11 +92,19 @@ impl Target<'_> {
 
     /// Inserts what `row`, one of the source's, says.
     async fn insert_merged(&mut self, mut row: Vec<Datum>) -> Result<()> {
+        if self.is_divided() {
+            self.find_place(&row).await?;
+        }
+        let place = std::mem::take(&mut self.place);
+        if let Some(e) = place.refused {
+            return Err(e);
+        }
+        self.on = place.to;
         let broken = self.broken(&mut row);
         let beside = self.beside(&mut row);
         let columns = self.merge().map_or(&[][..], |(columns, _)| columns);
-        let (_, new) = split(row, self.table.rows.columns.len(), columns);
-        if self.table.has_row_id() {
+        let (_, new) = split(row, self.root.rows.columns.len(), columns);
+        if self.root.has_row_id() {
             return self.with_next_id(new, beside, &broken).await;
         }
         let mut list = List::default();

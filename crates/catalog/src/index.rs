@@ -14,8 +14,8 @@ use pscale_txn::LockMode;
 
 use crate::define::{Notice, error, exists, skipped_existing};
 use crate::relations::{Kind, Relation};
-use crate::snapshot::Table;
 use crate::stored::{SEARCHES, corrupt, id_datum, ordinals, text};
+use crate::table::Table;
 use crate::{Building, Database, Error};
 
 /// The columns that an index names, by ordinal.
@@ -92,6 +92,11 @@ impl Database {
             .into());
         }
         let table = self.table(txn, found.id).await?;
+        if table.is_divided() && c.concurrently {
+            let e = "cannot create index on partitioned table \"{}\" concurrently";
+            let e = e.replace("{}", &table.def.name);
+            return Err(error(SqlState::FEATURE_NOT_SUPPORTED, e));
+        }
         let included = c.included.iter().map(|i| &i.name);
         let names: Vec<&str> = c.columns.iter().chain(included).map(|n| &**n).collect();
         if c.using.is_some() {
@@ -114,6 +119,9 @@ impl Database {
         if system {
             return Err(on_system_column().into());
         }
+        if c.unique {
+            table.may_have_key(&columns, false)?;
+        }
         let (id, name) = match self.name_index(txn, c, (&found, &table, &names)).await? {
             Ok(made) => made,
             Err(notice) => return Ok(Some(notice)),
@@ -125,10 +133,18 @@ impl Database {
             classes,
             unique: c.unique,
         };
+        if table.is_divided() {
+            self.put_index(txn, found.id, &index, false)?;
+            if !c.table.only {
+                Box::pin(self.index_parts(txn, &table, &index, by)).await?;
+            }
+            self.bump(txn).await?;
+            return Ok(None);
+        }
         self.build(txn, &table, &index, by).await?;
         self.put_index(txn, found.id, &index, false)?;
         self.fence(txn, (found.id, found.group)).await?;
-        self.bump(txn)?;
+        self.bump(txn).await?;
         Ok(None)
     }
 
@@ -163,6 +179,9 @@ impl Database {
         (found, table, names): (&Relation, &Table, &[&str]),
     ) -> Result<Option<Notice>, Error> {
         let using = c.using.as_deref().ok_or_else(corrupt)?;
+        if table.is_divided() {
+            return Err(SqlError::unsupported("a search index on a partitioned table").into());
+        }
         let expr = c.expr.as_ref().map(|e| {
             let env = Env::default();
             e.read(&table.def, &Env { style, ..env })
@@ -198,7 +217,7 @@ impl Database {
             options,
         };
         self.put_search(txn, found.id, &index)?;
-        self.bump(txn)?;
+        self.bump(txn).await?;
         Ok(None)
     }
 

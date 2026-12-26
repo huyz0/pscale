@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use pg_query::protobuf::{CollateClause, Node};
+use pscale_exec::func::PARTITION_OF;
 
 use super::{Binder, Clause, Item, string};
 use crate::catalog::{ColumnDef, TableDef};
@@ -37,7 +38,7 @@ impl Binder<'_> {
     }
 
     /// The system column `name` of a table in `FROM`: `tableoid`, which `pg_dump` and `\d` select,
-    /// is the table's number where the table has a row, and no other is supported.
+    /// is the table's number, or its partition's, where the table has a row, and no other is supported.
     pub(super) fn system_column(&mut self, item: &Item, name: &str, loc: i32) -> SqlResult<Expr> {
         if self.clause == Clause::Check {
             // `scanRTEForColumn`.
@@ -79,16 +80,30 @@ impl Binder<'_> {
             arg: Box::new(Expr::Col { id, ty }),
             negated: true,
         };
-        let number = Expr::Const {
+        let ty = SqlType::new(types::OID);
+        let constant = Expr::Const {
             value: Value::Int(table.id.into()),
             ty: SqlType::new(INT8),
             slot: None,
         };
-        let ty = SqlType::new(types::OID);
-        let number = self.coerce(number, ty, Ctx::Explicit, -1)?;
+        let number = self.coerce(constant, ty, Ctx::Explicit, -1)?;
+        let mut number = number.ok_or_else(system_columns)?;
+        if let Some(d) = &table.divided {
+            // That of the partition which the row is in.
+            let key = d.columns.iter().map(|&c| Expr::Col {
+                id: first.id - from as ColId + c as ColId,
+                ty: table.columns[c].ty,
+            });
+            number = Expr::Func {
+                oid: PARTITION_OF,
+                args: std::iter::once(number).chain(key).collect(),
+                ty,
+                form: Form::Plain,
+            };
+        }
         Ok(Expr::Case {
             operand: None,
-            whens: vec![(there, number.ok_or_else(system_columns)?)],
+            whens: vec![(there, number)],
             otherwise: None,
             ty,
             form: Form::Plain,

@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::pin::Pin;
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
@@ -41,6 +42,8 @@ pub(crate) struct Links {
     guide: OnceLock<Weak<Guide>>,
     /// Where clients are passed on to other nodes.
     lanes: OnceLock<Vec<(Handle, Lane)>>,
+    /// Messages from transactions here to their parts on other nodes.
+    asked: Arc<AtomicU64>,
 }
 
 impl Links {
@@ -54,6 +57,7 @@ impl Links {
             network: OnceLock::new(),
             guide: OnceLock::new(),
             lanes: OnceLock::new(),
+            asked: Arc::default(),
         };
         (Arc::new(links), inbox)
     }
@@ -81,6 +85,11 @@ impl Links {
     /// The same in `lane`.
     pub(crate) fn open_in(&self, lane: Lane, node: u64) -> Option<Channel> {
         self.network.get()?.upgrade()?.open_in(lane, node)
+    }
+
+    /// How many messages went from transactions here to their parts on other nodes.
+    pub(crate) fn asked(&self) -> Arc<AtomicU64> {
+        Arc::clone(&self.asked)
     }
 
     /// Where client `pid` is passed on.
@@ -136,7 +145,8 @@ impl Peers for Links {
                     }
                 }
             };
-            Some(Box::new(Line::new(Links::open(self, to)?)) as Box<dyn Pipe>)
+            let line = Line::new(Links::open(self, to)?, Arc::clone(&self.asked));
+            Some(Box::new(line) as Box<dyn Pipe>)
         })
     }
 }
@@ -172,7 +182,7 @@ impl Handler for Inbox {
                 return;
             };
             if first.first() == Some(&PART) {
-                store.serve_part(first, Line::new(c)).await;
+                store.serve_part(first, Line::new(c, Arc::default())).await;
             } else if first.first().is_some_and(|b| *b >= KINDS) {
                 let databases = to.gateway.databases();
                 to.guide.answer(databases, c, first).await;

@@ -57,8 +57,8 @@ plain <"$work/dump" >"$work/ours"
 run "${pg[@]}" -c 'drop database if exists dump_restored' -c 'create database dump_restored'
 run "${pg[@]}" -d dump_restored -f "$work/dump"
 "$bin/pg_dump" "${pg[@]}" dump_restored | plain | diff "$work/ours" - || bad=1
-"$bin/psql" -X -q "${ours[@]}" -c 'drop view first_by_name, "Other".a_view, grouped' \
-    -c 'drop table child, parent, "Other".child cascade' -c 'drop schema "Other", empty, renamed cascade' \
+"$bin/psql" -X -q "${ours[@]}" -c 'drop view first_by_name, "Other".a_view, grouped, of_whole' \
+    -c 'drop table whole, part_of, part_of_3, child, parent, "Other".child cascade' -c 'drop schema "Other", empty, renamed cascade' \
     -c 'drop sequence own' 2>/dev/null
 run "${ours[@]}" -f "$work/dump"
 "$bin/pg_dump" "${ours[@]}" | plain | diff "$work/ours" - || bad=1

@@ -4,8 +4,9 @@
 `src/test/isolation/specs/`; `out/` what a Postgres 17.12 answered to them through
 `../support/spec.rs`. Our own are `lock-table`, `matview-first-rows`, `matview-many-rows`,
 `merge-stronger-lock`, `net-key-update`, `several-keys-update`,
-`upsert-free-key`, `upsert-unique-read` and those whose names begin with `keys-`. `../isolation.rs`
-runs every permutation of them on the server. Those that end with `-plain` are Postgres's less what
+`upsert-free-key`, `upsert-unique-read` and those whose names begin with `keys-` or `parts-`. The
+last are Postgres's specs about partitions for `HASH`, whose first lines name them, and `parts-attached`, `parts-comes-to` and `parts-defined`.
+`../isolation.rs` runs every permutation of them on the server. Those that end with `-plain` are Postgres's less what
 is refused here or has no order of its own, as their first line says.
 
 Not run, by the first thing the server refuses in each (`PSCALE_SPECS=<dir> cargo test -p

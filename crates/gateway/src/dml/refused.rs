@@ -1,6 +1,6 @@
 //! The errors of a row that breaks a constraint.
 
-use pscale_catalog::{Violation, key_text};
+use pscale_catalog::{Table, Violation, key_text};
 use pscale_exec::scalar::array;
 use pscale_exec::scalar::bits::Bits;
 use pscale_exec::scalar::ops::output;
@@ -11,44 +11,46 @@ use pscale_sql::{SqlError, SqlState};
 use super::Target;
 use crate::error::{Failure, Result};
 
-impl Target<'_> {
-    fn violation(
-        &self,
-        error: SqlError,
-        column: Option<&str>,
-        constraint: Option<&str>,
-    ) -> Failure {
-        Violation {
-            error,
-            schema: self.table.def.schema.clone(),
-            table: self.table.def.name.clone(),
-            column: column.map(Into::into),
-            constraint: constraint.map(Into::into),
-        }
-        .into()
+fn violation(
+    table: &Table,
+    error: SqlError,
+    column: Option<&str>,
+    constraint: Option<&str>,
+) -> Failure {
+    Violation {
+        error,
+        schema: table.def.schema.clone(),
+        table: table.def.name.clone(),
+        column: column.map(Into::into),
+        constraint: constraint.map(Into::into),
     }
+    .into()
+}
 
+impl Target<'_> {
     /// `row` would have the primary key or the unique index's entry `key`, which another has.
     pub(super) fn key_taken(&self, key: &[u8], row: &[Datum]) -> Failure {
         let id = super::index_of(key);
-        match self.table.indexes.iter().find(|i| i.id == id) {
-            Some(i) => self.taken(&i.name, &i.columns, row),
+        let table = self.table_of(key);
+        let (name, columns) = match table.indexes.iter().find(|i| i.id == id) {
+            Some(i) => (&*i.name, &i.columns),
             None => {
-                let name = self.table.primary_key_name.as_deref().unwrap_or_default();
-                self.taken(name, &self.table.rows.primary_key, row)
+                let name = table.primary_key_name.as_deref().unwrap_or_default();
+                (name, &table.rows.primary_key)
             }
-        }
+        };
+        self.taken((table, name), columns, row)
     }
 
     /// `_bt_check_unique`.
-    fn taken(&self, name: &str, columns: &[usize], row: &[Datum]) -> Failure {
-        let key = key_text(&self.table.rows, columns, row, &self.st.style);
+    fn taken(&self, (table, name): (&Table, &str), columns: &[usize], row: &[Datum]) -> Failure {
+        let key = key_text(&table.rows, columns, row, &self.st.style);
         let e = SqlError::new(
             SqlState::UNIQUE_VIOLATION,
             format!("duplicate key value violates unique constraint \"{name}\""),
         )
         .with_detail(format!("{key} already exists."));
-        self.violation(e, None, Some(name))
+        violation(table, e, None, Some(name))
     }
 
     /// `ExecConstraints`: `broken` is the first `CHECK` that `row` breaks, or null.
@@ -57,17 +59,17 @@ impl Target<'_> {
         let Datum::Int4(at @ 0..) = broken else {
             return Ok(());
         };
-        let check = self.table.def.checks.get(*at as usize);
+        let check = self.table().def.checks.get(*at as usize);
         let name = check.map_or("", |c| &c.name);
         let e = SqlError::new(
             SqlState::CHECK_VIOLATION,
             format!(
                 "new row for relation \"{}\" violates check constraint \"{name}\"",
-                self.table.def.name
+                self.table().def.name
             ),
         )
         .with_detail(format!("Failing row contains {}.", self.shown(row)));
-        Err(self.violation(e, None, Some(name)))
+        Err(violation(self.table(), e, None, Some(name)))
     }
 
     /// `ExecWithCheckOptions`, once `row` is written: `broken` as [`check`](Self::check) has it, or
@@ -90,7 +92,7 @@ impl Target<'_> {
     }
 
     pub(super) fn check_nulls(&self, row: &[Datum]) -> Result<()> {
-        let columns = &self.table.def.columns;
+        let columns = &self.table().def.columns;
         let bad = columns
             .iter()
             .zip(row)
@@ -102,43 +104,49 @@ impl Target<'_> {
             SqlState::NOT_NULL_VIOLATION,
             format!(
                 "null value in column \"{}\" of relation \"{}\" violates not-null constraint",
-                c.name, self.table.def.name
+                c.name,
+                self.table().def.name
             ),
         )
         .with_detail(format!("Failing row contains {}.", self.shown(row)));
-        Err(self.violation(e, Some(&c.name), None))
+        Err(violation(self.table(), e, Some(&c.name), None))
     }
 
     /// `ExecBuildSlotValueDescription`: each value cut to 64 bytes.
-    fn shown(&self, row: &[Datum]) -> String {
+    pub(super) fn shown(&self, row: &[Datum]) -> String {
         let mut out = String::from("(");
-        for (c, v) in self.table.def.columns.iter().zip(row) {
+        for (c, v) in self.table().def.columns.iter().zip(row) {
             if c.is_hidden() {
                 continue;
             }
             if out.len() > 1 {
                 out.push_str(", ");
             }
-            let mut one = String::new();
-            match v {
-                Datum::Null => one.push_str("null"),
-                Datum::Array(b) => {
-                    ArrayRef::new(b)
-                        .iter()
-                        .for_each(|a| array::output(a, &self.st.style, 64, &mut one));
-                }
-                Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b) => {
-                    Bits::of(b).first(65).write(&mut one);
-                }
-                v => output(v, &self.st.style, &mut one),
-            }
-            if one.len() > 64 {
-                one.truncate(one.floor_char_boundary(64));
-                one.push_str("...");
-            }
-            out.push_str(&one);
+            out.push_str(&self.shown_value(v));
         }
         out.push(')');
         out
+    }
+
+    /// `v`, cut to 64 bytes.
+    pub(super) fn shown_value(&self, v: &Datum) -> String {
+        let mut one = String::new();
+        match v {
+            Datum::Null => one.push_str("null"),
+            Datum::Array(b) => {
+                ArrayRef::new(b)
+                    .iter()
+                    .for_each(|a| array::output(a, &self.st.style, 64, &mut one));
+            }
+            Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b) => {
+                Bits::of(b).first(65).write(&mut one);
+            }
+            v => output(v, &self.st.style, &mut one),
+        }
+        if one.len() > 64 {
+            one.truncate(one.floor_char_boundary(64));
+            one.push_str("...");
+        }
+        one
     }
 }

@@ -89,8 +89,8 @@ impl Told {
                 let none = || ExecError::unsupported("settings without a session");
                 env.session.ok_or_else(none)?.host()?.settings()?
             }
-            // The words of the grammar, and the extensions there are.
-            1686 | 3082 | 3083 => env.style.names.rows(self.0.oid)?,
+            // The words of the grammar, the extensions there are, and partitions.
+            1686 | 3082 | 3083 | 3423 | 3425 => env.style.names.rows(self.0.oid, &given)?,
             // Counts that nobody keeps.
             _ if self.is_one() => {
                 let columns = self.0.columns.iter();
@@ -105,7 +105,7 @@ impl Told {
                 let e = format!("invalid command name: \"{name}\"");
                 return Err(ExecError::new(SqlState::InvalidParameterValue, e));
             }
-            // There is none of what they list: no partitions, files of settings or of who may
+            // There is none of what they list: no files of settings or of who may
             // connect, publications, prepared transactions, or commands that tell how far they are.
             _ => Vec::new(),
         };

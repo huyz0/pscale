@@ -15,15 +15,41 @@ use crate::run::Statement;
 /// How many rows are worth gathering for one call.
 pub(super) const TOGETHER: usize = LOOKUPS;
 
-/// Looks at rows of `child`, each named by its key and with the place among `refers` of the foreign key
-/// that it is about: in one message for all where they lie, and in one for each foreign key where those
-/// that they refer to do. Tells of the first that breaks one.
+/// Looks at rows, each named by its key and with the place among `refers` of the foreign key that it is
+/// about, whose table is in the same place of `tables`: in one message for all of a table where they lie,
+/// and in one for each foreign key where those that they refer to do. Tells of the first that breaks one.
 pub(super) async fn look_again(
+    st: &Statement,
+    tables: &[&Table],
+    refers: &[Refers<'_>],
+    asked: &[(usize, &[u8])],
+) -> Result<()> {
+    let mut first: Option<(usize, Failure)> = None;
+    for (n, child) in tables.iter().enumerate() {
+        let id = child.def.id;
+        if tables[..n].iter().any(|t| t.def.id == id) {
+            continue;
+        }
+        let own = asked.iter().enumerate();
+        let own = own.filter(|(_, (by, _))| tables[*by].def.id == id);
+        let (places, own): (Vec<usize>, Vec<(usize, &[u8])>) = own.map(|(i, a)| (i, *a)).unzip();
+        if let Some((at, e)) = look_in(st, child, refers, &own).await?
+            && first.as_ref().is_none_or(|(i, _)| places[at] < *i)
+        {
+            first = Some((places[at], e));
+        }
+    }
+    first.map_or(Ok(()), |(_, e)| Err(e))
+}
+
+/// The first of the rows `asked` for, all of `child`, that breaks a foreign key, and how.
+async fn look_in(
     st: &Statement,
     child: &Table,
     refers: &[Refers<'_>],
     mut asked: &[(usize, &[u8])],
-) -> Result<()> {
+) -> Result<Option<(usize, Failure)>> {
+    let all = asked.len();
     let at = st.stop.unless(pin!(st.txn.at(child.group))).await?;
     let mut chunk = Chunk::new();
     while !asked.is_empty() {
@@ -50,11 +76,12 @@ pub(super) async fn look_again(
             broken = first_broken(st, r, own, broken).await?;
         }
         if let (Some((by, _)), Some(Some(row))) = (now.get(broken), rows.get(broken)) {
-            return Err(refers[*by].broken(st, row));
+            let at = all - asked.len() + broken;
+            return Ok(Some((at, refers[*by].broken(st, row))));
         }
         asked = rest;
     }
-    Ok(())
+    Ok(None)
 }
 
 /// The first of `rows` that breaks `r`, if it is before the one at `end`; else that.

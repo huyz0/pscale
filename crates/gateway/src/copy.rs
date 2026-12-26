@@ -9,7 +9,6 @@ mod into;
 mod lines;
 mod out;
 
-use std::pin::pin;
 use std::sync::Arc;
 
 use pscale_exec::func::quote_ident;
@@ -27,10 +26,10 @@ pub(crate) use out::CopyOut;
 use crate::answer::Rows;
 use crate::dml::Asked;
 use crate::error::{Failure, Result, fail};
+use crate::locks;
 use crate::run::Text;
 use crate::see::Seen;
 use crate::session::Session;
-use crate::with::table_of;
 
 /// What a `COPY` goes on with.
 pub(crate) enum Started {
@@ -178,6 +177,11 @@ impl Session {
             let e: Failure = PgError::error(*b"42809", e).into();
             return Err(e.with_hint("Try the COPY (SELECT ...) TO variant."));
         }
+        if table.divided.is_some() {
+            let e = format!("cannot copy from partitioned table \"{}\"", table.name);
+            let e: Failure = PgError::error(*b"42809", e).into();
+            return Err(e.with_hint("Try the COPY (SELECT ...) TO variant."));
+        }
         let names = names(&table);
         let copied = places(&names, columns, Some(&table.name))?;
         let options = c.options.as_ref().map_err(Clone::clone)?;
@@ -204,7 +208,7 @@ impl Session {
         out: &mut Output<'_>,
     ) -> Result<Started> {
         let mut seen = self.see().await?;
-        let mut locked = None;
+        let mut locked: Vec<(u64, u64)> = Vec::new();
         // As for any write: the catalog that counts is the one seen after the table is locked.
         let into = loop {
             let table = match self.opened(name, true, &seen)? {
@@ -236,18 +240,17 @@ impl Session {
                 let e = format!("cannot copy to materialized view \"{}\"", table.name);
                 return fail(b"42809", e);
             }
-            if locked == Some(table.id) {
+            let is_locked = |id: &u32| locked.contains(&locks::at(&seen.catalog, u64::from(*id)));
+            let all_are = match &table.divided {
+                Some(d) => !locked.is_empty() && d.parts.iter().all(is_locked),
+                None => is_locked(&table.id),
+            };
+            if all_are {
                 break into;
             }
             self.check_writable("COPY FROM")?;
-            let id = u64::from(table.id);
-            let group = table_of(&seen.catalog, id)?.group;
-            let lock = self
-                .db
-                .data
-                .lock_table(&seen.txn, (table.id, group), LockMode::Share);
-            self.stop.unless(pin!(lock)).await?;
-            locked = Some(table.id);
+            let some = self.lock_whole(&seen, table.id.into(), LockMode::Share);
+            locked.extend(some.await?);
             let again = self.see().await?;
             let same = again.catalog.version() == seen.catalog.version();
             seen = again;
@@ -261,7 +264,7 @@ impl Session {
         let table = table.and_then(|id| seen.catalog.by_id(id)).cloned();
         let table = table.ok_or_else(|| SqlError::internal("a COPY to a table not there"))?;
         out.copy_in(format(&options), columns.len());
-        let asked = Asked::by(&table);
+        let asked = Asked::by(&table, &seen.catalog);
         let row_id = table.row_id().filter(|_| is_plain);
         let before = |id| columns.iter().take_while(|c| c.at < id).count();
         let into = Destination {

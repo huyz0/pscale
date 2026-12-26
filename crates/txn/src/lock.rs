@@ -46,8 +46,24 @@ pub(crate) struct KeyLocks {
     /// (holder, mode, savepoint depth at which it was taken); one nearly always.
     held: SmallVec<[(TxnId, LockMode, u32); 1]>,
     /// Waiters in arrival order; each stays until granted or gone, so a later waiter cannot pass
-    /// it.
-    queue: Vec<(TxnId, LockMode)>,
+    /// it unless it stands aside.
+    queue: Vec<Waiter>,
+}
+
+/// Who waits for a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Waiter {
+    txn: TxnId,
+    mode: LockMode,
+    /// It lets whoever comes later pass.
+    aside: bool,
+}
+
+impl Waiter {
+    /// Whether one that asks for `mode` after it waits for it.
+    fn stops(&self, mode: LockMode) -> bool {
+        !self.aside && self.mode.conflicts(mode)
+    }
 }
 
 impl KeyLocks {
@@ -61,9 +77,9 @@ impl KeyLocks {
         let holds = self.held.iter().any(|(t, _, _)| *t == txn);
         self.queue
             .iter()
-            .take_while(move |(t, _)| *t != txn && !holds)
-            .filter(move |(_, m)| m.conflicts(mode))
-            .map(|(t, _)| *t)
+            .take_while(move |w| w.txn != txn && !holds)
+            .filter(move |w| w.stops(mode))
+            .map(|w| w.txn)
     }
 
     fn holder_against(&self, txn: TxnId, mode: LockMode) -> Option<TxnId> {
@@ -73,15 +89,16 @@ impl KeyLocks {
     }
 
     fn is_queued(&self, txn: TxnId) -> bool {
-        self.queue.iter().any(|(t, _)| *t == txn)
+        self.queue.iter().any(|w| w.txn == txn)
     }
 
     /// The waiters that nothing blocks any more.
     fn ready(&self) -> impl Iterator<Item = TxnId> + '_ {
-        let free = |(t, m): &&(TxnId, LockMode)| {
-            self.holder_against(*t, *m).is_none() && self.ahead(*t, *m).next().is_none()
+        let free = |w: &&Waiter| {
+            self.holder_against(w.txn, w.mode).is_none()
+                && self.ahead(w.txn, w.mode).next().is_none()
         };
-        self.queue.iter().filter(free).map(|(t, _)| *t)
+        self.queue.iter().filter(free).map(|w| w.txn)
     }
 
     /// What a request for a row waits for: a conflicting holder or, if it had to wait already,
@@ -107,17 +124,18 @@ impl KeyLocks {
         self.queue.capacity()
     }
 
-    /// Puts `txn` in the queue, where it keeps its place across retries.
-    pub(crate) fn enqueue(&mut self, txn: TxnId, mode: LockMode) {
-        match self.queue.iter_mut().find(|(t, _)| *t == txn) {
-            Some((_, m)) => *m = mode,
-            None => self.queue.push((txn, mode)),
+    /// Puts `txn` in the queue, where it keeps its place across retries; `aside`, it stops nobody.
+    pub(crate) fn enqueue(&mut self, txn: TxnId, mode: LockMode, aside: bool) {
+        let new = Waiter { txn, mode, aside };
+        match self.queue.iter_mut().find(|w| w.txn == txn) {
+            Some(w) => *w = new,
+            None => self.queue.push(new),
         }
     }
 
     /// Who waits, in the order they came.
     pub(crate) fn waiting(&self) -> impl Iterator<Item = TxnId> + '_ {
-        self.queue.iter().map(|(t, _)| *t)
+        self.queue.iter().map(|w| w.txn)
     }
 
     /// Every other transaction `txn` waits for in `mode`: conflicting holders, and the
@@ -134,7 +152,7 @@ impl KeyLocks {
     /// For a walk along who waits for whom.
     pub(crate) fn walk(&self) -> Walk<'_> {
         let waiters = self.queue.iter().enumerate();
-        let mut order: Vec<_> = waiters.map(|(i, w)| (w.0, i)).collect();
+        let mut order: Vec<_> = waiters.map(|(i, w)| (w.txn, i)).collect();
         order.sort_unstable();
         Walk {
             held: &self.held,
@@ -157,7 +175,7 @@ impl KeyLocks {
     /// Removes `txn` from the queue. If it gave up, whom it alone kept waiting is appended to
     /// `woken`; if it was granted, they now wait for the holder instead.
     pub(crate) fn dequeue(&mut self, txn: TxnId, granted: bool, woken: &mut Vec<TxnId>) {
-        if let Some(at) = self.queue.iter().position(|(t, _)| *t == txn) {
+        if let Some(at) = self.queue.iter().position(|w| w.txn == txn) {
             self.queue.remove(at);
             if !granted {
                 woken.extend(self.ready());
@@ -198,7 +216,7 @@ impl KeyLocks {
 /// One key's locks, gone through once for each mode however many wait.
 pub(crate) struct Walk<'a> {
     held: &'a [(TxnId, LockMode, u32)],
-    queue: &'a [(TxnId, LockMode)],
+    queue: &'a [Waiter],
     /// Where each waiter is in the queue, by transaction.
     order: Vec<(TxnId, usize)>,
     /// For each mode, whether the holders were gone through, and how many of the queue.
@@ -227,7 +245,7 @@ impl Walk<'_> {
         let mut held = self.held.iter().filter(|_| other_holds);
         held.any(|(t, m, _)| *t == other && m.conflicts(mode)) || {
             let ahead = self.place(other).filter(|at| self.place(txn) > Some(*at));
-            !holds && ahead.is_some_and(|at| self.queue[at].1.conflicts(mode))
+            !holds && ahead.is_some_and(|at| self.queue[at].stops(mode))
         }
     }
 
@@ -245,12 +263,11 @@ impl Walk<'_> {
         let held = if *holders { &[][..] } else { self.held };
         let queue = self.queue.get(*ahead..place).unwrap_or_default();
         (*holders, *ahead) = (true, place.max(*ahead));
-        let held_against = held.iter().map(|(t, m, _)| (*t, *m));
-        for (t, m) in held_against.chain(queue.iter().copied()) {
-            if m.conflicts(mode) {
-                found(t);
-            }
-        }
+        let holders = held.iter().filter(|(_, m, _)| m.conflicts(mode));
+        let waiters = queue.iter().filter(|w| w.stops(mode));
+        { holders.map(|(t, _, _)| *t) }
+            .chain(waiters.map(|w| w.txn))
+            .for_each(&mut found);
         held.len() + queue.len()
     }
 }
@@ -306,7 +323,7 @@ mod tests {
         let mut k = KeyLocks::default();
         k.grant(1, KeyShare, 0);
         k.grant(1, Update, 2);
-        k.enqueue(2, Share);
+        k.enqueue(2, Share, false);
         let mut woken = Vec::new();
         k.release(1, Some(1), &mut woken);
         assert_eq!(woken, vec![2]);
@@ -325,10 +342,11 @@ mod tests {
     #[test]
     fn a_waiter_that_asks_again_keeps_its_place() {
         let mut k = KeyLocks::default();
-        k.enqueue(3, Share);
-        k.enqueue(4, Share);
-        k.enqueue(3, Update);
-        assert_eq!(k.queue, vec![(3, Update), (4, Share)]);
+        k.enqueue(3, Share, false);
+        k.enqueue(4, Share, false);
+        k.enqueue(3, Update, false);
+        let queue: Vec<_> = k.queue.iter().map(|w| (w.txn, w.mode)).collect();
+        assert_eq!(queue, [(3, Update), (4, Share)]);
         k.dequeue(3, false, &mut Vec::new());
         k.dequeue(4, false, &mut Vec::new());
         assert!(k.is_empty());
@@ -351,7 +369,7 @@ mod tests {
             (5, Update),
         ] {
             assert_eq!(k.row_blocker(id, mode), Some(1));
-            k.enqueue(id, mode);
+            k.enqueue(id, mode, false);
         }
         // Only those who can have it now: 4 shares it with 2, whatever becomes of 3.
         assert_eq!(woken(&mut k, 1), [2, 4]);
@@ -373,5 +391,42 @@ mod tests {
         assert!(next.is_empty());
         assert_eq!(woken(&mut k, 3), [4]);
         assert_eq!(k.blockers(5, Update).collect::<Vec<_>>(), [4]);
+    }
+
+    #[test]
+    fn one_that_stands_aside_is_passed_and_passes_nobody() {
+        let mut k = KeyLocks::default();
+        k.grant(1, Share, 0);
+        assert_eq!(k.queued_blocker(2, Update), Some(1));
+        k.enqueue(2, Update, true);
+        // Who comes later shares the key with its holder, and nobody waits for 2.
+        assert_eq!(k.queued_blocker(3, Share), None);
+        assert!(k.blockers(3, Share).next().is_none());
+        k.grant(3, Share, 0);
+        let mut woken = Vec::new();
+        k.release(1, None, &mut woken);
+        assert_eq!(
+            (k.queued_blocker(2, Update), &woken[..]),
+            (Some(3), &[][..])
+        );
+        // One that waits in line before it is not passed, nor told of it.
+        k.enqueue(4, NoKeyUpdate, false);
+        k.release(3, None, &mut woken);
+        assert_eq!(woken, [2, 4], "each may try, and the first has it");
+        assert_eq!(k.queued_blocker(4, NoKeyUpdate), None);
+        k.dequeue(2, false, &mut woken);
+        k.enqueue(2, Update, true);
+        assert_eq!(k.queued_blocker(2, Update), Some(4));
+        // In line, it stops others.
+        k.enqueue(2, Update, false);
+        assert_eq!(k.queued_blocker(5, KeyShare), Some(2));
+        let mut walk = k.walk();
+        assert!(walk.waits_for(2, Update, false, 4, false));
+        let mut found = Vec::new();
+        walk.blockers(2, Update, false, |t| found.push(t));
+        assert_eq!(found, [4]);
+        k.enqueue(4, NoKeyUpdate, true);
+        assert!(!k.walk().waits_for(2, Update, false, 4, false));
+        k.walk().blockers(2, Update, false, |t| panic!("{t}"));
     }
 }

@@ -347,6 +347,7 @@ fn relation(names: &[String]) -> SqlResult<TableName> {
     Ok(TableName {
         schema,
         name: name.clone(),
+        only: false,
         position: None,
     })
 }

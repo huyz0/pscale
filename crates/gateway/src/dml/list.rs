@@ -72,6 +72,22 @@ pub(super) struct Row {
     pub(super) gone: Option<Gone>,
 }
 
+impl Row {
+    /// The one at `at` in its batch, with no operations yet but those that come from `ops` on.
+    pub(super) fn at(at: usize, ops: usize, refs: usize) -> Row {
+        Row {
+            at,
+            ops: ops..ops,
+            failure: None,
+            met: None,
+            kept: None,
+            seen: None,
+            refs: refs..refs,
+            gone: None,
+        }
+    }
+}
+
 impl List {
     pub(super) fn push(&mut self, row: Row) {
         let kept = [&row.kept, &row.met].map(|v| v.as_ref().map_or(0, Vec::len));
@@ -118,7 +134,7 @@ impl Target<'_> {
     pub(super) fn row(&self, source: &Source<'_>, row: &Row, ops: &RowOps) -> Result<Vec<Datum>> {
         match (source, ops.get(row.ops.start)) {
             (Source::Batch(batch, _), _) => Ok(batch.row(row.at)),
-            (Source::Stored, RowOp::Insert(_, value)) => decoded(value, &self.table.rows.columns),
+            (Source::Stored, RowOp::Insert(_, value)) => decoded(value, &self.root.rows.columns),
             (Source::Stored, op) => unreachable!("{op:?} inserts no row"),
         }
     }
@@ -130,6 +146,20 @@ pub(super) fn decoded(value: &[u8], columns: &[Field]) -> Result<Vec<Datum>> {
     let mut row = empty.collect::<std::result::Result<Vec<_>, _>>()?;
     decode_into(value, columns, &vec![true; columns.len()], &mut row)?;
     Ok(Batch::new(row, 1).row(0))
+}
+
+/// An update's source row as the old row and the new one.
+pub(super) fn split(
+    mut row: Vec<Datum>,
+    width: usize,
+    columns: &[usize],
+) -> (Vec<Datum>, Vec<Datum>) {
+    let values = row.split_off(width);
+    let mut new = row.clone();
+    for (c, v) in columns.iter().zip(values) {
+        new[*c] = v;
+    }
+    (row, new)
 }
 
 #[cfg(test)]

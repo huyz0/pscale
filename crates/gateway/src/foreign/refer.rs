@@ -31,7 +31,8 @@ pub(crate) struct Refers<'a> {
     again: bool,
 }
 
-/// What a write has to do with foreign keys.
+/// What a write has to do with foreign keys: those of all tables that its rows are in.
+#[derive(Default)]
 pub(crate) struct Watch<'a> {
     pub(crate) refers: Vec<Refers<'a>>,
     /// The columns that others refer to, if it may take away values of them.
@@ -63,45 +64,42 @@ fn is_unsure(k: &ForeignKey) -> bool {
 }
 
 impl<'a> Watch<'a> {
-    /// Of a write to `table`: it `gives` columns values, and `takes` such as were there.
-    pub(crate) async fn new(
+    /// Adds those of `table`: the write `gives` columns values, and `takes` such as were there.
+    pub(crate) async fn add(
+        &mut self,
         st: &'a Statement,
         table: &'a Table,
-        gives: Columns<'_>,
-        takes: Columns<'_>,
-    ) -> Result<Watch<'a>> {
-        let mut out = Watch {
-            refers: Vec::new(),
-            referred: Vec::new(),
-        };
+        (gives, takes): (Columns<'_>, Columns<'_>),
+    ) -> Result<()> {
         // A row's own key changing makes it another one for a check that is still to come.
         let moves = table.rows.primary_key.iter().any(|c| gives.has(c));
         for k in &table.foreign {
             let unsure = is_unsure(k) && !matches!(gives, Columns::None);
             if moves || unsure || k.columns.iter().any(|c| gives.has(c)) {
-                out.refers.push(Refers::new(st, k, table).await?);
+                self.refers.push(Refers::new(st, k, table).await?);
             }
         }
         for k in &table.referred {
             if k.keys.iter().any(|c| takes.has(c)) {
-                out.referred.extend(&k.keys);
+                self.referred.extend(&k.keys);
             }
         }
-        out.referred.sort_unstable();
-        out.referred.dedup();
-        Ok(out)
+        self.referred.sort_unstable();
+        self.referred.dedup();
+        Ok(())
     }
 
     /// Adds to `refs` what `new` refers to, stored under `key`; `old` is what it was before, under the
-    /// same key if `stays`.
+    /// same key if `stays`. `own` are those of [`Watch::refers`] that are of its table.
     pub(crate) fn refer(
         &self,
         st: &Statement,
         refs: &mut Refs,
         (key, new): (&[u8], &[Datum]),
-        old: Option<&[Datum]>,
+        (old, own): (Option<&[Datum]>, Range<usize>),
     ) -> Result<()> {
-        for (i, r) in self.refers.iter().enumerate() {
+        for i in own {
+            let r = &self.refers[i];
             let same = |c: &usize| old.is_some_and(|old| old[*c] == new[*c]);
             let is_mixed = || {
                 let mut nulls = r.key.columns.iter().map(|c| new[*c].is_null());
@@ -403,12 +401,15 @@ impl Pending {
     }
 }
 
-/// The foreign key `id` of `table`, if it is still there.
+/// The foreign key `id` of `table` or of one of its partitions, if it is still there, and which of them
+/// has it.
 pub(super) fn key_of(
     catalog: &Snapshot,
     table: u32,
     id: u32,
 ) -> Option<(&Table, &Arc<ForeignKey>)> {
     let table = catalog.by_id(table)?;
-    Some((table, table.foreign.iter().find(|k| k.id == id)?))
+    let own = |t: &Table| t.foreign.iter().position(|k| k.id == id);
+    let mut all = std::iter::once(table).chain(catalog.parts(table));
+    all.find_map(|t| Some((&**t, &t.foreign[own(t)?])))
 }

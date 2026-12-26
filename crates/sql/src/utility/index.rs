@@ -290,6 +290,7 @@ pub(super) fn drop(d: &DropStmt) -> SqlResult<Utility> {
             Ok(TableName {
                 schema,
                 name: name.to_string(),
+                only: false,
                 position: None,
             })
         })

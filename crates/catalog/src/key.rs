@@ -55,6 +55,12 @@ pub fn begin(out: &mut Vec<u8>, db: u64, table: u32, index: u32) {
     out.extend_from_slice(&index.to_be_bytes());
 }
 
+/// The table that `key` is of.
+pub fn table_of(key: &[u8]) -> Option<u32> {
+    let id = key.get(8..12)?.try_into().ok()?;
+    Some(u32::from_be_bytes(id))
+}
+
 /// Appends one column of a row that is written.
 pub fn push(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
     let len = match value {

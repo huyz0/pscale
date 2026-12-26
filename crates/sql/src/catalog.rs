@@ -7,6 +7,7 @@ mod memory;
 
 use std::sync::Arc;
 
+use crate::division::Division;
 use crate::search::SearchIndex;
 use crate::types::SqlType;
 
@@ -139,6 +140,8 @@ pub struct TableDef {
     pub short: Option<Arc<pscale_exec::row::Short>>,
     /// Under which number its rows are stored ([`TableRef::heap`](pscale_exec::plan::TableRef::heap)).
     pub heap: u32,
+    /// How its rows are divided, if it has none itself and partitions have them.
+    pub divided: Option<Arc<Division>>,
     /// The query that gave it its rows, if it is a materialized view.
     pub made: Option<Arc<Materialized>>,
 }
@@ -206,6 +209,7 @@ impl ViewDef {
             short: None,
             heap: self.id,
             made: None,
+            divided: None,
         }
     }
 }

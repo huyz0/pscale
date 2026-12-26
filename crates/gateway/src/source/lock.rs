@@ -44,6 +44,9 @@ impl Reader {
     /// [`pscale_exec::ops::TableSource::lock`]. A row that another transaction has holds the thread
     /// until that ends, like every wait of the executor.
     pub(super) fn lock_rows(&self, of: ToLock<'_>, want: usize) -> Result<Vec<Found>> {
+        if of.lock.table.is_divided() {
+            return super::divided::lock(self, of, want);
+        }
         let ToLock {
             lock,
             columns,
@@ -83,7 +86,11 @@ impl Reader {
 
     /// [`pscale_exec::ops::TableSource::locked`].
     pub(super) fn locked_row(&self, lock: &RowLock, key: &[u8], out: &mut Vec<u8>) -> Result<bool> {
-        let group = self.group_of(&lock.table)?.unwrap_or_default();
+        let table = match lock.table.is_divided() {
+            true => super::divided::holder(self, key)?,
+            false => &lock.table,
+        };
+        let group = self.group_of(table)?.unwrap_or_default();
         let found = wait(&self.stop, async {
             let at = self.txn.at(group).await.map_err(store_error)?;
             let read = at.read_latest(key, |row| {
@@ -94,7 +101,7 @@ impl Reader {
             read.await.map_err(store_error)
         })??;
         if found {
-            *out = lock.table.whole(std::mem::take(out))?;
+            *out = table.whole(std::mem::take(out))?;
         }
         Ok(found)
     }

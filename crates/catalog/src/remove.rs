@@ -15,10 +15,11 @@ use crate::numbers::OwnNumbers;
 use crate::relations::{Kind, Relation};
 use crate::schema::undefined_in;
 use crate::sequence::called;
-use crate::snapshot::{Snapshot, Table};
+use crate::snapshot::Snapshot;
 use crate::stored::{
     At, CHECKS, COLUMNS, HEAPS, INDEXES, MATVIEWS, PLACES, SEARCHES, TABLES, corrupt, id_datum,
 };
+use crate::table::Table;
 use crate::view::made_called;
 use crate::{Database, Error};
 
@@ -113,7 +114,8 @@ impl Database {
                 None => notices.push(self.missing(txn, "table", t, d.if_exists).await?),
             }
         }
-        let gone: Vec<u32> = drop.into_iter().collect();
+        let mut gone: Vec<u32> = drop.iter().copied().collect();
+        self.with_parts(txn, &mut gone).await?;
         let mut all = Vec::with_capacity(gone.len());
         let mut of = Vec::new();
         for id in &gone {
@@ -130,7 +132,9 @@ impl Database {
             of.extend(sequences.iter().map(|s| (s.id, called(s, path))));
             let table = one.into_table(*id).ok_or_else(corrupt)?;
             let name = shown(path, &table.def.schema, &table.def.name);
-            dropped.push(format!("table {name}"));
+            if drop.contains(id) {
+                dropped.push(format!("table {name}"));
+            }
             of.extend(table.called(path));
             all.push((table, sequences));
         }
@@ -144,7 +148,7 @@ impl Database {
             self.drop_one(txn, table).await?;
         }
         if !gone.is_empty() {
-            self.bump(txn)?;
+            self.bump(txn).await?;
         }
         Ok(())
     }
@@ -183,7 +187,9 @@ impl Database {
             }
         }
         for one in &drop {
-            Self::is_free(one, &self.table(txn, one.0.table).await?, path)?;
+            let table = self.table(txn, one.0.table).await?;
+            self.is_whole(txn, &table, (one.0.id, one.1), path).await?;
+            Self::is_free(one, &table, path)?;
         }
         let called = |(r, name): &(Relation, &str)| (r.id, index_called(path, &r.schema, name));
         let of: Vec<_> = drop.iter().map(called).collect();
@@ -196,7 +202,7 @@ impl Database {
             self.sweep_comments(txn, found.table).await?;
         }
         if !drop.is_empty() {
-            self.bump(txn)?;
+            self.bump(txn).await?;
         }
         Ok(())
     }
@@ -233,6 +239,7 @@ impl Database {
         name: &str,
         table: &Table,
     ) -> Result<(), Error> {
+        self.forget_parts(txn, found.table, found.id).await?;
         match table.searches.iter().any(|i| i.id == found.id) {
             true => {
                 self.forget_search(txn, (found.table, &found.schema), (found.id, name))
@@ -267,11 +274,16 @@ impl Database {
         table: &Table,
         (id, name): (u32, &str),
     ) -> Result<(), Error> {
-        let (of, heap) = (table.def.id, table.rows.stored_under()?);
+        let of = table.def.id;
+        self.link_again(txn, of, id, None).await?;
         self.release(txn, &table.def.schema, name).await?;
         let key = INDEXES.key(self.id(), &[id_datum(of), id_datum(id)])?;
         txn.write(&key, None)?;
         self.mark(txn, id)?;
+        if table.is_divided() {
+            return Ok(());
+        }
+        let heap = table.rows.stored_under()?;
         self.replace(txn, (of, table.group), (id, heap)).await
     }
 
@@ -339,11 +351,13 @@ impl Database {
     pub(crate) async fn drop_one(&self, txn: &Txn, table: &Table) -> Result<(), Error> {
         let (db, id) = (self.id(), table.def.id);
         // An index has about as many entries as the table has rows.
-        let (heap, of) = (table.rows.stored_under()?, (id, table.group));
-        let count = self.count(txn, of, heap).await;
-        self.take_away(txn, table)?;
-        let ids = table.indexes.iter().map(|i| i.id).chain([heap]);
-        self.end(txn, of, ids, (count, true)).await?;
+        if !table.is_divided() {
+            let (heap, of) = (table.rows.stored_under()?, (id, table.group));
+            let count = self.count(txn, of, heap).await;
+            self.take_away(txn, table)?;
+            let ids = table.indexes.iter().map(|i| i.id).chain([heap]);
+            self.end(txn, of, ids, (count, true)).await?;
+        }
         self.note_uses(txn, &table.def, true)?;
         let schema = &table.def.schema;
         self.release(txn, schema, &table.def.name).await?;
@@ -377,9 +391,10 @@ impl Database {
             txn.write(&PLACES.key(db, &[id_datum(id)])?, None)?;
             self.fence(txn, (id, table.group)).await?;
         }
+        self.forget_division(txn, table)?;
         self.forget_comments(txn, id).await?;
         self.forget_added_before(txn, id, usize::MAX).await?;
-        if table.def.heap != 0 {
+        if table.def.heap != 0 && !table.is_divided() {
             txn.write(&HEAPS.key(db, &[id_datum(id)])?, None)?;
             self.mark(txn, table.def.heap)?;
         }

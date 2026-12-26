@@ -230,6 +230,18 @@ impl Hosted {
         self.txn.lock_object(key, mode).await
     }
 
+    pub(crate) async fn lock_object_aside(
+        &self,
+        key: &[u8],
+        mode: LockMode,
+    ) -> Result<(), StoreError> {
+        self.txn.lock_object_aside(key, mode).await
+    }
+
+    pub(crate) fn try_lock_object(&self, key: &[u8], mode: LockMode) -> Result<bool, StoreError> {
+        self.txn.try_lock_object(key, mode)
+    }
+
     /// [`Txn::lock_newest`], and what is under a `row` at a view that was taken before: none if that
     /// view may not do for a statement that has the lock, because it is older than the version found or
     /// than what the lock was waited for, or too old to be read. The row is locked too if that is asked

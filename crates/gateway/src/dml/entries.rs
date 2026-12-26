@@ -13,13 +13,13 @@ use crate::error::Result;
 impl Target<'_> {
     /// Writes the key of `row` over `out`.
     pub(super) fn key(&self, row: &[Datum], out: &mut Vec<u8>) -> Result<()> {
-        Ok(row_key(out, self.st.db, &self.table.rows, row)?)
+        Ok(row_key(out, self.st.db, &self.table().rows, row)?)
     }
 
     /// Writes `row` as it is stored over `out`.
     pub(super) fn value(&self, row: &[Datum], out: &mut Vec<u8>) -> Result<()> {
         out.clear();
-        Ok(encode(row, &self.table.rows.columns, out)?)
+        Ok(encode(row, &self.root.rows.columns, out)?)
     }
 
     /// Writes the entries of `new`, whose key is `list.to`, and removes those of `old`, whose key
@@ -31,10 +31,10 @@ impl Target<'_> {
         new: Option<&[Datum]>,
         wanted: impl Fn(&IndexDef) -> bool,
     ) -> Result<()> {
-        let (db, rows) = (self.st.db, &self.table.rows);
+        let (db, rows) = (self.st.db, &self.table().rows);
         let List { ops, key, to, .. } = list;
         let [(from_entry, from_value), (to_entry, to_value)] = &mut list.entries;
-        for i in self.table.indexes.iter().filter(|i| wanted(i)) {
+        for i in self.table().indexes.iter().filter(|i| wanted(i)) {
             let had = old
                 .map(|row| index_entry(from_entry, from_value, db, rows, i, row, key))
                 .transpose()?;
@@ -67,7 +67,7 @@ impl Target<'_> {
     }
 
     pub(super) fn put_row_id(&self, row: &mut [Datum]) {
-        if let Some(id) = self.table.row_id().and_then(|at| row.get_mut(at)) {
+        if let Some(id) = self.root.row_id().and_then(|at| row.get_mut(at)) {
             *id = Datum::Int8(self.st.tenure.next_row_id());
         }
     }

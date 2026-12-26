@@ -4,6 +4,7 @@ use std::fmt;
 use std::sync::OnceLock;
 
 use pscale_catalog::{Snapshot, Table};
+use pscale_exec::divide::Share;
 use pscale_exec::error::{ExecError, Result, SqlState};
 use pscale_exec::scalar::Style;
 use pscale_sql::{CheckDef, SqlError, check_columns, shown_check, shown_default};
@@ -23,6 +24,8 @@ pub(crate) enum Tree {
     Check(u32, u32),
     /// The key of an index that is an expression, likewise.
     Key(u32, u32),
+    /// Which rows a partition has.
+    Bound(u32),
 }
 
 impl fmt::Display for Tree {
@@ -31,6 +34,7 @@ impl fmt::Display for Tree {
             Tree::Default(table, column) => write!(f, "{{DEFAULT {table} {column}}}"),
             Tree::Check(table, id) => write!(f, "{{CHECK {table} {id}}}"),
             Tree::Key(table, id) => write!(f, "{{KEY {table} {id}}}"),
+            Tree::Bound(table) => write!(f, "{{BOUND {table}}}"),
         }
     }
 }
@@ -44,6 +48,7 @@ impl Tree {
             }
             ["CHECK", table, id] => Some(Tree::Check(table.parse().ok()?, id.parse().ok()?)),
             ["KEY", table, id] => Some(Tree::Key(table.parse().ok()?, id.parse().ok()?)),
+            ["BOUND", table] => Some(Tree::Bound(table.parse().ok()?)),
             _ => None,
         }
     }
@@ -125,6 +130,13 @@ impl Path {
                     .map(Some)
                     .map_err(inner)
             }
+            Tree::Bound(table) => {
+                let part = seen.by_id(table).and_then(|t| t.part.as_ref());
+                Ok(part.map(|p| {
+                    let Share { modulus, remainder } = p.share;
+                    format!("FOR VALUES WITH (modulus {modulus}, remainder {remainder})")
+                }))
+            }
             Tree::Key(table, id) => {
                 let found = seen.by_id(table);
                 let found = found.and_then(|t| Some((t, indexes(t).find(|i| i.id == id)?)));
@@ -147,6 +159,7 @@ mod tests {
             Tree::Default(16_384, 3),
             Tree::Check(16_384, 4_000_000_000),
             Tree::Key(16_384, 16_385),
+            Tree::Bound(16_386),
         ] {
             assert_eq!(Tree::read(&tree.to_string()), Some(tree));
         }

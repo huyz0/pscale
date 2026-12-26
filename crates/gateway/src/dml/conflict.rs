@@ -79,7 +79,7 @@ impl Target<'_> {
     /// Whether the update changes a key, by which the next rows may meet it.
     fn sets_keys(&self) -> bool {
         self.do_update()
-            .is_some_and(|u| u.columns.iter().any(|c| self.keyed.contains(c)))
+            .is_some_and(|u| u.columns.iter().any(|c| self.keyed().contains(c)))
     }
 
     /// Whether the last row of `list` is one to update whose keys change.
@@ -100,7 +100,7 @@ impl Target<'_> {
 
     /// `ExecUpdateLockMode`.
     fn update_mode(&self, update: &DoUpdate) -> LockMode {
-        match update.columns.iter().any(|c| self.keyed.contains(c)) {
+        match update.columns.iter().any(|c| self.keyed().contains(c)) {
             true => LockMode::Update,
             false => LockMode::NoKeyUpdate,
         }
@@ -134,7 +134,7 @@ impl Target<'_> {
             self.met.kept.push(Kept::Updated(self.met.rows.len()));
         }
         // What it lacks may be long: it counts like the rest.
-        let now = self.table.rows.whole(now)?;
+        let now = self.table().rows.whole(now)?;
         let long = |d: &Datum| d.bytes().map_or(0, <[u8]>::len);
         let long: usize = instead.iter().map(long).sum();
         self.met.bytes += now.len() + long;
@@ -169,7 +169,11 @@ impl Target<'_> {
     /// Inserts the row `at` of `batch` as if nothing had been seen in its way.
     async fn insert_anew(&mut self, (batch, at): (&Batch, usize), source: &mut Run) -> Result<()> {
         let mut list = List::default();
-        self.add(&mut list, at, &mut batch.row(at), None);
+        let mut row = batch.row(at);
+        if self.is_divided() {
+            self.find_place(&row).await?;
+        }
+        self.add(&mut list, at, &mut row, None);
         // It does not come here again, having met nothing.
         Box::pin(self.run_some(&mut list, Source::Batch(batch, source))).await?;
         Ok(())
@@ -221,8 +225,8 @@ impl Target<'_> {
             out.extend_from_slice(key);
             return Ok(true);
         }
-        let heap = self.table.rows.stored_under()?;
-        let found = self.at.read_latest(key, |value| {
+        let heap = self.table_of(key).rows.stored_under()?;
+        let found = self.at(key).read_latest(key, |value| {
             let value = value?;
             Some(row_of_entry(out, heap, key, value))
         });
@@ -234,12 +238,13 @@ impl Target<'_> {
     /// an error, though nothing is done to it.
     async fn is_seen(&self, key: &[u8]) -> Result<()> {
         let is = async {
-            if self.at.wrote(key).await? {
+            if self.at(key).wrote(key).await? {
                 return Ok(true);
             }
             let copy = |r: Option<&[u8]>| r.map(<[u8]>::to_vec);
-            let then = self.at.read(self.st.view, key, copy).await?;
-            self.at.read_latest(key, |now| now == then.as_deref()).await
+            let then = self.at(key).read(self.st.view, key, copy).await?;
+            let same = |now: Option<&[u8]>| now == then.as_deref();
+            self.at(key).read_latest(key, same).await
         };
         match self.st.stop.unless(pin!(is)).await? {
             true => Ok(()),
@@ -255,7 +260,7 @@ impl Target<'_> {
         ops.push(RowOp::Lock(there, mode));
         let (done, r) = self.ask(&ops, 0).await?;
         r.map_err(|e| failed(&ops, done, e))?;
-        let (at, stop) = (&self.at, &self.st.stop);
+        let (at, stop) = (self.at(there), &self.st.stop);
         if done == 0 && stop.unless(pin!(at.wrote(there))).await? {
             // By this statement, or it would be as seen.
             return Err(twice());
@@ -285,10 +290,10 @@ impl Target<'_> {
         }
         if self.st.one_snapshot {
             // Its columns decide what comes of it, so SERIALIZABLE counts it as read.
-            let read = self.at.read(self.st.view, there, |_| ());
+            let read = self.at(there).read(self.st.view, there, |_| ());
             self.st.stop.unless(pin!(read)).await?;
         }
-        let now = self.at.read_latest(there, |r| r.map(<[u8]>::to_vec));
+        let now = self.at(there).read_latest(there, |r| r.map(<[u8]>::to_vec));
         self.st.stop.unless(pin!(now)).await
     }
 
@@ -299,7 +304,7 @@ impl Target<'_> {
         rows: &[Vec<u8>],
         instead: Vec<Vec<Datum>>,
     ) -> Result<Written> {
-        let fields: &[Field] = &self.table.rows.columns;
+        let fields: &[Field] = &self.root.rows.columns;
         // The rows again, by columns.
         let mut held = self.st.budget.reservation();
         held.grow(rows.iter().map(Vec::len).sum())?;
@@ -342,7 +347,8 @@ impl Target<'_> {
         let mut run = self.st.run(&update.source, rows)?;
         let mut pace = Pace::new(&update.source, &self.st.node);
         let (mut batch, mut list) = (Batch::empty(), List::default());
-        let width = self.table.rows.columns.len();
+        let width = self.root.rows.columns.len();
+        let on = self.on;
         run.swap_values(source);
         while pace.step(&mut run, &mut batch)? {
             for i in 0..batch.rows() {
@@ -350,6 +356,8 @@ impl Target<'_> {
                 let broken = self.broken(&mut row);
                 let place = row.remove(width);
                 let (old, new) = split(row, width, &update.columns);
+                self.on = self.leaf_for(&old)?;
+                self.stays(&old, &new)?;
                 self.check(&new, &broken)?;
                 self.key(&old, &mut list.key)?;
                 self.update(&mut list, (&old, &new), self.mode(&old, &new))?;
@@ -367,6 +375,7 @@ impl Target<'_> {
                 }
             }
         }
+        self.on = on;
         run.swap_values(source);
         for k in met.kept {
             let row = match k {
@@ -378,6 +387,28 @@ impl Target<'_> {
             }
         }
         Ok(())
+    }
+
+    /// That the update leaves the row in its partition.
+    fn stays(&self, old: &[Datum], new: &[Datum]) -> Result<()> {
+        let by = self.root.def.divided.iter().flat_map(|d| &d.columns);
+        let is_same = by.into_iter().all(|c| old[*c] == new[*c]);
+        let stays = match is_same {
+            true => true,
+            false => matches!(self.leaf_for(new), Ok(leaf) if leaf == self.on),
+        };
+        if stays && self.is_within(new)? {
+            return Ok(());
+        }
+        let e = SqlError::new(
+            SqlState::FEATURE_NOT_SUPPORTED,
+            "invalid ON UPDATE specification",
+        );
+        Err(e
+            .with_detail(
+                "The result tuple would appear in a different partition than the original tuple.",
+            )
+            .into())
     }
 
     /// Keeps a row that was inserted for `RETURNING`, behind those that are still to be updated.

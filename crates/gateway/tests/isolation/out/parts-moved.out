@@ -1,0 +1,474 @@
+permutation s1b s2b s1u s1c s2d s2c s2s
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2b
+  done BEGIN
+  ready T
+step s1u: UPDATE foo SET a=3 WHERE a=1;
+answer s1u
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2d: DELETE FROM foo WHERE a=1;
+answer s2d
+  done DELETE 0
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s2s: SELECT tableoid::regclass, * FROM foo;
+answer s2s
+  columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+  row foo2 | 3 | ABC
+  done SELECT 1
+  ready I
+permutation s1b s2b s1u s2d s1c s2c s2s
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2b
+  done BEGIN
+  ready T
+step s1u: UPDATE foo SET a=3 WHERE a=1;
+answer s1u
+  done UPDATE 1
+  ready T
+step s2d: DELETE FROM foo WHERE a=1;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2d
+  error | S ERROR | C 40001 | M tuple to be locked was already moved to another partition due to concurrent update
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+step s2s: SELECT tableoid::regclass, * FROM foo;
+answer s2s
+  columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+  row foo2 | 3 | ABC
+  done SELECT 1
+  ready I
+permutation s1b s2b s1u s2d s1r s2c s2s
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2b
+  done BEGIN
+  ready T
+step s1u: UPDATE foo SET a=3 WHERE a=1;
+answer s1u
+  done UPDATE 1
+  ready T
+step s2d: DELETE FROM foo WHERE a=1;
+waits
+step s1r: ROLLBACK;
+answer s1r
+  done ROLLBACK
+  ready I
+answer s2d
+  done DELETE 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s2s: SELECT tableoid::regclass, * FROM foo;
+answer s2s
+  columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+  done SELECT 0
+  ready I
+permutation s1b s2b s1u s2u s1c s2c s2s
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2b
+  done BEGIN
+  ready T
+step s1u: UPDATE foo SET a=3 WHERE a=1;
+answer s1u
+  done UPDATE 1
+  ready T
+step s2u: UPDATE foo SET b='EFG' WHERE a=1;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2u
+  error | S ERROR | C 40001 | M tuple to be locked was already moved to another partition due to concurrent update
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+step s2s: SELECT tableoid::regclass, * FROM foo;
+answer s2s
+  columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+  row foo2 | 3 | ABC
+  done SELECT 1
+  ready I
+permutation s1b s2b s1u s2up s1c s2c s2s
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2b
+  done BEGIN
+  ready T
+step s1u: UPDATE foo SET a=3 WHERE a=1;
+answer s1u
+  done UPDATE 1
+  ready T
+step s2up: UPDATE foo SET b='EFG' WHERE b='ABC';
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2up
+  error | S ERROR | C 40001 | M tuple to be locked was already moved to another partition due to concurrent update
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+step s2s: SELECT tableoid::regclass, * FROM foo;
+answer s2s
+  columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+  row foo2 | 3 | ABC
+  done SELECT 1
+  ready I
+permutation s1b s2b s1u s2l s1c s2c s2s
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2b
+  done BEGIN
+  ready T
+step s1u: UPDATE foo SET a=3 WHERE a=1;
+answer s1u
+  done UPDATE 1
+  ready T
+step s2l: SELECT * FROM foo WHERE a=1 FOR UPDATE;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2l
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  error | S ERROR | C 40001 | M tuple to be locked was already moved to another partition due to concurrent update
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+step s2s: SELECT tableoid::regclass, * FROM foo;
+answer s2s
+  columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+  row foo2 | 3 | ABC
+  done SELECT 1
+  ready I
+permutation s1b s2b s1u s2k s1c s2c s2s
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2b
+  done BEGIN
+  ready T
+step s1u: UPDATE foo SET a=3 WHERE a=1;
+answer s1u
+  done UPDATE 1
+  ready T
+step s2k: SELECT * FROM foo WHERE a=1 FOR UPDATE SKIP LOCKED;
+answer s2k
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  done SELECT 0
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s2s: SELECT tableoid::regclass, * FROM foo;
+answer s2s
+  columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+  row foo2 | 3 | ABC
+  done SELECT 1
+  ready I
+permutation s1b s2b s1u s2n s1c s2c s2s
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2b
+  done BEGIN
+  ready T
+step s1u: UPDATE foo SET a=3 WHERE a=1;
+answer s1u
+  done UPDATE 1
+  ready T
+step s2n: SELECT * FROM foo WHERE a=1 FOR UPDATE NOWAIT;
+answer s2n
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  error | S ERROR | C 55P03 | M could not obtain lock on row in relation "foo1"
+  ready E
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+step s2s: SELECT tableoid::regclass, * FROM foo;
+answer s2s
+  columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+  row foo2 | 3 | ABC
+  done SELECT 1
+  ready I
+permutation s1b s2rr s1u s2u s1c s2c s2s
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2rr: BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT count(*) FROM foo;
+answer s2rr
+  done BEGIN
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s1u: UPDATE foo SET a=3 WHERE a=1;
+answer s1u
+  done UPDATE 1
+  ready T
+step s2u: UPDATE foo SET b='EFG' WHERE a=1;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2u
+  error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+step s2s: SELECT tableoid::regclass, * FROM foo;
+answer s2s
+  columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+  row foo2 | 3 | ABC
+  done SELECT 1
+  ready I
+permutation s1b s2rr s1u s1c s2l s2c s2s
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2rr: BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT count(*) FROM foo;
+answer s2rr
+  done BEGIN
+  columns count:20:8:-1:0
+  row 1
+  done SELECT 1
+  ready T
+step s1u: UPDATE foo SET a=3 WHERE a=1;
+answer s1u
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2l: SELECT * FROM foo WHERE a=1 FOR UPDATE;
+answer s2l
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+step s2s: SELECT tableoid::regclass, * FROM foo;
+answer s2s
+  columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+  row foo2 | 3 | ABC
+  done SELECT 1
+  ready I
+permutation s1b s2b s2d s1u s2c s1c s2s
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2b
+  done BEGIN
+  ready T
+step s2d: DELETE FROM foo WHERE a=1;
+answer s2d
+  done DELETE 1
+  ready T
+step s1u: UPDATE foo SET a=3 WHERE a=1;
+waits
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+answer s1u
+  done UPDATE 0
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2s: SELECT tableoid::regclass, * FROM foo;
+answer s2s
+  columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+  done SELECT 0
+  ready I
+permutation s1b s2b s1u3pc s2i s1c s2c
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2b
+  done BEGIN
+  ready T
+step s1u3pc: UPDATE par SET a=3 WHERE a=1;
+answer s1u3pc
+  done UPDATE 1
+  ready T
+step s2i: SELECT * FROM par WHERE a=1 FOR KEY SHARE;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2i
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  error | S ERROR | C 40001 | M tuple to be locked was already moved to another partition due to concurrent update
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+permutation s1b s2b s1u3pc s2i s1r s2c
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2b
+  done BEGIN
+  ready T
+step s1u3pc: UPDATE par SET a=3 WHERE a=1;
+answer s1u3pc
+  done UPDATE 1
+  ready T
+step s2i: SELECT * FROM par WHERE a=1 FOR KEY SHARE;
+waits
+step s1r: ROLLBACK;
+answer s1r
+  done ROLLBACK
+  ready I
+answer s2i
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | ABC
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+permutation s1b s2b s1u3npc s1u3pc s2i s1c s2c
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2b
+  done BEGIN
+  ready T
+step s1u3npc: UPDATE par SET b='XYZ' WHERE a=1;
+answer s1u3npc
+  done UPDATE 1
+  ready T
+step s1u3pc: UPDATE par SET a=3 WHERE a=1;
+answer s1u3pc
+  done UPDATE 1
+  ready T
+step s2i: SELECT * FROM par WHERE a=1 FOR KEY SHARE;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2i
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  error | S ERROR | C 40001 | M tuple to be locked was already moved to another partition due to concurrent update
+  ready E
+step s2c: COMMIT;
+answer s2c
+  done ROLLBACK
+  ready I
+permutation s1b s2b s1u3npc s1u3pc s2i s1r s2c
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2b
+  done BEGIN
+  ready T
+step s1u3npc: UPDATE par SET b='XYZ' WHERE a=1;
+answer s1u3npc
+  done UPDATE 1
+  ready T
+step s1u3pc: UPDATE par SET a=3 WHERE a=1;
+answer s1u3pc
+  done UPDATE 1
+  ready T
+step s2i: SELECT * FROM par WHERE a=1 FOR KEY SHARE;
+waits
+step s1r: ROLLBACK;
+answer s1r
+  done ROLLBACK
+  ready I
+answer s2i
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | ABC
+  done SELECT 1
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I

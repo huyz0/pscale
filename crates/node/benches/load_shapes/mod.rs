@@ -3,6 +3,8 @@
 
 use super::client::{Client, message};
 
+mod divided;
+
 /// How a shape's statements reach the server.
 #[derive(Clone, Copy, PartialEq)]
 enum How {
@@ -38,7 +40,7 @@ fn rows(n: u64, key: u64, len: usize) -> String {
     format!("insert into one (id, a, b) values {}", list(n, row))
 }
 
-pub const SHAPES: [Shape; 59] = [
+pub const SHAPES: [Shape; 65] = [
     shape("text_one", How::Text, |_, _| "select 1".into()),
     shape("text_pk", How::Text, |aid, _| {
         format!("select abalance from accounts where aid = {aid}")
@@ -148,6 +150,22 @@ pub const SHAPES: [Shape; 59] = [
     shape("checked_update_100", How::Piped(1), |_, _| {
         "update checked set a = a + 1, b = b + 1 where id between $1 and $1 + 99".into()
     }),
+    shape("divided_pk", How::Piped(1), |_, _| {
+        "select a from divided where id = $1".into()
+    }),
+    shape("divided_insert_1", How::Piped(1), |_, _| {
+        "insert into divided values ($2, $1, 'a text of some length')".into()
+    }),
+    shape("divided_insert_100", How::Piped(1), |_, _| {
+        "insert into divided select $2 + a.i * 10 + b.i, $1, 'a text of some length' from ten a, ten b"
+            .into()
+    }),
+    shape("divided_update_1", How::Piped(1), |_, _| {
+        "update divided set a = a + 1 where id = $1".into()
+    }),
+    // Each text is new for the plan cache: over 256 partitions, and over none.
+    shape("divided_new_pk", How::Text, new_text),
+    shape("whole_new_pk", How::Text, new_text),
     // Every row is there already, or none is, or it is left as it is.
     shape("upsert_1", How::Piped(1), |_, _| {
         "insert into checked values ($1, $1, 'new', $1 + 1) \
@@ -288,6 +306,11 @@ const ADDED: &[&str] = &[
     "alter table added add c int not null default 5, add d text default 'some more text', add e int",
 ];
 
+fn new_text(aid: u64, key: u64) -> String {
+    let run = std::process::id();
+    format!("select a as c{run}_{key} from divided where id = {aid}")
+}
+
 fn parse(name: &str, sql: &str) -> Vec<u8> {
     let types = sql.matches('$').count().min(1) + usize::from(sql.contains("$2"));
     let mut b = format!("{name}\0{sql}\0").into_bytes();
@@ -314,8 +337,11 @@ fn bound(all: &mut Vec<u8>, name: &str, sql: &str, given: [u64; 2]) {
 
 impl Shape {
     /// What empties or fills its table first.
-    pub fn setup(&self) -> &'static [&'static str] {
-        match self.name {
+    pub fn setup(&self) -> Vec<String> {
+        if self.name.starts_with("divided_") || self.name.starts_with("whole_") {
+            return divided::setup(self.name);
+        }
+        let all: &[&str] = match self.name {
             "update_indexed" | "index_top_10" | "index_newest_10" | "index_eq_100"
             | "join_fk_100" | "exists_100" => &[
                 "delete from indexed",
@@ -345,7 +371,8 @@ impl Shape {
             "added_pk" | "added_scan" | "added_scan_old" => ADDED,
             n if n.contains("insert") => &["delete from one"],
             _ => &[],
-        }
+        };
+        all.iter().map(|sql| sql.to_string()).collect()
     }
 
     pub fn prepare(&self, c: &mut Client) {

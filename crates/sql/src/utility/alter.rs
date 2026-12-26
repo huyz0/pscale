@@ -2,6 +2,7 @@
 
 pub(super) mod add;
 mod constraint;
+mod partition;
 pub(super) mod rename;
 pub(super) mod retype;
 
@@ -16,10 +17,12 @@ use pscale_exec::scalar::eval::Env;
 
 use add::WrittenColumn;
 use constraint::constraint;
+pub use partition::Detached;
+use partition::partition;
 use rename::{Kind, kind};
 use retype::WrittenType;
 
-use super::define::{NewSequence, TableName, table_name, type_schema};
+use super::define::{Bound, NewSequence, TableName, table_name, type_schema};
 use super::foreign::NewForeign;
 use super::sequence::SequenceOptions;
 use super::{default, view};
@@ -178,6 +181,10 @@ pub enum Action {
     },
     /// `OWNER TO` a role, or the current one.
     Owner(Option<String>),
+    /// `ATTACH PARTITION`, of a table or of an index. It is all that its command does.
+    Attach(TableName, Option<Bound>),
+    /// `DETACH PARTITION`.
+    Detach(TableName, Detached),
 }
 
 /// An expression as written.
@@ -210,7 +217,8 @@ pub(super) fn alter(a: &AlterTableStmt, sql: &str) -> SqlResult<AlterTable> {
     let not_of_materialized = { steps.iter() }
         .find(|s| !owner(&s.2) && !statistics(&s.2))
         .map(|s| s.1);
-    if of == Kind::Index || of == Kind::Sequence && of_tables.is_some() {
+    let attaches = matches!(&steps[..], [(_, _, Action::Attach(..))]);
+    if of == Kind::Index && !attaches || of == Kind::Sequence && of_tables.is_some() {
         return Err(refused());
     }
     steps.sort_by_key(|s| s.0);
@@ -382,6 +390,9 @@ fn step(c: &AlterTableCmd, sql: &str) -> SqlResult<(Pass, &'static str, Action)>
             };
             let action = Action::Retype(column, WrittenType(d.clone()));
             (Pass::Types, "ALTER COLUMN ... SET DATA TYPE", action)
+        }
+        T::AtAttachPartition | T::AtDetachPartition | T::AtDetachPartitionFinalize => {
+            partition(c, ty, sql)?
         }
         _ => return Err(refused()),
     })

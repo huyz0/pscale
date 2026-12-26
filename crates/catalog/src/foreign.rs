@@ -12,8 +12,9 @@ use pscale_txn::LockMode;
 
 use crate::define::error;
 use crate::names::candidate_foreign;
-use crate::snapshot::{Snapshot, Table};
+use crate::snapshot::Snapshot;
 use crate::stored::{FOREIGN, USES, corrupt, id_datum, ordinals, text};
+use crate::table::Table;
 use crate::{Database, Error};
 
 /// Postgres's `INDEX_MAX_KEYS`.
@@ -176,6 +177,26 @@ impl Database {
         Ok(txn.write(&key, None)?)
     }
 
+    /// Removes foreign key `k` of `table`, whose rows nobody writes, and of its partitions.
+    pub(crate) async fn forget_foreign_of_all(
+        &self,
+        txn: &Txn,
+        table: &Table,
+        k: &ForeignKey,
+    ) -> Result<(), Error> {
+        let mut all = vec![table.def.id];
+        self.with_parts(txn, &mut all).await?;
+        for id in all {
+            let t = self.table(txn, id).await?;
+            if let Some(own) = t.foreign.iter().find(|own| own.name == k.name) {
+                self.forget_foreign(txn, own)?;
+            }
+            self.sweep_comments(txn, id).await?;
+            self.fence(txn, (id, t.group)).await?;
+        }
+        Ok(())
+    }
+
     /// Makes foreign key `new` of `table`, which is locked; its rows are not tested here.
     pub(crate) async fn add_foreign(
         &self,
@@ -208,6 +229,10 @@ impl Database {
             return Err(error(SqlState::WRONG_OBJECT_TYPE, e));
         }
         let of = self.table(txn, found.id).await?;
+        if of.is_divided() || of.part.is_some() {
+            let e = "a foreign key that refers to a partitioned table or a partition";
+            return Err(SqlError::unsupported(e).into());
+        }
         let columns = columns_of(def, &new.columns)?;
         let set = set_columns(def, &columns, &new.set)?;
         let (keys, index) = key_of(&of, &new.keys)?;
@@ -249,8 +274,8 @@ impl Database {
                 return Ok(());
             };
             let group = known.by_id(table).ok_or_else(corrupt)?.group;
-            self.lock_table(txn, (table, group), LockMode::Update)
-                .await?;
+            let lock = self.lock_whole(txn, (table, group), LockMode::Update);
+            let group = lock.await?;
             self.fence(txn, (table, group)).await?;
             locked.insert(table);
         }

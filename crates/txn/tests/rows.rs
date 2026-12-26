@@ -283,6 +283,37 @@ fn moves_within_one_transaction_join_and_a_final_delete_wins() {
 }
 
 #[test]
+fn a_row_that_went_to_another_partition_is_not_followed() {
+    for level in LEVELS {
+        for key in [b"1", b"2", b"3"] {
+            let mut h = H::hermitage();
+            h.setup(&[(b"3", b"30")]);
+            let t = h.begin(level);
+            let view = h.e.view(t).unwrap();
+            let u = h.begin(ReadCommitted);
+            let away = |h: &mut H, k: &[u8]| {
+                h.try_write(u, k, None).unwrap();
+                h.e.note_move(u, k, b"").unwrap();
+            };
+            // Two rows, one of them after it had another key, and one whose key a new row has then.
+            mv(&mut h, u, b"1", b"5");
+            away(&mut h, b"5");
+            away(&mut h, b"2");
+            away(&mut h, b"3");
+            let taken = h.e.insert_unique(u, b"3", b"new", None);
+            assert_eq!(taken, INSERTED);
+            h.commit(u);
+            let error = match level {
+                ReadCommitted => TxnError::MovedAway,
+                _ => TxnError::SerializationFailure,
+            };
+            assert_eq!(h.e.lock_current(t, view, key, Update), Err(error));
+            assert_eq!(error.sqlstate(), "40001");
+        }
+    }
+}
+
+#[test]
 fn a_move_rolled_back_to_a_savepoint_is_forgotten() {
     let (mut h, t, view) = waiter();
     let u = h.begin(ReadCommitted);

@@ -1,7 +1,5 @@
 //! Tables, their columns, indexes, constraints and defaults.
 
-use std::sync::OnceLock;
-
 use pscale_catalog::index_columns;
 use pscale_exec::Result;
 use pscale_exec::scalar::Style;
@@ -16,7 +14,6 @@ use super::{
     storage, text, xid,
 };
 use crate::describe::{Tree, inner};
-use crate::files;
 use crate::objects::OWNER;
 
 use Datum::{Bool, Int2, Int4, Null, Oid};
@@ -47,12 +44,19 @@ struct Relation<'a> {
     /// How many rows are known of. Nobody counted a table, which then has no pages either.
     rows: Option<f32>,
     options: Datum,
+    /// Whether it has partitions of its own.
+    has_parts: bool,
+    /// Whether it is a partition, and which rows it has if it is a table.
+    is_part: bool,
+    bound: Datum,
 }
 
 impl Relation<'_> {
     fn row(self) -> [Datum; 33] {
         let made = matches!(self.kind, b'm' | UNFILLED);
-        let is_table = self.kind == b'r' || made;
+        let is_table = matches!(self.kind, b'r' | b'p') || made;
+        // What has partitions has no storage.
+        let is_stored = !matches!(self.kind, b'p' | b'I');
         [
             Oid(self.id),
             text(self.name),
@@ -61,9 +65,9 @@ impl Relation<'_> {
             Oid(0),
             Oid(OWNER),
             Oid(self.method),
-            Oid(self.id),
+            Oid(if is_stored { self.id } else { 0 }),
             Oid(0),
-            Int4(self.rows.is_some().into()),
+            Int4((is_stored && self.rows.is_some()).into()),
             Datum::Float4(self.rows.unwrap_or(-1.0)),
             Int4(0),
             Oid(0),
@@ -77,41 +81,50 @@ impl Relation<'_> {
             Bool(made),
             // Those that Postgres looks after a foreign key by, on both sides.
             Bool(self.has_triggers),
-            Bool(false),
+            Bool(self.has_parts),
             Bool(false),
             Bool(false),
             Bool(self.kind != UNFILLED),
             char(if is_table { b'd' } else { b'n' }),
-            Bool(false),
+            Bool(self.is_part),
             Oid(0),
             xid(0),
             xid(0),
             Null,
             self.options,
-            Null,
+            self.bound,
         ]
     }
 }
 
 pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
     for t in wanted.tables(of.catalog) {
+        let has_parts = of.catalog.parts(t).next().is_some();
+        let is_part = t.part.is_some();
         if wanted.has(t.def.id) {
             let table = Relation {
                 id: t.def.id,
                 name: &t.def.name,
                 schema: of.schema(&t.def.schema).unwrap_or_default(),
                 kind: match &t.def.made {
+                    None if t.is_divided() => b'p',
                     None => b'r',
                     Some(m) if m.filled => b'm',
                     Some(_) => UNFILLED,
                 },
-                method: HEAP,
+                method: if t.is_divided() { 0 } else { HEAP },
                 columns: t.attributes().count(),
                 has_index: indexes_of(t).next().is_some(),
                 checks: t.def.checks.len(),
                 has_triggers: !(t.foreign.is_empty() && t.referred.is_empty()),
                 rows: None,
                 options: Null,
+                has_parts,
+                is_part,
+                bound: match is_part {
+                    true => text(&Tree::Bound(t.def.id).to_string()),
+                    false => Null,
+                },
             };
             to(&table.row())?;
         }
@@ -124,7 +137,7 @@ pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
                 id: i.id,
                 name: i.name,
                 schema: of.schema(&t.def.schema).unwrap_or_default(),
-                kind: b'i',
+                kind: if t.is_divided() { b'I' } else { b'i' },
                 method: i.method,
                 columns: i.columns.len(),
                 has_index: false,
@@ -132,6 +145,9 @@ pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
                 has_triggers: false,
                 rows: Some(0.0),
                 options: options.transpose()?.unwrap_or(Null),
+                has_parts,
+                is_part: i.part_of.is_some(),
+                bound: Null,
             };
             to(&index.row())?;
         }
@@ -149,6 +165,9 @@ pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
             has_triggers: false,
             rows: Some(1.0),
             options: Null,
+            has_parts: false,
+            is_part: false,
+            bound: Null,
         };
         to(&sequence.row())?;
     }
@@ -187,6 +206,8 @@ pub(crate) const SYSTEM_COLUMNS: [(i16, &str, u32); 6] = [
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Table,
+    /// Of a partition, which has its columns from the whole table.
+    Part,
     /// By its method.
     Index(u32),
     View,
@@ -197,6 +218,7 @@ const INCLUDED: u32 = 0;
 
 pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
     let mut attribute = |rel: u32, n: i16, c: &ColumnDef, of: Kind| {
+        let inherited = of == Kind::Part;
         let method = match of {
             Kind::Index(method) => Some(method),
             _ => None,
@@ -246,8 +268,8 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
             }),
             char(0),
             Bool(dropped),
-            Bool(true),
-            Int2(0),
+            Bool(!inherited),
+            Int2(inherited.into()),
             Oid(s.collation),
             Null,
             Null,
@@ -261,12 +283,15 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
             for (n, name, ty) in SYSTEM_COLUMNS {
                 attribute(t.def.id, n, &fixed(name, ty), Kind::Table)?;
             }
+            let kind = if t.part.is_some() {
+                Kind::Part
+            } else if t.def.is_materialized() {
+                Kind::View
+            } else {
+                Kind::Table
+            };
             for (i, c) in t.attributes() {
-                let of = match t.def.is_materialized() {
-                    true => Kind::View,
-                    false => Kind::Table,
-                };
-                attribute(t.def.id, t.attnum(i), c, of)?;
+                attribute(t.def.id, t.attnum(i), c, kind)?;
             }
         }
         for index in indexes_of(t).filter(|i| wanted.has(i.id)) {
@@ -335,7 +360,7 @@ pub(super) fn indexes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
                 Bool(false),
                 Bool(true),
                 Bool(false),
-                Bool(true),
+                Bool(of.catalog.is_valid(t, i.id)),
                 Bool(false),
                 Bool(true),
                 Bool(true),
@@ -355,49 +380,6 @@ pub(super) fn indexes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
     Ok(())
 }
 
-/// An operator class (`pg_opclass`).
-struct Class {
-    oid: u32,
-    method: u32,
-    name: &'static str,
-    takes: u32,
-    default: bool,
-}
-
-/// `GetDefaultOpClass`, or the class called `name`.
-pub(crate) fn class(method: u32, ty: u32, name: Option<&str>) -> u32 {
-    static ALL: OnceLock<Vec<Class>> = OnceLock::new();
-    let all = ALL.get_or_init(|| {
-        let (f, rows) = files::rows("pg_opclass");
-        let names = ["oid", "opcmethod", "opcname", "opcintype", "opcdefault"];
-        let [oid, method, name, takes, default] = names.map(|c| f.column(c));
-        rows.map(|r| Class {
-            oid: r.number(oid),
-            method: r.number(method),
-            name: r.text(name),
-            takes: r.number(takes),
-            default: r.text(default) == "true",
-        })
-        .collect()
-    });
-    let of = |ty: u32| {
-        let mut all = all.iter().filter(|c| c.method == method);
-        all.find(|c| match name {
-            Some(name) => c.name == name,
-            None => c.default && c.takes == ty,
-        })
-    };
-    // Types that are another's under a name of their own.
-    let as_another = || match TypeKind::of_oid(ty)? {
-        TypeKind::Varchar => of(25),
-        TypeKind::Cidr => of(869),
-        k if k.is_reg() => of(26),
-        k if k.is_array() || k == TypeKind::Int2Vector => of(2277),
-        _ => None,
-    };
-    of(ty).or_else(as_another).map_or(0, |c| c.oid)
-}
-
 /// Whether Postgres keeps the default that `c` has, which it does unless that is a null.
 pub(super) fn has_default(c: &ColumnDef) -> Result<bool> {
     Ok(match &c.default {
@@ -412,6 +394,7 @@ pub(super) fn has_default(c: &ColumnDef) -> Result<bool> {
 /// The `CHECK`s of the database's own tables.
 fn checks(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
     for t in of.catalog.tables() {
+        let is_part = t.part.is_some();
         for c in t.def.checks.iter().filter(|c| wanted.has(c.id)) {
             let columns = check_columns(&t.def, c).map_err(inner)?;
             to(&[
@@ -430,8 +413,8 @@ fn checks(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
                 char(b' '),
                 char(b' '),
                 char(b' '),
-                Bool(true),
-                Int2(0),
+                Bool(!is_part),
+                Int2(is_part.into()),
                 Bool(c.no_inherit),
                 if columns.is_empty() {
                     Null
@@ -467,14 +450,14 @@ pub(super) fn constraints(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()
                 Oid(t.def.id),
                 Oid(0),
                 Oid(i.id),
+                Oid(i.part_of.unwrap_or(0)),
                 Oid(0),
-                Oid(0),
                 char(b' '),
                 char(b' '),
                 char(b' '),
-                Bool(true),
-                Int2(0),
-                Bool(true),
+                Bool(i.part_of.is_none()),
+                Int2(i.part_of.is_some().into()),
+                Bool(i.part_of.is_none()),
                 shorts(i.columns.iter().map(|c| t.attnum(*c)))?,
                 Null,
                 Null,

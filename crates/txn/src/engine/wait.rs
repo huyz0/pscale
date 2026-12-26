@@ -28,18 +28,32 @@ impl Engine {
         mode: LockMode,
         blocker: TxnId,
     ) -> Step<T> {
+        self.wait_as((id, false), key, mode, blocker)
+    }
+
+    /// The same, standing `aside` or in line.
+    pub(super) fn wait_as<T>(
+        &mut self,
+        (id, aside): (TxnId, bool),
+        key: KeyId,
+        mode: LockMode,
+        blocker: TxnId,
+    ) -> Step<T> {
         let txn = self.txns.get_mut(&id).expect("active");
         match &txn.waiting {
-            Some(w) if w.key == key && w.mode == mode => return Step::Wait(blocker),
+            Some(w) if (w.key, w.mode, w.aside) == (key, mode, aside) => {
+                return Step::Wait(blocker);
+            }
             Some(w) if w.key != key => self.cancel_wait(id),
             _ => {}
         }
-        self.keys[key].locks.enqueue(id, mode);
+        self.keys[key].locks.enqueue(id, mode, aside);
         self.waits = self.waits.wrapping_add(1);
         let txn = self.txns.get_mut(&id).expect("active");
         txn.waiting = Some(Waiting {
             key,
             mode,
+            aside,
             number: self.waits,
         });
         Step::Wait(blocker)

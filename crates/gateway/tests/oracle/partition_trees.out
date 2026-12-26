@@ -1,0 +1,160 @@
+> create table t (a int, b int, primary key (a)) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table t1 partition of t for values with (modulus 3, remainder 1)
+done CREATE TABLE
+ready I
+> create table t0 partition of t for values with (modulus 3, remainder 0)
+done CREATE TABLE
+ready I
+> create table lone (a int primary key)
+done CREATE TABLE
+ready I
+> create table bare (a int) partition by hash (a)
+done CREATE TABLE
+ready I
+> create index tb on t (b)
+done CREATE INDEX
+ready I
+> create index only_t on only t (b)
+done CREATE INDEX
+ready I
+> create index own on t0 (b, a)
+done CREATE INDEX
+ready I
+> create view v as select * from t
+done CREATE VIEW
+ready I
+> create sequence s
+done CREATE SEQUENCE
+ready I
+> select * from pg_partition_tree('t')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 isleaf:16:1:-1:0 level:23:4:-1:0
+row t | null | f | 0
+row t1 | t | t | 1
+row t0 | t | t | 1
+done SELECT 3
+ready I
+> select * from pg_partition_tree('t1')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 isleaf:16:1:-1:0 level:23:4:-1:0
+row t1 | t | t | 0
+done SELECT 1
+ready I
+> select * from pg_partition_tree('bare')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 isleaf:16:1:-1:0 level:23:4:-1:0
+row bare | null | f | 0
+done SELECT 1
+ready I
+> select * from pg_partition_tree('lone')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 isleaf:16:1:-1:0 level:23:4:-1:0
+done SELECT 0
+ready I
+> select * from pg_partition_tree('v')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 isleaf:16:1:-1:0 level:23:4:-1:0
+done SELECT 0
+ready I
+> select * from pg_partition_tree(null)
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 isleaf:16:1:-1:0 level:23:4:-1:0
+done SELECT 0
+ready I
+> select * from pg_partition_tree(1)
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 isleaf:16:1:-1:0 level:23:4:-1:0
+done SELECT 0
+ready I
+> select * from pg_partition_tree('tb')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 isleaf:16:1:-1:0 level:23:4:-1:0
+row tb | null | f | 0
+row t0_b_idx | tb | t | 1
+row t1_b_idx | tb | t | 1
+done SELECT 3
+ready I
+> select * from pg_partition_tree('t_pkey')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 isleaf:16:1:-1:0 level:23:4:-1:0
+row t_pkey | null | f | 0
+row t1_pkey | t_pkey | t | 1
+row t0_pkey | t_pkey | t | 1
+done SELECT 3
+ready I
+> select * from pg_partition_tree('t1_pkey')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 isleaf:16:1:-1:0 level:23:4:-1:0
+row t1_pkey | t_pkey | t | 0
+done SELECT 1
+ready I
+> select * from pg_partition_tree('only_t')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 isleaf:16:1:-1:0 level:23:4:-1:0
+row only_t | null | f | 0
+done SELECT 1
+ready I
+> select * from pg_partition_tree('own')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 isleaf:16:1:-1:0 level:23:4:-1:0
+done SELECT 0
+ready I
+> select c.name, a.relid from (values ('t'), ('t0'), ('bare'), ('lone'), ('v'), ('s'), ('tb'), ('t0_b_idx'), ('own'), ('lone_pkey'), ('pg_class')) c (name), pg_partition_ancestors(c.name::regclass) with ordinality a (relid, n) order by 1, a.n
+columns name:25:-1:-1:0 relid:2205:4:-1:0
+row bare | bare
+row t | t
+row t0 | t0
+row t0 | t
+row t0_b_idx | t0_b_idx
+row t0_b_idx | tb
+row tb | tb
+done SELECT 7
+ready I
+> select name, pg_partition_root(name::regclass) from (values ('t'), ('t0'), ('bare'), ('lone'), ('v'), ('s'), ('tb'), ('t0_b_idx'), ('own'), ('lone_pkey'), ('pg_class')) c (name) order by 1
+columns name:25:-1:-1:0 pg_partition_root:2205:4:-1:0
+row bare | bare
+row lone | null
+row lone_pkey | null
+row own | null
+row pg_class | null
+row s | null
+row t | t
+row t0 | t
+row t0_b_idx | tb
+row tb | tb
+row v | null
+done SELECT 11
+ready I
+> select pg_partition_root(null), pg_partition_root(1)
+columns pg_partition_root:2205:4:-1:0 pg_partition_root:2205:4:-1:0
+row null | null
+done SELECT 1
+ready I
+> select c.relname, count(*) from pg_class c, pg_partition_tree(c.oid) group by c.relname order by 1
+columns relname:19:64:-1:0 count:20:8:-1:0
+row bare | 1
+row only_t | 1
+row t | 3
+row t0 | 1
+row t0_b_idx | 1
+row t0_pkey | 1
+row t1 | 1
+row t1_b_idx | 1
+row t1_pkey | 1
+row t_pkey | 3
+row tb | 3
+done SELECT 11
+ready I
+> select sum(pg_table_size(relid)) >= 0 from pg_partition_tree('t')
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> alter table t detach partition t0
+done ALTER TABLE
+ready I
+> select * from pg_partition_tree('t')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 isleaf:16:1:-1:0 level:23:4:-1:0
+row t | null | f | 0
+row t1 | t | t | 1
+done SELECT 2
+ready I
+> select * from pg_partition_tree('t0')
+columns relid:2205:4:-1:0 parentrelid:2205:4:-1:0 isleaf:16:1:-1:0 level:23:4:-1:0
+done SELECT 0
+ready I
+> select pg_partition_root('t0'), pg_partition_root('t0_pkey')
+columns pg_partition_root:2205:4:-1:0 pg_partition_root:2205:4:-1:0
+row null | null
+done SELECT 1
+ready I
