@@ -128,3 +128,25 @@ fn the_stored_rows_keep_their_bytes() {
         ]
     );
 }
+
+#[test]
+fn an_index_keeps_the_classes_of_its_columns() {
+    let index = |classes| pscale_sql::IndexDef {
+        id: 1,
+        name: "i".into(),
+        columns: vec![2, 0],
+        classes,
+        unique: false,
+    };
+    let read = |stored: &Datum| Cursor::new(vec![stored.clone()]).keys(3);
+    let plain = keys(&index(Vec::new()));
+    assert_eq!(plain, text("2,0"));
+    assert_eq!(read(&plain).unwrap(), (vec![2, 0], vec![None, None]));
+    let some = vec![None, Some("text_pattern_ops")];
+    let stored = keys(&index(some.clone()));
+    assert_eq!(stored, text("2,0 text_pattern_ops"));
+    assert_eq!(read(&stored).unwrap(), (vec![2, 0], some));
+    for damaged in ["3", "", "0 ", "0 nope", "x"] {
+        assert!(read(&text(damaged)).is_err(), "{damaged}");
+    }
+}

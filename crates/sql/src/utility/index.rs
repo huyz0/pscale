@@ -28,6 +28,8 @@ pub struct CreateIndex {
     pub concurrently: bool,
     /// The columns by name, in key order; for an expression what Postgres calls it.
     pub columns: Vec<String>,
+    /// Their operator classes in parts, one for each, empty where none is given. Of `btree` only.
+    pub classes: Vec<Vec<String>>,
     /// The first of them, if that is an expression: only with `USING`.
     pub expr: Option<Box<KeyExpr>>,
     /// Those of `INCLUDE`: only with `USING`.
@@ -72,6 +74,7 @@ pub struct Truncate {
 pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
     let table = table_name(sql, i.relation.as_ref())?;
     let mut columns = Vec::with_capacity(i.index_params.len());
+    let mut classes = Vec::with_capacity(i.index_params.len());
     let search = i.access_method != "btree";
     let mut expr = None;
     let mut using = Using {
@@ -92,6 +95,11 @@ pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
         let Some(N::IndexElem(e)) = inner(p) else {
             continue;
         };
+        let class = || {
+            { e.opclass.iter().filter_map(string) }
+                .map(Into::into)
+                .collect()
+        };
         let feature = if e.expr.is_some() && !search {
             Some("an index on an expression")
         } else if !e.collation.is_empty() || !e.opclassopts.is_empty() {
@@ -99,12 +107,7 @@ pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
         } else if search {
             // Only the first column's count: there may be one.
             if columns.is_empty() {
-                using.class = e
-                    .opclass
-                    .iter()
-                    .filter_map(string)
-                    .map(Into::into)
-                    .collect();
+                using.class = class();
                 using.order = if e.ordering != SortByDir::SortbyDefault as i32 {
                     Some("ASC/DESC")
                 } else if e.nulls_ordering != SortByNulls::SortbyNullsDefault as i32 {
@@ -114,8 +117,6 @@ pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
                 };
             }
             None
-        } else if !e.opclass.is_empty() {
-            Some("an index operator class")
         } else if e.ordering > SortByDir::SortbyAsc as i32
             || e.nulls_ordering == SortByNulls::SortbyNullsFirst as i32
         {
@@ -137,6 +138,9 @@ pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
             }
         };
         columns.push(name);
+        if !search {
+            classes.push(class());
+        }
     }
     if let Some(f) = refused {
         return Err(SqlError::unsupported(f));
@@ -154,6 +158,7 @@ pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
         if_not_exists: i.if_not_exists,
         concurrently: i.concurrent,
         columns,
+        classes,
         expr,
         included: i
             .index_including_params

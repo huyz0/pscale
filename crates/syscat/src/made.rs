@@ -109,8 +109,8 @@ pub(crate) struct Index<'a> {
     pub(crate) primary: bool,
     pub(crate) constraint: bool,
     pub(crate) method: u32,
-    /// The operator class of its one column, if that is not the type's default.
-    pub(crate) class: Option<&'static str>,
+    /// The operator classes of its columns where they are not their types' own, as in `IndexDef`.
+    pub(crate) classes: Vec<Option<&'static str>>,
     /// The parameters it was made with, as `reloptions` has them.
     pub(crate) options: Option<String>,
 }
@@ -128,7 +128,7 @@ pub(crate) fn indexes(t: &OwnTable) -> impl Iterator<Item = Index<'_>> {
         primary: true,
         constraint: true,
         method: BTREE,
-        class: None,
+        classes: Vec::new(),
         options: None,
     });
     let plain = t.indexes.iter().map(|i| Index {
@@ -141,7 +141,7 @@ pub(crate) fn indexes(t: &OwnTable) -> impl Iterator<Item = Index<'_>> {
         primary: false,
         constraint: t.unique_constraints.contains(&i.name),
         method: BTREE,
-        class: None,
+        classes: i.classes.clone(),
         options: None,
     });
     let searches = t.searches.iter().map(|i| Index {
@@ -162,13 +162,20 @@ pub(crate) fn indexes(t: &OwnTable) -> impl Iterator<Item = Index<'_>> {
             Method::Gin => GIN,
             Method::Bm25 => BM25,
         },
-        class: Some(i.holds.class()),
+        classes: vec![Some(i.holds.class())],
         options: Some(i.options.text()).filter(|o| !o.is_empty()),
     });
     key.into_iter().chain(plain).chain(searches)
 }
 
 impl Index<'_> {
+    /// The number of the operator class of each key, whose types are those of `of`.
+    pub(crate) fn classes(&self, of: &OwnTable) -> impl Iterator<Item = u32> {
+        let named = self.classes.iter().copied().chain(std::iter::repeat(None));
+        let types = self.types(of).zip(named);
+        types.map(|(ty, named)| class(self.method, ty, named))
+    }
+
     /// The types of its keys, which are columns of `of`.
     pub(crate) fn types(&self, of: &OwnTable) -> impl Iterator<Item = u32> {
         let keys = &self.columns[..self.keys];

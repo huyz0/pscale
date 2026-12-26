@@ -104,6 +104,7 @@ fn entries_give_the_rows_they_cover_whichever_way_they_are_read() {
         id: 9,
         name: "t_a".into(),
         columns: vec![1],
+        classes: Vec::new(),
         unique: false,
     };
     let store = common::open(&common::Disk::default());

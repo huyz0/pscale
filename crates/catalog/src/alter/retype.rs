@@ -1,9 +1,10 @@
 //! `ALTER COLUMN ... TYPE` (`ATExecAlterColumnType`).
 
+use std::iter::repeat;
 use std::sync::Arc;
 
 use pscale_sql::utility::{
-    Retyped, WrittenType, check_reads, key_type, retyped_check, retyped_default,
+    Retyped, WrittenType, check_reads, key_class, key_type, retyped_check, retyped_default,
 };
 use pscale_sql::{CheckDef, IndexDef, Needed, SqlError, SqlState, TableDef};
 
@@ -118,9 +119,16 @@ impl Change<'_> {
             |c: &usize| { changed.iter() }.any(|r| r.column == *c && r.values.is_some());
         let mut table = self.db.table(self.txn, self.id).await?;
         let key = &table.rows.primary_key;
-        let keyed = table.indexes.iter().flat_map(|i| &i.columns).chain(key);
-        for c in keyed.filter(|c| is_changed(c)) {
+        for c in key.iter().filter(|c| is_changed(c)) {
             key_type(table.def.columns[*c].ty.oid)?;
+        }
+        // In the order of the changes.
+        let pairs = { changed.iter() }.flat_map(|r| table.indexes.iter().map(move |i| (r, i)));
+        for (_, i) in pairs.filter(|(r, i)| i.columns.contains(&r.column)) {
+            for (c, class) in i.columns.iter().zip(i.classes.iter().chain(repeat(&None))) {
+                let class = class.map(String::from);
+                key_class(class.as_slice(), table.def.columns[*c].ty.oid)?;
+            }
         }
         for i in &table.searches {
             if is_changed(&i.columns[0]) {

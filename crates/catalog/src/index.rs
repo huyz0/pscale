@@ -5,7 +5,9 @@ use pscale_exec::scalar::Style;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::Datum;
 use pscale_sql::search::{Key, SearchIndex, check_build};
-use pscale_sql::utility::{CreateIndex, is_system_column, key_type, on_system_column};
+use pscale_sql::utility::{
+    CreateIndex, class_schema, is_system_column, key_class, on_system_column,
+};
 use pscale_sql::{ColumnDef, IndexDef, SqlError, SqlState};
 use pscale_store::Txn;
 use pscale_txn::LockMode;
@@ -32,16 +34,9 @@ fn columns<'a>(
         if let Some(e) = refused.filter(|_| name.is_empty()) {
             return Err(e.clone().into());
         }
-        let visible = |d: &ColumnDef| !d.is_hidden() && *d.name == *name;
-        match table.def.columns.iter().position(visible) {
+        match column_of(table, name)? {
             Some(at) => out.push(at),
-            None if is_system_column(name) => system = true,
-            None => {
-                return Err(error(
-                    SqlState::UNDEFINED_COLUMN,
-                    format!("column \"{name}\" does not exist"),
-                ));
-            }
+            None => system = true,
         }
         if let Some(e) = refused {
             return Err(e.clone().into());
@@ -51,6 +46,18 @@ fn columns<'a>(
         return Err(on_system_column().into());
     }
     Ok(out)
+}
+
+/// The column `name` by ordinal, `None` if it is a system column.
+fn column_of(table: &Table, name: &str) -> Result<Option<usize>, Error> {
+    let visible = |d: &ColumnDef| !d.is_hidden() && *d.name == *name;
+    match table.def.columns.iter().position(visible) {
+        None if !is_system_column(name) => Err(error(
+            SqlState::UNDEFINED_COLUMN,
+            format!("column \"{name}\" does not exist"),
+        )),
+        at => Ok(at),
+    }
 }
 
 impl Database {
@@ -92,9 +99,20 @@ impl Database {
                 .create_search(txn, c, style, (&found, &table, &names))
                 .await;
         }
-        let columns = columns_of(&table, &names)?;
-        for c in &columns {
-            key_type(table.def.columns[*c].ty.oid)?;
+        // One key after another (`ComputeIndexAttrs`).
+        let (mut columns, mut classes) = (Vec::new(), Vec::new());
+        let mut system = false;
+        for (name, class) in names.iter().zip(&c.classes) {
+            let Some(at) = column_of(&table, name)? else {
+                system = true;
+                continue;
+            };
+            self.have_schemas(txn, class_schema(class)).await?;
+            classes.push(key_class(class, table.def.columns[at].ty.oid)?);
+            columns.push(at);
+        }
+        if system {
+            return Err(on_system_column().into());
         }
         let (id, name) = match self.name_index(txn, c, (&found, &table, &names)).await? {
             Ok(made) => made,
@@ -104,6 +122,7 @@ impl Database {
             id,
             name,
             columns,
+            classes,
             unique: c.unique,
         };
         self.build(txn, &table, &index, style).await?;

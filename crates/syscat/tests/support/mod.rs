@@ -22,6 +22,7 @@ fn table(n: u32, id: u32) -> Table {
         id: id + 2,
         name: format!("t{n}_name"),
         columns: vec![1, 3],
+        classes: Vec::new(),
         unique: false,
     };
     let check = CheckDef {

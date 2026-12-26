@@ -1,0 +1,318 @@
+> create table t (a text, b varchar(20), c char(5), d int, e name, f int[], g regclass, h bit(3), i varbit, j cidr, k numeric, l timestamp, m json)
+done CREATE TABLE
+ready I
+> create index t_a on t (a text_pattern_ops)
+done CREATE INDEX
+ready I
+> create index t_b on t (b varchar_pattern_ops, d int4_ops, c bpchar_pattern_ops)
+done CREATE INDEX
+ready I
+> create index t_ab on t (a varchar_pattern_ops, b text_pattern_ops)
+done CREATE INDEX
+ready I
+> create index t_own on t (a text_ops, b text_ops, c bpchar_ops, d)
+done CREATE INDEX
+ready I
+> create index t_like on t (a varchar_ops, b pg_catalog.varchar_ops)
+done CREATE INDEX
+ready I
+> create index t_rest on t (e name_ops, f array_ops, g oid_ops, h bit_ops, i varbit_ops, j cidr_ops, k numeric_ops, l timestamp_ops)
+done CREATE INDEX
+ready I
+> create index t_inet on t (j inet_ops)
+done CREATE INDEX
+ready I
+> create unique index t_u on t using btree (b varchar_pattern_ops asc nulls last)
+done CREATE INDEX
+ready I
+> select pg_get_indexdef(indexrelid) from pg_index where indrelid = 't'::regclass order by indexrelid
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE INDEX t_a ON public.t USING btree (a text_pattern_ops)
+row CREATE INDEX t_b ON public.t USING btree (b varchar_pattern_ops, d, c bpchar_pattern_ops)
+row CREATE INDEX t_ab ON public.t USING btree (a varchar_pattern_ops, b text_pattern_ops)
+row CREATE INDEX t_own ON public.t USING btree (a, b, c, d)
+row CREATE INDEX t_like ON public.t USING btree (a varchar_ops, b varchar_ops)
+row CREATE INDEX t_rest ON public.t USING btree (e, f, g, h, i, j cidr_ops, k, l)
+row CREATE INDEX t_inet ON public.t USING btree (j)
+row CREATE UNIQUE INDEX t_u ON public.t USING btree (b varchar_pattern_ops)
+done SELECT 8
+ready I
+> select c.relname, (select array_agg(o.opcname order by n) from unnest(i.indclass) with ordinality u(k, n) join pg_opclass o on o.oid = k) from pg_index i join pg_class c on c.oid = indexrelid where indrelid = 't'::regclass order by 1
+columns relname:19:64:-1:0 array_agg:1003:-1:-1:0
+row t_a | {text_pattern_ops}
+row t_ab | {varchar_pattern_ops,text_pattern_ops}
+row t_b | {varchar_pattern_ops,int4_ops,bpchar_pattern_ops}
+row t_inet | {inet_ops}
+row t_like | {varchar_ops,varchar_ops}
+row t_own | {text_ops,text_ops,bpchar_ops,int4_ops}
+row t_rest | {name_ops,array_ops,oid_ops,bit_ops,varbit_ops,cidr_ops,numeric_ops,timestamp_ops}
+row t_u | {varchar_pattern_ops}
+done SELECT 8
+ready I
+> create index on t (d text_pattern_ops)
+error | S ERROR | C 42804 | M operator class "text_pattern_ops" does not accept data type integer
+ready I
+> create index on t (c text_pattern_ops)
+error | S ERROR | C 42804 | M operator class "text_pattern_ops" does not accept data type character
+ready I
+> create index on t (c varchar_pattern_ops)
+error | S ERROR | C 42804 | M operator class "varchar_pattern_ops" does not accept data type character
+ready I
+> create index on t (a name_ops)
+error | S ERROR | C 42804 | M operator class "name_ops" does not accept data type text
+ready I
+> create index on t (e text_ops)
+error | S ERROR | C 42804 | M operator class "text_ops" does not accept data type name
+ready I
+> create index on t (d int8_ops)
+error | S ERROR | C 42804 | M operator class "int8_ops" does not accept data type integer
+ready I
+> create index on t (j numeric_ops)
+error | S ERROR | C 42804 | M operator class "numeric_ops" does not accept data type cidr
+ready I
+> create index on t (a array_ops)
+error | S ERROR | C 42804 | M operator class "array_ops" does not accept data type text
+ready I
+> create index on t (f int4_ops)
+error | S ERROR | C 42804 | M operator class "int4_ops" does not accept data type integer[]
+ready I
+> create index on t (d record_ops)
+error | S ERROR | C 42804 | M operator class "record_ops" does not accept data type integer
+ready I
+> create index on t (d enum_ops)
+error | S ERROR | C 42804 | M operator class "enum_ops" does not accept data type integer
+ready I
+> create index on t (a nope)
+error | S ERROR | C 42704 | M operator class "nope" does not exist for access method "btree"
+ready I
+> create index on t (a "Text_ops")
+error | S ERROR | C 42704 | M operator class "Text_ops" does not exist for access method "btree"
+ready I
+> create index on t (a pg_catalog.nope)
+error | S ERROR | C 42704 | M operator class "pg_catalog.nope" does not exist for access method "btree"
+ready I
+> create index on t (a public.text_ops)
+error | S ERROR | C 42704 | M operator class "public.text_ops" does not exist for access method "btree"
+ready I
+> create index on t (a nowhere.text_ops)
+error | S ERROR | C 3F000 | M schema "nowhere" does not exist
+ready I
+> create index on t (a nowhere.nope)
+error | S ERROR | C 3F000 | M schema "nowhere" does not exist
+ready I
+> create index on t (nope nowhere.text_ops)
+error | S ERROR | C 42703 | M column "nope" does not exist
+ready I
+> create index on t (nope text_ops)
+error | S ERROR | C 42703 | M column "nope" does not exist
+ready I
+> create index on t (a nope, nope)
+error | S ERROR | C 42704 | M operator class "nope" does not exist for access method "btree"
+ready I
+> create index on t (nope, a nope)
+error | S ERROR | C 42703 | M column "nope" does not exist
+ready I
+> create index on t (a nope, b nowhere.text_ops)
+error | S ERROR | C 42704 | M operator class "nope" does not exist for access method "btree"
+ready I
+> create index on t (a nowhere.text_ops, nope)
+error | S ERROR | C 3F000 | M schema "nowhere" does not exist
+ready I
+> create table v (a text, b text)
+done CREATE TABLE
+ready I
+> create index v_a on v (a varchar_pattern_ops)
+done CREATE INDEX
+ready I
+> create index v_b on v (b)
+done CREATE INDEX
+ready I
+> alter table v alter a type json using null
+error | S ERROR | C 42804 | M operator class "varchar_pattern_ops" does not accept data type json
+ready I
+> alter table v alter b type json using null
+error | S ERROR | C 42704 | M data type json has no default operator class for access method "btree" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> alter table v alter b type json using null, alter a type json using null
+error | S ERROR | C 42704 | M data type json has no default operator class for access method "btree" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> drop table v
+done DROP TABLE
+ready I
+> create index on t (m)
+error | S ERROR | C 42704 | M data type json has no default operator class for access method "btree" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create index on t (m text_ops)
+error | S ERROR | C 42804 | M operator class "text_ops" does not accept data type json
+ready I
+> create index on t (m jsonb_ops)
+error | S ERROR | C 42804 | M operator class "jsonb_ops" does not accept data type json
+ready I
+> create index on t (a vector_l2_ops)
+error | S ERROR | C 42704 | M operator class "vector_l2_ops" does not exist for access method "btree"
+ready I
+> insert into t (a, b, c, d) select 'k' || n, 'v' || n, n, n from generate_series(1, 300) n
+done INSERT 0 300
+ready I
+> select a from t where a like 'k29%' order by a
+columns a:25:-1:-1:0
+row k29
+row k290
+row k291
+row k292
+row k293
+row k294
+row k295
+row k296
+row k297
+row k298
+row k299
+done SELECT 11
+ready I
+> select b from t where b like 'v1_' order by b
+columns b:1043:-1:24:0
+row v10
+row v11
+row v12
+row v13
+row v14
+row v15
+row v16
+row v17
+row v18
+row v19
+done SELECT 10
+ready I
+> select a from t where a >= 'k98' and a < 'l' order by a
+columns a:25:-1:-1:0
+row k98
+row k99
+done SELECT 2
+ready I
+> select a from t order by a desc limit 3
+columns a:25:-1:-1:0
+row k99
+row k98
+row k97
+done SELECT 3
+ready I
+> select b, d from t where b = 'v7'
+columns b:1043:-1:24:0 d:23:4:-1:0
+row v7 | 7
+done SELECT 1
+ready I
+> insert into t (b) values ('v7')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (b)=(v7) already exists. | s public | t t | n t_u
+ready I
+> insert into t (b, d) values ('v7', -7) on conflict (b) do update set d = excluded.d returning d
+columns d:23:4:-1:0
+row -7
+done INSERT 0 1
+ready I
+> alter table t alter b type text
+done ALTER TABLE
+ready I
+> select pg_get_indexdef('t_b'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE INDEX t_b ON public.t USING btree (b varchar_pattern_ops, d, c bpchar_pattern_ops)
+done SELECT 1
+ready I
+> select pg_get_indexdef('t_u'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE UNIQUE INDEX t_u ON public.t USING btree (b varchar_pattern_ops)
+done SELECT 1
+ready I
+> alter table t alter a type char(9)
+error | S ERROR | C 42804 | M operator class "text_pattern_ops" does not accept data type character
+ready I
+> alter table t alter a type int using d
+error | S ERROR | C 42804 | M operator class "text_pattern_ops" does not accept data type integer
+ready I
+> select pg_get_indexdef('t_b'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE INDEX t_b ON public.t USING btree (b varchar_pattern_ops, d, c bpchar_pattern_ops)
+done SELECT 1
+ready I
+> alter table t alter d type bigint
+done ALTER TABLE
+ready I
+> alter table t alter b type varchar(9)
+done ALTER TABLE
+ready I
+> alter table t rename b to bb
+done ALTER TABLE
+ready I
+> alter index t_u rename to t_uu
+done ALTER INDEX
+ready I
+> select pg_get_indexdef('t_uu'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE UNIQUE INDEX t_uu ON public.t USING btree (bb varchar_pattern_ops)
+done SELECT 1
+ready I
+> insert into t (bb) values ('v7')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_uu" | D Key (bb)=(v7) already exists. | s public | t t | n t_uu
+ready I
+> create table r (x varchar references t (bb))
+done CREATE TABLE
+ready I
+> insert into r values ('v8'), ('v0')
+error | S ERROR | C 23503 | M insert or update on table "r" violates foreign key constraint "r_x_fkey" | D Key (x)=(v0) is not present in table "t". | s public | t r | n r_x_fkey
+ready I
+> insert into r values ('v8')
+done INSERT 0 1
+ready I
+> select conpfeqop::regoperator[], conindid::regclass from pg_constraint where conrelid = 'r'::regclass and contype = 'f'
+columns conpfeqop:2209:-1:-1:0 conindid:2205:4:-1:0
+row {"=(text,text)"} | t_uu
+done SELECT 1
+ready I
+> truncate t cascade
+notice | S NOTICE | C 00000 | M truncate cascades to table "r"
+done TRUNCATE TABLE
+ready I
+> select pg_get_indexdef('t_uu'::regclass)
+columns pg_get_indexdef:25:-1:-1:0
+row CREATE UNIQUE INDEX t_uu ON public.t USING btree (bb varchar_pattern_ops)
+done SELECT 1
+ready I
+> alter table t alter c type text
+done ALTER TABLE
+ready I
+> alter table t alter c type varchar
+done ALTER TABLE
+ready I
+> create index on t (c bpchar_pattern_ops)
+done CREATE INDEX
+ready I
+> create index on t (h varbit_ops)
+done CREATE INDEX
+ready I
+> create table u (d int)
+done CREATE TABLE
+ready I
+> create index on u (d oid_ops)
+done CREATE INDEX
+ready I
+> drop table r, t, u
+done DROP TABLE
+ready I
+> CREATE TABLE "django_session" ("session_key" varchar(40) NOT NULL PRIMARY KEY, "session_data" text NOT NULL, "expire_date" timestamp with time zone NOT NULL)
+done CREATE TABLE
+ready I
+> CREATE INDEX "django_session_session_key_c0390e0f_like" ON "django_session" ("session_key" varchar_pattern_ops)
+done CREATE INDEX
+ready I
+> select indexdef from pg_indexes where tablename = 'django_session' order by indexname
+columns indexdef:25:-1:-1:0
+row CREATE UNIQUE INDEX django_session_pkey ON public.django_session USING btree (session_key)
+row CREATE INDEX django_session_session_key_c0390e0f_like ON public.django_session USING btree (session_key varchar_pattern_ops)
+done SELECT 2
+ready I
+> select session_key from django_session where session_key like 'a%'
+columns session_key:1043:-1:44:0
+done SELECT 0
+ready I
+> drop table django_session
+done DROP TABLE
+ready I

@@ -23,8 +23,8 @@ use crate::relations::{Kind, Relation};
 use crate::sequence::default_text;
 use crate::snapshot::{Snapshot, Table};
 use crate::stored::{
-    At, CHECKS, Cursor, INDEXES, PLACES, RELATIONS, TABLES, corrupt, id_datum, number, ordinals,
-    text,
+    At, CHECKS, Cursor, INDEXES, PLACES, RELATIONS, TABLES, corrupt, id_datum, keys, number,
+    ordinals, text,
 };
 use crate::{Database, Error};
 
@@ -254,7 +254,7 @@ impl Database {
                 text(&index.name),
                 Datum::Bool(index.unique),
                 Datum::Bool(constraint),
-                ordinals(&index.columns),
+                keys(index),
             ],
         )
     }
@@ -392,6 +392,7 @@ impl Database {
                 id: index,
                 name: n.ok_or_else(|| taken(k))?,
                 columns: k.columns.clone(),
+                classes: Vec::new(),
                 unique: true,
             };
             self.put_index(txn, id, &def, true)?;

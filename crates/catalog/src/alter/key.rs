@@ -73,6 +73,7 @@ impl Change<'_> {
             id,
             name,
             columns: ordinals,
+            classes: Vec::new(),
             unique: true,
         };
         match self.out.filled.is_empty() && self.out.rewritten.is_none() {

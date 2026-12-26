@@ -89,6 +89,9 @@ pub struct IndexDef {
     pub name: String,
     /// The indexed columns, by table ordinal, in key order.
     pub columns: Vec<usize>,
+    /// Their operator classes, `None` for a type's own: one for each column, or none at all if every one
+    /// has its type's.
+    pub classes: Vec<Option<&'static str>>,
     /// `UNIQUE` (the primary key is unique and listed separately).
     pub unique: bool,
 }
@@ -453,6 +456,7 @@ mod tests {
                 id: id + 1,
                 name: format!("{name}_i"),
                 columns: vec![0],
+                classes: Vec::new(),
                 unique: false,
             }],
             rows: None,

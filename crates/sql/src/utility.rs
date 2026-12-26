@@ -5,6 +5,7 @@
 //! column named twice) is refused here with Postgres's error.
 
 mod alter;
+mod class;
 mod comment;
 mod copy;
 mod cursor;
@@ -27,6 +28,7 @@ pub use alter::add::{AddedColumn, WrittenColumn};
 pub use alter::rename::{Kind, Part as Renamed, Rename};
 pub use alter::retype::{Retyped, WrittenType, retyped_check, retyped_default};
 pub use alter::{Action, AlterTable, Expression, Pass, Written};
+pub use class::{btree_class, class_schema, key_class};
 pub use comment::{Comment, CommentOn, Commented, Fixed};
 pub use copy::{Columns, Copied, Copy, CopyFormat, CopyOptions, Header, Part};
 pub use cursor::{Declare, Execute, Fetch, Given, Prepare, Towards};
