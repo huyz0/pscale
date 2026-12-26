@@ -1,6 +1,7 @@
 //! The commands that are not planned: transactions, settings and definitions (`utility.c`).
 
 mod comment;
+mod schema;
 mod set;
 
 use std::pin::pin;
@@ -326,6 +327,22 @@ impl Session {
             Utility::Comment(c) => {
                 self.check_writable(tag)?;
                 Box::pin(self.comment(c)).await?;
+            }
+            Utility::CreateSchema(c) => {
+                self.check_writable(tag)?;
+                self.create_schema(c, notices).await?;
+            }
+            Utility::DropSchema(d) => {
+                self.check_writable(tag)?;
+                self.drop_schemas(d, notices).await?;
+            }
+            Utility::AlterSchema(a) => {
+                self.check_writable(tag)?;
+                self.alter_schema(a).await?;
+            }
+            Utility::SetSchema(s) => {
+                self.check_writable(tag)?;
+                self.set_schema(s, notices).await?;
             }
             Utility::Truncate(t) => {
                 self.check_writable(tag)?;

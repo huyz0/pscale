@@ -3,6 +3,7 @@
 //! and any other number has what everyone has.
 
 mod lists;
+mod schemas;
 
 use std::sync::OnceLock;
 
@@ -10,12 +11,11 @@ use pscale_exec::error::{ExecError, Result, SqlState};
 use pscale_exec::scalar::regs::Names;
 use pscale_exec::types::{Datum, TypeKind};
 
-use crate::directory::schema;
 use crate::files;
 use crate::made::{self, relations::SYSTEM_COLUMNS, sequences};
 use crate::names::Path;
 use crate::objects::{self, OWNER};
-use lists::{Lists, is_catalog, listed, owner_of_schema, recorded_columns};
+use lists::{Lists, is_catalog, listed, recorded_columns};
 
 /// The kinds of object, each with the rights that there are to it: their names, their letters and
 /// what everyone has unless the object says otherwise.
@@ -211,13 +211,8 @@ impl Path {
 
     /// The role that is called `name`.
     pub(crate) fn role(&self, name: &str) -> Result<u32> {
-        if name == self.directory.user {
-            return Ok(OWNER);
-        }
-        let found = objects::roles().named(name).next();
-        found
-            .map(|r| r.oid)
-            .ok_or_else(|| missing("42704", "role", name))
+        let found = self.directory.role(name);
+        found.ok_or_else(|| missing("42704", "role", name))
     }
 
     /// `pg_has_role`.
@@ -292,7 +287,11 @@ impl Path {
             return Ok(Datum::Null);
         };
         let roles = memberships(who);
-        if kind.what == Of::Schema && owner_of_schema(oid).is_some_and(|o| roles.contains(&o)) {
+        if kind.what == Of::Schema
+            && self
+                .owner_of_schema(oid)
+                .is_some_and(|o| roles.contains(&o))
+        {
             return Ok(Datum::Bool(true));
         }
         let who = Who(roles);
@@ -319,7 +318,7 @@ impl Path {
             }
             Of::Function => return self.function(name),
             Of::Type => return self.find(TypeKind::Regtype, name),
-            Of::Schema => (schema(name), "3F000", "schema"),
+            Of::Schema => (self.directory.schema(name), "3F000", "schema"),
             Of::Database => {
                 let own = name == self.directory.database;
                 (own.then_some(0), "3D000", "database")
@@ -451,8 +450,13 @@ impl Path {
                 (there, listed(("pg_proc", "proacl"), &FUNCTIONS, oid))
             }
             Of::Schema => {
-                let there = objects::schemas().get(oid).is_some();
-                (there, listed(("pg_namespace", "nspacl"), &SCHEMAS, oid))
+                let there = self.directory.schema_name(oid).is_some();
+                let list = match self.own_schema(oid) {
+                    // The owner is seen to apart.
+                    Some(s) => s.open.then_some("{=U/}"),
+                    None => listed(("pg_namespace", "nspacl"), &SCHEMAS, oid),
+                };
+                (there, list)
             }
             Of::Type => {
                 let there = objects::types().get(oid).is_some() || self.directory.has_rows(oid);

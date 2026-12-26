@@ -73,6 +73,10 @@ impl Catalog for Whole<'_> {
         self.0.constraint(table, name)
     }
 
+    fn schema_version(&self) -> u64 {
+        self.0.schema_version()
+    }
+
     fn schema_exists(&self, schema: &str) -> bool {
         self.0.schema_exists(schema)
     }

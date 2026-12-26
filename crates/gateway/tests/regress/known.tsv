@@ -23,8 +23,6 @@ create_index:482	the partitioned table was refused
 create_index:486	the partitioned table was refused
 create_index:490	the partitioned table was refused
 create_index:590	there are no temporary tables, so no schema of theirs
-create_index:597	the schema that search_path names was refused
-create_index:599	the schema on its search path was refused
 float4:98	its type was refused (CREATE TYPE)
 float8:167	its type was refused (CREATE TYPE)
 guc:137	plpgsql is never loaded in Postgres at that point, and its prefix free
@@ -32,7 +30,6 @@ guc:142	the temporary table was refused
 guc:156	the temporary table was refused
 guc:157	SET SESSION AUTHORIZATION was refused
 guc:158	Postgres reports the user again though it did not change
-guc:169	CREATE SCHEMA was refused
 json:36	the hint names the limit that is, not the one max_stack_depth was set to
 json:37	the hint names the limit that is, not the one max_stack_depth was set to
 jsonb:36	the hint names the limit that is, not the one max_stack_depth was set to
@@ -199,19 +196,12 @@ foreign_key:305	the parent table was refused (INHERITS)
 foreign_key:574	the partition was refused
 foreign_key:576	the partition was refused
 foreign_key:789	the schema that search_path names was refused
-foreign_key:791	the schema that search_path names was refused
 foreign_key:795	the schema that search_path names was refused
-foreign_key:798	the schema that search_path names was refused
 foreign_key:804	the schema that search_path names was refused
 foreign_key:850	the schema that search_path names was refused
-foreign_key:887	the schema that search_path names was refused
-foreign_key:921	the schema that search_path names was refused
 foreign_key:922	the schema that search_path names was refused
-create_view:58	the views were made in a schema that was refused, or temporary
 create_view:59	the views were made in a schema that was refused, or temporary
-create_view:73	the views were made in a schema that was refused, or temporary
 create_view:74	the views were made in a schema that was refused, or temporary
-create_view:81	the views were made in a schema that was refused, or temporary
 create_view:83	the views were made in a schema that was refused, or temporary
 create_view:94	the options of a view come in an order of their own, not that in which they were given
 create_view:102	the options of a view come in an order of their own, not that in which they were given
@@ -286,3 +276,5 @@ truncate:78	the child tables were refused (INHERITS)
 truncate:86	the child tables were refused (INHERITS)
 truncate:96	the trigger was refused
 truncate:105	the trigger was refused
+create_index:627	the schema has a materialized view and two tables made by CREATE TABLE AS there
+create_view:309	the schema has 21 more views there, on temporary tables or by refused syntax

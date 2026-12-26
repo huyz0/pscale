@@ -22,8 +22,8 @@ run "${pg[@]}" -d dump_theirs -f "$schema"
 there=$("$bin/psql" -X -At "${ours[@]}" -c "select count(*) from pg_class where oid >= 16384")
 [ "$there" = 0 ] || { echo "dump-vs-pg: the database of OURS is not empty" >&2; exit 2; }
 clean() {
-    "$bin/psql" -X -q "${ours[@]}" -c 'drop table if exists child' -c 'drop table if exists parent' \
-        -c 'drop sequence if exists own' 2>/dev/null || true
+    "$bin/psql" -X -q "${ours[@]}" -c 'drop schema if exists former, public, "Other", empty, renamed cascade' \
+        -c 'create schema public authorization pg_database_owner' 2>/dev/null || true
     rm -rf "$work"
 }
 trap clean EXIT
@@ -45,6 +45,13 @@ for format in custom tar directory "directory -j 4"; do
     # shellcheck disable=SC2086 # several words
     "$bin/pg_dump" "${ours[@]}" --format=$format -f "$work/${format%% *}"
     "$bin/pg_restore" -f - "$work/${format%% *}" | plain >"$work/ours"
+    "$bin/pg_dump" "${pg[@]}" dump_theirs | plain | diff "$work/ours" - || bad=1
+done
+# The first schema, in which ours has its extensions, under another name and then gone.
+for change in 'alter schema public rename to former' 'drop schema former cascade'; do
+    run "${ours[@]}" -c "$change" 2>/dev/null
+    run "${pg[@]}" -d dump_theirs -c "$change" 2>/dev/null
+    "$bin/pg_dump" "${ours[@]}" | plain >"$work/ours"
     "$bin/pg_dump" "${pg[@]}" dump_theirs | plain | diff "$work/ours" - || bad=1
 done
 [ $bad = 0 ] && echo "dump-vs-pg: equal"

@@ -2,7 +2,7 @@
 # depend on one refused. The first only rises, the second only falls, but for a statement that was
 # refused itself and now runs over what an earlier one left: note it when they do.
 aggregates	318	110
-alter_table	796	444
+alter_table	823	435
 arrays	343	113
 bit	122	0
 boolean	93	0
@@ -13,13 +13,13 @@ copy	35	34
 copy2	54	190
 copydml	16	3
 copyselect	35	0
-create_index	249	157
+create_index	256	153
 date	265	0
 delete	10	0
 float4	85	1
 float8	136	18
 functional_deps	0	34
-guc	166	15
+guc	169	15
 horology	388	0
 identity	165	62
 inet	93	4
@@ -75,8 +75,9 @@ uuid	40	0
 varchar	8	10
 window	268	28
 with	158	63
-foreign_key	483	556
-create_view	173	92
+foreign_key	514	475
+create_view	192	80
 updatable_views	388	435
 vacuum	132	110
 truncate	115	42
+namespace	33	3

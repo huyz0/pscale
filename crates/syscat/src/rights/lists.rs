@@ -3,23 +3,15 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use crate::directory::schema;
+use crate::directory::schema_in;
 use crate::{files, objects};
 
 /// Whether relation `oid` is one of the catalog's own, which only a superuser may write to
 /// (`IsSystemClass`).
 pub(super) fn is_catalog(oid: u32) -> bool {
-    let toast = schema("pg_toast");
+    let toast = schema_in(None, "pg_toast");
     let relation = objects::relations().get(oid);
     oid < 12000 || relation.is_some_and(|r| Some(r.schema) == toast)
-}
-
-/// The owner of schema `oid`, who may do everything with it. All else belongs to the user.
-pub(super) fn owner_of_schema(oid: u32) -> Option<u32> {
-    let (f, mut rows) = files::rows("pg_namespace");
-    let [own, owner] = ["oid", "nspowner"].map(|c| f.column(c));
-    let row = rows.find(|r| r.number(own) == oid)?;
-    Some(row.number(owner))
 }
 
 pub(super) type Lists = BTreeMap<u32, &'static str>;

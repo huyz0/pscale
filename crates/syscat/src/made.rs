@@ -14,9 +14,9 @@ use pscale_sql::ViewDef;
 use pscale_sql::search::{Holds, Method};
 use pscale_sql::types::{BPCHAR, TSVECTOR, VARCHAR};
 
-use crate::directory::{Directory, schema};
+use crate::directory::{Directory, PUBLIC, schema_in};
 use crate::files;
-use crate::objects::{self, OWNER};
+use crate::objects::{self, OWNER, PG_CATALOG};
 use crate::rows::Rows;
 use crate::tables::Table;
 
@@ -25,11 +25,11 @@ mod defaults;
 mod depends;
 mod foreign;
 pub(crate) mod relations;
+mod schemas;
 pub(crate) mod sequences;
 mod types;
 mod views;
 
-pub(crate) use comments::in_place;
 pub(crate) use relations::class;
 
 /// `pg_am`: what tables are kept by, and what indexes.
@@ -86,6 +86,13 @@ pub(crate) struct Of<'a> {
     pub(crate) directory: &'a Directory,
     /// The database's number.
     pub(crate) db: u32,
+}
+
+impl Of<'_> {
+    /// The number of schema `name`, which something of the catalog is in.
+    fn schema(&self, name: &str) -> Option<u32> {
+        schema_in(Some(self.catalog), name)
+    }
 }
 
 /// An index or a key of a table, as the catalog shows it.
@@ -278,6 +285,12 @@ pub(crate) fn make(
         // A row longer than there was room for.
         held.grow(out.size() - size)
     };
+    if extensions_moved(of) {
+        for (schema, mut row) in table.of_extensions()? {
+            row[schema] = Datum::Oid(PG_CATALOG);
+            to(&row)?;
+        }
+    }
     match (&*table.def.schema, &*table.def.name) {
         ("pg_catalog", "pg_class") => relations::classes(of, wanted, to),
         ("pg_catalog", "pg_attribute") => relations::attributes(of, wanted, to),
@@ -285,6 +298,8 @@ pub(crate) fn make(
         ("pg_catalog", "pg_constraint") => relations::constraints(of, wanted, to),
         ("pg_catalog", "pg_attrdef") => defaults::defaults(of, wanted, to),
         ("pg_catalog", "pg_sequence") => sequences::sequences(of, wanted, to),
+        ("pg_catalog", "pg_namespace") => schemas::schemas(of, wanted, to),
+        ("pg_catalog", "pg_init_privs") => schemas::first_rights(of, to),
         ("pg_catalog", "pg_type") => types::types(of, wanted, to),
         ("pg_catalog", "pg_depend") => depends::depends(of, to),
         ("pg_catalog", "pg_description") => comments::comments(of, wanted, to),
@@ -328,6 +343,28 @@ pub(crate) fn make(
     }
 }
 
+/// Whether the schema that extensions are in is gone. They are not, and are shown as the system's.
+fn extensions_moved(of: &Of<'_>) -> bool {
+    of.catalog.schema_name(PUBLIC).is_none()
+}
+
+/// The keys of the recorded rows of `table` that this database has something else for, or nothing.
+pub(crate) fn in_place(table: &Table, of: &Of<'_>) -> Result<Vec<Vec<Datum>>> {
+    let mut keys = Vec::new();
+    if extensions_moved(of) {
+        for (_, row) in table.of_extensions()? {
+            let key = table.def.primary_key.iter().flatten();
+            keys.push(key.map(|&c| row[c].clone()).collect());
+        }
+    }
+    match (&*table.def.schema, &*table.def.name) {
+        ("pg_catalog", "pg_description") => keys.extend(comments::in_place(of)),
+        ("pg_catalog", "pg_namespace") => keys.extend(schemas::in_place(of)),
+        _ => {}
+    }
+    Ok(keys)
+}
+
 /// About how many rows `table` has beside the recorded ones.
 pub(crate) fn count(table: &Table, catalog: &Snapshot) -> usize {
     let (tables, views) = (catalog.tables().len(), catalog.views().len());
@@ -338,6 +375,7 @@ pub(crate) fn count(table: &Table, catalog: &Snapshot) -> usize {
         "pg_depend" => 7 * tables + 3 * sequences + 2 * views,
         "pg_attribute" => 10 * (tables + views) + 9 * sequences,
         "pg_sequence" => sequences,
+        "pg_namespace" => catalog.schemas().count(),
         "pg_description" => catalog.comments().count(),
         "pg_attrdef" => tables,
         "pg_type" => tables + views,

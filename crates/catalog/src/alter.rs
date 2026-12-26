@@ -24,7 +24,7 @@ use self::identity::identity;
 pub(crate) use self::key::row_id;
 use self::retype::Types;
 pub use self::rewrite::{Cast, Rewritten};
-use crate::define::{Notice, error, undefined};
+use crate::define::{Notice, error};
 use crate::names::candidate;
 use crate::numbers::OwnNumbers;
 use crate::relations::{Kind, Relation};
@@ -155,7 +155,7 @@ impl Database {
                 notices.push(skipped(&a.table));
                 return Ok(Altered::default());
             }
-            return Err(undefined("relation", &a.table));
+            return Err(self.undefined(txn, "relation", &a.table).await);
         };
         match a.of {
             Called::Sequence if found.kind() != Kind::Sequence => {
@@ -223,7 +223,7 @@ impl Database {
 }
 
 /// The error that `ALTER SEQUENCE` or `ALTER VIEW` found another kind of relation.
-fn not_a(name: &TableName, kind: &str) -> Error {
+pub(crate) fn not_a(name: &TableName, kind: &str) -> Error {
     let e = format!("\"{}\" is not {kind}", name.name);
     error(SqlState::WRONG_OBJECT_TYPE, e)
 }

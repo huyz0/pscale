@@ -95,18 +95,14 @@ impl Binder<'_> {
     pub(crate) fn func_call(&mut self, f: &FuncCall) -> SqlResult<Expr> {
         // It is of this call, not of those in its arguments.
         let field = std::mem::take(&mut self.reads_field);
-        if let Some(over) = f.over.as_deref() {
-            return self.window_call(f, over);
-        }
         let pg = crate::pgcat::pg();
         let (schema, name) = (qualifier(&f.funcname), last_name(&f.funcname));
         // No function has a point in its name, which would be taken for a schema's.
+        if let Some(s) = schema {
+            self.known_schema(s, f.location)?;
+        }
         if !schema.map_or(!name.contains('.'), |s| pg.has_func(s, name)) {
-            // It is not there: the schema must exist, then the call fails as an unmatched one,
-            // named with its argument types.
-            if let Some(s) = schema {
-                self.known_schema(s, f.location)?;
-            }
+            // It fails as an unmatched one, named with its argument types.
             let (args, names) = self.call_args(&f.args)?;
             let mut types = types_of(&args);
             if f.agg_within_group {
@@ -116,6 +112,9 @@ impl Binder<'_> {
             let e = self.no_function(&name, &types, &names, f.location);
             self.unmatched = Some((f.location, args));
             return Err(e);
+        }
+        if let Some(over) = f.over.as_deref() {
+            return self.window_call(f, over);
         }
         let name = name.to_string();
         let kinds = |k: u8| {

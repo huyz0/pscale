@@ -8,12 +8,13 @@ use pscale_sql::{SequenceDef, SequenceOwner, SequenceParams, SequenceState, SqlE
 use pscale_store::Txn;
 use pscale_txn::LockMode;
 
-use crate::define::{Notice, creation_schema, error, exists, skipped_existing, undefined};
+use crate::define::{Notice, error, exists, skipped_existing};
 use crate::depend::shown;
 use crate::names::candidate;
 use crate::numbers::OwnNumbers;
 use crate::relations::{Kind, Relation};
-use crate::remove::{missing, skipped, unfit};
+use crate::remove::{skipped, unfit};
+use crate::schema::undefined_in;
 use crate::snapshot::Snapshot;
 use crate::stored::{Cursor, SEQUENCES, corrupt, id_datum, text};
 use crate::{Database, Error};
@@ -99,8 +100,13 @@ impl Database {
         path: &[String],
     ) -> Result<(SequenceDef, SequenceState), Error> {
         let id = self.take_id()?;
+        let of = TableName {
+            schema: Some(schema.to_string()),
+            name: table.to_string(),
+            position: None,
+        };
         let schema = match &new.name {
-            Some(n) if n.schema.is_some() => creation_schema(n, path)?,
+            Some(n) if n.schema.is_some() => self.creation_schema(txn, n, path).await?,
             _ => schema.to_string(),
         };
         let name = new.name.as_ref().map(|n| &*n.name);
@@ -119,6 +125,9 @@ impl Database {
                 }
             }
         };
+        if of.schema.as_ref() != Some(&schema) {
+            return Err(self.apart(txn, &schema, of).await);
+        }
         let s = SequenceDef {
             id,
             schema,
@@ -132,6 +141,20 @@ impl Database {
             storage: 0,
         };
         Ok((s, made.state.ok_or_else(corrupt)?))
+    }
+
+    /// The error for a column of `table` whose sequence would be in `schema`, another one: Postgres
+    /// looks for the table there.
+    async fn apart(&self, txn: &Txn, schema: &str, table: TableName) -> Error {
+        let there = TableName {
+            schema: Some(schema.to_string()),
+            ..table
+        };
+        match self.find(txn, &there, &[]).await {
+            Ok(None) => undefined_in("relation", &there, true),
+            Ok(Some(_)) => SqlError::unsupported("a sequence outside its table's schema").into(),
+            Err(e) => e,
+        }
     }
 
     /// Writes a sequence that is new or locked; `was` is whose it was.
@@ -180,12 +203,13 @@ impl Database {
         path: &[String],
         own: &OwnNumbers,
     ) -> Result<Option<Notice>, Error> {
-        let schema = creation_schema(&c.name, path)?;
+        let schema = self.creation_schema(txn, &c.name, path).await?;
         let (id, name) = (self.take_id()?, &*c.name.name);
         let free = self.claim(txn, &schema, name, id, 0).await?;
         if !free && c.if_not_exists {
             return Ok(Some(skipped_existing(name)));
         }
+        self.have_schemas(txn, c.options.type_schema()).await?;
         let new = c.options.read(None)?;
         if !free {
             return Err(exists(name));
@@ -225,7 +249,7 @@ impl Database {
                     .into());
             }
             None if a.if_exists => return Ok(Some(skipped(&a.name))),
-            None => return Err(undefined("relation", &a.name)),
+            None => return Err(self.undefined(txn, "relation", &a.name).await),
         };
         self.change_sequence(txn, &mut s, &a.options, path, own)
             .await?;
@@ -251,6 +275,7 @@ impl Database {
                 called: false,
             },
         };
+        self.have_schemas(txn, options.type_schema()).await?;
         let new = options.read(Some((s.params, at)))?;
         if let Some(state) = new.state {
             self.drop_state(txn, s)?;
@@ -316,7 +341,9 @@ impl Database {
                 let found = self
                     .find_and_lock(txn, table, path, LockMode::Share)
                     .await?;
-                let found = found.ok_or_else(|| undefined("relation", table))?;
+                let Some(found) = found else {
+                    return Err(self.undefined(txn, "relation", table).await);
+                };
                 if !found.is_table() {
                     let e = format!("sequence cannot be owned by relation \"{}\"", table.name);
                     return Err(SqlError::new(SqlState::WRONG_OBJECT_TYPE, e)
@@ -374,7 +401,7 @@ impl Database {
                 Some(Err(other)) => return Err(unfit(&other, name, "a sequence")),
                 Some(Ok(s)) if drop.iter().any(|d| d.id == s.id) => again.push(String::new()),
                 Some(Ok(s)) => drop.push(s),
-                None => notices.push(missing("sequence", name, d.if_exists)?),
+                None => notices.push(self.missing(txn, "sequence", name, d.if_exists).await?),
             }
         }
         for s in &drop {

@@ -73,7 +73,7 @@ impl Session {
             Err(e) if e.code == SqlState::WRONG_OBJECT_TYPE => Ok(None),
             Err(e) if e.code != SqlState::UNDEFINED_TABLE => Err(e.into()),
             Err(_) if self.is_index(name, seen) => Ok(None),
-            Err(_) => Err(pscale_catalog::no_relation(name).into()),
+            Err(_) => Err(seen.catalog.no_relation(name).into()),
         }
     }
 

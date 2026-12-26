@@ -32,7 +32,8 @@ fn bad_names_and_modifiers_fail_as_postgres() {
     let e = resolve_type_name(None, "nosuch", &[], true).unwrap_err();
     assert_eq!(e.code, SqlState::UNDEFINED_OBJECT);
     let e = resolve_type_name(Some("x"), "int4", &[], true).unwrap_err();
-    assert_eq!(e.message, "schema \"x\" does not exist");
+    assert_eq!(e.message, "type \"x.int4\" does not exist");
+    assert!(resolve_type_name(Some("x"), "vector", &[], true).is_ok());
     let e = resolve_type_name(Some("public"), "int4", &[], true).unwrap_err();
     assert_eq!(e.message, "type \"public.int4\" does not exist");
     let e = resolve_type_name(None, "varchar", &[0], true).unwrap_err();

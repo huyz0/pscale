@@ -3,7 +3,7 @@
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{AlterSeqStmt, CreateSeqStmt, DefElem, Node};
 
-use super::define::{TableName, column_type, table_name};
+use super::define::{TableName, column_type, table_name, type_schema};
 use crate::bind::{inner, string};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::sequence::{SequenceParams, SequenceState, bounds};
@@ -132,6 +132,15 @@ impl SequenceOptions {
     /// Whether they say more than whose the sequence is.
     pub fn count(&self) -> bool {
         self.options.iter().any(|d| d.defname != "owned_by")
+    }
+
+    /// The schema in which its type is looked for, if that is written, and the error if there is none.
+    pub fn type_schema(&self) -> Option<(&str, SqlError)> {
+        let given = self.options.iter().find(|d| d.defname == "as")?;
+        match given.arg.as_deref().and_then(inner) {
+            Some(N::TypeName(t)) => type_schema(Some(t), &self.sql),
+            _ => None,
+        }
     }
 
     /// The sequence that the options make, of what it `was`, or of nothing.

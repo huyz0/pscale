@@ -20,6 +20,7 @@ fn grammar_code(message: &str, from_scanner: bool) -> SqlState {
         ("UNIQUE predicate is not yet implemented", b"0A000"),
         ("MATCH PARTIAL not yet implemented", b"0A000"),
         ("a column list with ", b"0A000"),
+        ("CREATE SCHEMA IF NOT EXISTS cannot", b"0A000"),
         ("frame ", b"42P20"),
         ("precision for type float must be", b"22023"),
         ("unrecognized JSON encoding", b"22023"),

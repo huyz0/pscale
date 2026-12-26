@@ -14,6 +14,7 @@ mod explain;
 mod foreign;
 mod index;
 mod maintain;
+mod schema;
 mod sequence;
 mod settings;
 mod storage;
@@ -38,6 +39,7 @@ pub use explain::{Explain, Explained};
 pub use foreign::NewForeign;
 pub use index::{CreateIndex, Drop, Truncate, key_type};
 pub use maintain::{Lock, TableLock, Vacuum};
+pub use schema::{AlterSchema, CreateSchema, DropSchema, Element, Owner, SchemaChange, SetSchema};
 pub use sequence::{AlterSequence, CreateSequence, OwnedBy, SequenceChange, SequenceOptions};
 pub use settings::{Level, Mode, SetValue};
 pub use view::{CreateView, NewView};
@@ -113,6 +115,14 @@ pub enum Utility {
     DropTable(Drop),
     /// `TRUNCATE`.
     Truncate(Truncate),
+    /// `CREATE SCHEMA`.
+    CreateSchema(Box<CreateSchema>),
+    /// `DROP SCHEMA`.
+    DropSchema(DropSchema),
+    /// `ALTER SCHEMA`.
+    AlterSchema(AlterSchema),
+    /// `ALTER ... SET SCHEMA`.
+    SetSchema(Box<SetSchema>),
     /// `COMMENT ON`.
     Comment(Box<Comment>),
     /// `DROP INDEX`.
@@ -186,6 +196,10 @@ impl Utility {
             Utility::CreateIndex(_) => "CREATE INDEX",
             Utility::DropTable(_) => "DROP TABLE",
             Utility::Truncate(_) => "TRUNCATE TABLE",
+            Utility::CreateSchema(_) => "CREATE SCHEMA",
+            Utility::DropSchema(_) => "DROP SCHEMA",
+            Utility::AlterSchema(_) => "ALTER SCHEMA",
+            Utility::SetSchema(s) => s.of.tag(),
             Utility::Comment(_) => "COMMENT",
             Utility::DropIndex(_) => "DROP INDEX",
             Utility::CreateView(_) => "CREATE VIEW",
@@ -275,8 +289,18 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
         }
         N::CreateStmt(c) => Utility::CreateTable(Box::new(define::create_table(c, sql)?)),
         N::AlterTableStmt(a) => Utility::AlterTable(Box::new(alter::alter(a, sql)?)),
+        N::RenameStmt(r) if schema::is_schema(r.rename_type) => Utility::AlterSchema(AlterSchema {
+            name: r.subname.clone(),
+            change: SchemaChange::Name(r.newname.clone()),
+        }),
+        N::AlterOwnerStmt(a) => Utility::AlterSchema(schema::owner(a)?),
+        N::AlterObjectSchemaStmt(a) => Utility::SetSchema(Box::new(schema::set(a, sql)?)),
+        N::CreateSchemaStmt(c) => {
+            Utility::CreateSchema(Box::new(schema::create(c, sql, text_of(sql, raw))))
+        }
         N::RenameStmt(r) => Utility::Rename(Box::new(alter::rename::rename(r, sql)?)),
         N::IndexStmt(i) => Utility::CreateIndex(Box::new(index::create_index(sql, i)?)),
+        N::DropStmt(d) if schema::is_schema(d.remove_type) => Utility::DropSchema(schema::drop(d)),
         N::DropStmt(d) => index::drop(d)?,
         N::CommentStmt(c) => Utility::Comment(Box::new(comment::comment(c)?)),
         N::TruncateStmt(t) => Utility::Truncate(index::truncate(t, sql)?),

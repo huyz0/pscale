@@ -36,6 +36,8 @@ impl Change<'_> {
         for (name, to) in of.retyped_columns() {
             of.check_transform(to, &def)?;
             let at = column(&def, name)?;
+            let schema = of.retyped_schema(to);
+            self.db.have_schemas(self.txn, schema).await?;
             if def.columns[at].identity.is_some() {
                 self.retype_identity(&def, at, to).await?;
             }

@@ -13,7 +13,7 @@
 94	no version of a column in its options; attmissingval, an anyarray, is text
 110	the extension vector, its types, access methods and operator classes are always there; no array types of tables and no TOAST tables, which depend on theirs
 111	no rights are listed that everybody has
-112	nothing is said about rights that were there from the beginning
+112	of the rights that were there from the beginning only those on the first schema are shown
 120	nothing is frozen, so no transaction or multixact is the oldest
 144	the extension vector, its types, access methods and operator classes are always there
 149	the extension vector, its types, access methods and operator classes are always there

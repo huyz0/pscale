@@ -4,7 +4,7 @@ use pscale_exec::Result;
 use pscale_exec::types::{Datum, TypeKind};
 
 use super::relations::To;
-use super::{Of, Wanted, char, schema, text};
+use super::{Of, Wanted, char, text};
 use crate::objects::OWNER;
 
 use Datum::{Bool, Int2, Int4, Null, Oid};
@@ -24,7 +24,7 @@ pub(super) fn types(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
         to(&[
             Oid(id),
             text(name),
-            Oid(schema(of_schema).unwrap_or_default()),
+            Oid(of.schema(of_schema).unwrap_or_default()),
             Oid(OWNER),
             Int2(-1),
             Bool(false),

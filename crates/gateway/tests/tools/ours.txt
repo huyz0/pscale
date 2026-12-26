@@ -141,8 +141,9 @@ done SELECT 0
 ready I
 --# 112
 columns objoid:26:4:-1:0 classoid:26:4:-1:0 objsubid:23:4:-1:0 privtype:18:1:-1:0 initprivs:1034:-1:-1:0
-done SELECT 0
+done SELECT 1
 ready I
+row 2200 | 2615 | 0 | i | {pg_database_owner=UC/pg_database_owner,=U/pg_database_owner}
 --# 120
 columns tableoid:26:4:-1:0 oid:26:4:-1:0 datname:19:64:-1:0 datdba:26:4:-1:0 encoding:19:64:-1:0 datcollate:25:-1:-1:0 datctype:25:-1:-1:0 datfrozenxid:28:4:-1:0 datacl:1034:-1:-1:0 acldefault:1034:-1:-1:0 datistemplate:16:1:-1:0 datconnlimit:23:4:-1:0 datminmxid:28:4:-1:0 datlocprovider:18:1:-1:0 datlocale:25:-1:-1:0 datcollversion:25:-1:-1:0 daticurules:25:-1:-1:0 tablespace:19:64:-1:0 description:25:-1:-1:0
 done SELECT 1

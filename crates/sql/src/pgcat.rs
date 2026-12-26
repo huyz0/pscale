@@ -99,21 +99,20 @@ const INFORMATION_SCHEMA: Oid = 12_000;
 fn is_in(schema: &str, oid: Oid) -> bool {
     match schema {
         "pg_catalog" => oid < EXTENSION,
-        "public" => (EXTENSION..INFORMATION_SCHEMA).contains(&oid),
         "information_schema" => oid >= INFORMATION_SCHEMA,
-        _ => false,
+        // An extension may be in any other, and which has it is not known here.
+        _ => (EXTENSION..INFORMATION_SCHEMA).contains(&oid),
     }
 }
 
 /// A name of a function or an operator without the schema before it, and whether one with this OID is
 /// in that schema, or in one that needs no name if there is none.
-pub(crate) fn split_schema(name: &str) -> (&str, impl Fn(Oid) -> bool + Copy + use<>) {
-    let of = |schema: &'static str| {
-        let name = name.strip_prefix(schema)?.strip_prefix('.')?;
-        Some((name, Some(schema)))
+pub(crate) fn split_schema(name: &str) -> (&str, impl Fn(Oid) -> bool + Copy) {
+    // No operator has a point in its name, and no function that is looked for.
+    let (schema, name) = match name.rsplit_once('.') {
+        Some((schema, name)) => (Some(schema), name),
+        None => (None, name),
     };
-    let schemas = ["pg_catalog", "public", "information_schema"];
-    let (name, schema) = schemas.into_iter().find_map(of).unwrap_or((name, None));
     // No search path has `information_schema` but one that a session sets.
     let on_path = |oid| oid < INFORMATION_SCHEMA;
     (name, move |oid| {

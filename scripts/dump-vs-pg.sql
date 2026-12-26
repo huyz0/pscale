@@ -8,3 +8,6 @@ insert into child (a, b) values (1, 'x'), (2, 'y');
 select setval('own', 20);
 comment on table parent is 'it''s the parent'; comment on column parent.tags is E'two\nlines'; comment on column child.b is 'text';
 comment on constraint pos on parent is 'a check'; comment on constraint uc on child is 'a key'; comment on index pu is 'an index'; comment on sequence own is 'numbers';
+create schema "Other" create table child (id int primary key, p int references public.parent) create index by_p on child (p) create sequence own;
+insert into "Other".child values (1, 2), (2, null); alter table child add column o int references "Other".child default nextval('"Other".own');
+create schema empty authorization pg_monitor; comment on schema "Other" is 'another'; create schema moved create table t (id serial); alter schema moved rename to renamed; alter table renamed.t set schema empty;

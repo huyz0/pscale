@@ -14,7 +14,7 @@ mod attrs;
 mod column;
 mod settle;
 pub use column::NewSequence;
-pub(super) use column::{column_type, serial};
+pub(super) use column::{column_type, serial, type_schema};
 pub use settle::NameCheck;
 
 /// Postgres's `INDEX_MAX_KEYS`.
@@ -320,6 +320,15 @@ pub(super) fn create_table(c: &CreateStmt, sql: &str) -> SqlResult<CreateTable> 
 }
 
 impl CreateTable {
+    /// The schemas in which the types of its columns are looked for, where that is written, and the
+    /// error if there is none.
+    pub fn type_schemas(&self) -> impl Iterator<Item = (&str, SqlError)> {
+        self.stmt.table_elts.iter().filter_map(|e| match inner(e) {
+            Some(N::ColumnDef(d)) => type_schema(d.type_name.as_ref(), &self.sql),
+            _ => None,
+        })
+    }
+
     /// The columns and keys it defines, checked as `transformCreateStmt` and `DefineRelation`
     /// check them.
     pub fn read(&self) -> SqlResult<NewTable<'_>> {

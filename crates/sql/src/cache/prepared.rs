@@ -1,6 +1,6 @@
 //! Prepared statements (extended protocol `Parse`): planned once with their literals converted
 //! as Postgres converts them at `Parse`, and replanned, as `RevalidateCachedQuery` does, when
-//! a table they read has changed since: Postgres invalidates a plan by the relations it
+//! a table they read has changed since, or a schema was made, renamed or dropped: Postgres invalidates a plan by the relations it
 //! references, so a table created elsewhere, even one that would now shadow a name, leaves it
 //! standing. As there, a different `search_path` also replans. A replan whose result row type
 //! differs fails with `0A000`.
@@ -41,6 +41,8 @@ pub(super) struct Planned {
     pub(super) text: String,
     pub(super) param_types: Vec<SqlType>,
     search_path: Vec<String>,
+    /// The schemas that there were ([`Catalog::schema_version`]).
+    schemas: u64,
     pub(super) plan_settings: PlanSettings,
     columns: Vec<OutputColumn>,
     params: Vec<SqlType>,
@@ -110,6 +112,7 @@ impl Prepared {
             text: text.to_string(),
             param_types: param_types.to_vec(),
             search_path: settings.search_path.clone(),
+            schemas: catalog.schema_version(),
             plan_settings: plan_settings.clone(),
             columns: bound.columns().into_iter().cloned().collect(),
             params: bound.params.clone(),
@@ -182,8 +185,8 @@ impl Prepared {
     }
 
     /// The statement planned again for `catalog`'s current version, or `None` if its plan stands:
-    /// every table it reads is as it was, those it joins are about as large, and `search_path` is the
-    /// one it was planned under, and no literal is the name of a relation, which was looked up. A new plan whose result row type (column names, types and modifiers) differs fails with `0A000`.
+    /// every table it reads is as it was, those it joins are about as large, `search_path` is the
+    /// one it was planned under, the schemas are the same, and no literal is the name of a relation, which was looked up. A new plan whose result row type (column names, types and modifiers) differs fails with `0A000`.
     pub fn replanned(
         &self,
         catalog: &dyn Catalog,
@@ -192,6 +195,7 @@ impl Prepared {
     ) -> SqlResult<Option<Prepared>> {
         let standing = self.stands(catalog, settings)
             || (settings.search_path == self.planned.search_path
+                && catalog.schema_version() == self.planned.schemas
                 && !self.planned.sizes.have_changed(catalog)
                 && !self
                     .planned
@@ -445,5 +449,21 @@ mod tests {
         // Under the same path again, the plan stands.
         let kept = plan_ptr(&mut p, &c).expect("plans");
         assert_eq!(plan_ptr(&mut p, &c), Ok(kept));
+    }
+
+    #[test]
+    fn a_new_schema_replans() {
+        let mut c = catalog();
+        let s = Settings {
+            search_path: vec!["s3".into(), "public".into()],
+            ..Settings::default()
+        };
+        let (plan, env) = (PlanSettings::default(), Env::default());
+        let mut p = Prepared::new(&c, &s, &plan, "select * from pt", &[], &env).expect("prepares");
+        assert_eq!(p.planned.tables[0].schema, "public");
+        c.apply_ddl("create schema s3; create table s3.pt (a int4, b text)")
+            .expect("ddl");
+        p.revalidate(&c, &s, &env).expect("replans");
+        assert_eq!(p.planned.tables[0].schema, "s3");
     }
 }

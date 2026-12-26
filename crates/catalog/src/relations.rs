@@ -192,7 +192,11 @@ impl Catalog for Snapshot {
         })
     }
 
+    fn schema_version(&self) -> u64 {
+        self.schema_set().number()
+    }
+
     fn schema_exists(&self, schema: &str) -> bool {
-        matches!(schema, "public" | "pg_catalog" | "information_schema")
+        self.has_schema(schema)
     }
 }

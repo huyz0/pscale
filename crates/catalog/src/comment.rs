@@ -4,15 +4,16 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use pscale_exec::types::Datum;
-use pscale_sql::utility::{CommentOn, Commented, TableName};
+use pscale_sql::utility::{CommentOn, Commented, Fixed, TableName};
 use pscale_sql::{SqlError, SqlState};
 use pscale_store::Txn;
 use pscale_txn::LockMode;
 
-use crate::define::{error, undefined};
+use crate::define::error;
 use crate::relations::{Kind, Relation};
+use crate::schema::NAMESPACE;
 use crate::snapshot::Snapshot;
-use crate::stored::{At, COMMENTS, Cursor, corrupt, id_datum, text};
+use crate::stored::{At, COMMENTS, Cursor, FIRST_ID, corrupt, id_datum, text};
 use crate::{Database, Error};
 
 /// The system tables whose rows are what a comment is on: `pg_class`, and `pg_constraint`.
@@ -71,6 +72,7 @@ impl Snapshot {
                 let all = ordered.chain(t.searches.iter().map(|i| i.id));
                 all.chain(t.primary_key_id).any(|i| i == id)
             }
+            (NAMESPACE, _) => self.schemas().any(|(_, s)| s.id == owner),
             (CONSTRAINT, _) => {
                 let t = table?;
                 let made = |name: &String| t.unique_constraints.contains(name);
@@ -104,7 +106,7 @@ impl Snapshot {
 }
 
 impl Database {
-    /// `COMMENT ON` a relation, a column or a constraint: `to` is it.
+    /// `COMMENT ON` a relation, a column, a constraint or a schema that is not the system's: `to` is it.
     pub async fn comment(
         &self,
         txn: &Txn,
@@ -115,6 +117,10 @@ impl Database {
         let (name, kind) = match on {
             CommentOn::Relation(kind, name) => (name, Some(*kind)),
             CommentOn::Column(name, _) | CommentOn::Constraint(name, _) => (name, None),
+            CommentOn::Fixed(Fixed::Schema, name) => {
+                let id = self.named_schema(txn, name).await?;
+                return self.put_schema_comment(txn, id, to).await;
+            }
             CommentOn::Fixed(..) => return Err(corrupt()),
         };
         // Against nothing but its going: who writes to it goes on.
@@ -123,7 +129,9 @@ impl Database {
             Some(Commented::Index) => self.find_index_and_lock(txn, name, path, mode).await?,
             _ => self.find_and_lock(txn, name, path, mode).await?,
         };
-        let found = found.ok_or_else(|| undefined("relation", name))?;
+        let Some(found) = found else {
+            return Err(self.undefined(txn, "relation", name).await);
+        };
         let owner = match found.kind() {
             Kind::Index => found.table,
             _ => found.id,
@@ -155,6 +163,25 @@ impl Database {
         to: Option<&str>,
     ) -> Result<(), Error> {
         self.put_comment(txn, (0, class, id, 0), to).await
+    }
+
+    /// Writes the comment on schema `id`, which is locked: the first one has one in every database.
+    pub(crate) async fn put_schema_comment(
+        &self,
+        txn: &Txn,
+        id: u32,
+        to: Option<&str>,
+    ) -> Result<(), Error> {
+        let owner = if id < FIRST_ID { 0 } else { id };
+        self.put_comment(txn, (owner, NAMESPACE, id, 0), to).await
+    }
+
+    /// Schema `id` goes, or its number does.
+    pub(crate) async fn forget_schema_comment(&self, txn: &Txn, id: u32) -> Result<(), Error> {
+        match id {
+            ..FIRST_ID => self.put_schema_comment(txn, id, None).await,
+            _ => self.forget_comments(txn, id).await,
+        }
     }
 
     async fn put_comment(

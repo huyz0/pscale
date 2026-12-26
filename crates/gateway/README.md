@@ -38,7 +38,7 @@ is a node's `Service`, `Session` one client's.
 ## Where it differs from Postgres 17
 
 Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse
-(temporary tables and others), schemas but `public`, two-phase commit, settings that would
+(temporary tables and others), two-phase commit, settings that would
 have to act and do not (`idle_in_transaction_session_timeout`, `idle_session_timeout` and `transaction_timeout` but `0`), client encodings but UTF8.
 
 Answered otherwise:
@@ -51,6 +51,8 @@ Answered otherwise:
   and none waits for a transaction that has only read the table. What such a transaction writes after the lock is gone, from what it read
   before, overwrites what was written under the lock, as with two updates that read first: `SELECT ... FOR UPDATE` or REPEATABLE READ prevents it.
   `VACUUM` and `ANALYZE` do not wait for a locked table.
+- `ALTER SCHEMA .. RENAME` waits for the transactions that use a table of the schema, and they for it, where Postgres's does not. Nothing is moved into a system schema, which nobody may rename or give away either (`0A000`). Two
+  sessions that make one schema at once get `42P06`, where Postgres says `23505`. What an extension has is found in any schema, and the catalogs show it in `pg_catalog` once the first schema is dropped. Nothing is made while `pg_catalog` stands first in `search_path`. `CREATE SCHEMA` has no triggers or `GRANT`s in it.
 - `COMMENT ON DATABASE` with another name than the session's is `0A000`, whether there is such a database or not, where Postgres
   warns of a missing one. `COMMENT ON` waits for no `LOCK TABLE` but in the modes `EXCLUSIVE` and `ACCESS EXCLUSIVE`, and two transactions that
   each comment on a part of a table and then alter it may be a deadlock, where Postgres's second one waits before.

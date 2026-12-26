@@ -4155,6 +4155,14 @@ catalog in memory, so that `pg_description` and the functions over it read nothi
 table's comments. `COMMENT ON` waits for no writer, and none for it. A comment on the schema `public`, an
 extension or the database itself takes the place of the one that every database has.
 
+**Schemas** (`CREATE SCHEMA`, FR-D2) are rows of a system table of ours, by name, with a number and an owner. A relation is still found by the name of its schema and its own, in one read, and not by the schema's number: that keeps every
+stored name as it is, and every statement that looks one up as fast. The price is that `ALTER SCHEMA .. RENAME` writes the names of all that is in the schema again, and waits for who uses a table of it, which Postgres does not; a rename is
+rare. `public` has no row until it is changed, so that a new database stores nothing for it. What extensions have is in the schema with its number, 2200, which it keeps when it is renamed; once that schema is
+dropped the catalogs show them in `pg_catalog`. Types, functions and operator classes of extensions are always there, in any schema that a statement names, as dumps of other servers have them in schemas
+of other names. Who makes something in a schema locks its row against `DROP` and `RENAME`, but not against others who do. A cached plan is made again once a schema was made, renamed or dropped, as in Postgres:
+a name may now be another table's. The sequence of a column is always in its table's schema: `SEQUENCE NAME` with another one fails as in Postgres, which looks for the
+table there, and is refused where Postgres would find one of that name and give the sequence to it.
+
 **Not chosen**
 - *Stored system tables,* as Postgres has: 10 million databases would each hold the same 3 MB, and each definition would write a dozen more rows.
 - *A cache of the made rows by database and version:* a definition's change is rare, but so is a catalog query after the first; the maker is linear in the objects of the database. Reopened by the bound below.

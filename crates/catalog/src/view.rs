@@ -12,10 +12,10 @@ use pscale_sql::{
 use pscale_store::Txn;
 use pscale_txn::LockMode;
 
-use crate::define::{Notice, creation_schema, error, exists};
+use crate::define::{Notice, error, exists};
 use crate::depend::shown;
 use crate::relations::{Kind, VIEW};
-use crate::remove::{missing, unfit};
+use crate::remove::unfit;
 use crate::snapshot::Snapshot;
 use crate::stored::{
     At, COLUMNS, Cursor, NAMES, USES, VIEW_USES, VIEWS, corrupt, id_datum, number, text,
@@ -213,7 +213,7 @@ impl Database {
             position: None,
             ..v.name.clone()
         };
-        name.schema = Some(creation_schema(&name, path)?);
+        name.schema = Some(self.creation_schema(txn, &name, path).await?);
         let columns = &new.query.columns;
         if columns.len() > MAX_COLUMNS {
             let e = format!("tables can have at most {MAX_COLUMNS} columns");
@@ -374,7 +374,7 @@ impl Database {
                 Some(r) if r.kind() != Kind::View => return Err(unfit(&r, name, "a view")),
                 Some(r) if gone.contains(&r.id) => again.push(String::new()),
                 Some(r) => gone.push(r.id),
-                None => notices.push(missing("view", name, d.if_exists)?),
+                None => notices.push(self.missing(txn, "view", name, d.if_exists).await?),
             }
         }
         let mut of = Vec::with_capacity(gone.len());

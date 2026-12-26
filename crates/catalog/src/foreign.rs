@@ -10,7 +10,7 @@ use pscale_sql::{SqlError, SqlState, TableDef};
 use pscale_store::Txn;
 use pscale_txn::LockMode;
 
-use crate::define::{error, undefined};
+use crate::define::error;
 use crate::names::candidate_foreign;
 use crate::snapshot::{Snapshot, Table};
 use crate::stored::{FOREIGN, USES, corrupt, id_datum, ordinals, text};
@@ -201,7 +201,7 @@ impl Database {
         // Nobody may take a row away before the key is there to stop them.
         let found = self.find_and_lock(txn, &new.of, path, LockMode::NoKeyUpdate);
         let Some(found) = found.await? else {
-            return Err(undefined("relation", &new.of));
+            return Err(self.undefined(txn, "relation", &new.of).await);
         };
         if !found.is_table() {
             let e = format!("referenced relation \"{}\" is not a table", new.of.name);

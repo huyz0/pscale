@@ -56,7 +56,7 @@ impl Kind {
     }
 }
 
-pub(super) fn kind(of: i32) -> SqlResult<Kind> {
+pub(crate) fn kind(of: i32) -> SqlResult<Kind> {
     Ok(match ObjectType::try_from(of) {
         Ok(ObjectType::ObjectTable) => Kind::Table,
         Ok(ObjectType::ObjectIndex) => Kind::Index,

@@ -3,8 +3,9 @@
 
 mod types;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
+use pscale_catalog::Schemas;
 use pscale_exec::error::{ExecError, Result, SqlState};
 use pscale_exec::func::quote_ident;
 use pscale_exec::scalar::Style;
@@ -14,7 +15,7 @@ use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::SqlError;
 use pscale_sql::qualified::qualified;
 
-use crate::directory::{Directory, schema};
+use crate::directory::{Directory, PUBLIC, schema_in};
 use crate::objects::{self, Object, Objects, PG_CATALOG};
 use crate::split::{arguments, before_arguments};
 
@@ -25,47 +26,77 @@ const MAX_ARGUMENTS: usize = 100;
 #[derive(Debug)]
 pub struct Path {
     pub(crate) directory: Arc<Directory>,
-    /// The schemas that are there, in the order they are searched in.
-    pub(crate) schemas: Vec<u32>,
-    /// Whether `pg_catalog` is among them though the path does not say so.
+    /// The path.
+    names: Vec<String>,
+    /// Whether `pg_catalog` is searched though the path does not say so.
     pub(crate) implicit: bool,
+    /// The last answer of [`Self::schemas`].
+    last: Mutex<Searched>,
+}
+
+/// The schemas of a path that are there, and of which catalog.
+#[derive(Debug, Default)]
+struct Searched {
+    of: Option<Arc<Schemas>>,
+    schemas: Arc<[u32]>,
 }
 
 /// Where an object is looked for, and its name.
 struct Wanted {
-    schemas: Vec<u32>,
+    schemas: Arc<[u32]>,
     name: String,
 }
 
 impl Path {
     /// The names of `directory` for a session with this `search_path`, whose `$user` is replaced.
     pub fn new(directory: Arc<Directory>, search_path: &[String]) -> Path {
-        let mut schemas = Vec::with_capacity(search_path.len() + 1);
-        for name in search_path {
-            if let Some(oid) = schema(name)
-                && !schemas.contains(&oid)
-            {
-                schemas.push(oid);
-            }
-        }
-        let implicit = !schemas.contains(&PG_CATALOG);
-        if implicit {
-            schemas.insert(0, PG_CATALOG);
-        }
         Path {
             directory,
-            schemas,
-            implicit,
+            names: search_path.to_vec(),
+            implicit: !search_path.iter().any(|s| s == "pg_catalog"),
+            last: Mutex::default(),
         }
+    }
+
+    /// The schemas that are there, in the order they are searched in.
+    pub(crate) fn schemas(&self) -> Arc<[u32]> {
+        let seen = self.directory.seen();
+        let of = seen.as_ref().map(|s| s.schema_set());
+        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        // None are there until it was asked once.
+        let same = match (&last.of, of) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        if last.schemas.is_empty() || !same {
+            let mut schemas = Vec::with_capacity(self.names.len() + 1);
+            schemas.extend(self.implicit.then_some(PG_CATALOG));
+            for name in &self.names {
+                if let Some(oid) = schema_in(seen.as_deref(), name)
+                    && !schemas.contains(&oid)
+                {
+                    schemas.push(oid);
+                }
+            }
+            // What extensions have is found by its name all the same.
+            if { seen.as_ref() }.is_some_and(|s| s.schema_name(PUBLIC).is_none()) {
+                schemas.push(PUBLIC);
+            }
+            *last = Searched {
+                of: of.cloned(),
+                schemas: schemas.into(),
+            };
+        }
+        Arc::clone(&last.schemas)
     }
 
     /// `DeconstructQualifiedName`.
     fn wanted(&self, names: &[String]) -> Result<Wanted> {
         let (schemas, name) = match names {
-            [name] => (self.schemas.clone(), name),
-            [s, name] => (schema(s).into_iter().collect(), name),
+            [name] => (self.schemas(), name),
+            [s, name] => (self.directory.schema(s).into_iter().collect(), name),
             [db, s, name] if *db == self.directory.database => {
-                (schema(s).into_iter().collect(), name)
+                (self.directory.schema(s).into_iter().collect(), name)
             }
             [_, _, _] => {
                 let e = format!(
@@ -101,7 +132,7 @@ impl Path {
     /// another with the same arguments stands before.
     fn candidates(all: &'static Objects, w: &Wanted) -> Vec<&'static Object> {
         let mut found: Vec<&Object> = Vec::new();
-        for &s in &w.schemas {
+        for &s in &*w.schemas {
             for o in all.named(&w.name).filter(|o| o.schema == s) {
                 if !found.iter().any(|f| f.args == o.args) {
                     found.push(o);
@@ -213,8 +244,8 @@ impl Path {
 
     /// Appends the schema of an object and a dot, unless the session finds it without.
     pub(crate) fn push_schema(&self, visible: bool, schema: u32, out: &mut String) {
-        if !visible && let Some(s) = objects::schemas().get(schema) {
-            out.push_str(&quote_ident(s.name));
+        if !visible && let Some(s) = self.directory.schema_name(schema) {
+            out.push_str(&quote_ident(&s));
             out.push('.');
         }
     }
@@ -225,13 +256,14 @@ impl Path {
             self.push_schema(visible, schema, out);
             out.push_str(&quote_ident(name));
         };
-        self.directory.named_relation(oid, &self.schemas, print)
+        self.directory.named_relation(oid, &self.schemas(), print)
     }
 
     /// Whether the session finds `o` by its name (`TypeIsVisible` and its like) and arguments
     /// (`FunctionIsVisible`).
     pub(crate) fn is_visible(&self, all: &Objects, o: &Object, by_arguments: bool) -> bool {
-        let mut schemas = self.schemas.iter();
+        let schemas = self.schemas();
+        let mut schemas = schemas.iter();
         let found = schemas.find_map(|&s| {
             let mut same = all.named(o.name);
             same.find(|f| f.schema == s && (!by_arguments || f.args == o.args))
@@ -317,9 +349,9 @@ impl Names for Path {
                 return name.is_some();
             }
             TypeKind::Regnamespace => {
-                let found = objects::schemas().get(oid);
-                out.push_str(&found.map(|s| quote_ident(s.name)).unwrap_or_default());
-                return found.is_some();
+                let name = self.directory.schema_name(oid);
+                out.push_str(&name.as_deref().map(quote_ident).unwrap_or_default());
+                return name.is_some();
             }
             TypeKind::Regproc | TypeKind::Regprocedure => objects::functions(),
             TypeKind::Regoper | TypeKind::Regoperator => objects::operators(),
@@ -336,7 +368,7 @@ impl Names for Path {
             // One that has the name for itself.
             TypeKind::Regproc | TypeKind::Regoper => {
                 let w = Wanted {
-                    schemas: self.schemas.clone(),
+                    schemas: self.schemas(),
                     name: o.name.to_string(),
                 };
                 matches!(Self::candidates(all, &w)[..], [one] if one.oid == oid)
@@ -385,7 +417,7 @@ impl Names for Path {
             TypeKind::Regrole => self.role(&alone(s)?),
             TypeKind::Regnamespace => {
                 let name = alone(s)?;
-                schema(&name).ok_or_else(|| no_schema(&name))
+                self.directory.schema(&name).ok_or_else(|| no_schema(&name))
             }
             TypeKind::Regcollation => self.one(objects::collations(), s, |name| {
                 format!("collation \"{name}\" for encoding \"UTF8\" does not exist")

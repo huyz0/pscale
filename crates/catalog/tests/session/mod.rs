@@ -16,7 +16,7 @@ use pscale_exec::scalar::Style;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::Datum;
 use pscale_sql::parse::parse;
-use pscale_sql::utility::{Utility, utility};
+use pscale_sql::utility::{SchemaChange, Utility, utility};
 use pscale_store::{Chunk, Store, Txn};
 use pscale_txn::{Isolation, LockMode, TxnError};
 
@@ -109,6 +109,24 @@ impl Session {
                 db.drop_sequence(t, &d, &p, &self.own, &mut all).await?;
                 all
             }
+            Utility::CreateSchema(c) => {
+                let name = c.name.as_deref().expect("a name");
+                let n = db.create_schema(t, name, 10, c.if_not_exists).await?;
+                n.into_iter().collect()
+            }
+            Utility::DropSchema(d) => {
+                let mut all = Vec::new();
+                db.drop_schemas(t, &d, &p, &self.own, &mut all).await?;
+                all
+            }
+            Utility::AlterSchema(a) => {
+                match a.change {
+                    SchemaChange::Name(to) => db.rename_schema(t, &a.name, &to).await?,
+                    SchemaChange::Owner(_) => db.give_schema(t, &a.name, 3373).await?,
+                }
+                Vec::new()
+            }
+            Utility::SetSchema(s) => db.set_schema(t, &s, &p).await?.into_iter().collect(),
             Utility::DropIndex(d) => {
                 let mut all = Vec::new();
                 db.drop_index(t, &d, &p, &mut all).await?;

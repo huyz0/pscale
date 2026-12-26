@@ -127,6 +127,10 @@ impl Catalog for Sized<'_> {
         self.catalog.constraint(table, name)
     }
 
+    fn schema_version(&self) -> u64 {
+        self.catalog.schema_version()
+    }
+
     fn schema_exists(&self, schema: &str) -> bool {
         self.catalog.schema_exists(schema)
     }

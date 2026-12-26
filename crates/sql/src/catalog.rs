@@ -328,6 +328,10 @@ pub trait Catalog {
     fn constraint(&self, table: &TableDef, name: &str) -> Option<Constraint>;
     /// Whether `schema` exists.
     fn schema_exists(&self, schema: &str) -> bool;
+    /// A number that is another one once a schema is made, renamed or dropped.
+    fn schema_version(&self) -> u64 {
+        0
+    }
     /// About how many rows `table` has now, if that is known. Asked for the tables of a join when it is
     /// planned and each time its cached plan is used.
     fn rows(&self, table: &TableDef) -> Option<f64> {
@@ -394,6 +398,11 @@ impl Catalog for MemCatalog {
 
     fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>> {
         self.tables.get(schema)?.get(name).cloned()
+    }
+
+    /// Schemas only come here.
+    fn schema_version(&self) -> u64 {
+        self.tables.len() as u64
     }
 
     fn constraint(&self, table: &TableDef, name: &str) -> Option<Constraint> {

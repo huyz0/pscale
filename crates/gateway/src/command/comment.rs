@@ -2,6 +2,7 @@
 
 use std::pin::pin;
 
+use pscale_catalog::is_system;
 use pscale_sql::utility::{Comment, CommentOn, Commented, Fixed};
 
 use crate::error::{Result, fail};
@@ -19,6 +20,8 @@ impl Session {
                 self.not_built_in(std::slice::from_ref(name), false).await?;
                 None
             }
+            // Nobody drops one of the system's, nor makes a user's one.
+            CommentOn::Fixed(Fixed::Schema, name) if !is_system(name) => None,
             CommentOn::Fixed(kind, name) => Some(self.fixed(*kind, name)?),
         };
         let txn = self.define()?;

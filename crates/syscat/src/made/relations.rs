@@ -12,8 +12,8 @@ use pscale_sql::{ColumnDef, check_columns, shown_default};
 use super::foreign::foreign;
 use super::views;
 use super::{
-    BTREE, GIN, HEAP, Of, Wanted, char, indexes as indexes_of, list, numbers, schema, sequences,
-    shorts, storage, text, xid,
+    BTREE, GIN, HEAP, Of, Wanted, char, indexes as indexes_of, list, numbers, sequences, shorts,
+    storage, text, xid,
 };
 use crate::describe::{Tree, inner};
 use crate::files;
@@ -32,7 +32,7 @@ pub(super) fn number(n: usize) -> i16 {
 struct Relation<'a> {
     id: u32,
     name: &'a str,
-    schema: &'a str,
+    schema: u32,
     kind: u8,
     /// `pg_am`.
     method: u32,
@@ -52,7 +52,7 @@ impl Relation<'_> {
         [
             Oid(self.id),
             text(self.name),
-            Oid(schema(self.schema).unwrap_or_default()),
+            Oid(self.schema),
             Oid(if is_table { self.id } else { 0 }),
             Oid(0),
             Oid(OWNER),
@@ -94,7 +94,7 @@ pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
             let table = Relation {
                 id: t.def.id,
                 name: &t.def.name,
-                schema: &t.def.schema,
+                schema: of.schema(&t.def.schema).unwrap_or_default(),
                 kind: b'r',
                 method: HEAP,
                 columns: t.attributes().count(),
@@ -114,7 +114,7 @@ pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
             let index = Relation {
                 id: i.id,
                 name: i.name,
-                schema: &t.def.schema,
+                schema: of.schema(&t.def.schema).unwrap_or_default(),
                 kind: b'i',
                 method: i.method,
                 columns: i.columns.len(),
@@ -131,7 +131,7 @@ pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
         let sequence = Relation {
             id: s.id,
             name: &s.name,
-            schema: &s.schema,
+            schema: of.schema(&s.schema).unwrap_or_default(),
             kind: b'S',
             method: 0,
             columns: sequences::COLUMNS.len(),
@@ -407,7 +407,7 @@ fn checks(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
             to(&[
                 Oid(c.id),
                 text(&c.name),
-                Oid(schema(&t.def.schema).unwrap_or_default()),
+                Oid(of.schema(&t.def.schema).unwrap_or_default()),
                 char(b'c'),
                 Bool(false),
                 Bool(false),
@@ -449,7 +449,7 @@ pub(super) fn constraints(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()
                 // The index's own number: Postgres gives the two one each.
                 Oid(i.id),
                 text(i.name),
-                Oid(schema(&t.def.schema).unwrap_or_default()),
+                Oid(of.schema(&t.def.schema).unwrap_or_default()),
                 char(if i.primary { b'p' } else { b'u' }),
                 Bool(false),
                 Bool(false),

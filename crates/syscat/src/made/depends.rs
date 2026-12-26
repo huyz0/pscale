@@ -10,7 +10,6 @@ use super::defaults::default_numbers;
 use super::relations::{To, has_default};
 use super::{Index, Of, char, indexes};
 use crate::describe::inner;
-use crate::directory::schema;
 
 // The system tables that the objects are in.
 const CLASS: u32 = 1259;
@@ -54,7 +53,7 @@ pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
         let table = t.def.id;
         let number = |column| i32::from(t.attnum(column));
         named.extend(named_by(&t.def)?);
-        let namespace = schema(&t.def.schema).unwrap_or_default();
+        let namespace = of.schema(&t.def.schema).unwrap_or_default();
         one((CLASS, table, 0), (NAMESPACE, namespace, 0), b'n')?;
         one((TYPE, table, 0), (CLASS, table, 0), b'i')?;
         for Index {
@@ -123,12 +122,12 @@ pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
         }
     }
     for v in of.catalog.views() {
-        let namespace = schema(&v.schema).unwrap_or_default();
+        let namespace = of.schema(&v.schema).unwrap_or_default();
         one((CLASS, v.id, 0), (NAMESPACE, namespace, 0), b'n')?;
         one((TYPE, v.id, 0), (CLASS, v.id, 0), b'i')?;
     }
     for s in of.catalog.sequences() {
-        let namespace = schema(&s.schema).unwrap_or_default();
+        let namespace = of.schema(&s.schema).unwrap_or_default();
         one((CLASS, s.id, 0), (NAMESPACE, namespace, 0), b'n')?;
         if let Some(o) = s.owner {
             let kind = if o.identity.is_some() { b'i' } else { b'a' };
