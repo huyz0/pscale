@@ -814,3 +814,299 @@ columns to_regtype:2206:4:-1:0
 row null
 done SELECT 1
 ready I
+> begin
+done BEGIN
+ready T
+> select count(*) from pg_class where relname in ('beside', 'beside_pkey')
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B create table beside (a int primary key)
+done CREATE TABLE
+ready T
+> @B select count(*) from pg_class where relname in ('beside', 'beside_pkey')
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready T
+> select count(*) from pg_class where relname in ('beside', 'beside_pkey')
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> @B commit
+done COMMIT
+ready I
+> select count(*) from pg_class where relname in ('beside', 'beside_pkey')
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from pg_attribute a join pg_class c on c.oid = attrelid where relname = 'beside' and attnum > 0
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready T
+> @B alter table beside add b int
+done ALTER TABLE
+ready I
+> @B create table beside_too (a int)
+done CREATE TABLE
+ready I
+> select count(*) from pg_attribute a join pg_class c on c.oid = attrelid where relname = 'beside' and attnum > 0
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready T
+> select count(*) from pg_class where relname like 'beside%'
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> select count(*) from pg_attribute a join pg_class c on c.oid = attrelid where relname = 'beside' and attnum > 0
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> select count(*) from pg_class where relname like 'beside%'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select relname, relnatts from pg_class where relname like 'beside%' order by 1
+columns relname:19:64:-1:0 relnatts:21:2:-1:0
+row beside | 2
+row beside_pkey | 1
+row beside_too | 1
+done SELECT 3
+ready T
+> @B drop table beside_too
+done DROP TABLE
+ready I
+> @B alter table beside drop column b, add c text default 'x'
+done ALTER TABLE
+ready I
+> @B create view beside_view as select a from beside
+done CREATE VIEW
+ready I
+> @B comment on table beside is 'later'
+done COMMENT
+ready I
+> select relname, relnatts from pg_class where relname like 'beside%' order by 1
+columns relname:19:64:-1:0 relnatts:21:2:-1:0
+row beside | 2
+row beside_pkey | 1
+row beside_too | 1
+done SELECT 3
+ready T
+> select attname, atttypid::regtype, attnotnull, atthasdef from pg_attribute a join pg_class c on c.oid = attrelid where relname = 'beside' and attnum > 0 order by attnum
+columns attname:19:64:-1:0 atttypid:2206:4:-1:0 attnotnull:16:1:-1:0 atthasdef:16:1:-1:0
+row a | integer | t | f
+row b | integer | f | f
+done SELECT 2
+ready T
+> select tablename from pg_tables where tablename like 'beside%' order by 1
+columns tablename:19:64:-1:0
+row beside
+row beside_too
+done SELECT 2
+ready T
+> select viewname from pg_views where viewname like 'beside%'
+columns viewname:19:64:-1:0
+done SELECT 0
+ready T
+> select column_name from information_schema.columns where table_name = 'beside' order by 1
+columns column_name:19:64:-1:0
+row a
+row b
+done SELECT 2
+ready T
+> select relname, description from pg_class c left join pg_description d on d.objoid = c.oid where relname = 'beside'
+columns relname:19:64:-1:0 description:25:-1:-1:0
+row beside | null
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select relname, relnatts from pg_class where relname like 'beside%' order by 1
+columns relname:19:64:-1:0 relnatts:21:2:-1:0
+row beside | 3
+row beside_pkey | 1
+row beside_view | 1
+done SELECT 3
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select relnatts from pg_class where relname = 'beside'
+columns relnatts:21:2:-1:0
+row 3
+done SELECT 1
+ready T
+> @B alter table beside add d int
+done ALTER TABLE
+ready I
+> @B create table beside_new (a int primary key)
+done CREATE TABLE
+ready I
+> @B create table beside_old (a int)
+done CREATE TABLE
+ready I
+> alter table beside add e int
+done ALTER TABLE
+ready T
+> create index beside_by on beside_new (a)
+done CREATE INDEX
+ready T
+> alter table beside_old rename to beside_older
+done ALTER TABLE
+ready T
+> create table beside_refers (a int references beside_new)
+done CREATE TABLE
+ready T
+> select attname from pg_attribute a join pg_class c on c.oid = attrelid where relname = 'beside' and attname = 'e'
+columns attname:19:64:-1:0
+row e
+done SELECT 1
+ready T
+> select relname from pg_class where relname in ('beside_by', 'beside_refers') order by 1
+columns relname:19:64:-1:0
+row beside_by
+row beside_refers
+done SELECT 2
+ready T
+> select relname from pg_class where relname in ('beside_new', 'beside_older') order by 1
+columns relname:19:64:-1:0
+row beside_new
+row beside_older
+done SELECT 2
+ready T
+> rollback
+done ROLLBACK
+ready I
+> drop table beside_new, beside_old
+done DROP TABLE
+ready I
+> drop table beside cascade
+notice | S NOTICE | C 00000 | M drop cascades to view beside_view
+done DROP TABLE
+ready I
+> create table ta (a int)
+done CREATE TABLE
+ready I
+> create table tu (a int)
+done CREATE TABLE
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from ta
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> @C begin isolation level serializable
+done BEGIN
+ready T
+> @C select count(*) from ta
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> @B begin isolation level serializable
+done BEGIN
+ready T
+> @B alter table tu add x int
+done ALTER TABLE
+ready T
+> @B commit
+done COMMIT
+ready I
+> select count(*) from pg_class where relname = 'tu'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready T
+> select count(*) from pg_attribute where attrelid = 'tu'::regclass and attnum > 0
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready T
+> insert into ta values (1)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> @C commit
+done COMMIT
+ready I
+> drop table ta, tu
+done DROP TABLE
+ready I
+> create table aside (a int)
+done CREATE TABLE
+ready I
+> create table aside_too (a int)
+done CREATE TABLE
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select relname from pg_class where relname like 'aside%' order by 1
+columns relname:19:64:-1:0
+row aside
+row aside_too
+done SELECT 2
+ready T
+> create table aside_own (a int, b int)
+done CREATE TABLE
+ready T
+> @B drop table aside_too
+done DROP TABLE
+ready I
+> @B alter table aside add b int
+done ALTER TABLE
+ready I
+> @B create table aside_new (a int)
+done CREATE TABLE
+ready I
+> select relname, relnatts from pg_class where relname like 'aside%' order by 1
+columns relname:19:64:-1:0 relnatts:21:2:-1:0
+row aside | 1
+row aside_own | 2
+row aside_too | 1
+done SELECT 3
+ready T
+> alter table aside_own rename to aside_mine
+done ALTER TABLE
+ready T
+> select relname from pg_class where relname like 'aside%' and relname <> 'aside_too' order by 1
+columns relname:19:64:-1:0
+row aside
+row aside_mine
+done SELECT 2
+ready T
+> rollback
+done ROLLBACK
+ready I
+> drop table aside, aside_new
+done DROP TABLE
+ready I

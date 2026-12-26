@@ -13,6 +13,7 @@ mod build;
 mod comment;
 pub mod covered;
 mod database;
+mod dated;
 mod define;
 mod depend;
 mod directory;
@@ -37,6 +38,7 @@ mod view;
 
 pub use alter::{Altered, Asker, Cast, Fill, Filled, Rewritten};
 pub use database::{Database, Groups};
+pub use dated::Dated;
 pub use define::{Notice, key_text};
 pub use directory::{Directory, Home};
 pub use error::{Error, Violation};

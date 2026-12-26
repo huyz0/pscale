@@ -55,7 +55,7 @@ fn not_ready(e: String) -> ExecError {
     ExecError::new(SqlState::Source("55000"), e)
 }
 
-fn failed(e: Error) -> ExecError {
+pub(crate) fn failed(e: Error) -> ExecError {
     match e {
         Error::Sql(e) => exec_error(e),
         Error::Violation(v) => exec_error(v.error),

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
-use pscale_catalog::{Snapshot, key};
+use pscale_catalog::{Database, Dated, Snapshot, key};
 use pscale_exec::interrupt::Reason;
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::{KeyEnd, Matched, Near, RowCursor, Sought, TableSource, ToLock};
@@ -93,6 +93,10 @@ pub(crate) struct Reader {
     pub(crate) db: u64,
     /// The catalog there.
     pub(crate) catalog: Arc<Snapshot>,
+    /// The one that system tables show, if that is another.
+    pub(crate) dated: Option<Arc<Dated>>,
+    /// Where that is read.
+    pub(crate) data: Arc<Database>,
     /// Whether its tables may be in several groups, and not all in the transaction's own.
     pub(crate) spread: bool,
     /// What the session calls the objects of that catalog.
@@ -163,13 +167,20 @@ impl Reader {
     }
 
     /// The reader of `table` if it is a system table.
-    fn system(&self, table: &TableRef) -> Option<pscale_syscat::Reader<'_>> {
-        is_system(table.id).then(|| pscale_syscat::Reader {
-            catalog: &self.catalog,
+    fn system(&self, table: &TableRef) -> Result<Option<pscale_syscat::Reader<'_>>> {
+        if !is_system(table.id) {
+            return Ok(None);
+        }
+        let catalog = match &self.dated {
+            Some(d) => wait(&self.stop, d.read(&self.data))?.map_err(crate::sequences::failed)?,
+            None => &self.catalog,
+        };
+        Ok(Some(pscale_syscat::Reader {
+            catalog,
             directory: &self.directory,
             db: self.db,
             budget: &self.budget,
-        })
+        }))
     }
 
     /// What the keys of the entries of `index` of `table` begin with, or of its rows if that is 0.
@@ -198,7 +209,7 @@ impl TableSource for Reader {
             let rows = Arc::clone(&self.rows);
             return Ok(Box::new(Kept { rows, which }));
         }
-        if let Some(system) = self.system(table) {
+        if let Some(system) = self.system(table)? {
             return system.scan(table);
         }
         let all = key::all(&self.prefix(table, 0)?);
@@ -207,7 +218,7 @@ impl TableSource for Reader {
     }
 
     fn get(&self, table: &TableRef, values: &[Datum], row: &mut Vec<u8>) -> Result<bool> {
-        if let Some(system) = self.system(table) {
+        if let Some(system) = self.system(table)? {
             return system.get(table, values, row);
         }
         let mut k = self.prefix(table, 0)?;
@@ -235,7 +246,7 @@ impl TableSource for Reader {
         index: &IndexRef,
         keys: &[Vec<Datum>],
     ) -> Result<Box<dyn RowCursor + Send>> {
-        if let Some(system) = self.system(table) {
+        if let Some(system) = self.system(table)? {
             return system.probe(table, keys);
         }
         let whole = keys.first().map(Vec::len) == Some(index.columns.len());
@@ -259,7 +270,7 @@ impl TableSource for Reader {
         lo: Option<KeyEnd<'_>>,
         hi: Option<KeyEnd<'_>>,
     ) -> Result<Box<dyn RowCursor + Send>> {
-        if let Some(system) = self.system(table) {
+        if let Some(system) = self.system(table)? {
             return system.range(table, lo, hi);
         }
         let range = key::range(&self.prefix(table, index.id)?, lo, hi)?;
