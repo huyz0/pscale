@@ -52,6 +52,13 @@ impl Store {
         }
     }
 
+    /// Nobody calls [`Store::maintain`] any more: what is open for the buckets' indexes is closed. An index that
+    /// is being built keeps a snapshot, and with it this store, however many others let go of it.
+    pub fn rest(&self) {
+        let all = self.files().list.values();
+        all.filter_map(|of| of.indexes()).for_each(|i| i.rest());
+    }
+
     /// One turn for every bucket that is due, and whether one has more to do at once.
     async fn round(&self) -> (bool, Result<(), FoldError>) {
         let (mut more, mut result) = (false, Ok(()));

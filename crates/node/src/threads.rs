@@ -174,6 +174,7 @@ pub(crate) fn maintain(
             }
             next = Instant::now() + MAINTAIN;
         }
+        store.rest();
     };
     thread::Builder::new()
         .name("pscale-files".into())
