@@ -51,7 +51,7 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - AC-447: `TRUNCATE` of one or several tables empties them and their indexes, whatever their size, refuses what Postgres refuses, follows foreign keys with `CASCADE`, begins owned sequences again with `RESTART IDENTITY`, and is undone by `ROLLBACK` (OQ-99). A small table's leaves the catalog as it was.
 - AC-448: `COMMENT ON` a table, view, index, sequence, column, constraint, schema, extension or the database itself is what `pg_description`, the functions over it, psql and `pg_dump` show. It follows its object through `ALTER TABLE`, renames and `TRUNCATE` and goes with it.
 - AC-449: a database has the schemas that `CREATE SCHEMA` makes, with what is made in it by the same command; `ALTER SCHEMA` renames it or gives it to another role, `ALTER .. SET SCHEMA` moves a table with its indexes and sequences, a sequence or a view, and `DROP SCHEMA` refuses, or with `CASCADE` tells of, all that is in it or needs that, as Postgres does. `public` is one of them. Names, `search_path`, the system tables and `pg_dump` know them all.
-- AC-445: performance, below. AC-446: at least 95% of lines of each new crate; `cargo mutants` leaves every survivor with its reason in VERIFIED.md.
+- AC-445: performance, below. AC-446: at least 95% of lines of each new crate; `cargo mutants` leaves every survivor with its reason in mutants.md.
 
 ## Test plan
 
