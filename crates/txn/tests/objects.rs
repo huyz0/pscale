@@ -69,6 +69,39 @@ fn a_holder_passes_the_queue_that_waits_for_it() {
     assert_eq!(h.e.lock_object(t1, b"t", Update), DONE);
 }
 
+/// What a definition of a table in several groups asks for, which may not keep one waiting that it waits for.
+#[test]
+fn one_that_stands_aside_keeps_nobody_waiting() {
+    let mut h = H::hermitage();
+    let [w1, ddl, w2] = [(); 3].map(|()| h.begin(ReadCommitted));
+    assert_eq!(h.e.lock_object(w1, b"t", Share), DONE);
+    assert_eq!(h.e.try_lock_object(ddl, b"t", Update), Ok(false));
+    let aside = |h: &mut H| h.e.lock_object_as((ddl, true), b"t", Update);
+    assert_eq!(aside(&mut h), Ok(Step::Wait(w1)));
+    assert_eq!(h.e.try_lock_object(w2, b"t", Share), Ok(true));
+    h.commit(w1);
+    assert!(h.woken().is_empty());
+    assert_eq!(aside(&mut h), Ok(Step::Wait(w2)));
+    // In line now, and back: the last word counts.
+    let w3 = h.begin(ReadCommitted);
+    assert_eq!(h.e.lock_object(ddl, b"t", Update), Ok(Step::Wait(w2)));
+    assert_eq!(h.e.try_lock_object(w3, b"t", Share), Ok(false));
+    assert_eq!(aside(&mut h), Ok(Step::Wait(w2)));
+    assert_eq!(h.e.try_lock_object(w3, b"t", Share), Ok(true));
+    h.commit(w2);
+    h.commit(w3);
+    assert_eq!(h.woken(), vec![ddl]);
+    assert_eq!(aside(&mut h), DONE);
+    // It is found where it waits for one that waits for it.
+    let [a, b] = [(); 2].map(|()| h.begin(ReadCommitted));
+    assert_eq!(h.e.lock_object(a, b"u", Update), DONE);
+    assert_eq!(h.e.lock_object(b, b"v", Update), DONE);
+    let wait = h.e.lock_object_as((a, true), b"v", Share);
+    assert_eq!(wait, Ok(Step::Wait(b)));
+    assert_eq!(h.e.lock_object(b, b"u", Share), Ok(Step::Wait(a)));
+    assert_eq!(h.e.check_deadlock(a), Err(TxnError::Deadlock));
+}
+
 #[test]
 fn a_waiter_that_gives_up_lets_those_behind_it_go() {
     let mut h = H::hermitage();

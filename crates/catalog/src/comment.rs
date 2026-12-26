@@ -230,7 +230,7 @@ impl Database {
             let row = [owner, class, id, place, comment.map_or(Datum::Null, text)];
             COMMENTS.put(txn, self.id(), &row)?;
         }
-        self.bump(txn)
+        self.bump(txn).await
     }
 
     /// The place of the column that `COMMENT ON COLUMN` names.
@@ -323,6 +323,13 @@ impl Database {
             }
         }
         Ok(())
+    }
+
+    /// Whether a column of `table` has a comment.
+    pub(crate) async fn has_column_comments(&self, txn: &Txn, table: u32) -> Result<bool, Error> {
+        let rows = COMMENTS.all(txn, self.id(), At::Latest, Some(table));
+        let rows = rows.await?;
+        Ok(rows.iter().any(|r| r[3] != Datum::Int4(0)))
     }
 
     /// The comments on index or constraint `old` of `table`, and on the constraint that made such an

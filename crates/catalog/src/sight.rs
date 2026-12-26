@@ -72,6 +72,20 @@ async fn later(
             }
         }
     }
+    // What is later in a partition is so in the table that it is a part of.
+    for (id, p) in s
+        .tables()
+        .filter_map(|t| Some((t.def.id, t.part.as_ref()?)))
+    {
+        for (of, own) in &p.indexes {
+            if later.indexes.contains(&(id, *own)) {
+                later.indexes.insert((p.parent, *of));
+            }
+        }
+        let nulls = later.not_null.range((id, 0)..=(id, usize::MAX));
+        let nulls: Vec<_> = nulls.map(|(_, at)| (p.parent, *at)).collect();
+        later.not_null.extend(nulls);
+    }
     Ok(later)
 }
 
@@ -169,10 +183,14 @@ impl TxnCatalog {
             } else if one_snapshot {
                 let v = private_version();
                 let s = Box::pin(Snapshot::load(txn, db, At::Latest, None, v)).await;
-                s.map(Arc::new)
+                s.map(|mut s| {
+                    s.committed = committed;
+                    Arc::new(s)
+                })
             } else {
                 let v = private_version();
-                let s = Box::pin(Snapshot::load(txn, db, At::View(view), None, v)).await?;
+                let mut s = Box::pin(Snapshot::load(txn, db, At::View(view), None, v)).await?;
+                s.committed = committed;
                 // Its own search indexes are nowhere yet: they are made after the commit.
                 let own = own_searches(db, txn, &s).await?;
                 let s = Arc::new(match own.indexes.is_empty() {

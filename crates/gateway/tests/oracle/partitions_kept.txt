@@ -1,0 +1,148 @@
+# Tables that are divided by a hash, beside other statements: LOCK, VACUUM, prepared statements, views, joins, sizes,
+# types of keys, and definitions in a transaction.
+create table t (k int primary key, v text, n numeric default 1.5) partition by hash (k)
+create table t0 partition of t for values with (modulus 3, remainder 0)
+create table t1 partition of t for values with (modulus 3, remainder 1)
+create table t2 partition of t for values with (modulus 3, remainder 2)
+insert into t select i, 'v' || i from generate_series(1, 100) i
+analyze t
+begin
+lock table t in share mode
+lock table t1 in access exclusive mode
+lock table only t in access exclusive mode
+commit
+select pg_relation_size('t'), pg_table_size('t') > 0, pg_indexes_size('t'), pg_total_relation_size('t')
+select pg_relation_size('t0') > 0
+prepare one as select v from t where k = $1
+prepare some as select count(*), min(k), max(k) from t where k between $1 and $2
+prepare put as insert into t (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v returning k, v
+execute one (5)
+execute one (77)
+execute some (10, 20)
+execute put (5, 'five')
+execute put (500, 'much')
+execute one (5)
+alter table t add column w int default 3
+execute one (5)
+select k, w from t where k = 500
+drop table t2
+execute one (5)
+execute one (1)
+select count(*) from t
+insert into t select i, 'again' from generate_series(1, 100) i on conflict do nothing
+create table t2 partition of t for values with (modulus 3, remainder 2)
+insert into t select i, 'again' from generate_series(1, 100) i on conflict do nothing
+select count(*), count(*) filter (where v = 'again') > 0 from t
+create view tv as select k, v from t where k <= 10
+select * from tv order by k
+update tv set v = 'by view' where k = 3
+insert into tv values (1000, 'new')
+select tableoid::regclass, * from t where k in (3, 1000) order by k
+delete from tv where k = 4
+select count(*) from tv
+create table u (k int primary key, x int) partition by hash (k)
+create table u0 partition of u for values with (modulus 2, remainder 0)
+create table u1 partition of u for values with (modulus 2, remainder 1)
+insert into u select i, i % 5 from generate_series(1, 50) i
+select x, count(*), min(v) from t join u using (k) where v like 'v%' group by x order by x
+select t.k, u.k from t left join u on u.k = t.k and u.x = 2 where t.k < 8 order by t.k
+update t set v = 'of u' from u where u.k = t.k and u.x = 4 and t.k < 20
+select k from t where v = 'of u' order by k
+delete from t using u where u.k = t.k and u.x = 1
+select count(*) from t
+select k from t where exists (select from u where u.k = t.k and x = 3) and k < 30 order by k
+select k from t where k > all (select k from u) order by k limit 3
+with moved as (update u set k = k + 100 where x = 0 returning k, x) select count(*), min(k) from moved
+select count(*) from u where k > 100
+begin
+create table w (a int, b int) partition by hash (a)
+create table w0 partition of w for values with (modulus 1, remainder 0)
+insert into w select i, i from generate_series(1, 10) i
+create index on w (b)
+select a from w where b = 4
+savepoint s
+drop table w0
+select count(*) from w
+rollback to s
+select count(*) from w
+alter table w add primary key (a)
+truncate w
+insert into w values (1, 1), (2, 2)
+insert into w values (2, 3)
+rollback
+select count(*) from pg_class where relname like 'w%' and relnamespace = 'public'::regnamespace
+create table k2 (a text, b date, c numeric(8, 2), d int) partition by hash (b, a)
+create table k2a partition of k2 for values with (modulus 4, remainder 0)
+create table k2b partition of k2 for values with (modulus 4, remainder 1)
+create table k2c partition of k2 for values with (modulus 4, remainder 2)
+create table k2d partition of k2 for values with (modulus 4, remainder 3)
+insert into k2 select chr(97 + i % 7), date '2026-01-01' + i, i / 3.0, i from generate_series(1, 60) i
+insert into k2 (d) values (61), (62)
+create index on k2 (d)
+create unique index on k2 (a, b)
+create unique index on k2 (b)
+select a, b, c, tableoid::regclass from k2 where d in (3, 30, 61) order by d
+select d from k2 where b = '2026-01-10' and a = 'c'
+select d from k2 where (a, b) in (('c', '2026-01-10'), ('d', '2026-01-04'), ('zz', '2026-01-04')) order by d
+select a, count(*), sum(c) from k2 group by a order by a nulls first
+select d from k2 order by d desc limit 4 offset 2
+select d from k2 where d > 20 order by d limit 3
+select distinct on (a) a, b from k2 order by a, b desc
+update k2 set b = b + 1, a = upper(a) where d between 10 and 13 returning a, b, d
+select d, a from k2 where a = 'D' order by d
+insert into k2 values ('a', '2026-03-01', 1, 70), ('a', '2026-03-01', 2, 71)
+insert into k2 values ('a', '2026-03-01', 1, 70), ('a', '2026-03-01', 2, 71) on conflict (a, b) do nothing
+begin
+declare c cursor for select d from k2 order by d
+fetch 3 from c
+delete from k2 where d < 10
+fetch 7 from c
+close c
+rollback
+begin isolation level serializable
+select count(*) from k2
+update k2 set d = d + 1000 where d = 5
+commit
+select count(*), sum(d) from k2
+create table j (a json) partition by hash (a)
+create table p (a int) partition by hash (b)
+create table p (a int, b int) partition by hash (a, a)
+create table p (a int, b int primary key) partition by hash (a)
+create table p partition of nosuch for values with (modulus 1, remainder 0)
+create table p partition of k2a for values with (modulus 1, remainder 0)
+create table p partition of k2 for values with (modulus 4, remainder 0)
+create table p partition of k2 for values with (modulus 3, remainder 0)
+create table p partition of k2 for values with (modulus 0, remainder 0)
+create table p partition of k2 for values with (modulus 4, remainder 4)
+create table p partition of k2 for values with (modulus 4)
+create table p partition of k2 for values with (modulus 4, remainder -1)
+alter table k2a add column e int
+alter table k2a drop column a
+alter table k2 drop column a
+alter table k2 alter column b type timestamp
+alter table k2 rename column a to aa
+alter table k2a rename column d to dd
+alter table k2 alter column d set default 9
+insert into k2 (aa, b) values ('def', '2027-01-01') returning d
+drop index k2_d_idx
+drop index k2a_d_idx
+drop table k2
+select relname from pg_class where relname like 'k2%'
+create table o (a int, b int, c int, primary key (a, c)) partition by hash (c)
+create table o0 partition of o for values with (modulus 2, remainder 0)
+create table o1 partition of o for values with (modulus 2, remainder 1)
+create index on o (b)
+insert into o select i / 4, i % 3, i from generate_series(1, 60) i
+insert into o select i, null, i from generate_series(100, 103) i
+select c from o order by a, c
+select c from o where a > 12 order by a desc, c desc
+select b, a, c from o order by b, a, c limit 30
+select b, a, c from o order by b desc, a desc, c desc limit 10
+select b, a, c from o where b = 1 order by a, c limit 5
+select a, c from o where c in (4, 5, 6, 7, 8) order by a, c
+select min(a), max(a), min(b), max(b), min(c), max(c) from o
+select a, count(*) from o group by a order by a limit 5
+select distinct b from o order by b
+select x.c, y.c from o x join o y on y.a = x.a and y.b = x.b and y.c > x.c where x.a < 6 order by 1, 2
+select a, c, row_number() over (partition by b order by a, c) from o where b = 2 order by a, c limit 4
+select c from o where a = 3 union all select c from o where a = 4 order by c

@@ -59,6 +59,14 @@ fn operators(key: u32, from: u32) -> [u32; 3] {
     }
 }
 
+/// The foreign key of the whole table that `k`, one of a partition, is a part of. The two have the same
+/// name.
+pub(super) fn whole_of(of: &Of<'_>, k: &ForeignKey) -> Option<u32> {
+    let part = of.catalog.by_id(k.table)?.part.as_ref()?;
+    let mut all = of.catalog.by_id(part.parent)?.foreign.iter();
+    all.find(|w| w.name == k.name).map(|w| w.id)
+}
+
 /// The row of `k`, a foreign key of `t`.
 fn row(of: &Of<'_>, t: &Table, k: &ForeignKey) -> Result<Vec<Datum>> {
     use Datum::{Bool, Int2, Null, Oid};
@@ -75,6 +83,7 @@ fn row(of: &Of<'_>, t: &Table, k: &ForeignKey) -> Result<Vec<Datum>> {
         let all = each.iter().map(|o| Datum::Oid(o[n]));
         super::list(TypeKind::Oid, all.collect())
     };
+    let whole = whole_of(of, k);
     let letter = |l: &str| char(l.as_bytes()[0]);
     Ok(vec![
         Oid(k.id),
@@ -87,14 +96,14 @@ fn row(of: &Of<'_>, t: &Table, k: &ForeignKey) -> Result<Vec<Datum>> {
         Oid(k.table),
         Oid(0),
         Oid(k.index),
-        Oid(0),
+        Oid(whole.unwrap_or(0)),
         Oid(k.of),
         letter(k.on_update.letter()),
         letter(k.on_delete.letter()),
         char(if k.full { b'f' } else { b's' }),
-        Bool(true),
-        Int2(0),
-        Bool(true),
+        Bool(whole.is_none()),
+        Int2(whole.is_some().into()),
+        Bool(whole.is_none() && !t.is_divided()),
         shorts(k.columns.iter().map(|c| t.attnum(*c)))?,
         shorts(k.keys.iter().map(|c| to.attnum(*c)))?,
         operators(0)?,

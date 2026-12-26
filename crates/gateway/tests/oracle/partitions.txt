@@ -1,0 +1,241 @@
+# Tables that are divided by a hash of their columns: which partition a row goes to, what is read of them,
+# and what a write says of the rows.
+create table t (a int, b text, c int) partition by hash (a)
+insert into t values (1, 'none', 0)
+create table t0 partition of t for values with (modulus 4, remainder 0)
+create table t1 partition of t for values with (modulus 4, remainder 1)
+create table t2 partition of t for values with (modulus 4, remainder 2)
+insert into t select g, 'r' || g, g % 7 from generate_series(1, 40) g where g not in (select g from generate_series(1, 0) g)
+create table t3 partition of t for values with (modulus 4, remainder 3)
+insert into t select g, 'r' || g, g % 7 from generate_series(1, 40) g
+insert into t values (null, 'null', 9), (-1, 'minus', 9) returning a, b
+select a, b, c from t0 order by a
+select a from t1 order by a
+select a from t2 order by a
+select a from t3 order by a
+select count(*), sum(a), min(b), max(b) from t
+select * from t where a = 7
+select * from t where a in (3, 5, 8, 100) order by a
+select * from t where a is null
+select a from t order by a desc limit 5
+select count(*) from only t
+select a from only t0 order by a limit 2
+select c, count(*) from t group by c order by c
+select x.a, y.b from t x join t y on x.a = y.c where x.a < 4 order by 1, 2 limit 6
+# Changes in place, and to another partition.
+update t set b = 'new' where a = 7 returning *
+update t set a = a + 100 where a <= 6 returning a, b
+update t set a = a + 100 where a <= 10
+select a from t0 order by a
+select a from t1 order by a
+select a from t2 order by a
+select a from t3 order by a
+update only t set c = 0
+delete from only t
+with d as (delete from t where a > 100 returning a) select a from d order by a
+delete from t where a = 11
+select count(*) from t
+# A partition by its own name has its own rows only.
+insert into t0 values (1, 'x', 1)
+insert into t1 values (1, 'x', 1)
+update t0 set a = 1 where a = 12
+update t1 set a = 12 where a = 1
+select a, c from t1 where a = 1
+delete from t1 where a = 1
+insert into t select * from t0
+select count(*) from t
+truncate t
+select count(*) from t
+drop table t
+# Keys and indexes.
+create table k (a int, b int, v text, primary key (a, b)) partition by hash (b)
+create table k0 partition of k for values with (modulus 2, remainder 0)
+create table k1 partition of k for values with (modulus 2, remainder 1)
+create index k_v on k (v)
+create unique index k_u on k (b, v)
+insert into k select g % 5, g, 'v' || g % 10 from generate_series(1, 100) g
+insert into k values (1, 1, 'dup')
+insert into k values (2, 2, 'dup')
+insert into k values (9, 1, 'v1')
+insert into k values (9, null, 'v1')
+select * from k where a = 1 and b = 1
+select a, b from k where b = 50
+select a, b from k where a = 3 order by a, b limit 5
+select a, b from k where a = 3 order by a desc, b desc limit 5
+select a, b from k order by a, b limit 7
+select a, b from k order by a, b limit 7 offset 50
+select a, b from k order by a desc, b desc limit 7
+select v, count(*) from k group by v order by v
+select b from k where v = 'v3' order by b
+select v from k order by v limit 12
+select b, v from k where b between 10 and 14 order by b, v
+select a, b from k where a = 2 and b in (2, 7, 8, 12, 12) order by b
+select x.a, x.b, y.v from k x join k y on y.a = x.a and y.b = x.b where x.b < 6 order by x.b
+update k set b = b + 1000 where b in (1, 2) returning a, b, v
+update k set b = 4, v = 'v4' where b = 3
+update k set b = 4, a = 4 where b = 3
+select a, b, v from k where b > 1000 order by b
+insert into k values (4, 4, 'x') on conflict do nothing
+insert into k values (4, 4, 'x'), (0, 5, 'y') on conflict (a, b) do update set v = excluded.v || k.b returning a, b, v
+insert into k values (4, 4, 'x') on conflict (a, b) do update set b = 5
+insert into k values (4, 4, 'x') on conflict (a, b) do update set b = 3
+insert into k values (7, 7, 'x'), (7, 7, 'z') on conflict (a, b) do update set v = excluded.v
+insert into k values (8, 8, 'v8'), (4, 4, 'z') on conflict (b, v) do nothing returning a, b
+insert into k0 values (1000, 1, 'x')
+select * from k where a = 4 and b = 4 for update
+select a, b from k where a = 4 order by b limit 3 for share
+delete from k using (values (6), (7), (8)) d (b) where k.b = d.b returning k.a, k.b
+drop index k0_v_idx
+drop index k_v
+drop table k0
+select count(*) from k
+drop table k
+# Several columns, texts, nulls, and what has no partition.
+create table m (id bigint, name text, d date, n numeric, check (id < 1000)) partition by hash (id, name)
+create table m0 partition of m for values with (modulus 3, remainder 0)
+create table m2 partition of m for values with (modulus 3, remainder 2)
+insert into m values (1, 'one', '2024-01-01', 1.5)
+insert into m values (2, 'two', '2024-01-01', 1.5)
+insert into m values (3, 'three', '2024-01-01', 1.5)
+insert into m values (4, null, '2024-01-01', 1.5)
+insert into m values (5, repeat('long', 30), '2024-01-01', 1.5)
+insert into m values (6, repeat('long', 30), '2024-01-01', 1.5)
+insert into m values (null, null, null, null)
+insert into m values (2000, 'a', null, null)
+insert into m values (2001, 'a', null, null)
+insert into m values (2002, 'a', null, null)
+insert into m0 values (2000, 'a', null, null)
+insert into m0 values (2001, 'a', null, null)
+insert into m0 values (2002, 'a', null, null)
+select * from m order by id
+update m set name = 'other'
+create table m1 partition of m for values with (modulus 3, remainder 1)
+update m set name = 'other'
+select * from m order by id
+alter table m alter column d set not null
+alter table m add column e int default 5
+insert into m (id, name) values (7, 'seven')
+insert into m (id, name, d) values (7, 'seven', '2024-02-02') returning *
+select * from m where e = 5 order by id
+drop table m cascade
+# Foreign keys of a divided table.
+create table p (id int primary key, name text)
+insert into p select g, 'p' || g from generate_series(1, 20) g
+create table f (id int, p int default 1 references p on delete cascade on update cascade, primary key (id)) partition by hash (id)
+create table f0 partition of f for values with (modulus 2, remainder 0)
+create table f1 partition of f for values with (modulus 2, remainder 1)
+insert into f select g, g from generate_series(1, 20) g
+insert into f values (21, 21)
+insert into f values (22, 21), (23, 22)
+insert into f0 values (22, 99)
+insert into f1 values (22, 99)
+update f set p = 50 where id = 3
+update f set id = 100, p = 50 where id = 3
+delete from p where id in (3, 4)
+update p set id = 105 where id = 5
+select * from f where id < 10 order by id
+alter table f drop constraint f_p_fkey
+delete from p where id = 6
+alter table f add foreign key (p) references p on delete restrict
+delete from f where p = 6
+alter table f add foreign key (p) references p on delete restrict
+delete from p where id = 7
+alter table f drop constraint f_p_fkey
+alter table f add constraint late foreign key (p) references p on delete set null deferrable initially deferred
+begin
+insert into f values (31, 31), (32, 32)
+insert into p values (31, 'x')
+commit
+begin
+insert into f values (31, 31), (32, 32)
+insert into p values (31, 'x'), (32, 'x')
+delete from p where id = 8
+commit
+select * from f where id in (8, 31, 32) order by id
+drop table p
+drop table p cascade
+drop table f
+# COPY, sequences and defaults.
+create table s (id serial, g int generated by default as identity, v text default 'dflt', w int check (w > 0)) partition by hash (id)
+create table s0 partition of s for values with (modulus 2, remainder 0)
+create table s1 partition of s for values with (modulus 2, remainder 1)
+insert into s (w) values (1), (2), (3)
+insert into s0 (w) values (4)
+insert into s (w) values (-1)
+insert into s (w) values (-1)
+\copying '10\t10\tten\t1\n11\t11\televen\t1\n12\t12\ttwelve\t2\n' done
+copy s from stdin
+\copying '13\t1\n14\t2\n15\t0\n' done
+copy s (id, w) from stdin
+\copying '13\t1\n14\t2\n' done
+copy s (id, w) from stdin
+\copying '1\t1\n2\t2\n3\t3\n4\t4\n' done
+copy s0 (id, w) from stdin
+insert into s (id, w) values (1, -5)
+insert into s (id, w) values (2, -5)
+\copying '21\t1\n22\t2\n' done
+copy s (id, w) from stdin where id < 22
+copy s (id, w) to stdout
+copy (select * from s order by id, g) to stdout
+select * from s order by id, g
+drop table s
+
+create table h (a int, b text, c int) partition by hash (a, b)
+create table h0 partition of h for values with (modulus 4, remainder 0)
+create table h1 partition of h for values with (modulus 4, remainder 1)
+create table h2 partition of h for values with (modulus 4, remainder 2)
+create table h3 partition of h for values with (modulus 4, remainder 3)
+insert into h select i, 'x' || i, i from generate_series(1, 20) i
+insert into h values (null, null, 100), (null, 'x', 101), (5, null, 102)
+select tableoid::regclass, * from h order by c
+select tableoid::regclass, count(*) from h group by 1 order by 1
+select h.c, h.tableoid::regclass, o.tableoid::regclass from h left join h o on o.c = h.c + 15 where h.c < 8 order by 1
+select tableoid::regclass, c from only h
+select tableoid::regclass, c from h2 order by c
+insert into h values (31, 'z', 200) returning tableoid::regclass
+with u as (update h set a = a + 1 where c > 15 and c < 25 returning tableoid::regclass t, *) select * from u order by c
+with d as (delete from h where c > 15 and c < 25 returning tableoid::regclass t, c) select * from d order by c
+select c, satisfies_hash_partition('h'::regclass, 4, 0, a, b), satisfies_hash_partition('h'::regclass, 4, 1, a, b) from h order by c
+select c, satisfies_hash_partition('h'::regclass, c % 3 + 1, 0, a, b) from h order by c
+create table got (a bool, b bool, c bool)
+insert into got select satisfies_hash_partition(0, 4, 0, null)
+insert into got select satisfies_hash_partition('pg_class'::regclass, 4, 0, null)
+insert into got select satisfies_hash_partition('h1'::regclass, 4, 0, null)
+insert into got select satisfies_hash_partition('h'::regclass, 0, 0, null)
+insert into got select satisfies_hash_partition('h'::regclass, 1, -1, null)
+insert into got select satisfies_hash_partition('h'::regclass, 1, 1, null)
+select satisfies_hash_partition('h'::regclass, null, 0, null)
+select satisfies_hash_partition('h'::regclass, 4, null, null)
+select satisfies_hash_partition(null, 4, 0, null)
+select satisfies_hash_partition('h'::regclass, 4, 0, variadic null::int[])
+insert into got select satisfies_hash_partition('h'::regclass, 4, 0, null::int, null::text, null::json)
+insert into got select satisfies_hash_partition('h'::regclass, 3, 1, null::int)
+insert into got select satisfies_hash_partition('h'::regclass, 2, 1, 1, 2)
+insert into got select satisfies_hash_partition('h'::regclass, 2, 1, 1::bigint, 'x'::text)
+select satisfies_hash_partition('h'::regclass, 4, 0, 0, ''::text), satisfies_hash_partition('h'::regclass, 4, 1, 0, ''::text), satisfies_hash_partition('h'::regclass, 4, 2, 0, ''::text)
+insert into got select satisfies_hash_partition('h'::regclass, 2, 1, variadic array[1, 2]::int[])
+create table hh (a int, b int) partition by hash (a, b)
+create table hh0 partition of hh for values with (modulus 4, remainder 0)
+select satisfies_hash_partition('hh'::regclass, 4, 0, variadic array[0, 0])
+select satisfies_hash_partition('hh'::regclass, 4, 0, variadic array[0, 1])
+insert into got select satisfies_hash_partition('hh'::regclass, 4, 0, variadic array[]::int[])
+insert into got select satisfies_hash_partition('hh'::regclass, 4, 0, variadic array[1::bigint, 2::bigint])
+select satisfies_hash_partition('hh'::regclass, 4, 0, variadic array[null, 3])
+create table hk (k int primary key)
+create table cat (a int primary key, b text default 'q' check (b <> 'x'), c int references hk, unique (a, b)) partition by hash (a)
+create table cat0 partition of cat for values with (modulus 2, remainder 0)
+create table cat1 partition of cat for values with (modulus 2, remainder 1)
+create index on cat (b)
+select relname, relkind, relispartition, relhassubclass, relhasindex, relam, relfilenode = 0, relpages, reltuples, relchecks, pg_get_expr(relpartbound, oid) from pg_class where relname like 'cat%' or relname in ('hk', 'hk_pkey') order by 1
+select attrelid::regclass, attname, attinhcount, attislocal, atthasdef, attnotnull from pg_attribute where attrelid in ('cat'::regclass, 'cat0'::regclass, 'cat_pkey'::regclass, 'cat0_pkey'::regclass) order by attrelid::regclass::text, attnum
+select inhrelid::regclass, inhparent::regclass, inhseqno, inhdetachpending from pg_inherits order by inhrelid::regclass::text
+select partrelid::regclass, partstrat, partnatts, partdefid, partattrs, partclass, partcollation, partexprs from pg_partitioned_table order by partrelid::regclass::text
+select c.conrelid::regclass, c.conname, c.contype, p.conname, c.conislocal, c.coninhcount, c.connoinherit from pg_constraint c left join pg_constraint p on p.oid = c.conparentid where c.conrelid::regclass::text like 'cat%' order by c.conrelid::regclass::text, 2
+select objid::regclass, objsubid, refobjid::regclass, refobjsubid, deptype from pg_depend where classid = 'pg_class'::regclass and refclassid = 'pg_class'::regclass and objid::regclass::text like 'cat%' order by objid::regclass::text, 2, refobjid::regclass::text, 4, 5
+select c.conrelid::regclass, c.conname, refclassid::regclass, case when refclassid = 'pg_class'::regclass then refobjid::regclass::text else (select conname from pg_constraint where oid = refobjid)::text end, refobjsubid, deptype from pg_depend join pg_constraint c on c.oid = objid where classid = 'pg_constraint'::regclass and conrelid::regclass::text like 'cat%' order by c.conrelid::regclass::text, 2, 3::text, 4, 5, 6
+select pg_get_partkeydef('h'::regclass), pg_get_partkeydef('h0'::regclass), pg_get_partition_constraintdef('h'::regclass)
+select replace(pg_get_partition_constraintdef('h1'::regclass), 'h'::regclass::oid::text, '?')
+select indexrelid::regclass, indisvalid, pg_get_indexdef(indexrelid) from pg_index where indrelid::regclass::text like 'cat%' order by indexrelid::regclass::text
+select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'cat0'::regclass order by 1
+select tablename, hasindexes from pg_tables where tablename like 'cat%' order by 1
+select table_name, table_type from information_schema.tables where table_name like 'cat%' order by 1

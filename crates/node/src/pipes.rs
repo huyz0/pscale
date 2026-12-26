@@ -1,5 +1,6 @@
 //! Pipes to the parts of transactions on other nodes: each is a channel.
 
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Waker};
 
@@ -37,19 +38,23 @@ impl Backlog {
 pub(crate) struct Line {
     channel: Arc<Channel>,
     waiting: Arc<Backlog>,
+    /// How many this node sent to parts of transactions, on all its lines.
+    sent: Arc<AtomicU64>,
 }
 
 impl Line {
-    pub(crate) fn new(channel: Channel) -> Self {
+    pub(crate) fn new(channel: Channel, sent: Arc<AtomicU64>) -> Self {
         Line {
             channel: Arc::new(channel),
             waiting: Arc::default(),
+            sent,
         }
     }
 }
 
 impl Pipe for Line {
     fn send(&self, message: Vec<u8>) {
+        self.sent.fetch_add(1, Relaxed);
         let (channel, len) = (Arc::clone(&self.channel), message.len());
         let mut sent = Box::pin(async move {
             // Whoever waits for an answer finds out.
@@ -134,7 +139,7 @@ mod tests {
             while !a.is_connected(2) {
                 ms(1).await;
             }
-            let line = Line::new(a.open(2).unwrap());
+            let line = Line::new(a.open(2).unwrap(), Arc::default());
             for _ in 0..rounds {
                 for _ in 0..n {
                     line.send(vec![7; len]);

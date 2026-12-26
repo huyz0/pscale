@@ -1,0 +1,96 @@
+permutation s1b s2b s2u1 s1u s2c s1c s1s
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2b
+  done BEGIN
+  ready T
+step s2u1: UPDATE foo SET b = b || ' update2' WHERE a = 2;
+answer s2u1
+  done UPDATE 1
+  ready T
+step s1u: UPDATE foo SET a = a + 1, b = b || ' update1' WHERE b like '%ABC%';
+waits
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+answer s1u
+  done UPDATE 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s1s: SELECT tableoid::regclass, * FROM foo ORDER BY a;
+answer s1s
+  columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+  row foo2 | 3 | ABC update2 update1
+  done SELECT 1
+  ready I
+permutation s1b s2b s2u2 s1u s2c s1c s1s
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2b
+  done BEGIN
+  ready T
+step s2u2: UPDATE foo SET b = 'EFG' WHERE a = 2;
+answer s2u2
+  done UPDATE 1
+  ready T
+step s1u: UPDATE foo SET a = a + 1, b = b || ' update1' WHERE b like '%ABC%';
+waits
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+answer s1u
+  done UPDATE 0
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s1s: SELECT tableoid::regclass, * FROM foo ORDER BY a;
+answer s1s
+  columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+  row foo1 | 2 | EFG
+  done SELECT 1
+  ready I
+permutation s1b s2b s2u3 s1u s2c s1c s1s
+step s1b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s1b
+  done BEGIN
+  ready T
+step s2b: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer s2b
+  done BEGIN
+  ready T
+step s2u3: UPDATE foo SET a = a + 1 WHERE a = 2;
+answer s2u3
+  done UPDATE 1
+  ready T
+step s1u: UPDATE foo SET a = a + 1, b = b || ' update1' WHERE b like '%ABC%';
+waits
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+answer s1u
+  error | S ERROR | C 40001 | M tuple to be locked was already moved to another partition due to concurrent update
+  ready E
+step s1c: COMMIT;
+answer s1c
+  done ROLLBACK
+  ready I
+step s1s: SELECT tableoid::regclass, * FROM foo ORDER BY a;
+answer s1s
+  columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+  row foo2 | 3 | ABC
+  done SELECT 1
+  ready I

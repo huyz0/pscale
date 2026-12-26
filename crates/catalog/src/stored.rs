@@ -10,21 +10,28 @@ use pscale_exec::batch::Column;
 use pscale_exec::row::{self, Decoder};
 use pscale_exec::types::{Datum, Field, SqlType, TypeKind};
 use pscale_exec::{ExecError, SqlState};
-use pscale_sql::IndexDef;
 use pscale_store::{Chunk, Txn};
 use pscale_txn::View;
 
 pub(crate) use self::cursor::Cursor;
+pub(crate) use self::listed::{keys, ordinals};
+pub(crate) use self::rows::Rows;
 use crate::Error;
 use crate::key;
 
 mod cursor;
+mod listed;
+mod rows;
 
 /// The first id of a user's table or index, as Postgres's `FirstNormalObjectId`.
 pub(crate) const FIRST_ID: u32 = 16_384;
 
 /// The format of the tables below.
 pub(crate) const FORMAT: i32 = 2;
+
+/// That of a database with a table that is divided: a version that knows none would take it for an
+/// empty one, and its partitions for tables without a parent.
+pub(crate) const FORMAT_DIVIDED: i32 = 3;
 
 /// One of the catalog's tables.
 pub(crate) struct System {
@@ -329,6 +336,39 @@ pub(crate) const MATVIEWS: System = System {
     ],
 };
 
+/// Every table whose rows are not its own.
+pub(crate) const DIVIDED: System = System {
+    id: 21,
+    key: 1,
+    columns: &[
+        ("table_id", TypeKind::Int8),
+        // `h`: partitions have them, by a hash of the columns.
+        ("strategy", TypeKind::Text),
+        ("columns", TypeKind::Text),
+    ],
+};
+
+/// Every partition.
+pub(crate) const PARTS: System = System {
+    id: 22,
+    key: 1,
+    columns: &[
+        ("table_id", TypeKind::Int8),
+        ("parent", TypeKind::Int8),
+        ("modulus", TypeKind::Int8),
+        ("remainder", TypeKind::Int8),
+        // The parent's indexes and its own, as `16390 16399,16391 16400`.
+        ("indexes", TypeKind::Text),
+    ],
+};
+
+/// The groups that partitions go to, in turn; written once, before the first of them that is not told where.
+pub(crate) const GROUPS: System = System {
+    id: 23,
+    key: 1,
+    columns: &[("at", TypeKind::Int4), ("group", TypeKind::Int8)],
+};
+
 /// Where a scan reads.
 #[derive(Clone, Copy)]
 pub(crate) enum At {
@@ -418,39 +458,6 @@ impl System {
     }
 }
 
-/// Decoded rows of one table.
-pub(crate) struct Rows {
-    decoder: Decoder,
-    columns: Vec<Column>,
-}
-
-impl Rows {
-    fn new(table: &System) -> Result<Self, Error> {
-        let fields = table.fields();
-        let columns: Result<Vec<_>, _> = fields
-            .iter()
-            .map(|f| Column::with_capacity(f.ty, 0))
-            .collect();
-        Ok(Rows {
-            decoder: Decoder::new(&fields, &vec![true; fields.len()])?,
-            columns: columns?,
-        })
-    }
-
-    fn push(&mut self, value: &[u8]) -> Result<(), Error> {
-        Ok(self.decoder.row(value, &mut self.columns)?)
-    }
-
-    fn finish(&mut self) {
-        self.decoder.finish(&mut self.columns);
-    }
-
-    pub(crate) fn iter(&self) -> impl Iterator<Item = Vec<Datum>> + '_ {
-        let len = self.columns.first().map_or(0, Column::len);
-        (0..len).map(|i| self.columns.iter().map(|c| c.datum(i)).collect())
-    }
-}
-
 /// `XX001`: a catalog row that no version of this code wrote.
 pub(crate) fn corrupt() -> Error {
     ExecError::new(SqlState::DataCorrupted, "corrupt catalog row").into()
@@ -469,27 +476,6 @@ pub(crate) fn id_datum(id: u32) -> Datum {
 /// A string's column value.
 pub(crate) fn text(s: &str) -> Datum {
     Datum::Text(s.into())
-}
-
-/// Ordinals as a column stores them.
-pub(crate) fn ordinals(columns: &[usize]) -> Datum {
-    let all: Vec<String> = columns.iter().map(usize::to_string).collect();
-    text(&all.join(","))
-}
-
-/// The columns of an index, with their operator classes behind those that have one of another than
-/// their type's: `1,2 text_pattern_ops`.
-pub(crate) fn keys(index: &IndexDef) -> Datum {
-    let class = |n: usize| index.classes.get(n).copied().flatten();
-    let all = index
-        .columns
-        .iter()
-        .enumerate()
-        .map(|(n, c)| match class(n) {
-            Some(class) => format!("{c} {class}"),
-            None => c.to_string(),
-        });
-    text(&all.collect::<Vec<_>>().join(","))
 }
 
 #[cfg(test)]

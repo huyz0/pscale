@@ -61,6 +61,7 @@ fn define(id: u32, t: &tables::Table) -> (TableDef, TableRef) {
         short: None,
         heap: 0,
         made: None,
+        divided: None,
     };
     let fields = t.columns.iter().enumerate();
     let read = TableRef {

@@ -6,7 +6,8 @@ use std::sync::{Arc, OnceLock};
 
 use pscale_sql::{Catalog, Constraint, Materialized, Needed, TableDef, ViewDef};
 
-use crate::snapshot::{Snapshot, Table};
+use crate::snapshot::Snapshot;
+use crate::table::Table;
 
 /// What a relation is.
 #[derive(Clone, Copy, PartialEq, Eq)]

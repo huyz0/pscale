@@ -34,18 +34,20 @@ pub(super) struct Ahead {
 /// What the rows found so far take.
 struct Room {
     bytes: usize,
+    /// The most that they may be.
+    most: usize,
     held: Reservation,
 }
 
 impl Target<'_> {
     /// The indexes among the arbiters.
     fn arbiters(&self) -> impl Iterator<Item = &IndexDef> {
-        let named = self.write.conflict.as_ref().map(|c| c.arbiters.as_deref());
+        let (has, named) = (self.write.conflict.is_some(), self.named_arbiters());
         let is = move |i: &&IndexDef| {
-            let named = named.is_some_and(|n| n.is_none_or(|a| a.contains(&i.id)));
-            i.unique && named
+            let named = named.is_none_or(|a| a.contains(&i.id));
+            i.unique && has && named
         };
-        self.table.indexes.iter().filter(is)
+        self.table().indexes.iter().filter(is)
     }
 
     /// Whether a row with `key` in the way of one to insert is for `ON CONFLICT`: it is the primary
@@ -61,7 +63,7 @@ impl Target<'_> {
     /// Whether the primary key is an arbiter.
     fn key_arbitrates(&self) -> bool {
         let named = |c: &OnConflict| c.arbiters.as_ref().is_none_or(|a| a.contains(&0));
-        !self.table.has_row_id() && self.write.conflict.as_ref().is_some_and(named)
+        !self.root.has_row_id() && self.write.conflict.as_ref().is_some_and(named)
     }
 
     /// Whether another row may have the key that `row` has in `index`, and is then for `ON CONFLICT`.
@@ -72,28 +74,62 @@ impl Target<'_> {
 
     /// What the statement's view has in the way of the rows of `batch` from `from` on, one or more:
     /// no more of them than what they take is little.
-    pub(super) async fn look(&self, batch: &Batch, from: usize) -> Result<Ahead> {
+    pub(super) async fn look(&mut self, batch: &Batch, from: usize) -> Result<Ahead> {
         let mut rows: Vec<Vec<Datum>> = Vec::new();
         let last = batch.rows().min(from + LOOKUPS);
         rows.extend((from..last).map(|i| batch.row(i)));
         let mut found: Vec<Option<InTheWay>> = Vec::new();
         found.resize_with(rows.len(), || None);
-        let update = self.do_update().is_some();
         let mut room = Room {
             bytes: 0,
+            most: 0,
             held: self.st.budget.reservation(),
         };
-        let (db, table) = (self.st.db, &self.table.rows);
+        let mut leaves = Vec::with_capacity(rows.len());
+        for row in &rows {
+            leaves.push(self.leaf_or_none(row).await?);
+        }
+        let come = |leaf: &usize| leaves.contains(&Some(*leaf));
+        let come: Vec<usize> = (0..self.leaves.len()).filter(come).collect();
+        for leaf in &come {
+            self.on = *leaf;
+            // Each has its share, or the first would leave the others one row at a time.
+            room.most = room.bytes + LIST_BYTES / come.len();
+            let own = (&rows[..], &leaves[..]);
+            self.look_in(own, &mut found, &mut room).await?;
+        }
+        if self.st.serializable {
+            for way in found.iter().flatten() {
+                let read = self.at(&way.key).read(self.st.view, &way.key, |_| ());
+                self.st.stop.unless(pin!(read)).await?;
+            }
+        }
+        Ok(Ahead {
+            rows: found.into_iter(),
+            _held: Some(room.held),
+        })
+    }
+
+    /// Adds to `found` what is in the way of those of `rows` that belong in the leaf at hand.
+    async fn look_in(
+        &self,
+        (rows, leaves): (&[Vec<Datum>], &[Option<usize>]),
+        found: &mut Vec<Option<InTheWay>>,
+        room: &mut Room,
+    ) -> Result<()> {
+        let update = self.do_update().is_some();
+        let is_own = |(i, _): &(usize, &Vec<Datum>)| leaves[*i] == Some(self.on);
+        let (db, table) = (self.st.db, &self.table().rows);
         let heap = table.stored_under()?;
         let mut key = Vec::new();
         if self.key_arbitrates() {
             let mut keys = Vec::with_capacity(rows.len());
-            for (i, row) in rows.iter().enumerate() {
+            for (i, row) in rows.iter().enumerate().take(found.len()).filter(is_own) {
                 if self.key_or_none(row, &mut key)? {
                     keys.push((i, key.clone()));
                 }
             }
-            let looked = self.look_up(&keys, &mut room, |i, key, row| {
+            let looked = self.look_up(&keys, room, |i, key, row| {
                 let row = if update { row } else { &[] };
                 let (key, row) = (key.to_vec(), row.to_vec());
                 let bytes = row.len();
@@ -101,11 +137,11 @@ impl Target<'_> {
                 Ok(bytes)
             });
             let looked = looked.await?;
-            found.truncate(looked.unwrap_or(rows.len()));
+            found.truncate(looked.unwrap_or(found.len()));
         }
         for index in self.arbiters() {
             let mut keys = Vec::new();
-            for (i, row) in rows.iter().enumerate().take(found.len()) {
+            for (i, row) in rows.iter().enumerate().take(found.len()).filter(is_own) {
                 if found[i].is_none() && self.arbitrates(index, row) {
                     let mut entry = Vec::new();
                     // The row's own key is not part of one that only one row may have.
@@ -118,7 +154,7 @@ impl Target<'_> {
                 }
             }
             let mut at = Vec::new();
-            let entries = self.look_up(&keys, &mut room, |i, entry, value| {
+            let entries = self.look_up(&keys, room, |i, entry, value| {
                 let mut key = Vec::new();
                 row_of_entry(&mut key, heap, entry, value)?;
                 at.push((i, key));
@@ -126,7 +162,7 @@ impl Target<'_> {
             });
             entries.await?;
             if update {
-                let looked = self.look_up(&at, &mut room, |i, key, row| {
+                let looked = self.look_up(&at, room, |i, key, row| {
                     let (key, row) = (key.to_vec(), row.to_vec());
                     let bytes = row.len();
                     found[i] = Some(InTheWay { key, row });
@@ -141,21 +177,12 @@ impl Target<'_> {
                 }
             }
         }
-        if self.st.serializable {
-            for way in found.iter().flatten() {
-                let read = self.at.read(self.st.view, &way.key, |_| ());
-                self.st.stop.unless(pin!(read)).await?;
-            }
-        }
-        Ok(Ahead {
-            rows: found.into_iter(),
-            _held: Some(room.held),
-        })
+        Ok(())
     }
 
     /// Writes the key of `row` over `out`, unless there can be none; whether it did.
     fn key_or_none(&self, row: &[Datum], out: &mut Vec<u8>) -> Result<bool> {
-        let columns = &self.table.rows.primary_key;
+        let columns = &self.root.rows.primary_key;
         Ok(columns.iter().all(|c| !row[*c].is_null()) && self.key(row, out).is_ok())
     }
 
@@ -172,13 +199,15 @@ impl Target<'_> {
             let kept = each(*i, key, row)?;
             room.held.grow(kept)?;
             room.bytes += kept;
-            Ok(room.bytes >= LIST_BYTES)
+            Ok(room.bytes >= room.most)
         };
         if self.st.serializable {
             // Postgres counts the row in the way as read, and no key that is free, so no read of the
             // view is asked for here. One that the view does not see is not as it was seen either.
             for key in keys {
-                let now = self.at.read_latest(&key.1, |r| r.map(<[u8]>::to_vec));
+                let now = self
+                    .at(&key.1)
+                    .read_latest(&key.1, |r| r.map(<[u8]>::to_vec));
                 let now = self.st.stop.unless(pin!(now)).await?;
                 if let Some(now) = now
                     && keep(room, key, &now)?
@@ -191,7 +220,9 @@ impl Target<'_> {
         let all: Vec<&[u8]> = keys.iter().map(|(_, k)| &k[..]).collect();
         let (mut from, mut chunk) = (0, Chunk::new());
         while from < all.len() {
-            let read = self.at.read_many(self.st.view, &all[from..], &mut chunk);
+            let read = self
+                .at(all[from])
+                .read_many(self.st.view, &all[from..], &mut chunk);
             let looked = self.st.stop.unless(pin!(read)).await?;
             // The rows found, in the order of their keys.
             let mut row = 0;

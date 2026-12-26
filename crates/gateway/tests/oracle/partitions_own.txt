@@ -1,0 +1,82 @@
+# What a partition has of its own, written through its parent; and scans of a divided table that run again for each row.
+create table t (a int, b int) partition by hash (a)
+create table t0 partition of t for values with (modulus 3, remainder 0)
+create table t1 partition of t for values with (modulus 3, remainder 1)
+create table t2 partition of t for values with (modulus 3, remainder 2)
+insert into t select i, i from generate_series(1, 20) i
+create table o (x int)
+insert into o select generate_series(1, 20)
+select x, l.b from o, lateral (select b from t where a = x order by b limit 1) l order by 1
+select x, l.b from o left join lateral (select sum(b) b from t where a = x) l on true order by 1
+select x, (select max(b) from t where a = x) from o order by 1
+select x, (select count(*) from t where a = x + 1 and b > 3) from o order by 1
+select x from o where exists (select from t where a = x and b % 2 = 0 limit 1) order by 1
+select x, l.b from o, lateral (select t.b from t join t u on u.a = t.a where t.a = x offset 0) l order by 1
+create index on t (a, b)
+analyze t
+select x, l.b from o, lateral (select b from t where a = x order by b limit 1) l order by 1
+select x, l.b from o, lateral (select b from t where a = x and b >= x order by a, b limit 1) l order by 1
+select x, (select count(*) from t where a = x or a = x + 1) from o order by 1
+delete from o where x = (select max(b) from t where a = x and b > 10)
+select * from o order by 1
+update o set x = (select sum(-b) from t where a = x)
+select * from o order by 1
+drop table o, t
+
+# Entries of an index that only a partition has.
+create table f (id int primary key, p int, q text) partition by hash (id)
+create table f0 partition of f for values with (modulus 1, remainder 0)
+create unique index on f0 (p)
+create index f0_q on f0 (q)
+insert into f values (1, 5, 'x')
+delete from f
+insert into f values (1, 5, 'y')
+set enable_seqscan = off
+select * from f0 where p = 5
+select * from f0 where q = 'x'
+delete from f where id = 1
+insert into f values (2, 5, 'z')
+insert into f values (3, 5, 'z')
+update f set p = 6
+insert into f values (3, 5, 'z')
+delete from f using (values (3)) v (i) where id = i
+insert into f values (4, 5, 'z')
+drop table f
+
+# So with COPY, and with foreign keys that only a partition has.
+create table g (a int, b int) partition by hash (a)
+create table g0 partition of g for values with (modulus 1, remainder 0)
+create unique index on g0 (b)
+create table r (id int primary key)
+insert into r values (5)
+\copying '1\t5\n' done
+copy g from stdin
+select * from g0 where b = 5
+\copying '2\t5\n' done
+copy g from stdin
+alter table g0 add foreign key (b) references r
+\copying '2\t6\n' done
+copy g from stdin
+insert into g values (2, 6)
+select * from g
+delete from r
+delete from g
+delete from r
+drop table g, r
+
+# A foreign key that a partition has of its parent.
+create table p (id int primary key)
+create table f (id int primary key, p int references p) partition by hash (id)
+create table f0 partition of f for values with (modulus 1, remainder 0)
+alter table f0 drop constraint f_p_fkey
+alter table f0 drop constraint f_p_fkey cascade
+alter table f0 alter constraint f_p_fkey deferrable
+alter table only f0 drop constraint f_p_fkey
+alter table f0 drop constraint if exists f_p_fkey
+insert into f values (1, 1)
+alter table f alter constraint f_p_fkey deferrable
+alter table f drop constraint f_p_fkey
+insert into f values (1, 1)
+alter table f0 add constraint own foreign key (id) references p
+alter table f0 drop constraint own
+drop table f, p

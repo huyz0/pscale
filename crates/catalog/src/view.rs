@@ -324,7 +324,7 @@ impl Database {
         }
         self.note_uses(txn, &shape, false)?;
         self.put_query(txn, id, &new.query)?;
-        self.bump(txn)
+        self.bump(txn).await
     }
 
     /// Writes what the names in the query of view `id` stand for, and what it needs.
@@ -468,7 +468,7 @@ impl Database {
             self.remove_view(txn, *id).await?;
         }
         if !gone.is_empty() {
-            self.bump(txn)?;
+            self.bump(txn).await?;
         }
         Ok(())
     }

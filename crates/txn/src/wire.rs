@@ -291,6 +291,7 @@ wire_enum! {
         15 => InFailedTransaction,
         16 => NoSuchTxn,
         17 => NoSuchSavepoint,
+        18 => MovedAway,
     }
 }
 
@@ -382,7 +383,7 @@ mod tests {
     #[test]
     fn every_error_reads_back() {
         let all: Vec<TxnError> = (0..=u8::MAX).filter_map(|n| TxnError::read(&[n])).collect();
-        assert_eq!(all.len(), 18);
+        assert_eq!(all.len(), 19);
         all.into_iter().for_each(same);
     }
 

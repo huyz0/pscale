@@ -75,6 +75,7 @@ impl CopyFrom<'_> {
             short: None,
             heap: 0,
             made: None,
+            divided: None,
         }
     }
 }

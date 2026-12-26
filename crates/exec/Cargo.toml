@@ -99,3 +99,7 @@ harness = false
 
 [lints]
 workspace = true
+
+[[bench]]
+name = "divide"
+harness = false

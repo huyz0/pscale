@@ -323,6 +323,36 @@ impl Txn {
             .await
     }
 
+    /// The same for one that holds nothing for which others wait: those who come later pass it, since it
+    /// may wait for one of them elsewhere, until it has waited `deadlock_timeout`. Then it waits in its turn,
+    /// for with writers that overlap for ever it would never have the lock.
+    pub async fn lock_object_aside(&self, key: &[u8], mode: LockMode) -> Result<(), StoreError> {
+        let aside = self.wait(Waits::Lock, |e, id| e.lock_object_as((id, true), key, mode));
+        tokio::select! {
+            biased;
+            r = aside => return r,
+            () = tokio::time::sleep(self.limits().deadlock) => {}
+        }
+        let in_turn = self.lock_object(key, mode);
+        let limits = self.limits();
+        let Some(limit) = limits.lock else {
+            return in_turn.await;
+        };
+        // Both are one wait to who set `lock_timeout`.
+        tokio::select! {
+            r = in_turn => r,
+            () = tokio::time::sleep(limit.saturating_sub(limits.deadlock)) => {
+                self.fail_statement()?;
+                Err(StoreError::LockTimeout)
+            }
+        }
+    }
+
+    /// Locks an object if nobody has to be waited for ([`Engine::try_lock_object`]).
+    pub fn try_lock_object(&self, key: &[u8], mode: LockMode) -> Result<bool, StoreError> {
+        self.now(|e, id| e.try_lock_object(id, key, mode))
+    }
+
     /// [`Txn::lock_object`], and the commit timestamp of the newest version of `key` under the lock.
     pub async fn lock_newest(&self, key: &[u8], mode: LockMode) -> Result<Timestamp, StoreError> {
         self.lock_object(key, mode).await?;

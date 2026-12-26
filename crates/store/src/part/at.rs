@@ -166,6 +166,36 @@ impl At<'_> {
         self.txn.fails(r.await)
     }
 
+    /// [`Txn::lock_object_aside`].
+    pub async fn lock_object_aside(&self, key: &[u8], mode: LockMode) -> Result<(), StoreError> {
+        let Some((a, part)) = &self.part else {
+            return self.txn.lock_object_aside(key, mode).await;
+        };
+        let now = a.state().now;
+        let r = async {
+            match part {
+                Part::Here(p) => p.lock_object_aside(key, mode).await,
+                Part::There(p) => p.ask(now, Op::LockAside(key, mode)).await,
+            }
+        };
+        self.txn.fails(r.await)
+    }
+
+    /// [`Txn::try_lock_object`].
+    pub async fn try_lock_object(&self, key: &[u8], mode: LockMode) -> Result<bool, StoreError> {
+        let Some((a, part)) = &self.part else {
+            return self.txn.try_lock_object(key, mode);
+        };
+        let now = a.state().now;
+        let r = async {
+            match part {
+                Part::Here(p) => p.try_lock_object(key, mode),
+                Part::There(p) => p.ask(now, Op::TryLock(key, mode)).await,
+            }
+        };
+        self.txn.fails(r.await)
+    }
+
     /// [`Txn::lock_newest`]. The part may be asked for the row under a key too, at a `view` taken
     /// before the lock is there: none comes back if the statement needs a new view. With a mode, the
     /// row is locked as well if nobody has to be waited for: a write of it by this statement is then

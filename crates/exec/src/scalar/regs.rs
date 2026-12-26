@@ -9,6 +9,7 @@ use super::Style;
 use super::array::is_space;
 use super::bytes::{first_oid, parse_oid};
 use super::text::int_text;
+use crate::divide::Shares;
 use crate::error::{ExecError, Result, SqlState};
 use crate::sets::Row;
 use crate::types::array::{ArrayRef, Dim, build, empty};
@@ -16,6 +17,17 @@ use crate::types::{Datum, TypeKind};
 
 /// The number of `default`, the only text search parser there is.
 pub const DEFAULT_PARSER: u32 = 3722;
+
+/// How a table is divided.
+#[derive(Clone, Debug)]
+pub struct Divided {
+    /// The kinds of the columns that tell the partition of a row.
+    pub key: Vec<TypeKind>,
+    /// Which rows each partition has.
+    pub shares: Shares,
+    /// The partitions' numbers, in the order of `shares`.
+    pub parts: Vec<u32>,
+}
 
 /// What a session calls the objects of its catalog.
 pub trait Names: Send + Sync {
@@ -33,9 +45,17 @@ pub trait Names: Send + Sync {
     /// prints of values is in `style`.
     fn call(&self, oid: u32, args: &[Datum], style: &Style) -> Result<Datum>;
 
-    /// The rows of the function `oid`, which takes nothing and lists something of the catalog.
-    fn rows(&self, oid: u32) -> Result<Vec<Row>> {
-        Err(ExecError::unsupported(format!("function {oid}")))
+    /// How relation `oid` is divided into partitions; `None` if it is not, and an error if there is no
+    /// such relation.
+    fn divided(&self, oid: u32) -> Result<Option<Divided>> {
+        Err(ExecError::unsupported(format!("partitions of {oid}")))
+    }
+
+    /// The rows of the function `oid`, which lists something of the catalog, over `args`, none of them null.
+    fn rows(&self, oid: u32, args: &[Datum]) -> Result<Vec<Row>> {
+        Err(ExecError::unsupported(format!(
+            "function {oid} of {args:?}"
+        )))
     }
 }
 
@@ -63,10 +83,31 @@ impl Named {
 }
 
 impl Named {
+    /// [`Names::divided`], or the error that relation `oid` is not.
+    pub(crate) fn divided(&self, oid: u32) -> Result<Divided> {
+        let found = match &self.0 {
+            Some(names) => names.divided(oid)?,
+            None => return Err(ExecError::unsupported("system catalogs without a session")),
+        };
+        found.ok_or_else(|| {
+            let mut name = String::new();
+            if let Some(names) = &self.0 {
+                names.name(TypeKind::Regclass, oid, &mut name);
+            }
+            let name = name
+                .rsplit('.')
+                .next()
+                .unwrap_or_default()
+                .trim_matches('"');
+            let e = format!("\"{name}\" is not a hash partitioned table");
+            ExecError::new(SqlState::InvalidParameterValue, e)
+        })
+    }
+
     /// The rows of the function `oid`, which lists something of the catalog.
-    pub(crate) fn rows(&self, oid: u32) -> Result<Vec<Row>> {
+    pub(crate) fn rows(&self, oid: u32, args: &[Datum]) -> Result<Vec<Row>> {
         match &self.0 {
-            Some(names) => names.rows(oid),
+            Some(names) => names.rows(oid, args),
             None => Err(ExecError::unsupported("system catalogs without a session")),
         }
     }

@@ -24,7 +24,7 @@ pub(super) struct Chunks {
     pub(super) next: usize,
     begun: bool,
     /// What the chunk and the one asked for ahead take of the statement's memory, in a database
-    /// spread over groups. Elsewhere there is one chunk of a fixed size for each table.
+    /// spread over groups or of a partition. Elsewhere there is one chunk of a fixed size for each table.
     held: Option<Reservation>,
     /// The keys whose rows come after this range's, if it is one of several.
     rest: Option<Several>,

@@ -13,6 +13,8 @@ pub enum TxnError {
     SerializationFailure,
     /// `40001`: the row to change was deleted since the transaction's snapshot.
     ConcurrentDelete,
+    /// `40001`: the row to lock is in another partition since the statement's view, which nobody follows.
+    MovedAway,
     /// `40001`: a snapshot of another group is older than what this one can still check. Nothing
     /// changed: a READ COMMITTED statement that did nothing yet may take a newer one.
     SnapshotTooOld,
@@ -57,6 +59,7 @@ impl TxnError {
         match self {
             TxnError::SerializationFailure
             | TxnError::ConcurrentDelete
+            | TxnError::MovedAway
             | TxnError::SnapshotTooOld => "40001",
             TxnError::Deadlock => "40P01",
             TxnError::LockNotAvailable => "55P03",
@@ -82,6 +85,9 @@ impl TxnError {
         match self {
             TxnError::SerializationFailure => "could not serialize access",
             TxnError::ConcurrentDelete => "could not serialize access due to concurrent delete",
+            TxnError::MovedAway => {
+                "tuple to be locked was already moved to another partition due to concurrent update"
+            }
             TxnError::SnapshotTooOld => "could not serialize access: snapshot too old",
             TxnError::Deadlock => "deadlock detected",
             TxnError::LockNotAvailable => "could not obtain lock on row",

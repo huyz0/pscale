@@ -65,23 +65,20 @@ impl Target<'_> {
                 }
                 // It broke no `CHECK`, or it would not have come to be inserted.
                 let broken = self.broken(&mut row);
-                if self.table.has_row_id() && self.is_row(key) {
-                    if let WriteKind::Merge(columns, _) = kind {
-                        row = split(row, self.table.rows.columns.len(), columns).1;
-                    }
-                    self.with_next_id(row, beside, &broken).await?;
-                    return Ok(Alone::row(true));
-                }
                 let row = match kind {
                     WriteKind::Update(columns) | WriteKind::Merge(columns, _) => {
-                        split(row, self.table.rows.columns.len(), columns).1
+                        split(row, self.root.rows.columns.len(), columns).1
                     }
                     _ => row,
                 };
+                if self.root.has_row_id() && self.is_row(key) {
+                    self.with_next_id(row, beside, &broken).await?;
+                    return Ok(Alone::row(true));
+                }
                 Err(self.key_taken(key, &row))
             }
             (RowOp::Object(key, mode), _) => {
-                let locked = self.at.lock_object(key, mode);
+                let locked = self.at(key).lock_object(key, mode);
                 self.st.stop.unless(pin!(locked)).await?;
                 Ok(Alone::Done)
             }
@@ -98,6 +95,14 @@ impl Target<'_> {
         mut row: Vec<Datum>,
         kind: &WriteKind,
     ) -> Result<()> {
+        if self.is_divided() {
+            self.find_place(&row).await?;
+        }
+        let place = std::mem::take(&mut self.place);
+        if let Some(e) = place.refused {
+            return Err(e);
+        }
+        self.on = place.to;
         let broken = self.broken(&mut row);
         let beside = self.beside(&mut row);
         let deletes = self.action(&beside) == Some(Action::Delete);
@@ -105,20 +110,31 @@ impl Target<'_> {
         list.key.extend_from_slice(now);
         let (row, added) = match kind {
             WriteKind::Update(columns) | WriteKind::Merge(columns, _) if !deletes => {
-                let (old, new) = split(row, self.table.rows.columns.len(), columns);
-                let needs = self.mode(&old, &new);
+                let (old, new) = split(row, self.root.rows.columns.len(), columns);
+                let checked = self
+                    .check_share(&new)
+                    .and_then(|()| self.check(&new, &broken));
+                self.on = place.from;
+                let moves = place.from != place.to;
+                let needs = match moves {
+                    true => LockMode::Update,
+                    false => self.mode(&old, &new),
+                };
                 if mode != LockMode::Update && needs == LockMode::Update {
                     list.ops.push(RowOp::Object(now, LockMode::Update));
                 }
-                let added = { self.check(&new, &broken) }
-                    .and_then(|()| self.update(&mut list, (&old, &new), needs))
+                let added = checked
+                    .and_then(|()| match moves {
+                        true => self.take_over(&mut list, (&old, &new), place.to),
+                        false => self.update(&mut list, (&old, &new), needs),
+                    })
                     .and_then(|()| self.refer(&mut list, &new, Some(&old)))
                     .and_then(|()| self.check_views(&new, &broken))
                     .map(|()| self.gone(&old, Some(&new)));
                 (new, added)
             }
             _ => {
-                row.truncate(self.table.rows.columns.len());
+                row.truncate(self.root.rows.columns.len());
                 if mode != LockMode::Update {
                     list.ops.push(RowOp::Object(now, LockMode::Update));
                 }
@@ -176,13 +192,13 @@ impl Target<'_> {
             }
             match list.ops.get(done) {
                 RowOp::Insert(key, value) => {
-                    let is_there = self.table.has_row_id() && self.is_row(key);
+                    let is_there = self.root.has_row_id() && self.is_row(key);
                     if !is_there && !self.claim(key, value).await? {
                         return Err(self.key_taken(key, row));
                     }
                 }
                 RowOp::Object(key, mode) => {
-                    let locked = self.at.lock_object(key, mode);
+                    let locked = self.at(key).lock_object(key, mode);
                     self.st.stop.unless(pin!(locked)).await?;
                 }
                 op => unreachable!("{op:?} is not of a locked row"),
@@ -193,16 +209,18 @@ impl Target<'_> {
 
     /// Inserts under a key that one row may have; false if another has it.
     pub(super) async fn claim(&self, key: &[u8], value: &[u8]) -> Result<bool> {
+        self.st.course.has_written();
         let insert = async {
-            let r = self.at.insert_unique(key, value).await;
+            let r = self.at(key).insert_unique(key, value).await;
             r.map_err(Failure::from)
         };
         Ok(self.st.stop.unless(pin!(insert)).await? == Insert::Inserted)
     }
 
     pub(super) async fn lock(&self, key: &[u8], mode: LockMode) -> Result<Current> {
+        self.st.course.has_written();
         let lock = async {
-            let r = self.at.lock_current(self.st.view, key, mode).await;
+            let r = self.at(key).lock_current(self.st.view, key, mode).await;
             r.map_err(concurrent_update)
         };
         self.st.stop.unless(pin!(lock)).await

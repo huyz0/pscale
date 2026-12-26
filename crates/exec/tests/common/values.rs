@@ -430,6 +430,7 @@ pub fn asks_catalog(f: Func) -> bool {
     begins.iter().any(|b| name.starts_with(b))
         || ends.iter().any(|e| name.ends_with(e))
         || [
+            "pg_partition_root",
             "current_schemas",
             "pg_has_role",
             "row_security_active",

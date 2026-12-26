@@ -45,6 +45,8 @@ fn an_operation_is_of_its_part_s_database() {
             is_of(&Op::Latest(a)),
             is_of(&Op::Wrote(a)),
             is_of(&Op::LockObject(a, mode)),
+            is_of(&Op::LockAside(a, mode)),
+            is_of(&Op::TryLock(a, mode)),
             is_of(&Op::LockNewest(a, mode, None)),
             is_of(&Op::LockNewest(
                 &ours,
@@ -61,6 +63,7 @@ fn an_operation_is_of_its_part_s_database() {
             is_of(&Op::Write(a, None)),
             is_of(&Op::Moved(a, b)),
             is_of(&Op::Moved(b, a)),
+            is_of(&Op::Moved(a, b"")),
             is_of(&scan(Bound::Included(a), e, None)),
             is_of(&scan(i, Bound::Excluded(a), None)),
             is_of(&scan(i, e, Some(a))),
@@ -75,6 +78,7 @@ fn an_operation_is_of_its_part_s_database() {
             RowOp::Fresh(a, b"v"),
             RowOp::Delete(a),
             RowOp::Moved(b, a),
+            RowOp::Moved(a, b""),
             RowOp::Refer(a, Some(7)),
             RowOp::There(a),
         ] {

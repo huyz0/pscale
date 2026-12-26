@@ -837,6 +837,7 @@
 3421	sha384	17	17	f	i	t	0	f		
 3422	sha512	17	17	f	i	t	0	f		
 3423	pg_partition_tree	2205	2249	f	v	t	0	t	rootrelid	
+3424	pg_partition_root	2205	2205	f	i	t	0	f		
 3425	pg_partition_ancestors	2205	2205	f	v	t	0	t	partitionid	
 3426	pg_stat_get_db_checksum_failures	26	20	f	s	t	0	f		
 3427	pg_mcv_list_items	5017	2249	f	s	t	0	t	mcv_list	
@@ -1041,6 +1042,7 @@
 5006	phraseto_tsquery	3734,25	3615	f	i	t	0	f		
 5007	websearch_to_tsquery	3734,25	3615	f	i	t	0	f		
 5009	websearch_to_tsquery	25	3615	f	s	t	0	f		
+5028	satisfies_hash_partition	26,23,23,2276	16	f	i	f	2276	f		
 5029	pg_ls_tmpdir		2249	f	v	t	0	t		
 5030	pg_ls_tmpdir	26	2249	f	v	t	0	t	tablespace	
 5031	pg_ls_archive_statusdir		2249	f	v	t	0	t		

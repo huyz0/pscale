@@ -20,9 +20,11 @@ use crate::objects::{self, OWNER, PG_CATALOG};
 use crate::rows::Rows;
 use crate::tables::Table;
 
+mod classes;
 mod comments;
 mod defaults;
 mod depends;
+mod divided;
 mod foreign;
 pub(crate) mod relations;
 mod schemas;
@@ -30,7 +32,7 @@ pub(crate) mod sequences;
 mod types;
 pub(crate) mod views;
 
-pub(crate) use relations::class;
+pub(crate) use classes::class;
 
 /// `pg_am`: what tables are kept by, and what indexes.
 const HEAP: u32 = 2;
@@ -113,6 +115,14 @@ pub(crate) struct Index<'a> {
     pub(crate) classes: Vec<Option<&'static str>>,
     /// The parameters it was made with, as `reloptions` has them.
     pub(crate) options: Option<String>,
+    /// The index of the whole table that it is a part of.
+    pub(crate) part_of: Option<u32>,
+}
+
+/// The index that index `id` of the partition `t` is a part of.
+fn whole(t: &OwnTable, id: u32) -> Option<u32> {
+    let all = &t.part.as_ref()?.indexes;
+    all.iter().find(|(_, own)| *own == id).map(|(of, _)| *of)
 }
 
 /// Those of `t`, its key first.
@@ -130,6 +140,7 @@ pub(crate) fn indexes(t: &OwnTable) -> impl Iterator<Item = Index<'_>> {
         method: BTREE,
         classes: Vec::new(),
         options: None,
+        part_of: whole(t, id),
     });
     let plain = t.indexes.iter().map(|i| Index {
         id: i.id,
@@ -143,6 +154,7 @@ pub(crate) fn indexes(t: &OwnTable) -> impl Iterator<Item = Index<'_>> {
         method: BTREE,
         classes: i.classes.clone(),
         options: None,
+        part_of: whole(t, i.id),
     });
     let searches = t.searches.iter().map(|i| Index {
         id: i.id,
@@ -164,6 +176,7 @@ pub(crate) fn indexes(t: &OwnTable) -> impl Iterator<Item = Index<'_>> {
         },
         classes: vec![Some(i.holds.class())],
         options: Some(i.options.text()).filter(|o| !o.is_empty()),
+        part_of: None,
     });
     key.into_iter().chain(plain).chain(searches)
 }
@@ -304,6 +317,8 @@ pub(crate) fn make(
         ("pg_catalog", "pg_index") => relations::indexes(of, wanted, to),
         ("pg_catalog", "pg_constraint") => relations::constraints(of, wanted, to),
         ("pg_catalog", "pg_attrdef") => defaults::defaults(of, wanted, to),
+        ("pg_catalog", "pg_inherits") => divided::inherits(of, wanted, to),
+        ("pg_catalog", "pg_partitioned_table") => divided::tables(of, wanted, to),
         ("pg_catalog", "pg_sequence") => sequences::sequences(of, wanted, to),
         ("pg_catalog", "pg_namespace") => schemas::schemas(of, wanted, to),
         ("pg_catalog", "pg_init_privs") => schemas::first_rights(of, to),
@@ -383,6 +398,11 @@ pub(crate) fn count(table: &Table, catalog: &Snapshot) -> usize {
         "pg_index" | "pg_constraint" => 3 * tables,
         "pg_depend" => 7 * tables + 3 * sequences + 6 * queries,
         "pg_attribute" => 10 * (tables + views) + 9 * sequences,
+        "pg_inherits" => {
+            let parts = catalog.tables().filter_map(|t| t.part.as_ref());
+            parts.map(|p| 1 + p.indexes.len()).sum()
+        }
+        "pg_partitioned_table" => catalog.tables().filter(|t| t.is_divided()).count(),
         "pg_sequence" => sequences,
         "pg_namespace" => catalog.schemas().count(),
         "pg_description" => catalog.comments().count(),

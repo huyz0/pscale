@@ -4,8 +4,11 @@ use pscale_exec::types::TypeKind;
 use pscale_store::StoreError;
 use pscale_txn::TxnError;
 
-use crate::error::Failure;
+use crate::error::{Failure, Result};
 
+/// A line or a row as it comes, of more bytes, is refused: sixteen times what a table's row may be, for
+/// escapes and spaces. What is made of it, which is not charged, is held to [`Destination::check_width`](super::into::Destination::check_width).
+pub(super) const LONGEST: usize = 16 << 20;
 /// The most of a line or a value that is shown.
 const SHOWN: usize = 100;
 
@@ -64,4 +67,13 @@ pub(super) fn is_of_value(e: &Failure, kind: TypeKind) -> bool {
 /// What the store says of a row that it does not take.
 pub(super) fn too_big() -> Failure {
     StoreError::from(TxnError::RowTooLarge).into()
+}
+
+/// Refuses a line or a row of `len` bytes if they are too many.
+pub(super) fn check_size(len: usize) -> Result<()> {
+    if len > LONGEST {
+        Err(too_big())
+    } else {
+        Ok(())
+    }
 }

@@ -433,7 +433,7 @@ mod tests {
         assert!(keys.index.capacity() <= SPARSE * CHUNK && full >= 20_000);
         let long = keys.enter(&[9; 4_000]);
         for txn in 0..1_000 {
-            keys[long].locks.enqueue(txn, LockMode::Share);
+            keys[long].locks.enqueue(txn, LockMode::Share, false);
         }
         for txn in 0..1_000 {
             keys[long].locks.dequeue(txn, true, &mut Vec::new());

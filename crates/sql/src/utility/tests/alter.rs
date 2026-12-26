@@ -111,7 +111,6 @@ fn what_is_not_built_is_refused() {
         "alter table t enable row level security",
         "alter table t set (fillfactor = 70)",
         "alter table t inherit u",
-        "alter table t attach partition u default",
         "alter table t replica identity full",
         "alter table t disable trigger all",
         "alter index i set (fillfactor = 70)",

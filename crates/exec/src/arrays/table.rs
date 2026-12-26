@@ -1,8 +1,12 @@
 //! The entries of the functions on arrays: OID, name, arguments, result, body.
 
+use super::call::int;
 use super::funcs::Of::{self, Array, Element};
 use super::funcs::{BOOL, Entry, INT, JSON, JSONB, RECORD, TEXT, nulls, stable, strict, volatile};
 use super::{change, find, ident, json, make, record, text};
+use crate::func::satisfies;
+use crate::types::TypeKind;
+use crate::types::array::ArrayRef;
 
 pub(super) static TABLE: &[Entry] = &[
     nulls(
@@ -400,5 +404,18 @@ pub(super) static VARIADIC: &[Entry] = &[
         &[Array],
         JSONB,
         make::jsonb_object_of,
+    )),
+    stable(nulls(
+        5028,
+        "satisfies_hash_partition",
+        &[Of::Is(TypeKind::Oid), INT, INT, Array],
+        BOOL,
+        |cx, args, out| {
+            let share = [1, 2].map(|i| args[i].map(|_| int(args[i])));
+            let values = args[3].map(ArrayRef::of);
+            let of = args[0].map(|_| int(args[0]) as u32);
+            let is = satisfies(of, share, values, cx.env)?;
+            out.bool(is)
+        },
     )),
 ];

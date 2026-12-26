@@ -37,6 +37,7 @@ mod rights;
 mod schema;
 pub(crate) mod search;
 mod sequence;
+mod share;
 mod sizes;
 mod statistics;
 mod storage;
@@ -51,6 +52,8 @@ mod zoned;
 pub(crate) use any::format_array;
 pub use any::quote_ident;
 pub use encodings::encoding_number;
+pub use share::PARTITION_OF;
+pub(crate) use share::satisfies;
 
 use std::fmt;
 
@@ -86,6 +89,8 @@ enum Run {
     Any(cell::AnyText),
     /// Counts the arguments, of any type, that are null, or that are not.
     Count(bool),
+    /// Looks for the partition of rows by any number of values.
+    Share(share::Of),
 }
 
 /// A function of `pg_proc`.
@@ -149,6 +154,7 @@ static TABLES: &[&[Entry]] = &[
     host::TABLE,
     objects::TABLE,
     objects::ASKED,
+    share::TABLE,
     statistics::TABLE,
     statistics::PHASES,
     objects::SCHEMAS,
@@ -279,7 +285,7 @@ impl Func {
     pub fn is_strict(self) -> bool {
         !matches!(
             self.0.run,
-            Run::Nulls(_) | Run::EachNulls(_) | Run::Any(_) | Run::Count(_)
+            Run::Nulls(_) | Run::EachNulls(_) | Run::Any(_) | Run::Count(_) | Run::Share(_)
         )
     }
 
@@ -331,7 +337,7 @@ impl Func {
     /// Whether it takes arguments of these kinds.
     pub fn takes(self, args: &[TypeKind]) -> bool {
         let declared = self.0.args;
-        let more = matches!(self.0.run, Run::Any(_) | Run::Count(_));
+        let more = matches!(self.0.run, Run::Any(_) | Run::Count(_) | Run::Share(_));
         (args.len() == declared.len() || (args.len() > declared.len() && more))
             && args.iter().zip(declared).all(|(g, d)| passes(*g, *d))
     }
@@ -355,6 +361,7 @@ impl Func {
                 let n = args.iter().filter(|d| d.is_null() == nulls).count();
                 Ok(Datum::Int4(n as i32))
             }
+            Run::Share(of) => share::row(of, args, env),
         }
     }
 
@@ -371,6 +378,10 @@ impl Func {
         sel: Sel<'_>,
         env: &Env<'_>,
     ) -> Result<Val<'static>> {
+        if let Run::Share(of) = self.0.run {
+            // What type a null is of counts.
+            return share::batch(of, args, n, sel, env);
+        }
         let same = |a: &Val<'_>| match a {
             Val::Const(d, _) => Some(d.clone()),
             Val::Col(_) => None,
@@ -389,7 +400,7 @@ impl Func {
             }
             Run::Any(f) => cell::any_batch(f, args, n, sel, env),
             Run::Count(nulls) => cell::count(nulls, args, n, sel),
-            Run::Row(_) | Run::Nulls(_) | Run::EachNulls(_) => {
+            Run::Row(_) | Run::Nulls(_) | Run::EachNulls(_) | Run::Share(_) => {
                 unreachable!("{self:?} has no kernel")
             }
         }

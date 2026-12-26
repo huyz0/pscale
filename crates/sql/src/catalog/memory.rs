@@ -126,6 +126,7 @@ mod tests {
             rows: None,
             short: None,
             heap: 0,
+            divided: None,
             made: None,
         }
     }

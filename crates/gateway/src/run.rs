@@ -1,10 +1,11 @@
 //! Planning a statement on the catalog its view sees, and running it.
 
 use std::pin::pin;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use pscale_catalog::{Database, Dated, Snapshot};
+use pscale_catalog::{Database, Dated, Snapshot, key};
 use pscale_exec::batch::Batch;
 use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::ops::{Helpers, Ready, Run, Settings, Watch};
@@ -15,17 +16,18 @@ use pscale_sql::Catalog;
 use pscale_sql::cache::{Cached, PlanCache};
 use pscale_sql::plan::Program;
 use pscale_sql::plan::program::WriteKind;
-use pscale_store::{Pin, Txn};
+use pscale_store::{Pin, StoreError, Txn};
 use pscale_syscat::Directory;
-use pscale_txn::View;
+use pscale_txn::{TxnError, View};
 
 use crate::ahead::{self, Ahead};
 use crate::answer::{Rows, Tag};
 use crate::error::{Failure, Result};
 use crate::explain::Explaining;
 use crate::foreign::reached;
+use crate::foresee;
 use crate::guc::{Look, follow};
-use crate::locks::Locked;
+use crate::locks::{self, Locked};
 use crate::pace::Pace;
 use crate::planning::planning;
 use crate::portal::Plan;
@@ -35,7 +37,7 @@ use crate::service::{Shared, Tenure};
 use crate::session::Session;
 use crate::source::Reader;
 use crate::stop::Stop;
-use crate::with::{Ran, table_of, writes};
+use crate::with::{Ran, writes};
 use crate::written::Written;
 
 /// The statement a plan is asked for.
@@ -73,7 +75,7 @@ pub(crate) struct Statement {
     pub(crate) db: u64,
     pub(crate) catalog: Arc<Snapshot>,
     dated: Option<Arc<Dated>>,
-    data: Arc<Database>,
+    pub(crate) data: Arc<Database>,
     /// Its tables may lie in several groups.
     spread: bool,
     directory: Arc<Directory>,
@@ -95,6 +97,35 @@ pub(crate) struct Statement {
     watch: Option<Arc<Watch>>,
     /// Of one with several writes, the tables whose rows they change or delete.
     pub(crate) changes: Vec<u64>,
+    /// The tables that it holds locked to write rows of them.
+    pub(crate) locked: Vec<u64>,
+    pub(crate) course: Course,
+}
+
+/// How far a statement that writes came.
+#[derive(Default)]
+pub(crate) struct Course {
+    /// It wrote or locked a row, or tried to.
+    wrote: AtomicBool,
+    /// It came to a partition that was defined anew after it took its catalog.
+    outdated: AtomicBool,
+}
+
+impl Course {
+    pub(crate) fn has_written(&self) {
+        self.wrote.store(true, Relaxed);
+    }
+
+    /// Its catalog is too old for a table that it holds the lock of now.
+    pub(crate) fn is_outdated(&self) -> Failure {
+        self.outdated.store(true, Relaxed);
+        StoreError::Txn(TxnError::SerializationFailure).into()
+    }
+
+    /// Whether it failed for that alone and did nothing yet, so that it can begin again.
+    fn may_begin_again(&self) -> bool {
+        self.outdated.load(Relaxed) && !self.wrote.load(Relaxed)
+    }
 }
 
 impl Statement {
@@ -287,6 +318,8 @@ impl Session {
             budget: self.queries.clone(),
             watch: None,
             changes: Vec::new(),
+            locked: Vec::new(),
+            course: Course::default(),
         }
     }
 
@@ -297,45 +330,48 @@ impl Session {
             None => (self.see().await?, Locked::default()),
         };
         let mut planned = self.plan(text, &seen)?;
-        // Only the table lock keeps an index from being added that this write would not know of:
-        // the catalog that counts is the one seen after it is held.
-        while let Some((id, mode, what)) = locked.next(&planned.program) {
-            self.check_writable(what)?;
-            let table = table_of(&seen.catalog, id)?;
-            let table = (id as u32, table.group);
-            let lock = self.db.data.lock_table(&seen.txn, table, mode);
-            self.stop.unless(pin!(lock)).await?;
-            locked.add(id, mode);
-            let again = self.see().await?;
-            if again.catalog.version() != seen.catalog.version() {
-                planned = self.plan(text, &again)?;
+        let (st, mut ran) = loop {
+            self.lock_for(text, &mut seen, &mut planned, &mut locked)
+                .await?;
+            if self.db.data.is_spread() && seen.ahead.is_none() {
+                seen.ahead = self.read_ahead(&seen, &planned).await?;
             }
-            seen = again;
-        }
-        if self.db.data.is_spread() && seen.ahead.is_none() {
-            seen.ahead = self.read_ahead(&seen, &planned).await?;
-        }
-        let mut st = self.statement(&mut seen, planned.params);
-        if let Text::Explained(e, _) = text {
-            st.watch = Some(Arc::clone(&e.watch));
-        }
-        if let Program::With(w) = &planned.program {
-            st.changes = reached(&seen.catalog, w.changes());
-        }
-        self.lend();
+            let mut st = self.statement(&mut seen, Arc::clone(&planned.params));
+            if let Text::Explained(e, _) = text {
+                st.watch = Some(Arc::clone(&e.watch));
+            }
+            if let Program::With(w) = &planned.program {
+                st.changes = reached(&seen.catalog, w.changes());
+            }
+            st.locked = locked.written();
+            self.lend();
+            if matches!(planned.program, Program::Read(_)) {
+                break (st, Ran::default());
+            }
+            // In its own room: a write's is eight times a read's, and every statement would carry it.
+            let wrote = writes(&st, &planned.program, &seen.catalog, &mut self.list);
+            let wrote = Box::pin(wrote).await;
+            self.list.finish();
+            match wrote {
+                Ok(ran) => break (st, ran),
+                Err(e) if st.course.may_begin_again() => {
+                    self.take_back();
+                    let again = self.see().await?;
+                    // All statements of this transaction see that catalog.
+                    if again.catalog.version() == seen.catalog.version() {
+                        return Err(e);
+                    }
+                    planned = self.plan(text, &again)?;
+                    seen = again;
+                }
+                Err(e) => return Err(e),
+            }
+        };
         let main = match &planned.program {
             Program::With(w) => &w.main,
             main => main,
         };
         let kept = Arc::<Kept>::default();
-        let mut ran = Ran::default();
-        if !matches!(planned.program, Program::Read(_)) {
-            // In its own room: a write's is eight times a read's, and every statement would carry it.
-            let wrote = writes(&st, &planned.program, &seen.catalog, &mut self.list);
-            let wrote = Box::pin(wrote).await;
-            self.list.finish();
-            ran = wrote?;
-        }
         let mut after = std::mem::take(&mut ran.after);
         if let (Program::Write(w), false) = (main, after.is_empty()) {
             if w.returning.is_some() {
@@ -398,14 +434,45 @@ impl Session {
         Ok(rows)
     }
 
+    /// Locks the tables that `planned` is known to write, or to lock rows of, and sees and plans it anew
+    /// after that. Only the table lock keeps an index from being added that a write would not know of: the
+    /// catalog that counts is the one seen after it is held.
+    async fn lock_for(
+        &mut self,
+        text: Text<'_>,
+        seen: &mut Seen,
+        planned: &mut Planned,
+        locked: &mut Locked,
+    ) -> Result<()> {
+        while let Some((ids, mode, what)) =
+            locked.next(&planned.program, &planned.params, &seen.catalog)
+        {
+            self.check_writable(what)?;
+            let any = self.lock_tables(seen, &ids, mode).await?;
+            for id in &ids {
+                locked.add(locks::at(&seen.catalog, *id), mode);
+            }
+            if any {
+                let again = self.see().await?;
+                if again.catalog.version() != seen.catalog.version() {
+                    *planned = self.plan(text, &again)?;
+                }
+                *seen = again;
+            }
+        }
+        Ok(())
+    }
+
     /// The one row that `planned` begins with, if it lies in another group than the transaction.
     async fn read_ahead(&self, seen: &Seen, planned: &Planned) -> Result<Option<Ahead>> {
         let param = |n: usize| planned.params.get(n.checked_sub(1)?).cloned();
         let root = ahead::root(&planned.program);
-        let Some((table, key)) = ahead::key_of(self.db.data.id(), root, param) else {
+        let part = |id, pins: &_| foresee::stored(foresee::part(&seen.catalog, id, pins)?);
+        let Some((_, key)) = ahead::key_of(self.db.data.id(), root, param, part) else {
             return Ok(None);
         };
-        let group = seen.catalog.by_id(table as u32).map(|t| t.group);
+        let table = key::table_of(&key).and_then(|id| seen.catalog.by_id(id));
+        let group = table.map(|t| t.group);
         let Some(group) = group.filter(|g| *g != self.db.data.home()) else {
             return Ok(None);
         };

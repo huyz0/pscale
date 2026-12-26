@@ -5,7 +5,7 @@ use std::ops::Range;
 use pscale_txn::wire::{Wire, put_bytes, take_bytes};
 use pscale_txn::{RowOp, RowOps};
 
-use super::said::take_key;
+use super::said::{take_key, take_key_or_none};
 
 /// Some of a statement's row operations.
 #[derive(Debug)]
@@ -29,7 +29,7 @@ impl Rows<'_> {
         let ours = |k: &[u8]| k.starts_with(&db.to_be_bytes());
         let ops = self.ops();
         (0..ops.len()).all(|i| match ops.get(i) {
-            RowOp::Moved(old, new) => ours(old) && ours(new),
+            RowOp::Moved(old, new) => ours(old) && (new.is_empty() || ours(new)),
             op => ours(op.key()),
         })
     }
@@ -83,7 +83,7 @@ impl Rows<'_> {
                 2 => RowOp::Insert(key, take_bytes(b)?),
                 3 => RowOp::Put(key, take_bytes(b)?),
                 4 => RowOp::Delete(key),
-                5 => RowOp::Moved(key, take_key(b)?),
+                5 => RowOp::Moved(key, take_key_or_none(b)?),
                 6 => RowOp::Fresh(key, take_bytes(b)?),
                 7 => RowOp::Seen(key),
                 8 => RowOp::Refer(key, Wire::take(b)?),

@@ -252,6 +252,7 @@ fn one_row_each(
         indexes: Vec::new(),
         searches: Vec::new(),
         rows: Some(1.0),
+        divided: None,
         ..table.clone()
     };
     let others = TableDef {

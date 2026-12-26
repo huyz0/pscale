@@ -1,0 +1,1281 @@
+> create table t (a int, b text, c int) partition by hash (a)
+done CREATE TABLE
+ready I
+> insert into t values (1, 'none', 0)
+error | S ERROR | C 23514 | M no partition of relation "t" found for row | D Partition key of the failing row contains (a) = (1). | s public | t t
+ready I
+> create table t0 partition of t for values with (modulus 4, remainder 0)
+done CREATE TABLE
+ready I
+> create table t1 partition of t for values with (modulus 4, remainder 1)
+done CREATE TABLE
+ready I
+> create table t2 partition of t for values with (modulus 4, remainder 2)
+done CREATE TABLE
+ready I
+> insert into t select g, 'r' || g, g % 7 from generate_series(1, 40) g where g not in (select g from generate_series(1, 0) g)
+error | S ERROR | C 23514 | M no partition of relation "t" found for row | D Partition key of the failing row contains (a) = (4). | s public | t t
+ready I
+> create table t3 partition of t for values with (modulus 4, remainder 3)
+done CREATE TABLE
+ready I
+> insert into t select g, 'r' || g, g % 7 from generate_series(1, 40) g
+done INSERT 0 40
+ready I
+> insert into t values (null, 'null', 9), (-1, 'minus', 9) returning a, b
+columns a:23:4:-1:0 b:25:-1:-1:0
+row null | null
+row -1 | minus
+done INSERT 0 2
+ready I
+> select a, b, c from t0 order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 1 | r1 | 1
+row 12 | r12 | 5
+row 14 | r14 | 0
+row 16 | r16 | 2
+row 17 | r17 | 3
+row 26 | r26 | 5
+row 28 | r28 | 0
+row 30 | r30 | 2
+row 32 | r32 | 4
+row 34 | r34 | 6
+row null | null | 9
+done SELECT 11
+ready I
+> select a from t1 order by a
+columns a:23:4:-1:0
+row -1
+row 3
+row 5
+row 8
+row 9
+row 11
+row 19
+row 20
+row 21
+row 31
+row 35
+row 36
+row 37
+row 38
+done SELECT 14
+ready I
+> select a from t2 order by a
+columns a:23:4:-1:0
+row 2
+row 13
+row 18
+row 23
+row 25
+row 27
+row 39
+done SELECT 7
+ready I
+> select a from t3 order by a
+columns a:23:4:-1:0
+row 4
+row 6
+row 7
+row 10
+row 15
+row 22
+row 24
+row 29
+row 33
+row 40
+done SELECT 10
+ready I
+> select count(*), sum(a), min(b), max(b) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0 max:25:-1:-1:0
+row 42 | 819 | minus | r9
+done SELECT 1
+ready I
+> select * from t where a = 7
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 7 | r7 | 0
+done SELECT 1
+ready I
+> select * from t where a in (3, 5, 8, 100) order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | r3 | 3
+row 5 | r5 | 5
+row 8 | r8 | 1
+done SELECT 3
+ready I
+> select * from t where a is null
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row null | null | 9
+done SELECT 1
+ready I
+> select a from t order by a desc limit 5
+columns a:23:4:-1:0
+row null
+row 40
+row 39
+row 38
+row 37
+done SELECT 5
+ready I
+> select count(*) from only t
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> select a from only t0 order by a limit 2
+columns a:23:4:-1:0
+row 1
+row 12
+done SELECT 2
+ready I
+> select c, count(*) from t group by c order by c
+columns c:23:4:-1:0 count:20:8:-1:0
+row 0 | 5
+row 1 | 6
+row 2 | 6
+row 3 | 6
+row 4 | 6
+row 5 | 6
+row 6 | 5
+row 9 | 2
+done SELECT 8
+ready I
+> select x.a, y.b from t x join t y on x.a = y.c where x.a < 4 order by 1, 2 limit 6
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | r1
+row 1 | r15
+row 1 | r22
+row 1 | r29
+row 1 | r36
+row 1 | r8
+done SELECT 6
+ready I
+> update t set b = 'new' where a = 7 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 7 | new | 0
+done UPDATE 1
+ready I
+> update t set a = a + 100 where a <= 6 returning a, b
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 101 | r1
+row 103 | r3
+row 105 | r5
+row 99 | minus
+row 102 | r2
+row 104 | r4
+row 106 | r6
+done UPDATE 7
+ready I
+> update t set a = a + 100 where a <= 10
+done UPDATE 4
+ready I
+> select a from t0 order by a
+columns a:23:4:-1:0
+row 12
+row 14
+row 16
+row 17
+row 26
+row 28
+row 30
+row 32
+row 34
+row 101
+row 104
+row 107
+row 108
+row null
+done SELECT 14
+ready I
+> select a from t1 order by a
+columns a:23:4:-1:0
+row 11
+row 19
+row 20
+row 21
+row 31
+row 35
+row 36
+row 37
+row 38
+row 103
+row 110
+done SELECT 11
+ready I
+> select a from t2 order by a
+columns a:23:4:-1:0
+row 13
+row 18
+row 23
+row 25
+row 27
+row 39
+row 99
+row 102
+done SELECT 8
+ready I
+> select a from t3 order by a
+columns a:23:4:-1:0
+row 15
+row 22
+row 24
+row 29
+row 33
+row 40
+row 105
+row 106
+row 109
+done SELECT 9
+ready I
+> update only t set c = 0
+done UPDATE 0
+ready I
+> delete from only t
+done DELETE 0
+ready I
+> with d as (delete from t where a > 100 returning a) select a from d order by a
+columns a:23:4:-1:0
+row 101
+row 102
+row 103
+row 104
+row 105
+row 106
+row 107
+row 108
+row 109
+row 110
+done SELECT 10
+ready I
+> delete from t where a = 11
+done DELETE 1
+ready I
+> select count(*) from t
+columns count:20:8:-1:0
+row 31
+done SELECT 1
+ready I
+> insert into t0 values (1, 'x', 1)
+done INSERT 0 1
+ready I
+> insert into t1 values (1, 'x', 1)
+error | S ERROR | C 23514 | M new row for relation "t1" violates partition constraint | D Failing row contains (1, x, 1). | s public | t t1
+ready I
+> update t0 set a = 1 where a = 12
+done UPDATE 1
+ready I
+> update t1 set a = 12 where a = 1
+done UPDATE 0
+ready I
+> select a, c from t1 where a = 1
+columns a:23:4:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> delete from t1 where a = 1
+done DELETE 0
+ready I
+> insert into t select * from t0
+done INSERT 0 11
+ready I
+> select count(*) from t
+columns count:20:8:-1:0
+row 43
+done SELECT 1
+ready I
+> truncate t
+done TRUNCATE TABLE
+ready I
+> select count(*) from t
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table k (a int, b int, v text, primary key (a, b)) partition by hash (b)
+done CREATE TABLE
+ready I
+> create table k0 partition of k for values with (modulus 2, remainder 0)
+done CREATE TABLE
+ready I
+> create table k1 partition of k for values with (modulus 2, remainder 1)
+done CREATE TABLE
+ready I
+> create index k_v on k (v)
+done CREATE INDEX
+ready I
+> create unique index k_u on k (b, v)
+done CREATE INDEX
+ready I
+> insert into k select g % 5, g, 'v' || g % 10 from generate_series(1, 100) g
+done INSERT 0 100
+ready I
+> insert into k values (1, 1, 'dup')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k0_pkey" | D Key (a, b)=(1, 1) already exists. | s public | t k0 | n k0_pkey
+ready I
+> insert into k values (2, 2, 'dup')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k0_pkey" | D Key (a, b)=(2, 2) already exists. | s public | t k0 | n k0_pkey
+ready I
+> insert into k values (9, 1, 'v1')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k0_b_v_idx" | D Key (b, v)=(1, v1) already exists. | s public | t k0 | n k0_b_v_idx
+ready I
+> insert into k values (9, null, 'v1')
+error | S ERROR | C 23502 | M null value in column "b" of relation "k0" violates not-null constraint | D Failing row contains (9, null, v1). | s public | t k0 | c b
+ready I
+> select * from k where a = 1 and b = 1
+columns a:23:4:-1:0 b:23:4:-1:0 v:25:-1:-1:0
+row 1 | 1 | v1
+done SELECT 1
+ready I
+> select a, b from k where b = 50
+columns a:23:4:-1:0 b:23:4:-1:0
+row 0 | 50
+done SELECT 1
+ready I
+> select a, b from k where a = 3 order by a, b limit 5
+columns a:23:4:-1:0 b:23:4:-1:0
+row 3 | 3
+row 3 | 8
+row 3 | 13
+row 3 | 18
+row 3 | 23
+done SELECT 5
+ready I
+> select a, b from k where a = 3 order by a desc, b desc limit 5
+columns a:23:4:-1:0 b:23:4:-1:0
+row 3 | 98
+row 3 | 93
+row 3 | 88
+row 3 | 83
+row 3 | 78
+done SELECT 5
+ready I
+> select a, b from k order by a, b limit 7
+columns a:23:4:-1:0 b:23:4:-1:0
+row 0 | 5
+row 0 | 10
+row 0 | 15
+row 0 | 20
+row 0 | 25
+row 0 | 30
+row 0 | 35
+done SELECT 7
+ready I
+> select a, b from k order by a, b limit 7 offset 50
+columns a:23:4:-1:0 b:23:4:-1:0
+row 2 | 52
+row 2 | 57
+row 2 | 62
+row 2 | 67
+row 2 | 72
+row 2 | 77
+row 2 | 82
+done SELECT 7
+ready I
+> select a, b from k order by a desc, b desc limit 7
+columns a:23:4:-1:0 b:23:4:-1:0
+row 4 | 99
+row 4 | 94
+row 4 | 89
+row 4 | 84
+row 4 | 79
+row 4 | 74
+row 4 | 69
+done SELECT 7
+ready I
+> select v, count(*) from k group by v order by v
+columns v:25:-1:-1:0 count:20:8:-1:0
+row v0 | 10
+row v1 | 10
+row v2 | 10
+row v3 | 10
+row v4 | 10
+row v5 | 10
+row v6 | 10
+row v7 | 10
+row v8 | 10
+row v9 | 10
+done SELECT 10
+ready I
+> select b from k where v = 'v3' order by b
+columns b:23:4:-1:0
+row 3
+row 13
+row 23
+row 33
+row 43
+row 53
+row 63
+row 73
+row 83
+row 93
+done SELECT 10
+ready I
+> select v from k order by v limit 12
+columns v:25:-1:-1:0
+row v0
+row v0
+row v0
+row v0
+row v0
+row v0
+row v0
+row v0
+row v0
+row v0
+row v1
+row v1
+done SELECT 12
+ready I
+> select b, v from k where b between 10 and 14 order by b, v
+columns b:23:4:-1:0 v:25:-1:-1:0
+row 10 | v0
+row 11 | v1
+row 12 | v2
+row 13 | v3
+row 14 | v4
+done SELECT 5
+ready I
+> select a, b from k where a = 2 and b in (2, 7, 8, 12, 12) order by b
+columns a:23:4:-1:0 b:23:4:-1:0
+row 2 | 2
+row 2 | 7
+row 2 | 12
+done SELECT 3
+ready I
+> select x.a, x.b, y.v from k x join k y on y.a = x.a and y.b = x.b where x.b < 6 order by x.b
+columns a:23:4:-1:0 b:23:4:-1:0 v:25:-1:-1:0
+row 1 | 1 | v1
+row 2 | 2 | v2
+row 3 | 3 | v3
+row 4 | 4 | v4
+row 0 | 5 | v5
+done SELECT 5
+ready I
+> update k set b = b + 1000 where b in (1, 2) returning a, b, v
+columns a:23:4:-1:0 b:23:4:-1:0 v:25:-1:-1:0
+row 1 | 1001 | v1
+row 2 | 1002 | v2
+done UPDATE 2
+ready I
+> update k set b = 4, v = 'v4' where b = 3
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k1_b_v_idx" | D Key (b, v)=(4, v4) already exists. | s public | t k1 | n k1_b_v_idx
+ready I
+> update k set b = 4, a = 4 where b = 3
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k1_pkey" | D Key (a, b)=(4, 4) already exists. | s public | t k1 | n k1_pkey
+ready I
+> select a, b, v from k where b > 1000 order by b
+columns a:23:4:-1:0 b:23:4:-1:0 v:25:-1:-1:0
+row 1 | 1001 | v1
+row 2 | 1002 | v2
+done SELECT 2
+ready I
+> insert into k values (4, 4, 'x') on conflict do nothing
+done INSERT 0 0
+ready I
+> insert into k values (4, 4, 'x'), (0, 5, 'y') on conflict (a, b) do update set v = excluded.v || k.b returning a, b, v
+columns a:23:4:-1:0 b:23:4:-1:0 v:25:-1:-1:0
+row 4 | 4 | x4
+row 0 | 5 | y5
+done INSERT 0 2
+ready I
+> insert into k values (4, 4, 'x') on conflict (a, b) do update set b = 5
+done INSERT 0 1
+ready I
+> insert into k values (4, 4, 'x') on conflict (a, b) do update set b = 3
+done INSERT 0 1
+ready I
+> insert into k values (7, 7, 'x'), (7, 7, 'z') on conflict (a, b) do update set v = excluded.v
+error | S ERROR | C 21000 | M ON CONFLICT DO UPDATE command cannot affect row a second time | H Ensure that no rows proposed for insertion within the same command have duplicate constrained values.
+ready I
+> insert into k values (8, 8, 'v8'), (4, 4, 'z') on conflict (b, v) do nothing returning a, b
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k1_pkey" | D Key (a, b)=(4, 4) already exists. | s public | t k1 | n k1_pkey
+ready I
+> insert into k0 values (1000, 1, 'x')
+done INSERT 0 1
+ready I
+> select * from k where a = 4 and b = 4 for update
+columns a:23:4:-1:0 b:23:4:-1:0 v:25:-1:-1:0
+row 4 | 4 | x
+done SELECT 1
+ready I
+> select a, b from k where a = 4 order by b limit 3 for share
+columns a:23:4:-1:0 b:23:4:-1:0
+row 4 | 4
+row 4 | 5
+row 4 | 9
+done SELECT 3
+ready I
+> delete from k using (values (6), (7), (8)) d (b) where k.b = d.b returning k.a, k.b
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 6
+row 2 | 7
+row 3 | 8
+done DELETE 3
+ready I
+> drop index k0_v_idx
+error | S ERROR | C 2BP01 | M cannot drop index k0_v_idx because index k_v requires it | H You can drop index k_v instead.
+ready I
+> drop index k_v
+done DROP INDEX
+ready I
+> drop table k0
+done DROP TABLE
+ready I
+> select count(*) from k
+columns count:20:8:-1:0
+row 46
+done SELECT 1
+ready I
+> drop table k
+done DROP TABLE
+ready I
+> create table m (id bigint, name text, d date, n numeric, check (id < 1000)) partition by hash (id, name)
+done CREATE TABLE
+ready I
+> create table m0 partition of m for values with (modulus 3, remainder 0)
+done CREATE TABLE
+ready I
+> create table m2 partition of m for values with (modulus 3, remainder 2)
+done CREATE TABLE
+ready I
+> insert into m values (1, 'one', '2024-01-01', 1.5)
+error | S ERROR | C 23514 | M no partition of relation "m" found for row | D Partition key of the failing row contains (id, name) = (1, one). | s public | t m
+ready I
+> insert into m values (2, 'two', '2024-01-01', 1.5)
+done INSERT 0 1
+ready I
+> insert into m values (3, 'three', '2024-01-01', 1.5)
+done INSERT 0 1
+ready I
+> insert into m values (4, null, '2024-01-01', 1.5)
+done INSERT 0 1
+ready I
+> insert into m values (5, repeat('long', 30), '2024-01-01', 1.5)
+error | S ERROR | C 23514 | M no partition of relation "m" found for row | D Partition key of the failing row contains (id, name) = (5, longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglong...). | s public | t m
+ready I
+> insert into m values (6, repeat('long', 30), '2024-01-01', 1.5)
+done INSERT 0 1
+ready I
+> insert into m values (null, null, null, null)
+done INSERT 0 1
+ready I
+> insert into m values (2000, 'a', null, null)
+error | S ERROR | C 23514 | M new row for relation "m2" violates check constraint "m_id_check" | D Failing row contains (2000, a, null, null). | s public | t m2 | n m_id_check
+ready I
+> insert into m values (2001, 'a', null, null)
+error | S ERROR | C 23514 | M no partition of relation "m" found for row | D Partition key of the failing row contains (id, name) = (2001, a). | s public | t m
+ready I
+> insert into m values (2002, 'a', null, null)
+error | S ERROR | C 23514 | M new row for relation "m0" violates check constraint "m_id_check" | D Failing row contains (2002, a, null, null). | s public | t m0 | n m_id_check
+ready I
+> insert into m0 values (2000, 'a', null, null)
+error | S ERROR | C 23514 | M new row for relation "m0" violates check constraint "m_id_check" | D Failing row contains (2000, a, null, null). | s public | t m0 | n m_id_check
+ready I
+> insert into m0 values (2001, 'a', null, null)
+error | S ERROR | C 23514 | M new row for relation "m0" violates check constraint "m_id_check" | D Failing row contains (2001, a, null, null). | s public | t m0 | n m_id_check
+ready I
+> insert into m0 values (2002, 'a', null, null)
+error | S ERROR | C 23514 | M new row for relation "m0" violates check constraint "m_id_check" | D Failing row contains (2002, a, null, null). | s public | t m0 | n m_id_check
+ready I
+> select * from m order by id
+columns id:20:8:-1:0 name:25:-1:-1:0 d:1082:4:-1:0 n:1700:-1:-1:0
+row 2 | two | 2024-01-01 | 1.5
+row 3 | three | 2024-01-01 | 1.5
+row 4 | null | 2024-01-01 | 1.5
+row 6 | longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglong | 2024-01-01 | 1.5
+row null | null | null | null
+done SELECT 5
+ready I
+> update m set name = 'other'
+error | S ERROR | C 23514 | M no partition of relation "m" found for row | D Partition key of the failing row contains (id, name) = (null, other). | s public | t m
+ready I
+> create table m1 partition of m for values with (modulus 3, remainder 1)
+done CREATE TABLE
+ready I
+> update m set name = 'other'
+done UPDATE 5
+ready I
+> select * from m order by id
+columns id:20:8:-1:0 name:25:-1:-1:0 d:1082:4:-1:0 n:1700:-1:-1:0
+row 2 | other | 2024-01-01 | 1.5
+row 3 | other | 2024-01-01 | 1.5
+row 4 | other | 2024-01-01 | 1.5
+row 6 | other | 2024-01-01 | 1.5
+row null | other | null | null
+done SELECT 5
+ready I
+> alter table m alter column d set not null
+error | S ERROR | C 23502 | M column "d" of relation "m1" contains null values | s public | t m1 | c d
+ready I
+> alter table m add column e int default 5
+done ALTER TABLE
+ready I
+> insert into m (id, name) values (7, 'seven')
+done INSERT 0 1
+ready I
+> insert into m (id, name, d) values (7, 'seven', '2024-02-02') returning *
+columns id:20:8:-1:0 name:25:-1:-1:0 d:1082:4:-1:0 n:1700:-1:-1:0 e:23:4:-1:0
+row 7 | seven | 2024-02-02 | null | 5
+done INSERT 0 1
+ready I
+> select * from m where e = 5 order by id
+columns id:20:8:-1:0 name:25:-1:-1:0 d:1082:4:-1:0 n:1700:-1:-1:0 e:23:4:-1:0
+row 2 | other | 2024-01-01 | 1.5 | 5
+row 3 | other | 2024-01-01 | 1.5 | 5
+row 4 | other | 2024-01-01 | 1.5 | 5
+row 6 | other | 2024-01-01 | 1.5 | 5
+row 7 | seven | null | null | 5
+row 7 | seven | 2024-02-02 | null | 5
+row null | other | null | null | 5
+done SELECT 7
+ready I
+> drop table m cascade
+done DROP TABLE
+ready I
+> create table p (id int primary key, name text)
+done CREATE TABLE
+ready I
+> insert into p select g, 'p' || g from generate_series(1, 20) g
+done INSERT 0 20
+ready I
+> create table f (id int, p int default 1 references p on delete cascade on update cascade, primary key (id)) partition by hash (id)
+done CREATE TABLE
+ready I
+> create table f0 partition of f for values with (modulus 2, remainder 0)
+done CREATE TABLE
+ready I
+> create table f1 partition of f for values with (modulus 2, remainder 1)
+done CREATE TABLE
+ready I
+> insert into f select g, g from generate_series(1, 20) g
+done INSERT 0 20
+ready I
+> insert into f values (21, 21)
+error | S ERROR | C 23503 | M insert or update on table "f1" violates foreign key constraint "f_p_fkey" | D Key (p)=(21) is not present in table "p". | s public | t f1 | n f_p_fkey
+ready I
+> insert into f values (22, 21), (23, 22)
+error | S ERROR | C 23503 | M insert or update on table "f1" violates foreign key constraint "f_p_fkey" | D Key (p)=(21) is not present in table "p". | s public | t f1 | n f_p_fkey
+ready I
+> insert into f0 values (22, 99)
+error | S ERROR | C 23514 | M new row for relation "f0" violates partition constraint | D Failing row contains (22, 99). | s public | t f0
+ready I
+> insert into f1 values (22, 99)
+error | S ERROR | C 23503 | M insert or update on table "f1" violates foreign key constraint "f_p_fkey" | D Key (p)=(99) is not present in table "p". | s public | t f1 | n f_p_fkey
+ready I
+> update f set p = 50 where id = 3
+error | S ERROR | C 23503 | M insert or update on table "f1" violates foreign key constraint "f_p_fkey" | D Key (p)=(50) is not present in table "p". | s public | t f1 | n f_p_fkey
+ready I
+> update f set id = 100, p = 50 where id = 3
+error | S ERROR | C 23503 | M insert or update on table "f1" violates foreign key constraint "f_p_fkey" | D Key (p)=(50) is not present in table "p". | s public | t f1 | n f_p_fkey
+ready I
+> delete from p where id in (3, 4)
+done DELETE 2
+ready I
+> update p set id = 105 where id = 5
+done UPDATE 1
+ready I
+> select * from f where id < 10 order by id
+columns id:23:4:-1:0 p:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 5 | 105
+row 6 | 6
+row 7 | 7
+row 8 | 8
+row 9 | 9
+done SELECT 7
+ready I
+> alter table f drop constraint f_p_fkey
+done ALTER TABLE
+ready I
+> delete from p where id = 6
+done DELETE 1
+ready I
+> alter table f add foreign key (p) references p on delete restrict
+error | S ERROR | C 23503 | M insert or update on table "f1" violates foreign key constraint "f_p_fkey" | D Key (p)=(6) is not present in table "p". | s public | t f1 | n f_p_fkey
+ready I
+> delete from f where p = 6
+done DELETE 1
+ready I
+> alter table f add foreign key (p) references p on delete restrict
+done ALTER TABLE
+ready I
+> delete from p where id = 7
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "f_p_fkey" on table "f" | D Key (id)=(7) is still referenced from table "f". | s public | t f | n f_p_fkey
+ready I
+> alter table f drop constraint f_p_fkey
+done ALTER TABLE
+ready I
+> alter table f add constraint late foreign key (p) references p on delete set null deferrable initially deferred
+done ALTER TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> insert into f values (31, 31), (32, 32)
+done INSERT 0 2
+ready T
+> insert into p values (31, 'x')
+done INSERT 0 1
+ready T
+> commit
+error | S ERROR | C 23503 | M insert or update on table "f0" violates foreign key constraint "late" | D Key (p)=(32) is not present in table "p". | s public | t f0 | n late
+ready I
+> begin
+done BEGIN
+ready T
+> insert into f values (31, 31), (32, 32)
+done INSERT 0 2
+ready T
+> insert into p values (31, 'x'), (32, 'x')
+done INSERT 0 2
+ready T
+> delete from p where id = 8
+done DELETE 1
+ready T
+> commit
+done COMMIT
+ready I
+> select * from f where id in (8, 31, 32) order by id
+columns id:23:4:-1:0 p:23:4:-1:0
+row 8 | null
+row 31 | 31
+row 32 | 32
+done SELECT 3
+ready I
+> drop table p
+error | S ERROR | C 2BP01 | M cannot drop table p because other objects depend on it | D constraint late on table f depends on table p | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop table p cascade
+notice | S NOTICE | C 00000 | M drop cascades to constraint late on table f
+done DROP TABLE
+ready I
+> drop table f
+done DROP TABLE
+ready I
+> create table s (id serial, g int generated by default as identity, v text default 'dflt', w int check (w > 0)) partition by hash (id)
+done CREATE TABLE
+ready I
+> create table s0 partition of s for values with (modulus 2, remainder 0)
+done CREATE TABLE
+ready I
+> create table s1 partition of s for values with (modulus 2, remainder 1)
+done CREATE TABLE
+ready I
+> insert into s (w) values (1), (2), (3)
+done INSERT 0 3
+ready I
+> insert into s0 (w) values (4)
+error | S ERROR | C 23514 | M new row for relation "s0" violates partition constraint | D Failing row contains (4, 4, dflt, 4). | s public | t s0
+ready I
+> insert into s (w) values (-1)
+error | S ERROR | C 23514 | M new row for relation "s1" violates check constraint "s_w_check" | D Failing row contains (5, 5, dflt, -1). | s public | t s1 | n s_w_check
+ready I
+> insert into s (w) values (-1)
+error | S ERROR | C 23514 | M new row for relation "s1" violates check constraint "s_w_check" | D Failing row contains (6, 6, dflt, -1). | s public | t s1 | n s_w_check
+ready I
+> \copying '10\t10\tten\t1\n11\t11\televen\t1\n12\t12\ttwelve\t2\n' done
+> copy s from stdin
+copy in 0 0,0,0,0
+done COPY 3
+ready I
+> \copying '13\t1\n14\t2\n15\t0\n' done
+> copy s (id, w) from stdin
+copy in 0 0,0
+error | S ERROR | C 23514 | M new row for relation "s1" violates check constraint "s_w_check" | D Failing row contains (15, 9, dflt, 0). | W COPY s, line 3: "15	0" | s public | t s1 | n s_w_check
+ready I
+> \copying '13\t1\n14\t2\n' done
+> copy s (id, w) from stdin
+copy in 0 0,0
+done COPY 2
+ready I
+> \copying '1\t1\n2\t2\n3\t3\n4\t4\n' done
+> copy s0 (id, w) from stdin
+copy in 0 0,0
+error | S ERROR | C 23514 | M new row for relation "s0" violates partition constraint | D Failing row contains (3, 14, dflt, 3). | W COPY s0, line 3: "3	3" | s public | t s0
+ready I
+> insert into s (id, w) values (1, -5)
+error | S ERROR | C 23514 | M new row for relation "s0" violates check constraint "s_w_check" | D Failing row contains (1, 15, dflt, -5). | s public | t s0 | n s_w_check
+ready I
+> insert into s (id, w) values (2, -5)
+error | S ERROR | C 23514 | M new row for relation "s0" violates check constraint "s_w_check" | D Failing row contains (2, 16, dflt, -5). | s public | t s0 | n s_w_check
+ready I
+> \copying '21\t1\n22\t2\n' done
+> copy s (id, w) from stdin where id < 22
+copy in 0 0,0
+done COPY 1
+ready I
+> copy s (id, w) to stdout
+error | S ERROR | C 42809 | M cannot copy from partitioned table "s" | H Try the COPY (SELECT ...) TO variant.
+ready I
+> copy (select * from s order by id, g) to stdout
+copy out 0 0,0,0,0
+data 1\t1\tdflt\t1\n
+data 2\t2\tdflt\t2\n
+data 3\t3\tdflt\t3\n
+data 10\t10\tten\t1\n
+data 11\t11\televen\t1\n
+data 12\t12\ttwelve\t2\n
+data 13\t10\tdflt\t1\n
+data 14\t11\tdflt\t2\n
+data 21\t17\tdflt\t1\n
+copied
+done COPY 9
+ready I
+> select * from s order by id, g
+columns id:23:4:-1:0 g:23:4:-1:0 v:25:-1:-1:0 w:23:4:-1:0
+row 1 | 1 | dflt | 1
+row 2 | 2 | dflt | 2
+row 3 | 3 | dflt | 3
+row 10 | 10 | ten | 1
+row 11 | 11 | eleven | 1
+row 12 | 12 | twelve | 2
+row 13 | 10 | dflt | 1
+row 14 | 11 | dflt | 2
+row 21 | 17 | dflt | 1
+done SELECT 9
+ready I
+> drop table s
+done DROP TABLE
+ready I
+> create table h (a int, b text, c int) partition by hash (a, b)
+done CREATE TABLE
+ready I
+> create table h0 partition of h for values with (modulus 4, remainder 0)
+done CREATE TABLE
+ready I
+> create table h1 partition of h for values with (modulus 4, remainder 1)
+done CREATE TABLE
+ready I
+> create table h2 partition of h for values with (modulus 4, remainder 2)
+done CREATE TABLE
+ready I
+> create table h3 partition of h for values with (modulus 4, remainder 3)
+done CREATE TABLE
+ready I
+> insert into h select i, 'x' || i, i from generate_series(1, 20) i
+done INSERT 0 20
+ready I
+> insert into h values (null, null, 100), (null, 'x', 101), (5, null, 102)
+done INSERT 0 3
+ready I
+> select tableoid::regclass, * from h order by c
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row h0 | 1 | x1 | 1
+row h1 | 2 | x2 | 2
+row h3 | 3 | x3 | 3
+row h0 | 4 | x4 | 4
+row h0 | 5 | x5 | 5
+row h3 | 6 | x6 | 6
+row h3 | 7 | x7 | 7
+row h1 | 8 | x8 | 8
+row h0 | 9 | x9 | 9
+row h2 | 10 | x10 | 10
+row h3 | 11 | x11 | 11
+row h0 | 12 | x12 | 12
+row h3 | 13 | x13 | 13
+row h2 | 14 | x14 | 14
+row h0 | 15 | x15 | 15
+row h2 | 16 | x16 | 16
+row h0 | 17 | x17 | 17
+row h3 | 18 | x18 | 18
+row h3 | 19 | x19 | 19
+row h0 | 20 | x20 | 20
+row h0 | null | null | 100
+row h3 | null | x | 101
+row h1 | 5 | null | 102
+done SELECT 23
+ready I
+> select tableoid::regclass, count(*) from h group by 1 order by 1
+columns tableoid:2205:4:-1:0 count:20:8:-1:0
+row h0 | 9
+row h1 | 3
+row h2 | 3
+row h3 | 8
+done SELECT 4
+ready I
+> select h.c, h.tableoid::regclass, o.tableoid::regclass from h left join h o on o.c = h.c + 15 where h.c < 8 order by 1
+columns c:23:4:-1:0 tableoid:2205:4:-1:0 tableoid:2205:4:-1:0
+row 1 | h0 | h2
+row 2 | h1 | h0
+row 3 | h3 | h3
+row 4 | h0 | h3
+row 5 | h0 | h0
+row 6 | h3 | null
+row 7 | h3 | null
+done SELECT 7
+ready I
+> select tableoid::regclass, c from only h
+columns tableoid:2205:4:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select tableoid::regclass, c from h2 order by c
+columns tableoid:2205:4:-1:0 c:23:4:-1:0
+row h2 | 10
+row h2 | 14
+row h2 | 16
+done SELECT 3
+ready I
+> insert into h values (31, 'z', 200) returning tableoid::regclass
+columns tableoid:2205:4:-1:0
+row h2
+done INSERT 0 1
+ready I
+> with u as (update h set a = a + 1 where c > 15 and c < 25 returning tableoid::regclass t, *) select * from u order by c
+columns t:2205:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row h1 | 17 | x16 | 16
+row h0 | 18 | x17 | 17
+row h2 | 19 | x18 | 18
+row h1 | 20 | x19 | 19
+row h1 | 21 | x20 | 20
+done SELECT 5
+ready I
+> with d as (delete from h where c > 15 and c < 25 returning tableoid::regclass t, c) select * from d order by c
+columns t:2205:4:-1:0 c:23:4:-1:0
+row h1 | 16
+row h0 | 17
+row h2 | 18
+row h1 | 19
+row h1 | 20
+done SELECT 5
+ready I
+> select c, satisfies_hash_partition('h'::regclass, 4, 0, a, b), satisfies_hash_partition('h'::regclass, 4, 1, a, b) from h order by c
+columns c:23:4:-1:0 satisfies_hash_partition:16:1:-1:0 satisfies_hash_partition:16:1:-1:0
+row 1 | t | f
+row 2 | f | t
+row 3 | f | f
+row 4 | t | f
+row 5 | t | f
+row 6 | f | f
+row 7 | f | f
+row 8 | f | t
+row 9 | t | f
+row 10 | f | f
+row 11 | f | f
+row 12 | t | f
+row 13 | f | f
+row 14 | f | f
+row 15 | t | f
+row 100 | t | f
+row 101 | f | f
+row 102 | f | t
+row 200 | f | f
+done SELECT 19
+ready I
+> select c, satisfies_hash_partition('h'::regclass, c % 3 + 1, 0, a, b) from h order by c
+columns c:23:4:-1:0 satisfies_hash_partition:16:1:-1:0
+row 1 | t
+row 2 | f
+row 3 | t
+row 4 | t
+row 5 | f
+row 6 | t
+row 7 | f
+row 8 | t
+row 9 | t
+row 10 | t
+row 11 | t
+row 12 | t
+row 13 | f
+row 14 | t
+row 15 | t
+row 100 | t
+row 101 | f
+row 102 | t
+row 200 | f
+done SELECT 19
+ready I
+> create table got (a bool, b bool, c bool)
+done CREATE TABLE
+ready I
+> insert into got select satisfies_hash_partition(0, 4, 0, null)
+error | S ERROR | C XX000 | M could not open relation with OID 0
+ready I
+> insert into got select satisfies_hash_partition('pg_class'::regclass, 4, 0, null)
+error | S ERROR | C 22023 | M "pg_class" is not a hash partitioned table
+ready I
+> insert into got select satisfies_hash_partition('h1'::regclass, 4, 0, null)
+error | S ERROR | C 22023 | M "h1" is not a hash partitioned table
+ready I
+> insert into got select satisfies_hash_partition('h'::regclass, 0, 0, null)
+error | S ERROR | C 22023 | M modulus for hash partition must be an integer value greater than zero
+ready I
+> insert into got select satisfies_hash_partition('h'::regclass, 1, -1, null)
+error | S ERROR | C 22023 | M remainder for hash partition must be an integer value greater than or equal to zero
+ready I
+> insert into got select satisfies_hash_partition('h'::regclass, 1, 1, null)
+error | S ERROR | C 22023 | M remainder for hash partition must be less than modulus
+ready I
+> select satisfies_hash_partition('h'::regclass, null, 0, null)
+columns satisfies_hash_partition:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> select satisfies_hash_partition('h'::regclass, 4, null, null)
+columns satisfies_hash_partition:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> select satisfies_hash_partition(null, 4, 0, null)
+columns satisfies_hash_partition:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> select satisfies_hash_partition('h'::regclass, 4, 0, variadic null::int[])
+columns satisfies_hash_partition:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> insert into got select satisfies_hash_partition('h'::regclass, 4, 0, null::int, null::text, null::json)
+error | S ERROR | C 22023 | M number of partitioning columns (2) does not match number of partition keys provided (3)
+ready I
+> insert into got select satisfies_hash_partition('h'::regclass, 3, 1, null::int)
+error | S ERROR | C 22023 | M number of partitioning columns (2) does not match number of partition keys provided (1)
+ready I
+> insert into got select satisfies_hash_partition('h'::regclass, 2, 1, 1, 2)
+error | S ERROR | C 22023 | M column 2 of the partition key has type text, but supplied value is of type integer
+ready I
+> insert into got select satisfies_hash_partition('h'::regclass, 2, 1, 1::bigint, 'x'::text)
+error | S ERROR | C 22023 | M column 1 of the partition key has type integer, but supplied value is of type bigint
+ready I
+> select satisfies_hash_partition('h'::regclass, 4, 0, 0, ''::text), satisfies_hash_partition('h'::regclass, 4, 1, 0, ''::text), satisfies_hash_partition('h'::regclass, 4, 2, 0, ''::text)
+columns satisfies_hash_partition:16:1:-1:0 satisfies_hash_partition:16:1:-1:0 satisfies_hash_partition:16:1:-1:0
+row f | t | f
+done SELECT 1
+ready I
+> insert into got select satisfies_hash_partition('h'::regclass, 2, 1, variadic array[1, 2]::int[])
+error | S ERROR | C 22023 | M column 2 of the partition key has type "text", but supplied value is of type "integer"
+ready I
+> create table hh (a int, b int) partition by hash (a, b)
+done CREATE TABLE
+ready I
+> create table hh0 partition of hh for values with (modulus 4, remainder 0)
+done CREATE TABLE
+ready I
+> select satisfies_hash_partition('hh'::regclass, 4, 0, variadic array[0, 0])
+columns satisfies_hash_partition:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> select satisfies_hash_partition('hh'::regclass, 4, 0, variadic array[0, 1])
+columns satisfies_hash_partition:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> insert into got select satisfies_hash_partition('hh'::regclass, 4, 0, variadic array[]::int[])
+error | S ERROR | C 22023 | M number of partitioning columns (2) does not match number of partition keys provided (0)
+ready I
+> insert into got select satisfies_hash_partition('hh'::regclass, 4, 0, variadic array[1::bigint, 2::bigint])
+error | S ERROR | C 22023 | M column 1 of the partition key has type "integer", but supplied value is of type "bigint"
+ready I
+> select satisfies_hash_partition('hh'::regclass, 4, 0, variadic array[null, 3])
+columns satisfies_hash_partition:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> create table hk (k int primary key)
+done CREATE TABLE
+ready I
+> create table cat (a int primary key, b text default 'q' check (b <> 'x'), c int references hk, unique (a, b)) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table cat0 partition of cat for values with (modulus 2, remainder 0)
+done CREATE TABLE
+ready I
+> create table cat1 partition of cat for values with (modulus 2, remainder 1)
+done CREATE TABLE
+ready I
+> create index on cat (b)
+done CREATE INDEX
+ready I
+> select relname, relkind, relispartition, relhassubclass, relhasindex, relam, relfilenode = 0, relpages, reltuples, relchecks, pg_get_expr(relpartbound, oid) from pg_class where relname like 'cat%' or relname in ('hk', 'hk_pkey') order by 1
+columns relname:19:64:-1:0 relkind:18:1:-1:0 relispartition:16:1:-1:0 relhassubclass:16:1:-1:0 relhasindex:16:1:-1:0 relam:26:4:-1:0 ?column?:16:1:-1:0 relpages:23:4:-1:0 reltuples:700:4:-1:0 relchecks:21:2:-1:0 pg_get_expr:25:-1:-1:0
+row cat | p | f | t | t | 0 | t | 0 | -1 | 1 | null
+row cat0 | r | t | f | t | 2 | f | 0 | -1 | 1 | FOR VALUES WITH (modulus 2, remainder 0)
+row cat0_a_b_key | i | t | f | f | 403 | f | 1 | 0 | 0 | null
+row cat0_b_idx | i | t | f | f | 403 | f | 1 | 0 | 0 | null
+row cat0_pkey | i | t | f | f | 403 | f | 1 | 0 | 0 | null
+row cat1 | r | t | f | t | 2 | f | 0 | -1 | 1 | FOR VALUES WITH (modulus 2, remainder 1)
+row cat1_a_b_key | i | t | f | f | 403 | f | 1 | 0 | 0 | null
+row cat1_b_idx | i | t | f | f | 403 | f | 1 | 0 | 0 | null
+row cat1_pkey | i | t | f | f | 403 | f | 1 | 0 | 0 | null
+row cat_a_b_key | I | f | t | f | 403 | t | 0 | 0 | 0 | null
+row cat_b_idx | I | f | t | f | 403 | t | 0 | 0 | 0 | null
+row cat_pkey | I | f | t | f | 403 | t | 0 | 0 | 0 | null
+row hk | r | f | f | t | 2 | f | 0 | -1 | 0 | null
+row hk_pkey | i | f | f | f | 403 | f | 1 | 0 | 0 | null
+done SELECT 14
+ready I
+> select attrelid::regclass, attname, attinhcount, attislocal, atthasdef, attnotnull from pg_attribute where attrelid in ('cat'::regclass, 'cat0'::regclass, 'cat_pkey'::regclass, 'cat0_pkey'::regclass) order by attrelid::regclass::text, attnum
+columns attrelid:2205:4:-1:0 attname:19:64:-1:0 attinhcount:21:2:-1:0 attislocal:16:1:-1:0 atthasdef:16:1:-1:0 attnotnull:16:1:-1:0
+row cat | tableoid | 0 | t | f | t
+row cat | cmax | 0 | t | f | t
+row cat | xmax | 0 | t | f | t
+row cat | cmin | 0 | t | f | t
+row cat | xmin | 0 | t | f | t
+row cat | ctid | 0 | t | f | t
+row cat | a | 0 | t | f | t
+row cat | b | 0 | t | t | f
+row cat | c | 0 | t | f | f
+row cat0 | tableoid | 0 | t | f | t
+row cat0 | cmax | 0 | t | f | t
+row cat0 | xmax | 0 | t | f | t
+row cat0 | cmin | 0 | t | f | t
+row cat0 | xmin | 0 | t | f | t
+row cat0 | ctid | 0 | t | f | t
+row cat0 | a | 1 | f | f | t
+row cat0 | b | 1 | f | t | f
+row cat0 | c | 1 | f | f | f
+row cat0_pkey | a | 0 | t | f | f
+row cat_pkey | a | 0 | t | f | f
+done SELECT 20
+ready I
+> select inhrelid::regclass, inhparent::regclass, inhseqno, inhdetachpending from pg_inherits order by inhrelid::regclass::text
+columns inhrelid:2205:4:-1:0 inhparent:2205:4:-1:0 inhseqno:23:4:-1:0 inhdetachpending:16:1:-1:0
+row cat0 | cat | 1 | f
+row cat0_a_b_key | cat_a_b_key | 1 | f
+row cat0_b_idx | cat_b_idx | 1 | f
+row cat0_pkey | cat_pkey | 1 | f
+row cat1 | cat | 1 | f
+row cat1_a_b_key | cat_a_b_key | 1 | f
+row cat1_b_idx | cat_b_idx | 1 | f
+row cat1_pkey | cat_pkey | 1 | f
+row h0 | h | 1 | f
+row h1 | h | 1 | f
+row h2 | h | 1 | f
+row h3 | h | 1 | f
+row hh0 | hh | 1 | f
+done SELECT 13
+ready I
+> select partrelid::regclass, partstrat, partnatts, partdefid, partattrs, partclass, partcollation, partexprs from pg_partitioned_table order by partrelid::regclass::text
+columns partrelid:2205:4:-1:0 partstrat:18:1:-1:0 partnatts:21:2:-1:0 partdefid:26:4:-1:0 partattrs:22:-1:-1:0 partclass:30:-1:-1:0 partcollation:30:-1:-1:0 partexprs:194:-1:-1:0
+row cat | h | 1 | 0 | 1 | 10020 | 0 | null
+row h | h | 2 | 0 | 1 2 | 10020 10037 | 0 100 | null
+row hh | h | 2 | 0 | 1 2 | 10020 10020 | 0 0 | null
+done SELECT 3
+ready I
+> select c.conrelid::regclass, c.conname, c.contype, p.conname, c.conislocal, c.coninhcount, c.connoinherit from pg_constraint c left join pg_constraint p on p.oid = c.conparentid where c.conrelid::regclass::text like 'cat%' order by c.conrelid::regclass::text, 2
+columns conrelid:2205:4:-1:0 conname:19:64:-1:0 contype:18:1:-1:0 conname:19:64:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0 connoinherit:16:1:-1:0
+row cat | cat_a_b_key | u | null | t | 0 | t
+row cat | cat_b_check | c | null | t | 0 | f
+row cat | cat_c_fkey | f | null | t | 0 | f
+row cat | cat_pkey | p | null | t | 0 | t
+row cat0 | cat0_a_b_key | u | cat_a_b_key | f | 1 | f
+row cat0 | cat0_pkey | p | cat_pkey | f | 1 | f
+row cat0 | cat_b_check | c | null | f | 1 | f
+row cat0 | cat_c_fkey | f | cat_c_fkey | f | 1 | f
+row cat1 | cat1_a_b_key | u | cat_a_b_key | f | 1 | f
+row cat1 | cat1_pkey | p | cat_pkey | f | 1 | f
+row cat1 | cat_b_check | c | null | f | 1 | f
+row cat1 | cat_c_fkey | f | cat_c_fkey | f | 1 | f
+done SELECT 12
+ready I
+> select objid::regclass, objsubid, refobjid::regclass, refobjsubid, deptype from pg_depend where classid = 'pg_class'::regclass and refclassid = 'pg_class'::regclass and objid::regclass::text like 'cat%' order by objid::regclass::text, 2, refobjid::regclass::text, 4, 5
+columns objid:2205:4:-1:0 objsubid:23:4:-1:0 refobjid:2205:4:-1:0 refobjsubid:23:4:-1:0 deptype:18:1:-1:0
+row cat | 1 | cat | 0 | i
+row cat0 | 0 | cat | 0 | a
+row cat0_a_b_key | 0 | cat0 | 0 | S
+row cat0_a_b_key | 0 | cat_a_b_key | 0 | P
+row cat0_b_idx | 0 | cat0 | 0 | S
+row cat0_b_idx | 0 | cat0 | 2 | a
+row cat0_b_idx | 0 | cat_b_idx | 0 | P
+row cat0_pkey | 0 | cat0 | 0 | S
+row cat0_pkey | 0 | cat_pkey | 0 | P
+row cat1 | 0 | cat | 0 | a
+row cat1_a_b_key | 0 | cat1 | 0 | S
+row cat1_a_b_key | 0 | cat_a_b_key | 0 | P
+row cat1_b_idx | 0 | cat1 | 0 | S
+row cat1_b_idx | 0 | cat1 | 2 | a
+row cat1_b_idx | 0 | cat_b_idx | 0 | P
+row cat1_pkey | 0 | cat1 | 0 | S
+row cat1_pkey | 0 | cat_pkey | 0 | P
+row cat_b_idx | 0 | cat | 2 | a
+done SELECT 18
+ready I
+> select c.conrelid::regclass, c.conname, refclassid::regclass, case when refclassid = 'pg_class'::regclass then refobjid::regclass::text else (select conname from pg_constraint where oid = refobjid)::text end, refobjsubid, deptype from pg_depend join pg_constraint c on c.oid = objid where classid = 'pg_constraint'::regclass and conrelid::regclass::text like 'cat%' order by c.conrelid::regclass::text, 2, 3::text, 4, 5, 6
+columns conrelid:2205:4:-1:0 conname:19:64:-1:0 refclassid:2205:4:-1:0 conname:25:-1:-1:0 refobjsubid:23:4:-1:0 deptype:18:1:-1:0
+row cat | cat_a_b_key | pg_class | cat | 1 | a
+row cat | cat_a_b_key | pg_class | cat | 2 | a
+row cat | cat_b_check | pg_class | cat | 2 | a
+row cat | cat_b_check | pg_class | cat | 2 | n
+row cat | cat_c_fkey | pg_class | cat | 3 | a
+row cat | cat_c_fkey | pg_class | hk | 1 | n
+row cat | cat_c_fkey | pg_class | hk_pkey | 0 | n
+row cat | cat_pkey | pg_class | cat | 1 | a
+row cat0 | cat0_a_b_key | pg_class | cat0 | 0 | S
+row cat0 | cat0_a_b_key | pg_class | cat0 | 1 | a
+row cat0 | cat0_a_b_key | pg_class | cat0 | 2 | a
+row cat0 | cat0_a_b_key | pg_constraint | cat_a_b_key | 0 | P
+row cat0 | cat0_pkey | pg_class | cat0 | 0 | S
+row cat0 | cat0_pkey | pg_class | cat0 | 1 | a
+row cat0 | cat0_pkey | pg_constraint | cat_pkey | 0 | P
+row cat0 | cat_b_check | pg_class | cat0 | 2 | a
+row cat0 | cat_b_check | pg_class | cat0 | 2 | n
+row cat0 | cat_c_fkey | pg_class | cat0 | 0 | S
+row cat0 | cat_c_fkey | pg_class | cat0 | 3 | a
+row cat0 | cat_c_fkey | pg_constraint | cat_c_fkey | 0 | P
+row cat0 | cat_c_fkey | pg_class | hk | 1 | n
+row cat0 | cat_c_fkey | pg_class | hk_pkey | 0 | n
+row cat1 | cat1_a_b_key | pg_class | cat1 | 0 | S
+row cat1 | cat1_a_b_key | pg_class | cat1 | 1 | a
+row cat1 | cat1_a_b_key | pg_class | cat1 | 2 | a
+row cat1 | cat1_a_b_key | pg_constraint | cat_a_b_key | 0 | P
+row cat1 | cat1_pkey | pg_class | cat1 | 0 | S
+row cat1 | cat1_pkey | pg_class | cat1 | 1 | a
+row cat1 | cat1_pkey | pg_constraint | cat_pkey | 0 | P
+row cat1 | cat_b_check | pg_class | cat1 | 2 | a
+row cat1 | cat_b_check | pg_class | cat1 | 2 | n
+row cat1 | cat_c_fkey | pg_class | cat1 | 0 | S
+row cat1 | cat_c_fkey | pg_class | cat1 | 3 | a
+row cat1 | cat_c_fkey | pg_constraint | cat_c_fkey | 0 | P
+row cat1 | cat_c_fkey | pg_class | hk | 1 | n
+row cat1 | cat_c_fkey | pg_class | hk_pkey | 0 | n
+done SELECT 36
+ready I
+> select pg_get_partkeydef('h'::regclass), pg_get_partkeydef('h0'::regclass), pg_get_partition_constraintdef('h'::regclass)
+columns pg_get_partkeydef:25:-1:-1:0 pg_get_partkeydef:25:-1:-1:0 pg_get_partition_constraintdef:25:-1:-1:0
+row HASH (a, b) | null | null
+done SELECT 1
+ready I
+> select replace(pg_get_partition_constraintdef('h1'::regclass), 'h'::regclass::oid::text, '?')
+columns replace:25:-1:-1:0
+row satisfies_hash_partition('?'::oid, 4, 1, a, b)
+done SELECT 1
+ready I
+> select indexrelid::regclass, indisvalid, pg_get_indexdef(indexrelid) from pg_index where indrelid::regclass::text like 'cat%' order by indexrelid::regclass::text
+columns indexrelid:2205:4:-1:0 indisvalid:16:1:-1:0 pg_get_indexdef:25:-1:-1:0
+row cat0_a_b_key | t | CREATE UNIQUE INDEX cat0_a_b_key ON public.cat0 USING btree (a, b)
+row cat0_b_idx | t | CREATE INDEX cat0_b_idx ON public.cat0 USING btree (b)
+row cat0_pkey | t | CREATE UNIQUE INDEX cat0_pkey ON public.cat0 USING btree (a)
+row cat1_a_b_key | t | CREATE UNIQUE INDEX cat1_a_b_key ON public.cat1 USING btree (a, b)
+row cat1_b_idx | t | CREATE INDEX cat1_b_idx ON public.cat1 USING btree (b)
+row cat1_pkey | t | CREATE UNIQUE INDEX cat1_pkey ON public.cat1 USING btree (a)
+row cat_a_b_key | t | CREATE UNIQUE INDEX cat_a_b_key ON ONLY public.cat USING btree (a, b)
+row cat_b_idx | t | CREATE INDEX cat_b_idx ON ONLY public.cat USING btree (b)
+row cat_pkey | t | CREATE UNIQUE INDEX cat_pkey ON ONLY public.cat USING btree (a)
+done SELECT 9
+ready I
+> select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'cat0'::regclass order by 1
+columns conname:19:64:-1:0 pg_get_constraintdef:25:-1:-1:0
+row cat0_a_b_key | UNIQUE (a, b)
+row cat0_pkey | PRIMARY KEY (a)
+row cat_b_check | CHECK ((b <> 'x'::text))
+row cat_c_fkey | FOREIGN KEY (c) REFERENCES hk(k)
+done SELECT 4
+ready I
+> select tablename, hasindexes from pg_tables where tablename like 'cat%' order by 1
+columns tablename:19:64:-1:0 hasindexes:16:1:-1:0
+row cat | t
+row cat0 | t
+row cat1 | t
+done SELECT 3
+ready I
+> select table_name, table_type from information_schema.tables where table_name like 'cat%' order by 1
+columns table_name:19:64:-1:0 table_type:1043:-1:-1:0
+row cat | BASE TABLE
+row cat0 | BASE TABLE
+row cat1 | BASE TABLE
+done SELECT 3
+ready I

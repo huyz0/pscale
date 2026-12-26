@@ -162,14 +162,17 @@ pub(super) fn scan_path(p: P, indexes: &Indexes, want: Option<&Want>) -> (P, boo
             .flatten()
             .find(|i| i.id == 0);
         let own = own.and_then(|i| Some((i.clone(), walk(i)?)));
-        if let Some((index, Walk { backward: true })) = own {
+        // The rows of a divided table lie in the order of the key only within a partition.
+        if let Some((index, Walk { backward })) = own.clone()
+            && (backward || table.is_divided())
+        {
             let scan = P::IndexScan {
                 table,
                 index,
                 lo: None,
                 hi: None,
                 not_null: false,
-                backward: true,
+                backward,
                 ordered: true,
                 projection,
                 filter: and(parts),

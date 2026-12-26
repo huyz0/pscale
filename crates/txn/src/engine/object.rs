@@ -16,14 +16,41 @@ impl Engine {
         key: &[u8],
         mode: LockMode,
     ) -> Result<Step<()>, TxnError> {
+        self.lock_object_as((id, false), key, mode)
+    }
+
+    /// The same, but if `aside`, requests that come later pass this one while it waits: for one that would
+    /// keep a transaction waiting for which it waits elsewhere. It may wait for ever.
+    pub fn lock_object_as(
+        &mut self,
+        (id, aside): (TxnId, bool),
+        key: &[u8],
+        mode: LockMode,
+    ) -> Result<Step<()>, TxnError> {
         self.active(id)?;
         let at = self.keys.enter(key);
         if let Some(blocker) = self.keys[at].locks.queued_blocker(id, mode) {
-            return Ok(self.wait_for(id, at, mode, blocker));
+            return Ok(self.wait_as((id, aside), at, mode, blocker));
         }
         self.stop_waiting(id, at, mode);
         self.hold(id, at, mode)?;
         Ok(Step::Done(()))
+    }
+
+    /// Locks the object `key` in `mode` if [`Engine::lock_object`] need not wait: whether it did.
+    pub fn try_lock_object(
+        &mut self,
+        id: TxnId,
+        key: &[u8],
+        mode: LockMode,
+    ) -> Result<bool, TxnError> {
+        self.active(id)?;
+        let blocker =
+            { self.keys.find(key) }.and_then(|at| self.keys[at].locks.queued_blocker(id, mode));
+        Ok(match blocker {
+            Some(_) => false,
+            None => self.lock_object(id, key, mode)?.done().is_some(),
+        })
     }
 
     /// Writes `key` past the snapshot check, without a lock of its own: an index entry, whose

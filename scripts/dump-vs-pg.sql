@@ -13,3 +13,11 @@ insert into "Other".child values (1, 2), (2, null); alter table child add column
 create schema empty authorization pg_monitor; comment on schema "Other" is 'another'; create schema moved create table t (id serial); alter schema moved rename to renamed; alter table renamed.t set schema empty;
 create view "Other".a_view as select c.id, p.name from "Other".child c join parent p on p.id = c.p; create view first_by_name as select id from "Other".a_view; create view grouped as select p.*, count(*) from parent p join child on a = id group by p.id;
 comment on view first_by_name is 'a view'; alter view grouped alter column count set default 3;
+create table whole (a int, b text, c int not null, primary key (a, b)) partition by hash (a);
+create table whole_1 (a int not null, b text not null, c int not null, constraint its_key primary key (a, b)); create index its_c on whole_1 (c);
+create table "Other".whole_0 partition of whole for values with (modulus 2, remainder 0); insert into whole_1 values (0, 'none', 0); delete from whole_1;
+alter table whole attach partition whole_1 for values with (modulus 2, remainder 1);
+create index on whole (c); alter table whole add constraint whole_unique unique (a, c); alter table whole add constraint to_parent foreign key (c) references parent;
+insert into whole select i, 'r' || i, i % 2 + 1 from generate_series(1, 9) i;
+create table part_of (a int) partition by hash (a); create index only_whole on only part_of (a); create table part_of_0 partition of part_of for values with (modulus 4, remainder 0); create table part_of_3 partition of part_of for values with (modulus 4, remainder 3); alter table part_of detach partition part_of_3;
+comment on table whole is 'a divided table'; comment on index whole_c_idx is 'an index of all'; comment on column whole_1.c is 'of one'; create view of_whole as select a, b from whole where c > 1;

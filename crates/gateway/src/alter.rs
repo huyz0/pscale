@@ -1,6 +1,7 @@
 //! `ALTER TABLE` and what it does to the rows that are there (`ATRewriteTable`).
 
 mod default;
+mod moved;
 mod rows;
 
 use std::pin::pin;
@@ -65,25 +66,35 @@ impl Session {
         self.tell(all, notices);
         let altered = altered?;
         self.block.define();
+        for one in &altered {
+            self.altered(one).await?;
+        }
+        for (table, key) in altered.iter().flat_map(|a| &a.foreign) {
+            Box::pin(self.validate((*table, *key))).await?;
+        }
+        Ok(())
+    }
+
+    /// Does to the rows of a table what is left to be done.
+    async fn altered(&mut self, altered: &Altered) -> Result<()> {
         let Altered {
             rewritten,
             filled,
             not_null,
             checks,
+            share,
             ..
         } = &altered;
         let untested = filled.is_empty() && not_null.is_empty() && checks.is_empty();
+        let untested = untested && share.is_none();
         if rewritten.is_some() || !untested {
-            Box::pin(self.go_through_rows(&altered)).await?;
+            Box::pin(self.go_through_rows(altered)).await?;
         }
         let txn = self.define()?;
         for index in &altered.indexes {
             let (db, by) = (&self.db.data, self.building());
             let built = Box::pin(db.build_index(&txn, (altered.table, *index), by));
             self.stop.unless(pin!(built)).await?;
-        }
-        for key in &altered.foreign {
-            Box::pin(self.validate(*key)).await?;
         }
         Ok(())
     }

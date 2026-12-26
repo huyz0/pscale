@@ -19,7 +19,7 @@ pub(crate) use super::rows::Rows;
 use crate::txn::Limits;
 use crate::{Ended, LOOKUPS, StoreError};
 use keys::{put_bound, take_bound};
-pub(crate) use keys::{put_some, take_key, take_some};
+pub(crate) use keys::{put_some, take_key, take_key_or_none, take_some};
 
 /// The first byte of the message that opens a part, for a node that takes other channels too.
 pub const PART: u8 = 0xfe;
@@ -81,6 +81,10 @@ pub(crate) enum Op<'a> {
     Wrote(&'a [u8]),
     Scan(ScanOf<'a>),
     LockObject(&'a [u8], LockMode),
+    /// The same, letting others pass while it waits.
+    LockAside(&'a [u8], LockMode),
+    /// The same if nobody has to be waited for: whether it did.
+    TryLock(&'a [u8], LockMode),
     /// The same, for the commit timestamp of its newest version, and perhaps for a row.
     LockNewest(&'a [u8], LockMode, Option<Sought<'a>>),
     LockCurrent(Point, &'a [u8], LockMode),
@@ -253,6 +257,8 @@ impl<'a> Op<'a> {
             | Op::Latest(k)
             | Op::Wrote(k)
             | Op::LockObject(k, _)
+            | Op::LockAside(k, _)
+            | Op::TryLock(k, _)
             | Op::LockCurrent(_, k, _)
             | Op::Refer(_, k, _)
             | Op::Insert(k, _)
@@ -263,7 +269,7 @@ impl<'a> Op<'a> {
                 ranges.len() <= LOOKUPS && ranges.iter().all(of)
             }
             Op::LockNewest(k, _, row) => ours(k) && row.is_none_or(|r| ours(r.key)),
-            Op::Moved(old, new) => ours(old) && ours(new),
+            Op::Moved(old, new) => ours(old) && (new.is_empty() || ours(new)),
             Op::Tail(start, end, _) | Op::Weigh(start, end) | Op::Size(start, end) => {
                 bound(*start) && bound(*end)
             }
@@ -303,8 +309,12 @@ impl<'a> Op<'a> {
                 put_bound(s.end, out);
                 put_some(s.after, out);
             }
-            Op::LockObject(key, mode) => {
-                out.push(4);
+            Op::LockObject(key, mode) | Op::LockAside(key, mode) | Op::TryLock(key, mode) => {
+                out.push(match self {
+                    Op::LockAside(..) => 20,
+                    Op::TryLock(..) => 21,
+                    _ => 4,
+                });
                 put_bytes(key, out);
                 mode.put(out);
             }
@@ -413,7 +423,8 @@ impl<'a> Op<'a> {
             5 => Op::LockCurrent(Wire::take(b)?, take_key(b)?, Wire::take(b)?),
             6 => Op::Insert(take_key(b)?, take_bytes(b)?),
             7 => Op::Write(take_key(b)?, take_some(b)?),
-            8 => Op::Moved(take_key(b)?, take_key(b)?),
+            // An empty key stands for another partition.
+            8 => Op::Moved(take_key(b)?, take_key_or_none(b)?),
             9 => Op::Rows(Wire::take(b)?, Rows::take(b)?),
             10 => Op::Holds,
             11 => Op::Commit(Cow::Owned(Wire::take(b)?)),
@@ -453,6 +464,8 @@ impl<'a> Op<'a> {
             }
             18 => Op::Refer(Wire::take(b)?, take_key(b)?, Wire::take(b)?),
             19 => Op::Size(take_bound(b)?, take_bound(b)?),
+            20 => Op::LockAside(take_key(b)?, Wire::take(b)?),
+            21 => Op::TryLock(take_key(b)?, Wire::take(b)?),
             _ => return None,
         })
     }

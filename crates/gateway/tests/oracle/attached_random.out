@@ -1,0 +1,5502 @@
+> set client_min_messages = error
+done SET
+ready I
+> create table r0 (a int not null, b text, c int, constraint ck_r0 check (c > -5)) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table fr0 (a int primary key)
+done CREATE TABLE
+ready I
+> insert into fr0 select generate_series(1, 60)
+done INSERT 0 60
+ready I
+> alter table r0 add constraint fk_r0 foreign key (a) references fr0
+done ALTER TABLE
+ready I
+> create index i_r0 on r0 (c)
+done CREATE INDEX
+ready I
+> create table r0_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r0_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r0'::regclass, 1, 0, i)
+done INSERT 0 50
+ready I
+> alter table r0_0 add constraint ck_r0 check (c > -5)
+done ALTER TABLE
+ready I
+> alter table r0_0 add constraint fk_r0 foreign key (a) references fr0
+done ALTER TABLE
+ready I
+> alter table r0 attach partition r0_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r0 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r0_0 | 50 | 1275 | 100 | b0
+done SELECT 1
+ready I
+> select * from r0 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r0 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r0 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r0 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | null
+row 52 | null
+row 53 | null
+row 54 | null
+row 55 | null
+row 56 | null
+row 57 | null
+row 58 | null
+row 59 | null
+row 60 | null
+done INSERT 0 10
+ready I
+> insert into r0 values (200, 'no key there', 0)
+error | S ERROR | C 23503 | M insert or update on table "r0_0" violates foreign key constraint "fk_r0" | D Key (a)=(200) is not present in table "fr0". | s public | t r0_0 | n fk_r0
+ready I
+> delete from r0 where a = 200
+done DELETE 0
+ready I
+> update r0 set c = c + 1 where b = 'b2'
+done UPDATE 7
+ready I
+> update r0 set a = a + 1 where a = 60
+error | S ERROR | C 23503 | M insert or update on table "r0_0" violates foreign key constraint "fk_r0" | D Key (a)=(61) is not present in table "fr0". | s public | t r0_0 | n fk_r0
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r0 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r0_0 | 60 | 1830 | 107 | b0
+done SELECT 1
+ready I
+> select * from r0 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r0 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 11 | 271
+done SELECT 1
+ready I
+> select count(*), sum(a) from r0 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table r0 detach partition r0_0
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r0_0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 60 | 1830 | 107
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 0 | null | null
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r0_0' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row r0_0_c_idx
+done SELECT 1
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r0_0'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row ck_r0 | c | t | 0
+row fk_r0 | f | t | 0
+done SELECT 2
+ready I
+> insert into r0_0 values (1000, 'free', 1)
+error | S ERROR | C 23503 | M insert or update on table "r0_0" violates foreign key constraint "fk_r0" | D Key (a)=(1000) is not present in table "fr0". | s public | t r0_0 | n fk_r0
+ready I
+> delete from r0_0 where a = 1000
+done DELETE 0
+ready I
+> alter table r0 attach partition r0_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r0 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r0_0 | 60 | 1830 | 107 | b0
+done SELECT 1
+ready I
+> select * from r0 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r0 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 11 | 271
+done SELECT 1
+ready I
+> select count(*), sum(a) from r0 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r0 values (77, 'last', 1)
+error | S ERROR | C 23503 | M insert or update on table "r0_0" violates foreign key constraint "fk_r0" | D Key (a)=(77) is not present in table "fr0". | s public | t r0_0 | n fk_r0
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r0'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+row i_r0 | t
+done SELECT 1
+ready I
+> drop table if exists r0, r0_0, fr0 cascade
+done DROP TABLE
+ready I
+> create table r1 (a int not null, b text, c int) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table r1_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> alter table r1 attach partition r1_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r1 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+done SELECT 0
+ready I
+> select * from r1 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r1 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> select count(*), sum(a) from r1 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r1 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+done SELECT 0
+ready I
+> select * from r1 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r1 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> select count(*), sum(a) from r1 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> insert into r1 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | null
+row 52 | null
+row 53 | null
+row 54 | null
+row 55 | null
+row 56 | null
+row 57 | null
+row 58 | null
+row 59 | null
+row 60 | null
+done INSERT 0 10
+ready I
+> insert into r1 values (200, 'no key there', 0)
+done INSERT 0 1
+ready I
+> delete from r1 where a = 200
+done DELETE 1
+ready I
+> update r1 set c = c + 1 where b = 'b2'
+done UPDATE 0
+ready I
+> update r1 set a = a + 1 where a = 60
+done UPDATE 1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r1 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r1_0 | 10 | 556 | null | n51
+done SELECT 1
+ready I
+> select * from r1 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r1 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> select count(*), sum(a) from r1 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> alter table r1 detach partition r1_0
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r1_0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 10 | 556 | null
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r1
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 0 | null | null
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r1_0' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+done SELECT 0
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r1_0'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+done SELECT 0
+ready I
+> insert into r1_0 values (1000, 'free', 1)
+done INSERT 0 1
+ready I
+> delete from r1_0 where a = 1000
+done DELETE 1
+ready I
+> drop table if exists r1, r1_0 cascade
+done DROP TABLE
+ready I
+> create table r2 (a int not null, b text, c int, constraint ck_r2 check (c > -5)) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table fr2 (a int primary key)
+done CREATE TABLE
+ready I
+> insert into fr2 select generate_series(1, 60)
+done INSERT 0 60
+ready I
+> alter table r2 add constraint fk_r2 foreign key (a) references fr2
+done ALTER TABLE
+ready I
+> create table r2_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r2_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r2'::regclass, 2, 0, i)
+done INSERT 0 25
+ready I
+> alter table r2_0 add constraint ck_r2 check (c > -5)
+done ALTER TABLE
+ready I
+> alter table r2_0 add constraint fk_r2 foreign key (a) references fr2
+done ALTER TABLE
+ready I
+> alter table r2 attach partition r2_0 for values with (modulus 2, remainder 0)
+done ALTER TABLE
+ready I
+> create table r2_1 (a int not null, x int, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r2_1 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r2'::regclass, 2, 1, i)
+done INSERT 0 25
+ready I
+> alter table r2_1 drop column x
+done ALTER TABLE
+ready I
+> alter table r2_1 add constraint ck_r2 check (c > -5)
+done ALTER TABLE
+ready I
+> alter table r2 attach partition r2_1 for values with (modulus 2, remainder 1)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r2 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r2_0 | 25 | 725 | 55 | b0
+row r2_1 | 25 | 550 | 45 | b0
+done SELECT 2
+ready I
+> select * from r2 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r2 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r2 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r2 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | null
+row 52 | null
+row 53 | null
+row 54 | null
+row 55 | null
+row 56 | null
+row 57 | null
+row 58 | null
+row 59 | null
+row 60 | null
+done INSERT 0 10
+ready I
+> insert into r2 values (200, 'no key there', 0)
+error | S ERROR | C 23503 | M insert or update on table "r2_1" violates foreign key constraint "fk_r2" | D Key (a)=(200) is not present in table "fr2". | s public | t r2_1 | n fk_r2
+ready I
+> delete from r2 where a = 200
+done DELETE 0
+ready I
+> update r2 set c = c + 1 where b = 'b2'
+done UPDATE 7
+ready I
+> update r2 set a = a + 1 where a = 60
+error | S ERROR | C 23503 | M insert or update on table "r2_1" violates foreign key constraint "fk_r2" | D Key (a)=(61) is not present in table "fr2". | s public | t r2_1 | n fk_r2
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r2 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r2_0 | 31 | 1054 | 60 | b0
+row r2_1 | 29 | 776 | 47 | b0
+done SELECT 2
+ready I
+> select * from r2 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r2 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 11 | 271
+done SELECT 1
+ready I
+> select count(*), sum(a) from r2 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table r2 detach partition r2_0
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r2_0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 31 | 1054 | 60
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r2
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 29 | 776 | 47
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r2_0' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+done SELECT 0
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r2_0'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row ck_r2 | c | t | 0
+row fk_r2 | f | t | 0
+done SELECT 2
+ready I
+> insert into r2_0 values (1000, 'free', 1)
+error | S ERROR | C 23503 | M insert or update on table "r2_0" violates foreign key constraint "fk_r2" | D Key (a)=(1000) is not present in table "fr2". | s public | t r2_0 | n fk_r2
+ready I
+> delete from r2_0 where a = 1000
+done DELETE 0
+ready I
+> truncate r2_0
+done TRUNCATE TABLE
+ready I
+> alter table r2 attach partition r2_0 for values with (modulus 2, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r2 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r2_1 | 29 | 776 | 47 | b0
+done SELECT 1
+ready I
+> select * from r2 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 40 | b5 | 0
+done SELECT 3
+ready I
+> select count(*), sum(a) from r2 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 119
+done SELECT 1
+ready I
+> select count(*), sum(a) from r2 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 3 | 61
+done SELECT 1
+ready I
+> insert into r2 values (77, 'last', 1)
+error | S ERROR | C 23503 | M insert or update on table "r2_0" violates foreign key constraint "fk_r2" | D Key (a)=(77) is not present in table "fr2". | s public | t r2_0 | n fk_r2
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r2'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+done SELECT 0
+ready I
+> drop table if exists r2, r2_0, r2_1, fr2 cascade
+done DROP TABLE
+ready I
+> create table r3 (a int not null, gone int, b text, c int) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r3 drop column gone
+done ALTER TABLE
+ready I
+> create table r3_0 (a int not null, x int, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r3_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r3'::regclass, 3, 0, i)
+done INSERT 0 18
+ready I
+> alter table r3_0 drop column x
+done ALTER TABLE
+ready I
+> alter table r3 attach partition r3_0 for values with (modulus 3, remainder 0)
+done ALTER TABLE
+ready I
+> create table r3_1 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r3_1 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r3'::regclass, 3, 1, i)
+done INSERT 0 13
+ready I
+> insert into r3_1 (a, b, c) values (56, 'dup', 1)
+done INSERT 0 1
+ready I
+> alter table r3 attach partition r3_1 for values with (modulus 3, remainder 1)
+error | S ERROR | C 23514 | M partition constraint of relation "r3_1" is violated by some row | s public | t r3_1
+ready I
+> create table r3_2 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r3_2 (a, b, c) values (95, 'far', -9)
+done INSERT 0 1
+ready I
+> alter table r3 attach partition r3_2 for values with (modulus 3, remainder 2)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r3 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r3_0 | 18 | 454 | 39 | b0
+row r3_2 | 1 | 95 | -9 | far
+done SELECT 2
+ready I
+> select * from r3 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 18 | b4 | 3
+done SELECT 1
+ready I
+> select count(*), sum(a) from r3 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 145
+done SELECT 1
+ready I
+> select count(*), sum(a) from r3 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 2 | 22
+done SELECT 1
+ready I
+> alter table r3 add primary key (a)
+done ALTER TABLE
+ready I
+> create index i_r3 on r3 (c)
+done CREATE INDEX
+ready I
+> create unique index j_r3 on r3 (a, c)
+done CREATE INDEX
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r3 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r3_0 | 18 | 454 | 39 | b0
+row r3_2 | 1 | 95 | -9 | far
+done SELECT 2
+ready I
+> select * from r3 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 18 | b4 | 3
+done SELECT 1
+ready I
+> select count(*), sum(a) from r3 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 145
+done SELECT 1
+ready I
+> select count(*), sum(a) from r3 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 2 | 22
+done SELECT 1
+ready I
+> insert into r3 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+error | S ERROR | C 23514 | M no partition of relation "r3" found for row | D Partition key of the failing row contains (a) = (52). | s public | t r3
+ready I
+> insert into r3 values (5, 'again', 0), (52, 'again', 1) on conflict (a) do update set b = excluded.b, c = r3.c + 1
+error | S ERROR | C 23514 | M no partition of relation "r3" found for row | D Partition key of the failing row contains (a) = (52). | s public | t r3
+ready I
+> insert into r3 values (200, 'no key there', 0)
+done INSERT 0 1
+ready I
+> delete from r3 where a = 200
+done DELETE 1
+ready I
+> update r3 set c = c + 1 where b = 'b2'
+done UPDATE 2
+ready I
+> update r3 set a = a + 1 where a = 60
+done UPDATE 0
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r3 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r3_0 | 18 | 454 | 41 | b0
+row r3_2 | 1 | 95 | -9 | far
+done SELECT 2
+ready I
+> select * from r3 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 18 | b4 | 3
+done SELECT 1
+ready I
+> select count(*), sum(a) from r3 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 6 | 147
+done SELECT 1
+ready I
+> select count(*), sum(a) from r3 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 2 | 22
+done SELECT 1
+ready I
+> alter table r3 detach partition r3_0
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r3_0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 18 | 454 | 41
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r3
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 1 | 95 | -9
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r3_0' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row r3_0_a_c_idx
+row r3_0_c_idx
+row r3_0_pkey
+done SELECT 3
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r3_0'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row r3_0_pkey | p | t | 0
+done SELECT 1
+ready I
+> truncate r3_0
+done TRUNCATE TABLE
+ready I
+> alter table r3 drop constraint r3_pkey
+done ALTER TABLE
+ready I
+> alter table r3_0 drop constraint if exists r3_0_pkey
+done ALTER TABLE
+ready I
+> alter table r3_0 drop constraint if exists pk_r3_0
+done ALTER TABLE
+ready I
+> alter table r3 attach partition r3_0 for values with (modulus 3, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r3 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r3_2 | 1 | 95 | -9 | far
+done SELECT 1
+ready I
+> select * from r3 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r3 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> select count(*), sum(a) from r3 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> insert into r3 values (77, 'last', 1)
+done INSERT 0 1
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r3'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+row i_r3 | t
+row j_r3 | t
+done SELECT 2
+ready I
+> drop table if exists r3, r3_0, r3_1, r3_2 cascade
+done DROP TABLE
+ready I
+> create table r4 (a int not null, b text) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r4 add column c int default 3
+done ALTER TABLE
+ready I
+> alter table r4 add constraint ck_r4 check (c > -5)
+done ALTER TABLE
+ready I
+> create table r4_0 (a int not null, x int, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r4_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r4'::regclass, 2, 0, i)
+done INSERT 0 25
+ready I
+> alter table r4_0 drop column x
+done ALTER TABLE
+ready I
+> alter table r4_0 add constraint ck_r4 check (c > -5)
+done ALTER TABLE
+ready I
+> create index own_r4_0 on r4_0 (c)
+done CREATE INDEX
+ready I
+> alter table r4 attach partition r4_0 for values with (modulus 2, remainder 0)
+done ALTER TABLE
+ready I
+> create table r4_1 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r4_1 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r4'::regclass, 2, 1, i)
+done INSERT 0 25
+ready I
+> alter table r4_1 add constraint ck_r4 check (c > -5)
+done ALTER TABLE
+ready I
+> create index own_r4_1 on r4_1 (c)
+done CREATE INDEX
+ready I
+> alter table r4 attach partition r4_1 for values with (modulus 2, remainder 1)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r4 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r4_0 | 25 | 725 | 55 | b0
+row r4_1 | 25 | 550 | 45 | b0
+done SELECT 2
+ready I
+> select * from r4 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r4 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r4 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table only r4 add constraint r4_pkey primary key (a)
+done ALTER TABLE
+ready I
+> update r4 set c = c + 1 where a = 4
+done UPDATE 1
+ready I
+> delete from r4 where a = 45
+done DELETE 1
+ready I
+> alter table only r4_0 add constraint pk_r4_0 primary key (a)
+done ALTER TABLE
+ready I
+> alter index r4_pkey attach partition pk_r4_0
+done ALTER INDEX
+ready I
+> alter table only r4_1 add constraint pk_r4_1 primary key (a)
+done ALTER TABLE
+ready I
+> alter index r4_pkey attach partition pk_r4_1
+done ALTER INDEX
+ready I
+> create index i_r4 on only r4 (c)
+done CREATE INDEX
+ready I
+> create index i_r4_0 on r4_0 (c)
+done CREATE INDEX
+ready I
+> alter index i_r4 attach partition i_r4_0
+done ALTER INDEX
+ready I
+> create index i_r4_1 on r4_1 (c)
+done CREATE INDEX
+ready I
+> alter index i_r4 attach partition i_r4_1
+done ALTER INDEX
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r4 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r4_0 | 24 | 680 | 55 | b0
+row r4_1 | 25 | 550 | 46 | b0
+done SELECT 2
+ready I
+> select * from r4 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r4 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r4 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r4 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | 3
+row 52 | 3
+row 53 | 3
+row 54 | 3
+row 55 | 3
+row 56 | 3
+row 57 | 3
+row 58 | 3
+row 59 | 3
+row 60 | 3
+done INSERT 0 10
+ready I
+> insert into r4 values (5, 'again', 0), (52, 'again', 1) on conflict (a) do update set b = excluded.b, c = r4.c + 1
+done INSERT 0 2
+ready I
+> insert into r4 values (200, 'no key there', 0)
+done INSERT 0 1
+ready I
+> delete from r4 where a = 200
+done DELETE 1
+ready I
+> update r4 set c = c + 1 where b = 'b2'
+done UPDATE 7
+ready I
+> update r4 set a = a + 1 where a = 60
+done UPDATE 1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r4 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r4_0 | 29 | 949 | 76 | again
+row r4_1 | 30 | 837 | 64 | again
+done SELECT 2
+ready I
+> select * from r4 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r4 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 20 | 775
+done SELECT 1
+ready I
+> select count(*), sum(a) from r4 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table r4 detach partition r4_0
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r4_0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 29 | 949 | 76
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r4
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 30 | 837 | 64
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r4_0' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row i_r4_0
+row own_r4_0
+row pk_r4_0
+done SELECT 3
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r4_0'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row ck_r4 | c | t | 0
+row pk_r4_0 | p | t | 0
+done SELECT 2
+ready I
+> insert into r4_0 values (1000, 'free', 1)
+done INSERT 0 1
+ready I
+> delete from r4_0 where a = 1000
+done DELETE 1
+ready I
+> alter table r4 drop constraint r4_pkey
+done ALTER TABLE
+ready I
+> alter table r4_0 drop constraint if exists r4_0_pkey
+done ALTER TABLE
+ready I
+> alter table r4_0 drop constraint if exists pk_r4_0
+done ALTER TABLE
+ready I
+> drop table if exists r4, r4_0, r4_1 cascade
+done DROP TABLE
+ready I
+> create table r5 (a int not null, b text, c int) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table fr5 (a int primary key)
+done CREATE TABLE
+ready I
+> insert into fr5 select generate_series(1, 60)
+done INSERT 0 60
+ready I
+> alter table r5 add constraint fk_r5 foreign key (a) references fr5
+done ALTER TABLE
+ready I
+> create table r5_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r5_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r5'::regclass, 2, 0, i)
+done INSERT 0 25
+ready I
+> insert into r5_0 (a, b, c) values (80, 'far', -9)
+done INSERT 0 1
+ready I
+> create index own_r5_0 on r5_0 (c)
+done CREATE INDEX
+ready I
+> alter table r5_0 add constraint fk_r5 foreign key (a) references fr5
+error | S ERROR | C 23503 | M insert or update on table "r5_0" violates foreign key constraint "fk_r5" | D Key (a)=(80) is not present in table "fr5". | s public | t r5_0 | n fk_r5
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r5 attach partition r5_0 for values with (modulus 2, remainder 0)
+error | S ERROR | C 23503 | M insert or update on table "r5_0" violates foreign key constraint "fk_r5" | D Key (a)=(80) is not present in table "fr5". | s public | t r5_0 | n fk_r5
+ready E
+> select count(*), sum(c) from r5
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> commit
+done ROLLBACK
+ready I
+> alter table r5 attach partition r5_0 for values with (modulus 2, remainder 0)
+error | S ERROR | C 23503 | M insert or update on table "r5_0" violates foreign key constraint "fk_r5" | D Key (a)=(80) is not present in table "fr5". | s public | t r5_0 | n fk_r5
+ready I
+> create table r5_1 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r5_1 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r5'::regclass, 2, 1, i)
+done INSERT 0 25
+ready I
+> alter table r5_1 add constraint fk_r5 foreign key (a) references fr5
+done ALTER TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r5 attach partition r5_1 for values with (modulus 2, remainder 1)
+done ALTER TABLE
+ready T
+> select count(*), sum(c) from r5
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 25 | 45
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> alter table r5 attach partition r5_1 for values with (modulus 2, remainder 1)
+error | S ERROR | C 42809 | M "r5_1" is already a partition
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r5 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r5_1 | 25 | 550 | 45 | b0
+done SELECT 1
+ready I
+> select * from r5 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 40 | b5 | 0
+done SELECT 3
+ready I
+> select count(*), sum(a) from r5 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 4 | 82
+done SELECT 1
+ready I
+> select count(*), sum(a) from r5 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 3 | 61
+done SELECT 1
+ready I
+> insert into r5 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+error | S ERROR | C 23514 | M no partition of relation "r5" found for row | D Partition key of the failing row contains (a) = (51). | s public | t r5
+ready I
+> insert into r5 values (200, 'no key there', 0)
+error | S ERROR | C 23503 | M insert or update on table "r5_1" violates foreign key constraint "fk_r5" | D Key (a)=(200) is not present in table "fr5". | s public | t r5_1 | n fk_r5
+ready I
+> delete from r5 where a = 200
+done DELETE 0
+ready I
+> update r5 set c = c + 1 where b = 'b2'
+done UPDATE 2
+ready I
+> update r5 set a = a + 1 where a = 60
+done UPDATE 0
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r5 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r5_1 | 25 | 550 | 47 | b0
+done SELECT 1
+ready I
+> select * from r5 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 40 | b5 | 0
+done SELECT 3
+ready I
+> select count(*), sum(a) from r5 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 119
+done SELECT 1
+ready I
+> select count(*), sum(a) from r5 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 3 | 61
+done SELECT 1
+ready I
+> alter table r5 detach partition r5_0
+error | S ERROR | C 42P01 | M relation "r5_0" is not a partition of relation "r5"
+ready I
+> select count(*), sum(a), sum(c) from r5_0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 26 | 805 | 46
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r5
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 25 | 550 | 47
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r5_0' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row own_r5_0
+done SELECT 1
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r5_0'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+done SELECT 0
+ready I
+> drop table if exists r5, r5_0, r5_1, fr5 cascade
+done DROP TABLE
+ready I
+> create table r6 (a int not null, b text, c int, constraint ck_r6 check (c > -5)) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table fr6 (a int primary key)
+done CREATE TABLE
+ready I
+> insert into fr6 select generate_series(1, 60)
+done INSERT 0 60
+ready I
+> alter table r6 add constraint u_r6 unique (b, a)
+done ALTER TABLE
+ready I
+> alter table r6 add constraint fk_r6 foreign key (a) references fr6
+done ALTER TABLE
+ready I
+> create table r6_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r6_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r6'::regclass, 3, 0, i)
+done INSERT 0 18
+ready I
+> alter table r6_0 add constraint ck_r6 check (c > -5)
+done ALTER TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r6 attach partition r6_0 for values with (modulus 3, remainder 0)
+done ALTER TABLE
+ready T
+> select count(*), sum(c) from r6
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 18 | 39
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> alter table r6 attach partition r6_0 for values with (modulus 3, remainder 0)
+done ALTER TABLE
+ready I
+> create table r6_1 (a int not null, b text)
+done CREATE TABLE
+ready I
+> alter table r6_1 add column c int default 11
+done ALTER TABLE
+ready I
+> insert into r6_1 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r6'::regclass, 3, 1, i) and i % 9 > 0
+done INSERT 0 12
+ready I
+> alter table r6_1 add constraint ck_r6 check (c > -5)
+done ALTER TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r6 attach partition r6_1 for values with (modulus 3, remainder 1)
+done ALTER TABLE
+ready T
+> select count(*), sum(c) from r6
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 30 | 60
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> alter table r6 attach partition r6_1 for values with (modulus 3, remainder 1)
+error | S ERROR | C 42809 | M "r6_1" is already a partition
+ready I
+> create table r6_2 (a int not null, x int, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r6_2 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r6'::regclass, 3, 2, i)
+done INSERT 0 19
+ready I
+> alter table r6_2 drop column x
+done ALTER TABLE
+ready I
+> alter table r6_2 add constraint ck_r6 check (c > -5)
+done ALTER TABLE
+ready I
+> create index own_r6_2 on r6_2 (c)
+done CREATE INDEX
+ready I
+> alter table r6_2 add unique (b, a)
+done ALTER TABLE
+ready I
+> alter table r6_2 add constraint fk_r6 foreign key (a) references fr6
+done ALTER TABLE
+ready I
+> alter table r6 attach partition r6_2 for values with (modulus 3, remainder 2)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r6 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r6_0 | 18 | 454 | 39 | b0
+row r6_1 | 12 | 296 | 21 | b0
+row r6_2 | 19 | 489 | 39 | b0
+done SELECT 3
+ready I
+> select * from r6 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r6 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r6 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r6 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | null
+row 52 | null
+row 53 | null
+row 54 | null
+row 55 | null
+row 56 | null
+row 57 | null
+row 58 | null
+row 59 | null
+row 60 | null
+done INSERT 0 10
+ready I
+> insert into r6 values (6, 'b6', 0) on conflict (b, a) do nothing
+done INSERT 0 0
+ready I
+> insert into r6 values (200, 'no key there', 0)
+error | S ERROR | C 23503 | M insert or update on table "r6_0" violates foreign key constraint "fk_r6" | D Key (a)=(200) is not present in table "fr6". | s public | t r6_0 | n fk_r6
+ready I
+> delete from r6 where a = 200
+done DELETE 0
+ready I
+> update r6 set c = c + 1 where b = 'b2'
+done UPDATE 7
+ready I
+> update r6 set a = a + 1 where a = 60
+error | S ERROR | C 23503 | M insert or update on table "r6_1" violates foreign key constraint "fk_r6" | D Key (a)=(61) is not present in table "fr6". | s public | t r6_1 | n fk_r6
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r6 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r6_0 | 22 | 676 | 41 | b0
+row r6_1 | 17 | 573 | 22 | b0
+row r6_2 | 20 | 545 | 43 | b0
+done SELECT 3
+ready I
+> select * from r6 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r6 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 11 | 271
+done SELECT 1
+ready I
+> select count(*), sum(a) from r6 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table r6 detach partition r6_2
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r6_2
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 20 | 545 | 43
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r6
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 39 | 1249 | 63
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r6_2' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row own_r6_2
+row r6_2_b_a_key
+done SELECT 2
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r6_2'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row ck_r6 | c | t | 0
+row fk_r6 | f | t | 0
+row r6_2_b_a_key | u | t | 0
+done SELECT 3
+ready I
+> alter table r6 attach partition r6_2 for values with (modulus 3, remainder 2)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r6 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r6_0 | 22 | 676 | 41 | b0
+row r6_1 | 17 | 573 | 22 | b0
+row r6_2 | 20 | 545 | 43 | b0
+done SELECT 3
+ready I
+> select * from r6 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r6 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 11 | 271
+done SELECT 1
+ready I
+> select count(*), sum(a) from r6 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r6 values (77, 'last', 1)
+error | S ERROR | C 23503 | M insert or update on table "r6_2" violates foreign key constraint "fk_r6" | D Key (a)=(77) is not present in table "fr6". | s public | t r6_2 | n fk_r6
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r6'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+row u_r6 | t
+done SELECT 1
+ready I
+> drop table if exists r6, r6_0, r6_1, r6_2, fr6 cascade
+done DROP TABLE
+ready I
+> create table r7 (a int not null, gone int, b text) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r7 add column c int
+done ALTER TABLE
+ready I
+> alter table r7 add constraint ck_r7 check (c > -5)
+done ALTER TABLE
+ready I
+> alter table r7 drop column gone
+done ALTER TABLE
+ready I
+> create table r7_0 (a int not null, x int, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r7_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r7'::regclass, 1, 0, i)
+done INSERT 0 50
+ready I
+> update r7_0 set x = a
+done UPDATE 50
+ready I
+> alter table r7_0 drop column x
+done ALTER TABLE
+ready I
+> alter table r7_0 add constraint ck_r7 check (c > -5)
+done ALTER TABLE
+ready I
+> create index own_r7_0 on r7_0 (c)
+done CREATE INDEX
+ready I
+> alter table r7 attach partition r7_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r7 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r7_0 | 50 | 1275 | 100 | b0
+done SELECT 1
+ready I
+> select * from r7 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r7 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r7 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table r7 add primary key (a)
+done ALTER TABLE
+ready I
+> alter table r7 add constraint u_r7 unique (b, a)
+done ALTER TABLE
+ready I
+> create index i_r7 on r7 (c)
+done CREATE INDEX
+ready I
+> create unique index j_r7 on r7 (a, c)
+done CREATE INDEX
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r7 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r7_0 | 50 | 1275 | 100 | b0
+done SELECT 1
+ready I
+> select * from r7 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r7 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r7 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r7 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | null
+row 52 | null
+row 53 | null
+row 54 | null
+row 55 | null
+row 56 | null
+row 57 | null
+row 58 | null
+row 59 | null
+row 60 | null
+done INSERT 0 10
+ready I
+> insert into r7 values (5, 'again', 0), (52, 'again', 1) on conflict (a) do update set b = excluded.b, c = r7.c + 1
+done INSERT 0 2
+ready I
+> insert into r7 values (6, 'b6', 0) on conflict (b, a) do nothing
+done INSERT 0 0
+ready I
+> insert into r7 values (200, 'no key there', 0)
+done INSERT 0 1
+ready I
+> delete from r7 where a = 200
+done DELETE 1
+ready I
+> update r7 set c = c + 1 where b = 'b2'
+done UPDATE 7
+ready I
+> update r7 set a = a + 1 where a = 60
+done UPDATE 1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r7 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r7_0 | 60 | 1831 | 108 | again
+done SELECT 1
+ready I
+> select * from r7 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r7 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 11 | 271
+done SELECT 1
+ready I
+> select count(*), sum(a) from r7 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table r7 detach partition r7_0
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r7_0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 60 | 1831 | 108
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r7
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 0 | null | null
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r7_0' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row own_r7_0
+row r7_0_a_c_idx
+row r7_0_b_a_key
+row r7_0_pkey
+done SELECT 4
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r7_0'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row ck_r7 | c | t | 0
+row r7_0_b_a_key | u | t | 0
+row r7_0_pkey | p | t | 0
+done SELECT 3
+ready I
+> insert into r7_0 values (1000, 'free', 1)
+done INSERT 0 1
+ready I
+> delete from r7_0 where a = 1000
+done DELETE 1
+ready I
+> truncate r7_0
+done TRUNCATE TABLE
+ready I
+> alter table r7 attach partition r7_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r7 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+done SELECT 0
+ready I
+> select * from r7 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r7 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> select count(*), sum(a) from r7 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> insert into r7 values (77, 'last', 1)
+done INSERT 0 1
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r7'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+row i_r7 | t
+row j_r7 | t
+row r7_pkey | t
+row u_r7 | t
+done SELECT 4
+ready I
+> drop table if exists r7, r7_0 cascade
+done DROP TABLE
+ready I
+> create table r8 (a int not null, gone int, b text, c int, constraint ck_r8 check (c > -5)) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r8 drop column gone
+done ALTER TABLE
+ready I
+> create table r8_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> alter table r8_0 add constraint ck_r8 check (c > -5)
+done ALTER TABLE
+ready I
+> create index own_r8_0 on r8_0 (c)
+done CREATE INDEX
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r8 attach partition r8_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready T
+> select count(*), sum(c) from r8
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> alter table r8 attach partition r8_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r8 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+done SELECT 0
+ready I
+> select * from r8 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r8 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> select count(*), sum(a) from r8 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> insert into r8 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | null
+row 52 | null
+row 53 | null
+row 54 | null
+row 55 | null
+row 56 | null
+row 57 | null
+row 58 | null
+row 59 | null
+row 60 | null
+done INSERT 0 10
+ready I
+> insert into r8 values (200, 'no key there', 0)
+done INSERT 0 1
+ready I
+> delete from r8 where a = 200
+done DELETE 1
+ready I
+> update r8 set c = c + 1 where b = 'b2'
+done UPDATE 0
+ready I
+> update r8 set a = a + 1 where a = 60
+done UPDATE 1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r8 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r8_0 | 10 | 556 | null | n51
+done SELECT 1
+ready I
+> select * from r8 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r8 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> select count(*), sum(a) from r8 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> alter table r8 detach partition r8_0
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r8_0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 10 | 556 | null
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r8
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 0 | null | null
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r8_0' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row own_r8_0
+done SELECT 1
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r8_0'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row ck_r8 | c | t | 0
+done SELECT 1
+ready I
+> insert into r8_0 values (1000, 'free', 1)
+done INSERT 0 1
+ready I
+> delete from r8_0 where a = 1000
+done DELETE 1
+ready I
+> drop table if exists r8, r8_0 cascade
+done DROP TABLE
+ready I
+> create table r9 (a int not null, b text, c int, constraint ck_r9 check (c > -5)) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table r9_0 (a int not null, b text)
+done CREATE TABLE
+ready I
+> alter table r9_0 add column c int default 11
+done ALTER TABLE
+ready I
+> insert into r9_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r9'::regclass, 3, 0, i) and i % 9 > 0
+done INSERT 0 15
+ready I
+> alter table r9_0 add constraint ck_r9 check (c > -5)
+done ALTER TABLE
+ready I
+> alter table r9 attach partition r9_0 for values with (modulus 3, remainder 0)
+done ALTER TABLE
+ready I
+> create table r9_1 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r9_1 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r9'::regclass, 3, 1, i)
+done INSERT 0 13
+ready I
+> alter table r9_1 add constraint ck_r9 check (c > -5)
+done ALTER TABLE
+ready I
+> create index own_r9_1 on r9_1 (c)
+done CREATE INDEX
+ready I
+> alter table r9 attach partition r9_1 for values with (modulus 3, remainder 1)
+done ALTER TABLE
+ready I
+> create table r9_2 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r9_2 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r9'::regclass, 3, 2, i)
+done INSERT 0 19
+ready I
+> alter table r9_2 add constraint ck_r9 check (c > -5)
+done ALTER TABLE
+ready I
+> create index own_r9_2 on r9_2 (c)
+done CREATE INDEX
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r9 attach partition r9_2 for values with (modulus 3, remainder 2)
+done ALTER TABLE
+ready T
+> select count(*), sum(c) from r9
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 47 | 95
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> alter table r9 attach partition r9_2 for values with (modulus 3, remainder 2)
+error | S ERROR | C 42809 | M "r9_2" is already a partition
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r9 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r9_0 | 15 | 364 | 34 | b0
+row r9_1 | 13 | 332 | 22 | b0
+row r9_2 | 19 | 489 | 39 | b0
+done SELECT 3
+ready I
+> select * from r9 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 40 | b5 | 0
+done SELECT 3
+ready I
+> select count(*), sum(a) from r9 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 9 | 237
+done SELECT 1
+ready I
+> select count(*), sum(a) from r9 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 6 | 157
+done SELECT 1
+ready I
+> alter table r9 add constraint u_r9 unique (b, a)
+done ALTER TABLE
+ready I
+> create index i_r9 on r9 (c)
+done CREATE INDEX
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r9 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r9_0 | 15 | 364 | 34 | b0
+row r9_1 | 13 | 332 | 22 | b0
+row r9_2 | 19 | 489 | 39 | b0
+done SELECT 3
+ready I
+> select * from r9 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 40 | b5 | 0
+done SELECT 3
+ready I
+> select count(*), sum(a) from r9 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 9 | 237
+done SELECT 1
+ready I
+> select count(*), sum(a) from r9 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 6 | 157
+done SELECT 1
+ready I
+> insert into r9 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | null
+row 52 | null
+row 53 | null
+row 54 | null
+row 55 | null
+row 56 | null
+row 57 | null
+row 58 | null
+row 59 | null
+row 60 | null
+done INSERT 0 10
+ready I
+> insert into r9 values (6, 'b6', 0) on conflict (b, a) do nothing
+done INSERT 0 0
+ready I
+> insert into r9 values (200, 'no key there', 0)
+done INSERT 0 1
+ready I
+> delete from r9 where a = 200
+done DELETE 1
+ready I
+> update r9 set c = c + 1 where b = 'b2'
+done UPDATE 7
+ready I
+> update r9 set a = a + 1 where a = 60
+done UPDATE 1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r9 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r9_0 | 18 | 526 | 36 | b0
+row r9_1 | 19 | 670 | 23 | b0
+row r9_2 | 20 | 545 | 43 | b0
+done SELECT 3
+ready I
+> select * from r9 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 40 | b5 | 0
+done SELECT 3
+ready I
+> select count(*), sum(a) from r9 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 253
+done SELECT 1
+ready I
+> select count(*), sum(a) from r9 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 6 | 157
+done SELECT 1
+ready I
+> alter table r9 detach partition r9_2
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r9_2
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 20 | 545 | 43
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r9
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 37 | 1196 | 59
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r9_2' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row own_r9_2
+row r9_2_b_a_key
+done SELECT 2
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r9_2'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row ck_r9 | c | t | 0
+row r9_2_b_a_key | u | t | 0
+done SELECT 2
+ready I
+> insert into r9_2 values (1000, 'free', 1)
+done INSERT 0 1
+ready I
+> delete from r9_2 where a = 1000
+done DELETE 1
+ready I
+> drop table if exists r9, r9_0, r9_1, r9_2 cascade
+done DROP TABLE
+ready I
+> create table r10 (a int not null, b text, c int, constraint ck_r10 check (c > -5)) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r10 add primary key (a)
+done ALTER TABLE
+ready I
+> create index i_r10 on r10 (c)
+done CREATE INDEX
+ready I
+> create unique index j_r10 on r10 (a, c)
+done CREATE INDEX
+ready I
+> create table r10_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r10_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r10'::regclass, 2, 0, i)
+done INSERT 0 25
+ready I
+> alter table r10_0 add constraint ck_r10 check (c > -5)
+done ALTER TABLE
+ready I
+> alter table r10 attach partition r10_0 for values with (modulus 2, remainder 0)
+done ALTER TABLE
+ready I
+> create table r10_1 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r10_1 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r10'::regclass, 2, 1, i)
+done INSERT 0 25
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r10 attach partition r10_1 for values with (modulus 2, remainder 1)
+error | S ERROR | C 42804 | M child table is missing constraint "ck_r10"
+ready E
+> select count(*), sum(c) from r10
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> alter table r10 attach partition r10_1 for values with (modulus 2, remainder 1)
+error | S ERROR | C 42804 | M child table is missing constraint "ck_r10"
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r10 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r10_0 | 25 | 725 | 55 | b0
+done SELECT 1
+ready I
+> select * from r10 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 18 | b4 | 3
+done SELECT 1
+ready I
+> select count(*), sum(a) from r10 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 6 | 173
+done SELECT 1
+ready I
+> select count(*), sum(a) from r10 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 4 | 114
+done SELECT 1
+ready I
+> insert into r10 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+error | S ERROR | C 23514 | M no partition of relation "r10" found for row | D Partition key of the failing row contains (a) = (55). | s public | t r10
+ready I
+> insert into r10 values (5, 'again', 0), (52, 'again', 1) on conflict (a) do update set b = excluded.b, c = r10.c + 1
+error | S ERROR | C 23514 | M no partition of relation "r10" found for row | D Partition key of the failing row contains (a) = (5). | s public | t r10
+ready I
+> insert into r10 values (200, 'no key there', 0)
+error | S ERROR | C 23514 | M no partition of relation "r10" found for row | D Partition key of the failing row contains (a) = (200). | s public | t r10
+ready I
+> delete from r10 where a = 200
+done DELETE 0
+ready I
+> update r10 set c = c + 1 where b = 'b2'
+done UPDATE 5
+ready I
+> update r10 set a = a + 1 where a = 60
+done UPDATE 0
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r10 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r10_0 | 25 | 725 | 60 | b0
+done SELECT 1
+ready I
+> select * from r10 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 18 | b4 | 3
+done SELECT 1
+ready I
+> select count(*), sum(a) from r10 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 6 | 152
+done SELECT 1
+ready I
+> select count(*), sum(a) from r10 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 4 | 114
+done SELECT 1
+ready I
+> alter table r10 detach partition r10_1
+error | S ERROR | C 42P01 | M relation "r10_1" is not a partition of relation "r10"
+ready I
+> select count(*), sum(a), sum(c) from r10_1
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 25 | 550 | 45
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r10
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 25 | 725 | 60
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r10_1' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+done SELECT 0
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r10_1'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+done SELECT 0
+ready I
+> truncate r10_1
+done TRUNCATE TABLE
+ready I
+> alter table r10 attach partition r10_1 for values with (modulus 2, remainder 1)
+error | S ERROR | C 42804 | M child table is missing constraint "ck_r10"
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r10 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r10_0 | 25 | 725 | 60 | b0
+done SELECT 1
+ready I
+> select * from r10 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 18 | b4 | 3
+done SELECT 1
+ready I
+> select count(*), sum(a) from r10 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 6 | 152
+done SELECT 1
+ready I
+> select count(*), sum(a) from r10 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 4 | 114
+done SELECT 1
+ready I
+> insert into r10 values (77, 'last', 1)
+done INSERT 0 1
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r10'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+row i_r10 | t
+row j_r10 | t
+row r10_pkey | t
+done SELECT 3
+ready I
+> drop table if exists r10, r10_0, r10_1 cascade
+done DROP TABLE
+ready I
+> create table r11 (a int not null, b text) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r11 add column c int
+done ALTER TABLE
+ready I
+> create table fr11 (a int primary key)
+done CREATE TABLE
+ready I
+> insert into fr11 select generate_series(1, 60)
+done INSERT 0 60
+ready I
+> alter table r11 add constraint u_r11 unique (b, a)
+done ALTER TABLE
+ready I
+> alter table r11 add constraint fk_r11 foreign key (a) references fr11
+done ALTER TABLE
+ready I
+> create index i_r11 on r11 (c)
+done CREATE INDEX
+ready I
+> create table r11_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r11_0 (a, b, c) values (45, 'dup', 1)
+done INSERT 0 1
+ready I
+> create index own_r11_0 on r11_0 (c)
+done CREATE INDEX
+ready I
+> alter table r11_0 add unique (b, a)
+done ALTER TABLE
+ready I
+> alter table r11_0 add constraint fk_r11 foreign key (a) references fr11
+done ALTER TABLE
+ready I
+> alter table r11 attach partition r11_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r11 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r11_0 | 1 | 45 | 1 | dup
+done SELECT 1
+ready I
+> select * from r11 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r11 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> select count(*), sum(a) from r11 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> insert into r11 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | null
+row 52 | null
+row 53 | null
+row 54 | null
+row 55 | null
+row 56 | null
+row 57 | null
+row 58 | null
+row 59 | null
+row 60 | null
+done INSERT 0 10
+ready I
+> insert into r11 values (6, 'b6', 0) on conflict (b, a) do nothing
+done INSERT 0 1
+ready I
+> insert into r11 values (200, 'no key there', 0)
+error | S ERROR | C 23503 | M insert or update on table "r11_0" violates foreign key constraint "fk_r11" | D Key (a)=(200) is not present in table "fr11". | s public | t r11_0 | n fk_r11
+ready I
+> delete from r11 where a = 200
+done DELETE 0
+ready I
+> update r11 set c = c + 1 where b = 'b2'
+done UPDATE 0
+ready I
+> update r11 set a = a + 1 where a = 60
+error | S ERROR | C 23503 | M insert or update on table "r11_0" violates foreign key constraint "fk_r11" | D Key (a)=(61) is not present in table "fr11". | s public | t r11_0 | n fk_r11
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r11 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r11_0 | 12 | 606 | 1 | b6
+done SELECT 1
+ready I
+> select * from r11 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r11 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> select count(*), sum(a) from r11 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> alter table r11 detach partition r11_0
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r11_0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 12 | 606 | 1
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r11
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 0 | null | null
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r11_0' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row own_r11_0
+row r11_0_b_a_key
+done SELECT 2
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r11_0'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row fk_r11 | f | t | 0
+row r11_0_b_a_key | u | t | 0
+done SELECT 2
+ready I
+> truncate r11_0
+done TRUNCATE TABLE
+ready I
+> alter table r11 attach partition r11_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r11 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+done SELECT 0
+ready I
+> select * from r11 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r11 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> select count(*), sum(a) from r11 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> insert into r11 values (77, 'last', 1)
+error | S ERROR | C 23503 | M insert or update on table "r11_0" violates foreign key constraint "fk_r11" | D Key (a)=(77) is not present in table "fr11". | s public | t r11_0 | n fk_r11
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r11'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+row i_r11 | t
+row u_r11 | t
+done SELECT 2
+ready I
+> drop table if exists r11, r11_0, fr11 cascade
+done DROP TABLE
+ready I
+> create table r12 (a int not null, b text) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r12 add column c int default 3
+done ALTER TABLE
+ready I
+> create index i_r12 on r12 (c)
+done CREATE INDEX
+ready I
+> create table r12_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r12 attach partition r12_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready T
+> select count(*), sum(c) from r12
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> alter table r12 attach partition r12_0 for values with (modulus 1, remainder 0)
+error | S ERROR | C 42809 | M "r12_0" is already a partition
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r12 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+done SELECT 0
+ready I
+> select * from r12 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r12 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> select count(*), sum(a) from r12 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> insert into r12 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | 3
+row 52 | 3
+row 53 | 3
+row 54 | 3
+row 55 | 3
+row 56 | 3
+row 57 | 3
+row 58 | 3
+row 59 | 3
+row 60 | 3
+done INSERT 0 10
+ready I
+> insert into r12 values (200, 'no key there', 0)
+done INSERT 0 1
+ready I
+> delete from r12 where a = 200
+done DELETE 1
+ready I
+> update r12 set c = c + 1 where b = 'b2'
+done UPDATE 0
+ready I
+> update r12 set a = a + 1 where a = 60
+done UPDATE 1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r12 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r12_0 | 10 | 556 | 30 | n51
+done SELECT 1
+ready I
+> select * from r12 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r12 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 556
+done SELECT 1
+ready I
+> select count(*), sum(a) from r12 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> alter table r12 detach partition r12_0
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r12_0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 10 | 556 | 30
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r12
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 0 | null | null
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r12_0' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row r12_0_c_idx
+done SELECT 1
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r12_0'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+done SELECT 0
+ready I
+> insert into r12_0 values (1000, 'free', 1)
+done INSERT 0 1
+ready I
+> delete from r12_0 where a = 1000
+done DELETE 1
+ready I
+> alter table r12 attach partition r12_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r12 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r12_0 | 10 | 556 | 30 | n51
+done SELECT 1
+ready I
+> select * from r12 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r12 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 556
+done SELECT 1
+ready I
+> select count(*), sum(a) from r12 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> insert into r12 values (77, 'last', 1)
+done INSERT 0 1
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r12'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+row i_r12 | t
+done SELECT 1
+ready I
+> drop table if exists r12, r12_0 cascade
+done DROP TABLE
+ready I
+> create table r13 (a int not null, gone int, b text) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r13 add column c int
+done ALTER TABLE
+ready I
+> alter table r13 add constraint ck_r13 check (c > -5)
+done ALTER TABLE
+ready I
+> alter table r13 drop column gone
+done ALTER TABLE
+ready I
+> create table r13_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r13_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r13'::regclass, 3, 0, i)
+done INSERT 0 18
+ready I
+> alter table r13_0 add constraint ck_r13 check (c > -5)
+done ALTER TABLE
+ready I
+> alter table r13 attach partition r13_0 for values with (modulus 3, remainder 0)
+done ALTER TABLE
+ready I
+> create table r13_1 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r13_1 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r13'::regclass, 3, 1, i)
+done INSERT 0 13
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r13 attach partition r13_1 for values with (modulus 3, remainder 1)
+error | S ERROR | C 42804 | M child table is missing constraint "ck_r13"
+ready E
+> select count(*), sum(c) from r13
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> alter table r13 attach partition r13_1 for values with (modulus 3, remainder 1)
+error | S ERROR | C 42804 | M child table is missing constraint "ck_r13"
+ready I
+> create table r13_2 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r13_2 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r13'::regclass, 3, 2, i)
+done INSERT 0 19
+ready I
+> alter table r13_2 add constraint ck_r13 check (c > -5)
+done ALTER TABLE
+ready I
+> alter table r13 attach partition r13_2 for values with (modulus 3, remainder 2)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r13 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r13_0 | 18 | 454 | 39 | b0
+row r13_2 | 19 | 489 | 39 | b0
+done SELECT 2
+ready I
+> select * from r13 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 9 | b2 | 4
+row 18 | b4 | 3
+done SELECT 2
+ready I
+> select count(*), sum(a) from r13 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 8 | 239
+done SELECT 1
+ready I
+> select count(*), sum(a) from r13 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 104
+done SELECT 1
+ready I
+> alter table only r13 add constraint r13_pkey primary key (a)
+done ALTER TABLE
+ready I
+> update r13 set c = c + 1 where a = 4
+done UPDATE 1
+ready I
+> delete from r13 where a = 45
+done DELETE 1
+ready I
+> alter table only r13_0 add constraint pk_r13_0 primary key (a)
+done ALTER TABLE
+ready I
+> alter index r13_pkey attach partition pk_r13_0
+done ALTER INDEX
+ready I
+> alter table only r13_1 add constraint pk_r13_1 primary key (a)
+done ALTER TABLE
+ready I
+> alter index r13_pkey attach partition pk_r13_1
+error | S ERROR | C 55000 | M cannot attach index "pk_r13_1" as a partition of index "r13_pkey" | D Index "pk_r13_1" is not an index on any partition of table "r13".
+ready I
+> alter table only r13_2 add constraint pk_r13_2 primary key (a)
+done ALTER TABLE
+ready I
+> alter index r13_pkey attach partition pk_r13_2
+done ALTER INDEX
+ready I
+> create index i_r13 on only r13 (c)
+done CREATE INDEX
+ready I
+> create index i_r13_2 on r13_2 (c)
+done CREATE INDEX
+ready I
+> alter index i_r13 attach partition i_r13_2
+done ALTER INDEX
+ready I
+> create index i_r13_0 on r13_0 (c)
+done CREATE INDEX
+ready I
+> alter index i_r13 attach partition i_r13_0
+done ALTER INDEX
+ready I
+> create index i_r13_1 on r13_1 (c)
+done CREATE INDEX
+ready I
+> alter index i_r13 attach partition i_r13_1
+error | S ERROR | C 55000 | M cannot attach index "i_r13_1" as a partition of index "i_r13" | D Index "i_r13_1" is not an index on any partition of table "r13".
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r13 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r13_0 | 17 | 409 | 40 | b0
+row r13_2 | 19 | 489 | 39 | b0
+done SELECT 2
+ready I
+> select * from r13 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 9 | b2 | 4
+row 18 | b4 | 3
+done SELECT 2
+ready I
+> select count(*), sum(a) from r13 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 8 | 239
+done SELECT 1
+ready I
+> select count(*), sum(a) from r13 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 104
+done SELECT 1
+ready I
+> insert into r13 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+error | S ERROR | C 23514 | M no partition of relation "r13" found for row | D Partition key of the failing row contains (a) = (52). | s public | t r13
+ready I
+> insert into r13 values (5, 'again', 0), (52, 'again', 1) on conflict (a) do update set b = excluded.b, c = r13.c + 1
+error | S ERROR | C 23514 | M no partition of relation "r13" found for row | D Partition key of the failing row contains (a) = (52). | s public | t r13
+ready I
+> insert into r13 values (200, 'no key there', 0)
+done INSERT 0 1
+ready I
+> delete from r13 where a = 200
+done DELETE 1
+ready I
+> update r13 set c = c + 1 where b = 'b2'
+done UPDATE 6
+ready I
+> update r13 set a = a + 1 where a = 60
+done UPDATE 0
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r13 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r13_0 | 17 | 409 | 42 | b0
+row r13_2 | 19 | 489 | 43 | b0
+done SELECT 2
+ready I
+> select * from r13 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 9 | b2 | 5
+row 18 | b4 | 3
+done SELECT 2
+ready I
+> select count(*), sum(a) from r13 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 9 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r13 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 104
+done SELECT 1
+ready I
+> alter table r13 detach partition r13_1
+error | S ERROR | C 42P01 | M relation "r13_1" is not a partition of relation "r13"
+ready I
+> select count(*), sum(a), sum(c) from r13_1
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 13 | 332 | 22
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r13
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 36 | 898 | 85
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r13_1' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row i_r13_1
+row pk_r13_1
+done SELECT 2
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r13_1'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row pk_r13_1 | p | t | 0
+done SELECT 1
+ready I
+> drop table if exists r13, r13_0, r13_1, r13_2 cascade
+done DROP TABLE
+ready I
+> create table r14 (a int not null, b text) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r14 add column c int default 3
+done ALTER TABLE
+ready I
+> create table fr14 (a int primary key)
+done CREATE TABLE
+ready I
+> insert into fr14 select generate_series(1, 60)
+done INSERT 0 60
+ready I
+> alter table r14 add primary key (a)
+done ALTER TABLE
+ready I
+> alter table r14 add constraint fk_r14 foreign key (a) references fr14
+done ALTER TABLE
+ready I
+> create unique index j_r14 on r14 (a, c)
+done CREATE INDEX
+ready I
+> create table r14_0 (a int not null, x int, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r14_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r14'::regclass, 2, 0, i)
+done INSERT 0 25
+ready I
+> alter table r14_0 drop column x
+done ALTER TABLE
+ready I
+> create index own_r14_0 on r14_0 (c)
+done CREATE INDEX
+ready I
+> alter table r14_0 add constraint fk_r14 foreign key (a) references fr14
+done ALTER TABLE
+ready I
+> alter table r14 attach partition r14_0 for values with (modulus 2, remainder 0)
+done ALTER TABLE
+ready I
+> create table r14_1 (a int not null, b text)
+done CREATE TABLE
+ready I
+> insert into r14_1 (a, b) select i, 'old' from generate_series(1, 50) i where satisfies_hash_partition('r14'::regclass, 2, 1, i) and i % 9 = 0
+done INSERT 0 2
+ready I
+> alter table r14_1 add column c int default 11
+done ALTER TABLE
+ready I
+> insert into r14_1 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r14'::regclass, 2, 1, i) and i % 9 > 0
+done INSERT 0 23
+ready I
+> alter table r14 attach partition r14_1 for values with (modulus 2, remainder 1)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r14 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r14_0 | 25 | 725 | 55 | b0
+row r14_1 | 25 | 550 | 62 | b0
+done SELECT 2
+ready I
+> select * from r14 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | old | 11
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r14 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r14 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r14 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | 3
+row 52 | 3
+row 53 | 3
+row 54 | 3
+row 55 | 3
+row 56 | 3
+row 57 | 3
+row 58 | 3
+row 59 | 3
+row 60 | 3
+done INSERT 0 10
+ready I
+> insert into r14 values (5, 'again', 0), (52, 'again', 1) on conflict (a) do update set b = excluded.b, c = r14.c + 1
+done INSERT 0 2
+ready I
+> insert into r14 values (200, 'no key there', 0)
+error | S ERROR | C 23503 | M insert or update on table "r14_1" violates foreign key constraint "fk_r14" | D Key (a)=(200) is not present in table "fr14". | s public | t r14_1 | n fk_r14
+ready I
+> delete from r14 where a = 200
+done DELETE 0
+ready I
+> update r14 set c = c + 1 where b = 'b2'
+done UPDATE 6
+ready I
+> update r14 set a = a + 1 where a = 60
+error | S ERROR | C 23503 | M insert or update on table "r14_1" violates foreign key constraint "fk_r14" | D Key (a)=(61) is not present in table "fr14". | s public | t r14_1 | n fk_r14
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r14 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r14_0 | 31 | 1054 | 79 | again
+row r14_1 | 29 | 776 | 76 | again
+done SELECT 2
+ready I
+> select * from r14 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | old | 11
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r14 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 20 | 774
+done SELECT 1
+ready I
+> select count(*), sum(a) from r14 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table r14 detach partition r14_1
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r14_1
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 29 | 776 | 76
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r14
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 31 | 1054 | 79
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r14_1' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row r14_1_a_c_idx
+row r14_1_pkey
+done SELECT 2
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r14_1'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row fk_r14 | f | t | 0
+row r14_1_pkey | p | t | 0
+done SELECT 2
+ready I
+> insert into r14_1 values (1000, 'free', 1)
+error | S ERROR | C 23503 | M insert or update on table "r14_1" violates foreign key constraint "fk_r14" | D Key (a)=(1000) is not present in table "fr14". | s public | t r14_1 | n fk_r14
+ready I
+> delete from r14_1 where a = 1000
+done DELETE 0
+ready I
+> truncate r14_1
+done TRUNCATE TABLE
+ready I
+> alter table r14 drop constraint r14_pkey
+done ALTER TABLE
+ready I
+> alter table r14_1 drop constraint if exists r14_1_pkey
+done ALTER TABLE
+ready I
+> alter table r14_1 drop constraint if exists pk_r14_1
+done ALTER TABLE
+ready I
+> drop table if exists r14, r14_0, r14_1, fr14 cascade
+done DROP TABLE
+ready I
+> create table r15 (a int not null, b text, c int) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table fr15 (a int primary key)
+done CREATE TABLE
+ready I
+> insert into fr15 select generate_series(1, 60)
+done INSERT 0 60
+ready I
+> create table r15_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r15_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r15'::regclass, 1, 0, i)
+done INSERT 0 50
+ready I
+> create index own_r15_0 on r15_0 (c)
+done CREATE INDEX
+ready I
+> alter table r15 attach partition r15_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r15 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r15_0 | 50 | 1275 | 100 | b0
+done SELECT 1
+ready I
+> select * from r15 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r15 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r15 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table r15 add primary key (a)
+done ALTER TABLE
+ready I
+> alter table r15 add constraint u_r15 unique (b, a)
+done ALTER TABLE
+ready I
+> alter table r15 add constraint fk_r15 foreign key (a) references fr15
+done ALTER TABLE
+ready I
+> create index i_r15 on r15 (c)
+done CREATE INDEX
+ready I
+> create unique index j_r15 on r15 (a, c)
+done CREATE INDEX
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r15 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r15_0 | 50 | 1275 | 100 | b0
+done SELECT 1
+ready I
+> select * from r15 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r15 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r15 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r15 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | null
+row 52 | null
+row 53 | null
+row 54 | null
+row 55 | null
+row 56 | null
+row 57 | null
+row 58 | null
+row 59 | null
+row 60 | null
+done INSERT 0 10
+ready I
+> insert into r15 values (5, 'again', 0), (52, 'again', 1) on conflict (a) do update set b = excluded.b, c = r15.c + 1
+done INSERT 0 2
+ready I
+> insert into r15 values (6, 'b6', 0) on conflict (b, a) do nothing
+done INSERT 0 0
+ready I
+> insert into r15 values (200, 'no key there', 0)
+error | S ERROR | C 23503 | M insert or update on table "r15_0" violates foreign key constraint "fk_r15" | D Key (a)=(200) is not present in table "fr15". | s public | t r15_0 | n fk_r15
+ready I
+> delete from r15 where a = 200
+done DELETE 0
+ready I
+> update r15 set c = c + 1 where b = 'b2'
+done UPDATE 7
+ready I
+> update r15 set a = a + 1 where a = 60
+error | S ERROR | C 23503 | M insert or update on table "r15_0" violates foreign key constraint "fk_r15" | D Key (a)=(61) is not present in table "fr15". | s public | t r15_0 | n fk_r15
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r15 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r15_0 | 60 | 1830 | 108 | again
+done SELECT 1
+ready I
+> select * from r15 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r15 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 11 | 271
+done SELECT 1
+ready I
+> select count(*), sum(a) from r15 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table r15 detach partition r15_0
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r15_0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 60 | 1830 | 108
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r15
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 0 | null | null
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r15_0' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row own_r15_0
+row r15_0_a_c_idx
+row r15_0_b_a_key
+row r15_0_pkey
+done SELECT 4
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r15_0'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row fk_r15 | f | t | 0
+row r15_0_b_a_key | u | t | 0
+row r15_0_pkey | p | t | 0
+done SELECT 3
+ready I
+> alter table r15 attach partition r15_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r15 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r15_0 | 60 | 1830 | 108 | again
+done SELECT 1
+ready I
+> select * from r15 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r15 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 11 | 271
+done SELECT 1
+ready I
+> select count(*), sum(a) from r15 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r15 values (77, 'last', 1)
+error | S ERROR | C 23503 | M insert or update on table "r15_0" violates foreign key constraint "fk_r15" | D Key (a)=(77) is not present in table "fr15". | s public | t r15_0 | n fk_r15
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r15'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+row i_r15 | t
+row j_r15 | t
+row r15_pkey | t
+row u_r15 | t
+done SELECT 4
+ready I
+> drop table if exists r15, r15_0, fr15 cascade
+done DROP TABLE
+ready I
+> create table r16 (a int not null, gone int, b text) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r16 add column c int
+done ALTER TABLE
+ready I
+> alter table r16 drop column gone
+done ALTER TABLE
+ready I
+> create table fr16 (a int primary key)
+done CREATE TABLE
+ready I
+> insert into fr16 select generate_series(1, 60)
+done INSERT 0 60
+ready I
+> create table r16_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r16_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r16'::regclass, 3, 0, i)
+done INSERT 0 18
+ready I
+> alter table r16 attach partition r16_0 for values with (modulus 3, remainder 0)
+done ALTER TABLE
+ready I
+> create table r16_1 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> alter table r16 attach partition r16_1 for values with (modulus 3, remainder 1)
+done ALTER TABLE
+ready I
+> create table r16_2 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r16_2 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r16'::regclass, 3, 2, i)
+done INSERT 0 19
+ready I
+> alter table r16 attach partition r16_2 for values with (modulus 3, remainder 2)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r16 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r16_0 | 18 | 454 | 39 | b0
+row r16_2 | 19 | 489 | 39 | b0
+done SELECT 2
+ready I
+> select * from r16 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 9 | b2 | 4
+row 18 | b4 | 3
+done SELECT 2
+ready I
+> select count(*), sum(a) from r16 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 8 | 239
+done SELECT 1
+ready I
+> select count(*), sum(a) from r16 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 104
+done SELECT 1
+ready I
+> alter table only r16 add constraint u_r16 unique (b, a)
+done ALTER TABLE
+ready I
+> alter table only r16_1 add constraint u_r16_1 unique (b, a)
+done ALTER TABLE
+ready I
+> alter index u_r16 attach partition u_r16_1
+done ALTER INDEX
+ready I
+> alter table only r16_0 add constraint u_r16_0 unique (b, a)
+done ALTER TABLE
+ready I
+> alter index u_r16 attach partition u_r16_0
+done ALTER INDEX
+ready I
+> alter table only r16_2 add constraint u_r16_2 unique (b, a)
+done ALTER TABLE
+ready I
+> alter index u_r16 attach partition u_r16_2
+done ALTER INDEX
+ready I
+> create index i_r16 on only r16 (c)
+done CREATE INDEX
+ready I
+> create index i_r16_1 on r16_1 (c)
+done CREATE INDEX
+ready I
+> alter index i_r16 attach partition i_r16_1
+done ALTER INDEX
+ready I
+> create index i_r16_0 on r16_0 (c)
+done CREATE INDEX
+ready I
+> alter index i_r16 attach partition i_r16_0
+done ALTER INDEX
+ready I
+> create index i_r16_2 on r16_2 (c)
+done CREATE INDEX
+ready I
+> alter index i_r16 attach partition i_r16_2
+done ALTER INDEX
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r16 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r16_0 | 18 | 454 | 39 | b0
+row r16_2 | 19 | 489 | 39 | b0
+done SELECT 2
+ready I
+> select * from r16 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 9 | b2 | 4
+row 18 | b4 | 3
+done SELECT 2
+ready I
+> select count(*), sum(a) from r16 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 8 | 239
+done SELECT 1
+ready I
+> select count(*), sum(a) from r16 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 104
+done SELECT 1
+ready I
+> insert into r16 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | null
+row 52 | null
+row 53 | null
+row 54 | null
+row 55 | null
+row 56 | null
+row 57 | null
+row 58 | null
+row 59 | null
+row 60 | null
+done INSERT 0 10
+ready I
+> insert into r16 values (6, 'b6', 0) on conflict (b, a) do nothing
+done INSERT 0 0
+ready I
+> insert into r16 values (200, 'no key there', 0)
+done INSERT 0 1
+ready I
+> delete from r16 where a = 200
+done DELETE 1
+ready I
+> update r16 set c = c + 1 where b = 'b2'
+done UPDATE 6
+ready I
+> update r16 set a = a + 1 where a = 60
+done UPDATE 1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r16 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r16_0 | 21 | 616 | 41 | b0
+row r16_1 | 6 | 338 | null | n52
+row r16_2 | 20 | 545 | 43 | b0
+done SELECT 3
+ready I
+> select * from r16 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 9 | b2 | 5
+row 18 | b4 | 3
+done SELECT 2
+ready I
+> select count(*), sum(a) from r16 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 9 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r16 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 104
+done SELECT 1
+ready I
+> alter table r16 detach partition r16_2
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r16_2
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 20 | 545 | 43
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r16
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 27 | 954 | 41
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r16_2' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row i_r16_2
+row u_r16_2
+done SELECT 2
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r16_2'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row u_r16_2 | u | t | 0
+done SELECT 1
+ready I
+> insert into r16_2 values (1000, 'free', 1)
+done INSERT 0 1
+ready I
+> delete from r16_2 where a = 1000
+done DELETE 1
+ready I
+> truncate r16_2
+done TRUNCATE TABLE
+ready I
+> alter table r16 attach partition r16_2 for values with (modulus 3, remainder 2)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r16 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r16_0 | 21 | 616 | 41 | b0
+row r16_1 | 6 | 338 | null | n52
+done SELECT 2
+ready I
+> select * from r16 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 18 | b4 | 3
+done SELECT 1
+ready I
+> select count(*), sum(a) from r16 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 6 | 147
+done SELECT 1
+ready I
+> select count(*), sum(a) from r16 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 2 | 22
+done SELECT 1
+ready I
+> insert into r16 values (77, 'last', 1)
+done INSERT 0 1
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r16'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+row i_r16 | t
+row u_r16 | t
+done SELECT 2
+ready I
+> drop table if exists r16, r16_0, r16_1, r16_2, fr16 cascade
+done DROP TABLE
+ready I
+> create table r17 (a int not null, b text) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r17 add column c int
+done ALTER TABLE
+ready I
+> create table r17_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r17_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r17'::regclass, 2, 0, i)
+done INSERT 0 25
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r17 attach partition r17_0 for values with (modulus 2, remainder 0)
+done ALTER TABLE
+ready T
+> select count(*), sum(c) from r17
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 25 | 55
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> alter table r17 attach partition r17_0 for values with (modulus 2, remainder 0)
+error | S ERROR | C 42809 | M "r17_0" is already a partition
+ready I
+> create table r17_1 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r17_1 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r17'::regclass, 2, 1, i)
+done INSERT 0 25
+ready I
+> create index own_r17_1 on r17_1 (c)
+done CREATE INDEX
+ready I
+> alter table r17 attach partition r17_1 for values with (modulus 2, remainder 1)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r17 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r17_0 | 25 | 725 | 55 | b0
+row r17_1 | 25 | 550 | 45 | b0
+done SELECT 2
+ready I
+> select * from r17 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r17 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r17 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> create index i_r17 on only r17 (c)
+done CREATE INDEX
+ready I
+> create index i_r17_1 on r17_1 (c)
+done CREATE INDEX
+ready I
+> alter index i_r17 attach partition i_r17_1
+done ALTER INDEX
+ready I
+> create index i_r17_0 on r17_0 (c)
+done CREATE INDEX
+ready I
+> alter index i_r17 attach partition i_r17_0
+done ALTER INDEX
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r17 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r17_0 | 25 | 725 | 55 | b0
+row r17_1 | 25 | 550 | 45 | b0
+done SELECT 2
+ready I
+> select * from r17 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r17 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r17 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r17 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | null
+row 52 | null
+row 53 | null
+row 54 | null
+row 55 | null
+row 56 | null
+row 57 | null
+row 58 | null
+row 59 | null
+row 60 | null
+done INSERT 0 10
+ready I
+> insert into r17 values (200, 'no key there', 0)
+done INSERT 0 1
+ready I
+> delete from r17 where a = 200
+done DELETE 1
+ready I
+> update r17 set c = c + 1 where b = 'b2'
+done UPDATE 7
+ready I
+> update r17 set a = a + 1 where a = 60
+done UPDATE 1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r17 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r17_0 | 30 | 994 | 60 | b0
+row r17_1 | 30 | 837 | 47 | b0
+done SELECT 2
+ready I
+> select * from r17 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r17 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 11 | 271
+done SELECT 1
+ready I
+> select count(*), sum(a) from r17 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table r17 detach partition r17_1
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r17_1
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 30 | 837 | 47
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r17
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 30 | 994 | 60
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r17_1' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row i_r17_1
+row own_r17_1
+done SELECT 2
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r17_1'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+done SELECT 0
+ready I
+> truncate r17_1
+done TRUNCATE TABLE
+ready I
+> drop table if exists r17, r17_0, r17_1 cascade
+done DROP TABLE
+ready I
+> create table r18 (a int not null, b text) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r18 add column c int default 3
+done ALTER TABLE
+ready I
+> create table r18_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r18_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r18'::regclass, 2, 0, i)
+done INSERT 0 25
+ready I
+> create index own_r18_0 on r18_0 (c)
+done CREATE INDEX
+ready I
+> alter table r18 attach partition r18_0 for values with (modulus 2, remainder 0)
+done ALTER TABLE
+ready I
+> create table r18_1 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r18_1 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r18'::regclass, 2, 1, i)
+done INSERT 0 25
+ready I
+> create index own_r18_1 on r18_1 (c)
+done CREATE INDEX
+ready I
+> alter table r18 attach partition r18_1 for values with (modulus 2, remainder 1)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r18 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r18_0 | 25 | 725 | 55 | b0
+row r18_1 | 25 | 550 | 45 | b0
+done SELECT 2
+ready I
+> select * from r18 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r18 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r18 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table r18 add primary key (a)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r18 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r18_0 | 25 | 725 | 55 | b0
+row r18_1 | 25 | 550 | 45 | b0
+done SELECT 2
+ready I
+> select * from r18 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r18 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r18 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r18 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | 3
+row 52 | 3
+row 53 | 3
+row 54 | 3
+row 55 | 3
+row 56 | 3
+row 57 | 3
+row 58 | 3
+row 59 | 3
+row 60 | 3
+done INSERT 0 10
+ready I
+> insert into r18 values (5, 'again', 0), (52, 'again', 1) on conflict (a) do update set b = excluded.b, c = r18.c + 1
+done INSERT 0 2
+ready I
+> insert into r18 values (200, 'no key there', 0)
+done INSERT 0 1
+ready I
+> delete from r18 where a = 200
+done DELETE 1
+ready I
+> update r18 set c = c + 1 where b = 'b2'
+done UPDATE 7
+ready I
+> update r18 set a = a + 1 where a = 60
+done UPDATE 1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r18 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r18_0 | 30 | 994 | 76 | again
+row r18_1 | 30 | 837 | 63 | again
+done SELECT 2
+ready I
+> select * from r18 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r18 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 20 | 775
+done SELECT 1
+ready I
+> select count(*), sum(a) from r18 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table r18 detach partition r18_1
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r18_1
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 30 | 837 | 63
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r18
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 30 | 994 | 76
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r18_1' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row own_r18_1
+row r18_1_pkey
+done SELECT 2
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r18_1'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row r18_1_pkey | p | t | 0
+done SELECT 1
+ready I
+> insert into r18_1 values (1000, 'free', 1)
+done INSERT 0 1
+ready I
+> delete from r18_1 where a = 1000
+done DELETE 1
+ready I
+> drop table if exists r18, r18_0, r18_1 cascade
+done DROP TABLE
+ready I
+> create table r19 (a int not null, b text) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r19 add column c int
+done ALTER TABLE
+ready I
+> alter table r19 add primary key (a)
+done ALTER TABLE
+ready I
+> create index i_r19 on r19 (c)
+done CREATE INDEX
+ready I
+> create table r19_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r19_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r19'::regclass, 1, 0, i)
+done INSERT 0 50
+ready I
+> create index own_r19_0 on r19_0 (c)
+done CREATE INDEX
+ready I
+> alter table r19 attach partition r19_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r19 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r19_0 | 50 | 1275 | 100 | b0
+done SELECT 1
+ready I
+> select * from r19 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r19 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r19 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r19 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | null
+row 52 | null
+row 53 | null
+row 54 | null
+row 55 | null
+row 56 | null
+row 57 | null
+row 58 | null
+row 59 | null
+row 60 | null
+done INSERT 0 10
+ready I
+> insert into r19 values (5, 'again', 0), (52, 'again', 1) on conflict (a) do update set b = excluded.b, c = r19.c + 1
+done INSERT 0 2
+ready I
+> insert into r19 values (200, 'no key there', 0)
+done INSERT 0 1
+ready I
+> delete from r19 where a = 200
+done DELETE 1
+ready I
+> update r19 set c = c + 1 where b = 'b2'
+done UPDATE 7
+ready I
+> update r19 set a = a + 1 where a = 60
+done UPDATE 1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r19 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r19_0 | 60 | 1831 | 108 | again
+done SELECT 1
+ready I
+> select * from r19 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r19 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 11 | 271
+done SELECT 1
+ready I
+> select count(*), sum(a) from r19 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table r19 detach partition r19_0
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r19_0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 60 | 1831 | 108
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r19
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 0 | null | null
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r19_0' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row own_r19_0
+row r19_0_pkey
+done SELECT 2
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r19_0'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row r19_0_pkey | p | t | 0
+done SELECT 1
+ready I
+> insert into r19_0 values (1000, 'free', 1)
+done INSERT 0 1
+ready I
+> delete from r19_0 where a = 1000
+done DELETE 1
+ready I
+> alter table r19 attach partition r19_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r19 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r19_0 | 60 | 1831 | 108 | again
+done SELECT 1
+ready I
+> select * from r19 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r19 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 11 | 271
+done SELECT 1
+ready I
+> select count(*), sum(a) from r19 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r19 values (77, 'last', 1)
+done INSERT 0 1
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r19'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+row i_r19 | t
+row r19_pkey | t
+done SELECT 2
+ready I
+> drop table if exists r19, r19_0 cascade
+done DROP TABLE
+ready I
+> create table r20 (a int not null, b text, c int, constraint ck_r20 check (c > -5)) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table r20_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r20_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r20'::regclass, 1, 0, i)
+done INSERT 0 50
+ready I
+> alter table r20_0 add constraint ck_r20 check (c > -5)
+done ALTER TABLE
+ready I
+> create index own_r20_0 on r20_0 (c)
+done CREATE INDEX
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r20 attach partition r20_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready T
+> select count(*), sum(c) from r20
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 50 | 100
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> alter table r20 attach partition r20_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r20 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r20_0 | 50 | 1275 | 100 | b0
+done SELECT 1
+ready I
+> select * from r20 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r20 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r20 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table r20 add primary key (a)
+done ALTER TABLE
+ready I
+> create index i_r20 on r20 (c)
+done CREATE INDEX
+ready I
+> create unique index j_r20 on r20 (a, c)
+done CREATE INDEX
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r20 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r20_0 | 50 | 1275 | 100 | b0
+done SELECT 1
+ready I
+> select * from r20 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r20 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r20 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r20 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | null
+row 52 | null
+row 53 | null
+row 54 | null
+row 55 | null
+row 56 | null
+row 57 | null
+row 58 | null
+row 59 | null
+row 60 | null
+done INSERT 0 10
+ready I
+> insert into r20 values (5, 'again', 0), (52, 'again', 1) on conflict (a) do update set b = excluded.b, c = r20.c + 1
+done INSERT 0 2
+ready I
+> insert into r20 values (200, 'no key there', 0)
+done INSERT 0 1
+ready I
+> delete from r20 where a = 200
+done DELETE 1
+ready I
+> update r20 set c = c + 1 where b = 'b2'
+done UPDATE 7
+ready I
+> update r20 set a = a + 1 where a = 60
+done UPDATE 1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r20 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r20_0 | 60 | 1831 | 108 | again
+done SELECT 1
+ready I
+> select * from r20 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r20 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 11 | 271
+done SELECT 1
+ready I
+> select count(*), sum(a) from r20 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table r20 detach partition r20_0
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r20_0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 60 | 1831 | 108
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r20
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 0 | null | null
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r20_0' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row own_r20_0
+row r20_0_a_c_idx
+row r20_0_pkey
+done SELECT 3
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r20_0'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row ck_r20 | c | t | 0
+row r20_0_pkey | p | t | 0
+done SELECT 2
+ready I
+> insert into r20_0 values (1000, 'free', 1)
+done INSERT 0 1
+ready I
+> delete from r20_0 where a = 1000
+done DELETE 1
+ready I
+> alter table r20 drop constraint r20_pkey
+done ALTER TABLE
+ready I
+> alter table r20_0 drop constraint if exists r20_0_pkey
+done ALTER TABLE
+ready I
+> alter table r20_0 drop constraint if exists pk_r20_0
+done ALTER TABLE
+ready I
+> drop table if exists r20, r20_0 cascade
+done DROP TABLE
+ready I
+> create table r21 (a int not null, gone int, b text, c int default 7, constraint ck_r21 check (c > -5)) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r21 drop column gone
+done ALTER TABLE
+ready I
+> create table fr21 (a int primary key)
+done CREATE TABLE
+ready I
+> insert into fr21 select generate_series(1, 60)
+done INSERT 0 60
+ready I
+> create table r21_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r21_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r21'::regclass, 2, 0, i)
+done INSERT 0 25
+ready I
+> alter table r21_0 add constraint ck_r21 check (c > -5)
+done ALTER TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r21 attach partition r21_0 for values with (modulus 2, remainder 0)
+done ALTER TABLE
+ready T
+> select count(*), sum(c) from r21
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 25 | 55
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> alter table r21 attach partition r21_0 for values with (modulus 2, remainder 0)
+done ALTER TABLE
+ready I
+> create table r21_1 (a int not null, x int, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r21_1 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r21'::regclass, 2, 1, i)
+done INSERT 0 25
+ready I
+> insert into r21_1 (a, b, c) values (25, 'dup', 1)
+done INSERT 0 1
+ready I
+> update r21_1 set x = a
+done UPDATE 26
+ready I
+> alter table r21_1 drop column x
+done ALTER TABLE
+ready I
+> alter table r21_1 add constraint ck_r21 check (c > -5)
+done ALTER TABLE
+ready I
+> create index own_r21_1 on r21_1 (c)
+done CREATE INDEX
+ready I
+> alter table r21 attach partition r21_1 for values with (modulus 2, remainder 1)
+error | S ERROR | C 23514 | M partition constraint of relation "r21_1" is violated by some row | s public | t r21_1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r21 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r21_0 | 25 | 725 | 55 | b0
+done SELECT 1
+ready I
+> select * from r21 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 18 | b4 | 3
+done SELECT 1
+ready I
+> select count(*), sum(a) from r21 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 6 | 173
+done SELECT 1
+ready I
+> select count(*), sum(a) from r21 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 4 | 114
+done SELECT 1
+ready I
+> alter table only r21 add constraint r21_pkey primary key (a)
+done ALTER TABLE
+ready I
+> update r21 set c = c + 1 where a = 4
+done UPDATE 0
+ready I
+> delete from r21 where a = 45
+done DELETE 1
+ready I
+> alter table only r21_0 add constraint pk_r21_0 primary key (a)
+done ALTER TABLE
+ready I
+> alter index r21_pkey attach partition pk_r21_0
+done ALTER INDEX
+ready I
+> alter table only r21_1 add constraint pk_r21_1 primary key (a)
+done ALTER TABLE
+ready I
+> alter index r21_pkey attach partition pk_r21_1
+error | S ERROR | C 55000 | M cannot attach index "pk_r21_1" as a partition of index "r21_pkey" | D Index "pk_r21_1" is not an index on any partition of table "r21".
+ready I
+> alter table only r21 add constraint u_r21 unique (b, a)
+done ALTER TABLE
+ready I
+> alter table only r21_1 add constraint u_r21_1 unique (b, a)
+done ALTER TABLE
+ready I
+> alter index u_r21 attach partition u_r21_1
+error | S ERROR | C 55000 | M cannot attach index "u_r21_1" as a partition of index "u_r21" | D Index "u_r21_1" is not an index on any partition of table "r21".
+ready I
+> create index i_r21 on only r21 (c)
+done CREATE INDEX
+ready I
+> create index i_r21_0 on r21_0 (c)
+done CREATE INDEX
+ready I
+> alter index i_r21 attach partition i_r21_0
+done ALTER INDEX
+ready I
+> create index i_r21_1 on r21_1 (c)
+done CREATE INDEX
+ready I
+> alter index i_r21 attach partition i_r21_1
+error | S ERROR | C 55000 | M cannot attach index "i_r21_1" as a partition of index "i_r21" | D Index "i_r21_1" is not an index on any partition of table "r21".
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r21 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r21_0 | 24 | 680 | 55 | b0
+done SELECT 1
+ready I
+> select * from r21 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 18 | b4 | 3
+done SELECT 1
+ready I
+> select count(*), sum(a) from r21 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 6 | 173
+done SELECT 1
+ready I
+> select count(*), sum(a) from r21 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 4 | 114
+done SELECT 1
+ready I
+> insert into r21 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+error | S ERROR | C 23514 | M no partition of relation "r21" found for row | D Partition key of the failing row contains (a) = (55). | s public | t r21
+ready I
+> insert into r21 values (5, 'again', 0), (52, 'again', 1) on conflict (a) do update set b = excluded.b, c = r21.c + 1
+error | S ERROR | C 23514 | M no partition of relation "r21" found for row | D Partition key of the failing row contains (a) = (5). | s public | t r21
+ready I
+> insert into r21 values (6, 'b6', 0) on conflict (b, a) do nothing
+error | S ERROR | C 42P10 | M there is no unique or exclusion constraint matching the ON CONFLICT specification
+ready I
+> insert into r21 values (200, 'no key there', 0)
+error | S ERROR | C 23514 | M no partition of relation "r21" found for row | D Partition key of the failing row contains (a) = (200). | s public | t r21
+ready I
+> delete from r21 where a = 200
+done DELETE 0
+ready I
+> update r21 set c = c + 1 where b = 'b2'
+done UPDATE 5
+ready I
+> update r21 set a = a + 1 where a = 60
+done UPDATE 0
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r21 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r21_0 | 24 | 680 | 60 | b0
+done SELECT 1
+ready I
+> select * from r21 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 18 | b4 | 3
+done SELECT 1
+ready I
+> select count(*), sum(a) from r21 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 6 | 152
+done SELECT 1
+ready I
+> select count(*), sum(a) from r21 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 4 | 114
+done SELECT 1
+ready I
+> alter table r21 detach partition r21_1
+error | S ERROR | C 42P01 | M relation "r21_1" is not a partition of relation "r21"
+ready I
+> select count(*), sum(a), sum(c) from r21_1
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 26 | 575 | 46
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r21
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 24 | 680 | 60
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r21_1' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row i_r21_1
+row own_r21_1
+row pk_r21_1
+row u_r21_1
+done SELECT 4
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r21_1'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row ck_r21 | c | t | 0
+row pk_r21_1 | p | t | 0
+row u_r21_1 | u | t | 0
+done SELECT 3
+ready I
+> insert into r21_1 values (1000, 'free', 1)
+done INSERT 0 1
+ready I
+> delete from r21_1 where a = 1000
+done DELETE 1
+ready I
+> truncate r21_1
+done TRUNCATE TABLE
+ready I
+> drop table if exists r21, r21_0, r21_1, fr21 cascade
+done DROP TABLE
+ready I
+> create table r22 (a int not null, gone int, b text, c int default 7) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r22 drop column gone
+done ALTER TABLE
+ready I
+> create table fr22 (a int primary key)
+done CREATE TABLE
+ready I
+> insert into fr22 select generate_series(1, 60)
+done INSERT 0 60
+ready I
+> alter table r22 add constraint u_r22 unique (b, a)
+done ALTER TABLE
+ready I
+> alter table r22 add constraint fk_r22 foreign key (a) references fr22
+done ALTER TABLE
+ready I
+> create index i_r22 on r22 (c)
+done CREATE INDEX
+ready I
+> create table r22_0 (a int not null, x int, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r22_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r22'::regclass, 3, 0, i)
+done INSERT 0 18
+ready I
+> alter table r22_0 drop column x
+done ALTER TABLE
+ready I
+> alter table r22 attach partition r22_0 for values with (modulus 3, remainder 0)
+done ALTER TABLE
+ready I
+> create table r22_1 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r22_1 (a, b, c) values (18, 'dup', 1)
+done INSERT 0 1
+ready I
+> alter table r22_1 add constraint fk_r22 foreign key (a) references fr22
+done ALTER TABLE
+ready I
+> alter table r22 attach partition r22_1 for values with (modulus 3, remainder 1)
+error | S ERROR | C 23514 | M partition constraint of relation "r22_1" is violated by some row | s public | t r22_1
+ready I
+> create table r22_2 (a int not null, x int, b text, c int)
+done CREATE TABLE
+ready I
+> update r22_2 set x = a
+done UPDATE 0
+ready I
+> alter table r22_2 drop column x
+done ALTER TABLE
+ready I
+> create index own_r22_2 on r22_2 (c)
+done CREATE INDEX
+ready I
+> alter table r22 attach partition r22_2 for values with (modulus 3, remainder 2)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r22 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r22_0 | 18 | 454 | 39 | b0
+done SELECT 1
+ready I
+> select * from r22 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 18 | b4 | 3
+done SELECT 1
+ready I
+> select count(*), sum(a) from r22 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 145
+done SELECT 1
+ready I
+> select count(*), sum(a) from r22 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 2 | 22
+done SELECT 1
+ready I
+> insert into r22 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+error | S ERROR | C 23514 | M no partition of relation "r22" found for row | D Partition key of the failing row contains (a) = (52). | s public | t r22
+ready I
+> insert into r22 values (6, 'b6', 0) on conflict (b, a) do nothing
+done INSERT 0 0
+ready I
+> insert into r22 values (200, 'no key there', 0)
+error | S ERROR | C 23503 | M insert or update on table "r22_0" violates foreign key constraint "fk_r22" | D Key (a)=(200) is not present in table "fr22". | s public | t r22_0 | n fk_r22
+ready I
+> delete from r22 where a = 200
+done DELETE 0
+ready I
+> update r22 set c = c + 1 where b = 'b2'
+done UPDATE 2
+ready I
+> update r22 set a = a + 1 where a = 60
+done UPDATE 0
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r22 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r22_0 | 18 | 454 | 41 | b0
+done SELECT 1
+ready I
+> select * from r22 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 18 | b4 | 3
+done SELECT 1
+ready I
+> select count(*), sum(a) from r22 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 6 | 147
+done SELECT 1
+ready I
+> select count(*), sum(a) from r22 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 2 | 22
+done SELECT 1
+ready I
+> alter table r22 detach partition r22_1
+error | S ERROR | C 42P01 | M relation "r22_1" is not a partition of relation "r22"
+ready I
+> select count(*), sum(a), sum(c) from r22_1
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 1 | 18 | 1
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r22
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 18 | 454 | 41
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r22_1' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+done SELECT 0
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r22_1'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row fk_r22 | f | t | 0
+done SELECT 1
+ready I
+> insert into r22_1 values (1000, 'free', 1)
+error | S ERROR | C 23503 | M insert or update on table "r22_1" violates foreign key constraint "fk_r22" | D Key (a)=(1000) is not present in table "fr22". | s public | t r22_1 | n fk_r22
+ready I
+> delete from r22_1 where a = 1000
+done DELETE 0
+ready I
+> alter table r22 attach partition r22_1 for values with (modulus 3, remainder 1)
+error | S ERROR | C 23514 | M partition constraint of relation "r22_1" is violated by some row | s public | t r22_1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r22 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r22_0 | 18 | 454 | 41 | b0
+done SELECT 1
+ready I
+> select * from r22 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 18 | b4 | 3
+done SELECT 1
+ready I
+> select count(*), sum(a) from r22 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 6 | 147
+done SELECT 1
+ready I
+> select count(*), sum(a) from r22 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 2 | 22
+done SELECT 1
+ready I
+> insert into r22 values (77, 'last', 1)
+error | S ERROR | C 23503 | M insert or update on table "r22_2" violates foreign key constraint "fk_r22" | D Key (a)=(77) is not present in table "fr22". | s public | t r22_2 | n fk_r22
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r22'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+row i_r22 | t
+row u_r22 | t
+done SELECT 2
+ready I
+> drop table if exists r22, r22_0, r22_1, r22_2, fr22 cascade
+done DROP TABLE
+ready I
+> create table r23 (a int not null, gone int, b text, c int default 7) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r23 drop column gone
+done ALTER TABLE
+ready I
+> create unique index j_r23 on r23 (a, c)
+done CREATE INDEX
+ready I
+> create table r23_0 (a int not null, b text)
+done CREATE TABLE
+ready I
+> alter table r23_0 add column c int default 11
+done ALTER TABLE
+ready I
+> insert into r23_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r23'::regclass, 2, 0, i) and i % 9 > 0
+done INSERT 0 22
+ready I
+> create index own_r23_0 on r23_0 (c)
+done CREATE INDEX
+ready I
+> alter table r23 attach partition r23_0 for values with (modulus 2, remainder 0)
+done ALTER TABLE
+ready I
+> create table r23_1 (a int not null, x int, b text, c int)
+done CREATE TABLE
+ready I
+> alter table r23_1 drop column x
+done ALTER TABLE
+ready I
+> alter table r23 attach partition r23_1 for values with (modulus 2, remainder 1)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r23 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r23_0 | 22 | 635 | 50 | b0
+done SELECT 1
+ready I
+> select * from r23 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r23 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 155
+done SELECT 1
+ready I
+> select count(*), sum(a) from r23 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 3 | 96
+done SELECT 1
+ready I
+> insert into r23 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | 7
+row 52 | 7
+row 53 | 7
+row 54 | 7
+row 55 | 7
+row 56 | 7
+row 57 | 7
+row 58 | 7
+row 59 | 7
+row 60 | 7
+done INSERT 0 10
+ready I
+> insert into r23 values (200, 'no key there', 0)
+done INSERT 0 1
+ready I
+> delete from r23 where a = 200
+done DELETE 1
+ready I
+> update r23 set c = c + 1 where b = 'b2'
+done UPDATE 5
+ready I
+> update r23 set a = a + 1 where a = 60
+done UPDATE 1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r23 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r23_0 | 27 | 904 | 90 | b0
+row r23_1 | 5 | 287 | 35 | n55
+done SELECT 2
+ready I
+> select * from r23 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r23 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 134
+done SELECT 1
+ready I
+> select count(*), sum(a) from r23 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 3 | 96
+done SELECT 1
+ready I
+> alter table r23 detach partition r23_1
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r23_1
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 5 | 287 | 35
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r23
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 27 | 904 | 90
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r23_1' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row r23_1_a_c_idx
+done SELECT 1
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r23_1'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+done SELECT 0
+ready I
+> insert into r23_1 values (1000, 'free', 1)
+done INSERT 0 1
+ready I
+> delete from r23_1 where a = 1000
+done DELETE 1
+ready I
+> drop table if exists r23, r23_0, r23_1 cascade
+done DROP TABLE
+ready I
+> create table r24 (a int not null, b text, c int) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table fr24 (a int primary key)
+done CREATE TABLE
+ready I
+> insert into fr24 select generate_series(1, 60)
+done INSERT 0 60
+ready I
+> alter table r24 add constraint fk_r24 foreign key (a) references fr24
+done ALTER TABLE
+ready I
+> create index i_r24 on r24 (c)
+done CREATE INDEX
+ready I
+> create table r24_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r24_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r24'::regclass, 3, 0, i)
+done INSERT 0 18
+ready I
+> insert into r24_0 (a, b, c) values (20, 'dup', 1)
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r24 attach partition r24_0 for values with (modulus 3, remainder 0)
+done ALTER TABLE
+ready T
+> select count(*), sum(c) from r24
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 19 | 40
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> alter table r24 attach partition r24_0 for values with (modulus 3, remainder 0)
+done ALTER TABLE
+ready I
+> create table r24_1 (a int not null, b text)
+done CREATE TABLE
+ready I
+> alter table r24_1 add column c int default 11
+done ALTER TABLE
+ready I
+> insert into r24_1 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r24'::regclass, 3, 1, i) and i % 9 > 0
+done INSERT 0 12
+ready I
+> insert into r24_1 (a, b, c) values (68, 'far', -9)
+done INSERT 0 1
+ready I
+> create index own_r24_1 on r24_1 (c)
+done CREATE INDEX
+ready I
+> alter table r24 attach partition r24_1 for values with (modulus 3, remainder 1)
+error | S ERROR | C 23514 | M partition constraint of relation "r24_1" is violated by some row | s public | t r24_1
+ready I
+> create table r24_2 (a int not null, b text)
+done CREATE TABLE
+ready I
+> insert into r24_2 (a, b) select i, 'old' from generate_series(1, 50) i where satisfies_hash_partition('r24'::regclass, 3, 2, i) and i % 9 = 0
+done INSERT 0 1
+ready I
+> alter table r24_2 add column c int default 11
+done ALTER TABLE
+ready I
+> insert into r24_2 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r24'::regclass, 3, 2, i) and i % 9 > 0
+done INSERT 0 18
+ready I
+> alter table r24 attach partition r24_2 for values with (modulus 3, remainder 2)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r24 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r24_0 | 19 | 474 | 40 | b0
+row r24_2 | 19 | 489 | 46 | b0
+done SELECT 2
+ready I
+> select * from r24 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 9 | old | 11
+row 18 | b4 | 3
+done SELECT 2
+ready I
+> select count(*), sum(a) from r24 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 8 | 239
+done SELECT 1
+ready I
+> select count(*), sum(a) from r24 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 104
+done SELECT 1
+ready I
+> insert into r24 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+error | S ERROR | C 23514 | M no partition of relation "r24" found for row | D Partition key of the failing row contains (a) = (52). | s public | t r24
+ready I
+> insert into r24 values (200, 'no key there', 0)
+error | S ERROR | C 23503 | M insert or update on table "r24_0" violates foreign key constraint "fk_r24" | D Key (a)=(200) is not present in table "fr24". | s public | t r24_0 | n fk_r24
+ready I
+> delete from r24 where a = 200
+done DELETE 0
+ready I
+> update r24 set c = c + 1 where b = 'b2'
+done UPDATE 5
+ready I
+> update r24 set a = a + 1 where a = 60
+done UPDATE 0
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r24 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r24_0 | 19 | 474 | 42 | b0
+row r24_2 | 19 | 489 | 49 | b0
+done SELECT 2
+ready I
+> select * from r24 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 9 | old | 11
+row 18 | b4 | 3
+done SELECT 2
+ready I
+> select count(*), sum(a) from r24 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 9 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r24 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 104
+done SELECT 1
+ready I
+> alter table r24 detach partition r24_0
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r24_0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 19 | 474 | 42
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r24
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 19 | 489 | 49
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r24_0' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row r24_0_c_idx
+done SELECT 1
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r24_0'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row fk_r24 | f | t | 0
+done SELECT 1
+ready I
+> alter table r24 attach partition r24_0 for values with (modulus 3, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r24 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r24_0 | 19 | 474 | 42 | b0
+row r24_2 | 19 | 489 | 49 | b0
+done SELECT 2
+ready I
+> select * from r24 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 9 | old | 11
+row 18 | b4 | 3
+done SELECT 2
+ready I
+> select count(*), sum(a) from r24 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 9 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r24 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 104
+done SELECT 1
+ready I
+> insert into r24 values (77, 'last', 1)
+error | S ERROR | C 23503 | M insert or update on table "r24_2" violates foreign key constraint "fk_r24" | D Key (a)=(77) is not present in table "fr24". | s public | t r24_2 | n fk_r24
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r24'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+row i_r24 | t
+done SELECT 1
+ready I
+> drop table if exists r24, r24_0, r24_1, r24_2, fr24 cascade
+done DROP TABLE
+ready I
+> create table r25 (a int not null, b text, c int, constraint ck_r25 check (c > -5)) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r25 add constraint u_r25 unique (b, a)
+done ALTER TABLE
+ready I
+> create index i_r25 on r25 (c)
+done CREATE INDEX
+ready I
+> create table r25_0 (a int not null, b text)
+done CREATE TABLE
+ready I
+> alter table r25_0 add column c int default 11
+done ALTER TABLE
+ready I
+> insert into r25_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r25'::regclass, 3, 0, i) and i % 9 > 0
+done INSERT 0 15
+ready I
+> insert into r25_0 (a, b, c) values (17, 'dup', 1)
+done INSERT 0 1
+ready I
+> alter table r25_0 add constraint ck_r25 check (c > -6)
+done ALTER TABLE
+ready I
+> create index own_r25_0 on r25_0 (c)
+done CREATE INDEX
+ready I
+> alter table r25 attach partition r25_0 for values with (modulus 3, remainder 0)
+error | S ERROR | C 42804 | M child table "r25_0" has different definition for check constraint "ck_r25"
+ready I
+> create table r25_1 (a int not null, x int, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r25_1 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r25'::regclass, 3, 1, i)
+done INSERT 0 13
+ready I
+> update r25_1 set x = a
+done UPDATE 13
+ready I
+> alter table r25_1 drop column x
+done ALTER TABLE
+ready I
+> alter table r25_1 add constraint ck_r25 check (c > -5)
+done ALTER TABLE
+ready I
+> alter table r25_1 add unique (b, a)
+done ALTER TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r25 attach partition r25_1 for values with (modulus 3, remainder 1)
+done ALTER TABLE
+ready T
+> select count(*), sum(c) from r25
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 13 | 22
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> alter table r25 attach partition r25_1 for values with (modulus 3, remainder 1)
+error | S ERROR | C 42809 | M "r25_1" is already a partition
+ready I
+> create table r25_2 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r25_2 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r25'::regclass, 3, 2, i)
+done INSERT 0 19
+ready I
+> insert into r25_2 (a, b, c) values (84, 'far', -9)
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r25 attach partition r25_2 for values with (modulus 3, remainder 2)
+error | S ERROR | C 42804 | M child table is missing constraint "ck_r25"
+ready E
+> select count(*), sum(c) from r25
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> commit
+done ROLLBACK
+ready I
+> alter table r25 attach partition r25_2 for values with (modulus 3, remainder 2)
+error | S ERROR | C 42804 | M child table is missing constraint "ck_r25"
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r25 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r25_1 | 13 | 332 | 22 | b0
+done SELECT 1
+ready I
+> select * from r25 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 40 | b5 | 0
+done SELECT 2
+ready I
+> select count(*), sum(a) from r25 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 2 | 16
+done SELECT 1
+ready I
+> select count(*), sum(a) from r25 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 2 | 71
+done SELECT 1
+ready I
+> insert into r25 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+error | S ERROR | C 23514 | M no partition of relation "r25" found for row | D Partition key of the failing row contains (a) = (51). | s public | t r25
+ready I
+> insert into r25 values (6, 'b6', 0) on conflict (b, a) do nothing
+error | S ERROR | C 23514 | M no partition of relation "r25" found for row | D Partition key of the failing row contains (a) = (6). | s public | t r25
+ready I
+> insert into r25 values (200, 'no key there', 0)
+error | S ERROR | C 23514 | M no partition of relation "r25" found for row | D Partition key of the failing row contains (a) = (200). | s public | t r25
+ready I
+> delete from r25 where a = 200
+done DELETE 0
+ready I
+> update r25 set c = c + 1 where b = 'b2'
+done UPDATE 1
+ready I
+> update r25 set a = a + 1 where a = 60
+done UPDATE 0
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r25 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r25_1 | 13 | 332 | 23 | b0
+done SELECT 1
+ready I
+> select * from r25 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 40 | b5 | 0
+done SELECT 2
+ready I
+> select count(*), sum(a) from r25 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 2 | 16
+done SELECT 1
+ready I
+> select count(*), sum(a) from r25 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 2 | 71
+done SELECT 1
+ready I
+> alter table r25 detach partition r25_2
+error | S ERROR | C 42P01 | M relation "r25_2" is not a partition of relation "r25"
+ready I
+> select count(*), sum(a), sum(c) from r25_2
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 20 | 573 | 30
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r25
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 13 | 332 | 23
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r25_2' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+done SELECT 0
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r25_2'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+done SELECT 0
+ready I
+> insert into r25_2 values (1000, 'free', 1)
+done INSERT 0 1
+ready I
+> delete from r25_2 where a = 1000
+done DELETE 1
+ready I
+> alter table r25 attach partition r25_2 for values with (modulus 3, remainder 2)
+error | S ERROR | C 42804 | M child table is missing constraint "ck_r25"
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r25 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r25_1 | 13 | 332 | 23 | b0
+done SELECT 1
+ready I
+> select * from r25 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 40 | b5 | 0
+done SELECT 2
+ready I
+> select count(*), sum(a) from r25 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 2 | 16
+done SELECT 1
+ready I
+> select count(*), sum(a) from r25 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 2 | 71
+done SELECT 1
+ready I
+> insert into r25 values (77, 'last', 1)
+error | S ERROR | C 23514 | M no partition of relation "r25" found for row | D Partition key of the failing row contains (a) = (77). | s public | t r25
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r25'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+row i_r25 | t
+row u_r25 | t
+done SELECT 2
+ready I
+> drop table if exists r25, r25_0, r25_1, r25_2 cascade
+done DROP TABLE
+ready I
+> create table r26 (a int not null, b text) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r26 add column c int default 3
+done ALTER TABLE
+ready I
+> create table r26_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r26_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r26'::regclass, 2, 0, i)
+done INSERT 0 25
+ready I
+> alter table r26 attach partition r26_0 for values with (modulus 2, remainder 0)
+done ALTER TABLE
+ready I
+> create table r26_1 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r26_1 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r26'::regclass, 2, 1, i)
+done INSERT 0 25
+ready I
+> create index own_r26_1 on r26_1 (c)
+done CREATE INDEX
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r26 attach partition r26_1 for values with (modulus 2, remainder 1)
+done ALTER TABLE
+ready T
+> select count(*), sum(c) from r26
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 50 | 100
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> alter table r26 attach partition r26_1 for values with (modulus 2, remainder 1)
+error | S ERROR | C 42809 | M "r26_1" is already a partition
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r26 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r26_0 | 25 | 725 | 55 | b0
+row r26_1 | 25 | 550 | 45 | b0
+done SELECT 2
+ready I
+> select * from r26 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r26 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r26 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> create index i_r26 on only r26 (c)
+done CREATE INDEX
+ready I
+> create index i_r26_0 on r26_0 (c)
+done CREATE INDEX
+ready I
+> alter index i_r26 attach partition i_r26_0
+done ALTER INDEX
+ready I
+> create index i_r26_1 on r26_1 (c)
+done CREATE INDEX
+ready I
+> alter index i_r26 attach partition i_r26_1
+done ALTER INDEX
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r26 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r26_0 | 25 | 725 | 55 | b0
+row r26_1 | 25 | 550 | 45 | b0
+done SELECT 2
+ready I
+> select * from r26 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 4
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r26 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 255
+done SELECT 1
+ready I
+> select count(*), sum(a) from r26 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r26 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | 3
+row 52 | 3
+row 53 | 3
+row 54 | 3
+row 55 | 3
+row 56 | 3
+row 57 | 3
+row 58 | 3
+row 59 | 3
+row 60 | 3
+done INSERT 0 10
+ready I
+> insert into r26 values (200, 'no key there', 0)
+done INSERT 0 1
+ready I
+> delete from r26 where a = 200
+done DELETE 1
+ready I
+> update r26 set c = c + 1 where b = 'b2'
+done UPDATE 7
+ready I
+> update r26 set a = a + 1 where a = 60
+done UPDATE 1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r26 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r26_0 | 30 | 994 | 75 | b0
+row r26_1 | 30 | 837 | 62 | b0
+done SELECT 2
+ready I
+> select * from r26 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r26 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 21 | 827
+done SELECT 1
+ready I
+> select count(*), sum(a) from r26 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> alter table r26 detach partition r26_1
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r26_1
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 30 | 837 | 62
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r26
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 30 | 994 | 75
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r26_1' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row i_r26_1
+row own_r26_1
+done SELECT 2
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r26_1'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+done SELECT 0
+ready I
+> alter table r26 attach partition r26_1 for values with (modulus 2, remainder 1)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r26 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r26_0 | 30 | 994 | 75 | b0
+row r26_1 | 30 | 837 | 62 | b0
+done SELECT 2
+ready I
+> select * from r26 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 9 | b2 | 5
+row 18 | b4 | 3
+row 40 | b5 | 0
+done SELECT 4
+ready I
+> select count(*), sum(a) from r26 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 21 | 827
+done SELECT 1
+ready I
+> select count(*), sum(a) from r26 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 7 | 175
+done SELECT 1
+ready I
+> insert into r26 values (77, 'last', 1)
+done INSERT 0 1
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r26'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+row i_r26 | t
+done SELECT 1
+ready I
+> drop table if exists r26, r26_0, r26_1 cascade
+done DROP TABLE
+ready I
+> create table r27 (a int not null, b text, c int) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r27 add primary key (a)
+done ALTER TABLE
+ready I
+> create index i_r27 on r27 (c)
+done CREATE INDEX
+ready I
+> create unique index j_r27 on r27 (a, c)
+done CREATE INDEX
+ready I
+> create table r27_0 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r27_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r27'::regclass, 3, 0, i)
+done INSERT 0 18
+ready I
+> insert into r27_0 (a, b, c) values (28, 'dup', 1)
+done INSERT 0 1
+ready I
+> alter table r27 attach partition r27_0 for values with (modulus 3, remainder 0)
+error | S ERROR | C 23514 | M partition constraint of relation "r27_0" is violated by some row | s public | t r27_0
+ready I
+> create table r27_1 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> alter table r27 attach partition r27_1 for values with (modulus 3, remainder 1)
+done ALTER TABLE
+ready I
+> create table r27_2 (a int not null, b text, c int)
+done CREATE TABLE
+ready I
+> insert into r27_2 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r27'::regclass, 3, 2, i)
+done INSERT 0 19
+ready I
+> alter table r27 attach partition r27_2 for values with (modulus 3, remainder 2)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r27 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r27_2 | 19 | 489 | 39 | b0
+done SELECT 1
+ready I
+> select * from r27 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 9 | b2 | 4
+done SELECT 1
+ready I
+> select count(*), sum(a) from r27 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 3 | 94
+done SELECT 1
+ready I
+> select count(*), sum(a) from r27 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 3 | 82
+done SELECT 1
+ready I
+> insert into r27 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+error | S ERROR | C 23514 | M no partition of relation "r27" found for row | D Partition key of the failing row contains (a) = (51). | s public | t r27
+ready I
+> insert into r27 values (5, 'again', 0), (52, 'again', 1) on conflict (a) do update set b = excluded.b, c = r27.c + 1
+done INSERT 0 2
+ready I
+> insert into r27 values (200, 'no key there', 0)
+error | S ERROR | C 23514 | M no partition of relation "r27" found for row | D Partition key of the failing row contains (a) = (200). | s public | t r27
+ready I
+> delete from r27 where a = 200
+done DELETE 0
+ready I
+> update r27 set c = c + 1 where b = 'b2'
+done UPDATE 4
+ready I
+> update r27 set a = a + 1 where a = 60
+done UPDATE 0
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r27 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r27_1 | 1 | 52 | 1 | again
+row r27_2 | 19 | 489 | 44 | again
+done SELECT 2
+ready I
+> select * from r27 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 9 | b2 | 5
+done SELECT 1
+ready I
+> select count(*), sum(a) from r27 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 3 | 108
+done SELECT 1
+ready I
+> select count(*), sum(a) from r27 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 3 | 82
+done SELECT 1
+ready I
+> alter table r27 detach partition r27_1
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r27_1
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 1 | 52 | 1
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r27
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 19 | 489 | 44
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r27_1' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row r27_1_a_c_idx
+row r27_1_c_idx
+row r27_1_pkey
+done SELECT 3
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r27_1'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row r27_1_pkey | p | t | 0
+done SELECT 1
+ready I
+> alter table r27 drop constraint r27_pkey
+done ALTER TABLE
+ready I
+> alter table r27_1 drop constraint if exists r27_1_pkey
+done ALTER TABLE
+ready I
+> alter table r27_1 drop constraint if exists pk_r27_1
+done ALTER TABLE
+ready I
+> alter table r27 attach partition r27_1 for values with (modulus 3, remainder 1)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r27 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r27_1 | 1 | 52 | 1 | again
+row r27_2 | 19 | 489 | 44 | again
+done SELECT 2
+ready I
+> select * from r27 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 9 | b2 | 5
+done SELECT 1
+ready I
+> select count(*), sum(a) from r27 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 3 | 108
+done SELECT 1
+ready I
+> select count(*), sum(a) from r27 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 3 | 82
+done SELECT 1
+ready I
+> insert into r27 values (77, 'last', 1)
+done INSERT 0 1
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r27'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+row i_r27 | t
+row j_r27 | t
+done SELECT 2
+ready I
+> drop table if exists r27, r27_0, r27_1, r27_2 cascade
+done DROP TABLE
+ready I
+> create table r28 (a int not null, b text, c int, constraint ck_r28 check (c > -5)) partition by hash (a)
+done CREATE TABLE
+ready I
+> alter table r28 add constraint u_r28 unique (b, a)
+done ALTER TABLE
+ready I
+> create index i_r28 on r28 (c)
+done CREATE INDEX
+ready I
+> create unique index j_r28 on r28 (a, c)
+done CREATE INDEX
+ready I
+> create table r28_0 (a int not null, b text)
+done CREATE TABLE
+ready I
+> alter table r28_0 add column c int default 11
+done ALTER TABLE
+ready I
+> insert into r28_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r28'::regclass, 1, 0, i) and i % 9 > 0
+done INSERT 0 45
+ready I
+> begin
+done BEGIN
+ready T
+> alter table r28 attach partition r28_0 for values with (modulus 1, remainder 0)
+error | S ERROR | C 42804 | M child table is missing constraint "ck_r28"
+ready E
+> select count(*), sum(c) from r28
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> commit
+done ROLLBACK
+ready I
+> alter table r28 attach partition r28_0 for values with (modulus 1, remainder 0)
+error | S ERROR | C 42804 | M child table is missing constraint "ck_r28"
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r28 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+done SELECT 0
+ready I
+> select * from r28 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r28 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> select count(*), sum(a) from r28 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> insert into r28 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+error | S ERROR | C 23514 | M no partition of relation "r28" found for row | D Partition key of the failing row contains (a) = (51). | s public | t r28
+ready I
+> insert into r28 values (6, 'b6', 0) on conflict (b, a) do nothing
+error | S ERROR | C 23514 | M no partition of relation "r28" found for row | D Partition key of the failing row contains (a) = (6). | s public | t r28
+ready I
+> insert into r28 values (200, 'no key there', 0)
+error | S ERROR | C 23514 | M no partition of relation "r28" found for row | D Partition key of the failing row contains (a) = (200). | s public | t r28
+ready I
+> delete from r28 where a = 200
+done DELETE 0
+ready I
+> update r28 set c = c + 1 where b = 'b2'
+done UPDATE 0
+ready I
+> update r28 set a = a + 1 where a = 60
+done UPDATE 0
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r28 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+done SELECT 0
+ready I
+> select * from r28 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r28 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> select count(*), sum(a) from r28 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> alter table r28 detach partition r28_0
+error | S ERROR | C 42P01 | M relation "r28_0" is not a partition of relation "r28"
+ready I
+> select count(*), sum(a), sum(c) from r28_0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 45 | 1140 | 90
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r28
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 0 | null | null
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r28_0' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+done SELECT 0
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r28_0'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+done SELECT 0
+ready I
+> insert into r28_0 values (1000, 'free', 1)
+done INSERT 0 1
+ready I
+> delete from r28_0 where a = 1000
+done DELETE 1
+ready I
+> truncate r28_0
+done TRUNCATE TABLE
+ready I
+> alter table r28 attach partition r28_0 for values with (modulus 1, remainder 0)
+error | S ERROR | C 42804 | M child table is missing constraint "ck_r28"
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r28 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+done SELECT 0
+ready I
+> select * from r28 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*), sum(a) from r28 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> select count(*), sum(a) from r28 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> insert into r28 values (77, 'last', 1)
+error | S ERROR | C 23514 | M no partition of relation "r28" found for row | D Partition key of the failing row contains (a) = (77). | s public | t r28
+ready I
+> select indexrelid::regclass::text, indisvalid from pg_index where indrelid = 'r28'::regclass order by 1
+columns indexrelid:25:-1:-1:0 indisvalid:16:1:-1:0
+row i_r28 | t
+row j_r28 | t
+row u_r28 | t
+done SELECT 3
+ready I
+> drop table if exists r28, r28_0 cascade
+done DROP TABLE
+ready I
+> create table r29 (a int not null, b text, c int) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table fr29 (a int primary key)
+done CREATE TABLE
+ready I
+> insert into fr29 select generate_series(1, 60)
+done INSERT 0 60
+ready I
+> create table r29_0 (a int not null, b text)
+done CREATE TABLE
+ready I
+> alter table r29_0 add column c int default 11
+done ALTER TABLE
+ready I
+> insert into r29_0 (a, b, c) select i, 'b' || i % 7, i % 5 from generate_series(1, 50) i where satisfies_hash_partition('r29'::regclass, 1, 0, i) and i % 9 > 0
+done INSERT 0 45
+ready I
+> alter table r29 attach partition r29_0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r29 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r29_0 | 45 | 1140 | 90 | b0
+done SELECT 1
+ready I
+> select * from r29 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 40 | b5 | 0
+done SELECT 2
+ready I
+> select count(*), sum(a) from r29 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 9 | 237
+done SELECT 1
+ready I
+> select count(*), sum(a) from r29 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 6 | 157
+done SELECT 1
+ready I
+> alter table only r29 add constraint r29_pkey primary key (a)
+done ALTER TABLE
+ready I
+> update r29 set c = c + 1 where a = 4
+done UPDATE 1
+ready I
+> delete from r29 where a = 45
+done DELETE 0
+ready I
+> alter table only r29_0 add constraint pk_r29_0 primary key (a)
+done ALTER TABLE
+ready I
+> alter index r29_pkey attach partition pk_r29_0
+done ALTER INDEX
+ready I
+> create index i_r29 on only r29 (c)
+done CREATE INDEX
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r29 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r29_0 | 45 | 1140 | 91 | b0
+done SELECT 1
+ready I
+> select * from r29 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 40 | b5 | 0
+done SELECT 2
+ready I
+> select count(*), sum(a) from r29 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 9 | 237
+done SELECT 1
+ready I
+> select count(*), sum(a) from r29 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 6 | 157
+done SELECT 1
+ready I
+> insert into r29 (a, b) select i, 'n' || i from generate_series(51, 60) i returning a, c
+columns a:23:4:-1:0 c:23:4:-1:0
+row 51 | null
+row 52 | null
+row 53 | null
+row 54 | null
+row 55 | null
+row 56 | null
+row 57 | null
+row 58 | null
+row 59 | null
+row 60 | null
+done INSERT 0 10
+ready I
+> insert into r29 values (5, 'again', 0), (52, 'again', 1) on conflict (a) do update set b = excluded.b, c = r29.c + 1
+done INSERT 0 2
+ready I
+> insert into r29 values (200, 'no key there', 0)
+done INSERT 0 1
+ready I
+> delete from r29 where a = 200
+done DELETE 1
+ready I
+> update r29 set c = c + 1 where b = 'b2'
+done UPDATE 6
+ready I
+> update r29 set a = a + 1 where a = 60
+done UPDATE 1
+ready I
+> select tableoid::regclass::text, count(*), sum(a), sum(c), min(b) from r29 group by 1 order by 1
+columns tableoid:25:-1:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0
+row r29_0 | 55 | 1696 | 98 | again
+done SELECT 1
+ready I
+> select * from r29 where a in (3, 9, 18, 40) order by a, b, c
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row 3 | b3 | 3
+row 40 | b5 | 0
+done SELECT 2
+ready I
+> select count(*), sum(a) from r29 where c = 3
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10 | 253
+done SELECT 1
+ready I
+> select count(*), sum(a) from r29 where b = 'b4'
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 6 | 157
+done SELECT 1
+ready I
+> alter table r29 detach partition r29_0
+done ALTER TABLE
+ready I
+> select count(*), sum(a), sum(c) from r29_0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 55 | 1696 | 98
+done SELECT 1
+ready I
+> select count(*), sum(a), sum(c) from r29
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 0 | null | null
+done SELECT 1
+ready I
+> select indexname from pg_indexes where tablename = 'r29_0' and schemaname = 'public' order by 1
+columns indexname:19:64:-1:0
+row pk_r29_0
+done SELECT 1
+ready I
+> select conname, contype, conislocal, coninhcount from pg_constraint where conrelid = 'r29_0'::regclass order by 1
+columns conname:19:64:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row pk_r29_0 | p | t | 0
+done SELECT 1
+ready I
+> truncate r29_0
+done TRUNCATE TABLE
+ready I
+> drop table if exists r29, r29_0, fr29 cascade
+done DROP TABLE
+ready I

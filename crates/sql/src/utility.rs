@@ -29,15 +29,15 @@ use pg_query::protobuf::{CreatedbStmt, DefElem, DiscardMode, Node, RawStmt};
 pub use alter::add::{AddedColumn, WrittenColumn};
 pub use alter::rename::{Kind, Part as Renamed, Rename};
 pub use alter::retype::{Retyped, WrittenType, retyped_check, retyped_default};
-pub use alter::{Action, AlterTable, Expression, Pass, Written};
+pub use alter::{Action, AlterTable, Detached, Expression, Pass, Written};
 pub use class::{btree_class, class_schema, key_class};
 pub use comment::{Comment, CommentOn, Commented, Fixed};
 pub use copy::{Columns, Copied, Copy, CopyFormat, CopyOptions, Header, Part};
 pub use cursor::{Declare, Execute, Fetch, Given, Prepare, Towards};
 pub use default::{check_reads, renamed};
 pub use define::{
-    CreateTable, KeyDef, NameCheck, NewCheck, NewSequence, NewTable, TableName, is_system_column,
-    on_system_column,
+    Bound, CreateTable, KeyDef, NameCheck, NewCheck, NewSequence, NewTable, TableName,
+    is_system_column, on_system_column,
 };
 pub use explain::{Explain, Explained};
 pub use filled::{CreateAs, FilledBy, Refresh};

@@ -1,0 +1,261 @@
+permutation s1b s1w s2i s1o s1c s3s
+step s1b: BEGIN;
+answer s1b
+  done BEGIN
+  ready T
+step s1w: INSERT INTO foo VALUES (1, 'more');
+answer s1w
+  done INSERT 0 1
+  ready T
+step s2i: CREATE INDEX ON foo (b);
+waits
+step s1o: INSERT INTO foo VALUES (3, 'more');
+answer s1o
+  done INSERT 0 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2i
+  done CREATE INDEX
+  ready I
+step s3s: SELECT * FROM foo ORDER BY a, b;
+answer s3s
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | more
+  row 1 | one
+  row 3 | more
+  row 3 | two
+  done SELECT 4
+  ready I
+permutation s1b s1w s2a s1o s1c s3s
+step s1b: BEGIN;
+answer s1b
+  done BEGIN
+  ready T
+step s1w: INSERT INTO foo VALUES (1, 'more');
+answer s1w
+  done INSERT 0 1
+  ready T
+step s2a: ALTER TABLE foo ADD COLUMN c int DEFAULT 7;
+waits
+step s1o: INSERT INTO foo VALUES (3, 'more');
+answer s1o
+  done INSERT 0 1
+  ready T
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2a
+  done ALTER TABLE
+  ready I
+step s3s: SELECT * FROM foo ORDER BY a, b;
+answer s3s
+  columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+  row 1 | more | 7
+  row 1 | one | 7
+  row 3 | more | 7
+  row 3 | two | 7
+  done SELECT 4
+  ready I
+permutation s1b s1w s2k s1c s3s
+step s1b: BEGIN;
+answer s1b
+  done BEGIN
+  ready T
+step s1w: INSERT INTO foo VALUES (1, 'more');
+answer s1w
+  done INSERT 0 1
+  ready T
+step s2k: ALTER TABLE foo ADD CHECK (b <> 'more');
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2k
+  error | S ERROR | C 23514 | M check constraint "foo_b_check" of relation "foo1" is violated by some row | s public | t foo1 | n foo_b_check
+  ready I
+step s3s: SELECT * FROM foo ORDER BY a, b;
+answer s3s
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | more
+  row 1 | one
+  row 3 | two
+  done SELECT 3
+  ready I
+permutation s1b s1w1 s2f s1c s3s
+step s1b: BEGIN;
+answer s1b
+  done BEGIN
+  ready T
+step s1w1: INSERT INTO foo1 (a) SELECT a FROM foo1;
+answer s1w1
+  done INSERT 0 1
+  ready T
+step s2f: ALTER TABLE foo ADD FOREIGN KEY (a) REFERENCES hk;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2f
+  done ALTER TABLE
+  ready I
+step s3s: SELECT * FROM foo ORDER BY a, b;
+answer s3s
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | one
+  row 1 | null
+  row 3 | two
+  done SELECT 3
+  ready I
+permutation s1b s1o s2t s1c s3s
+step s1b: BEGIN;
+answer s1b
+  done BEGIN
+  ready T
+step s1o: INSERT INTO foo VALUES (3, 'more');
+answer s1o
+  done INSERT 0 1
+  ready T
+step s2t: TRUNCATE foo;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2t
+  done TRUNCATE TABLE
+  ready I
+step s3s: SELECT * FROM foo ORDER BY a, b;
+answer s3s
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  done SELECT 0
+  ready I
+permutation s1b s1w s2d s1c s3s
+step s1b: BEGIN;
+answer s1b
+  done BEGIN
+  ready T
+step s1w: INSERT INTO foo VALUES (1, 'more');
+answer s1w
+  done INSERT 0 1
+  ready T
+step s2d: DROP TABLE foo1;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2d
+  done DROP TABLE
+  ready I
+step s3s: SELECT * FROM foo ORDER BY a, b;
+answer s3s
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 3 | two
+  done SELECT 1
+  ready I
+permutation s2b s2i s1w s2c s3s
+step s2b: BEGIN;
+answer s2b
+  done BEGIN
+  ready T
+step s2i: CREATE INDEX ON foo (b);
+answer s2i
+  done CREATE INDEX
+  ready T
+step s1w: INSERT INTO foo VALUES (1, 'more');
+waits
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+answer s1w
+  done INSERT 0 1
+  ready I
+step s3s: SELECT * FROM foo ORDER BY a, b;
+answer s3s
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | more
+  row 1 | one
+  row 3 | two
+  done SELECT 3
+  ready I
+permutation s2b s2a s1o s2c s3s
+step s2b: BEGIN;
+answer s2b
+  done BEGIN
+  ready T
+step s2a: ALTER TABLE foo ADD COLUMN c int DEFAULT 7;
+answer s2a
+  done ALTER TABLE
+  ready T
+step s1o: INSERT INTO foo VALUES (3, 'more');
+waits
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+answer s1o
+  done INSERT 0 1
+  ready I
+step s3s: SELECT * FROM foo ORDER BY a, b;
+answer s3s
+  columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+  row 1 | one | 7
+  row 3 | more | 7
+  row 3 | two | 7
+  done SELECT 3
+  ready I
+permutation s2b s2t s1w s2c s3s
+step s2b: BEGIN;
+answer s2b
+  done BEGIN
+  ready T
+step s2t: TRUNCATE foo;
+answer s2t
+  done TRUNCATE TABLE
+  ready T
+step s1w: INSERT INTO foo VALUES (1, 'more');
+waits
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+answer s1w
+  done INSERT 0 1
+  ready I
+step s3s: SELECT * FROM foo ORDER BY a, b;
+answer s3s
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | more
+  done SELECT 1
+  ready I
+permutation s2b s2d s1w1 s2c s3s
+step s2b: BEGIN;
+answer s2b
+  done BEGIN
+  ready T
+step s2d: DROP TABLE foo1;
+answer s2d
+  done DROP TABLE
+  ready T
+step s1w1: INSERT INTO foo1 (a) SELECT a FROM foo1;
+waits
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+answer s1w1
+  error | S ERROR | C 42P01 | M relation "foo1" does not exist | P 13
+  ready I
+step s3s: SELECT * FROM foo ORDER BY a, b;
+answer s3s
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 3 | two
+  done SELECT 1
+  ready I

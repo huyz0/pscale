@@ -23,6 +23,17 @@ pub struct Mark {
 impl Mark {
     /// Its columns that are the table's primary key, or the hidden row id.
     pub fn key(&self) -> Vec<ColId> {
+        let mut key = self.own_key();
+        let by = self.table.divided.iter().flat_map(|d| &d.columns);
+        for c in by.map(|c| self.cols[*c]) {
+            if !key.contains(&c) {
+                key.push(c);
+            }
+        }
+        key
+    }
+
+    fn own_key(&self) -> Vec<ColId> {
         match &self.table.primary_key {
             Some(key) => key.iter().map(|&k| self.cols[k]).collect(),
             // A catalog that tells of no row id has it last.

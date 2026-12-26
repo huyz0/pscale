@@ -13,7 +13,7 @@ use super::{Change, column};
 use crate::Error;
 use crate::define::error;
 use crate::depend::Target;
-use crate::snapshot::Table;
+use crate::table::Table;
 use crate::view::part_of;
 
 /// The columns that an `ALTER TABLE` gives another type.

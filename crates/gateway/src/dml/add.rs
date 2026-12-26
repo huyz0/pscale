@@ -21,13 +21,22 @@ impl Target<'_> {
         way: Option<InTheWay>,
     ) -> bool {
         let (from, refs) = (list.ops.len(), list.refs.len());
+        let place = std::mem::take(&mut self.place);
+        self.on = place.to;
+        if let Some(e) = place.refused {
+            list.push(Row {
+                failure: Some(e),
+                ..Row::at(at, from, refs)
+            });
+            return true;
+        }
         let beside = self.beside(row);
         let action = self.action(&beside);
         let (mut seen, mut met, mut gone) = (None, None, None);
         let added = match &self.write.kind {
             WriteKind::Insert => {
                 let broken = self.broken(row);
-                if self.table.has_row_id() {
+                if self.root.has_row_id() {
                     self.put_row_id(row);
                 }
                 match way {
@@ -42,9 +51,9 @@ impl Target<'_> {
             }
             WriteKind::Merge(columns, _) if action == Some(Action::Insert) => {
                 let broken = self.broken(row);
-                let width = self.table.rows.columns.len();
+                let width = self.root.rows.columns.len();
                 *row = split(std::mem::take(row), width, columns).1;
-                if self.table.has_row_id() {
+                if self.root.has_row_id() {
                     self.put_row_id(row);
                 }
                 { self.insert(list, row, &broken) }
@@ -56,9 +65,12 @@ impl Target<'_> {
                 if action != Some(Action::Delete) =>
             {
                 let broken = self.broken(row);
-                let (old, new) = split(std::mem::take(row), self.table.rows.columns.len(), columns);
+                let (old, new) = split(std::mem::take(row), self.root.rows.columns.len(), columns);
                 // Before the lock: a row refused as the snapshot has it waits for nobody.
-                let checked = self.check(&new, &broken);
+                let checked = self
+                    .check_share(&new)
+                    .and_then(|()| self.check(&new, &broken));
+                self.on = place.from;
                 checked
                     .and_then(|()| self.key(&old, &mut list.key))
                     .and_then(|()| self.find(&list.key, &mut seen))
@@ -66,9 +78,14 @@ impl Target<'_> {
                         if again {
                             return Ok(true);
                         }
-                        let mode = self.mode(&old, &new);
-                        list.ops.push(RowOp::Lock(&list.key, mode));
-                        self.update(list, (&old, &new), mode)?;
+                        if place.from != place.to {
+                            list.ops.push(RowOp::Lock(&list.key, LockMode::Update));
+                            self.take_over(list, (&old, &new), place.to)?;
+                        } else {
+                            let mode = self.mode(&old, &new);
+                            list.ops.push(RowOp::Lock(&list.key, mode));
+                            self.update(list, (&old, &new), mode)?;
+                        }
                         self.refer(list, &new, Some(&old))?;
                         self.check_views(&new, &broken)?;
                         gone = self.gone(&old, Some(&new));
@@ -78,7 +95,7 @@ impl Target<'_> {
             }
             _ => {
                 // Behind it a `MERGE` has the values of its other rows.
-                row.truncate(self.table.rows.columns.len());
+                row.truncate(self.root.rows.columns.len());
                 { self.key(row, &mut list.key) }
                     .and_then(|()| self.find(&list.key, &mut seen))
                     .and_then(|again| {

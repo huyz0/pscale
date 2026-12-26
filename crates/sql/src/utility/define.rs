@@ -12,9 +12,11 @@ use crate::error::{SqlError, SqlResult, SqlState, char_position};
 
 mod attrs;
 mod column;
+mod divide;
 mod settle;
 pub use column::NewSequence;
 pub(super) use column::{column_type, serial, type_schema};
+pub use divide::Bound;
 pub use settle::NameCheck;
 
 /// Postgres's `INDEX_MAX_KEYS`.
@@ -31,6 +33,8 @@ pub struct TableName {
     pub schema: Option<String>,
     /// Its name.
     pub name: String,
+    /// `ONLY`: without its partitions.
+    pub only: bool,
     /// Where it stands in the text, in characters from 1, as errors tell it.
     pub position: Option<u32>,
 }
@@ -115,6 +119,7 @@ pub(super) fn table_name(sql: &str, r: Option<&RangeVar>) -> SqlResult<TableName
     Ok(TableName {
         schema: (!r.schemaname.is_empty()).then(|| r.schemaname.clone()),
         name: r.relname.clone(),
+        only: !r.inh,
         position: char_position(sql, r.location),
     })
 }
@@ -351,7 +356,6 @@ fn read<'a>(c: &'a CreateStmt, table: &'a str, sql: &'a str) -> SqlResult<NewTab
     r.columns.reserve(c.table_elts.len());
     for (given, feature) in [
         (!c.inh_relations.is_empty(), "INHERITS"),
-        (c.partbound.is_some() || c.partspec.is_some(), "PARTITION"),
         (c.of_typename.is_some(), "CREATE TABLE OF"),
         (!c.tablespacename.is_empty(), "TABLESPACE"),
         (!c.access_method.is_empty(), "USING an access method"),

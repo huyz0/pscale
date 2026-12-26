@@ -8,7 +8,7 @@ use pscale_sql::utility::{CopyFormat, CopyOptions, Header};
 use pscale_wire::{PgError, Severity};
 
 use super::binary::{self, bad};
-use super::context::{At, cut, is_of_value, too_big};
+use super::context::{At, check_size, cut, is_of_value};
 use super::fields::{Field, Fields};
 use super::into::{Destination, Pending, comes_first};
 use super::lines::{Line, Lines};
@@ -17,11 +17,10 @@ use crate::error::{Failure, Result};
 use crate::foreign::After;
 use crate::params::{self, Of, utf8};
 
-/// A line or a row as it comes, of more bytes, is refused: sixteen times what a table's row may be, for
-/// escapes and spaces. What is made of it, which is not charged, is held to [`Destination::check_width`].
-pub(super) const LONGEST: usize = 16 << 20;
 /// Room for the beginning of a row is given back beyond this, once it is empty.
 const KEPT: usize = 64 << 10;
+/// So much of the rows of a divided table is read together.
+const TOGETHER: usize = 64 << 10;
 
 /// A `COPY FROM` that waits for rows.
 pub(crate) struct CopyIn {
@@ -96,6 +95,10 @@ impl CopyIn {
         if let Some(reason) = self.to.st.stop.interrupt.get() {
             return Err(self.within(reason.error().into()));
         }
+        // Each look at a divided table has a cost for every partition, and a client may send a row at a time.
+        if self.to.table.is_divided() && self.rest.len() + data.len() < TOGETHER {
+            return self.keep(data);
+        }
         if self.rest.is_empty() {
             let read = self.read(data, false, notices).await?;
             self.check_size(data.len() - read)?;
@@ -146,6 +149,9 @@ impl CopyIn {
         let rest = std::mem::take(&mut self.rest);
         self.read(&rest, true, notices).await?;
         let mut target = Target::new(&self.to.st, &self.to.write, &self.to.table).await?;
+        if self.to.is_plain {
+            target.enter_all().await?;
+        }
         target.go_on(self.after.take());
         self.count += self.from.pending.write(&self.to, &mut target).await?;
         let after = target.after();
@@ -172,12 +178,15 @@ impl CopyIn {
             to, from, after, ..
         } = self;
         let mut target = Target::new(&to.st, &to.write, &to.table).await?;
+        if to.is_plain {
+            target.enter_all().await?;
+        }
         target.go_on(after.take());
         let mut at = 0;
         while !from.ended {
             let step = match from.options.format {
-                CopyFormat::Binary => from.binary(to, &target, &input[at..], ended),
-                _ => from.line(to, &target, &input[at..], ended, notices),
+                CopyFormat::Binary => from.binary(to, &mut target, &input[at..], ended),
+                _ => from.line(to, &mut target, &input[at..], ended, notices),
             };
             match step {
                 Ok(Some(read)) => at += read,
@@ -205,14 +214,6 @@ impl CopyIn {
     }
 }
 
-fn check_size(len: usize) -> Result<()> {
-    if len > LONGEST {
-        Err(too_big())
-    } else {
-        Ok(())
-    }
-}
-
 fn notice(message: String) -> PgError {
     PgError::new(Severity::Notice, *b"00000", message)
 }
@@ -222,7 +223,7 @@ impl From {
     fn line(
         &mut self,
         to: &Destination,
-        target: &Target<'_>,
+        target: &mut Target<'_>,
         input: &[u8],
         ended: bool,
         notices: &mut Vec<PgError>,
@@ -293,7 +294,7 @@ impl From {
     fn values(
         &mut self,
         to: &Destination,
-        target: &Target<'_>,
+        target: &mut Target<'_>,
         line: &str,
         notices: &mut Vec<PgError>,
     ) -> Result<()> {
@@ -375,7 +376,7 @@ impl From {
     fn binary(
         &mut self,
         to: &Destination,
-        target: &Target<'_>,
+        target: &mut Target<'_>,
         input: &[u8],
         ended: bool,
     ) -> Result<Option<usize>> {
@@ -464,7 +465,7 @@ impl From {
     fn add(
         &mut self,
         to: &Destination,
-        target: &Target<'_>,
+        target: &mut Target<'_>,
         line: (u64, Option<&str>),
     ) -> Result<()> {
         self.give_id(to, to.columns.len())?;

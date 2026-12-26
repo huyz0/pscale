@@ -16,7 +16,7 @@ use entries::Entries;
 use crate::define::key_text;
 use crate::entry::{index_entry, own_columns, row_key};
 use crate::key;
-use crate::snapshot::Table;
+use crate::table::Table;
 use crate::{Database, Error, Violation};
 
 /// What building an index may use, and how it prints a value in an error.

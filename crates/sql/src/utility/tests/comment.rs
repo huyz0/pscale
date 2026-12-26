@@ -12,6 +12,7 @@ fn table(schema: Option<&str>, name: &str) -> TableName {
     TableName {
         schema: schema.map(str::to_string),
         name: name.into(),
+        only: false,
         position: None,
     }
 }

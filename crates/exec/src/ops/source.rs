@@ -4,7 +4,7 @@ use pscale_text::ranking::{Asked, Counts};
 
 use crate::batch::Column;
 use crate::error::{ExecError, Result};
-use crate::plan::{Beside, IndexRef, NearRef, RowLock, TableRef, WordsRef};
+use crate::plan::{Beside, IndexRef, NearRef, Pin, RowLock, TableRef, WordsRef};
 use crate::scalar::search::Configuration;
 use crate::types::Datum;
 
@@ -20,6 +20,12 @@ pub trait RowCursor {
     /// Gives the rows from the last to the first; asked before the first row.
     fn turn(&mut self) -> Result<()> {
         Err(ExecError::unsupported("a scan backwards"))
+    }
+
+    /// The rows have to come in the order of `index` of `table`, as those of one range of it do anyway;
+    /// asked before anything else, of a cursor over what that index finds.
+    fn keep_order(&mut self, _table: &TableRef, _index: &IndexRef) -> Result<()> {
+        Ok(())
     }
 
     /// The reader will likely stop after `rows` rows; asked before the first.
@@ -152,6 +158,18 @@ pub trait TableSource {
     /// The row of `table` whose whole primary key is `key` (no value null),
     /// written over `row`; false if there is none.
     fn get(&self, table: &TableRef, key: &[Datum], row: &mut Vec<u8>) -> Result<bool>;
+
+    /// The partition of the [divided](TableRef::is_divided) `table` that has every row with the values of
+    /// `pins`, if they tell; `indexes` are its own then. It is read as any table is.
+    fn part(
+        &self,
+        table: &TableRef,
+        pins: &[Pin],
+        indexes: &mut [&mut IndexRef],
+    ) -> Result<Option<TableRef>> {
+        let _ = (table, pins, indexes);
+        Ok(None)
+    }
 
     /// A cursor over the rows of `table` between `lo` and `hi` of `index`,
     /// in the index's order. A row with a null in one of the columns an end

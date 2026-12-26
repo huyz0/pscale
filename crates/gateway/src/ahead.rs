@@ -3,7 +3,7 @@
 
 use pscale_catalog::key;
 use pscale_exec::ops::sole_row;
-use pscale_exec::plan::PhysicalPlan;
+use pscale_exec::plan::{PhysicalPlan, Pin};
 use pscale_exec::types::Datum;
 use pscale_sql::plan::Program;
 use pscale_sql::plan::program::{Write, WriteKind};
@@ -41,20 +41,28 @@ pub(crate) fn lock_of(w: &Write) -> Option<LockMode> {
 }
 
 /// The table and the key of the one row that `plan` reads by a primary key known now, in database
-/// `db`; none if it reads anything else, or fails to: that is for the statement to say.
+/// `db`; none if it reads anything else, or fails to: that is for the statement to say. Of a divided
+/// table `part` knows the partition with some values of its columns, and where that is stored.
 pub(crate) fn key_of(
     db: u64,
     plan: &PhysicalPlan,
     param: impl Fn(usize) -> Option<Datum>,
+    part: impl FnOnce(u64, &[Pin]) -> Option<(u32, u32)>,
 ) -> Option<(u64, Vec<u8>)> {
     let (table, values) = sole_row(plan, param)?;
+    let (id, heap) = match table.is_divided() {
+        true => {
+            let pins = table
+                .primary_key
+                .iter()
+                .copied()
+                .zip(values.iter().cloned());
+            part(table.id, &pins.collect::<Vec<_>>())?
+        }
+        false => (u32::try_from(table.id).ok()?, table.stored_under().ok()?),
+    };
     let mut k = Vec::with_capacity(key::PREFIX);
-    key::begin(
-        &mut k,
-        db,
-        u32::try_from(table.id).ok()?,
-        table.stored_under().ok()?,
-    );
+    key::begin(&mut k, db, id, heap);
     let found = key::find(&mut k, &values).ok()?;
     found.then_some((table.id, k))
 }
@@ -79,7 +87,7 @@ mod tests {
             let p = Prepared::new(&c, &all, &planned, sql, &[], &Env::default()).unwrap();
             let program = p.program().unwrap().0;
             let param = |_| Some(Datum::Int4(1));
-            let key = key_of(1, root(program), param);
+            let key = key_of(1, root(program), param, |_, _| None);
             assert_eq!(key.map(|(table, _)| table), Some(16_384), "{sql}");
             match program {
                 Program::Write(w) => lock_of(w),

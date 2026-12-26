@@ -32,10 +32,20 @@ impl TableRef {
     /// The [`heap`](Self::heap) of a materialized view that nobody may read before it is refreshed.
     pub const UNFILLED: u32 = u32::MAX - 1;
 
+    /// The [`heap`](Self::heap) of a table whose rows are those of its partitions
+    /// ([`divide`](crate::divide)): a [`TableSource`](crate::ops::TableSource) reads them all.
+    pub const DIVIDED: u32 = u32::MAX - 2;
+
+    /// Whether its rows are those of its partitions.
+    #[inline]
+    pub fn is_divided(&self) -> bool {
+        self.heap == Self::DIVIDED
+    }
+
     /// The number that its rows are stored under, if the reader may see them.
     #[inline]
     pub fn stored_under(&self) -> crate::Result<u32> {
-        if self.heap >= Self::UNFILLED {
+        if self.heap >= Self::DIVIDED {
             return Err(self.unseen());
         }
         Ok(self.heap)
@@ -46,6 +56,10 @@ impl TableRef {
         if self.heap == Self::LATER {
             let e = "could not serialize access due to concurrent update";
             return crate::ExecError::new(crate::SqlState::Source("40001"), e);
+        }
+        if self.is_divided() {
+            let e = "a table that is divided has no rows of its own";
+            return crate::ExecError::new(crate::SqlState::InternalError, e);
         }
         let e = format!("materialized view \"{}\" has not been populated", self.name);
         crate::ExecError::new(crate::SqlState::Source("55000"), e)

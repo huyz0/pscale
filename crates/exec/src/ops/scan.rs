@@ -2,6 +2,7 @@
 
 mod fields;
 mod keys;
+mod part;
 mod whole;
 
 use std::sync::Arc;
@@ -92,6 +93,8 @@ enum Reader {
 /// filter, decoding only the columns the filter and the projection read.
 pub struct Scan {
     table: Arc<TableRef>,
+    /// The divided table and its indexes, while `table` is the one partition that is read.
+    whole: Option<part::Whole>,
     projection: Vec<usize>,
     filter: Option<Expr>,
     schema: Arc<Schema>,
@@ -148,6 +151,7 @@ impl Scan {
         let tested = vec![false; table.columns.len()];
         let mut scan = Scan {
             table,
+            whole: None,
             projection,
             filter,
             schema: schema.into(),
@@ -192,6 +196,10 @@ impl Scan {
     /// Finds the rows and plans their decoding.
     fn open(&mut self, cx: &Context<'_>) -> Result<()> {
         let mut capacity = self.most;
+        self.leave_part();
+        if self.table.is_divided() {
+            self.find_part(cx)?;
+        }
         if let Some(rows) = self.asked(cx)? {
             self.rows = rows;
             return self.plan(capacity, &cx.env);
@@ -444,6 +452,7 @@ impl Operator for Scan {
         fine.then(|| {
             Box::new(Scan {
                 table: Arc::clone(&self.table),
+                whole: None,
                 projection: self.projection.clone(),
                 filter: self.filter.clone(),
                 schema: Arc::clone(&self.schema),

@@ -423,7 +423,11 @@ fn functions_match_recorded_postgres() {
     let texts: Vec<&str> = texts.collect();
     // The oracles of `json` have those of documents, `regex_oracle` those of patterns and
     // `names_oracle` the other.
-    let elsewhere = |n: &str| n.contains("json") || n.starts_with("regexp_") || n == "parse_ident";
+    let elsewhere = |n: &str| {
+        n.contains("json") || n.starts_with("regexp_") || n == "parse_ident"
+        // It asks of tables: `partitions.txt` of the gateway.
+        || n == "satisfies_hash_partition"
+    };
     let here = |f: &ArrayFunc| !f.is_volatile() && !elsewhere(f.name());
     for f in ArrayFunc::all().filter(here) {
         let general = f.args(TypeKind::Int4) != f.args(TypeKind::Text);

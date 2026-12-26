@@ -12,8 +12,9 @@ use super::{constraint_exists, find_column, not_a};
 use crate::define::{Notice, error, exists};
 use crate::relations::{Kind, Relation};
 use crate::remove::skipped;
-use crate::snapshot::{Snapshot, Table};
+use crate::snapshot::Snapshot;
 use crate::stored::corrupt;
+use crate::table::Table;
 use crate::{Database, Error};
 
 fn no_column_named(name: &str) -> Error {
@@ -78,7 +79,22 @@ impl Database {
             }
             Part::Column(from) => {
                 let table = self.table(txn, found.id).await?;
+                if table.part.is_some() && column_of(&table, from) {
+                    let e = format!("cannot rename inherited column \"{from}\"");
+                    return Err(error(SqlState::INVALID_TABLE_DEFINITION, e));
+                }
+                let parts = self.parts_of(txn, found.id).await?;
+                if r.relation.only && !parts.is_empty() {
+                    let e =
+                        format!("inherited column \"{from}\" must be renamed in child tables too");
+                    return Err(error(SqlState::INVALID_TABLE_DEFINITION, e));
+                }
                 self.rename_column(txn, &table, from, &r.to)?;
+                for (id, _) in parts {
+                    let part = self.table(txn, id).await?;
+                    self.rename_column(txn, &part, from, &r.to)?;
+                    self.fence(txn, (id, part.group)).await?;
+                }
             }
             Part::Constraint(from) => {
                 let name = (&*r.relation.name, &**from);
@@ -242,25 +258,23 @@ impl Database {
         if !known {
             return Err(no_such(from, relation));
         }
-        if let Some(c) = table.def.checks.iter().find(|c| c.name == from) {
-            if table.has_constraint(to) {
-                return Err(constraint_exists(to, &table.def));
-            }
-            let c = CheckDef {
-                name: to.into(),
-                ..c.clone()
-            };
-            return self.put_check(txn, of.id, &c);
+        let of_rows = |t: &Table, n: &str| {
+            t.def.checks.iter().any(|c| c.name == n) || t.foreign.iter().any(|k| k.name == n)
+        };
+        if let Some(p) = &table.part
+            && of_rows(&table, from)
+            && of_rows(&self.table(txn, p.parent).await?, from)
+        {
+            let e = format!("cannot rename inherited constraint \"{from}\"");
+            return Err(error(SqlState::INVALID_TABLE_DEFINITION, e));
         }
-        if let Some(k) = table.foreign.iter().find(|k| k.name == from) {
-            if table.has_constraint(to) {
-                return Err(constraint_exists(to, &table.def));
+        if of_rows(&table, from) {
+            for (id, _) in self.parts_of(txn, of.id).await? {
+                let part = self.table(txn, id).await?;
+                self.rename_check(txn, &part, from, to)?;
+                self.fence(txn, (id, part.group)).await?;
             }
-            let new = ForeignKey {
-                name: to.into(),
-                ..(**k).clone()
-            };
-            return self.put_foreign(txn, &new, Some(k));
+            return self.rename_check(txn, &table, from, to);
         }
         let index = table.indexes.iter().find(|i| i.name == from);
         let id = index.map(|i| i.id).or(table.primary_key_id);
@@ -273,4 +287,38 @@ impl Database {
         };
         self.rename_relation(txn, &index, (from, to)).await
     }
+
+    /// The same of one of `table` that is not an index's.
+    fn rename_check(&self, txn: &Txn, table: &Table, from: &str, to: &str) -> Result<(), Error> {
+        if let Some(c) = table.def.checks.iter().find(|c| c.name == from) {
+            if table.has_constraint(to) {
+                return Err(constraint_exists(to, &table.def));
+            }
+            let c = CheckDef {
+                name: to.into(),
+                ..c.clone()
+            };
+            return self.put_check(txn, table.def.id, &c);
+        }
+        if let Some(k) = table.foreign.iter().find(|k| k.name == from) {
+            if table.has_constraint(to) {
+                return Err(constraint_exists(to, &table.def));
+            }
+            let new = ForeignKey {
+                name: to.into(),
+                ..(**k).clone()
+            };
+            return self.put_foreign(txn, &new, Some(k));
+        }
+        Err(corrupt())
+    }
+}
+
+/// Whether `table` has a column that is called `name`.
+fn column_of(table: &Table, name: &str) -> bool {
+    table
+        .def
+        .columns
+        .iter()
+        .any(|c| !c.is_hidden() && *c.name == *name)
 }

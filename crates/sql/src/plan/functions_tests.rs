@@ -61,7 +61,10 @@ fn functions_are_as_stable_as_postgres_s() {
     let acldefault = "acldefault(\"char\", oid) true";
     // It names the type as `format_type` does.
     let interval = "_pg_interval_type(oid, integer) true";
-    assert_eq!(more, [age, acldefault, interval]);
+    // They ask the session's catalog, which is not at hand while a plan is made.
+    let root = "pg_partition_root(regclass) true";
+    let partition = "satisfies_hash_partition(oid, integer, integer, \"any\") true";
+    assert_eq!(more, [age, root, acldefault, partition, interval]);
 }
 
 /// The executor's functions on arrays are the catalog's, by the same names.

@@ -9,7 +9,7 @@ use pscale_catalog::Schemas;
 use pscale_exec::error::{ExecError, Result, SqlState};
 use pscale_exec::func::quote_ident;
 use pscale_exec::scalar::Style;
-use pscale_exec::scalar::regs::{DEFAULT_PARSER, Names};
+use pscale_exec::scalar::regs::{DEFAULT_PARSER, Divided, Names};
 use pscale_exec::sets::Row;
 use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::SqlError;
@@ -404,8 +404,15 @@ impl Names for Path {
         self.describe(oid, args, style)
     }
 
-    fn rows(&self, oid: u32) -> Result<Vec<Row>> {
-        crate::lists::rows(oid)
+    fn divided(&self, oid: u32) -> Result<Option<Divided>> {
+        self.divided_by(oid)
+    }
+
+    fn rows(&self, oid: u32, args: &[Datum]) -> Result<Vec<Row>> {
+        match args {
+            [Datum::Word(_, of)] => Ok(self.partitions(oid, *of as u32)),
+            _ => crate::lists::rows(oid),
+        }
     }
 
     fn find(&self, kind: TypeKind, s: &str) -> Result<u32> {

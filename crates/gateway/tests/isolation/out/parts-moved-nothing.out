@@ -1,0 +1,66 @@
+permutation s1u s2donothing s3donothing s1c s2c s3select s3c
+step s1u: UPDATE foo SET a=3, b=b || ' -> moved by session-1' WHERE a=1;
+answer s1u
+  done UPDATE 1
+  ready T
+step s2donothing: INSERT INTO foo VALUES(1, 'session-2 donothing') ON CONFLICT DO NOTHING;
+waits
+step s3donothing: INSERT INTO foo VALUES(3, 'session-3 donothing') ON CONFLICT DO NOTHING;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2donothing
+  done INSERT 0 1
+  ready T
+answer s3donothing
+  done INSERT 0 0
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s3select: SELECT * FROM foo ORDER BY a;
+answer s3select
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 1 | session-2 donothing
+  row 3 | initial tuple -> moved by session-1
+  done SELECT 2
+  ready T
+step s3c: COMMIT;
+answer s3c
+  done COMMIT
+  ready I
+permutation s2donothing s1u s3donothing s1c s2c s3select s3c
+step s2donothing: INSERT INTO foo VALUES(1, 'session-2 donothing') ON CONFLICT DO NOTHING;
+answer s2donothing
+  done INSERT 0 0
+  ready T
+step s1u: UPDATE foo SET a=3, b=b || ' -> moved by session-1' WHERE a=1;
+answer s1u
+  done UPDATE 1
+  ready T
+step s3donothing: INSERT INTO foo VALUES(3, 'session-3 donothing') ON CONFLICT DO NOTHING;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s3donothing
+  done INSERT 0 0
+  ready T
+step s2c: COMMIT;
+answer s2c
+  done COMMIT
+  ready I
+step s3select: SELECT * FROM foo ORDER BY a;
+answer s3select
+  columns a:23:4:-1:0 b:25:-1:-1:0
+  row 3 | initial tuple -> moved by session-1
+  done SELECT 1
+  ready T
+step s3c: COMMIT;
+answer s3c
+  done COMMIT
+  ready I

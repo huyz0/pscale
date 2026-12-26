@@ -36,7 +36,7 @@ pub fn table_ref(t: &TableDef) -> SqlResult<TableRef> {
         short: t.short.clone(),
         heap: match &t.made {
             Some(m) if !m.filled => TableRef::UNFILLED,
-            _ => t.heap,
+            _ => t.divided.as_ref().map_or(t.heap, |_| TableRef::DIVIDED),
         },
     })
 }

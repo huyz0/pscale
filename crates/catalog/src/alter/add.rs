@@ -10,8 +10,9 @@ use pscale_txn::TxnError;
 use super::{Change, find_column};
 use crate::define::{Notice, error};
 use crate::sequence::default_text;
-use crate::snapshot::{Snapshot, Table};
+use crate::snapshot::Snapshot;
 use crate::stored::{ADDED, At, corrupt, id_datum};
+use crate::table::Table;
 use crate::{Database, Error};
 
 /// What the rows that are there have in a new column.
@@ -124,7 +125,7 @@ impl Change<'_> {
         let mut new = def.clone();
         new.columns.push(added.column);
         let mut sequence = None;
-        if let Some(s) = &added.sequence {
+        if let Some(s) = added.sequence.as_ref().filter(|_| self.follow.is_none()) {
             let place = (&*def.schema, &*def.name, name);
             sequence = Some(db.sequence_of(txn, s, place, self.by.path).await?);
         }
@@ -139,7 +140,9 @@ impl Change<'_> {
                 &table.rows.primary_key,
             ),
         )?;
-        db.put_added(txn, self.id, at, Some(&NULL))?;
+        if !self.divided {
+            db.put_added(txn, self.id, at, Some(&NULL))?;
+        }
         let column = &mut new.columns[at];
         if let Some((mut s, state)) = sequence {
             db.begin_state(txn, &mut s, state, self.by.own)?;
@@ -154,6 +157,11 @@ impl Change<'_> {
             }
             db.put_sequence(txn, &s, None)?;
         }
+        if let Some(of) = self.follow.as_ref().filter(|_| added.sequence.is_some()) {
+            // The numbers are the parent's.
+            let of = of.after.def.columns.get(at).ok_or_else(corrupt)?;
+            (column.default, column.identity) = (of.default.clone(), of.identity);
+        }
         if let Some(e) = &added.default {
             column.default = self.default_of(e, column)?;
         }
@@ -161,7 +169,10 @@ impl Change<'_> {
             self.uses(def, &new).await?;
             db.put_column(txn, self.id, at, &new.columns[at])?;
         }
-        self.fill(&new, at).await
+        match self.divided {
+            true => Ok(()),
+            false => self.fill(&new, at).await,
+        }
     }
 
     fn default_of(&self, e: &Expression, column: &ColumnDef) -> Result<Option<String>, Error> {

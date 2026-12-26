@@ -13,8 +13,8 @@ use crate::Error;
 use crate::numbers::Numbers;
 use crate::snapshot::Snapshot;
 use crate::stored::{
-    At, CHECKS, Cursor, FIRST_ID, FOREIGN, FORMAT, HEAPS, INDEXES, PLACES, SCHEMAS, SEARCHES,
-    SEQUENCES, STATES, TABLES, VERSION, VIEWS, id_datum,
+    At, CHECKS, Cursor, FIRST_ID, FOREIGN, FORMAT, FORMAT_DIVIDED, HEAPS, INDEXES, PLACES, SCHEMAS,
+    SEARCHES, SEQUENCES, STATES, TABLES, VERSION, VIEWS, id_datum,
 };
 
 /// The groups that the tables of a database that is spread may lie in.
@@ -87,7 +87,7 @@ impl Database {
             let mut c = Cursor::new(row);
             c.int()?;
             let format = c.int()?;
-            if format != FORMAT {
+            if !matches!(format, FORMAT | FORMAT_DIVIDED) {
                 let message = format!("catalog format {format} is not supported");
                 return Err(ExecError::new(SqlState::DataCorrupted, message).into());
             }
@@ -145,6 +145,11 @@ impl Database {
         self.store.group_id()
     }
 
+    /// All that the server has.
+    pub(crate) fn groups(&self) -> &[u64] {
+        &self.groups.all
+    }
+
     /// The group for new table `id`, which its definition may have `named`.
     pub(crate) fn place(&self, id: u32, named: Option<u64>) -> Result<u64, Error> {
         let bad = |e: String| SqlError::new(pscale_sql::SqlState::INVALID_PARAMETER_VALUE, e);
@@ -180,7 +185,8 @@ impl Database {
     }
 
     /// The group of table `id` if the catalog kept here has the table: what is told without
-    /// reading. A table never changes its group, and no other gets its id.
+    /// reading. No other table gets its id; one that never had a row may since have gone to another group as it was
+    /// attached, which who locks it learns from the catalog then.
     pub fn known_group(&self, id: u32) -> Option<u64> {
         if !self.is_spread() {
             return Some(self.home());
@@ -203,8 +209,41 @@ impl Database {
     }
 
     /// Marks the catalog changed by `txn`: the commit makes a new version.
-    pub(crate) fn bump(&self, txn: &Txn) -> Result<(), Error> {
-        VERSION.put(txn, self.id, &[Datum::Int4(1), Datum::Int4(FORMAT)])
+    pub(crate) async fn bump(&self, txn: &Txn) -> Result<(), Error> {
+        let mut format = self.format(txn).await?;
+        if format != FORMAT_DIVIDED {
+            // Whoever raises it waits for this transaction, or has done so by the time that this has the lock.
+            txn.lock_object(&self.format_key()?, LockMode::Share)
+                .await?;
+            format = self.format(txn).await?;
+        }
+        VERSION.put(txn, self.id, &[Datum::Int4(1), Datum::Int4(format)])
+    }
+
+    /// The format of the newest catalog and of this transaction.
+    async fn format(&self, txn: &Txn) -> Result<i32, Error> {
+        let row = VERSION.latest(txn, self.id, &[Datum::Int4(1)]).await?;
+        row.map_or(Ok(FORMAT), |row| {
+            let mut c = Cursor::new(row);
+            c.int()?;
+            c.int()
+        })
+    }
+
+    /// What is locked to raise the format, and by those who write it as it is.
+    fn format_key(&self) -> Result<Vec<u8>, Error> {
+        VERSION.key(self.id, &[Datum::Int4(2)])
+    }
+
+    /// The database is one that has divided tables from now on, for good.
+    pub(crate) async fn raise_format(&self, txn: &Txn) -> Result<(), Error> {
+        if self.format(txn).await? == FORMAT_DIVIDED {
+            return Ok(());
+        }
+        txn.lock_object(&self.format_key()?, LockMode::Update)
+            .await?;
+        let row = [Datum::Int4(1), Datum::Int4(FORMAT_DIVIDED)];
+        VERSION.put(txn, self.id, &row)
     }
 
     /// Takes the lock on table `id` that `mode` asks for: `Share` to write its rows,
@@ -222,6 +261,21 @@ impl Database {
         }
         self.lock_elsewhere(txn, group, (&key, mode), None).await?;
         Ok(())
+    }
+
+    /// [`Database::lock_table`] of partition `id` for a statement that has its catalog already: false if the
+    /// table was defined anew after that, `version`.
+    pub async fn lock_part(
+        &self,
+        txn: &Txn,
+        (id, group): (u32, u64),
+        mode: LockMode,
+        version: u64,
+    ) -> Result<bool, Error> {
+        let key = TABLES.key(self.id, &[id_datum(id)])?;
+        let at = txn.at(group).await?;
+        let (defined, _) = at.lock_newest((&key, mode), None).await?;
+        Ok(defined.as_u64() <= version)
     }
 
     /// [`Database::lock_table`] of one in another group for a statement that has a `view` already,
@@ -258,12 +312,18 @@ impl Database {
         Ok(read)
     }
 
-    /// Marks a table that lies in another group as defined anew by `txn`, beside its lock there: who
-    /// locks it next learns at what time, and needs a catalog as new. Goes with [`Database::bump`],
-    /// which gives the catalog that time.
+    /// Marks a table that lies in another group, or is a partition, as defined anew by `txn`, beside its
+    /// lock there: who locks it next learns at what time, and needs a catalog as new. Goes with
+    /// [`Database::bump`], which gives the catalog that time.
     pub(crate) async fn fence(&self, txn: &Txn, (id, group): (u32, u64)) -> Result<(), Error> {
-        if group != self.home() {
-            let key = TABLES.key(self.id, &[id_datum(id)])?;
+        let key = TABLES.key(self.id, &[id_datum(id)])?;
+        if group == self.home() {
+            // Others lock it first and look at the catalog then.
+            if self.part(txn, id).await?.is_some() {
+                let row = txn.read_latest(&key, |v| v.map(<[u8]>::to_vec)).await?;
+                row.map_or(Ok(()), |row| txn.write(&key, Some(&row)))?;
+            }
+        } else {
             // The part is told of the last view, and refuses one that is too old there. A definition
             // that took none may have waited long for its lock.
             txn.view()?;
@@ -307,7 +367,8 @@ impl Database {
         }
     }
 
-    pub(crate) fn cached(&self) -> Arc<Snapshot> {
+    /// The catalog that was read last, which may not be the newest: what is told without reading.
+    pub fn cached(&self) -> Arc<Snapshot> {
         Arc::clone(&self.cached.lock().unwrap_or_else(PoisonError::into_inner))
     }
 

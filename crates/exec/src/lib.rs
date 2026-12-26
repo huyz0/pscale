@@ -7,6 +7,7 @@
 pub mod arrays;
 pub mod batch;
 mod bitmap;
+pub mod divide;
 pub mod error;
 pub mod eval;
 pub mod expr;

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use pg_query::protobuf::SelectStmt;
+use pg_query::protobuf::{RangeVar, SelectStmt};
 
 use super::locks::Level;
 use super::stored::own_columns;
@@ -31,6 +31,18 @@ pub fn relation(
     name: &str,
 ) -> SqlResult<Relation> {
     Binder::new(catalog, settings, "").relation(schema, name, -1)
+}
+
+/// `table` as `r` names it: `ONLY` a table that is divided has no rows, as those are its partitions'.
+pub(super) fn named(table: Arc<TableDef>, r: &RangeVar) -> Arc<TableDef> {
+    match r.inh || table.divided.is_none() {
+        true => table,
+        false => Arc::new(TableDef {
+            divided: None,
+            heap: 0,
+            ..(*table).clone()
+        }),
+    }
 }
 
 /// The error of a view that reads itself.

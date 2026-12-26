@@ -7,6 +7,7 @@ use std::sync::Arc;
 use pscale_catalog::entry::row_key;
 use pscale_catalog::{Altered, Cast, Rewritten, Table, Violation, key, key_text};
 use pscale_exec::batch::{Batch, Column};
+use pscale_exec::divide::hash;
 use pscale_exec::func::quote_ident;
 use pscale_exec::plan::TableRef;
 use pscale_exec::row::{Lacked, Short, decode_into, encode};
@@ -17,6 +18,7 @@ use pscale_sql::{ColumnDef, SqlError, SqlState, TableDef};
 use pscale_store::{At, Chunk};
 use pscale_txn::{RowOp, RowOps};
 
+use super::moved::Moved;
 use crate::error::{Failure, Result};
 use crate::pace::Pace;
 use crate::run::Statement;
@@ -108,6 +110,7 @@ pub(super) struct Pass<'a> {
     /// It with what the rows are tested for, and the write that says so.
     tested: (&'a TableDef, &'a Write),
     casting: Option<Casting<'a>>,
+    moved: Option<Moved<'a>>,
     /// The rows as they are stored, those that lack columns and are given values too.
     from: TableRef,
     /// The same with the columns that take the casts' values.
@@ -150,7 +153,10 @@ impl<'a> Pass<'a> {
                 Some(of)
             }
         };
+        let moved = altered.rewritten.as_ref().and_then(|r| r.moved.as_deref());
+        let moved = moved.map(|map| Moved::new(map, &from.rows.columns, &table.rows.columns));
         Ok(Pass {
+            moved: moved.transpose()?,
             st,
             table,
             altered,
@@ -192,6 +198,9 @@ impl<'a> Pass<'a> {
                 let (mut rows, mut bytes) = (changed(st)?, 0);
                 while next < chunk.len() && bytes < PIECE {
                     let mut row = self.from.whole(chunk.row(next).1.to_vec())?;
+                    if let Some(moved) = &mut self.moved {
+                        row = moved.row(&row)?;
+                    }
                     row = match &self.casts {
                         Some(with) => with.whole(row)?,
                         None => self.to.whole(row)?,
@@ -260,14 +269,18 @@ impl<'a> Pass<'a> {
         let mut pace = Pace::new(query, &self.st.node);
         while pace.step(&mut run, &mut self.batch)? {
             for i in 0..self.batch.rows() {
-                let wanted = |c: usize| writes || c >= width || self.not_null.contains(&c);
+                let share = self.altered.share.as_ref();
+                let wanted = |c: usize| {
+                    let of_share = share.is_some_and(|(by, _)| by.contains(&c));
+                    writes || c >= width || of_share || self.not_null.contains(&c)
+                };
                 self.batch.row_into(i, wanted, &mut self.row);
                 let check = self.tested.1.checked.then(|| self.row.pop()).flatten();
                 let values = self.row.split_off(width);
                 for (c, v) in set.iter().zip(values) {
                     self.row[*c] = v;
                 }
-                if let Some(e) = self.broken(check) {
+                if let Some(e) = self.broken(check)? {
                     if !waits {
                         return Err(e);
                     }
@@ -297,16 +310,16 @@ impl<'a> Pass<'a> {
     }
 
     /// What is wrong with the row at hand, given the number of a `CHECK` that it breaks.
-    fn broken(&self, check: Option<Datum>) -> Option<Failure> {
+    fn broken(&self, check: Option<Datum>) -> Result<Option<Failure>> {
         let of = &self.table.def;
         let broken = |code, message, column: Option<&str>, constraint: Option<&str>| {
-            Some(Failure::from(Violation {
+            Ok(Some(Failure::from(Violation {
                 error: SqlError::new(code, message),
                 schema: of.schema.clone(),
                 table: of.name.clone(),
                 column: column.map(Into::into),
                 constraint: constraint.map(Into::into),
-            }))
+            })))
         };
         if let Some(c) = self.not_null.iter().find(|c| self.row[**c].is_null()) {
             let (name, of) = (&*of.columns[*c].name, &of.name);
@@ -321,7 +334,16 @@ impl<'a> Pass<'a> {
                 format!("check constraint \"{name}\" of relation \"{of}\" is violated by some row");
             return broken(SqlState::CHECK_VIOLATION, e, None, Some(name));
         }
-        None
+        if let Some((by, share)) = &self.altered.share
+            && !share.has(hash(by.iter().map(|c| &self.row[*c]))?)
+        {
+            let e = format!(
+                "partition constraint of relation \"{}\" is violated by some row",
+                of.name
+            );
+            return broken(SqlState::CHECK_VIOLATION, e, None, None);
+        }
+        Ok(None)
     }
 
     /// Adds the write of the row at hand; under a new key only if no other row has it.
@@ -370,7 +392,13 @@ impl<'a> Pass<'a> {
         let mut columns = columns.collect::<pscale_exec::Result<Vec<_>>>()?;
         decode_into(value, &rows.columns, &all, &mut columns)?;
         let row: Vec<Datum> = columns.iter().map(|c| c.datum(0)).collect();
-        let name = self.table.primary_key_name.as_deref().unwrap_or_default();
+        // A partition may have the key of its parent before it is named.
+        let parent = { self.table.part.as_ref() }.and_then(|p| self.st.catalog.by_id(p.parent));
+        let name = [Some(self.table), parent.map(|p| &**p)]
+            .into_iter()
+            .flatten();
+        let name = { name }.find_map(|t| t.primary_key_name.as_deref());
+        let name = name.unwrap_or_default();
         let e = format!("could not create unique index \"{name}\"");
         let key = key_text(rows, &rows.primary_key, &row, &self.st.style);
         Ok(Violation {

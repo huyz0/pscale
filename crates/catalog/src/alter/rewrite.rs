@@ -12,8 +12,8 @@ use pscale_store::Txn;
 use super::Change;
 use crate::define::exists;
 use crate::depend::index_called;
-use crate::snapshot::Table;
 use crate::stored::{HEAPS, id_datum};
+use crate::table::Table;
 use crate::{Database, Error};
 
 /// A column whose values change.
@@ -36,6 +36,8 @@ pub struct Rewritten {
     pub casts: Vec<Cast>,
     /// Whether two rows may come to have one key.
     pub rekeyed: bool,
+    /// For each column the one that it was, if they have other places now; none for one that is null.
+    pub moved: Option<Vec<Option<usize>>>,
 }
 
 impl Change<'_> {
@@ -49,6 +51,9 @@ impl Change<'_> {
             return Err(SqlError::internal("rows of no table").into());
         };
         self.db.lock_referring(self.txn, self.id).await?;
+        if self.divided {
+            return Ok(());
+        }
         self.db
             .rows_anew(self.txn, table, from.def.columns.len(), self.by.path)
             .await?;
@@ -56,6 +61,7 @@ impl Change<'_> {
             from,
             casts: Vec::new(),
             rekeyed,
+            moved: None,
         });
         Ok(())
     }
@@ -115,6 +121,8 @@ impl Database {
         self.is_unnamed(txn, table, (index.id, &index.name), path)
             .await?;
         self.hand_comments(txn, table.def.id, (index.id, id))
+            .await?;
+        self.link_again(txn, table.def.id, index.id, Some(id))
             .await?;
         self.forget_index(txn, table, (index.id, &index.name))
             .await?;

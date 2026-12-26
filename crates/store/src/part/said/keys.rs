@@ -9,6 +9,11 @@ pub(crate) fn take_key<'a>(b: &mut &'a [u8]) -> Option<&'a [u8]> {
     take_bytes(b).filter(|k| k.len() >= 8)
 }
 
+/// The same, or an empty one.
+pub(crate) fn take_key_or_none<'a>(b: &mut &'a [u8]) -> Option<&'a [u8]> {
+    take_bytes(b).filter(|k| k.len() >= 8 || k.is_empty())
+}
+
 pub(crate) fn put_some(v: Option<&[u8]>, out: &mut Vec<u8>) {
     v.is_some().put(out);
     if let Some(v) = v {
