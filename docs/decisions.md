@@ -4852,17 +4852,25 @@ sampled statistics, and what if a new plan is worse?
 **Question.** Millions of databases belong to tenants of the same applications: most have the same schema, in a few versions at a time, and each is migrated by itself, one change after another. How do they cost less than a schema each?
 
 **Decision** (a design; nothing is built)
-- **Shared in memory, table by table.** A node keeps one immutable copy of each distinct table definition, found by a SHA-256 of its content (`pscale-crypto`). A database's schema is a list of them. `ALTER TABLE` replaces one entry, and the other tables stay shared; the next database that makes the same change comes to
+- **Shared in memory, table by table.** A node keeps, for each project, one immutable copy of each distinct table definition, found by a SHA-256 of its content (`pscale-crypto`). A database's schema is a list of them. `ALTER TABLE` replaces one entry, and the other tables stay shared; the next database that makes the same change comes to
   the same definition. Nobody declares versions. A tenant with a column of its own has that one definition and its list to itself.
-- **Definitions hold no ids and nothing that is a database's own.** Ids come from a counter that failed statements move too, so the same migrations need not give the same ids. Each open database keeps beside the shared part: its ids by position, where rows are stored (`HEAPS`, `PLACES`), sequence states, comments, and what older rows read
+- **Definitions hold no ids and nothing that is a database's own.** Ids come from a counter that failed statements move too, so the same migrations need not give the same ids. In the hashed form every reference to a table, sequence, index or constraint is by schema and name,
+  also inside defaults (`nextval`), checks, foreign keys, partitions and the text of views, where today's catalog has a number. Each open database keeps beside the shared part: its ids by name, where rows are stored (`HEAPS`, `PLACES`), sequence states, comments, and what older rows read
   as in an added column (`ADDED`), which differs with `DEFAULT now()`. A dropped column stays in the definition, since rows still have it: a migrated database and a fresh one may differ there, which gives variants by history, not by database.
-- **Plans are shared by databases with the same whole schema.** `CacheKey`'s database and catalog version become the project and a hash over the schema's definitions, views and rights. A shared plan names tables by position, and the database's ids are put in when it starts. The other parts of the key stay.
+- **Plans are shared by databases with the same whole schema.** `CacheKey`'s database and catalog version become the project and a hash over the schema's definitions, views and rights. A shared plan has a slot for each id, for the number rows are stored under and for what short rows read as, constants made from a sequence's or
+  table's name included; the database's own are put in when it starts. A plan with an id that has no slot isn't shared. The other parts of the key stay.
+  - *Not in a transaction with a catalog of its own:* one that has changed the schema (OQ-57), or whose snapshot is older than an index, a `NOT NULL` or a table written anew, has no such hash and uses no shared plan.
   - *Sizes:* a shared plan is used only where each of its tables has between a quarter and four times the rows it was made for (OQ-76's rule); at most four plans a statement are shared, and any other is the database's own.
-  - *Values:* only plans without a pinned literal are shared, so no value from one tenant's statement is held for another. The tier of exact texts stays per database. So does what OQ-120 counts, and the plans that come of it.
-- **Only within a project,** and never for a database with its own customer key (NFR-X3). A shared plan makes a first run faster, so its timing tells that a neighbour ran the same statement; between databases of one account that is accepted. Setting `pscale.share_plans`, for the cluster and per database, on by default only if
-  NFR-S8's checks show no loss. Sharing definitions has no such effect on others and no switch.
+  - *Values:* only plans without a pinned literal are shared, and a shared one keeps the normalised text and the types of its slots. The first statement's text and values, which an entry holds today, stay out of it. The tier of exact texts stays per database. A prepared statement is shared by the same rule: its parameters
+    are slots, and a literal in its text must be one too.
+  - *Bounds:* 16 MiB per project and node, reserved from the node's memory; what was not used for longest leaves first. A database may have brought in a quarter of it at most; its further plans go to its own cache, which keeps its limit. Definitions are charged to each database that uses them, as if it were alone.
+  - *OQ-120's counts,* and the plans that come of them, stay with the database.
+- **Definitions and plans alike only within a project,** and never for a database with its own customer key (NFR-X3). A shared plan makes a first run faster, so its timing tells that a neighbour ran the same statement; between databases of one account that is accepted. Setting `pscale.share_plans`, for the cluster and per database, on by default only if
+  NFR-S8's checks show no loss. Definitions have no downside of this kind and no switch.
 - **Storage stays as it is.** Each database keeps its catalog rows under its own prefix and key, so branches, restores, moves, key revocation and crypto-shredding don't change, and a migration remains an ordinary transaction of that database.
-- **A database nobody uses is closed.** One sweep per node, over open databases in memory, drops those without a session, transaction or index work for 60 s. Today an open one stays until its group's leader changes, which breaks NFR-E1. Sequence numbers taken ahead are lost, as after a restart. A definition goes with its last user.
+- **A database nobody uses is closed.** One sweep per node, over open databases in memory, drops those without a session, transaction or index work for 60 s. Today an open one stays until its group's leader changes, which breaks NFR-E1. It is taken out under the map's lock, and only if nothing else holds it, since
+  two of one database in a term would give the same ids twice; the 60 s say when, not whether it is safe. A simulation closes databases while others connect and create tables. Sequence numbers taken ahead are lost, as after a restart, and so is what OQ-120 counted: a tenant that pauses longer than that learns anew.
+  A definition goes with its last user.
 
 **Evidence**
 - 100 databases of 40 tables, 480 columns and 80 indexes, release build, one node: 240 KB of memory for each opened after a restart, 330 KB more for plans of 40 joins each, none of it given back after 45 s without a session `[measured]`, provisional. All had the same ids, as each ran the script once without a failure.
@@ -4878,4 +4886,5 @@ sampled statistics, and what if a new plan is worse?
 - *Plans shared by the tables they use, not the whole schema:* it would serve tenants with a table of their own, but a new table can also change what a name means. It is the next step if such tenants are many.
 
 **Reopen if:** over a week, on nodes with 100 or more open databases, more than a tenth of a project's open databases have a schema that no other has; catalogs take more than 5% of a cell's stored bytes; opening a database spends more than 20 ms of NFR-L3's 100 on its catalog: then a stored hash that saves reading it is worth a format change;
-or shared plans make more than one statement in a hundred over 10% dearer than the database's own.
+shared plans cost more than NFR-S8 allows in its comparison;
+or more than a tenth of the databases closed in that week had counts that OQ-120 then took again within the hour.
