@@ -113,7 +113,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-105 | **A materialized view is a table that keeps the query it was filled by;** a refresh takes its rows as `TRUNCATE` does and puts the query's there, in one transaction. Nobody who reads waits for it, so `CONCURRENTLY` is the same refresh with Postgres's conditions |
 | OQ-106 | **`MERGE` is one join that gives each row its action,** the new row computed by the batch for whichever action it is, and one write that does what the row says. A row that another transaction changed goes through the same join again, over that row and the source row it carries. `FULL JOIN` is the hash join that remembers which rows of its table found a partner |
 | OQ-120 | **The planner learns from what queries did:** joins are ordered by the share of rows that the same filter or join kept before, counted as queries run, and by today's guesses where nothing is known. No model, no statistics job. A plan that turns out dearer is taken back |
-| OQ-121 | **Files are checked where bytes are made, not where they lie:** a merge proves that no row was added or lost before its inputs may go, folds are compared between replicas, S3 watches over files at rest. No scrub of idle data |
+| OQ-121 | **Files are checked where bytes are made, not where they lie:** folds and merges read again what they are about to send, and a merge's sums must balance before its inputs may go. S3 watches over files at rest: no scrub of idle data |
 
 ## Detail
 
@@ -3801,7 +3801,7 @@ them. Postgres chooses by statistics that `ANALYZE` samples and autovacuum renew
 - *The choice in the planner:* plans are shared by all values of a parameter, and one in two and one in 10,000 may be the same text.
 
 **Reopen if:** a query needs the distinct values of a column without an index, or a histogram, to be ordered well; or a bitmap scan,
-which reads the rows of a middling share in the table's order, comes to be worth its sort.
+which reads the rows of a middling share in the table's order, comes to be worth its sort. The first was met on 2026-12-26, by a case built for it: see OQ-120.
 
 ### OQ-77: how the rows of an index range are read when they lie side by side
 
@@ -4790,11 +4790,14 @@ sampled statistics, and what if a new plan is worse?
   stopped early, by a `LIMIT` or an error, notes nothing.
 - **A share, not a number of rows,** so that it holds while a table grows. It is dropped when the table has four times the rows, or a quarter: OQ-76's rule for plans.
 - **Found by the shape of the piece:** the table and its conditions with their constants; if that is unknown, the same with the constants left out, as parameters are. For a join, the set of its tables and all conditions among them. Where neither is known, today's guess.
+- **A constant may get a plan of its own.** OQ-52's cache shares one plan among statements that differ in their constants. Once counts for one constant are off by four times from what the shared plan assumed, that value is held fixed, as the cache
+  already does for literals that decide a plan (`Role::Pinned`), and has its own plan. At most four such plans a statement; every other value takes the shared one. Values of protocol parameters are not told apart at first: they share one plan, made from the median of
+  what was counted. That is the known gap, and NFR-O12 leaves it out.
 - **Kept in memory beside the shared plans of the database,** bounded, those not used for longest leave first. Not stored: after a restart each statement runs once by guesses. An idle database has nothing to keep or renew (NFR-E1).
 - **A plan is made again** when a count is off by four times or more from what the plan assumed, at the statement's next use. Each further change of the same statement needs an error twice as large, so plans come to rest.
 - **No exploring.** Only plans that the planner believes best are run. Trying others for the sake of learning slows somebody's query.
-- **Taken back if dearer.** The plan before is kept for a while. Both are compared by counted work at OQ-94's prices: rows read, rows looked up, requests. If the new one costs more than 1.1 times as much over its first 8 runs, the old one returns and the counts that led away from it are
-  no longer believed for that statement. Runs of very different parameters make this rough; it is the last net, not the way to find plans.
+- **Taken back if dearer.** The plan before is kept for a while. Both are compared by counted work at OQ-76's costs: rows read, rows looked up. Requests are left out, since they depend on what is in the cache. If the new one costs more than 1.1 times as much over its first 8 runs, the old one returns, and the counts
+  that led away from it aren't used for that statement until its tables have changed by four times. Runs of very different parameters make this rough; it is the last net, not the way to find plans.
 - **`EXPLAIN` says where an estimate comes from,** and `pscale.tuning_log` has a line for each plan changed or taken back.
 - **A setting,** `pscale.plan_feedback`, on by default only if NFR-O12's checks show no loss.
 
@@ -4809,28 +4812,35 @@ sampled statistics, and what if a new plan is worse?
 - *Reading small tables' filters before the order is settled:* it would help the first run too. 5,000 rows cost some 0.2 ms, which is much for a query that takes 0.3. It is the next step if first runs turn out to matter.
 - *Changing the order while a join runs:* rows already given would have to be known.
 
-**Reopen if:** the counts cost a short join more than 2% of its CPU; more than one in ten statements with a join gets over 10% dearer; or most joins of real applications run only once, so that nothing is learnt in time.
+**Reopen if:** the counts cost a short join more than 2% of its CPU; more than one in ten statements with a join gets over 10% dearer; fewer than half of the statements with a join, over the first 100 databases that are used for a week, come a second time; or parameters with very different shares show up in an application's latency: then the plan is chosen when they are bound.
 
 ### OQ-121: how the database checks and repairs its own files
 
 **Question.** Checksums find bytes that changed after they were written. What finds a file that was written wrong, by a faulty core or a fault of ours, and must files be read again from time to time?
 
 **Decision** (a design; nothing is built)
-- **A merge proves its result before it is installed.** Over the entries it reads, it keeps a count and a sum of a hash of each key and value, whatever the order; the same over those it leaves out. Then the output is decrypted and decoded again from the
-  buffers that are about to be sent, and its sum plus the sum of what was left out must equal the input's. If not, nothing is installed, the inputs stay, the merge is run again on another thread, and the node reports it. Twice on one node: it takes no more merges, and an alert goes out.
-- **The sum over the input is taken after its blocks' checksums were checked,** the sum over the output from the finished bytes. So a fault in between, in sorting, copying, compressing or encrypting, shows. What it can't see is a row left out that should have stayed: that is the rules' correctness, which the models and the simulator check.
-- **Folds are compared for free.** Replicas build the same file from the log and compare the digest with the leader's, as [zone replicas](design/zone-replicas.md) has it. Who differs is settled by a third copy, and builds again.
-- **No scrubbing of files in the object store.** S3 verifies what lies there. To read it all again would cost requests for idle databases (NFR-E1). That corrects [AZ safety](design/az-safety-and-reliability.md) §7. A volume cell has no S3 below it and keeps its scrub (M9.3).
-- **An index is compared with its table by sample,** when a merge has rewritten a part of the index: some of its entries are looked up in the table, and a wrong one is reported and the index built again beside the old one. By bytes rewritten, so an idle database costs nothing. After the first two are built.
+- **What is about to be sent is read again first,** for folds and merges alike: opened, decompressed and decoded from the sealed bytes, before the PUT. While the file is written a second sum is kept, over each entry's key, timestamp, kind and value. The file must give the same sum, its keys must be
+  in order, each key must be found by the file's own filter, and lie within its zones.
+- **A merge balances.** The sum over what it read is that of what it wrote and what it left out. Range tombstones are not entries and have a sum of their own, after they are cut to the merge's range.
+- **A file carries its sum,** in its directory. A merge that reads a file whole compares it. So a fault while the inputs are decoded shows too. This is a field in a new SST format version; older files have none and are not compared.
+- **A fold is compared with its rows,** which are still in memory and in the log. If it fails, nothing is lost: it is built again. Replicas that build the same file ([zone replicas](design/zone-replicas.md) §3) compare digests as OQ-21 has it, and on a mismatch take the leader's file. New is only that a mismatch
+  with equal versions is reported. It is a second net, not a proof: the digest is of the plaintext, and it may come after the rows are gone.
+- **If a check fails, nothing is installed** and the inputs stay. The job runs again after a pause that doubles. The same job failing on two nodes blames the job: that bucket's merge is set aside, with an alert. Two different jobs failing on one node blame the node: it hands its groups to others, with an alert, and
+  leads none until an operator clears it. It never leads and doesn't merge, since commits would then be refused at 30 new files (OQ-95). A node hands over only while enough others are left.
+- **What this can't see:** a core that judges wrongly which row may go. The sum of what was left out hides it. The models and the simulator check the rules, not the core. Doing the judging twice is the way, if it is ever needed.
+- **No scrubbing of files at rest on a store that verifies them itself.** S3 says that it does. To read it all again would cost requests for idle databases (NFR-E1). That corrects [AZ safety](design/az-safety-and-reliability.md) §7. For GCS and S3-compatible stores (OQ-47) it has to be looked up; one that
+  doesn't promise it gets a scrub, as a setting of the cell, by bytes stored. A volume cell keeps its own (M9.3).
+- **An index is compared with its table by sample, both ways,** when a merge has rewritten a part of either: some entries are looked up in the table, and some rows in the index, at one timestamp not below the bucket's GC horizon. At most one GET for each 64 MiB rewritten, so an idle database costs nothing. A fault is
+  reported, and the index built again beside the old one. After the rest is built.
 
 **Evidence**
 - Spanner detects or prevents such damage several times a week, mostly from faulty cores, and checks blocks of a compaction again before they are written `[src]`.
-- Here nothing reads a merge's output again, its inputs are deleted after an hour, and the log behind them is gone `[code]`. `Installed` names the digest, and nothing compares it yet `[code]`.
+- Here nothing reads a merge's output again, its inputs are deleted after an hour, and the log behind them is gone `[code]`. `Installed` names a fold's digest, and nothing compares it yet `[code]`.
 - S3 regularly verifies stored data by checksums `[src]`.
 
 **Not chosen**
 - *Comparing whole replicas each week,* as Spanner: the files are one copy in S3, so there is nothing to compare; and it costs a read of everything.
-- *Every merge done twice:* twice the largest background cost, to find what a sum finds.
+- *Every merge done twice:* twice the largest background cost. It would find wrong judgements too, which the sum doesn't.
 - *Keeping inputs for days:* PITR will do that in part (NFR-D2), and it gives time to repair, not to notice.
 
 **Reopen if:** the check costs more than 10% of a merge's CPU: then it is done for a share of merges, more on nodes that failed once; or damage is found in the object store that S3 didn't notice.

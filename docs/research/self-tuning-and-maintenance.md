@@ -135,13 +135,13 @@ a compaction (decrypted and decoded again), keep checksums on rows in memory, an
 - Every block has a CRC32C, and damage to it on NVMe is mended by a new GET.
 - A merge computes the checksum over what it has just made. If a core made it wrong, the checksum is right for wrong bytes. Nothing reads the output again, and the inputs are deleted an hour later (`storage.retire_after`). No copy is left: the log is gone too.
 - A merge already counts what it read, wrote and left out, but nobody compares the sums.
-- Zone replicas are to build the same file from the log and compare its digest ([zone replicas](../design/zone-replicas.md)). That catches a bad fold for free. The digest is written today and compared nowhere.
+- Zone replicas are to build the same file from the log and compare its digest ([zone replicas](../design/zone-replicas.md)). That finds some bad folds for free, but not one that was sealed wrongly, as the digest is of the plaintext. It is written today and compared nowhere.
 - The design said that files are scrubbed in the background. No code does it, no requirement asks for it, and reading files of idle databases breaks NFR-E1.
 
 ## 7. What pscale can do better than all of these
 
 - **Learn plans without a statistics job.** Others keep sampled statistics *and* a history. Sizes from storage and counts from runs need neither a job nor anything stored for a database that isn't used.
-- **Count work, not time.** The others judge a plan or an index by CPU or elapsed time on shared machines. pscale's operators know rows read, rows looked up and requests, which come out the same on any node.
+- **Count work, not time.** The others mostly judge a plan or an index by CPU or elapsed time on shared machines. pscale's operators know rows read and rows looked up, which come out the same on any node. Requests don't: they depend on the cache.
 - **Test an index on half of the runs** (OQ-96), where Azure compares days. Ultron's authors warn that "users will not accept high variance in query performance" `[quoted]`; so this stays for those who switched automatic indexes on, and one half runs as before.
-- **Check maintenance by its nature.** A merge must neither add nor lose a row, so one sum before and after proves it. A database with pages changed in place has no such moment.
+- **Check maintenance by its nature.** What a merge read must equal what it wrote and what it left out, so sums find a damaged row before the inputs go. A database with pages changed in place has no such moment.
 - **Say why, from the first day.** Every change has a line with its numbers (rule 5 of the [design](../design/auto-tuning.md) §7). AutoLiquid's users asked for it.
