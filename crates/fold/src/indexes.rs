@@ -77,7 +77,7 @@ pub trait Indexes: Send + Sync {
     fn job(&self, turn: Turn<'_>) -> Option<Box<dyn Job>>;
 
     /// This node leads the bucket no more, or not yet: what is open is closed. Asked every second, with none
-    /// of the store's locks held.
+    /// of the store's locks held; and once when the bucket's files are worked on no more, whoever leads.
     fn rest(&self);
 
     /// When to ask for a job again though nothing was committed. Asked every second. It does not wait for
