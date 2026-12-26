@@ -86,7 +86,7 @@ while read -r name times; do
 done <<'CASES'
 execute 20000
 execute_now 20000
-execute_insert 8000
+execute_insert 30000
 prepare 10000
 declare 5000
 fetch_1 200
