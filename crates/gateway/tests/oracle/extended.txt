@@ -621,3 +621,86 @@ select 1/0
 \sync
 select 1
 rollback
+# A portal that failed cannot be run again, while one that a failed block refused can.
+begin
+\parse failing select 1/(3-i) from generate_series(1,5) i
+\bind failed failing [] []
+\bind waits failing [] []
+\sync
+savepoint s
+\execute failed 1
+\execute failed 1
+\execute failed 1
+\sync
+\execute waits 1
+\sync
+rollback to s
+\execute failed 1
+\sync
+rollback to s
+\describe p failed
+\sync
+\execute waits 1
+\sync
+# A simple query would drop the unnamed one.
+\parse saves savepoint u
+\parse undoes rollback to u
+\bind save saves [] []
+\bind undo undoes [] []
+\bind - failing [] []
+\execute save 0
+\sync
+\execute - 0
+\sync
+\execute undo 0
+\sync
+\execute - 0
+\sync
+rollback to s
+# Nor has one failed whose turn never came in time.
+\bind late failing [] []
+\sync
+savepoint u
+set local statement_timeout = '200ms'
+\parse - select 1
+\flush
+@B select pg_sleep(0.6)
+\execute late 1
+\sync
+rollback to u
+\execute late 1
+\sync
+\close p failed
+\execute failed 0
+\sync
+rollback
+\execute failed 0
+\sync
+\bind failed failing [] []
+\execute failed 0
+\sync
+\execute failed 0
+\sync
+# So is one whose rows from the client were wrong or stopped.
+create table taken (a int)
+begin
+\parse takes copy taken from stdin
+\bind failed takes [] []
+\bind stopped takes [] []
+\sync
+savepoint s
+\copying 'x\n' done sync
+\execute failed 0
+\sync
+rollback to s
+\execute failed 0
+\sync
+rollback to s
+\copying '1\n' fail sync
+\execute stopped 0
+\sync
+rollback to s
+\execute stopped 0
+\sync
+rollback
+drop table taken

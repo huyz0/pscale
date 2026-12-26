@@ -95,19 +95,6 @@ impl<S: Service> Connection<S> {
             }
         };
         let followed = prepared.follow(session, movable.then_some(&mut out.state));
-        let result = result.and(followed);
-        if result.is_err() {
-            self.drop_portal(name);
-        }
-        Ok(result?)
-    }
-
-    /// Drops portal `name`, which failed: it cannot run again.
-    pub(crate) fn drop_portal(&mut self, name: &str) {
-        if name.is_empty() {
-            self.unnamed_portal = None;
-        } else {
-            self.portals.remove(name);
-        }
+        Ok(result.and(followed)?)
     }
 }

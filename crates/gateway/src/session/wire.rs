@@ -69,7 +69,15 @@ impl pscale_wire::Session for Session {
     ) -> Answer<Progress> {
         let r = match &mut portal.0 {
             Run::Simple(q) => self.next_simple(q, out).await,
-            Run::Bound(p) => self.next_bound(p, max, out).await,
+            Run::Bound(p) => {
+                let begins = out.rows() == 0;
+                self.may_run(p, begins)?;
+                let r = self.next_bound(p, max, begins, out).await;
+                if r.is_err() {
+                    p.fail();
+                }
+                r
+            }
         };
         r.map_err(Failure::into)
     }
@@ -81,7 +89,11 @@ impl pscale_wire::Session for Session {
         out: &mut Output<'_>,
     ) -> Answer<()> {
         if let (Some(copy), _) = portal.copy() {
-            self.copy_more(copy, Some(data), out).await?;
+            let r = self.copy_more(copy, Some(data), out).await;
+            if r.is_err() {
+                portal.fail();
+            }
+            r?;
         }
         Ok(())
     }
@@ -90,17 +102,24 @@ impl pscale_wire::Session for Session {
         if let (copy @ Some(_), rows) = portal.copy()
             && let Some(mut c) = copy.take()
         {
-            let count = self.copy_more(&mut c, None, out).await?;
-            *rows = Some(Rows::kept(Batch::empty(), Tag::Wrote("COPY", Some(count))));
+            match self.copy_more(&mut c, None, out).await {
+                Ok(n) => *rows = Some(Rows::kept(Batch::empty(), Tag::Wrote("COPY", Some(n)))),
+                Err(e) => {
+                    portal.fail();
+                    return Err(e.into());
+                }
+            }
         }
         Ok(())
     }
 
-    fn copy_failed(&self, portal: &Portal, e: PgError) -> PgError {
-        match portal.reads() {
+    fn copy_failed(&self, portal: &mut Portal, e: PgError) -> PgError {
+        let e = match portal.reads() {
             Some(copy) => copy.within(e.into()).into(),
             None => e,
-        }
+        };
+        portal.fail();
+        e
     }
 
     async fn sync(&mut self) -> Answer<()> {
