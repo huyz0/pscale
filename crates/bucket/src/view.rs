@@ -21,6 +21,7 @@ use pscale_sst::{Error, KeyRange, Keyring, Lookup, Result, Sst, SstMeta};
 use crate::cursor::{READ_BLOCKS, SCAN_BYTES};
 use crate::manifest::Manifest;
 use crate::store::sst_key;
+use crate::waste::Waste;
 
 mod apart;
 
@@ -38,7 +39,9 @@ pub(crate) struct File {
 pub(crate) struct Chain {
     pub(crate) files: Vec<File>,
     /// The newest version in any of them.
-    max_ts: u64,
+    pub(crate) max_ts: u64,
+    /// They are no part of the run.
+    pub(crate) new: bool,
     /// Whether to look for keys that it has not.
     worth: apart::Worth,
 }
@@ -120,6 +123,7 @@ pub struct View {
     keys: Arc<dyn Keyring>,
     /// Never read above this.
     ceiling: u64,
+    waste: Arc<Waste>,
 }
 
 impl std::fmt::Debug for View {
@@ -146,6 +150,7 @@ impl View {
         let mut chains: Vec<Chain> = groups
             .map(|group: Vec<usize>| Chain {
                 worth: apart::Worth::default(),
+                new: group.iter().any(|&i| ssts[i].level == 0),
                 max_ts: group
                     .iter()
                     .map(|&i| ssts[i].meta.max_ts)
@@ -174,7 +179,18 @@ impl View {
             manifest,
             chains,
             keys,
+            waste: Arc::default(),
         }
+    }
+
+    /// What reads of it waste is counted there.
+    pub fn counted_in(mut self, waste: Arc<Waste>) -> Self {
+        self.waste = waste;
+        self
+    }
+
+    pub(crate) fn waste(&self) -> &Waste {
+        &self.waste
     }
 
     /// The manifest it shows.
@@ -224,13 +240,15 @@ impl View {
         let mut candidates = self.chains.iter().filter_map(|c| {
             let f = c.file(key)?;
             let m = self.meta(f);
-            (m.min_ts <= at).then_some((c.max_ts, f))
+            (m.min_ts <= at).then_some((c.max_ts, f, c.new))
         });
-        while let Some((newest, f)) = candidates.next() {
+        let (mut new, mut all) = (0u64, 0u64);
+        while let Some((newest, f, is_new)) = candidates.next() {
             // A row there may still beat a range tombstone of the same timestamp.
             if best.rank().is_some_and(|r| r >= (newest, true)) {
                 break;
             }
+            (new, all) = (new + u64::from(is_new), all + 1);
             let mut first = pin!(self.lookup(f, key, at));
             match poll_immediate(first.as_mut()).await {
                 Some(got) => newer(&mut best, got?),
@@ -238,7 +256,7 @@ impl View {
                     // No row waits for the others in the page it lies in.
                     let row = |l: Lookup| ready(Ok(l.detached()));
                     best = best.detached();
-                    let rest = candidates.map(|(_, f)| self.lookup(f, key, at).and_then(row));
+                    let rest = candidates.map(|(_, f, _)| self.lookup(f, key, at).and_then(row));
                     let (one, others) = try_join(first.and_then(row), try_join_all(rest)).await?;
                     newer(&mut best, one);
                     others.into_iter().for_each(|l| newer(&mut best, l));
@@ -246,6 +264,8 @@ impl View {
                 }
             }
         }
+        self.waste
+            .looked_once(new.saturating_sub(1), all.saturating_sub(1));
         Ok(self.found(key, best))
     }
 
@@ -286,9 +306,11 @@ impl View {
         let mut end = keys.len();
         let mut cold = vec![usize::MAX; keys.len()];
         let mut room = LOOKUP_BYTES;
+        let mut looks = Looks::default();
         for (n, c) in self.chains.iter().enumerate() {
             let wanted = |i| cold[i] == usize::MAX && apart.may_have(n, i);
             let asked = c.asked(self, &keys[..end], &best, at, wanted);
+            looks.at(c, asked.iter().map(|(_, which)| which.len()).sum());
             for (f, which) in asked {
                 let some: Vec<&[u8]> = which.iter().map(|i| keys[*i as usize]).collect();
                 let sure = apart.sure(n, &which);
@@ -334,6 +356,7 @@ impl View {
                 }
             }
         }
+        looks.tell(&self.waste);
         let found = keys.iter().zip(best).take(end);
         Ok(found.map(|(k, l)| self.found(k, l)).collect())
     }
@@ -343,6 +366,29 @@ impl View {
 /// file: 64 blocks of short rows and some more. All it reads at once are [`SCAN_BYTES`], or a block a
 /// file.
 pub(crate) const LOOKUP_BYTES: usize = 80 * TARGET_BLOCK;
+
+/// How often chains were asked for some keys: those that need no other are the most that one was asked for.
+#[derive(Default)]
+pub(crate) struct Looks {
+    new: (u64, u64),
+    all: (u64, u64),
+}
+
+impl Looks {
+    /// `chain` was asked for `n` of them.
+    pub(crate) fn at(&mut self, chain: &Chain, n: usize) {
+        let n = n as u64;
+        let add = |(sum, most): &mut (u64, u64)| (*sum, *most) = (*sum + n, n.max(*most));
+        add(&mut self.all);
+        if chain.new {
+            add(&mut self.new);
+        }
+    }
+
+    pub(crate) fn tell(self, waste: &Waste) {
+        waste.looked(self.new.0 - self.new.1, self.all.0 - self.all.1);
+    }
+}
 
 /// Files, and the numbers of the keys that each is asked for.
 type Asked<'a> = Vec<(&'a File, Vec<u32>)>;

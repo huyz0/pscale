@@ -76,11 +76,12 @@ const WRITE: u64 = 16 << 20;
 const GB_DAY: u128 = 1_000_000_000 * 24 * 3600 * 1_000_000;
 
 impl Prices {
-    /// Of merging all of `set`: two reads a file for what finds its rows, its blocks, the outputs
+    /// Of merging `files`: two reads a file for what finds its rows, its blocks, the outputs
     /// and the manifest.
-    fn merge(&self, set: &SstSet) -> u128 {
-        let bytes: u64 = set.ssts.iter().map(|e| e.meta.object_len).sum();
-        let gets = 2 * set.ssts.len() as u64 + bytes.div_ceil(READ);
+    pub(super) fn merge<'a>(&self, files: impl ExactSizeIterator<Item = &'a SstEntry>) -> u128 {
+        let count = files.len() as u64;
+        let bytes: u64 = files.map(|e| e.meta.object_len).sum();
+        let gets = 2 * count + bytes.div_ceil(READ);
         let puts = bytes.div_ceil(WRITE) + 1;
         let cores = (u128::from(bytes) * u128::from(self.merge_gib)) >> 30;
         cores + u128::from(gets) * u128::from(self.get) + u128::from(puts) * u128::from(self.put)
@@ -202,7 +203,7 @@ impl Dead {
         waste.sort_by_key(|w| w.since);
         Dead {
             waste,
-            merge: prices.merge(set),
+            merge: prices.merge(set.ssts.iter()),
         }
     }
 

@@ -8,7 +8,7 @@ use pscale_sst::{Error, Few, KeyRange, Result};
 
 use crate::cursor::SCAN_BYTES;
 use crate::merge::Chunk;
-use crate::view::{File, LOOKUP_BYTES, View};
+use crate::view::{File, LOOKUP_BYTES, Looks, View};
 
 /// The bytes of entries taken from one file for all ranges together, about.
 const FEW_BYTES: usize = 64 << 10;
@@ -134,6 +134,12 @@ impl View {
                 }
             }
         }
+        let mut looks = Looks::default();
+        for one in asked.chunk_by(|a, b| a.0 == b.0) {
+            let n = one.iter().map(|(_, _, which)| which.len()).sum();
+            looks.at(&self.chains[one[0].0], n);
+        }
+        looks.tell(self.waste());
         let blocks = (SCAN_BYTES / asked.len().max(1)).min(LOOKUP_BYTES);
         let reads = asked.iter().map(|(_, f, which)| async move {
             let some;

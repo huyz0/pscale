@@ -132,6 +132,7 @@ impl Store {
         }
         let due = pace.failures > 0
             || g.replica.wants_folder(bucket)
+            || self.files().of(bucket).is_wasteful()
             || pace.again.into_iter().chain(indexes).any(|at| at <= now);
         due.then(|| (tenure, g.replica.fold_frees(bucket)))
     }

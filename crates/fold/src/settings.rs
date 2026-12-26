@@ -20,6 +20,9 @@ pub struct Settings {
     pub policy: Policy,
     /// When dead rows alone start a compaction.
     pub dead: DeadRows,
+    /// `storage.merge_for_reads`: files are merged, too, once reads wasted as much on them as the merge costs, at
+    /// the prices of `dead`.
+    pub for_reads: bool,
     /// `storage.retire_after`: how long an object no manifest names is kept.
     pub retire_after: Duration,
 }
@@ -31,6 +34,7 @@ impl Default for Settings {
             compact: Options::default(),
             policy: Policy::default(),
             dead: DeadRows::default(),
+            for_reads: true,
             retire_after: Duration::from_secs(3600),
         }
     }

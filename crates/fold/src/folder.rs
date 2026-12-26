@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use pscale_bucket::manifest::MAX_RETIRED;
 use pscale_bucket::store::sst_key;
-use pscale_bucket::{Loaded, Manifest, Manifests, View};
+use pscale_bucket::{Loaded, Manifest, Manifests, Reach, View};
 use pscale_clock::Timestamp;
 use pscale_sst::Uncached;
 use pscale_sst::zone::ZoneExtractor;
@@ -21,7 +21,7 @@ mod fold;
 mod search;
 
 use crate::compact::dead::{self, Dead};
-use crate::compact::{self, Job, Options, l0_files, plan};
+use crate::compact::{self, Job, Options, l0_files, plan, reads};
 use crate::error::FoldError;
 use crate::indexes::Indexes;
 use crate::ledger::{Claim, Logged};
@@ -44,6 +44,8 @@ const SWEEP_AGAIN: Duration = Duration::from_secs(60);
 
 /// How soon a merge for dead rows that something holds back is looked at again.
 const HELD_AGAIN: Duration = Duration::from_secs(60);
+/// And how much more reads are to waste before a merge that they paid for is, in nanoseconds of a core.
+const LOOK_AGAIN: u64 = 1_000_000_000;
 /// Times one edit is tried over manifests other leaders replaced meanwhile.
 const EDITS: usize = 8;
 
@@ -259,7 +261,8 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
     fn adopt(&mut self, base: Option<Loaded>) {
         self.view = base.as_ref().map(|b| {
             let s = &self.storage;
-            let view = Arc::new(View::new(b.manifest.clone(), &s.cache, s.keys.clone()));
+            let view = View::new(b.manifest.clone(), &s.cache, s.keys.clone());
+            let view = Arc::new(view.counted_in(self.held.waste().clone()));
             self.held.add(&view);
             view
         });
@@ -275,10 +278,14 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
     /// open on this leader. None while deletes are far behind, since its inputs would join them,
     /// for a while after one failed, and if the last one could not make L0 smaller.
     pub fn compaction(&self, oldest: Option<Timestamp>, now: Timestamp) -> Option<Planned> {
-        if now < self.compact_again() {
-            return None;
+        let may = now >= self.compact_again();
+        let planned = may.then(|| self.wanted(oldest, now)).flatten();
+        let waste = self.held.waste();
+        if planned.is_none() && waste.is_due() {
+            // Something else is in the way.
+            waste.wait_for(LOOK_AGAIN);
         }
-        self.wanted(oldest, now)
+        planned
     }
 
     /// The earliest time for the next compaction, after one that failed.
@@ -306,7 +313,8 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
         let job = job.or_else(|| {
             let due = self.dead.due(&self.settings.dead, horizon)?;
             (due <= now.micros()).then(|| dead::whole(&m.set, policy.l0_files_max, horizon))?
-        })?;
+        });
+        let job = job.or_else(|| self.paid_by_reads(m, horizon))?;
         let read: u64 = job.inputs.iter().map(|e| e.meta.object_len).sum();
         // Outputs are cut past the target only, and zstd makes no output larger than its
         // inputs' share; twice that leaves room for cuts by tombstones and by keys.
@@ -320,6 +328,20 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
             options,
             outputs: outputs as u32,
         })
+    }
+
+    /// The merge that reads have paid for by what they did in vain. If there is none, it is looked for again
+    /// once they did as much as is missing.
+    fn paid_by_reads(&self, m: &Manifest, horizon: u64) -> Option<Job> {
+        if !self.settings.for_reads {
+            return None;
+        }
+        let newest = m.set.ssts.iter().map(|e| e.meta.max_ts).max()?;
+        let waste = self.held.waste();
+        let wasted = waste.look(horizon, newest);
+        let (policy, prices) = (&self.settings.policy, &self.settings.dead.prices);
+        let paid = reads::paid(&m.set, policy, prices, wasted, horizon);
+        paid.map_err(|more| waste.wait_for(more.max(1))).ok()
     }
 
     /// When to ask for a compaction again though nothing was committed: once dead rows are worth one.
@@ -388,7 +410,8 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
         .await;
         self.tenure.check()?;
         let done = done?;
-        let mut applied = false;
+        let (mut applied, mut merged) = (false, Reach::New);
+        let made = done.entries.len() + done.pins.len();
         self.edit(claims, now, |m| {
             applied = match done.edit(job, &mut m.set) {
                 Ok(()) => true,
@@ -396,12 +419,20 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
                 Err(e) => return Err(e.into()),
             };
             if applied {
+                merged = match (job.level, m.set.ssts.len() == made) {
+                    (0, _) => Reach::New,
+                    (_, true) => Reach::Whole,
+                    _ => Reach::IntoRun,
+                };
                 m.gc_horizon = m.gc_horizon.max(job.horizon);
             }
             Ok(())
         })
         .await?;
         self.failed = Failed::default();
+        if applied {
+            self.held.waste().merged(merged);
+        }
         let m = self.manifest().filter(|m| l0_files(&m.set) >= before);
         self.stuck = m.map_or_else(Vec::new, |m| l0(m));
         Ok(applied)

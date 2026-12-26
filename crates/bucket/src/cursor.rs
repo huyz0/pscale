@@ -72,6 +72,20 @@ pub struct Cursor {
     dead: Dead,
 }
 
+/// Tells the bucket what a scan did in vain.
+impl Drop for Cursor {
+    fn drop(&mut self) {
+        let waste = self.view.waste();
+        let (mut new, mut all) = (0, 0);
+        for (c, s) in self.view.chains().iter().zip(&self.sources) {
+            let looked = u64::from(s.looked);
+            (new, all) = (new + looked * u64::from(c.new), all + looked);
+            waste.passed(s.dead, c.max_ts);
+        }
+        waste.looked(new.saturating_sub(1), all.saturating_sub(1));
+    }
+}
+
 impl std::fmt::Debug for Cursor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Cursor")
@@ -281,6 +295,7 @@ impl Cursor {
             };
             if repeat {
                 self.fresh = self.by == t;
+                self.sources[self.by].dead += 1;
                 self.dead.pass(&self.settled);
                 continue;
             }
@@ -291,6 +306,7 @@ impl Cursor {
             if s.cur.kind() == Some(Kind::Put) && !(self.hides && self.hidden(key, ts)) {
                 return Ok(At::Row);
             }
+            self.sources[t].dead += 1;
             self.dead.pass(&self.settled);
         }
     }
@@ -325,12 +341,14 @@ impl Cursor {
         let mut settled = Settled {
             key: std::mem::take(&mut self.settled),
             fresh: self.fresh,
+            passed: 0,
         };
         let r = s
             .cur
             .run(&b.data[..s.end], self.at, until, &mut settled, |k, v| {
                 row(k, &b.data, v)
             });
+        s.dead += settled.passed;
         self.fresh = settled.fresh;
         if settled.fresh {
             settled.keep(s.cur.key());

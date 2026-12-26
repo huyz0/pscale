@@ -34,6 +34,10 @@ pub(super) struct Source {
     pub(super) cur: BlockCursor,
     past_start: bool,
     pub(super) state: State,
+    /// It has something of the range.
+    pub(super) looked: bool,
+    /// Dead entries passed that its entries hide, or are.
+    pub(super) dead: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -182,6 +186,7 @@ impl Source {
                     self.again = None;
                     continue;
                 }
+                self.looked = true;
                 self.want = clipped.clone();
                 let mut spec = ScanSpec::new(clipped, at);
                 (spec.window, spec.max_blocks) = (WINDOW, READ_BLOCKS);
