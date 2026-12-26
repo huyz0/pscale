@@ -9,6 +9,7 @@ pub mod jsonb;
 mod kind;
 mod numeric;
 pub(crate) mod packed;
+pub mod record;
 pub use datum::{Datum, bpchar_trim, float8_cmp};
 pub use interval::{Interval, TimeTz};
 pub use kind::{Elem, TypeKind};

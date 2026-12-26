@@ -2032,3 +2032,43 @@ select pg_typeof($1)
 select pg_typeof($1), $1::int
 --# describe
 select pg_typeof($1::int), $1
+--# describe
+select u from u
+--# describe
+select u, u.*, (u).y, (u.*).z from u
+--# describe
+select array_agg(u), array[u] from u group by u
+--# describe
+select row(1, 'a', null), row() from u
+--# describe
+select s from (select x, y k from u) s
+--# describe
+select (s.r).y, s.r from (select u r from u) s
+--# describe
+select (s.r).* from (select u r from u) s
+--# describe
+select coalesce(u, null), case when x = 1 then u end, nullif(u, u) from u
+--# describe
+select (select u from u limit 1), array(select u from u)
+--# describe
+select u from u union select u from u
+--# describe
+select j from (t join u on a = x) j
+--# describe
+select row_to_json(u), json_agg(u), to_jsonb(row(1, u)) from u group by u
+--# describe
+select x(u) from u
+--# describe
+select v from (values (1, 'a')) v
+--# describe
+select (x, y) from u
+--# describe
+select column1 from u, lateral (values (u.*)) v
+--# describe
+select column4 from u, lateral (values (1, u.*), (2, 3, 'c', 4)) v
+--# describe
+select g from generate_series(1, 2) g
+--# describe
+select g from generate_series(1, 2) with ordinality g
+--# describe
+select jsonb_each('{"a": 1}'), (jsonb_each('{"a": 1}')).value

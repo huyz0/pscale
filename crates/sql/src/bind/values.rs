@@ -27,6 +27,7 @@ impl Binder<'_> {
                 continue;
             };
             let mut row = Vec::with_capacity(items.items.len());
+            let mut at = Vec::with_capacity(items.items.len());
             for i in &items.items {
                 if matches!(inner(i), Some(N::SetToDefault(_))) {
                     return Err(self.err_at(
@@ -35,7 +36,11 @@ impl Binder<'_> {
                         location(i),
                     ));
                 }
-                row.push(self.expr(i)?);
+                match self.star(Some(i), 0)? {
+                    Some(all) => row.extend(all.into_iter().map(|t| t.expr)),
+                    None => row.push(self.expr(i)?),
+                }
+                at.resize(row.len(), location(i));
             }
             if let Some(first) = rows.first()
                 && first.len() != row.len()
@@ -47,7 +52,7 @@ impl Binder<'_> {
                 ));
             }
             rows.push(row);
-            nodes.push(items.items.iter().map(location).collect::<Vec<i32>>());
+            nodes.push(at);
         }
         self.clause = saved;
         let width = rows.first().map_or(0, Vec::len);
@@ -111,6 +116,7 @@ impl Binder<'_> {
             scalar: false,
             cols_visible: true,
             join: false,
+            whole: super::Whole::default(),
         });
         let order = self.sort_clause(&s.sort_clause, &mut targets)?;
         if targets.len() > output.len() {

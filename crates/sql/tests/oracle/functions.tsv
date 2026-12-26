@@ -19,3 +19,11 @@ pg_stat_get_backend_xact_start(integer)	tells of another session, and none knows
 pg_stat_get_db_numbackends(oid)	counts the sessions of a database, and none knows the others yet
 bm25_text_text_score(text, text)	is the operator <@>, which is bound to a column and its index (OQ-93)
 bm25_text_bm25query_score(text, bm25query)	the same
+json_to_record(json)	gives columns of a list that only FROM can have
+jsonb_to_record(jsonb)	gives columns of a list that only FROM can have
+pg_stat_get_archiver()	no archiver: WAL is not kept here
+pg_stat_get_wal()	the log is not kept as WAL
+pg_stat_get_wal_receiver()	no streaming replication: a cluster copies its log itself
+pg_stat_get_subscription_stats(oid)	no logical replication
+pg_stat_get_replication_slot(text)	no replication slots
+pg_stat_get_backend_subxact(integer)	tells of another session, and none knows the others yet

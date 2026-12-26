@@ -5,6 +5,8 @@ use crate::scalar::bits_made::Writer;
 use crate::scalar::net::Net;
 use crate::scalar::regs::vector;
 use crate::scalar::search;
+use crate::types::packed;
+use crate::types::record::Shape;
 use crate::types::{Datum, TypeKind};
 
 /// Texts of `tsvector`s.
@@ -100,4 +102,25 @@ pub(super) fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
         k if k.is_oid() => Datum::Word(kind, rng.pick(&[0, 1, 26, 1259, 16_384, u32::MAX]).into()),
         _ => unreachable!("{kind:?} is made elsewhere"),
     }
+}
+
+/// A record of an `integer`, a `double precision` and a `text`, some of them null.
+pub(super) fn record(rng: &mut Rng) -> Datum {
+    const KINDS: [TypeKind; 3] = [TypeKind::Int4, TypeKind::Float8, TypeKind::Text];
+    let shape = Shape::new(["f1", "f2", "f3"].into_iter().zip(KINDS));
+    let fields = KINDS.map(|kind| {
+        let mut b = Vec::new();
+        (!rng.chance(5)).then(|| {
+            packed::pack(&super::value(rng, kind), &mut b);
+            b
+        })
+    });
+    let fields = fields.each_ref().map(Option::as_deref);
+    let mut out = Vec::new();
+    let done: Result<(), std::convert::Infallible> = shape.write(&fields, |b| {
+        out.extend_from_slice(b);
+        Ok(())
+    });
+    done.expect("a record");
+    Datum::Packed(TypeKind::Record, out.into())
 }

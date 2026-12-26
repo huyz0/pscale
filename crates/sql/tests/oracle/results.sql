@@ -5418,3 +5418,103 @@ select pg_typeof('a')::oid, pg_typeof(null)::oid, pg_typeof(1.0::numeric(3, 1)):
 select pg_typeof(1 / a)::oid from t where a = 1
 --# rows
 select pg_typeof(1 / (a - a)) from t
+--# rows
+select u from u order by x, y, z
+--# rows
+select u.x, (u).y, (u.*).z from u order by x, y, z
+--# rows
+select u from u order by u
+--# rows
+select u from u order by u desc
+--# rows
+select distinct z, row(z, 1) from u order by 2
+--# rows
+select u is null, u is not null, row(x, y) is null, row(x, y) is not null from u order by u
+--# rows
+select row(null, null) is null, row(null, 1) is not null, row() is null, row(row(null)) is null
+--# rows
+select t.a, u from t left join u on x = a order by a, u
+--# rows
+select t.a, (u).y, u is null from t left join u on x = a order by a, u
+--# rows
+select t.a, row_to_json(u) from t left join u on x = a and z > 1 order by a, u
+--# rows
+select t.a, count(u), count(distinct u), json_agg(u order by u) from t left join u on x = a group by a order by a
+--# rows
+select a, s from t left join (select x, 1 one from u where z is not null) s on s.x = a order by a, s
+--# rows
+select row_to_json(s) from (select a, b, c "C d", d, f, g from t) s order by s.a
+--# rows
+select to_jsonb(s), s from (select a, array[row(a, b)] r from t) s order by a
+--# rows
+select (s.r).a from (select t r from t) s where (s.r).a = 2
+--# rows
+select (s.r).b, count(*) from (select t r from t) s where (s.r).a > 1 group by 1 order by 1
+--# rows
+select a from t where (a, b) > (2, 20) order by a
+--# rows
+select a from t where (a, b) >= (2, 20) order by a
+--# rows
+select a from t where (a, b) < (3, 10) order by a
+--# rows
+select a from t where (a, b) <= (3, 10) order by a
+--# rows
+select a from t where (b, a) > (10, 1) order by b, a
+--# rows
+select a from t where (b, a) < (20, 6) order by b desc, a desc limit 3
+--# rows
+select a from t where (a, b) = (2, 20)
+--# rows
+select a from t where (a, b) <> (2, 20) order by a
+--# rows
+select a from t where (a, b) is distinct from (4, null) order by a
+--# rows
+select a from t where (a, b) in ((1, 10), (4, null), (5, 30)) order by a
+--# rows
+select a from t where (a, b) not in ((1, 10), (5, 31)) order by a
+--# rows
+select (null, 1) < (2, 3), (1, null) < (2, 3), (1, null) < (1, 3), (2, null) < (1, 3), (1, 2, null) >= (1, 3, 4)
+--# rows
+select (1, 'a') = (1, 'a'), row(1, 'a') < row(1, 'b'), row(1) = row(1)
+--# rows
+select u = u from u order by u
+--# rows
+select x from u where u = (select u from u where x = 1 order by u limit 1)
+--# rows
+select a, lag(s) over (order by a), first_value(s) over (order by a desc) from (select a, b from t) s order by a
+--# rows
+select u, count(*) from (select * from u union all select * from u) u group by u order by u
+--# rows
+select u from u union select u from u order by 1
+--# rows
+select u from u intersect select u from u where x > 1 order by 1
+--# rows
+select (select row(max(a), 1) from t where a = x) from u order by u
+--# rows
+select (select s from (select a, b from t where a = x) s) from u order by u
+--# rows
+select array_agg(s order by a) from (select a, b from t) s
+--# rows
+select (array_agg(s order by a))[2] from (select a, b from t) s
+--# rows
+select ((array_agg(u order by u))[2]).y from u
+--# rows
+select v.* from u, lateral (values (u.*, 1), (3, 'c', 4, 5)) v order by 1, 2, 3, 4
+--# rows
+select row(1, 'a b', 'q"r\s', null, '', true, 1.50, array[1, 2], row(1, 2))::text
+--# rows
+select row(1, 'z', 3)::u, (row(1, 'z', 3)::u).y, row(1, 2, '4')::u
+--# rows
+with r as (select 1 a, 'k' b) select r, row_to_json(r), (r).b from r
+--# rows
+select x, row_to_json(x) from json_to_recordset('[{"a": 1}, {"a": 2}]') as x(a int, b text)
+--# rows
+select jsonb_each('{"a": 1, "b": [2]}'), 7
+--# rows
+select (jsonb_each('{"a": 1, "b": [2]}')).*
+--# rows
+select u::text || '!', concat(u, 1), length(u::text) from u order by u
+--# rows
+select max(a), count(row(a, b)), count(s) from (select a, b from t) s
+--# rows
+select a from t where row(a, b) between row(1, 11) and row(3, 5) order by a

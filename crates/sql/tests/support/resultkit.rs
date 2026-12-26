@@ -76,7 +76,8 @@ pub fn validate(bound: &Bound, q: &pscale_exec::plan::Query, sql: &str) {
     let described: Vec<(u32, i32)> = bound
         .columns()
         .iter()
-        .map(|c| (c.ty.oid, c.ty.typmod))
+        // The rows of a table are described by the number of its row type.
+        .map(|c| (if c.ty.oid >= 16384 { 2249 } else { c.ty.oid }, c.ty.typmod))
         .collect();
     let dml_without_returning = described.is_empty() && table_id(bound).is_some();
     if !dml_without_returning {

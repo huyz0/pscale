@@ -6,10 +6,13 @@
 
 mod note;
 
+use std::sync::Arc;
+
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{CteMaterialize, SetOperation};
 
 use super::locks::Locked;
+use super::record::RowType;
 use super::window::{By, Window};
 use super::{Binder, inner};
 use crate::catalog::{Catalog, ViewDef};
@@ -199,8 +202,18 @@ pub(crate) struct Drawing {
     pub sublinks: Vec<Sublink>,
 }
 
-/// Binds the query of `view` and gives how it was put together, with the queries in its expressions.
-pub(crate) fn draw(catalog: &dyn Catalog, view: &ViewDef) -> SqlResult<(Query, Vec<Sublink>)> {
+/// How the query of a view was put together.
+#[derive(Debug)]
+pub(crate) struct Drawn {
+    pub query: Query,
+    /// The queries in its expressions.
+    pub sublinks: Vec<Sublink>,
+    /// The row types that its records' modifiers are places of.
+    pub rows: Vec<Arc<RowType>>,
+}
+
+/// Binds the query of `view` and gives how it was put together.
+pub(crate) fn draw(catalog: &dyn Catalog, view: &ViewDef) -> SqlResult<Drawn> {
     let settings = super::Settings {
         search_path: view.search_path.clone(),
         standard_conforming_strings: true,
@@ -213,12 +226,17 @@ pub(crate) fn draw(catalog: &dyn Catalog, view: &ViewDef) -> SqlResult<(Query, V
     let mut b = Binder::new(catalog, &settings, &view.query);
     b.no_params = true;
     b.within.push(view.id);
-    b.stored = Some(std::sync::Arc::new(view.clone()));
+    b.stored = Some(Arc::new(view.clone()));
+    b.marks = true;
     b.drawing = Some(Box::default());
     b.select_stmt(query, false)?;
     let mut drawing = b.drawing.take().unwrap_or_default();
     let query = drawing.queries.pop().ok_or_else(lost)?;
-    Ok((query, drawing.sublinks))
+    Ok(Drawn {
+        query,
+        sublinks: drawing.sublinks,
+        rows: b.rows,
+    })
 }
 
 fn lost() -> SqlError {

@@ -78,7 +78,9 @@ fn normal(sql: &str, answer: &[String]) -> Vec<String> {
     // The only thing that `VACUUM` says and Postgres's does not (`upkeep.txt` shows it).
     let said = |l: &&String| !l.contains("| M VACUUM does nothing here:");
     let answer = answer.iter().filter(said);
-    let mut answer: Vec<String> = answer.map(|l| l.replace('\n', "\\n")).collect();
+    let mut answer: Vec<String> = answer
+        .map(|l| super::client::numbered(&l.replace('\n', "\\n")))
+        .collect();
     if !is_ordered(sql) {
         for of in ["row ", "data "] {
             for rows in answer.chunk_by_mut(|a, b| a.starts_with(of) && b.starts_with(of)) {
@@ -267,7 +269,7 @@ fn recorded(name: &str) -> Vec<(String, Vec<String>)> {
     for l in text.lines() {
         match (l.strip_prefix("> "), out.last_mut()) {
             (Some(at), _) => out.push((at.into(), Vec::new())),
-            (None, Some((_, answer))) => answer.push(l.into()),
+            (None, Some((_, answer))) => answer.push(super::client::numbered(l)),
             (None, None) => {}
         }
     }

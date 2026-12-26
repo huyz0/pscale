@@ -133,7 +133,7 @@ FUNCTIONS = ["abbrev", "abs", "acldefault", "acos", "acosd", "acosh", "age", "an
              "regexp_count", "regexp_instr", "regexp_like", "regexp_match", "regexp_replace",
              "regexp_split_to_array", "regexp_substr", "regr_avgx", "regr_avgy", "regr_count",
              "regr_intercept", "regr_r2", "regr_slope", "regr_sxx", "regr_sxy", "regr_syy",
-             "repeat", "replace", "reverse", "right", "round", "row_security_active", "rpad",
+             "repeat", "replace", "reverse", "right", "round", "row_security_active", "row_to_json", "rpad",
              "rtrim", "scale", "session_user", "set_bit", "set_byte", "set_config", "set_masklen",
              "setseed", "setval", "setweight", "sha224", "sha256", "sha384", "sha512",
              "shobj_description", "sign", "similar_escape", "similar_to_escape", "sin", "sind",
@@ -229,6 +229,15 @@ class Pq:
                           self.lib.PQfmod(res, i)] for i in range(self.lib.PQnfields(res))],
              "params": [self.lib.PQparamtype(res, i) for i in range(self.lib.PQnparams(res))]}
         self.lib.PQclear(res)
+        # The row type of a table has another OID at every run: `record` stands for it.
+        own = ",".join({str(c[1]) for c in d["columns"] if c[1] >= 16384})
+        if own:
+            err, rows = self.run("select oid, case typelem when 0 then 2249 else 2287 end "
+                                 f"from pg_type where oid in ({own}) and typtype = 'c' or oid in "
+                                 f"({own}) and typelem in (select oid from pg_type where typtype = 'c')")
+            row = {int(r[0]): int(r[1]) for r in rows or []}
+            for c in d["columns"]:
+                c[1] = row.get(c[1], c[1])
         return None, d
 
 

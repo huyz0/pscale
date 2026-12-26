@@ -432,3 +432,26 @@ fn what_nobody_reads_of_a_subquery_is_not_computed() {
         assert_eq!(got, want, "{sql}");
     }
 }
+
+#[test]
+fn a_row_that_is_only_taken_apart_is_not_made() {
+    let plan = |sql: &str| format!("{:?}", body(sql, PlanSettings::default()));
+    for sql in [
+        "select (s.r).b, s.a from (select t r, a from t) s where (s.r).a = 2",
+        "select sum((s.r).b) from (select t r from t) s group by (s.r).c",
+        "select count(t), count(s) from t left join (select x, y from u) s on x = a",
+    ] {
+        assert!(!plan(sql).contains("Row("), "{sql}: {}", plan(sql));
+    }
+    let field = plan("select (s.r).b from (select t r from t) s where (s.r).a = 2");
+    assert_eq!(field, plan("select b from t where a = 2"));
+    for sql in [
+        // It is read whole too, distinct, or not the same for each reading.
+        "select (s.r).b, s.r from (select t r from t) s",
+        "select count(distinct t) from t",
+        "select (s.r).f1 from (select row(random(), a) r from t) s where (s.r).f2 = 2",
+        "select (s.r).f1, (s.r).f1 + 1 from (select row(b / 2, a) r from t) s",
+    ] {
+        assert!(plan(sql).contains("Row("), "{sql}: {}", plan(sql));
+    }
+}

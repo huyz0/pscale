@@ -1,0 +1,491 @@
+> create table t (a int primary key, b text)
+done CREATE TABLE
+ready I
+> create table u (a int, x int)
+done CREATE TABLE
+ready I
+> insert into t values (1, 'x'), (2, null)
+done INSERT 0 2
+ready I
+> insert into u values (1, 10), (3, 30)
+done INSERT 0 2
+ready I
+> create view tv as select a, b from t
+done CREATE VIEW
+ready I
+> create view made as select row_to_json(row(1, 'x')::t) as r
+done CREATE VIEW
+ready I
+> create view maybe as select row_to_json(case when a = 1 then t end) as r from t
+done CREATE VIEW
+ready I
+> create view first as select row_to_json(coalesce(t, null)) as r from t
+done CREATE VIEW
+ready I
+> create view other as select row_to_json(coalesce(t, row(9, 'z')::t)) as r from u left join t using (a)
+done CREATE VIEW
+ready I
+> create view apart as select a from t where t <> row(2, 'q')::t
+done CREATE VIEW
+ready I
+> create view again as select row_to_json(row(t.*)::t) as r from t
+done CREATE VIEW
+ready I
+> create view hidden as with t as (select 1) select row_to_json(row(1, 'x')::t) as r, null::t is null as n
+done CREATE VIEW
+ready I
+> create view hides as with tv as (select 1) select row_to_json(s.y) as r from (select p as y from public.tv p) s
+done CREATE VIEW
+ready I
+> create view of_view as select row_to_json(row(1, 'q')::tv) as r, (null::tv).b
+done CREATE VIEW
+ready I
+> create view below as select (s.y).a from (select p as y from tv p) s
+done CREATE VIEW
+ready I
+> create view held as select row(1, 'x')::t = any (array[row(1, 'x')::t, null]) as e, array[row(1, 'x')::t]::text as a
+done CREATE VIEW
+ready I
+> create view joined as select row_to_json(j) as r from (t join u using (a)) j
+done CREATE VIEW
+ready I
+> create view counted as select row_to_json(j) as r, j is null as n, count(distinct j) as c from (t left join u on t.a = u.a) j (q, w, e, r) group by j order by j
+done CREATE VIEW
+ready I
+> create view merged as select row_to_json(k) as r, k.a from t left join u using (a) as k
+done CREATE VIEW
+ready I
+> select * from maybe
+columns r:114:-1:-1:0
+row {"a":1,"b":"x"}
+row null
+done SELECT 2
+ready I
+> select * from first
+columns r:114:-1:-1:0
+row {"a":1,"b":"x"}
+row {"a":2,"b":null}
+done SELECT 2
+ready I
+> select * from other
+columns r:114:-1:-1:0
+row {"a":1,"b":"x"}
+row {"a":9,"b":"z"}
+done SELECT 2
+ready I
+> select * from apart
+columns a:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select * from again
+columns r:114:-1:-1:0
+row {"a":1,"b":"x"}
+row {"a":2,"b":null}
+done SELECT 2
+ready I
+> select * from hidden
+columns r:114:-1:-1:0 n:16:1:-1:0
+row {"a":1,"b":"x"} | t
+done SELECT 1
+ready I
+> select * from hides
+columns r:114:-1:-1:0
+row {"a":1,"b":"x"}
+row {"a":2,"b":null}
+done SELECT 2
+ready I
+> select * from of_view
+columns r:114:-1:-1:0 b:25:-1:-1:0
+row {"a":1,"b":"q"} | null
+done SELECT 1
+ready I
+> select * from below
+columns a:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select * from held
+columns e:16:1:-1:0 a:25:-1:-1:0
+row t | {"(1,x)"}
+done SELECT 1
+ready I
+> select * from joined
+columns r:114:-1:-1:0
+row {"a":1,"b":"x","x":10}
+done SELECT 1
+ready I
+> select * from counted
+columns r:114:-1:-1:0 n:16:1:-1:0 c:20:8:-1:0
+row {"q":1,"w":"x","e":1,"r":10} | f | 1
+row {"q":2,"w":null,"e":null,"r":null} | f | 1
+done SELECT 2
+ready I
+> select * from merged
+columns r:114:-1:-1:0 a:23:4:-1:0
+row {"a":1} | 1
+row {"a":2} | 2
+done SELECT 2
+ready I
+> select viewname, pg_get_viewdef(viewname::regclass) from pg_views where schemaname = 'public' order by 1
+columns viewname:19:64:-1:0 pg_get_viewdef:25:-1:-1:0
+row again | \x2053454c45435420726f775f746f5f6a736f6e28524f5728612c2062293a3a742920415320720a20202046524f4d20743b
+row apart | \x2053454c45435420610a20202046524f4d20740a202057484552452028742e2a203c3e20524f5728322c202771273a3a74657874293a3a74293b
+row below | \x2053454c454354202879292e6120415320610a20202046524f4d20282053454c45435420702e2a3a3a747620415320790a202020202020202020202046524f4d20747620702920733b
+row counted | \x2053454c45435420726f775f746f5f6a736f6e286a2e2a2920415320722c0a20202020286a2e2a204953204e554c4c29204153206e2c0a20202020636f756e742844495354494e4354206a2e2a2920415320630a20202046524f4d2028740a20202020204c454654204a4f494e2075204f4e202828742e61203d20752e61292929206a28712c20772c20652c2072290a202047524f5550204259206a2e2a0a20204f52444552204259206a2e2a3b
+row first | \x2053454c45435420726f775f746f5f6a736f6e28434f414c4553434528742e2a2c204e554c4c3a3a74292920415320720a20202046524f4d20743b
+row held | \x2053454c4543542028524f5728312c202778273a3a74657874293a3a74203d20414e59202841525241595b524f5728312c202778273a3a74657874293a3a742c204e554c4c3a3a745d292920415320652c0a202020202841525241595b524f5728312c202778273a3a74657874293a3a745d293a3a7465787420415320613b
+row hidden | \x2057495448207420415320280a20202020202020202053454c454354203120415320223f636f6c756d6e3f220a2020202020202020290a2053454c45435420726f775f746f5f6a736f6e28524f5728312c202778273a3a74657874293a3a742920415320722c0a20202020284e554c4c3a3a74204953204e554c4c29204153206e3b
+row hides | \x205749544820747620415320280a20202020202020202053454c454354203120415320223f636f6c756d6e3f220a2020202020202020290a2053454c45435420726f775f746f5f6a736f6e28792920415320720a20202046524f4d20282053454c45435420702e2a3a3a747620415320790a202020202020202020202046524f4d207075626c69632e747620702920733b
+row joined | \x2053454c45435420726f775f746f5f6a736f6e286a2e2a2920415320720a20202046524f4d2028740a20202020204a4f494e2075205553494e472028612929206a3b
+row made |  SELECT row_to_json(ROW(1, 'x'::text)::t) AS r;
+row maybe | \x2053454c45435420726f775f746f5f6a736f6e280a2020202020202020434153450a2020202020202020202020205748454e202861203d203129205448454e20742e2a0a202020202020202020202020454c5345204e554c4c3a3a740a2020202020202020454e442920415320720a20202046524f4d20743b
+row merged | \x2053454c45435420726f775f746f5f6a736f6e28524f5728742e61292920415320722c0a20202020742e610a20202046524f4d2028740a20202020204c454654204a4f494e2075205553494e4720286129204153206b293b
+row of_view | \x2053454c45435420726f775f746f5f6a736f6e28524f5728312c202771273a3a74657874293a3a74762920415320722c0a20202020284e554c4c3a3a7476292e6220415320623b
+row other | \x2053454c45435420726f775f746f5f6a736f6e28434f414c4553434528742e2a2c20524f5728392c20277a273a3a74657874293a3a74292920415320720a20202046524f4d2028750a20202020204c454654204a4f494e2074205553494e4720286129293b
+row tv | \x2053454c45435420612c0a20202020620a20202046524f4d20743b
+done SELECT 15
+ready I
+> select viewname, pg_get_viewdef(viewname::regclass, true) from pg_views where schemaname = 'public' order by 1
+columns viewname:19:64:-1:0 pg_get_viewdef:25:-1:-1:0
+row again | \x2053454c45435420726f775f746f5f6a736f6e28524f5728612c2062293a3a742920415320720a20202046524f4d20743b
+row apart | \x2053454c45435420610a20202046524f4d20740a2020574845524520742e2a203c3e20524f5728322c202771273a3a74657874293a3a743b
+row below | \x2053454c454354202879292e6120415320610a20202046524f4d20282053454c45435420702e2a3a3a747620415320790a202020202020202020202046524f4d20747620702920733b
+row counted | \x2053454c45435420726f775f746f5f6a736f6e286a2e2a2920415320722c0a202020206a2e2a204953204e554c4c204153206e2c0a20202020636f756e742844495354494e4354206a2e2a2920415320630a20202046524f4d2028740a20202020204c454654204a4f494e2075204f4e20742e61203d20752e6129206a28712c20772c20652c2072290a202047524f5550204259206a2e2a0a20204f52444552204259206a2e2a3b
+row first | \x2053454c45435420726f775f746f5f6a736f6e28434f414c4553434528742e2a2c204e554c4c3a3a74292920415320720a20202046524f4d20743b
+row held | \x2053454c45435420524f5728312c202778273a3a74657874293a3a74203d20414e59202841525241595b524f5728312c202778273a3a74657874293a3a742c204e554c4c3a3a745d2920415320652c0a2020202041525241595b524f5728312c202778273a3a74657874293a3a745d3a3a7465787420415320613b
+row hidden | \x2057495448207420415320280a20202020202020202053454c454354203120415320223f636f6c756d6e3f220a2020202020202020290a2053454c45435420726f775f746f5f6a736f6e28524f5728312c202778273a3a74657874293a3a742920415320722c0a202020204e554c4c3a3a74204953204e554c4c204153206e3b
+row hides | \x205749544820747620415320280a20202020202020202053454c454354203120415320223f636f6c756d6e3f220a2020202020202020290a2053454c45435420726f775f746f5f6a736f6e28792920415320720a20202046524f4d20282053454c45435420702e2a3a3a747620415320790a202020202020202020202046524f4d207075626c69632e747620702920733b
+row joined | \x2053454c45435420726f775f746f5f6a736f6e286a2e2a2920415320720a20202046524f4d2028740a20202020204a4f494e2075205553494e472028612929206a3b
+row made |  SELECT row_to_json(ROW(1, 'x'::text)::t) AS r;
+row maybe | \x2053454c45435420726f775f746f5f6a736f6e280a2020202020202020434153450a2020202020202020202020205748454e2061203d2031205448454e20742e2a0a202020202020202020202020454c5345204e554c4c3a3a740a2020202020202020454e442920415320720a20202046524f4d20743b
+row merged | \x2053454c45435420726f775f746f5f6a736f6e28524f5728742e61292920415320722c0a20202020742e610a20202046524f4d20740a20202020204c454654204a4f494e2075205553494e4720286129204153206b3b
+row of_view | \x2053454c45435420726f775f746f5f6a736f6e28524f5728312c202771273a3a74657874293a3a74762920415320722c0a20202020284e554c4c3a3a7476292e6220415320623b
+row other | \x2053454c45435420726f775f746f5f6a736f6e28434f414c4553434528742e2a2c20524f5728392c20277a273a3a74657874293a3a74292920415320720a20202046524f4d20750a20202020204c454654204a4f494e2074205553494e47202861293b
+row tv | \x2053454c45435420612c0a20202020620a20202046524f4d20743b
+done SELECT 15
+ready I
+> create view maybe_2 as SELECT row_to_json(CASE WHEN (a = 1) THEN t.* ELSE NULL::t END) AS r FROM t
+done CREATE VIEW
+ready I
+> create view below_2 as SELECT (y).a AS a FROM ( SELECT p.*::tv AS y FROM tv p) s
+done CREATE VIEW
+ready I
+> create view held_2 as SELECT (ROW(1, 'x'::text)::t = ANY (ARRAY[ROW(1, 'x'::text)::t, NULL::t])) AS e
+done CREATE VIEW
+ready I
+> select * from maybe_2
+columns r:114:-1:-1:0
+row {"a":1,"b":"x"}
+row null
+done SELECT 2
+ready I
+> select * from below_2
+columns a:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select * from held_2
+columns e:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> drop view maybe_2, below_2, held_2
+done DROP VIEW
+ready I
+> alter table t add column c int
+done ALTER TABLE
+ready I
+> select * from made
+columns r:114:-1:-1:0
+row {"a":1,"b":"x","c":null}
+done SELECT 1
+ready I
+> select * from maybe
+columns r:114:-1:-1:0
+row {"a":1,"b":"x","c":null}
+row null
+done SELECT 2
+ready I
+> select * from other
+columns r:114:-1:-1:0
+row {"a":1,"b":"x","c":null}
+row {"a":9,"b":"z","c":null}
+done SELECT 2
+ready I
+> select * from apart
+columns a:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select * from again
+columns r:114:-1:-1:0
+row {"a":1,"b":"x","c":null}
+row {"a":2,"b":null,"c":null}
+done SELECT 2
+ready I
+> select * from joined
+columns r:114:-1:-1:0
+row {"a":1,"b":"x","x":10}
+done SELECT 1
+ready I
+> select * from counted
+columns r:114:-1:-1:0 n:16:1:-1:0 c:20:8:-1:0
+row {"q":1,"w":"x","e":1,"r":10} | f | 1
+row {"q":2,"w":null,"e":null,"r":null} | f | 1
+done SELECT 2
+ready I
+> select viewname, pg_get_viewdef(viewname::regclass) from pg_views where schemaname = 'public' order by 1
+columns viewname:19:64:-1:0 pg_get_viewdef:25:-1:-1:0
+row again | \x2053454c45435420726f775f746f5f6a736f6e28524f5728612c20622c204e554c4c293a3a742920415320720a20202046524f4d20743b
+row apart | \x2053454c45435420610a20202046524f4d20740a202057484552452028742e2a203c3e20524f5728322c202771273a3a746578742c204e554c4c293a3a74293b
+row below | \x2053454c454354202879292e6120415320610a20202046524f4d20282053454c45435420702e2a3a3a747620415320790a202020202020202020202046524f4d20747620702920733b
+row counted | \x2053454c45435420726f775f746f5f6a736f6e286a2e2a2920415320722c0a20202020286a2e2a204953204e554c4c29204153206e2c0a20202020636f756e742844495354494e4354206a2e2a2920415320630a20202046524f4d2028740a20202020204c454654204a4f494e2075204f4e202828742e61203d20752e61292929206a28712c20772c20632c20652c2072290a202047524f5550204259206a2e2a0a20204f52444552204259206a2e2a3b
+row first | \x2053454c45435420726f775f746f5f6a736f6e28434f414c4553434528742e2a2c204e554c4c3a3a74292920415320720a20202046524f4d20743b
+row held | \x2053454c4543542028524f5728312c202778273a3a746578742c204e554c4c293a3a74203d20414e59202841525241595b524f5728312c202778273a3a746578742c204e554c4c293a3a742c204e554c4c3a3a745d292920415320652c0a202020202841525241595b524f5728312c202778273a3a746578742c204e554c4c293a3a745d293a3a7465787420415320613b
+row hidden | \x2057495448207420415320280a20202020202020202053454c454354203120415320223f636f6c756d6e3f220a2020202020202020290a2053454c45435420726f775f746f5f6a736f6e28524f5728312c202778273a3a746578742c204e554c4c293a3a742920415320722c0a20202020284e554c4c3a3a74204953204e554c4c29204153206e3b
+row hides | \x205749544820747620415320280a20202020202020202053454c454354203120415320223f636f6c756d6e3f220a2020202020202020290a2053454c45435420726f775f746f5f6a736f6e28792920415320720a20202046524f4d20282053454c45435420702e2a3a3a747620415320790a202020202020202020202046524f4d207075626c69632e747620702920733b
+row joined | \x2053454c45435420726f775f746f5f6a736f6e286a2e2a2920415320720a20202046524f4d2028740a20202020204a4f494e2075205553494e472028612929206a3b
+row made |  SELECT row_to_json(ROW(1, 'x'::text, NULL)::t) AS r;
+row maybe | \x2053454c45435420726f775f746f5f6a736f6e280a2020202020202020434153450a2020202020202020202020205748454e202861203d203129205448454e20742e2a0a202020202020202020202020454c5345204e554c4c3a3a740a2020202020202020454e442920415320720a20202046524f4d20743b
+row merged | \x2053454c45435420726f775f746f5f6a736f6e28524f5728742e61292920415320722c0a20202020742e610a20202046524f4d2028740a20202020204c454654204a4f494e2075205553494e4720286129204153206b293b
+row of_view | \x2053454c45435420726f775f746f5f6a736f6e28524f5728312c202771273a3a74657874293a3a74762920415320722c0a20202020284e554c4c3a3a7476292e6220415320623b
+row other | \x2053454c45435420726f775f746f5f6a736f6e28434f414c4553434528742e2a2c20524f5728392c20277a273a3a746578742c204e554c4c293a3a74292920415320720a20202046524f4d2028750a20202020204c454654204a4f494e2074205553494e4720286129293b
+row tv | \x2053454c45435420612c0a20202020620a20202046524f4d20743b
+done SELECT 15
+ready I
+> drop view apart, tv cascade
+notice | S NOTICE | C 00000 | M drop cascades to 3 other objects | D drop cascades to view hides\ndrop cascades to view of_view\ndrop cascades to view below
+done DROP VIEW
+ready I
+> alter table t rename column b to "B b"
+done ALTER TABLE
+ready I
+> alter table u drop column x
+done ALTER TABLE
+ready I
+> select * from made
+columns r:114:-1:-1:0
+row {"a":1,"B b":"x","c":null}
+done SELECT 1
+ready I
+> select * from other
+columns r:114:-1:-1:0
+row {"a":1,"B b":"x","c":null}
+row {"a":9,"B b":"z","c":null}
+done SELECT 2
+ready I
+> select * from joined
+columns r:114:-1:-1:0
+row {"a":1,"b":"x"}
+done SELECT 1
+ready I
+> select * from counted
+columns r:114:-1:-1:0 n:16:1:-1:0 c:20:8:-1:0
+row {"q":1,"w":"x","e":1} | f | 1
+row {"q":2,"w":null,"e":null} | f | 1
+done SELECT 2
+ready I
+> alter table t rename to "T t"
+done ALTER TABLE
+ready I
+> select viewname, pg_get_viewdef(viewname::regclass) from pg_views where schemaname = 'public' order by 1
+columns viewname:19:64:-1:0 pg_get_viewdef:25:-1:-1:0
+row again | \x2053454c45435420726f775f746f5f6a736f6e28524f5728612c2022422062222c204e554c4c293a3a22542074222920415320720a20202046524f4d2022542074223b
+row counted | \x2053454c45435420726f775f746f5f6a736f6e286a2e2a2920415320722c0a20202020286a2e2a204953204e554c4c29204153206e2c0a20202020636f756e742844495354494e4354206a2e2a2920415320630a20202046524f4d202822542074220a20202020204c454654204a4f494e2075204f4e20282822542074222e61203d20752e61292929206a28712c20772c20632c2065290a202047524f5550204259206a2e2a0a20204f52444552204259206a2e2a3b
+row first | \x2053454c45435420726f775f746f5f6a736f6e28434f414c455343452822542074222e2a2c204e554c4c3a3a2254207422292920415320720a20202046524f4d2022542074223b
+row held | \x2053454c4543542028524f5728312c202778273a3a746578742c204e554c4c293a3a2254207422203d20414e59202841525241595b524f5728312c202778273a3a746578742c204e554c4c293a3a22542074222c204e554c4c3a3a22542074225d292920415320652c0a202020202841525241595b524f5728312c202778273a3a746578742c204e554c4c293a3a22542074225d293a3a7465787420415320613b
+row hidden | \x2057495448207420415320280a20202020202020202053454c454354203120415320223f636f6c756d6e3f220a2020202020202020290a2053454c45435420726f775f746f5f6a736f6e28524f5728312c202778273a3a746578742c204e554c4c293a3a22542074222920415320722c0a20202020284e554c4c3a3a2254207422204953204e554c4c29204153206e3b
+row joined | \x2053454c45435420726f775f746f5f6a736f6e286a2e2a2920415320720a20202046524f4d202822542074220a20202020204a4f494e2075205553494e472028612929206a3b
+row made |  SELECT row_to_json(ROW(1, 'x'::text, NULL)::"T t") AS r;
+row maybe | \x2053454c45435420726f775f746f5f6a736f6e280a2020202020202020434153450a2020202020202020202020205748454e202861203d203129205448454e2022542074222e2a0a202020202020202020202020454c5345204e554c4c3a3a22542074220a2020202020202020454e442920415320720a20202046524f4d2022542074223b
+row merged | \x2053454c45435420726f775f746f5f6a736f6e28524f572822542074222e61292920415320722c0a2020202022542074222e610a20202046524f4d202822542074220a20202020204c454654204a4f494e2075205553494e4720286129204153206b293b
+row other | \x2053454c45435420726f775f746f5f6a736f6e28434f414c455343452822542074222e2a2c20524f5728392c20277a273a3a746578742c204e554c4c293a3a2254207422292920415320720a20202046524f4d2028750a20202020204c454654204a4f494e202254207422205553494e4720286129293b
+done SELECT 10
+ready I
+> alter table "T t" drop column c
+done ALTER TABLE
+ready I
+> alter table "T t" rename to t
+done ALTER TABLE
+ready I
+> create table w (a int, b text, c int)
+done CREATE TABLE
+ready I
+> create view of_w as select row_to_json(row(1, 'x', 3)::w) as r, row(1, 'x', 3)::w = row(1, 'x', 3)::w as same
+done CREATE VIEW
+ready I
+> alter table w drop column b
+done ALTER TABLE
+ready I
+> select * from of_w
+columns r:114:-1:-1:0 same:16:1:-1:0
+row {"a":1,"c":3} | t
+done SELECT 1
+ready I
+> select pg_get_viewdef('of_w')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420726f775f746f5f6a736f6e28524f5728312c2033293a3a772920415320722c0a2020202028524f5728312c2033293a3a77203d20524f5728312c2033293a3a77292041532073616d653b
+done SELECT 1
+ready I
+> alter table w add column d text
+done ALTER TABLE
+ready I
+> select * from of_w
+columns r:114:-1:-1:0 same:16:1:-1:0
+row {"a":1,"c":3,"d":null} | t
+done SELECT 1
+ready I
+> select pg_get_viewdef('of_w')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420726f775f746f5f6a736f6e28524f5728312c20332c204e554c4c293a3a772920415320722c0a2020202028524f5728312c20332c204e554c4c293a3a77203d20524f5728312c20332c204e554c4c293a3a77292041532073616d653b
+done SELECT 1
+ready I
+> create view grows as select a from t
+done CREATE VIEW
+ready I
+> create view of_grows as select row_to_json(row(4)::grows) as r
+done CREATE VIEW
+ready I
+> create or replace view grows as select a, 5 as five from t
+done CREATE VIEW
+ready I
+> select * from of_grows
+columns r:114:-1:-1:0
+row {"a":4,"five":null}
+done SELECT 1
+ready I
+> select pg_get_viewdef('of_grows')
+columns pg_get_viewdef:25:-1:-1:0
+row  SELECT row_to_json(ROW(4, NULL)::grows) AS r;
+done SELECT 1
+ready I
+> drop view grows
+error | S ERROR | C 2BP01 | M cannot drop view grows because other objects depend on it | D view of_grows depends on type grows | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop view of_grows
+done DROP VIEW
+ready I
+> select row(1, 'x')::grows
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | P 15
+ready I
+> select row_to_json(row(1, 'five')::grows)
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "five" | P 27
+ready I
+> select row_to_json(row(1, 5)::grows), pg_typeof(row(1, 5)::grows), (row(1, 5)::grows).five, null::grows
+columns row_to_json:114:-1:-1:0 pg_typeof:2206:4:-1:0 five:23:4:-1:0 grows:16384:-1:-1:0
+row {"a":1,"five":5} | grows | 5 | null
+done SELECT 1
+ready I
+> drop view made, maybe, first, other, again, hidden, held, joined, counted, merged, grows, of_w
+done DROP VIEW
+ready I
+> drop table t, u, w
+done DROP TABLE
+ready I
+> create table h (a int primary key, b int)
+done CREATE TABLE
+ready I
+> create table t (a int primary key, b text)
+done CREATE TABLE
+ready I
+> create table i (a int, z int)
+done CREATE TABLE
+ready I
+> insert into h values (1, 1)
+done INSERT 0 1
+ready I
+> insert into t values (1, 'x')
+done INSERT 0 1
+ready I
+> insert into i values (1, 1), (2, 2)
+done INSERT 0 2
+ready I
+> select i.z, k, coalesce(k::text, 'none'), k is null from i left join (h join t using (a) as k) on k.a = i.a order by z
+columns z:23:4:-1:0 k:2249:-1:-1:0 coalesce:25:-1:-1:0 ?column?:16:1:-1:0
+row 1 | (1) | (1) | f
+row 2 | () | () | t
+done SELECT 2
+ready I
+> select count(k) from i left join (h join t using (a) as k) on k.a = i.a
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> create view kk as select i.z, row_to_json(k)::text as r from i left join (h join t using (a) as k) on k.a = i.a
+done CREATE VIEW
+ready I
+> select * from kk order by z
+columns z:23:4:-1:0 r:25:-1:-1:0
+row 1 | {"a":1}
+row 2 | {"a":null}
+done SELECT 2
+ready I
+> select pg_get_viewdef('kk')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420692e7a2c0a2020202028726f775f746f5f6a736f6e28524f5728682e612929293a3a7465787420415320720a20202046524f4d2028690a20202020204c454654204a4f494e2028680a20202020204a4f494e2074205553494e4720286129204153206b29204f4e202828682e61203d20692e612929293b
+done SELECT 1
+ready I
+> select i.z, j, coalesce(j::text, 'none') from i left join (h join t using (a)) j on j.a = i.a order by z
+columns z:23:4:-1:0 j:2249:-1:-1:0 coalesce:25:-1:-1:0
+row 1 | (1,1,x) | (1,1,x)
+row 2 | null | none
+done SELECT 2
+ready I
+> create table js (a int, j json)
+done CREATE TABLE
+ready I
+> select row(1, '{}')::js is distinct from row(1, '{}')::js
+error | S ERROR | C 42883 | M operator does not exist: json = json | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 25
+ready I
+> select row(1, 'x')::t is distinct from row(1, 'y')::t, row(1, null)::t is not distinct from row(1, null)::t
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t
+done SELECT 1
+ready I
+> create view differ as select a from t where row(a, b)::t is distinct from row(1, 'y')::t
+done CREATE VIEW
+ready I
+> select * from differ
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select pg_get_viewdef('differ')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420610a20202046524f4d20740a20205748455245202828612049532044495354494e43542046524f4d203129204f522028622049532044495354494e43542046524f4d202779273a3a7465787429293b
+done SELECT 1
+ready I
+> select a from t where row(a, b)::t in (select a, b from t)
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select a from t where row(a, b)::t <> all (select a + 1, b from t)
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select a from t where row(a, b)::t in (select t from t)
+error | S ERROR | C 42601 | M subquery has too few columns | P 36
+ready I
+> select a from t where t in (select t from t)
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select a from t where row(a, b)::t = row(1, 'x')::t
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> drop view kk, differ
+done DROP VIEW
+ready I
+> drop table h, t, i, js
+done DROP TABLE
+ready I

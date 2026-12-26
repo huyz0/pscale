@@ -7,7 +7,6 @@ use crate::pgcat::pg;
 use crate::resolve::{Ctx, Path, coercion_path};
 use crate::types::{
     BIT, BOOL, FLOAT4, FLOAT8, INT4, INT8, NUMERIC, SqlType, UNKNOWN, VECTOR, element_type,
-    type_name,
 };
 
 use super::Binder;
@@ -143,8 +142,8 @@ impl Binder<'_> {
                     SqlState::DATATYPE_MISMATCH,
                     format!(
                         "column \"{column}\" is of type {} but expression is of type {}",
-                        type_name(target.oid),
-                        type_name(source.oid)
+                        self.shown(target),
+                        self.shown(source)
                     ),
                     location,
                 )
@@ -166,7 +165,7 @@ impl Binder<'_> {
                 SqlState::DATATYPE_MISMATCH,
                 format!(
                     "argument of {what} must be type boolean, not type {}",
-                    type_name(ty.oid)
+                    self.shown(ty)
                 ),
                 location,
             )),
@@ -203,8 +202,8 @@ impl Binder<'_> {
                     SqlState::DATATYPE_MISMATCH,
                     format!(
                         "argument of {what} must be type {}, not type {}",
-                        type_name(target.oid),
-                        type_name(ty.oid)
+                        self.shown(target),
+                        self.shown(ty)
                     ),
                     location,
                 )
@@ -226,8 +225,8 @@ impl Binder<'_> {
                     SqlState::CANNOT_COERCE,
                     format!(
                         "cannot cast type {} to {}",
-                        type_name(source.oid),
-                        type_name(target.oid)
+                        self.shown(source),
+                        self.shown(target)
                     ),
                 )
             })

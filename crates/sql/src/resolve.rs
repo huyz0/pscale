@@ -163,7 +163,14 @@ fn generic_consistent(inputs: &[Oid], targets: &[Oid]) -> bool {
             return false;
         }
     }
-    compatible.is_empty() || select_common(&compatible).is_some()
+    // `verify_common_type`: a `record` and a `record[]` are of one category, and no more.
+    let casts = |to: Oid| {
+        let known = compatible.iter().filter(|t| **t != UNKNOWN);
+        known
+            .into_iter()
+            .all(|t| can_coerce(&[*t], &[to], Ctx::Implicit))
+    };
+    compatible.is_empty() || select_common(&compatible).is_some_and(casts)
 }
 
 /// `select_common_type`'s choice among non-`unknown` inputs, or `None` when two inputs are in

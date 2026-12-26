@@ -123,7 +123,7 @@ impl Binder<'_> {
                 }
                 first_of.push(i);
                 if !order.iter().any(|k| k.0 == i) {
-                    self.compared(targets[i].expr.ty().oid, loc)?;
+                    self.compared(targets[i].expr.ty(), loc)?;
                     order.push((i, false, false, loc));
                 }
             }
@@ -134,7 +134,7 @@ impl Binder<'_> {
                     Some(N::ResTarget(r)) => r.val.as_deref().map(location),
                     _ => None,
                 });
-                self.compared(t.expr.ty().oid, at.unwrap_or(-1))?;
+                self.compared(t.expr.ty(), at.unwrap_or(-1))?;
             }
             for k in &order {
                 let in_list = targets

@@ -2,6 +2,7 @@
 
 use pg_query::protobuf::Node;
 
+use super::record::Whole;
 use super::with::WithItem;
 use crate::ir::ColId;
 use crate::types::SqlType;
@@ -37,6 +38,8 @@ pub(crate) struct Item {
     pub scalar: bool,
     /// A join's own entry, which the column hints skip as Postgres skips `RTE_JOIN`.
     pub join: bool,
+    /// What tells of its rows as values.
+    pub whole: Whole,
 }
 
 /// One query level's names and aggregates.

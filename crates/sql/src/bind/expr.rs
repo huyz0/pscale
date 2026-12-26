@@ -13,7 +13,7 @@ use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{BoolTest, Expr, Form, Value};
 use crate::plan::from_exec;
 use crate::resolve::Ctx;
-use crate::types::{self, BOOL, INT4, INT8, NUMERIC, SqlType, UNKNOWN, type_name};
+use crate::types::{self, BOOL, INT4, INT8, NUMERIC, SqlType, UNKNOWN};
 
 impl Binder<'_> {
     /// Binds an expression.
@@ -77,10 +77,10 @@ impl Binder<'_> {
                 })
             }
             N::TypeCast(t) => self.type_cast(t),
-            N::FuncCall(f) => self.func_call(f),
+            N::FuncCall(f) => self.func_or_field(f),
             N::NullTest(t) => {
                 let negated = t.nulltesttype == NullTestType::IsNotNull as i32;
-                self.null_test(t.arg.as_deref().unwrap_or(&Node::default()), negated)
+                self.null_test(t.arg.as_deref().unwrap_or(&Node::default()), negated, true)
             }
             N::BooleanTest(t) => {
                 let (test, what) = match BoolTestType::try_from(t.booltesttype) {
@@ -134,7 +134,7 @@ impl Binder<'_> {
             N::SqlvalueFunction(f) => self.value_function(f),
             N::AArrayExpr(a) => self.array_expr(a, None),
             N::AIndirection(a) => self.indirection(a),
-            N::RowExpr(_) => Err(SqlError::unsupported("row constructors")),
+            N::RowExpr(r) => self.row_expr(r),
             N::CollateClause(c) => self.collate(c),
             N::SetToDefault(d) => Err(self.err_at(
                 SqlState::SYNTAX_ERROR,
@@ -246,13 +246,16 @@ impl Binder<'_> {
         } else {
             location(arg_node)
         };
+        if (target.oid, target.typmod >= 0) == (types::RECORD, true) {
+            return self.as_row_of(e, target, loc);
+        }
         self.coerce(e, target, Ctx::Explicit, loc)?.ok_or_else(|| {
             self.err_at(
                 SqlState::CANNOT_COERCE,
                 format!(
                     "cannot cast type {} to {}",
-                    type_name(source.oid),
-                    type_name(target.oid)
+                    self.shown(source),
+                    self.shown(target)
                 ),
                 loc,
             )
@@ -307,6 +310,16 @@ impl Binder<'_> {
             }
         }
         let named = types::resolve_type_name(qualifier(&t.names), name, &mods, false);
+        if named
+            .as_ref()
+            .is_err_and(|e| e.code == SqlState::UNDEFINED_OBJECT)
+            && let Some(row) = self.named_row_type(qualifier(&t.names), name)
+        {
+            return match t.array_bounds.is_empty() && mods.is_empty() {
+                true => Ok(row),
+                false => Err(SqlError::unsupported(&format!("type {name}[]"))),
+            };
+        }
         types::bounded(named, !t.array_bounds.is_empty()).map_err(|mut e| {
             if e.position.is_none() {
                 e.position = crate::error::char_position(self.sql, t.location);

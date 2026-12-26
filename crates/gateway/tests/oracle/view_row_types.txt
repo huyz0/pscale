@@ -1,0 +1,113 @@
+# The row types of tables and views by name, and rows of joins, in the queries of views.
+create table t (a int primary key, b text)
+create table u (a int, x int)
+insert into t values (1, 'x'), (2, null)
+insert into u values (1, 10), (3, 30)
+create view tv as select a, b from t
+create view made as select row_to_json(row(1, 'x')::t) as r
+create view maybe as select row_to_json(case when a = 1 then t end) as r from t
+create view first as select row_to_json(coalesce(t, null)) as r from t
+create view other as select row_to_json(coalesce(t, row(9, 'z')::t)) as r from u left join t using (a)
+create view apart as select a from t where t <> row(2, 'q')::t
+create view again as select row_to_json(row(t.*)::t) as r from t
+create view hidden as with t as (select 1) select row_to_json(row(1, 'x')::t) as r, null::t is null as n
+create view hides as with tv as (select 1) select row_to_json(s.y) as r from (select p as y from public.tv p) s
+create view of_view as select row_to_json(row(1, 'q')::tv) as r, (null::tv).b
+create view below as select (s.y).a from (select p as y from tv p) s
+create view held as select row(1, 'x')::t = any (array[row(1, 'x')::t, null]) as e, array[row(1, 'x')::t]::text as a
+create view joined as select row_to_json(j) as r from (t join u using (a)) j
+create view counted as select row_to_json(j) as r, j is null as n, count(distinct j) as c from (t left join u on t.a = u.a) j (q, w, e, r) group by j order by j
+create view merged as select row_to_json(k) as r, k.a from t left join u using (a) as k
+select * from maybe
+select * from first
+select * from other
+select * from apart
+select * from again
+select * from hidden
+select * from hides
+select * from of_view
+select * from below
+select * from held
+select * from joined
+select * from counted
+select * from merged
+select viewname, pg_get_viewdef(viewname::regclass) from pg_views where schemaname = 'public' order by 1
+select viewname, pg_get_viewdef(viewname::regclass, true) from pg_views where schemaname = 'public' order by 1
+# What was written is read again.
+create view maybe_2 as SELECT row_to_json(CASE WHEN (a = 1) THEN t.* ELSE NULL::t END) AS r FROM t
+create view below_2 as SELECT (y).a AS a FROM ( SELECT p.*::tv AS y FROM tv p) s
+create view held_2 as SELECT (ROW(1, 'x'::text)::t = ANY (ARRAY[ROW(1, 'x'::text)::t, NULL::t])) AS e
+select * from maybe_2
+select * from below_2
+select * from held_2
+drop view maybe_2, below_2, held_2
+# Columns that the type got, lost and had renamed.
+alter table t add column c int
+select * from made
+select * from maybe
+select * from other
+select * from apart
+select * from again
+select * from joined
+select * from counted
+select viewname, pg_get_viewdef(viewname::regclass) from pg_views where schemaname = 'public' order by 1
+drop view apart, tv cascade
+alter table t rename column b to "B b"
+alter table u drop column x
+select * from made
+select * from other
+select * from joined
+select * from counted
+alter table t rename to "T t"
+select viewname, pg_get_viewdef(viewname::regclass) from pg_views where schemaname = 'public' order by 1
+alter table "T t" drop column c
+alter table "T t" rename to t
+create table w (a int, b text, c int)
+create view of_w as select row_to_json(row(1, 'x', 3)::w) as r, row(1, 'x', 3)::w = row(1, 'x', 3)::w as same
+alter table w drop column b
+select * from of_w
+select pg_get_viewdef('of_w')
+alter table w add column d text
+select * from of_w
+select pg_get_viewdef('of_w')
+# A view that got a column.
+create view grows as select a from t
+create view of_grows as select row_to_json(row(4)::grows) as r
+create or replace view grows as select a, 5 as five from t
+select * from of_grows
+select pg_get_viewdef('of_grows')
+drop view grows
+drop view of_grows
+# Rows of a view's type.
+select row(1, 'x')::grows
+select row_to_json(row(1, 'five')::grows)
+select row_to_json(row(1, 5)::grows), pg_typeof(row(1, 5)::grows), (row(1, 5)::grows).five, null::grows
+drop view made, maybe, first, other, again, hidden, held, joined, counted, merged, grows, of_w
+drop table t, u, w
+# What a join merges is there where the join found nothing.
+create table h (a int primary key, b int)
+create table t (a int primary key, b text)
+create table i (a int, z int)
+insert into h values (1, 1)
+insert into t values (1, 'x')
+insert into i values (1, 1), (2, 2)
+select i.z, k, coalesce(k::text, 'none'), k is null from i left join (h join t using (a) as k) on k.a = i.a order by z
+select count(k) from i left join (h join t using (a) as k) on k.a = i.a
+create view kk as select i.z, row_to_json(k)::text as r from i left join (h join t using (a) as k) on k.a = i.a
+select * from kk order by z
+select pg_get_viewdef('kk')
+select i.z, j, coalesce(j::text, 'none') from i left join (h join t using (a)) j on j.a = i.a order by z
+# A row that was given a type is still one of fields.
+create table js (a int, j json)
+select row(1, '{}')::js is distinct from row(1, '{}')::js
+select row(1, 'x')::t is distinct from row(1, 'y')::t, row(1, null)::t is not distinct from row(1, null)::t
+create view differ as select a from t where row(a, b)::t is distinct from row(1, 'y')::t
+select * from differ
+select pg_get_viewdef('differ')
+select a from t where row(a, b)::t in (select a, b from t)
+select a from t where row(a, b)::t <> all (select a + 1, b from t)
+select a from t where row(a, b)::t in (select t from t)
+select a from t where t in (select t from t)
+select a from t where row(a, b)::t = row(1, 'x')::t
+drop view kk, differ
+drop table h, t, i, js

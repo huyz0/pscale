@@ -7,12 +7,14 @@ use pg_query::protobuf::{ColumnRef, Node, SelectStmt};
 use super::Binder;
 use super::target::Target;
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{ColId, Expr, Rel, WindowCall};
+use crate::ir::{ArrayForm, ColId, Expr, Rel, WindowCall};
 
 /// A column read outside the grouping: in the query itself, or from a correlated subquery.
 enum Ungrouped {
     Column(ColId),
     Outer(ColId),
+    /// A whole row of this item of `FROM`.
+    Whole(std::sync::Arc<str>),
     /// In a direct argument of the aggregate of this number.
     Direct(ColId, usize),
 }
@@ -282,7 +284,19 @@ impl Binder<'_> {
                 }
                 let mut kids = Vec::new();
                 for c in e.children() {
-                    kids.push(self.regroup(c, above)?);
+                    kids.push(self.regroup(c, above).map_err(|u| match (u, e) {
+                        (
+                            Ungrouped::Column(_),
+                            Expr::Array {
+                                form:
+                                    ArrayForm::Row {
+                                        whole: Some(of), ..
+                                    },
+                                ..
+                            },
+                        ) if !of.is_empty() => Ungrouped::Whole(of.clone()),
+                        (u, _) => u,
+                    })?);
                 }
                 for (slot, k) in out.children_mut().into_iter().zip(kids) {
                     *slot = k;
@@ -294,12 +308,24 @@ impl Binder<'_> {
 
     /// Postgres's grouping error for `u`, at the leftmost reference to its column in `raw`.
     fn ungrouped(&self, u: Ungrouped, raw: &[&Node]) -> SqlError {
-        let id = match u {
-            Ungrouped::Column(id) | Ungrouped::Outer(id) | Ungrouped::Direct(id, _) => id,
+        if let Ungrouped::Whole(of) = &u {
+            let named = |c: &ColumnRef| c.fields.iter().find_map(super::string) == Some(&**of);
+            let places = raw.iter().flat_map(|n| within(n)).filter_map(|n| match n {
+                NodeRef::ColumnRef(c) if named(c) => Some(c.location),
+                _ => None,
+            });
+            let message = format!(
+                "column \"{of}.*\" must appear in the GROUP BY clause or be used in an aggregate function"
+            );
+            let at = places.min().unwrap_or(-1);
+            return self.err_at(SqlState::GROUPING_ERROR, message, at);
+        }
+        let (Ungrouped::Column(id) | Ungrouped::Outer(id) | Ungrouped::Direct(id, _)) = u else {
+            return SqlError::internal("a whole row is told of above");
         };
         let (rel, col) = self.names.get(id);
         let message = match u {
-            Ungrouped::Column(_) | Ungrouped::Direct(..) => format!(
+            Ungrouped::Column(_) | Ungrouped::Direct(..) | Ungrouped::Whole(_) => format!(
                 "column \"{rel}.{col}\" must appear in the GROUP BY clause or be used in an aggregate function"
             ),
             Ungrouped::Outer(_) => {

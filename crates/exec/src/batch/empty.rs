@@ -59,6 +59,7 @@ impl Values {
             | TypeKind::PgNodeTree
             | TypeKind::Bm25Query
             | TypeKind::AclItem
+            | TypeKind::Record
             | TypeKind::Array(_) => {
                 let mut offsets = Vec::with_capacity(cap + 1);
                 offsets.push(0);

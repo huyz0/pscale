@@ -750,6 +750,8 @@
 3152	pg_stat_get_db_deadlocks	26	20	f	s	t	0	f		
 3153	array_to_json	2277	114	f	s	t	0	f		
 3154	array_to_json	2277,16	114	f	s	t	0	f		
+3155	row_to_json	2249	114	f	s	t	0	f		
+3156	row_to_json	2249,16	114	f	s	t	0	f		
 3159	pg_get_viewdef	26,23	25	f	s	t	0	f		
 3160	pg_stat_get_checkpointer_write_time		701	f	s	t	0	f		
 3161	pg_stat_get_checkpointer_sync_time		701	f	s	t	0	f		

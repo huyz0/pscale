@@ -31,7 +31,13 @@ impl Binder<'_> {
 
     /// A failed function lookup, placed at the call; an aggregate call with several ORDER BY
     /// keys gets ParseFuncOrColumn's hint that the ORDER BY may be misplaced.
-    pub(super) fn lookup_error(&self, f: &FuncCall, mut e: SqlError) -> SqlError {
+    pub(super) fn lookup_error(
+        &mut self,
+        f: &FuncCall,
+        args: &[Expr],
+        mut e: SqlError,
+    ) -> SqlError {
+        self.unmatched = Some((f.location, args.to_vec()));
         e.position = crate::error::char_position(self.sql, f.location);
         if e.code == SqlState::UNDEFINED_FUNCTION && f.agg_order.len() > 1 && !f.agg_within_group {
             e.hint = Some(
@@ -107,7 +113,9 @@ impl Binder<'_> {
                 types.extend(self.keys_within(f)?);
             }
             let name = schema.map_or(name.to_string(), |s| format!("{s}.{name}"));
-            return Err(self.no_function(&name, &types, &names, f.location));
+            let e = self.no_function(&name, &types, &names, f.location);
+            self.unmatched = Some((f.location, args));
+            return Err(e);
         }
         let name = name.to_string();
         let kinds = |k: u8| {
@@ -128,7 +136,7 @@ impl Binder<'_> {
         }
         if f.agg_star && !window {
             // `f(*)` is `f()` to ParseFuncOrColumn: it must exist before it can be refused.
-            resolve::func(&name, &[]).map_err(|e| self.lookup_error(f, e))?;
+            resolve::func(&name, &[]).map_err(|e| self.lookup_error(f, &[], e))?;
             return Err(self.err_at(
                 SqlState::WRONG_OBJECT_TYPE,
                 format!("{name}(*) specified, but {name} is not an aggregate function"),
@@ -197,7 +205,7 @@ impl Binder<'_> {
             if f.agg_within_group {
                 inputs.extend(self.keys_within(f)?);
             }
-            resolve::func(&name, &inputs).map_err(|e| self.lookup_error(f, e))?;
+            resolve::func(&name, &inputs).map_err(|e| self.lookup_error(f, &args, e))?;
             return Err(self.err_at(
                 SqlState::WRONG_OBJECT_TYPE,
                 format!("{what} specified, but {name} is not an aggregate function"),
@@ -243,6 +251,7 @@ impl Binder<'_> {
             Ok(found) => found,
             Err(mut e) => {
                 e.position = crate::error::char_position(self.sql, loc);
+                self.unmatched = Some((loc, args));
                 return Err(e);
             }
         };
@@ -280,7 +289,7 @@ impl Binder<'_> {
         // One that gives a single record is an item of `FROM` as one that gives several.
         let field = std::mem::take(&mut self.reads_field);
         let gives_rows = p.retset || sets::is_record(p.oid) || sets::is_one(p.oid);
-        let known = gives_rows && sets::is_known(p.oid, self.clause, field);
+        let known = gives_rows && sets::is_known(p.oid, self.clause);
         if !is_supported(result) && !known
             || gives_rows && !known
             || p.args
@@ -305,6 +314,20 @@ impl Binder<'_> {
             if *d == types::ANY && self.leave_untyped(&e) {
                 out.push(e);
                 continue;
+            }
+            if p.oid == PG_TYPEOF && self.is_array_of_named(e.ty()) {
+                return Err(SqlError::unsupported(
+                    "the type of an array of rows of a table",
+                ));
+            }
+            if p.oid == PG_TYPEOF
+                && let Some(oid) = self.row_oid(e.ty())
+            {
+                return Ok(Expr::Const {
+                    value: Value::Int(oid.into()),
+                    ty: SqlType::new(result),
+                    slot: None,
+                });
             }
             if p.oid == PG_TYPEOF && target == UNKNOWN {
                 // It is told as what it is.
@@ -331,9 +354,10 @@ impl Binder<'_> {
                 ty: SqlType::new(p.args[p.args.len() - 1]),
             });
         }
-        let (oid, args, ty) = (p.oid, out, SqlType::new(result));
+        let ty = self.of_same_rows(result, &out);
+        let (oid, args) = (p.oid, out);
         if gives_rows {
-            return self.set_call(p, args, ty, loc, sets);
+            return self.set_call(p, args, ty, loc, (sets, field));
         }
         Ok(match spread {
             None => Expr::Func {

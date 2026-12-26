@@ -10,10 +10,7 @@ use super::{Binder, Clause, Item, ScopeCol, inner, last_name, location};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{Expr, Form, Rel, SetCall, SortKey};
 use crate::pgcat::ProcRow;
-use crate::types::{INT8, SqlType, subscript_type};
-
-/// `record`.
-const RECORD: u32 = 2249;
+use crate::types::{INT8, RECORD, SqlType, subscript_type};
 
 const LATERAL_HINT: &str =
     "You might be able to move the set-returning function into a LATERAL FROM item.";
@@ -27,10 +24,10 @@ fn split_to_array(oid: u32) -> Option<u32> {
     }
 }
 
-/// Whether the function that gives rows with this OID can run: one of several columns only as
-/// an item of `FROM`, or where a `field` of its rows is read.
-pub(super) fn is_known(oid: u32, clause: Clause, field: bool) -> bool {
-    let one = |f: SetFunc| (field || f.columns().len() < 2) && !matches!(f, SetFunc::Records(_));
+/// Whether the function that gives rows with this OID can run: one whose columns the query
+/// says only as an item of `FROM`.
+pub(super) fn is_known(oid: u32, clause: Clause) -> bool {
+    let one = |f: SetFunc| !matches!(f, SetFunc::Records(_));
     split_to_array(oid).is_some()
         || SetFunc::by_oid(oid).is_some_and(|f| clause == Clause::FromFunction || one(f))
 }
@@ -112,7 +109,7 @@ impl Binder<'_> {
         args: Vec<Expr>,
         ty: SqlType,
         loc: i32,
-        before: usize,
+        (before, field): (usize, bool),
     ) -> SqlResult<Expr> {
         if self.clause == Clause::FromFunction
             && let Some(&at) = self.set_calls.get(before..).and_then(<[i32]>::last)
@@ -127,7 +124,39 @@ impl Binder<'_> {
             ));
         }
         self.set_calls.push(loc);
-        // One that is drawn is written as it was.
+        let several = fields(&Expr::Set {
+            oid: p.oid,
+            args: args.clone(),
+            column: 0,
+            ty,
+        });
+        if !several.is_empty() && !field && self.clause != Clause::FromFunction {
+            if args.iter().any(Expr::draws) {
+                return Err(SqlError::unsupported(
+                    "a record of a function of changing values",
+                ));
+            }
+            let each = several.iter().enumerate().map(|(i, (name, ty))| {
+                let one = Expr::Set {
+                    oid: p.oid,
+                    args: args.clone(),
+                    column: i as u16,
+                    ty: *ty,
+                };
+                (*name, one)
+            });
+            let row = self.row_of_sets(each.collect());
+            // One that is drawn is written as it was.
+            return Ok(match self.drawing {
+                Some(_) => Expr::Set {
+                    oid: p.oid,
+                    args,
+                    column: 0,
+                    ty: row.ty(),
+                },
+                None => row,
+            });
+        }
         if let Some(oid) = split_to_array(p.oid).filter(|_| self.drawing.is_none()) {
             let array = Expr::Func {
                 oid,
@@ -279,6 +308,15 @@ impl Binder<'_> {
         let e = self.resolve_unknown_as_text(e);
         self.draw_call(&e);
         let ty = e.ty();
+        if ty.oid == RECORD
+            && fields(&e).is_empty()
+            && !matches!(&e, Expr::Set { oid, .. } if is_record(*oid))
+        {
+            // Its fields would be the columns.
+            return Err(SqlError::unsupported(
+                "a function of rows of a table in FROM",
+            ));
+        }
         let (func, args) = match e {
             Expr::Set { oid, args, .. } => (SetFunc::by_oid(oid).unwrap_or(SetFunc::Row), args),
             e => {
@@ -437,6 +475,7 @@ impl Binder<'_> {
             scalar,
             cols_visible: true,
             join: false,
+            whole: super::Whole::default(),
         };
         self.draw_functions(f, &item, drawn, defined);
         let rel = Rel::Expand {

@@ -90,7 +90,9 @@ fn check(addr: &str, name: &str, text: &str, rows: &[Difference]) -> (Vec<usize>
         "{name}.out is stale: run scripts/server-oracle.sh --record"
     );
     let (mut used, mut wrong) = (Vec::new(), String::new());
-    let ran = script::run(addr, text, &theirs);
+    let mut ran = script::run(addr, text, &theirs);
+    let lines = ran.iter_mut().flat_map(|s| &mut s.answer);
+    lines.for_each(|l| *l = super::client::numbered(l));
     for (n, (ours, theirs)) in (1..).zip(ran.iter().zip(&theirs)) {
         if ours.answer == theirs.answer {
             continue;

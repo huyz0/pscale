@@ -8,6 +8,7 @@ mod list;
 mod names;
 mod parens;
 mod query;
+mod record;
 mod relation;
 mod value;
 

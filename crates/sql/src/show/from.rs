@@ -68,6 +68,7 @@ impl<'a> Printer<'a> {
             for (i, e) in row.iter().enumerate() {
                 self.push(if i > 0 { "," } else { "" });
                 self.expr(e, false)?;
+                self.row_type(e)?;
             }
             self.push(")");
         }

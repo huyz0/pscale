@@ -83,7 +83,7 @@ impl Binder<'_> {
         let excluded: Vec<ColId> = (table.columns.iter())
             .map(|c| self.new_col("excluded", &c.name))
             .collect();
-        let item = Self::table_item(table, &excluded, "excluded", false);
+        let item = Self::written_item(table, &excluded, "excluded", false);
         self.scope().items.push(item);
         let set = self.assignments((table, ids, alias), &c.target_list)?;
         self.set_given(table, set.given.into_iter());

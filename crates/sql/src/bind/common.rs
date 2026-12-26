@@ -4,11 +4,12 @@
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{CaseExpr, Node};
 
+use super::record::null_of;
 use super::{Binder, inner, string};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{Expr, Form};
+use crate::ir::{Expr, Form, Value};
 use crate::resolve::{self, Ctx};
-use crate::types::{Oid, SqlType, UNKNOWN, type_name};
+use crate::types::{self, Oid, SqlType, UNKNOWN};
 
 impl Binder<'_> {
     /// Column names after an alias's column list, with Postgres's error when it has too many.
@@ -106,7 +107,10 @@ impl Binder<'_> {
         let mut ty = self.common_type(&all, &result_locs, "CASE")?;
         if !has_else {
             // The null in its place has no modifier.
-            ty.typmod = -1;
+            // But the fields of a record are what they are.
+            if ty.oid != types::RECORD {
+                ty.typmod = -1;
+            }
         }
         let mut coerced = self.coerce_all(all, ty, &result_locs, "CASE")?;
         let otherwise = if has_else {
@@ -140,8 +144,12 @@ impl Binder<'_> {
         locs: &[i32],
         what: &str,
     ) -> SqlResult<SqlType> {
-        let types: Vec<u32> = es.iter().map(|e| e.ty().oid).collect();
-        let oid = resolve::select_common_type(&types, what).map_err(|mut e| {
+        let types: Vec<SqlType> = es.iter().map(Expr::ty).collect();
+        self.common_rows(&types, what, locs)?;
+        let given = types;
+        let types: Vec<u32> = given.iter().map(|t| t.oid).collect();
+        let oid = resolve::select_common_type(&types, what).map_err(|e| {
+            let mut e = self.naming(e, &given);
             let known = |&(_, t): &(usize, &u32)| *t != crate::types::UNKNOWN;
             let mut ks = types.iter().enumerate().filter(known);
             let first = ks.next().map_or(0, |(_, t)| crate::types::category(*t));
@@ -153,6 +161,9 @@ impl Binder<'_> {
             e
         })?;
         // A single input keeps its modifier, as select_common_typmod does when all agree.
+        let row = matches!(oid, crate::types::RECORD | crate::types::RECORDARRAY);
+        // A null says nothing of a row's fields.
+        let es: Vec<_> = es.iter().filter(|e| !row || e.ty().oid == oid).collect();
         let mods: Vec<i32> = es.iter().map(|e| e.ty().typmod).collect();
         let typmod =
             if es.iter().all(|e| e.ty().oid == oid) && mods.windows(2).all(|w| w[0] == w[1]) {
@@ -182,8 +193,8 @@ impl Binder<'_> {
                         SqlState::CANNOT_COERCE,
                         format!(
                             "{what} could not convert type {} to {}",
-                            type_name(from.oid),
-                            type_name(ty.oid)
+                            self.shown(from),
+                            self.shown(ty)
                         ),
                         loc,
                     )
@@ -193,6 +204,18 @@ impl Binder<'_> {
                 Expr::Cast { arg, kind, .. } if ty.typmod >= 0 && arg.ty() == ty => {
                     let _ = kind;
                     *arg
+                }
+                Expr::Cast { arg, .. }
+                    if ty.oid == types::RECORD
+                        && matches!(
+                            *arg,
+                            Expr::Const {
+                                value: Value::Null,
+                                ..
+                            }
+                        ) =>
+                {
+                    null_of(ty)
                 }
                 other => other,
             });
@@ -263,6 +286,7 @@ pub fn location(n: &Node) -> i32 {
         Some(N::SqlvalueFunction(f)) => f.location,
         Some(N::SetToDefault(d)) => d.location,
         Some(N::AArrayExpr(a)) => a.location,
+        Some(N::RowExpr(r)) => r.location,
         // A subscripted value is placed where the value is.
         Some(N::AIndirection(a)) => a.arg.as_deref().map_or(-1, location),
         _ => -1,

@@ -24,7 +24,8 @@ impl Binder<'_> {
         }
         // ParseFuncOrColumn binds the filter before it looks the name up.
         let filter = self.agg_filter(f)?;
-        let p = resolve::window_func(name, &inputs, &names).map_err(|e| self.lookup_error(f, e))?;
+        let p = resolve::window_func(name, &inputs, &names)
+            .map_err(|e| self.lookup_error(f, &args, e))?;
         self.check_over(f, p, name)?;
         let result = resolve::resolve_polymorphic(p.result, &inputs, &p.args)?;
         let args = self.window_args(f, p, args, &inputs)?;
@@ -52,7 +53,7 @@ impl Binder<'_> {
                 resolve::func_signature(name, &p.args)
             )));
         }
-        let ty = SqlType::new(result);
+        let ty = self.of_same_rows(result, &args);
         let call = WindowCall {
             oid: p.oid,
             name: p.name,

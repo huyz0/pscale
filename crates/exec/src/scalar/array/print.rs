@@ -10,10 +10,11 @@ use crate::scalar::bytes::format_bytea;
 use crate::scalar::json::{self, jsonb_out};
 use crate::scalar::jsonpath::jsonpath_out;
 use crate::scalar::text::int_text;
-use crate::scalar::{Style, ops};
+use crate::scalar::{Style, ops, record};
 use crate::types::TypeKind;
 use crate::types::array::{ArrayRef, MAX_DIMS};
 use crate::types::packed::{self, le};
+use crate::types::record::RecordRef;
 
 /// Whether an element is written in quotes: where it would be read as
 /// another, or as more than one.
@@ -69,6 +70,12 @@ impl<'b> Printer<'b> {
         let done = json::documents(kind, rows, before, ends, &mut out);
         (*data, self.room) = out.parts();
         done
+    }
+
+    /// Appends a record as text (`record_out`), as [`Printer::print`] does an array.
+    pub fn record(&mut self, r: &RecordRef<'_>, style: &Style, out: &mut String) -> Result<()> {
+        record::print(r, style, self.room.budget(), out)?;
+        self.room.fit(out.len())
     }
 
     /// Appends an array as text. Fails with `54000` past the longest value,
@@ -206,6 +213,8 @@ pub(crate) fn item_text(
         TypeKind::Jsonb => return jsonb_out(b, budget, out),
         TypeKind::JsonPath => return jsonpath_out(b, budget, out),
         TypeKind::Bit | TypeKind::Varbit => return Bits::of(b).print(budget, out),
+        TypeKind::Record => return record::print(&RecordRef::of(b), style, budget, out),
+        TypeKind::Array(_) => return Printer::new(budget).print(&ArrayRef::of(b), style, out),
         _ => {
             ops::output(&packed::unpack(kind, b), style, out);
             return Ok(());

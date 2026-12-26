@@ -66,6 +66,7 @@ pub(super) const TEXT: Of = Of::Is(TypeKind::Text);
 pub(super) const BOOL: Of = Of::Is(TypeKind::Bool);
 pub(super) const JSON: Of = Of::Is(TypeKind::Json);
 pub(super) const JSONB: Of = Of::Is(TypeKind::Jsonb);
+pub(super) const RECORD: Of = Of::Is(TypeKind::Record);
 
 pub(super) const fn strict(
     oid: u32,

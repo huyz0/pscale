@@ -931,6 +931,184 @@ ready I
 why = '''it is a no-op with a notice (FR-O4)'''
 
 [[difference]]
+file = '''records'''
+line = '''select (row(1,'a')).*'''
+ours = '''
+columns f1:23:4:-1:0 f2:25:-1:-1:0
+row 1 | a
+done SELECT 1
+ready I
+'''
+why = '''a constant's text is text, as it is in a table's column'''
+
+[[difference]]
+file = '''records'''
+line = '''select (s.r).f2 from (select row(1,'a') r) s'''
+ours = '''
+columns f2:25:-1:-1:0
+row a
+done SELECT 1
+ready I
+'''
+why = '''a constant's text is text, as it is in a table's column'''
+
+[[difference]]
+file = '''records'''
+line = '''select t = u from t,u'''
+ours = '''
+error | S ERROR | C 0A000 | M comparing rows of different types is not supported
+ready I
+'''
+why = '''records of other fields are refused where the statement is read, and not at the first two that differ'''
+
+[[difference]]
+file = '''records'''
+line = '''select t = row(1,'x',2) from t'''
+ours = '''
+error | S ERROR | C 0A000 | M comparing rows of different types is not supported
+ready I
+'''
+why = '''records of other fields are refused where the statement is read, and not at the first two that differ'''
+
+[[difference]]
+file = '''records'''
+line = '''select count(t), count(distinct t), array_agg(t) from t'''
+ours = '''
+columns count:20:8:-1:0 count:20:8:-1:0 array_agg:2287:-1:-1:0
+row 2 | 2 | {"(1,x,2)","(2,,)"}
+done SELECT 1
+ready I
+'''
+why = '''no type of its own for an array of a table's rows: `record[]`'''
+
+[[difference]]
+file = '''records'''
+line = '''select '(1,a,2)'::t'''
+ours = '''
+error | S ERROR | C 0A000 | M this value as a row of a table is not supported
+ready I
+'''
+why = '''text is not read as a row'''
+
+[[difference]]
+file = '''records'''
+line = '''select pg_typeof(t), pg_typeof(row(1,2)) , pg_typeof(array_agg(t)) from t group by t'''
+ours = '''
+error | S ERROR | C 0A000 | M the type of an array of rows of a table is not supported
+ready I
+'''
+why = '''no type of its own for an array of a table's rows'''
+
+[[difference]]
+file = '''records'''
+line = '''select row(1,2) = (select 1,2)'''
+ours = '''
+error | S ERROR | C 0A000 | M comparing a row with a subquery's is not supported
+ready I
+'''
+why = '''a row is not compared with a subquery's columns yet'''
+
+[[difference]]
+file = '''records'''
+line = '''select row(1,2) union select row(1,'a'::text)'''
+ours = '''
+error | S ERROR | C 0A000 | M rows of such fields as a key is not supported
+ready I
+'''
+why = '''records of other fields are refused where the statement is read, and not at the first two that differ'''
+
+[[difference]]
+file = '''records'''
+line = '''select array[t,t] from t'''
+ours = '''
+columns array:2287:-1:-1:0
+row {"(1,\"(1,x,2)\",2)","(1,\"(1,x,2)\",2)"}
+row {"(2,\"(2,,)\",)","(2,\"(2,,)\",)"}
+done SELECT 2
+ready I
+'''
+why = '''no type of its own for an array of a table's rows: `record[]`'''
+
+[[difference]]
+file = '''records'''
+line = '''select array_agg(t order by id) from t'''
+ours = '''
+columns array_agg:2287:-1:-1:0
+row {"(1,x,2)","(2,,)","(3,y,7)"}
+done SELECT 1
+ready I
+'''
+why = '''no type of its own for an array of a table's rows: `record[]`'''
+
+[[difference]]
+file = '''records'''
+line = '''with recursive r as (select 1 a, row(0,1) p union all select a+1, row(a, (r.p).f2) from r where a<3) select * from r'''
+ours = '''
+columns a:23:4:-1:0 p:2249:-1:-1:0
+row 1 | (0,1)
+row 2 | (1,1)
+row 3 | (2,1)
+done SELECT 3
+ready I
+'''
+why = '''the types of a record's fields are known here'''
+
+[[difference]]
+file = '''records'''
+line = '''select * from unnest(array[row(1,2)])'''
+ours = '''
+error | S ERROR | C 0A000 | M a function of rows of a table in FROM is not supported
+ready I
+'''
+why = '''a function that gives rows of its argument's type is not run in FROM yet'''
+
+[[difference]]
+file = '''records'''
+line = '''select * from json_to_recordset('[{"a":1}]') as x(a int, b t)'''
+ours = '''
+error | S ERROR | C 0A000 | M a column of rows in a column definition list is not supported
+ready I
+'''
+why = '''text or json is not read as a row'''
+
+[[difference]]
+file = '''records'''
+line = '''select * from json_to_recordset('[{"a":1}]') as x(a int, b record)'''
+ours = '''
+error | S ERROR | C 0A000 | M a column of rows in a column definition list is not supported
+ready I
+'''
+why = '''text or json is not read as a row'''
+
+[[difference]]
+file = '''view_rows'''
+line = '''create view bad as select t from t'''
+ours = '''
+error | S ERROR | C 0A000 | M a view's column of a table's rows is not supported
+ready I
+'''
+why = '''no column has a row type yet'''
+
+[[difference]]
+file = '''view_rows'''
+line = '''create view bad as select array_agg(t) as r from t'''
+ours = '''
+error | S ERROR | C 0A000 | M a view's column of a table's rows is not supported
+ready I
+'''
+why = '''no column has a row type yet'''
+
+[[difference]]
+file = '''view_rows'''
+line = '''drop view if exists bad'''
+ours = '''
+notice | S NOTICE | C 00000 | M view "bad" does not exist, skipping
+done DROP VIEW
+ready I
+'''
+why = '''the view was refused'''
+
+[[difference]]
 file = '''views'''
 line = '''select classid::regclass, objsubid, refclassid::regclass, refobjsubid, deptype from pg_depend where objid = 'vf'::regclass'''
 ours = '''
@@ -941,3 +1119,12 @@ done SELECT 2
 ready I
 '''
 why = '''the row type of a view has the view's number'''
+
+[[difference]]
+file = '''view_row_types'''
+line = '''drop view grows'''
+ours = '''
+error | S ERROR | C 2BP01 | M cannot drop view grows because other objects depend on it | D view of_grows depends on view grows | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+'''
+why = '''a view that names only the type of a relation's rows is said to need the relation'''

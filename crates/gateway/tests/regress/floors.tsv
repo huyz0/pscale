@@ -2,8 +2,8 @@
 # depend on one refused. The first only rises, the second only falls, but for a statement that was
 # refused itself and now runs over what an earlier one left: note it when they do.
 aggregates	318	110
-alter_table	769	453
-arrays	340	112
+alter_table	773	447
+arrays	343	112
 bit	122	0
 boolean	93	0
 case	49	12
@@ -24,14 +24,14 @@ horology	388	0
 identity	165	62
 inet	93	4
 insert	46	203
-insert_conflict	113	83
+insert_conflict	118	83
 int2	69	0
 int4	97	0
 int8	163	0
 interval	420	15
-join	316	249
-json	267	135
-jsonb	733	267
+join	332	250
+json	283	135
+jsonb	740	267
 jsonb_jsonpath	817	0
 jsonpath	223	0
 limit	54	8
@@ -52,14 +52,14 @@ random	38	5
 regex	97	0
 regproc	75	0
 returning	24	35
-select	49	27
+select	52	27
 select_distinct	44	16
 select_distinct_on	8	0
 select_having	23	0
 select_implicit	38	4
 sequence	213	19
 strings	447	0
-subselect	112	80
+subselect	118	80
 text	74	0
 time	39	0
 timestamp	143	22
@@ -68,14 +68,14 @@ timetz	52	0
 transactions	389	25
 tsearch	376	17
 tsrf	51	5
-tstypes	228	0
-union	124	15
-update	73	95
+tstypes	230	0
+union	131	15
+update	74	95
 uuid	38	1
 varchar	8	10
 window	268	28
-with	144	68
+with	149	68
 foreign_key	480	552
-create_view	161	97
-updatable_views	378	444
+create_view	170	92
+updatable_views	384	435
 vacuum	132	110

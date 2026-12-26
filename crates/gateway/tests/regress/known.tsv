@@ -220,8 +220,6 @@ create_view:81	the views were made in a schema that was refused, or temporary
 create_view:83	the views were made in a schema that was refused, or temporary
 create_view:94	the options of a view come in an order of their own, not that in which they were given
 create_view:102	the options of a view come in an order of their own, not that in which they were given
-create_view:264	a table's name is not a type yet
-create_view:268	a table's name is not a type yet
 create_view:271	names too long for Postgres are cut without a notice
 create_view:304	the setting restrict_nonsystem_relation_kind was refused
 updatable_views:24	the view of system columns was refused

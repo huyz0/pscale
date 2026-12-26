@@ -116,6 +116,7 @@ pub(super) fn same(kind: TypeKind) -> Result<Same> {
         TypeKind::Vector => |x, y| packed::compare::vector(x, y).is_eq(),
         TypeKind::Tsquery => |x, y| search::equal(TypeKind::Tsquery, x, y),
         TypeKind::Bpchar => |x, y| packed::compare::bpchar(x, y).is_eq(),
+        TypeKind::Record => |x, y| crate::types::record::compare(x, y).is_eq(),
         _ => unreachable!("arrays of {kind:?} have no elements to compare"),
     })
 }

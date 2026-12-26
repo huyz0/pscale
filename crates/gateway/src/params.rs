@@ -163,6 +163,10 @@ pub(crate) fn binary(v: &[u8], kind: TypeKind, n: Of, env: &Env<'_>) -> Result<D
         TypeKind::Uuid => Datum::Uuid(fixed(v, n)?),
         TypeKind::Bytea => Datum::Bytea(v.into()),
         TypeKind::Bit | TypeKind::Varbit => bits::recv(v, kind, n)?,
+        TypeKind::Record => {
+            let e = "input of anonymous composite types is not implemented";
+            return fail(b"0A000", e);
+        }
         TypeKind::Vector => vectors::recv(v, n)?,
         TypeKind::Tsvector | TypeKind::Tsquery => vectors::recv_search(v, kind, n, env)?,
         TypeKind::Int2Vector | TypeKind::OidVector => {

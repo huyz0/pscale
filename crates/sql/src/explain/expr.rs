@@ -298,6 +298,21 @@ impl Printer<'_> {
                 self.list(args, out);
                 out.push(']');
             }
+            (ArrayOp::Row(_), _) => {
+                out.push_str("ROW(");
+                self.list(args, out);
+                out.push(')');
+            }
+            (ArrayOp::Field(f), [r]) => {
+                self.joined(std::slice::from_ref(r), "", out);
+                out.push('.');
+                out.push_str(&quote_ident(&f.1));
+            }
+            (ArrayOp::AllNull(nulls), [r]) => {
+                out.push('(');
+                self.expr(r, out);
+                out.push_str(if *nulls { " IS NULL)" } else { " IS NOT NULL)" });
+            }
             (ArrayOp::Element | ArrayOp::Slice(_), [array, rest @ ..]) => {
                 if matches!(array, X::Column(_)) {
                     self.expr(array, out);

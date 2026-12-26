@@ -197,7 +197,7 @@ fn check_describe(r: &mut Report, c: &Corpus, case: &Value) {
                     .map(|col| {
                         (
                             col[0].as_str().unwrap_or_default().to_string(),
-                            col[1].as_u64().unwrap_or_default() as u32,
+                            corpus::built_in(col[1].as_u64().unwrap_or_default() as u32),
                             col[2].as_i64().unwrap_or_default() as i32,
                         )
                     })
@@ -261,7 +261,7 @@ fn describe(b: &Bound) -> Describe {
     (
         b.columns()
             .iter()
-            .map(|c| (c.name.clone(), c.ty.oid, c.ty.typmod))
+            .map(|c| (c.name.clone(), corpus::built_in(c.ty.oid), c.ty.typmod))
             .collect(),
         b.params.iter().map(|p| p.oid).collect(),
     )

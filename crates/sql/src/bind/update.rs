@@ -6,8 +6,8 @@ use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{DeleteStmt, Node, UpdateStmt};
 
 use super::assign::{Target, after};
-use super::dml::Written;
 use super::route::{Does, Sets};
+use super::written::Written;
 use super::{Binder, Clause, Statement, inner, location};
 use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult, SqlState};

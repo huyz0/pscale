@@ -116,9 +116,16 @@ impl Binder<'_> {
         let base = a.arg.as_deref().unwrap_or(&empty);
         let field = matches!(a.indirection.first().and_then(inner), Some(N::String(_)));
         self.reads_field = field && matches!(inner(base), Some(N::FuncCall(_)));
-        let mut value = self.expr(base)?;
-        let mut subscripts = Vec::with_capacity(a.indirection.len());
-        for i in &a.indirection {
+        let mut left = &a.indirection[..];
+        let mut value = match self.column_of(base, left)? {
+            Some(column) => {
+                left = &left[1..];
+                column
+            }
+            None => self.expr(base)?,
+        };
+        let mut subscripts = Vec::with_capacity(left.len());
+        for i in left {
             if let Some(N::AIndices(i)) = inner(i) {
                 subscripts.push(&**i);
                 continue;
@@ -139,11 +146,22 @@ impl Binder<'_> {
                 (*column, *ty) = (at as u16, fields[at].1);
                 continue;
             }
+            if let Some(N::String(name)) = inner(i) {
+                let of = match subscripts.is_empty() {
+                    true => value.clone(),
+                    false => self.subscripted(value.clone(), &subscripts, location(base))?,
+                };
+                if of.ty().oid == types::RECORD {
+                    value = self.field(of, &name.sval, location(base))?;
+                    subscripts.clear();
+                    continue;
+                }
+            }
             let ty = match subscripts.is_empty() {
                 true => value.ty(),
                 false => self.subscripted(value, &subscripts, location(base))?.ty(),
             };
-            let ty = type_name(ty.oid);
+            let ty = self.shown(ty);
             return Err(match inner(i) {
                 Some(N::String(field)) => self.err_at(
                     SqlState::WRONG_OBJECT_TYPE,
@@ -172,7 +190,7 @@ impl Binder<'_> {
                 SqlState::DATATYPE_MISMATCH,
                 format!(
                     "cannot subscript type {} because it does not support subscripting",
-                    type_name(array.oid)
+                    self.shown(array)
                 ),
                 loc,
             )

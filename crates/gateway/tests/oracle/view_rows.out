@@ -1,0 +1,418 @@
+> create table t (a int primary key, b text)
+done CREATE TABLE
+ready I
+> create table u (a int, b int)
+done CREATE TABLE
+ready I
+> insert into t values (1, 'x'), (2, null)
+done INSERT 0 2
+ready I
+> insert into u values (1, 10), (3, 30)
+done INSERT 0 2
+ready I
+> create view j as select a, row_to_json(t) as j from t
+done CREATE VIEW
+ready I
+> select * from j order by a
+columns a:23:4:-1:0 j:114:-1:-1:0
+row 1 | {"a":1,"b":"x"}
+row 2 | {"a":2,"b":null}
+done SELECT 2
+ready I
+> select pg_get_viewdef('j'), pg_get_viewdef('j', true)
+columns pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420612c0a20202020726f775f746f5f6a736f6e28742e2a29204153206a0a20202046524f4d20743b | \x2053454c45435420612c0a20202020726f775f746f5f6a736f6e28742e2a29204153206a0a20202046524f4d20743b
+done SELECT 1
+ready I
+> create view agg as select json_agg(x order by x.a) as all_of from t x
+done CREATE VIEW
+ready I
+> select * from agg
+columns all_of:114:-1:-1:0
+row \x5b7b2261223a312c2262223a2278227d2c200a207b2261223a322c2262223a6e756c6c7d5d
+done SELECT 1
+ready I
+> select pg_get_viewdef('agg'), pg_get_viewdef('agg', true)
+columns pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206a736f6e5f61676728782e2a204f5244455220425920612920415320616c6c5f6f660a20202046524f4d207420783b | \x2053454c454354206a736f6e5f61676728782e2a204f5244455220425920612920415320616c6c5f6f660a20202046524f4d207420783b
+done SELECT 1
+ready I
+> create view joined as select u.a, row_to_json(t) as j, t is null as none, (t).b from u left join t on t.a = u.a
+done CREATE VIEW
+ready I
+> select * from joined order by a
+columns a:23:4:-1:0 j:114:-1:-1:0 none:16:1:-1:0 b:25:-1:-1:0
+row 1 | {"a":1,"b":"x"} | f | x
+row 3 | null | t | null
+done SELECT 2
+ready I
+> select pg_get_viewdef('joined'), pg_get_viewdef('joined', true)
+columns pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420752e612c0a20202020726f775f746f5f6a736f6e28742e2a29204153206a2c0a2020202028742e2a204953204e554c4c2920415320226e6f6e65222c0a20202020742e620a20202046524f4d2028750a20202020204c454654204a4f494e2074204f4e202828742e61203d20752e612929293b | \x2053454c45435420752e612c0a20202020726f775f746f5f6a736f6e28742e2a29204153206a2c0a20202020742e2a204953204e554c4c20415320226e6f6e65222c0a20202020742e620a20202046524f4d20750a20202020204c454654204a4f494e2074204f4e20742e61203d20752e613b
+done SELECT 1
+ready I
+> create view below as select s.a, (s.r).b, to_jsonb(s.r) as r from (select t.a, t as r from t) s
+done CREATE VIEW
+ready I
+> select * from below order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 r:3802:-1:-1:0
+row 1 | x | {"a": 1, "b": "x"}
+row 2 | null | {"a": 2, "b": null}
+done SELECT 2
+ready I
+> select pg_get_viewdef('below', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420612c0a202020202872292e6220415320622c0a20202020746f5f6a736f6e6228722920415320720a20202046524f4d20282053454c45435420742e612c0a202020202020202020202020742e2a3a3a7420415320720a202020202020202020202046524f4d20742920733b
+done SELECT 1
+ready I
+> create view kept as select a from t where row(a, b) = row(1, 'x'::text) or t.* is not null
+done CREATE VIEW
+ready I
+> select * from kept order by a
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select pg_get_viewdef('kept'), pg_get_viewdef('kept', true)
+columns pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420610a20202046524f4d20740a202057484552452028282861203d20312920414e44202862203d202778273a3a746578742929204f522028742e2a204953204e4f54204e554c4c29293b | \x2053454c45435420610a20202046524f4d20740a202057484552452061203d203120414e442062203d202778273a3a74657874204f5220742e2a204953204e4f54204e554c4c3b
+done SELECT 1
+ready I
+> create view twice as select (select row_to_json(t) from u t where t.a = o.a) as j from t o
+done CREATE VIEW
+ready I
+> select * from twice
+columns j:114:-1:-1:0
+row {"a":1,"b":10}
+row null
+done SELECT 2
+ready I
+> select pg_get_viewdef('twice', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420282053454c45435420726f775f746f5f6a736f6e28742e2a2920415320726f775f746f5f6a736f6e0a202020202020202020202046524f4d207520740a20202020202020202020574845524520742e61203d206f2e6129204153206a0a20202046524f4d2074206f3b
+done SELECT 1
+ready I
+> create view over as select row_to_json(j) as jj, count(*) over (order by j.a) from j
+error | S ERROR | C 42883 | M function row_to_json(json) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 28
+ready I
+> select * from over
+error | S ERROR | C 42P01 | M relation "over" does not exist | P 15
+ready I
+> select pg_get_viewdef('over', true)
+columns pg_get_viewdef:25:-1:-1:0
+error | S ERROR | C 42P01 | M relation "over" does not exist
+ready I
+> create view parts as select (s.r).* from (select t as r from t) s
+done CREATE VIEW
+ready I
+> select * from parts order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | x
+row 2 | null
+done SELECT 2
+ready I
+> select pg_get_viewdef('parts', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354202872292e6120415320612c0a202020202872292e6220415320620a20202046524f4d20282053454c45435420742e2a3a3a7420415320720a202020202020202020202046524f4d20742920733b
+done SELECT 1
+ready I
+> alter table t add column c int default 7
+done ALTER TABLE
+ready I
+> select * from j order by a
+columns a:23:4:-1:0 j:114:-1:-1:0
+row 1 | {"a":1,"b":"x","c":7}
+row 2 | {"a":2,"b":null,"c":7}
+done SELECT 2
+ready I
+> select * from agg
+columns all_of:114:-1:-1:0
+row \x5b7b2261223a312c2262223a2278222c2263223a377d2c200a207b2261223a322c2262223a6e756c6c2c2263223a377d5d
+done SELECT 1
+ready I
+> select * from joined order by a
+columns a:23:4:-1:0 j:114:-1:-1:0 none:16:1:-1:0 b:25:-1:-1:0
+row 1 | {"a":1,"b":"x","c":7} | f | x
+row 3 | null | t | null
+done SELECT 2
+ready I
+> select pg_get_viewdef('j')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420612c0a20202020726f775f746f5f6a736f6e28742e2a29204153206a0a20202046524f4d20743b
+done SELECT 1
+ready I
+> alter table t rename column b to "B b"
+done ALTER TABLE
+ready I
+> select * from j order by a
+columns a:23:4:-1:0 j:114:-1:-1:0
+row 1 | {"a":1,"B b":"x","c":7}
+row 2 | {"a":2,"B b":null,"c":7}
+done SELECT 2
+ready I
+> select * from joined order by a
+columns a:23:4:-1:0 j:114:-1:-1:0 none:16:1:-1:0 b:25:-1:-1:0
+row 1 | {"a":1,"B b":"x","c":7} | f | x
+row 3 | null | t | null
+done SELECT 2
+ready I
+> select * from below order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 r:3802:-1:-1:0
+row 1 | x | {"a": 1, "c": 7, "B b": "x"}
+row 2 | null | {"a": 2, "c": 7, "B b": null}
+done SELECT 2
+ready I
+> select * from parts order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | x
+row 2 | null
+done SELECT 2
+ready I
+> select pg_get_viewdef('parts', true), pg_get_viewdef('below', true)
+columns pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354202872292e6120415320612c0a202020202872292e224220622220415320620a20202046524f4d20282053454c45435420742e2a3a3a7420415320720a202020202020202020202046524f4d20742920733b | \x2053454c45435420612c0a202020202872292e224220622220415320622c0a20202020746f5f6a736f6e6228722920415320720a20202046524f4d20282053454c45435420742e612c0a202020202020202020202020742e2a3a3a7420415320720a202020202020202020202046524f4d20742920733b
+done SELECT 1
+ready I
+> select pg_get_viewdef('joined', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420752e612c0a20202020726f775f746f5f6a736f6e28742e2a29204153206a2c0a20202020742e2a204953204e554c4c20415320226e6f6e65222c0a20202020742e224220622220415320620a20202046524f4d20750a20202020204c454654204a4f494e2074204f4e20742e61203d20752e613b
+done SELECT 1
+ready I
+> alter table t drop column c
+done ALTER TABLE
+ready I
+> select * from j order by a
+columns a:23:4:-1:0 j:114:-1:-1:0
+row 1 | {"a":1,"B b":"x"}
+row 2 | {"a":2,"B b":null}
+done SELECT 2
+ready I
+> select * from joined order by a
+columns a:23:4:-1:0 j:114:-1:-1:0 none:16:1:-1:0 b:25:-1:-1:0
+row 1 | {"a":1,"B b":"x"} | f | x
+row 3 | null | t | null
+done SELECT 2
+ready I
+> create or replace view j as select a, row_to_json(t) as j, 5 as five from t
+done CREATE VIEW
+ready I
+> select * from over
+error | S ERROR | C 42P01 | M relation "over" does not exist | P 15
+ready I
+> alter table t rename to renamed
+done ALTER TABLE
+ready I
+> select pg_get_viewdef('j'), pg_get_viewdef('agg')
+columns pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420612c0a20202020726f775f746f5f6a736f6e2872656e616d65642e2a29204153206a2c0a202020203520415320666976650a20202046524f4d2072656e616d65643b | \x2053454c454354206a736f6e5f61676728782e2a204f5244455220425920612920415320616c6c5f6f660a20202046524f4d2072656e616d656420783b
+done SELECT 1
+ready I
+> select * from j order by a
+columns a:23:4:-1:0 j:114:-1:-1:0 five:23:4:-1:0
+row 1 | {"a":1,"B b":"x"} | 5
+row 2 | {"a":2,"B b":null} | 5
+done SELECT 2
+ready I
+> alter table renamed rename to t
+done ALTER TABLE
+ready I
+> create view parts_of_t as select a from t
+done CREATE VIEW
+ready I
+> create view of_parts as select p.a, row_to_json(p) as j, (select row_to_json(x) from (select p as y) x) as deep from parts_of_t p
+done CREATE VIEW
+ready I
+> create or replace view parts_of_t as select a, "B b" as more from t
+done CREATE VIEW
+ready I
+> select * from of_parts order by a
+columns a:23:4:-1:0 j:114:-1:-1:0 deep:114:-1:-1:0
+row 1 | {"a":1,"more":"x"} | {"y":{"a":1,"more":"x"}}
+row 2 | {"a":2,"more":null} | {"y":{"a":2,"more":null}}
+done SELECT 2
+ready I
+> select pg_get_viewdef('of_parts', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420612c0a20202020726f775f746f5f6a736f6e28702e2a29204153206a2c0a20202020282053454c45435420726f775f746f5f6a736f6e28782e2a2920415320726f775f746f5f6a736f6e0a202020202020202020202046524f4d20282053454c45435420702e2a3a3a70617274735f6f665f7420415320792920782920415320646565700a20202046524f4d2070617274735f6f665f7420703b
+done SELECT 1
+ready I
+> create view in_lists as select a from t where t in (values (t)) or t.a = 9
+done CREATE VIEW
+ready I
+> select * from in_lists order by a
+columns a:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select pg_get_viewdef('in_lists', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420610a20202046524f4d20740a202057484552452028742e2a20494e20282056414c5545532028742e2a3a3a74292929204f522061203d20393b
+done SELECT 1
+ready I
+> create view in_row as select row_to_json(row(t, t.a)) as j from t
+done CREATE VIEW
+ready I
+> select * from in_row
+columns j:114:-1:-1:0
+row {"f1":{"a":1,"B b":"x"},"f2":1}
+row {"f1":{"a":2,"B b":null},"f2":2}
+done SELECT 2
+ready I
+> select pg_get_viewdef('in_row', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420726f775f746f5f6a736f6e28524f5728742e2a3a3a742c20612929204153206a0a20202046524f4d20743b
+done SELECT 1
+ready I
+> create view words as with k as materialized (select pg_get_keywords() w) select (w).word, (w).catcode from k
+done CREATE VIEW
+ready I
+> select * from words where word = 'abort'
+columns word:25:-1:-1:0 catcode:18:1:-1:0
+row abort | U
+done SELECT 1
+ready I
+> select pg_get_viewdef('words', true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2057495448206b204153204d4154455249414c495a454420280a20202020202020202053454c4543542070675f6765745f6b6579776f726473282920415320770a2020202020202020290a2053454c454354202877292e776f726420415320776f72642c0a202020202877292e636174636f646520415320636174636f64650a20202046524f4d206b3b
+done SELECT 1
+ready I
+> drop view words
+done DROP VIEW
+ready I
+> alter table u add column c text
+done ALTER TABLE
+ready I
+> create view rows_of_u as select row_to_json(u) as j from t left join u on t.a = u.a
+done CREATE VIEW
+ready I
+> select * from rows_of_u
+columns j:114:-1:-1:0
+row {"a":1,"b":10,"c":null}
+row null
+done SELECT 2
+ready I
+> alter table u drop column b
+done ALTER TABLE
+ready I
+> select * from rows_of_u
+columns j:114:-1:-1:0
+row {"a":1,"c":null}
+row null
+done SELECT 2
+ready I
+> select row_to_json(u) from u order by a
+columns row_to_json:114:-1:-1:0
+row {"a":1,"c":null}
+row {"a":3,"c":null}
+done SELECT 2
+ready I
+> select a, u from u order by a
+columns a:23:4:-1:0 u:16384:-1:-1:0
+row 1 | (1,)
+row 3 | (3,)
+done SELECT 2
+ready I
+> select t.a, row_to_json(u), u is null from t left join u on t.a = u.a order by 1
+columns a:23:4:-1:0 row_to_json:114:-1:-1:0 ?column?:16:1:-1:0
+row 1 | {"a":1,"c":null} | f
+row 2 | null | t
+done SELECT 2
+ready I
+> create view w as select a as id, "B b" as name from t
+done CREATE VIEW
+ready I
+> insert into w values (5, 'five') returning row_to_json(w), w, a
+error | S ERROR | C 42703 | M column "a" does not exist | P 63
+ready I
+> insert into w values (5, 'five') returning row_to_json(w), w
+columns row_to_json:114:-1:-1:0 w:16384:-1:-1:0
+row {"id":5,"name":"five"} | (5,five)
+done INSERT 0 1
+ready I
+> update w set name = 'new' where id = 5 returning row_to_json(w), w.*
+columns row_to_json:114:-1:-1:0 id:23:4:-1:0 name:25:-1:-1:0
+row {"id":5,"name":"new"} | 5 | new
+done UPDATE 1
+ready I
+> update w set name = 'newer' from u where u.a = w.id returning row_to_json(w), row_to_json(u)
+columns row_to_json:114:-1:-1:0 row_to_json:114:-1:-1:0
+row {"id":1,"name":"newer"} | {"a":1,"c":null}
+done UPDATE 1
+ready I
+> delete from w where w = row(5, 'new'::text) returning w
+columns w:16384:-1:-1:0
+row (5,new)
+done DELETE 1
+ready I
+> delete from w where row_to_json(w)->>'id' = '5' returning w
+columns w:16384:-1:-1:0
+done DELETE 0
+ready I
+> select * from w order by id
+columns id:23:4:-1:0 name:25:-1:-1:0
+row 1 | newer
+row 2 | null
+done SELECT 2
+ready I
+> create view bad as select row(1, 2)
+error | S ERROR | C 42P16 | M column "row" has pseudo-type record
+ready I
+> create view bad as select row(1, 2) as r, 3 as x
+error | S ERROR | C 42P16 | M column "r" has pseudo-type record
+ready I
+> create view bad as select array[row(1, 2)] as r
+error | S ERROR | C 42P16 | M column "r" has pseudo-type record[]
+ready I
+> create view bad as select t from t
+done CREATE VIEW
+ready I
+> drop view if exists bad
+done DROP VIEW
+ready I
+> create view bad as select array_agg(t) as r from t
+done CREATE VIEW
+ready I
+> drop view if exists bad
+done DROP VIEW
+ready I
+> create table z (a int, b int)
+done CREATE TABLE
+ready I
+> create view z_rows as select row_to_json(z) as j from z
+done CREATE VIEW
+ready I
+> alter table z drop column a
+done ALTER TABLE
+ready I
+> create view z_field as select (s.r).b from (select z as r from z) s
+done CREATE VIEW
+ready I
+> create view z_fields as select (s.r).* from (select z as r from z) s
+done CREATE VIEW
+ready I
+> alter table z drop column b
+error | S ERROR | C 2BP01 | M cannot drop column b of table z because other objects depend on it | D view z_field depends on column b of table z\nview z_fields depends on column b of table z | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> insert into z values (3)
+done INSERT 0 1
+ready I
+> select * from z_rows
+columns j:114:-1:-1:0
+row {"b":3}
+done SELECT 1
+ready I
+> alter table z alter column b type text
+error | S ERROR | C 0A000 | M cannot alter type of a column used by a view or rule | D rule _RETURN on view z_field depends on column "b"
+ready I
+> drop table z
+error | S ERROR | C 2BP01 | M cannot drop table z because other objects depend on it | D view z_rows depends on table z\nview z_field depends on table z\nview z_fields depends on table z | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop table z cascade
+notice | S NOTICE | C 00000 | M drop cascades to 3 other objects | D drop cascades to view z_rows\ndrop cascades to view z_field\ndrop cascades to view z_fields
+done DROP TABLE
+ready I
+> drop table t, u cascade
+notice | S NOTICE | C 00000 | M drop cascades to 13 other objects | D drop cascades to view j\ndrop cascades to view agg\ndrop cascades to view joined\ndrop cascades to view below\ndrop cascades to view kept\ndrop cascades to view twice\ndrop cascades to view parts\ndrop cascades to view parts_of_t\ndrop cascades to view of_parts\ndrop cascades to view in_lists\ndrop cascades to view in_row\ndrop cascades to view rows_of_u\ndrop cascades to view w
+done DROP TABLE
+ready I

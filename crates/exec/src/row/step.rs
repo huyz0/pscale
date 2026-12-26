@@ -80,7 +80,8 @@ impl Step {
             | TypeKind::OidVector
             | TypeKind::Vector
             | TypeKind::Tsvector
-            | TypeKind::Tsquery => Step::Packed(kind),
+            | TypeKind::Tsquery
+            | TypeKind::Record => Step::Packed(kind),
             TypeKind::Macaddr => Step::Mac,
             TypeKind::Char => Step::Char,
             TypeKind::Array(_) => Step::Array(kind.element().unwrap_or(kind)),

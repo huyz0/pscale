@@ -1,0 +1,1399 @@
+> set timezone = 'UTC'
+done SET
+ready I
+> create table t(id int primary key, a text, b int)
+done CREATE TABLE
+ready I
+> create table u(id int, x text)
+done CREATE TABLE
+ready I
+> insert into t values (1,'x',2),(2,null,null)
+done INSERT 0 2
+ready I
+> insert into u values (1,'q'),(3,'z')
+done INSERT 0 2
+ready I
+> select t from t
+columns t:16384:-1:-1:0
+row (1,x,2)
+row (2,,)
+done SELECT 2
+ready I
+> select t.* is null, t is not null from t
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row f | t
+row f | f
+done SELECT 2
+ready I
+> select (t).a, (t.*).b, (t).* from t
+columns a:25:-1:-1:0 b:23:4:-1:0 id:23:4:-1:0 a:25:-1:-1:0 b:23:4:-1:0
+row x | 2 | 1 | x | 2
+row null | null | 2 | null | null
+done SELECT 2
+ready I
+> select (row(1,'a')).f1
+columns f1:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select (row(1,'a')).f3
+error | S ERROR | C 42703 | M could not identify column "f3" in record data type | P 9
+ready I
+> select (row(1,'a')).*
+error | S ERROR | C XX000 | M failed to find conversion function from unknown to text
+ready I
+> select (s.r).f2 from (select row(1,'a') r) s
+error | S ERROR | C XX000 | M failed to find conversion function from unknown to text
+ready I
+> select (case when true then row(1,2) end).f1
+error | S ERROR | C 42703 | M could not identify column "f1" in record data type | P 9
+ready I
+> select (s.r).a from (select case when true then t end r from t) s
+columns a:25:-1:-1:0
+row x
+row null
+done SELECT 2
+ready I
+> select t.id, t.zzz from t
+error | S ERROR | C 42703 | M column t.zzz does not exist | P 14
+ready I
+> select (t).zzz from t
+error | S ERROR | C 42703 | M column t.zzz does not exist | P 9
+ready I
+> select (s.r).zzz from (select row(1,2) r) s
+error | S ERROR | C 42703 | M could not identify column "zzz" in record data type | P 9
+ready I
+> select t + 1 from t
+error | S ERROR | C 42883 | M operator does not exist: t + integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 10
+ready I
+> select abs(t) from t
+error | S ERROR | C 42883 | M function abs(t) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select row(1) + 1
+error | S ERROR | C 42883 | M operator does not exist: record + integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 15
+ready I
+> select row(1,2) < row(1,3), row(1,2)=row(1), row()=row()
+error | S ERROR | C 42601 | M unequal number of entries in row expressions | P 37
+ready I
+> select row(1,2)=row(1)
+error | S ERROR | C 42601 | M unequal number of entries in row expressions | P 16
+ready I
+> select row()=row()
+error | S ERROR | C 0A000 | M cannot compare rows of zero length | P 13
+ready I
+> select row(1,2) ~ row(1,3)
+error | S ERROR | C 42883 | M operator does not exist: integer ~ integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 17
+ready I
+> select row(1,2) + row(1,3)
+error | S ERROR | C 42804 | M row comparison operator must yield type boolean, not type integer | P 17
+ready I
+> select row(1,2) = row(1,json '1')
+error | S ERROR | C 42883 | M operator does not exist: integer = json | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 17
+ready I
+> select t = u from t,u
+columns ?column?:16:1:-1:0
+row f
+row f
+row f
+row f
+done SELECT 4
+ready I
+> select t = t from t
+columns ?column?:16:1:-1:0
+row t
+row t
+done SELECT 2
+ready I
+> select t = row(1,'x',2) from t
+columns ?column?:16:1:-1:0
+error | S ERROR | C 42804 | M cannot compare dissimilar column types text and unknown at record column 2
+ready I
+> select (1,2) in ((1,2),(3,4)), (1,2) not in ((1,null),(2,3)), (1,2) in ((1,2,3))
+error | S ERROR | C 42601 | M unequal number of entries in row expressions | P 69
+ready I
+> select (1,2) in ((1,2,3))
+error | S ERROR | C 42601 | M unequal number of entries in row expressions | P 14
+ready I
+> select row(1,2) is distinct from row(1,null), row(1,2) is not distinct from row(1,2)
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t
+done SELECT 1
+ready I
+> select row(1,2) between row(1,1) and row(1,3)
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select row(1,2) is null, row(null,null) is null, row(null,1) is not null, row() is null, row() is not null, row(row(null)) is null
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row f | t | f | t | t | f
+done SELECT 1
+ready I
+> select case when true then t else row(1,2) end from t
+error | S ERROR | C 42804 | M CASE types record and t cannot be matched | P 28
+ready I
+> select case when true then t else u end from t,u
+error | S ERROR | C 42846 | M CASE/WHEN could not convert type t to u | P 28
+ready I
+> select coalesce(t, null) from t
+columns coalesce:16384:-1:-1:0
+row (1,x,2)
+row (2,,)
+done SELECT 2
+ready I
+> select t from t group by t order by t
+columns t:16384:-1:-1:0
+row (1,x,2)
+row (2,,)
+done SELECT 2
+ready I
+> select a from t group by t
+error | S ERROR | C 42803 | M column "t.a" must appear in the GROUP BY clause or be used in an aggregate function | P 8
+ready I
+> select t from t group by b
+error | S ERROR | C 42803 | M column "t.*" must appear in the GROUP BY clause or be used in an aggregate function | P 8
+ready I
+> select t from t order by t desc
+columns t:16384:-1:-1:0
+row (2,,)
+row (1,x,2)
+done SELECT 2
+ready I
+> select row(b,a) r from t order by r
+columns r:2249:-1:-1:0
+row (2,x)
+row (,)
+done SELECT 2
+ready I
+> select distinct t from t order by t
+columns t:16384:-1:-1:0
+row (1,x,2)
+row (2,,)
+done SELECT 2
+ready I
+> select count(t), count(distinct t), array_agg(t) from t
+columns count:20:8:-1:0 count:20:8:-1:0 array_agg:16384:-1:-1:0
+row 2 | 2 | {"(1,x,2)","(2,,)"}
+done SELECT 1
+ready I
+> select row_to_json(t), to_json(t), to_jsonb(t) from t
+columns row_to_json:114:-1:-1:0 to_json:114:-1:-1:0 to_jsonb:3802:-1:-1:0
+row {"id":1,"a":"x","b":2} | {"id":1,"a":"x","b":2} | {"a": "x", "b": 2, "id": 1}
+row {"id":2,"a":null,"b":null} | {"id":2,"a":null,"b":null} | {"a": null, "b": null, "id": 2}
+done SELECT 2
+ready I
+> select json_agg(t order by id), jsonb_agg(t) from t
+columns json_agg:114:-1:-1:0 jsonb_agg:3802:-1:-1:0
+row \x5b7b226964223a312c2261223a2278222c2262223a327d2c200a207b226964223a322c2261223a6e756c6c2c2262223a6e756c6c7d5d | [{"a": "x", "b": 2, "id": 1}, {"a": null, "b": null, "id": 2}]
+done SELECT 1
+ready I
+> select t::text, t::varchar, cast(t as json) from t
+error | S ERROR | C 42846 | M cannot cast type t to json | P 29
+ready I
+> select t::text, t||'x' from t
+columns t:25:-1:-1:0 ?column?:25:-1:-1:0
+row (1,x,2) | (1,x,2)x
+row (2,,) | (2,,)x
+done SELECT 2
+ready I
+> select row(1,'a')::t
+error | S ERROR | C 42846 | M cannot cast type record to t | D Input has too few columns. | P 18
+ready I
+> select row(1,'a',3)::t
+columns row:16384:-1:-1:0
+row (1,a,3)
+done SELECT 1
+ready I
+> select '(1,a,2)'::t
+columns t:16384:-1:-1:0
+row (1,a,2)
+done SELECT 1
+ready I
+> select u, t, row_to_json(t) from u left join t using(id)
+columns u:16384:-1:-1:0 t:16384:-1:-1:0 row_to_json:114:-1:-1:0
+row (1,q) | (1,x,2) | {"id":1,"a":"x","b":2}
+row (3,z) | null | null
+done SELECT 2
+ready I
+> select row_to_json(j) from (u left join t using(id)) j
+columns row_to_json:114:-1:-1:0
+row {"id":1,"x":"q","a":"x","b":2}
+row {"id":3,"x":"z","a":null,"b":null}
+done SELECT 2
+ready I
+> select json_agg(s) from (select 1 a, 'x' b) s
+columns json_agg:114:-1:-1:0
+row [{"a":1,"b":"x"}]
+done SELECT 1
+ready I
+> select row_to_json(row(1,'a',null,array[1,2],row(2,3)))
+columns row_to_json:114:-1:-1:0
+row {"f1":1,"f2":"a","f3":null,"f4":[1,2],"f5":{"f1":2,"f2":3}}
+done SELECT 1
+ready I
+> select row_to_json(row(t.*,5)) from t
+columns row_to_json:114:-1:-1:0
+row {"f1":1,"f2":"x","f3":2,"f4":5}
+row {"f1":2,"f2":null,"f3":null,"f4":5}
+done SELECT 2
+ready I
+> select row(t.*,5) from t
+columns row:2249:-1:-1:0
+row (1,x,2,5)
+row (2,,,5)
+done SELECT 2
+ready I
+> select row(1,'a b','q"r\s',null,'',true,1.50,array[1,2],row(1,2))
+columns row:2249:-1:-1:0
+row (1,"a b","q""r\\s",,"",t,1.50,"{1,2}","(1,2)")
+done SELECT 1
+ready I
+> select pg_typeof(t), pg_typeof(row(1,2)) , pg_typeof(array_agg(t)) from t group by t
+columns pg_typeof:2206:4:-1:0 pg_typeof:2206:4:-1:0 pg_typeof:2206:4:-1:0
+row t | record | t[]
+row t | record | t[]
+done SELECT 2
+ready I
+> select a(t) from t
+columns a:25:-1:-1:0
+row x
+row null
+done SELECT 2
+ready I
+> select (t).id from u left join t using(id)
+columns id:23:4:-1:0
+row 1
+row null
+done SELECT 2
+ready I
+> select t.a from t where (t) = (select t from t limit 1)
+columns a:25:-1:-1:0
+row x
+done SELECT 1
+ready I
+> select row(1,2) = (select 1,2)
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select (select row(1,2))
+columns row:2249:-1:-1:0
+row (1,2)
+done SELECT 1
+ready I
+> select (select t from t where id=1)
+columns t:16384:-1:-1:0
+row (1,x,2)
+done SELECT 1
+ready I
+> select (select t from t where id=1).a
+columns a:25:-1:-1:0
+row x
+done SELECT 1
+ready I
+> select ((select t from t where id=1)).a
+columns a:25:-1:-1:0
+row x
+done SELECT 1
+ready I
+> select min(t) from t
+error | S ERROR | C 42883 | M function min(t) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select t from (values (1,2)) t
+columns t:2249:-1:-1:0
+row (1,2)
+done SELECT 1
+ready I
+> select x from generate_series(1,2) x
+columns x:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select x from generate_series(1,2) with ordinality x
+columns x:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select (x).n from (select information_schema._pg_expandarray(array[7,8]) x) s
+columns n:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select information_schema._pg_expandarray(array[7,8])
+columns _pg_expandarray:2249:-1:-1:0
+row (7,1)
+row (8,2)
+done SELECT 2
+ready I
+> select (information_schema._pg_expandarray(array[7,8])).*
+columns x:23:4:-1:0 n:23:4:-1:0
+row 7 | 1
+row 8 | 2
+done SELECT 2
+ready I
+> select t from t union select t from t
+columns t:16384:-1:-1:0
+row (1,x,2)
+row (2,,)
+done SELECT 2
+ready I
+> select t from t union all select u from u
+error | S ERROR | C 42846 | M UNION could not convert type u to t | P 34
+ready I
+> select row(1,2) union select row(1,'a'::text)
+columns row:2249:-1:-1:0
+error | S ERROR | C 42804 | M cannot compare dissimilar column types integer and text at record column 2
+ready I
+> create table zz(a record)
+error | S ERROR | C 42P16 | M column "a" has pseudo-type record
+ready I
+> select row(1,2)::record, null::record, '(1)'::record
+error | S ERROR | C 0A000 | M input of anonymous composite types is not implemented | P 40
+ready I
+> select row(1,2)::record, null::record
+columns row:2249:-1:-1:0 record:2249:-1:-1:0
+row (1,2) | null
+done SELECT 1
+ready I
+> with c as (select t from t) select (c.t).a, c from c
+columns a:25:-1:-1:0 c:2249:-1:-1:0
+row x | ("(1,x,2)")
+row null | ("(2,,)")
+done SELECT 2
+ready I
+> select row($1)
+error | S ERROR | C 42P02 | M there is no parameter $1 | P 12
+ready I
+> select concat(t), format('%s', t) from t
+columns concat:25:-1:-1:0 format:25:-1:-1:0
+row (1,x,2) | (1,x,2)
+row (2,,) | (2,,)
+done SELECT 2
+ready I
+> select t[1] from t
+error | S ERROR | C 42804 | M cannot subscript type t because it does not support subscripting | P 8
+ready I
+> update t set b = t from u
+error | S ERROR | C 42804 | M column "b" is of type integer but expression is of type t | H You will need to rewrite or cast the expression. | P 18
+ready I
+> update t set a = t
+done UPDATE 2
+ready I
+> insert into t(b) select u from u
+error | S ERROR | C 42804 | M column "b" is of type integer but expression is of type u | H You will need to rewrite or cast the expression. | P 25
+ready I
+> select unnest(array_agg(t)) from t
+columns unnest:16384:-1:-1:0
+row (1,"(1,x,2)",2)
+row (2,"(2,,)",)
+done SELECT 2
+ready I
+> select (unnest(array_agg(t))).a from t
+columns a:25:-1:-1:0
+row (1,x,2)
+row (2,,)
+done SELECT 2
+ready I
+> select array[t,t] from t
+columns array:16384:-1:-1:0
+row {"(1,\"(1,x,2)\",2)","(1,\"(1,x,2)\",2)"}
+row {"(2,\"(2,,)\",)","(2,\"(2,,)\",)"}
+done SELECT 2
+ready I
+> select array[row(1,2),row(3,4)]
+columns array:2287:-1:-1:0
+row {"(1,2)","(3,4)"}
+done SELECT 1
+ready I
+> select row(1,2) = any(array[row(1,2)])
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select greatest(row(1,2),row(1,3)), nullif(row(1,2),row(1,2))
+columns greatest:2249:-1:-1:0 nullif:2249:-1:-1:0
+row (1,3) | null
+done SELECT 1
+ready I
+> select sum(t) from t
+error | S ERROR | C 42883 | M function sum(t) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select t is true from t
+error | S ERROR | C 42804 | M argument of IS TRUE must be type boolean, not type t | P 8
+ready I
+> select 1 where row(1,2)
+error | S ERROR | C 42804 | M argument of WHERE must be type boolean, not type record | P 16
+ready I
+> select lag(t) over (order by id) from t
+columns lag:16384:-1:-1:0
+row null
+row (1,"(1,x,2)",2)
+done SELECT 2
+ready I
+> select s.t.a from (select t from t) s
+error | S ERROR | C 42P01 | M missing FROM-clause entry for table "t" | P 8
+ready I
+> select exists(select 1), row(1, (select 2))
+columns exists:16:1:-1:0 row:2249:-1:-1:0
+row t | (1,2)
+done SELECT 1
+ready I
+> select row(1,2) = row(a.id, a.b) from t a
+columns ?column?:16:1:-1:0
+row t
+row f
+done SELECT 2
+ready I
+> select row(1,'a') = row(1,'a')
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select row('a') = 'x'
+error | S ERROR | C 0A000 | M input of anonymous composite types is not implemented | P 19
+ready I
+> select row(1,2)='(1,2)'
+error | S ERROR | C 0A000 | M input of anonymous composite types is not implemented | P 17
+ready I
+> select b.* , row_to_json(b) from (select 1 "A b", 2 "A b") b
+columns A b:23:4:-1:0 A b:23:4:-1:0 row_to_json:114:-1:-1:0
+row 1 | 2 | {"A b":1,"A b":2}
+done SELECT 1
+ready I
+> select t.*::text from t
+columns t:25:-1:-1:0
+row (1,"(1,x,2)",2)
+row (2,"(2,,)",)
+done SELECT 2
+ready I
+> delete from t where id=2 returning t, row_to_json(t)
+columns t:16384:-1:-1:0 row_to_json:114:-1:-1:0
+row (2,"(2,,)",) | {"id":2,"a":"(2,,)","b":null}
+done DELETE 1
+ready I
+> insert into t values (5,'n',6) returning t
+columns t:16384:-1:-1:0
+row (5,n,6)
+done INSERT 0 1
+ready I
+> update t set b=7 where id=5 returning t, (t).b
+columns t:16384:-1:-1:0 b:23:4:-1:0
+row (5,n,7) | 7
+done UPDATE 1
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> drop table u
+done DROP TABLE
+ready I
+> create table t(id int primary key, a text, b int)
+done CREATE TABLE
+ready I
+> create table u(id int, x text)
+done CREATE TABLE
+ready I
+> create table n(p int, q numeric(5,2), r varchar(3), s char(4), d date, j jsonb, arr int[])
+done CREATE TABLE
+ready I
+> insert into t values (1,'x',2),(2,null,null),(3,'y',7)
+done INSERT 0 3
+ready I
+> insert into u values (1,'q'),(3,'z'),(9,null)
+done INSERT 0 3
+ready I
+> insert into n values (1,1.5,'ab','cd','2024-01-02','{"a":[1]}','{1,2}'),(null,null,null,null,null,null,null)
+done INSERT 0 2
+ready I
+> select u, s from u left join (select id, a from t where b is not null) s on s.id=u.id order by u.id
+columns u:16384:-1:-1:0 s:2249:-1:-1:0
+row (1,q) | (1,x)
+row (3,z) | (3,y)
+row (9,) | null
+done SELECT 3
+ready I
+> select u.id, json_agg(s) from u left join (select id, a from t) s on s.id=u.id group by u.id order by u.id
+columns id:23:4:-1:0 json_agg:114:-1:-1:0
+row 1 | [{"id":1,"a":"x"}]
+row 3 | [{"id":3,"a":"y"}]
+row 9 | [null]
+done SELECT 3
+ready I
+> select u.id, json_agg(t) filter (where t.id is not null), count(t), count(s) from u left join t on t.id=u.id left join (select 1 k) s on s.k=u.id group by u.id order by 1
+columns id:23:4:-1:0 json_agg:114:-1:-1:0 count:20:8:-1:0 count:20:8:-1:0
+row 1 | [{"id":1,"a":"x","b":2}] | 1 | 1
+row 3 | [{"id":3,"a":"y","b":7}] | 1 | 0
+row 9 | null | 0 | 0
+done SELECT 3
+ready I
+> select t, u from u right join t on t.id=u.id order by t.id
+columns t:16384:-1:-1:0 u:16384:-1:-1:0
+row (1,x,2) | (1,q)
+row (2,,) | null
+row (3,y,7) | (3,z)
+done SELECT 3
+ready I
+> select x, y from (select 1 a) x left join (values (1,2),(3,4)) y on false
+columns x:2249:-1:-1:0 y:2249:-1:-1:0
+row (1) | null
+done SELECT 1
+ready I
+> select x, y from (select 1 a) x left join (values (1,2),(3,4)) y on y.column1 = x.a
+columns x:2249:-1:-1:0 y:2249:-1:-1:0
+row (1) | (1,2)
+done SELECT 1
+ready I
+> select g, x from generate_series(1,2) g left join generate_series(2,3) x on x=g order by 1
+columns g:23:4:-1:0 x:23:4:-1:0
+row 1 | null
+row 2 | 2
+done SELECT 2
+ready I
+> select x from (select 1 a) q left join unnest(array[1],array[2]) x on true
+columns x:2249:-1:-1:0
+row (1,2)
+done SELECT 1
+ready I
+> select x from (select 1 a) q left join unnest(array[1],array[2]) x on false
+columns x:2249:-1:-1:0
+row null
+done SELECT 1
+ready I
+> select jj from ((select 1 a) q left join t on t.id=q.a) jj
+columns jj:2249:-1:-1:0
+row (1,1,x,2)
+done SELECT 1
+ready I
+> select jj from (select 1 z) o left join ((select 1 a) q left join t on t.id=q.a) jj on jj.a=2
+error | S ERROR | C 42702 | M column reference "a" is ambiguous | P 88
+ready I
+> select t is null, u is null, t is not null, u is not null from t left join u on u.id=t.id order by t.id
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row f | f | t | t
+row f | t | f | f
+row f | f | t | t
+done SELECT 3
+ready I
+> select (s.w).x from (select u w from u) s order by 1
+columns x:25:-1:-1:0
+row q
+row z
+row null
+done SELECT 3
+ready I
+> select (s.w).* from (select u w from u) s order by 1
+columns id:23:4:-1:0 x:25:-1:-1:0
+row 1 | q
+row 3 | z
+row 9 | null
+done SELECT 3
+ready I
+> select * from (select u w, t v from u join t using(id)) s where (s.v).a='y'
+columns w:16384:-1:-1:0 v:16384:-1:-1:0
+row (3,z) | (3,y,7)
+done SELECT 1
+ready I
+> select row_to_json(n), n from n
+columns row_to_json:114:-1:-1:0 n:16384:-1:-1:0
+row {"p":1,"q":1.50,"r":"ab","s":"cd  ","d":"2024-01-02","j":{"a": [1]},"arr":[1,2]} | (1,1.50,ab,"cd  ",2024-01-02,"{""a"": [1]}","{1,2}")
+row {"p":null,"q":null,"r":null,"s":null,"d":null,"j":null,"arr":null} | (,,,,,,)
+done SELECT 2
+ready I
+> select to_jsonb(n) from n
+columns to_jsonb:3802:-1:-1:0
+row {"d": "2024-01-02", "j": {"a": [1]}, "p": 1, "q": 1.50, "r": "ab", "s": "cd  ", "arr": [1, 2]}
+row {"d": null, "j": null, "p": null, "q": null, "r": null, "s": null, "arr": null}
+done SELECT 2
+ready I
+> select row_to_json(s) from (select n.*, row(p,q) z, array[row(1,2)] y from n) s
+error | S ERROR | C 42883 | M function row_to_json(character) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select row_to_json(n, true) from n where p=1
+columns row_to_json:114:-1:-1:0
+row \x7b2270223a312c0a202271223a312e35302c0a202272223a226162222c0a202273223a2263642020222c0a202264223a22323032342d30312d3032222c0a20226a223a7b2261223a205b315d7d2c0a2022617272223a5b312c325d7d
+done SELECT 1
+ready I
+> select row_to_json(null), to_json(null::t), row_to_json(row(1,2),null)
+columns row_to_json:114:-1:-1:0 to_json:114:-1:-1:0 row_to_json:114:-1:-1:0
+row null | null | null
+done SELECT 1
+ready I
+> select json_build_object('t', t, 'r', row(1,2)) from t order by id
+columns json_build_object:114:-1:-1:0
+row {"t" : {"id":1,"a":"x","b":2}, "r" : {"f1":1,"f2":2}}
+row {"t" : {"id":2,"a":null,"b":null}, "r" : {"f1":1,"f2":2}}
+row {"t" : {"id":3,"a":"y","b":7}, "r" : {"f1":1,"f2":2}}
+done SELECT 3
+ready I
+> select json_object_agg(id, t) from t
+columns json_object_agg:114:-1:-1:0
+row { "1" : {"id":1,"a":"x","b":2}, "2" : {"id":2,"a":null,"b":null}, "3" : {"id":3,"a":"y","b":7} }
+done SELECT 1
+ready I
+> select jsonb_agg(t order by t desc) from t
+columns jsonb_agg:3802:-1:-1:0
+row [{"a": "y", "b": 7, "id": 3}, {"a": null, "b": null, "id": 2}, {"a": "x", "b": 2, "id": 1}]
+done SELECT 1
+ready I
+> select string_agg(t::text, ';' order by id) from t
+columns string_agg:25:-1:-1:0
+row (1,x,2);(2,,);(3,y,7)
+done SELECT 1
+ready I
+> select array_agg(t order by id) from t
+columns array_agg:16384:-1:-1:0
+row {"(1,x,2)","(2,,)","(3,y,7)"}
+done SELECT 1
+ready I
+> select (array_agg(t order by id))[2] from t
+columns array_agg:16384:-1:-1:0
+row (2,,)
+done SELECT 1
+ready I
+> select ((array_agg(t order by id))[2]).a from t
+columns a:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> select (array_agg(row(1,2)))[1]
+columns array_agg:2249:-1:-1:0
+row (1,2)
+done SELECT 1
+ready I
+> select id, lag(t) over (order by id), first_value(t) over (order by id desc) from t order by id
+columns id:23:4:-1:0 lag:16384:-1:-1:0 first_value:16384:-1:-1:0
+row 1 | null | (3,y,7)
+row 2 | (1,x,2) | (3,y,7)
+row 3 | (2,,) | (3,y,7)
+done SELECT 3
+ready I
+> select (lag(t) over (order by id)).a from t order by id
+columns a:25:-1:-1:0
+row null
+row x
+row null
+done SELECT 3
+ready I
+> select max(id), t from t group by t order by t
+columns max:23:4:-1:0 t:16384:-1:-1:0
+row 1 | (1,x,2)
+row 2 | (2,,)
+row 3 | (3,y,7)
+done SELECT 3
+ready I
+> select t from t where t = (select t from t where id=3)
+columns t:16384:-1:-1:0
+row (3,y,7)
+done SELECT 1
+ready I
+> select t from t where t in (select t from t where id<3) order by id
+columns t:16384:-1:-1:0
+row (1,x,2)
+row (2,,)
+done SELECT 2
+ready I
+> select exists(select t from t)
+columns exists:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select (select t from t where t.id=u.id) from u order by id
+columns t:16384:-1:-1:0
+row (1,x,2)
+row (3,y,7)
+row null
+done SELECT 3
+ready I
+> select (select row_to_json(t) from t where t.id=u.id) from u order by id
+columns row_to_json:114:-1:-1:0
+row {"id":1,"a":"x","b":2}
+row {"id":3,"a":"y","b":7}
+row null
+done SELECT 3
+ready I
+> select (select json_agg(q) from (select t.id, u.x from t where t.id<=u.id) q) from u order by id
+columns json_agg:114:-1:-1:0
+row [{"id":1,"x":"q"}]
+row \x5b7b226964223a312c2278223a227a227d2c200a207b226964223a322c2278223a227a227d2c200a207b226964223a332c2278223a227a227d5d
+row \x5b7b226964223a312c2278223a6e756c6c7d2c200a207b226964223a322c2278223a6e756c6c7d2c200a207b226964223a332c2278223a6e756c6c7d5d
+done SELECT 3
+ready I
+> select (select u) from u order by id
+columns u:16384:-1:-1:0
+row (1,q)
+row (3,z)
+row (9,)
+done SELECT 3
+ready I
+> select (select row_to_json(u)) from u order by id
+columns row_to_json:114:-1:-1:0
+row {"id":1,"x":"q"}
+row {"id":3,"x":"z"}
+row {"id":9,"x":null}
+done SELECT 3
+ready I
+> select id from t where (id,b) > (1,2) order by id
+columns id:23:4:-1:0
+row 2
+row 3
+done SELECT 2
+ready I
+> select id from t where (id,b) >= (1,2) order by id
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> select id from t where (id,b) < (3,7) order by id
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select id from t where (id,b) <= (3,7) order by id
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> select id from t where (id,b) = (1,2)
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select id from t where (id,b) <> (1,2) order by id
+columns id:23:4:-1:0
+row 2
+row 3
+done SELECT 2
+ready I
+> select id from t where (id,b) in ((1,2),(3,7),(2,null)) order by id
+columns id:23:4:-1:0
+row 1
+row 3
+done SELECT 2
+ready I
+> select id from t where (id,b) not in ((1,2),(3,8)) order by id
+columns id:23:4:-1:0
+row 2
+row 3
+done SELECT 2
+ready I
+> select (null,1) < (2,3), (1,null) < (2,3), (1,null) < (1,3), (2,null)<(1,3), (1,2,null)<(1,3,4), (1,null) is distinct from (1,null)
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row null | t | null | f | t | f
+done SELECT 1
+ready I
+> select (1,2) < (2,3)::text
+error | S ERROR | C 42883 | M operator does not exist: record < text | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 14
+ready I
+> select row(1,2) operator(pg_catalog.<) row(1,3)
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select row(1,2) ~~ row(1,3)
+error | S ERROR | C 42883 | M operator does not exist: integer ~~ integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 17
+ready I
+> select row('a','b') ~~ row('a','c')
+error | S ERROR | C 0A000 | M could not determine interpretation of row comparison operator ~~ | H Row comparison operators must be associated with btree operator families. | P 21
+ready I
+> select row(1,'x') = row(2,'x'), row(1,'x') <> row(1,'y'), row(1) = row(1), row(1) < row(2)
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row f | t | t | t
+done SELECT 1
+ready I
+> select id::int, (t.id, t.a) from t order by 2
+columns id:23:4:-1:0 row:2249:-1:-1:0
+row 1 | (1,x)
+row 2 | (2,)
+row 3 | (3,y)
+done SELECT 3
+ready I
+> select distinct on (t) t from t order by t
+columns t:16384:-1:-1:0
+row (1,x,2)
+row (2,,)
+row (3,y,7)
+done SELECT 3
+ready I
+> select t from t except select t from t where id=1 order by 1
+columns t:16384:-1:-1:0
+row (2,,)
+row (3,y,7)
+done SELECT 2
+ready I
+> select t, count(*) from (select * from t union all select * from t) t group by t order by t
+columns t:2249:-1:-1:0 count:20:8:-1:0
+row (1,x,2) | 2
+row (2,,) | 2
+row (3,y,7) | 2
+done SELECT 3
+ready I
+> select t from t join t t2 on t=t2 order by t.id
+columns t:16384:-1:-1:0
+row (1,x,2)
+row (2,,)
+row (3,y,7)
+done SELECT 3
+ready I
+> with r as (select 1 a, 'k' b) select r, row_to_json(r), (r).b from r
+columns r:2249:-1:-1:0 row_to_json:114:-1:-1:0 b:25:-1:-1:0
+row (1,k) | {"a":1,"b":"k"} | k
+done SELECT 1
+ready I
+> with recursive r as (select 1 a, row(0,1) p union all select a+1, row(a, (r.p).f2) from r where a<3) select * from r
+error | S ERROR | C 42809 | M record type has not been registered
+ready I
+> select coalesce(t, null), case when id=1 then t end, greatest(t), nullif(t,t) from t order by id
+columns coalesce:16384:-1:-1:0 case:16384:-1:-1:0 greatest:16384:-1:-1:0 nullif:16384:-1:-1:0
+row (1,x,2) | (1,x,2) | (1,x,2) | null
+row (2,,) | null | (2,,) | null
+row (3,y,7) | null | (3,y,7) | null
+done SELECT 3
+ready I
+> select t.t from t
+error | S ERROR | C 42703 | M column t.t does not exist | P 8
+ready I
+> select t.id from t where t.nosuch is null
+error | S ERROR | C 42703 | M column t.nosuch does not exist | P 26
+ready I
+> select x.p, x, row_to_json(x) from t x(p,q) where p=1
+columns p:23:4:-1:0 x:16384:-1:-1:0 row_to_json:114:-1:-1:0
+row 1 | (1,x,2) | {"id":1,"a":"x","b":2}
+done SELECT 1
+ready I
+> select (x).p, (x).id from t x(p,q)
+error | S ERROR | C 42703 | M column x.id does not exist | P 16
+ready I
+> select (x).p from t x(p,q) order by 1
+columns p:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> select row_to_json(x) from (select 1, 2) x
+columns row_to_json:114:-1:-1:0
+row {"?column?":1,"?column?":2}
+done SELECT 1
+ready I
+> select row_to_json(x) from (select 1, 2) x(a)
+columns row_to_json:114:-1:-1:0
+row {"a":1,"?column?":2}
+done SELECT 1
+ready I
+> select concat_ws(',', t, 5), quote_literal(t), md5(t::text) from t where id=1
+columns concat_ws:25:-1:-1:0 quote_literal:25:-1:-1:0 md5:25:-1:-1:0
+row (1,x,2),5 | '(1,x,2)' | 5dde3779edbcd538d3433bf96164e76c
+done SELECT 1
+ready I
+> select length(t::text), t::text like '(1%' from t order by id
+columns length:23:4:-1:0 ?column?:16:1:-1:0
+row 7 | t
+row 5 | f
+row 7 | f
+done SELECT 3
+ready I
+> select t::varchar(3), t::char(4), t::name from t where id=1
+columns t:1043:-1:7:0 t:1042:-1:8:0 t:19:64:-1:0
+row (1, | (1,x | (1,x,2)
+done SELECT 1
+ready I
+> select t::int from t
+error | S ERROR | C 42846 | M cannot cast type t to integer | P 9
+ready I
+> select 5::t
+error | S ERROR | C 42846 | M cannot cast type integer to t | P 9
+ready I
+> select row(1,2)::int
+error | S ERROR | C 42846 | M cannot cast type record to integer | P 16
+ready I
+> select null::t, null::t is null, (null::t).a
+columns t:16384:-1:-1:0 ?column?:16:1:-1:0 a:25:-1:-1:0
+row null | t | null
+done SELECT 1
+ready I
+> select row(1,2,3)::t, row(1,2,'4')::t
+columns row:16384:-1:-1:0 row:16384:-1:-1:0
+row (1,2,3) | (1,2,4)
+done SELECT 1
+ready I
+> select row(1,2,3,4)::t
+error | S ERROR | C 42846 | M cannot cast type record to t | D Input has too many columns. | P 20
+ready I
+> select row(1,2,date '2020-01-01')::t
+error | S ERROR | C 42846 | M cannot cast type record to t | D Cannot cast type date to integer in column 3. | P 34
+ready I
+> select (row(1,'z',3)::t).a, row_to_json(row(1,'z',3)::t)
+columns a:25:-1:-1:0 row_to_json:114:-1:-1:0
+row z | {"id":1,"a":"z","b":3}
+done SELECT 1
+ready I
+> select t = row(1,'x',2)::t from t order by id
+columns ?column?:16:1:-1:0
+row t
+row f
+row f
+done SELECT 3
+ready I
+> select information_schema._pg_expandarray(array['a','b'])
+columns _pg_expandarray:2249:-1:-1:0
+row (a,1)
+row (b,2)
+done SELECT 2
+ready I
+> select (r).x, r from (select information_schema._pg_expandarray(array['a','b']) r) s
+columns x:25:-1:-1:0 r:2249:-1:-1:0
+row a | (a,1)
+row b | (b,2)
+done SELECT 2
+ready I
+> select jsonb_each('{"a":1,"b":[2]}'), 7
+columns jsonb_each:2249:-1:-1:0 ?column?:23:4:-1:0
+row (a,1) | 7
+row (b,[2]) | 7
+done SELECT 2
+ready I
+> select (jsonb_each('{"a":1,"b":[2]}')).key
+columns key:25:-1:-1:0
+row a
+row b
+done SELECT 2
+ready I
+> select x, (x).value from (select jsonb_each('{"a":1,"b":[2]}') x) s
+columns x:2249:-1:-1:0 value:3802:-1:-1:0
+row (a,1) | 1
+row (b,[2]) | [2]
+done SELECT 2
+ready I
+> select id, jsonb_each(j) from (select 1 id, '{"a":1,"b":2}'::jsonb j) s
+columns id:23:4:-1:0 jsonb_each:2249:-1:-1:0
+row 1 | (a,1)
+row 1 | (b,2)
+done SELECT 2
+ready I
+> select unnest(array[t]) from t
+columns unnest:16384:-1:-1:0
+row (1,x,2)
+row (2,,)
+row (3,y,7)
+done SELECT 3
+ready I
+> select * from unnest(array[row(1,2)])
+error | S ERROR | C 42601 | M a column definition list is required for functions returning "record" | P 15
+ready I
+> select * from json_to_recordset('[{"a":1}]') as x(a int, b t)
+columns a:23:4:-1:0 b:16384:-1:-1:0
+row 1 | null
+done SELECT 1
+ready I
+> select * from json_to_recordset('[{"a":1}]') as x(a int, b record)
+columns a:23:4:-1:0 b:2249:-1:-1:0
+row 1 | null
+done SELECT 1
+ready I
+> select x, row_to_json(x) from json_to_recordset('[{"a":1},{"a":2}]') as x(a int, b text)
+columns x:2249:-1:-1:0 row_to_json:114:-1:-1:0
+row (1,) | {"a":1,"b":null}
+row (2,) | {"a":2,"b":null}
+done SELECT 2
+ready I
+> select x from json_each('{"a":1}') x
+columns x:2249:-1:-1:0
+row (a,1)
+done SELECT 1
+ready I
+> select x from json_each('{"a":1}') with ordinality x
+columns x:2249:-1:-1:0
+row (a,1,1)
+done SELECT 1
+ready I
+> prepare p(int) as select t, row($1, t.a) from t where id=$1
+done PREPARE
+ready I
+> execute p(1)
+columns t:16384:-1:-1:0 row:2249:-1:-1:0
+row (1,x,2) | (1,x)
+done SELECT 1
+ready I
+> select row(1,2) from t limit 1
+columns row:2249:-1:-1:0
+row (1,2)
+done SELECT 1
+ready I
+> select row(t) from t limit 1
+columns row:2249:-1:-1:0
+row ("(1,x,2)")
+done SELECT 1
+ready I
+> select row(t.*) from t limit 1
+columns row:2249:-1:-1:0
+row (1,x,2)
+done SELECT 1
+ready I
+> select row(row(t.*)) from t limit 1
+columns row:2249:-1:-1:0
+row ("(1,x,2)")
+done SELECT 1
+ready I
+> insert into t(id,a) select 10+id, u::text from u
+done INSERT 0 3
+ready I
+> select * from t order by id
+columns id:23:4:-1:0 a:25:-1:-1:0 b:23:4:-1:0
+row 1 | x | 2
+row 2 | null | null
+row 3 | y | 7
+row 11 | (1,q) | null
+row 13 | (3,z) | null
+row 19 | (9,) | null
+done SELECT 6
+ready I
+> insert into t values (row(1,2))
+error | S ERROR | C 42804 | M column "id" is of type integer but expression is of type record | H You will need to rewrite or cast the expression. | P 23
+ready I
+> update t set a = (t).b::text || 'k' where id = 3 returning t.*, t, t is not null
+columns id:23:4:-1:0 a:25:-1:-1:0 b:23:4:-1:0 t:16384:-1:-1:0 ?column?:16:1:-1:0
+row 3 | 7k | 7 | (3,7k,7) | t
+done UPDATE 1
+ready I
+> update t set a = u::text from u where u.id=t.id returning t, u
+columns t:16384:-1:-1:0 u:16384:-1:-1:0
+row (1,"(1,q)",2) | (1,q)
+row (3,"(3,z)",7) | (3,z)
+done UPDATE 2
+ready I
+> delete from t using u where u.id=t.id and u.id=1 returning t, u, row_to_json(u)
+columns t:16384:-1:-1:0 u:16384:-1:-1:0 row_to_json:114:-1:-1:0
+row (1,"(1,q)",2) | (1,q) | {"id":1,"x":"q"}
+done DELETE 1
+ready I
+> select sum((t).b), count(distinct t) from t
+columns sum:20:8:-1:0 count:20:8:-1:0
+row 7 | 5
+done SELECT 1
+ready I
+> select t.a from t order by t limit 1
+columns a:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> select t from (select * from t offset 0) t where (t).id = 2
+columns t:2249:-1:-1:0
+row (2,,)
+done SELECT 1
+ready I
+> select c.relname, (c).relkind from pg_class c where c.relname='t'
+columns relname:19:64:-1:0 relkind:18:1:-1:0
+row t | r
+done SELECT 1
+ready I
+> select row_to_json(x) from (select relname from pg_class where relname='u') x
+columns row_to_json:114:-1:-1:0
+row {"relname":"u"}
+done SELECT 1
+ready I
+> select n.nspname, row_to_json(n) is not null from pg_namespace n where nspname='public'
+columns nspname:19:64:-1:0 ?column?:16:1:-1:0
+row public | t
+done SELECT 1
+ready I
+> select row(1.10::numeric, 1e10::float8, 'NaN'::float4, true, 'a'::"char", '\x01'::bytea, interval '1 day', '10.0.0.1'::inet, b'101', '{}'::int[], '2024-01-01 10:00'::timestamp, '12:00+02'::timetz, 'pg_class'::regclass)
+columns row:2249:-1:-1:0
+row (1.10,10000000000,NaN,t,a,"\\x01","1 day",10.0.0.1,101,{},"2024-01-01 10:00:00",12:00:00+02,pg_class)
+done SELECT 1
+ready I
+> select row_to_json(row(1.10::numeric, 1e10::float8, 'NaN'::float4, true, 'a'::"char", '\x01'::bytea, interval '1 day', '10.0.0.1'::inet, b'101', '{}'::int[], '2024-01-01 10:00'::timestamp, '12:00+02'::timetz, 'pg_class'::regclass, null))
+columns row_to_json:114:-1:-1:0
+row {"f1":1.10,"f2":10000000000,"f3":"NaN","f4":true,"f5":"a","f6":"\\x01","f7":"1 day","f8":"10.0.0.1","f9":"101","f10":[],"f11":"2024-01-01T10:00:00","f12":"12:00:00+02","f13":"pg_class","f14":null}
+done SELECT 1
+ready I
+> select * from t x, lateral (values (x.*, 1), (3, 'c', 4, 5)) v where x.id < 3 order by x.id, v.column1
+columns id:23:4:-1:0 a:25:-1:-1:0 b:23:4:-1:0 column1:23:4:-1:0 column2:25:-1:-1:0 column3:23:4:-1:0 column4:23:4:-1:0
+row 2 | null | null | 2 | null | null | 1
+row 2 | null | null | 3 | c | 4 | 5
+done SELECT 2
+ready I
+> insert into u values ((row(77, 'm')).*) returning u
+columns u:16384:-1:-1:0
+row (77,m)
+done INSERT 0 1
+ready I
+> insert into u (id, x) values ((row(77, 'm', 1)).*)
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 32
+ready I
+> insert into u values (1, 'a'), ((row(1)).*)
+error | S ERROR | C 42601 | M VALUES lists must all be the same length | P 34
+ready I
+> select x from (values (row(1, 2)), (row(0, 3))) v(x) order by x
+columns x:2249:-1:-1:0
+row (0,3)
+row (1,2)
+done SELECT 2
+ready I
+> select count(t), count(u) from t left join u on u.id = t.id
+columns count:20:8:-1:0 count:20:8:-1:0
+row 5 | 1
+done SELECT 1
+ready I
+> select u.id, count(t) from u left join t on t.id = u.id group by u.id order by u.id
+columns id:23:4:-1:0 count:20:8:-1:0
+row 1 | 0
+row 3 | 1
+row 9 | 0
+row 77 | 0
+done SELECT 4
+ready I
+> create table rn (a int, b text)
+done CREATE TABLE
+ready I
+> insert into rn values (1, 'one'), (null, null), (5, 'five')
+done INSERT 0 3
+ready I
+> select a from rn n where n = row(1, 'one'::text)
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select a from rn n where n <> row(1, 'one'::text) order by a
+columns a:23:4:-1:0
+row 5
+row null
+done SELECT 2
+ready I
+> select a from rn n where n in (row(1, 'one'::text), row(5, 'five'::text)) order by a
+columns a:23:4:-1:0
+row 1
+row 5
+done SELECT 2
+ready I
+> select a from rn n where n > row(1, 'one'::text) order by a
+columns a:23:4:-1:0
+row 5
+row null
+done SELECT 2
+ready I
+> select nullif(n, row(1, 'one'::text)) from rn n order by a
+columns nullif:16384:-1:-1:0
+row null
+row (5,five)
+row (,)
+done SELECT 3
+ready I
+> select case n when row(1, 'one'::text) then 'yes' else 'no' end from rn n order by a
+columns case:25:-1:-1:0
+row yes
+row no
+row no
+done SELECT 3
+ready I
+> select greatest(n, row(3, 'x'::text)) from rn n order by a
+error | S ERROR | C 42804 | M GREATEST types rn and record cannot be matched | P 20
+ready I
+> select r from (values (row(1, 2)), (row(2, -3)), (row(-1, 5))) v(r) where r > row(1, 2) order by r
+columns r:2249:-1:-1:0
+row (2,-3)
+done SELECT 1
+ready I
+> select r from (values (row(1.0)), (row(2.0))) v(r) where r = row(1.00)
+columns r:2249:-1:-1:0
+row (1.0)
+done SELECT 1
+ready I
+> select x.a, y.p from rn x join (select a p, b q from rn) y on x = y order by 1
+columns a:23:4:-1:0 p:23:4:-1:0
+row 1 | 1
+row 5 | 5
+row null | null
+done SELECT 3
+ready I
+> select x.a from rn x where x in (select y from (select a p, b q from rn) y) order by 1
+columns a:23:4:-1:0
+row 1
+row 5
+row null
+done SELECT 3
+ready I
+> select count(*) from (select n from rn n union select row(a, b) from rn) s
+error | S ERROR | C 42804 | M UNION types rn and record cannot be matched | P 55
+ready I
+> select n = any(array[row(1, 'one'::text)]) from rn n order by a
+columns ?column?:16:1:-1:0
+row t
+row f
+row f
+done SELECT 3
+ready I
+> select n is distinct from null, n is not distinct from null, n is null from rn n where a is null
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | f | t
+done SELECT 1
+ready I
+> select a from rn n where n is distinct from null order by a
+columns a:23:4:-1:0
+row 1
+row 5
+row null
+done SELECT 3
+ready I
+> select m is distinct from null, null is not distinct from m from rn n left join rn m on m.a = n.a order by n.a
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | f
+row t | f
+row f | t
+done SELECT 3
+ready I
+> select count(row(1 / 0))
+error | S ERROR | C 22012 | M division by zero
+ready I
+> select count(row(a / 0)) from rn
+columns count:20:8:-1:0
+error | S ERROR | C 22012 | M division by zero
+ready I
+> select upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(row(1)))))))))))))))))))))))))))))))))))))))))
+error | S ERROR | C 42883 | M function upper(record) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 242
+ready I
+> select b(n), nosuch(n) from rn n
+error | S ERROR | C 42883 | M function nosuch(rn) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 14
+ready I
+> select sum(n) from rn n
+error | S ERROR | C 42883 | M function sum(rn) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select lag(n, 'x') over () from rn n
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | P 15
+ready I
+> create table sums (sum int, upper text)
+done CREATE TABLE
+ready I
+> insert into sums values (3, 'u')
+done INSERT 0 1
+ready I
+> select sum(s), upper(s) from sums s
+columns sum:23:4:-1:0 upper:25:-1:-1:0
+row 3 | u
+done SELECT 1
+ready I
+> select r = row(1), r in (row(1), row(2)), nullif(r, row(1)), case r when row(1) then 1 end, r > row(1), greatest(r, row(1)) from (values (row(1)), (null), (row(2))) v(r) order by r
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 nullif:2249:-1:-1:0 case:23:4:-1:0 ?column?:16:1:-1:0 greatest:2249:-1:-1:0
+row t | t | null | 1 | f | (1)
+row f | t | (2) | null | t | (2)
+row null | null | null | null | null | (1)
+done SELECT 3
+ready I
+> select r from (values (row(1)), (null)) v(r) where r in (row(1), row(2))
+columns r:2249:-1:-1:0
+row (1)
+done SELECT 1
+ready I
+> select r = q, r < q, r is distinct from q from (values (row(1), row(1)), (null, row(2)), (null, null)) v(r, q)
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | f | f
+row null | null | t
+row null | null | f
+done SELECT 3
+ready I
+> select s.r = row(1, 'x'::text) from (select n r from (values (1)) v left join rn n on n.a = 99) s
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> select a(distinct n) from rn n
+error | S ERROR | C 42883 | M function a(rn) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select a(n) over () from rn n
+error | S ERROR | C 42883 | M function a(rn) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select a(n) filter (where true) from rn n
+error | S ERROR | C 42883 | M function a(rn) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select a(n order by a) from rn n
+error | S ERROR | C 42883 | M function a(rn) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select a(variadic n) from rn n
+error | S ERROR | C 42883 | M function a(rn) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select a(x => n) from rn n
+error | S ERROR | C 42883 | M function a(x => rn) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select a(n) from rn n order by 1
+columns a:23:4:-1:0
+row 1
+row 5
+row null
+done SELECT 3
+ready I
+> \parse - select row(1, 'a'::text, null::int, 2.50, true, array[1, 2], row(3)), row()
+> \describe s -
+> \bind - - [] [1]
+> \execute - 0
+> \sync
+parsed
+parameters 
+columns row:2249:-1:-1:0 row:2249:-1:-1:0
+bound
+row \x0000000700000017000000040000000100000019000000016100000017ffffffff000006a40000000c000200000000000200021388000000100000000101000003ef00000024000000010000000000000017000000020000000100000004000000010000000400000002000008c90000001000000001000000170000000400000003 | \x00000000
+done SELECT 1
+ready I
+> \parse - select w from u w order by id limit 2
+> \bind - - [] [1]
+> \execute - 0
+> \sync
+parsed
+bound
+row \x00000002000000170000000400000001000000190000000171
+row \x0000000200000017000000040000000300000019000000017a
+done SELECT 2
+ready I
+> \parse text select row($1::int, $2::text), ($1, $2) > (1, 'a')
+> \bind - text ['5' 'b'] [0 0]
+> \describe p -
+> \execute - 0
+> \sync
+parsed
+bound
+columns row:2249:-1:-1:0 ?column?:16:1:-1:0
+row (5,b) | t
+done SELECT 1
+ready I
+> create table upr (id int primary key, a text, b int)
+done CREATE TABLE
+ready I
+> insert into upr values (1, 'x', 1), (2, null, null)
+done INSERT 0 2
+ready I
+> insert into upr values (1, 'y', 5) on conflict (id) do update set a = excluded::text, b = (excluded).b + (upr).b returning upr, a
+columns upr:16384:-1:-1:0 a:25:-1:-1:0
+row (1,"(1,y,5)",6) | (1,y,5)
+done INSERT 0 1
+ready I
+> insert into upr as u values (2, 'z', 7) on conflict (id) do update set a = row_to_json(excluded)::text || row_to_json(u)::text where excluded is distinct from u returning u
+columns u:16384:-1:-1:0
+row (2,"{""id"":2,""a"":""z"",""b"":7}{""id"":2,""a"":null,""b"":null}",)
+done INSERT 0 1
+ready I
+> insert into upr as u values (2, 'z', 7) on conflict (id) do update set a = 'never' where excluded is null returning u
+columns u:16384:-1:-1:0
+done INSERT 0 0
+ready I
+> insert into upr values (1, 'q', 9) on conflict (id) do nothing returning upr
+columns upr:16384:-1:-1:0
+done INSERT 0 0
+ready I
+> insert into upr values (1, 'q', 9) on conflict (id) do update set b = 0 returning excluded
+error | S ERROR | C 42703 | M column "excluded" does not exist | P 83
+ready I
+> select * from upr order by id
+columns id:23:4:-1:0 a:25:-1:-1:0 b:23:4:-1:0
+row 1 | (1,y,5) | 6
+row 2 | {"id":2,"a":"z","b":7}{"id":2,"a":null,"b":null} | null
+done SELECT 2
+ready I
+> drop table upr
+done DROP TABLE
+ready I

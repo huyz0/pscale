@@ -4,114 +4,19 @@
 use std::sync::Arc;
 
 use pg_query::protobuf::node::Node as N;
-use pg_query::protobuf::{InsertStmt, Node, RangeVar};
+use pg_query::protobuf::{InsertStmt, Node};
 
 use super::assign::{Target, after};
-use super::relation::Relation;
-use super::route::{Does, Route, Sets, permission};
+use super::route::{Does, Sets};
 use super::sequence::default_text;
 use super::sets::unreachable_rows;
 use super::slots::strip_slots;
-use super::{Binder, Clause, Item, OutputColumn, ScopeCol, Statement, inner, location};
+use super::{Binder, Clause, OutputColumn, Statement, inner, location};
 use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{ColId, Expr, Rel, Value};
-
-/// What a statement writes to, as it names it.
-pub(super) struct Written {
-    /// The table, or the view as one.
-    pub(super) shown: Arc<TableDef>,
-    /// Its columns.
-    pub(super) ids: Vec<ColId>,
-    pub(super) alias: String,
-    pub(super) unaliased: bool,
-    /// How a view's rows get to a table.
-    pub(super) route: Option<Route>,
-}
-
-impl Written {
-    /// It where names are looked up, its columns being `ids`.
-    pub(super) fn item(&self, ids: &[ColId]) -> Item {
-        Binder::table_item(&self.shown, ids, &self.alias, self.unaliased)
-    }
-
-    /// The table that the rows are in, and its columns.
-    pub(super) fn table(&self) -> (&Arc<TableDef>, &[ColId]) {
-        match &self.route {
-            Some(route) => (&route.table, &route.ids),
-            None => (&self.shown, &self.ids),
-        }
-    }
-}
+use crate::ir::{Expr, Rel, Value};
 
 impl Binder<'_> {
-    /// What a statement that `does` something writes to.
-    pub(super) fn target(&mut self, r: Option<&RangeVar>, does: Does) -> SqlResult<Written> {
-        let r = r.ok_or_else(|| SqlError::new(SqlState::SYNTAX_ERROR, "missing target table"))?;
-        if !r.inh {
-            return Err(SqlError::unsupported("ONLY"));
-        }
-        let relation = self.relation(&r.schemaname, &r.relname, r.location)?;
-        let (shown, route) = match relation {
-            Relation::Table(t) => {
-                permission(&t)?;
-                (t, None)
-            }
-            Relation::View(v) => {
-                let shown = self.view_as_table(&v)?;
-                let route = self.route(&v, &shown, does)?;
-                (shown, Some(route))
-            }
-        };
-        let alias = r
-            .alias
-            .as_ref()
-            .map_or(r.relname.clone(), |a| a.aliasname.clone());
-        let ids = self.row_of(&shown, &alias);
-        Ok(Written {
-            shown,
-            ids,
-            alias,
-            unaliased: r.alias.is_none(),
-            route,
-        })
-    }
-
-    /// New columns for a row of `table`, which goes by `alias`.
-    pub(super) fn row_of(&mut self, table: &TableDef, alias: &str) -> Vec<ColId> {
-        let columns = table.columns.iter();
-        columns.map(|c| self.new_col(alias, &c.name)).collect()
-    }
-
-    pub(crate) fn table_item(
-        table: &TableDef,
-        ids: &[ColId],
-        alias: &str,
-        unaliased: bool,
-    ) -> Item {
-        Item {
-            name: Some(alias.to_string()),
-            table: Some(table.name.clone()),
-            schema: unaliased.then(|| table.schema.clone()),
-            table_schema: Some(table.schema.clone()),
-            cols: table
-                .columns
-                .iter()
-                .zip(ids)
-                .filter(|(c, _)| !c.is_hidden())
-                .map(|(c, id)| ScopeCol {
-                    name: c.name.clone(),
-                    id: *id,
-                    ty: c.ty,
-                })
-                .collect(),
-            rel_visible: true,
-            scalar: false,
-            cols_visible: true,
-            join: false,
-        }
-    }
-
     /// The default value of a column: its `DEFAULT` bound as an expression, or a typed NULL.
     pub(crate) fn default_value(&mut self, table: &TableDef, col: usize) -> SqlResult<Expr> {
         let c = &table.columns[col];
@@ -215,26 +120,31 @@ impl Binder<'_> {
                     let Some(N::List(items)) = inner(l) else {
                         continue;
                     };
-                    let items = &items.items;
-                    let mut bound = Vec::with_capacity(items.len());
-                    for i in items {
-                        bound.push(match inner(i) {
-                            Some(N::SetToDefault(_)) => None,
-                            _ => Some(self.expr(i)?),
-                        });
+                    let mut bound = Vec::with_capacity(items.items.len());
+                    let mut at = Vec::with_capacity(items.items.len());
+                    for i in &items.items {
+                        if let Some(N::SetToDefault(_)) = inner(i) {
+                            bound.push(None);
+                        } else if let Some(all) = self.star(Some(i), 0)? {
+                            bound.extend(all.into_iter().map(|t| Some(t.expr)));
+                        } else {
+                            bound.push(Some(self.expr(i)?));
+                        }
+                        at.resize(bound.len(), location(i));
                     }
+                    let items = at;
                     if *width.get_or_insert(items.len()) != items.len() {
                         return Err(self.err_at(
                             SqlState::SYNTAX_ERROR,
                             "VALUES lists must all be the same length",
-                            items.first().map_or(-1, location),
+                            items.first().copied().unwrap_or(-1),
                         ));
                     }
                     if items.len() > columns.len() {
                         return Err(self.err_at(
                             SqlState::SYNTAX_ERROR,
                             "INSERT has more expressions than target columns",
-                            location(&items[columns.len()]),
+                            items[columns.len()],
                         ));
                     }
                     if explicit && items.len() < columns.len() {
@@ -245,9 +155,9 @@ impl Binder<'_> {
                         ));
                     }
                     let mut row = Vec::with_capacity(items.len());
-                    for ((e, i), to) in bound.into_iter().zip(items).zip(&columns) {
+                    for ((e, at), to) in bound.into_iter().zip(items).zip(&columns) {
                         row.push(match e {
-                            Some(e) => Some(self.inserted(table, *to, e, location(i))?),
+                            Some(e) => Some(self.inserted(table, *to, e, at)?),
                             None => {
                                 self.default_of_part(*to)?;
                                 None
@@ -455,7 +365,7 @@ impl Binder<'_> {
             };
             let empty = Node::default();
             let val = r.val.as_deref().unwrap_or(&empty);
-            if let Some(all) = self.star(r, 0)? {
+            if let Some(all) = self.star(r.val.as_deref(), 0)? {
                 for t in all {
                     let (name, ty) = (t.name, t.expr.ty());
                     let id = self.new_col("", &name);

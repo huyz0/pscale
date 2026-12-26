@@ -16,6 +16,7 @@ use crate::types::TypeKind;
 use crate::types::array::ArrayRef;
 use crate::types::jsonb::{Builder, Item, JsonbRef, Shape};
 use crate::types::packed::{le, width};
+use crate::types::record::RecordRef;
 
 /// Dates as XML Schema has them, whatever the session's style is.
 const XSD: DateStyle = DateStyle {
@@ -87,6 +88,7 @@ impl Maker<'_, '_> {
             TypeKind::Array(_) | TypeKind::Int2Vector | TypeKind::OidVector => {
                 self.array(&ArrayRef::of(b), false, out)
             }
+            TypeKind::Record => self.record(&RecordRef::of(b), false, out),
             TypeKind::Bytea => self.bytea(b, out),
             _ => {
                 self.print(kind, b)?;
@@ -139,6 +141,7 @@ impl Maker<'_, '_> {
         match kind {
             TypeKind::Json
             | TypeKind::Jsonb
+            | TypeKind::Record
             | TypeKind::Array(_)
             | TypeKind::Int2Vector
             | TypeKind::OidVector => Err(ExecError::new(
@@ -161,6 +164,25 @@ impl Maker<'_, '_> {
             return out.put(b"[]");
         }
         self.dimension(a, 0, &mut 0, lines, out)
+    }
+
+    /// `composite_to_json`: an object of the fields, each on a line of its own with `lines`.
+    pub(crate) fn record(
+        &mut self,
+        r: &RecordRef<'_>,
+        lines: bool,
+        out: &mut Out<'_>,
+    ) -> Result<()> {
+        out.byte(b'{')?;
+        for (i, (kind, value)) in r.items().enumerate() {
+            if i > 0 {
+                out.put(if lines { b",\n " } else { b"," })?;
+            }
+            print_string(r.name(i), out)?;
+            out.byte(b':')?;
+            self.json(kind, value, out)?;
+        }
+        out.byte(b'}')
     }
 
     /// The items of dimension `dim` from item `at` of the array on.
@@ -204,6 +226,16 @@ impl Maker<'_, '_> {
             TypeKind::Jsonb => to.item(Item::whole(b)),
             TypeKind::Array(_) | TypeKind::Int2Vector | TypeKind::OidVector => {
                 self.array_jsonb(&ArrayRef::of(b), to)
+            }
+            TypeKind::Record => {
+                let r = RecordRef::of(b);
+                to.begin(Shape::Object)?;
+                for (i, (kind, value)) in r.items().enumerate() {
+                    to.item(Item::string(r.name(i)))?;
+                    self.jsonb(kind, value, to)?;
+                }
+                to.end();
+                Ok(())
             }
             _ => self.jsonb_fixed(kind, b, to),
         }

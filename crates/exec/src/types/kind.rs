@@ -190,6 +190,8 @@ kinds! {
     /// pg_textsearch's `bm25query`: the words to rank by, and of which index. Under an OID of pscale's own
     /// (OQ-93).
     Bm25Query "bm25query" 9002 0 -1;
+    /// `record`: a row as a value.
+    Record "record" 2249 2287 -1;
     /// `void`, what a function without a result returns: an empty string.
     Void "void" 2278 0 4;
 }

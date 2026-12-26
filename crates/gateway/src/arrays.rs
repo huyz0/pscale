@@ -7,6 +7,7 @@ use pscale_exec::scalar::net::Net;
 use pscale_exec::scalar::search;
 use pscale_exec::scalar::vector::Vector;
 use pscale_exec::types::array::{self, ArrayRef, Dim, MAX_DIMS};
+use pscale_exec::types::record::RecordRef;
 use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::types::type_name;
 
@@ -49,29 +50,64 @@ pub(crate) fn send(
         if a.is_null(i) {
             continue;
         }
-        match a.item(i) {
-            Some(b) if matches!(element, TypeKind::Jsonb | TypeKind::JsonPath) => {
-                let end = &mut Vec::new();
-                let version = match element {
-                    TypeKind::Jsonb => JSONB_VERSION,
-                    _ => JSONPATH_VERSION,
-                };
-                printer.documents(element, [b].into_iter(), &[version], (end, out))?;
-            }
-            Some(b)
-                if matches!(element, TypeKind::Bytea | TypeKind::Json) || element.is_string() =>
-            {
-                out.extend_from_slice(b);
-            }
-            Some(b) if let Some(of) = element.vector_element() => {
-                if let Some(vector) = ArrayRef::new(b) {
-                    send(vector, of, printer, out)?;
-                }
-            }
-            _ => element_send(&a.datum(i), out),
+        if let Some(b) = a.item(i) {
+            item_send(element, b, || a.datum(i), printer, out)?;
         }
         let len = (out.len() - at - 4) as i32;
         out[at..at + 4].copy_from_slice(&len.to_be_bytes());
+    }
+    Ok(())
+}
+
+/// `record_send`.
+pub(crate) fn send_record(
+    r: &RecordRef<'_>,
+    printer: &mut Printer<'_>,
+    out: &mut Vec<u8>,
+) -> Result<()> {
+    out.extend_from_slice(&(r.len() as i32).to_be_bytes());
+    for (i, (kind, b)) in r.items().enumerate() {
+        out.extend_from_slice(&kind.oid().to_be_bytes());
+        let at = out.len();
+        out.extend_from_slice(&(-1i32).to_be_bytes());
+        let Some(b) = b else { continue };
+        match kind.element().and_then(|of| Some((of, ArrayRef::new(b)?))) {
+            Some((of, array)) => send(array, of, printer, out)?,
+            None if kind == TypeKind::AclItem => return no_output(),
+            None => item_send(kind, b, || r.datum(i), printer, out)?,
+        }
+        let len = (out.len() - at - 4) as i32;
+        out[at..at + 4].copy_from_slice(&len.to_be_bytes());
+    }
+    Ok(())
+}
+
+/// A value of `kind` that is no array, `b` as an array or a record holds it, which is `value`.
+fn item_send(
+    kind: TypeKind,
+    b: &[u8],
+    value: impl Fn() -> Datum,
+    printer: &mut Printer<'_>,
+    out: &mut Vec<u8>,
+) -> Result<()> {
+    match kind {
+        TypeKind::Jsonb | TypeKind::JsonPath => {
+            let end = &mut Vec::new();
+            let version = match kind {
+                TypeKind::Jsonb => JSONB_VERSION,
+                _ => JSONPATH_VERSION,
+            };
+            printer.documents(kind, [b].into_iter(), &[version], (end, out))?;
+        }
+        TypeKind::Record => send_record(&RecordRef::of(b), printer, out)?,
+        TypeKind::Bytea | TypeKind::Json => out.extend_from_slice(b),
+        _ if kind.is_string() => out.extend_from_slice(b),
+        _ if let Some(of) = kind.vector_element() => {
+            if let Some(vector) = ArrayRef::new(b) {
+                send(vector, of, printer, out)?;
+            }
+        }
+        _ => element_send(&value(), out),
     }
     Ok(())
 }

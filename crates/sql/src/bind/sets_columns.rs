@@ -123,7 +123,14 @@ impl Binder<'_> {
                 return Err(SqlError::new(SqlState::DUPLICATE_COLUMN, message));
             }
         }
-        if let Some((name, ty)) = cols.iter().find(|(_, t)| t.oid == types::VOID) {
+        if let Some((name, ty)) =
+            (cols.iter()).find(|(_, t)| matches!(t.oid, types::VOID | types::RECORD))
+        {
+            if ty.oid == types::RECORD {
+                return Err(SqlError::unsupported(
+                    "a column of rows in a column definition list",
+                ));
+            }
             let of = types::type_name(ty.oid);
             let message = format!("column \"{name}\" has pseudo-type {of}");
             return Err(SqlError::new(SqlState::INVALID_TABLE_DEFINITION, message));

@@ -119,6 +119,7 @@ impl Binder<'_> {
             scalar: false,
             cols_visible: true,
             join: false,
+            whole: super::Whole::default(),
         };
         Ok((rel, vec![item]))
     }

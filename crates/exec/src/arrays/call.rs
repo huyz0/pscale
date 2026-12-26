@@ -20,6 +20,8 @@ pub(super) type Arg<'a> = Option<&'a [u8]>;
 pub(super) struct Cx<'e> {
     /// The arguments' kinds, where they are not null.
     pub(super) kinds: &'e [TypeKind],
+    /// The result's type.
+    pub(super) ty: SqlType,
     pub(super) env: &'e Env<'e>,
 }
 
@@ -109,7 +111,11 @@ pub(super) fn row(op: &ArrayOp, args: &[Datum], ty: SqlType, env: &Env<'_>) -> R
         .collect();
     let kinds: Vec<TypeKind> = args.iter().map(|d| d.kind().unwrap_or(ty.kind)).collect();
     let args: Vec<Arg<'_>> = packed.iter().map(Option::as_deref).collect();
-    let cx = Cx { kinds: &kinds, env };
+    let cx = Cx {
+        kinds: &kinds,
+        ty,
+        env,
+    };
     let mut out = Out::new(env.budget);
     let mut sink = Sink {
         out: &mut out,
@@ -141,7 +147,11 @@ pub(super) fn batch<'e>(
     env: &Env<'e>,
 ) -> Result<Val<'static>> {
     let kinds: Vec<TypeKind> = args.iter().map(|a| a.ty().kind).collect();
-    let cx = Cx { kinds: &kinds, env };
+    let cx = Cx {
+        kinds: &kinds,
+        ty,
+        env,
+    };
     let mut sources: Vec<Source<'_>> = args.iter().map(Source::new).collect();
     let (mut writer, mut text) = (writer_of(ty, env), String::new());
     // Whether row `i` has a result, which is then written.

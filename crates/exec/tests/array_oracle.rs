@@ -90,13 +90,18 @@ fn element(rng: &mut Rng, kind: TypeKind) -> Expr {
 
 fn kinds() -> impl Iterator<Item = TypeKind> {
     let kinds = TypeKind::ALL.into_iter();
-    // `vector_oracle` has those of vectors, `search_oracle` those of searches, and `regs.txt` of pscale-gateway those of objects.
+    // `vector_oracle` has those of vectors, `search_oracle` those of searches, the corpus of
+    // `pscale-sql` those of records, and `regs.txt` of pscale-gateway those of objects.
     let elsewhere = |k: TypeKind| {
         k.is_oid() && k != TypeKind::Oid
             || k.vector_element().is_some()
             || matches!(
                 k,
-                TypeKind::Vector | TypeKind::AclItem | TypeKind::Tsvector | TypeKind::Tsquery
+                TypeKind::Vector
+                    | TypeKind::AclItem
+                    | TypeKind::Tsvector
+                    | TypeKind::Tsquery
+                    | TypeKind::Record
             )
     };
     kinds.filter(move |k| k.array().is_some() && k.is_comparable() && !elsewhere(*k))

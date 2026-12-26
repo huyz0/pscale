@@ -2,6 +2,8 @@
 //! logical plan of relations. Names, types, operators and casts are resolved; nothing is
 //! chosen about how to execute it.
 
+use std::sync::Arc;
+
 pub use pscale_exec::arrays::Bounds;
 
 use crate::types::{Oid, SqlType};
@@ -299,6 +301,20 @@ pub enum ArrayForm {
         /// Whether the first subscript is a number.
         numbered: bool,
     },
+    /// `ROW(..)`, or a whole row of a table: the fields.
+    Row {
+        /// Their names.
+        names: Arc<[Arc<str>]>,
+        /// The item of `FROM` whose row it is, if it is one's; empty for one that is no `ROW(..)` of the
+        /// text either, as one that was made a table's.
+        whole: Option<Arc<str>>,
+        /// Whether a value comes before the fields, where whose null the record is one.
+        guarded: bool,
+    },
+    /// `(r).f`: the field of a record at this place, from 0, and its name.
+    Field(usize, Arc<str>),
+    /// `r IS NULL` of a record: whether all its fields are null, or, if not that, whether none is.
+    AllNull(bool),
     /// A call of the function with this `pg_proc` OID whose last argument, an array, holds its
     /// last arguments.
     Variadic(Oid),
