@@ -11,3 +11,5 @@ comment on constraint pos on parent is 'a check'; comment on constraint uc on ch
 create schema "Other" create table child (id int primary key, p int references public.parent) create index by_p on child (p) create sequence own;
 insert into "Other".child values (1, 2), (2, null); alter table child add column o int references "Other".child default nextval('"Other".own');
 create schema empty authorization pg_monitor; comment on schema "Other" is 'another'; create schema moved create table t (id serial); alter schema moved rename to renamed; alter table renamed.t set schema empty;
+create view "Other".a_view as select c.id, p.name from "Other".child c join parent p on p.id = c.p; create view first_by_name as select id from "Other".a_view; create view grouped as select p.*, count(*) from parent p join child on a = id group by p.id;
+comment on view first_by_name is 'a view'; alter view grouped alter column count set default 3;

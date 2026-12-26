@@ -25,9 +25,9 @@ What the rows of a user's objects have otherwise than Postgres 17's, beside thei
 - `pg_attrdef.adbin` and `pg_constraint.conbin` name the expression (`{DEFAULT table column}`, `{CHECK table number}`) where Postgres has its
   tree. `pg_get_expr` prints it from the catalog.
 - `pg_class.relhastriggers` is false again once the last foreign key has gone.
-- `pg_depend` has their rows, with what a query or a default depends on left out where the server has no such object, and
-  without what a view reads.
-- `pg_rewrite` has no rows of a user's views. `pg_get_viewdef` writes them from the stored query (`show` in `crates/sql`), and the system's own views from Postgres's recorded text or, in lines of another length, in the same way; there it refuses (`0A000`) those of `information_schema` and others that read what this server has not. A user's view that casts to a domain of `information_schema` is written without that cast.
+- `pg_depend` has their rows, with what a query or a default depends on left out where the server has no such object. The rule of a view depends on the
+  columns that it reads of a table, but on all of a view or a sequence. What it reads of the system's own views is left out.
+- `pg_rewrite` has the rule of each view, whose number is the view's with the highest bit set, without its trees. `pg_get_viewdef` writes them from the stored query (`show` in `crates/sql`), and the system's own views from Postgres's recorded text or, in lines of another length, in the same way; there it refuses (`0A000`) those of `information_schema` and others that read what this server has not. A user's view that casts to a domain of `information_schema` is written without that cast.
 - `pg_relation_is_updatable` and `pg_column_is_updatable` answer for a user's views as Postgres does. The defaults of a view's columns are in `pg_attrdef`.
 - A column of privileges (`relacl` and the like) is null in every row, also in the recorded ones: nobody is granted
   anything here. `aclexplode` and the `has_..._privilege` functions tell the rights that Postgres's defaults give.

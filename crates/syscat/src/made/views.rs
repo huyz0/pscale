@@ -42,6 +42,39 @@ pub(super) fn column(c: &ViewColumn) -> ColumnDef {
     }
 }
 
+/// Added to the number of a view, the number of its rule. No other object has it, for not all who ask
+/// `pg_depend` of a rule's number say whose it is.
+const RULE: u32 = 1 << 31;
+
+/// The number of the rule of view `id`.
+pub(super) fn rule(id: u32) -> u32 {
+    id | RULE
+}
+
+/// The view that `rule` is the rule of, if it is one of the database's own.
+pub(crate) fn view_of(rule: u32) -> Option<u32> {
+    (rule & RULE != 0).then_some(rule & !RULE)
+}
+
+/// `pg_rewrite`: the rule of each.
+pub(super) fn rules(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
+    for v in of.catalog.views().filter(|v| wanted.has(rule(v.id))) {
+        // The trees are not Postgres's, and are not shown.
+        let tree = || text("<>");
+        to(&[
+            Oid(rule(v.id)),
+            text("_RETURN"),
+            Oid(v.id),
+            char(b'1'),
+            char(b'O'),
+            Bool(true),
+            tree(),
+            tree(),
+        ])?;
+    }
+    Ok(())
+}
+
 pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
     for v in wanted.views(of.catalog) {
         to(&[

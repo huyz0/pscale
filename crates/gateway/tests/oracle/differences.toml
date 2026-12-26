@@ -1139,3 +1139,58 @@ error | S ERROR | C 0A000 | M a sequence outside its table's schema is not suppo
 ready I
 '''
 why = '''Postgres looks for the column in the table of that name in the sequence's schema, and would give the sequence to it (OQ-90)'''
+
+[[difference]]
+file = '''view_rules'''
+line = '''select r.ev_class::regclass, d.refclassid::regclass, case when d.refclassid = 'pg_constraint'::regclass then (select conname::text from pg_constraint where oid = refobjid) else refobjid::regclass::text end as on_, refobjsubid, deptype from pg_depend d join pg_rewrite r on r.oid = d.objid where classid = 'pg_rewrite'::regclass and refobjid >= 16384 order by r.ev_class::regclass::text, 2, 3, 4, 5'''
+ours = '''
+columns ev_class:2205:4:-1:0 refclassid:2205:4:-1:0 on_:25:-1:-1:0 refobjsubid:23:4:-1:0 deptype:18:1:-1:0
+row v1 | pg_class | a | 1 | n
+row v1 | pg_class | a | 2 | n
+row v1 | pg_class | v1 | 0 | i
+row v10 | pg_class | b | 1 | n
+row v10 | pg_class | b | 3 | n
+row v10 | pg_class | v10 | 0 | i
+row v12 | pg_class | a | 0 | n
+row v12 | pg_class | v12 | 0 | i
+row v2 | pg_class | b | 0 | n
+row v2 | pg_class | v2 | 0 | i
+row v3 | pg_class | a | 3 | n
+row v3 | pg_class | b | 1 | n
+row v3 | pg_class | b | 3 | n
+row v3 | pg_class | v1 | 0 | n
+row v3 | pg_class | v3 | 0 | i
+row v5 | pg_class | sq | 0 | n
+row v5 | pg_class | v5 | 0 | i
+row v6 | pg_class | v6 | 0 | i
+row v7 | pg_class | a | 1 | n
+row v7 | pg_class | a | 2 | n
+row v7 | pg_class | a | 3 | n
+row v7 | pg_class | v7 | 0 | i
+row v7 | pg_constraint | a_pkey | 0 | n
+row v9 | pg_class | sq | 0 | n
+row v9 | pg_class | v9 | 0 | i
+done SELECT 25
+ready I
+'''
+why = '''of a view and a sequence a view needs all: only of a table it is written down which columns it reads'''
+
+[[difference]]
+file = '''view_rules'''
+line = '''select view_name, table_name, column_name from information_schema.view_column_usage where view_schema = 'public' order by 1, 2, 3'''
+ours = '''
+columns view_name:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0
+row v1 | a | id
+row v1 | a | x
+row v10 | b | id
+row v10 | b | z
+row v3 | a | y
+row v3 | b | id
+row v3 | b | z
+row v7 | a | id
+row v7 | a | x
+row v7 | a | y
+done SELECT 10
+ready I
+'''
+why = '''of a view and a sequence a view needs all: only of a table it is written down which columns it reads'''

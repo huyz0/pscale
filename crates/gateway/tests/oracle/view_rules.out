@@ -1,0 +1,187 @@
+> create table a (id int primary key, x text, y int)
+done CREATE TABLE
+ready I
+> create table b (id int, z text)
+done CREATE TABLE
+ready I
+> alter table b drop column z
+done ALTER TABLE
+ready I
+> alter table b add column z text
+done ALTER TABLE
+ready I
+> create sequence sq
+done CREATE SEQUENCE
+ready I
+> create view v1 as select id, x from a
+done CREATE VIEW
+ready I
+> create view v2 as select count(*) from b
+done CREATE VIEW
+ready I
+> create view v3 as select v1.id, b.z from v1 join b using (id) where exists (select from a where y = 3)
+done CREATE VIEW
+ready I
+> create view v5 as select 1 as one, nextval('sq')
+done CREATE VIEW
+ready I
+> create view v6 as select nspname from pg_namespace
+done CREATE VIEW
+ready I
+> create view v7 as select a.*, count(*) from a group by a.id
+done CREATE VIEW
+ready I
+> create view v9 as select last_value from sq
+done CREATE VIEW
+ready I
+> create view v10 as with w as (select * from b) select w.id from w
+done CREATE VIEW
+ready I
+> create view v12 as select 'a'::regclass as r
+done CREATE VIEW
+ready I
+> select r.ev_class::regclass, d.refclassid::regclass, case when d.refclassid = 'pg_constraint'::regclass then (select conname::text from pg_constraint where oid = refobjid) else refobjid::regclass::text end as on_, refobjsubid, deptype from pg_depend d join pg_rewrite r on r.oid = d.objid where classid = 'pg_rewrite'::regclass and refobjid >= 16384 order by r.ev_class::regclass::text, 2, 3, 4, 5
+columns ev_class:2205:4:-1:0 refclassid:2205:4:-1:0 on_:25:-1:-1:0 refobjsubid:23:4:-1:0 deptype:18:1:-1:0
+row v1 | pg_class | a | 1 | n
+row v1 | pg_class | a | 2 | n
+row v1 | pg_class | v1 | 0 | i
+row v10 | pg_class | b | 1 | n
+row v10 | pg_class | b | 3 | n
+row v10 | pg_class | v10 | 0 | i
+row v12 | pg_class | a | 0 | n
+row v12 | pg_class | v12 | 0 | i
+row v2 | pg_class | b | 0 | n
+row v2 | pg_class | v2 | 0 | i
+row v3 | pg_class | a | 3 | n
+row v3 | pg_class | b | 1 | n
+row v3 | pg_class | b | 3 | n
+row v3 | pg_class | v1 | 1 | n
+row v3 | pg_class | v3 | 0 | i
+row v5 | pg_class | sq | 0 | n
+row v5 | pg_class | v5 | 0 | i
+row v6 | pg_class | v6 | 0 | i
+row v7 | pg_class | a | 1 | n
+row v7 | pg_class | a | 2 | n
+row v7 | pg_class | a | 3 | n
+row v7 | pg_class | v7 | 0 | i
+row v7 | pg_constraint | a_pkey | 0 | n
+row v9 | pg_class | sq | 1 | n
+row v9 | pg_class | v9 | 0 | i
+done SELECT 25
+ready I
+> select rulename, ev_class::regclass::text, ev_type, ev_enabled, is_instead, ev_qual from pg_rewrite where oid >= 16384 or ev_class >= 16384 order by 2
+columns rulename:19:64:-1:0 ev_class:25:-1:-1:0 ev_type:18:1:-1:0 ev_enabled:18:1:-1:0 is_instead:16:1:-1:0 ev_qual:194:-1:-1:0
+row _RETURN | v1 | 1 | O | t | <>
+row _RETURN | v10 | 1 | O | t | <>
+row _RETURN | v12 | 1 | O | t | <>
+row _RETURN | v2 | 1 | O | t | <>
+row _RETURN | v3 | 1 | O | t | <>
+row _RETURN | v5 | 1 | O | t | <>
+row _RETURN | v6 | 1 | O | t | <>
+row _RETURN | v7 | 1 | O | t | <>
+row _RETURN | v9 | 1 | O | t | <>
+done SELECT 9
+ready I
+> select ev_class::regclass::text, pg_get_ruledef(oid), pg_get_ruledef(oid, true) from pg_rewrite where ev_class >= 16384 order by 1
+columns ev_class:25:-1:-1:0 pg_get_ruledef:25:-1:-1:0 pg_get_ruledef:25:-1:-1:0
+row v1 | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f207075626c69632e763120444f20494e5354454144202053454c4543542069642c0a20202020780a20202046524f4d20613b | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f20763120444f20494e5354454144202053454c4543542069642c0a20202020780a20202046524f4d20613b
+row v10 | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f207075626c69632e76313020444f20494e5354454144202057495448207720415320280a20202020202020202053454c45435420622e69642c0a202020202020202020202020622e7a0a202020202020202020202046524f4d20620a2020202020202020290a2053454c4543542069640a20202046524f4d20773b | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f2076313020444f20494e5354454144202057495448207720415320280a20202020202020202053454c45435420622e69642c0a202020202020202020202020622e7a0a202020202020202020202046524f4d20620a2020202020202020290a2053454c4543542069640a20202046524f4d20773b
+row v12 | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f207075626c69632e76313220444f20494e5354454144202053454c454354202761273a3a726567636c61737320415320723b | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f2076313220444f20494e5354454144202053454c454354202761273a3a726567636c61737320415320723b
+row v2 | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f207075626c69632e763220444f20494e5354454144202053454c45435420636f756e74282a2920415320636f756e740a20202046524f4d20623b | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f20763220444f20494e5354454144202053454c45435420636f756e74282a2920415320636f756e740a20202046524f4d20623b
+row v3 | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f207075626c69632e763320444f20494e5354454144202053454c4543542076312e69642c0a20202020622e7a0a20202046524f4d202876310a20202020204a4f494e2062205553494e472028696429290a20205748455245202845584953545320282053454c4543540a202020202020202020202046524f4d20610a2020202020202020202057484552452028612e79203d20332929293b | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f20763320444f20494e5354454144202053454c4543542076312e69642c0a20202020622e7a0a20202046524f4d2076310a20202020204a4f494e2062205553494e4720286964290a20205748455245202845584953545320282053454c4543540a202020202020202020202046524f4d20610a20202020202020202020574845524520612e79203d203329293b
+row v5 | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f207075626c69632e763520444f20494e5354454144202053454c4543542031204153206f6e652c0a202020206e65787476616c28277371273a3a726567636c61737329204153206e65787476616c3b | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f20763520444f20494e5354454144202053454c4543542031204153206f6e652c0a202020206e65787476616c28277371273a3a726567636c61737329204153206e65787476616c3b
+row v6 | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f207075626c69632e763620444f20494e5354454144202053454c454354206e73706e616d650a20202046524f4d2070675f6e616d6573706163653b | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f20763620444f20494e5354454144202053454c454354206e73706e616d650a20202046524f4d2070675f6e616d6573706163653b
+row v7 | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f207075626c69632e763720444f20494e5354454144202053454c4543542069642c0a20202020782c0a20202020792c0a20202020636f756e74282a2920415320636f756e740a20202046524f4d20610a202047524f55502042592069643b | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f20763720444f20494e5354454144202053454c4543542069642c0a20202020782c0a20202020792c0a20202020636f756e74282a2920415320636f756e740a20202046524f4d20610a202047524f55502042592069643b
+row v9 | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f207075626c69632e763920444f20494e5354454144202053454c454354206c6173745f76616c75650a20202046524f4d2073713b | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f20763920444f20494e5354454144202053454c454354206c6173745f76616c75650a20202046524f4d2073713b
+done SELECT 9
+ready I
+> select * from pg_rules where schemaname = 'public'
+columns schemaname:19:64:-1:0 tablename:19:64:-1:0 rulename:19:64:-1:0 definition:25:-1:-1:0
+done SELECT 0
+ready I
+> select r.oid = r.ev_class, exists (select from pg_class c where c.oid = r.oid), exists (select from pg_type t where t.oid = r.oid) from pg_rewrite r where ev_class = 'v1'::regclass
+columns ?column?:16:1:-1:0 exists:16:1:-1:0 exists:16:1:-1:0
+row f | f | f
+done SELECT 1
+ready I
+> select rulename from pg_rewrite where oid = (select oid from pg_rewrite where ev_class = 'v1'::regclass)
+columns rulename:19:64:-1:0
+row _RETURN
+done SELECT 1
+ready I
+> select distinct v.oid::regclass::text as view, t.oid::regclass::text as source from pg_depend d join pg_rewrite r on r.oid = d.objid join pg_class v on v.oid = r.ev_class join pg_class t on t.oid = d.refobjid where d.classid = 'pg_rewrite'::regclass and d.refclassid = 'pg_class'::regclass and d.deptype = 'n' and t.relkind in ('r', 'v') and t.oid >= 16384 order by 1, 2
+columns view:25:-1:-1:0 source:25:-1:-1:0
+row v1 | a
+row v10 | b
+row v12 | a
+row v2 | b
+row v3 | a
+row v3 | b
+row v3 | v1
+row v7 | a
+done SELECT 8
+ready I
+> select view_name, table_name from information_schema.view_table_usage where view_schema = 'public' order by 1, 2
+columns view_name:19:64:-1:0 table_name:19:64:-1:0
+row v1 | a
+row v10 | b
+row v12 | a
+row v2 | b
+row v3 | a
+row v3 | b
+row v3 | v1
+row v7 | a
+done SELECT 8
+ready I
+> select view_name, table_name, column_name from information_schema.view_column_usage where view_schema = 'public' order by 1, 2, 3
+columns view_name:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0
+row v1 | a | id
+row v1 | a | x
+row v10 | b | id
+row v10 | b | z
+row v3 | a | y
+row v3 | b | id
+row v3 | b | z
+row v3 | v1 | id
+row v7 | a | id
+row v7 | a | x
+row v7 | a | y
+done SELECT 11
+ready I
+> create or replace view v1 as select id, x from a where y > 0
+done CREATE VIEW
+ready I
+> select refobjid::regclass::text, refobjsubid from pg_depend d join pg_rewrite r on r.oid = d.objid where ev_class = 'v1'::regclass and refobjid <> 'v1'::regclass order by 1, 2
+columns refobjid:25:-1:-1:0 refobjsubid:23:4:-1:0
+row a | 1
+row a | 2
+row a | 3
+done SELECT 3
+ready I
+> drop view v3, v1
+done DROP VIEW
+ready I
+> select count(*) from pg_rewrite where ev_class >= 16384
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> create view later as select id from b
+done CREATE VIEW
+ready T
+> select count(*) from pg_rewrite where ev_class = 'later'::regclass
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select count(*) from pg_rewrite where ev_class >= 16384
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready I

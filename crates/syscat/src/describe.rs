@@ -169,7 +169,7 @@ impl Path {
             2232 => some(self.function_arguments(of, false)),
             3808 => copied(functions::default_of(of, sub)),
             2165 => some(self.function_result(of)),
-            1573 | 2504 => some(self.rule(of, pretty(1))),
+            1573 | 2504 => self.rule(of, pretty(1), style),
             2098 => some(self.function_definition(of)?),
             1643 => some(self.index(of, 0, false)),
             2507 => some(self.index(of, sub, pretty(2))),

@@ -76,7 +76,7 @@ varchar	8	10
 window	268	28
 with	158	63
 foreign_key	514	475
-create_view	192	80
+create_view	193	80
 updatable_views	388	435
 vacuum	132	110
 truncate	115	42
