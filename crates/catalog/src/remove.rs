@@ -150,7 +150,10 @@ impl Database {
         }
         let mut drop: Vec<(Relation, &str)> = Vec::new();
         for t in &d.names {
-            match self.find_index_and_lock(txn, t, path).await? {
+            match self
+                .find_index_and_lock(txn, t, path, LockMode::Update)
+                .await?
+            {
                 Some(r) if r.kind() == Kind::Index => {
                     if drop.iter().all(|(d, _)| d.id != r.id) {
                         drop.push((r, &t.name));
@@ -171,6 +174,7 @@ impl Database {
         for (found, name) in &drop {
             let table = self.table(txn, found.table).await?;
             self.drop_of(txn, found, name, &table).await?;
+            self.sweep_comments(txn, found.table).await?;
         }
         if !drop.is_empty() {
             self.bump(txn)?;
@@ -311,6 +315,7 @@ impl Database {
             txn.write(&PLACES.key(db, &[id_datum(id)])?, None)?;
             self.fence(txn, (id, table.group)).await?;
         }
+        self.forget_comments(txn, id).await?;
         self.forget_added_before(txn, id, usize::MAX).await?;
         if table.def.heap != 0 {
             txn.write(&HEAPS.key(db, &[id_datum(id)])?, None)?;

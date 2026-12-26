@@ -181,6 +181,8 @@ impl Change<'_> {
                 };
                 self.txn.write(&self.check_key(c)?, None)?;
                 self.db.put_check(self.txn, self.id, &again)?;
+                let ids = (c.id, again.id);
+                self.db.hand_comments(self.txn, self.id, ids).await?;
                 if again.valid {
                     self.out.checks.push(again.id);
                 }

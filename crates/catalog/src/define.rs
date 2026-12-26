@@ -206,16 +206,13 @@ impl Database {
         txn: &Txn,
         name: &TableName,
         path: &[String],
+        mode: LockMode,
     ) -> Result<Option<Relation>, Error> {
         loop {
             let Some(found) = self.find(txn, name, path).await? else {
                 return Ok(None);
             };
-            if found.kind() != Kind::Index
-                || self
-                    .still(txn, name, path, &found, LockMode::Update)
-                    .await?
-            {
+            if found.kind() != Kind::Index || self.still(txn, name, path, &found, mode).await? {
                 return Ok(Some(found));
             }
         }

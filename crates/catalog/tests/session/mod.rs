@@ -149,6 +149,10 @@ impl Session {
                 db.alter_table(t, &a, by, &mut all).await?;
                 all
             }
+            Utility::Comment(c) => {
+                db.comment(t, &c.on, c.to.as_deref(), &p).await?;
+                Vec::new()
+            }
             Utility::Rename(r) => {
                 let n = db.rename(t, &r, &p).await?;
                 n.into_iter().collect()

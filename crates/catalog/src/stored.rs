@@ -284,6 +284,23 @@ pub(crate) const NAMES: System = System {
     ],
 };
 
+/// Every comment. Those that a dropped object leaves behind are passed over, and go with its table.
+pub(crate) const COMMENTS: System = System {
+    id: 19,
+    key: 4,
+    columns: &[
+        // The table, view or sequence that it goes with, or 0 for what every database has.
+        ("owner", TypeKind::Int8),
+        // The system table that the object is in, and its number there.
+        ("class", TypeKind::Int8),
+        ("id", TypeKind::Int8),
+        // A column's ordinal and 1, or 0.
+        ("place", TypeKind::Int4),
+        // Null for what every database has a comment on and this one has none.
+        ("comment", TypeKind::Text),
+    ],
+};
+
 /// Where a scan reads.
 #[derive(Clone, Copy)]
 pub(crate) enum At {

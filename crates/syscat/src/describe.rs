@@ -12,6 +12,7 @@ use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::types::{self, SqlType};
 
 use crate::files;
+use crate::fixed::DATABASE;
 use crate::names::Path;
 use crate::objects::{self, Objects, PG_CATALOG};
 use crate::tables::{self, FIRST_OWN};
@@ -87,6 +88,23 @@ fn catalog(name: &str) -> Option<u32> {
 }
 
 impl Path {
+    /// [`comment`], or what the database has in its place.
+    fn comment(&self, oid: u32, class: Option<u32>, sub: i32) -> Option<String> {
+        let own = self.directory.seen();
+        let own = own.as_deref().and_then(|c| match class {
+            Some(class) => c.comment(class, oid, sub),
+            None => {
+                let mut all = c.comments_on(oid);
+                all.find(|((class, at), _)| *class != DATABASE && *at == sub)
+                    .map(|c| c.1)
+            }
+        });
+        match own {
+            Some(own) => own.map(str::to_string),
+            None => comment(oid, class, sub).map(str::to_string),
+        }
+    }
+
     /// The function `oid` over arguments of which none is null, but for `format_type`'s.
     pub(crate) fn describe(&self, oid: u32, args: &[Datum], style: &Style) -> Result<Datum> {
         // The object it is about.
@@ -134,11 +152,12 @@ impl Path {
                 [_, Datum::Null] => Some(self.format_type(of, None)),
                 _ => Some(self.format_type(of, Some(sub))),
             }),
-            1216 => copied(comment(of, catalog("pg_class"), sub).filter(|_| sub != 0)),
-            1348 => copied(comment(of, None, 0)),
-            1215 => copied(class().and_then(|c| comment(of, Some(c), 0))),
-            // No database, role or tablespace has one.
-            1993 => Ok(Datum::Null),
+            1216 => some(self.comment(of, catalog("pg_class"), sub)),
+            1348 => some(self.comment(of, None, 0)),
+            1215 | 1993 => {
+                let class = class().filter(|c| (*c == DATABASE) == (oid == 1993));
+                some(class.and_then(|c| self.comment(of, Some(c), 0)))
+            }
             1387 | 2508 => some(self.constraint(of, style, pretty(1))?),
             1716 | 2509 => match args {
                 [Datum::Text(tree), Datum::Oid(of), ..] => {

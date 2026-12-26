@@ -2,18 +2,18 @@
 # depend on one refused. The first only rises, the second only falls, but for a statement that was
 # refused itself and now runs over what an earlier one left: note it when they do.
 aggregates	318	110
-alter_table	774	447
+alter_table	796	444
 arrays	343	113
 bit	122	0
 boolean	93	0
 case	49	12
 char	18	10
-constraints	132	124
+constraints	133	128
 copy	35	34
 copy2	54	190
 copydml	16	3
 copyselect	35	0
-create_index	240	157
+create_index	249	157
 date	265	0
 delete	10	0
 float4	85	1
@@ -57,7 +57,7 @@ select_distinct	44	16
 select_distinct_on	8	0
 select_having	23	0
 select_implicit	38	4
-sequence	213	19
+sequence	216	19
 strings	449	0
 subselect	118	80
 text	74	0
@@ -75,8 +75,8 @@ uuid	40	0
 varchar	8	10
 window	268	28
 with	158	63
-foreign_key	480	556
-create_view	170	92
+foreign_key	483	556
+create_view	173	92
 updatable_views	388	435
 vacuum	132	110
 truncate	115	42

@@ -51,6 +51,9 @@ Answered otherwise:
   and none waits for a transaction that has only read the table. What such a transaction writes after the lock is gone, from what it read
   before, overwrites what was written under the lock, as with two updates that read first: `SELECT ... FOR UPDATE` or REPEATABLE READ prevents it.
   `VACUUM` and `ANALYZE` do not wait for a locked table.
+- `COMMENT ON DATABASE` with another name than the session's is `0A000`, whether there is such a database or not, where Postgres
+  warns of a missing one. `COMMENT ON` waits for no `LOCK TABLE` but in the modes `EXCLUSIVE` and `ACCESS EXCLUSIVE`, and two transactions that
+  each comment on a part of a table and then alter it may be a deadlock, where Postgres's second one waits before.
 - A snapshot that `pg_export_snapshot` named may be imported for a while after its transaction ended; `SET TRANSACTION SNAPSHOT` at SERIALIZABLE is `0A000`,
   and `40001` may come of one in a transaction that is not `READ ONLY` where the exporting one is. In a cursor's query `pg_export_snapshot` names what the newest statement sees.
   A transaction exports at most 1,024.

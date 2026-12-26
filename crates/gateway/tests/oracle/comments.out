@@ -1,0 +1,547 @@
+> create table t (a int primary key, b text constraint short check (length(b) < 9), c int constraint one unique, d int)
+done CREATE TABLE
+ready I
+> create table o (x int constraint of_t references t, y int)
+done CREATE TABLE
+ready I
+> create index by_d on t (d)
+done CREATE INDEX
+ready I
+> create sequence s
+done CREATE SEQUENCE
+ready I
+> create view v as select a, b as bb from t
+done CREATE VIEW
+ready I
+> comment on table t is 'the table'
+done COMMENT
+ready I
+> comment on table public.o is 'it''s "other" — ✓'
+done COMMENT
+ready I
+> comment on column t.a is 'its key'
+done COMMENT
+ready I
+> comment on column public.t.b is 'its text'
+done COMMENT
+ready I
+> comment on index by_d is 'an index'
+done COMMENT
+ready I
+> comment on index t_pkey is 'the index of the key'
+done COMMENT
+ready I
+> comment on sequence s is 'numbers'
+done COMMENT
+ready I
+> comment on view v is 'a view'
+done COMMENT
+ready I
+> comment on column v.bb is 'a column of a view'
+done COMMENT
+ready I
+> comment on constraint t_pkey on t is 'the key'
+done COMMENT
+ready I
+> comment on constraint short on t is 'a check'
+done COMMENT
+ready I
+> comment on constraint one on public.t is 'a unique one'
+done COMMENT
+ready I
+> comment on constraint of_t on o is 'a reference'
+done COMMENT
+ready I
+> select classoid::regclass, objoid::regclass, objsubid, description from pg_description where classoid = 'pg_class'::regclass and objoid >= 16384 order by objoid::regclass::text, 3
+columns classoid:2205:4:-1:0 objoid:2205:4:-1:0 objsubid:23:4:-1:0 description:25:-1:-1:0
+row pg_class | by_d | 0 | an index
+row pg_class | o | 0 | it's "other" — ✓
+row pg_class | s | 0 | numbers
+row pg_class | t | 0 | the table
+row pg_class | t | 1 | its key
+row pg_class | t | 2 | its text
+row pg_class | t_pkey | 0 | the index of the key
+row pg_class | v | 0 | a view
+row pg_class | v | 2 | a column of a view
+done SELECT 9
+ready I
+> select conname, obj_description(oid, 'pg_constraint') from pg_constraint where conrelid in ('t'::regclass, 'o'::regclass) order by 1
+columns conname:19:64:-1:0 obj_description:25:-1:-1:0
+row of_t | a reference
+row one | a unique one
+row short | a check
+row t_pkey | the key
+done SELECT 4
+ready I
+> select relname, case when relname <> 'one' then obj_description(oid) end, obj_description(oid, 'pg_class'), obj_description(oid, 'pg_type') from pg_class where relname in ('t', 'o', 'by_d', 't_pkey', 's', 'v', 'one') order by 1
+columns relname:19:64:-1:0 case:25:-1:-1:0 obj_description:25:-1:-1:0 obj_description:25:-1:-1:0
+row by_d | an index | an index | null
+row o | it's "other" — ✓ | it's "other" — ✓ | null
+row one | null | null | null
+row s | numbers | numbers | null
+row t | the table | the table | null
+row t_pkey | the index of the key | the index of the key | null
+row v | a view | a view | null
+done SELECT 7
+ready I
+> select attname, col_description(attrelid, attnum) from pg_attribute where attrelid in ('t'::regclass, 'v'::regclass) and attnum > 0 order by attrelid, attnum
+columns attname:19:64:-1:0 col_description:25:-1:-1:0
+row a | its key
+row b | its text
+row c | null
+row d | null
+row a | null
+row bb | a column of a view
+done SELECT 6
+ready I
+> select col_description('t'::regclass, 0), col_description('t'::regclass, 9), col_description(null, 1), obj_description(null)
+columns col_description:25:-1:-1:0 col_description:25:-1:-1:0 col_description:25:-1:-1:0 obj_description:25:-1:-1:0
+row the table | null | null | null
+done SELECT 1
+ready I
+> select count(*) from pg_description where objoid = 't'::regclass
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> select description from pg_description where objoid = 't'::regclass and classoid = 'pg_class'::regclass and objsubid = 1
+columns description:25:-1:-1:0
+row its key
+done SELECT 1
+ready I
+> comment on table t is 'again'
+done COMMENT
+ready I
+> select obj_description('t'::regclass)
+columns obj_description:25:-1:-1:0
+row again
+done SELECT 1
+ready I
+> comment on table t is null
+done COMMENT
+ready I
+> comment on table t is null
+done COMMENT
+ready I
+> comment on column t.b is ''
+done COMMENT
+ready I
+> select obj_description('t'::regclass), col_description('t'::regclass, 2)
+columns obj_description:25:-1:-1:0 col_description:25:-1:-1:0
+row null | null
+done SELECT 1
+ready I
+> comment on table t is E'two\nlines\t'
+done COMMENT
+ready I
+> select obj_description('t'::regclass)
+columns obj_description:25:-1:-1:0
+row \x74776f0a6c696e657309
+done SELECT 1
+ready I
+> comment on table missing is 'x'
+error | S ERROR | C 42P01 | M relation "missing" does not exist
+ready I
+> comment on table nowhere.t is 'x'
+error | S ERROR | C 3F000 | M schema "nowhere" does not exist
+ready I
+> comment on table v is 'x'
+error | S ERROR | C 42809 | M "v" is not a table
+ready I
+> comment on table by_d is 'x'
+error | S ERROR | C 42809 | M "by_d" is not a table
+ready I
+> comment on table s is 'x'
+error | S ERROR | C 42809 | M "s" is not a table
+ready I
+> comment on view t is 'x'
+error | S ERROR | C 42809 | M "t" is not a view
+ready I
+> comment on index t is 'x'
+error | S ERROR | C 42809 | M "t" is not an index
+ready I
+> comment on index missing is 'x'
+error | S ERROR | C 42P01 | M relation "missing" does not exist
+ready I
+> comment on sequence t is 'x'
+error | S ERROR | C 42809 | M "t" is not a sequence
+ready I
+> comment on column t.z is 'x'
+error | S ERROR | C 42703 | M column "z" of relation "t" does not exist
+ready I
+> comment on column missing.a is 'x'
+error | S ERROR | C 42P01 | M relation "missing" does not exist
+ready I
+> comment on column a is 'x'
+error | S ERROR | C 42601 | M column name must be qualified
+ready I
+> comment on column by_d.d is 'x'
+error | S ERROR | C 42809 | M cannot set comment on relation "by_d" | D This operation is not supported for indexes.
+ready I
+> comment on column s.last_value is 'x'
+error | S ERROR | C 42809 | M cannot set comment on relation "s" | D This operation is not supported for sequences.
+ready I
+> comment on column v.b is 'x'
+error | S ERROR | C 42703 | M column "b" of relation "v" does not exist
+ready I
+> comment on constraint z on t is 'x'
+error | S ERROR | C 42704 | M constraint "z" for table "t" does not exist
+ready I
+> comment on constraint z on missing is 'x'
+error | S ERROR | C 42P01 | M relation "missing" does not exist
+ready I
+> comment on constraint z on v is 'x'
+error | S ERROR | C 42704 | M constraint "z" for table "v" does not exist
+ready I
+> comment on schema missing is 'x'
+error | S ERROR | C 3F000 | M schema "missing" does not exist
+ready I
+> comment on extension missing is 'x'
+error | S ERROR | C 42704 | M extension "missing" does not exist
+ready I
+> comment on table t is 5
+error | S ERROR | C 42601 | M syntax error at or near "5" | P 23
+ready I
+> comment on table t
+error | S ERROR | C 42601 | M syntax error at end of input | P 19
+ready I
+> begin
+done BEGIN
+ready T
+> comment on table t is 'in it'
+done COMMENT
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> comment on table t is 'deeper'
+done COMMENT
+ready T
+> select obj_description('t'::regclass)
+columns obj_description:25:-1:-1:0
+row deeper
+done SELECT 1
+ready T
+> rollback to a
+done ROLLBACK
+ready T
+> select obj_description('t'::regclass)
+columns obj_description:25:-1:-1:0
+row in it
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select obj_description('t'::regclass)
+columns obj_description:25:-1:-1:0
+row \x74776f0a6c696e657309
+done SELECT 1
+ready I
+> begin read only
+done BEGIN
+ready T
+> comment on table t is 'x'
+error | S ERROR | C 25006 | M cannot execute COMMENT in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> comment on table t is 'first'
+done COMMENT
+ready T
+> @B & comment on table t is 'second'
+waits
+> @B ?
+no answer
+> commit
+done COMMIT
+ready I
+> @B ?
+done COMMENT
+ready I
+> select obj_description('t'::regclass)
+columns obj_description:25:-1:-1:0
+row second
+done SELECT 1
+ready I
+> alter table t rename to tt
+done ALTER TABLE
+ready I
+> alter table tt rename column a to aa
+done ALTER TABLE
+ready I
+> alter index by_d rename to by_dd
+done ALTER INDEX
+ready I
+> alter table tt rename constraint short to shorter
+done ALTER TABLE
+ready I
+> select relname, obj_description(oid, 'pg_class') from pg_class where relname in ('tt', 'by_dd', 't_pkey') order by 1
+columns relname:19:64:-1:0 obj_description:25:-1:-1:0
+row by_dd | an index
+row t_pkey | the index of the key
+row tt | second
+done SELECT 3
+ready I
+> select conname, obj_description(oid, 'pg_constraint') from pg_constraint where conrelid = 'tt'::regclass order by 1
+columns conname:19:64:-1:0 obj_description:25:-1:-1:0
+row one | a unique one
+row shorter | a check
+row t_pkey | the key
+done SELECT 3
+ready I
+> select attname, col_description(attrelid, attnum) from pg_attribute where attrelid = 'tt'::regclass and attnum > 0 order by attnum
+columns attname:19:64:-1:0 col_description:25:-1:-1:0
+row aa | its key
+row b | null
+row c | null
+row d | null
+done SELECT 4
+ready I
+> alter table tt add column e int
+done ALTER TABLE
+ready I
+> comment on column tt.d is 'the d'
+done COMMENT
+ready I
+> comment on column tt.e is 'the e'
+done COMMENT
+ready I
+> alter table tt drop column c
+done ALTER TABLE
+ready I
+> select attnum, attname, col_description(attrelid, attnum) from pg_attribute where attrelid = 'tt'::regclass and attnum > 0 order by attnum
+columns attnum:21:2:-1:0 attname:19:64:-1:0 col_description:25:-1:-1:0
+row 1 | aa | its key
+row 2 | b | null
+row 3 | ........pg.dropped.3........ | null
+row 4 | d | the d
+row 5 | e | the e
+done SELECT 5
+ready I
+> create table o2 (x int primary key)
+done CREATE TABLE
+ready I
+> create table ch (a int constraint big check (a > 0), b int, c int constraint of_o2 references o2, constraint both_ check (a < b))
+done CREATE TABLE
+ready I
+> comment on constraint big on ch is 'one column'
+done COMMENT
+ready I
+> comment on constraint both_ on ch is 'two columns'
+done COMMENT
+ready I
+> comment on constraint of_o2 on ch is 'to another'
+done COMMENT
+ready I
+> alter table ch alter column a type bigint
+done ALTER TABLE
+ready I
+> alter table ch alter column b type bigint, alter column c type bigint
+done ALTER TABLE
+ready I
+> select conname, obj_description(oid, 'pg_constraint') from pg_constraint where conrelid = 'ch'::regclass order by 1
+columns conname:19:64:-1:0 obj_description:25:-1:-1:0
+row big | one column
+row both_ | two columns
+row of_o2 | to another
+done SELECT 3
+ready I
+> drop table o2 cascade
+notice | S NOTICE | C 00000 | M drop cascades to constraint of_o2 on table ch
+done DROP TABLE
+ready I
+> alter table ch drop constraint big
+done ALTER TABLE
+ready I
+> select conname, obj_description(oid, 'pg_constraint') from pg_constraint where conrelid = 'ch'::regclass order by 1
+columns conname:19:64:-1:0 obj_description:25:-1:-1:0
+row both_ | two columns
+done SELECT 1
+ready I
+> drop table ch
+done DROP TABLE
+ready I
+> insert into tt values (1, 'x', 2, 3)
+done INSERT 0 1
+ready I
+> alter table tt alter column d type bigint
+done ALTER TABLE
+ready I
+> select relname, obj_description(oid, 'pg_class') from pg_class where relname in ('by_dd', 't_pkey') order by 1
+columns relname:19:64:-1:0 obj_description:25:-1:-1:0
+row by_dd | an index
+row t_pkey | the index of the key
+done SELECT 2
+ready I
+> alter table o drop constraint of_t
+done ALTER TABLE
+ready I
+> truncate tt
+done TRUNCATE TABLE
+ready I
+> alter table tt alter column aa type bigint
+error | S ERROR | C 0A000 | M cannot alter type of a column used by a view or rule | D rule _RETURN on view v depends on column "aa"
+ready I
+> comment on view v is 'a view'
+done COMMENT
+ready I
+> drop view v
+done DROP VIEW
+ready I
+> alter table tt alter column aa type bigint
+done ALTER TABLE
+ready I
+> select relname, obj_description(oid, 'pg_class') from pg_class where relname in ('by_dd', 't_pkey', 'tt') order by 1
+columns relname:19:64:-1:0 obj_description:25:-1:-1:0
+row by_dd | an index
+row t_pkey | the index of the key
+row tt | second
+done SELECT 3
+ready I
+> select conname, obj_description(oid, 'pg_constraint') from pg_constraint where conrelid = 'tt'::regclass order by 1
+columns conname:19:64:-1:0 obj_description:25:-1:-1:0
+row shorter | a check
+row t_pkey | the key
+done SELECT 2
+ready I
+> alter table tt drop constraint t_pkey
+done ALTER TABLE
+ready I
+> alter table tt add constraint t_pkey primary key (aa)
+done ALTER TABLE
+ready I
+> select obj_description('t_pkey'::regclass), count(obj_description(oid, 'pg_constraint')) from pg_constraint where conrelid = 'tt'::regclass
+columns obj_description:25:-1:-1:0 count:20:8:-1:0
+row null | 1
+done SELECT 1
+ready I
+> drop index by_dd
+done DROP INDEX
+ready I
+> create index by_dd on tt (d)
+done CREATE INDEX
+ready I
+> select obj_description('by_dd'::regclass)
+columns obj_description:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> drop table tt, o
+done DROP TABLE
+ready I
+> drop sequence s
+done DROP SEQUENCE
+ready I
+> select count(*) from pg_description where objoid >= 16384
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> create table t (a int)
+done CREATE TABLE
+ready I
+> select obj_description('t'::regclass), col_description('t'::regclass, 1)
+columns obj_description:25:-1:-1:0 col_description:25:-1:-1:0
+row null | null
+done SELECT 1
+ready I
+> select obj_description('public'::regnamespace, 'pg_namespace'), obj_description('pg_catalog'::regnamespace, 'pg_namespace')
+columns obj_description:25:-1:-1:0 obj_description:25:-1:-1:0
+row standard public schema | system catalog schema
+done SELECT 1
+ready I
+> comment on schema public is 'ours'
+done COMMENT
+ready I
+> select obj_description('public'::regnamespace, 'pg_namespace'), obj_description('public'::regnamespace)
+columns obj_description:25:-1:-1:0 obj_description:25:-1:-1:0
+row ours | ours
+done SELECT 1
+ready I
+> select description from pg_description where objoid = 'public'::regnamespace
+columns description:25:-1:-1:0
+row ours
+done SELECT 1
+ready I
+> comment on schema public is null
+done COMMENT
+ready I
+> select obj_description('public'::regnamespace, 'pg_namespace')
+columns obj_description:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> select count(*) from pg_description where objoid = 'public'::regnamespace
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> comment on schema public is 'standard public schema'
+done COMMENT
+ready I
+> select description from pg_description where objoid = 'public'::regnamespace
+columns description:25:-1:-1:0
+row standard public schema
+done SELECT 1
+ready I
+> select obj_description('int4pl'::regproc, 'pg_proc'), count(*) from pg_description where objoid = 'int4pl'::regproc
+columns obj_description:25:-1:-1:0 count:20:8:-1:0
+row implementation of + operator | 1
+done SELECT 1
+ready I
+> select obj_description('int4pl'::regproc), shobj_description('int4pl'::regproc, 'pg_proc')
+columns obj_description:25:-1:-1:0 shobj_description:25:-1:-1:0
+row implementation of + operator | null
+done SELECT 1
+ready I
+> create table w (a int)
+done CREATE TABLE
+ready I
+> comment on table w is 'w'
+done COMMENT
+ready I
+> select obj_description('w'::regclass), shobj_description('w'::regclass, 'pg_class')
+columns obj_description:25:-1:-1:0 shobj_description:25:-1:-1:0
+row w | null
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> comment on table w is 'later'
+done COMMENT
+ready T
+> @B set lock_timeout = '2s'
+done SET
+ready I
+> @B insert into w values (1)
+done INSERT 0 1
+ready I
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> insert into w values (2)
+done INSERT 0 1
+ready T
+> @B comment on column w.a is 'at once'
+done COMMENT
+ready I
+> commit
+done COMMIT
+ready I
+> select obj_description('w'::regclass), col_description('w'::regclass, 1), count(*) from w
+columns obj_description:25:-1:-1:0 col_description:25:-1:-1:0 count:20:8:-1:0
+row later | at once | 2
+done SELECT 1
+ready I
+> drop table w
+done DROP TABLE
+ready I

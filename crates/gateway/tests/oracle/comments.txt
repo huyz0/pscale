@@ -1,0 +1,155 @@
+# COMMENT ON, what reads comments, and what becomes of them.
+create table t (a int primary key, b text constraint short check (length(b) < 9), c int constraint one unique, d int)
+create table o (x int constraint of_t references t, y int)
+create index by_d on t (d)
+create sequence s
+create view v as select a, b as bb from t
+# Everything that can have one.
+comment on table t is 'the table'
+comment on table public.o is 'it''s "other" — ✓'
+comment on column t.a is 'its key'
+comment on column public.t.b is 'its text'
+comment on index by_d is 'an index'
+comment on index t_pkey is 'the index of the key'
+comment on sequence s is 'numbers'
+comment on view v is 'a view'
+comment on column v.bb is 'a column of a view'
+comment on constraint t_pkey on t is 'the key'
+comment on constraint short on t is 'a check'
+comment on constraint one on public.t is 'a unique one'
+comment on constraint of_t on o is 'a reference'
+select classoid::regclass, objoid::regclass, objsubid, description from pg_description where classoid = 'pg_class'::regclass and objoid >= 16384 order by objoid::regclass::text, 3
+select conname, obj_description(oid, 'pg_constraint') from pg_constraint where conrelid in ('t'::regclass, 'o'::regclass) order by 1
+select relname, case when relname <> 'one' then obj_description(oid) end, obj_description(oid, 'pg_class'), obj_description(oid, 'pg_type') from pg_class where relname in ('t', 'o', 'by_d', 't_pkey', 's', 'v', 'one') order by 1
+select attname, col_description(attrelid, attnum) from pg_attribute where attrelid in ('t'::regclass, 'v'::regclass) and attnum > 0 order by attrelid, attnum
+select col_description('t'::regclass, 0), col_description('t'::regclass, 9), col_description(null, 1), obj_description(null)
+select count(*) from pg_description where objoid = 't'::regclass
+select description from pg_description where objoid = 't'::regclass and classoid = 'pg_class'::regclass and objsubid = 1
+# Another, and none.
+comment on table t is 'again'
+select obj_description('t'::regclass)
+comment on table t is null
+comment on table t is null
+comment on column t.b is ''
+select obj_description('t'::regclass), col_description('t'::regclass, 2)
+comment on table t is E'two\nlines\t'
+select obj_description('t'::regclass)
+# What cannot have one.
+comment on table missing is 'x'
+comment on table nowhere.t is 'x'
+comment on table v is 'x'
+comment on table by_d is 'x'
+comment on table s is 'x'
+comment on view t is 'x'
+comment on index t is 'x'
+comment on index missing is 'x'
+comment on sequence t is 'x'
+comment on column t.z is 'x'
+comment on column missing.a is 'x'
+comment on column a is 'x'
+comment on column by_d.d is 'x'
+comment on column s.last_value is 'x'
+comment on column v.b is 'x'
+comment on constraint z on t is 'x'
+comment on constraint z on missing is 'x'
+comment on constraint z on v is 'x'
+comment on schema missing is 'x'
+comment on extension missing is 'x'
+comment on table t is 5
+comment on table t
+# In a transaction, and one that is given up.
+begin
+comment on table t is 'in it'
+savepoint a
+comment on table t is 'deeper'
+select obj_description('t'::regclass)
+rollback to a
+select obj_description('t'::regclass)
+rollback
+select obj_description('t'::regclass)
+begin read only
+comment on table t is 'x'
+rollback
+# Two sessions at once.
+begin
+comment on table t is 'first'
+@B & comment on table t is 'second'
+@B ?
+commit
+@B ?
+select obj_description('t'::regclass)
+# Names change and the comments stay; what is dropped takes its own along.
+alter table t rename to tt
+alter table tt rename column a to aa
+alter index by_d rename to by_dd
+alter table tt rename constraint short to shorter
+select relname, obj_description(oid, 'pg_class') from pg_class where relname in ('tt', 'by_dd', 't_pkey') order by 1
+select conname, obj_description(oid, 'pg_constraint') from pg_constraint where conrelid = 'tt'::regclass order by 1
+select attname, col_description(attrelid, attnum) from pg_attribute where attrelid = 'tt'::regclass and attnum > 0 order by attnum
+alter table tt add column e int
+comment on column tt.d is 'the d'
+comment on column tt.e is 'the e'
+alter table tt drop column c
+select attnum, attname, col_description(attrelid, attnum) from pg_attribute where attrelid = 'tt'::regclass and attnum > 0 order by attnum
+create table o2 (x int primary key)
+create table ch (a int constraint big check (a > 0), b int, c int constraint of_o2 references o2, constraint both_ check (a < b))
+comment on constraint big on ch is 'one column'
+comment on constraint both_ on ch is 'two columns'
+comment on constraint of_o2 on ch is 'to another'
+alter table ch alter column a type bigint
+alter table ch alter column b type bigint, alter column c type bigint
+select conname, obj_description(oid, 'pg_constraint') from pg_constraint where conrelid = 'ch'::regclass order by 1
+drop table o2 cascade
+alter table ch drop constraint big
+select conname, obj_description(oid, 'pg_constraint') from pg_constraint where conrelid = 'ch'::regclass order by 1
+drop table ch
+# Rows written anew, and none left: the indexes are made again.
+insert into tt values (1, 'x', 2, 3)
+alter table tt alter column d type bigint
+select relname, obj_description(oid, 'pg_class') from pg_class where relname in ('by_dd', 't_pkey') order by 1
+alter table o drop constraint of_t
+truncate tt
+alter table tt alter column aa type bigint
+comment on view v is 'a view'
+drop view v
+alter table tt alter column aa type bigint
+select relname, obj_description(oid, 'pg_class') from pg_class where relname in ('by_dd', 't_pkey', 'tt') order by 1
+select conname, obj_description(oid, 'pg_constraint') from pg_constraint where conrelid = 'tt'::regclass order by 1
+alter table tt drop constraint t_pkey
+alter table tt add constraint t_pkey primary key (aa)
+select obj_description('t_pkey'::regclass), count(obj_description(oid, 'pg_constraint')) from pg_constraint where conrelid = 'tt'::regclass
+drop index by_dd
+create index by_dd on tt (d)
+select obj_description('by_dd'::regclass)
+drop table tt, o
+drop sequence s
+select count(*) from pg_description where objoid >= 16384
+create table t (a int)
+select obj_description('t'::regclass), col_description('t'::regclass, 1)
+# What every database has.
+select obj_description('public'::regnamespace, 'pg_namespace'), obj_description('pg_catalog'::regnamespace, 'pg_namespace')
+comment on schema public is 'ours'
+select obj_description('public'::regnamespace, 'pg_namespace'), obj_description('public'::regnamespace)
+select description from pg_description where objoid = 'public'::regnamespace
+comment on schema public is null
+select obj_description('public'::regnamespace, 'pg_namespace')
+select count(*) from pg_description where objoid = 'public'::regnamespace
+comment on schema public is 'standard public schema'
+select description from pg_description where objoid = 'public'::regnamespace
+select obj_description('int4pl'::regproc, 'pg_proc'), count(*) from pg_description where objoid = 'int4pl'::regproc
+select obj_description('int4pl'::regproc), shobj_description('int4pl'::regproc, 'pg_proc')
+create table w (a int)
+comment on table w is 'w'
+select obj_description('w'::regclass), shobj_description('w'::regclass, 'pg_class')
+# Who writes to it does not wait.
+begin
+comment on table w is 'later'
+@B set lock_timeout = '2s'
+@B insert into w values (1)
+commit
+begin
+insert into w values (2)
+@B comment on column w.a is 'at once'
+commit
+select obj_description('w'::regclass), col_description('w'::regclass, 1), count(*) from w
+drop table w

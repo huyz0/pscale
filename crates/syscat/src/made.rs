@@ -20,6 +20,7 @@ use crate::objects::{self, OWNER};
 use crate::rows::Rows;
 use crate::tables::Table;
 
+mod comments;
 mod defaults;
 mod depends;
 mod foreign;
@@ -28,6 +29,7 @@ pub(crate) mod sequences;
 mod types;
 mod views;
 
+pub(crate) use comments::in_place;
 pub(crate) use relations::class;
 
 /// `pg_am`: what tables are kept by, and what indexes.
@@ -285,6 +287,8 @@ pub(crate) fn make(
         ("pg_catalog", "pg_sequence") => sequences::sequences(of, wanted, to),
         ("pg_catalog", "pg_type") => types::types(of, wanted, to),
         ("pg_catalog", "pg_depend") => depends::depends(of, to),
+        ("pg_catalog", "pg_description") => comments::comments(of, wanted, to),
+        ("pg_catalog", "pg_shdescription") => comments::shared(of, wanted, to),
         ("pg_catalog", "pg_authid") => to(&[
             Datum::Oid(OWNER),
             text(of.directory.user()),
@@ -334,6 +338,7 @@ pub(crate) fn count(table: &Table, catalog: &Snapshot) -> usize {
         "pg_depend" => 7 * tables + 3 * sequences + 2 * views,
         "pg_attribute" => 10 * (tables + views) + 9 * sequences,
         "pg_sequence" => sequences,
+        "pg_description" => catalog.comments().count(),
         "pg_attrdef" => tables,
         "pg_type" => tables + views,
         "pg_authid" | "pg_database" => 1,

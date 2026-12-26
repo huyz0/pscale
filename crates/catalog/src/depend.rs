@@ -430,6 +430,7 @@ impl Database {
             let table = self.table(txn, d.table).await?;
             if let Some(k) = table.foreign.iter().find(|k| k.id == d.part) {
                 self.forget_foreign(txn, k)?;
+                self.sweep_comments(txn, d.table).await?;
                 self.fence(txn, (d.table, group)).await?;
                 continue;
             }
@@ -440,6 +441,7 @@ impl Database {
                 let key = [id_datum(d.table), id_datum(d.part)];
                 txn.write(&CHECKS.key(self.id(), &key)?, None)?;
                 self.note_uses(txn, &def, false)?;
+                self.sweep_comments(txn, d.table).await?;
             } else {
                 self.lose_default(txn, &mut def, d.part)?;
             }

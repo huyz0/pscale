@@ -406,6 +406,7 @@ impl Database {
         self.halt(txn, s, own).await?;
         self.drop_state(txn, s)?;
         self.release(txn, &s.schema, &s.name).await?;
+        self.forget_comments(txn, s.id).await?;
         self.delete_sequence(txn, s.id, s.owner)?;
         self.mark(txn, s.id)
     }
