@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::time::{Duration, Instant};
 
+use pscale_catalog::Unnamed;
 use pscale_node::{Args, Close, Config, Error, Node, Objects, runtime};
 use tokio::runtime::Runtime;
 
@@ -19,8 +20,8 @@ pub struct Nodes {
     pub objects: Option<Objects>,
     /// What each says of its clock.
     pub clock_error: Option<Duration>,
-    /// Whether tables that name no group go to all in turn.
-    pub in_turn: bool,
+    /// Where tables go that name no group.
+    pub unnamed: Unnamed,
     /// What one statement may take, if not the default.
     pub query_memory: Option<usize>,
 }
@@ -32,7 +33,7 @@ impl Nodes {
             up: BTreeMap::new(),
             objects: None,
             clock_error: None,
-            in_turn: false,
+            unnamed: Unnamed::Home,
             query_memory: None,
         }
     }
@@ -50,10 +51,10 @@ impl Nodes {
     /// Three that run with clocks they know, in each of three groups, whose tables go to all of
     /// them in turn; and a database `o` that is spread.
     pub fn spread(name: &str) -> Nodes {
-        Nodes::spread_with(name, None)
+        Nodes::spread_with(name, None, Unnamed::InTurn)
     }
 
-    pub fn spread_with(name: &str, query_memory: Option<usize>) -> Nodes {
+    pub fn spread_with(name: &str, query_memory: Option<usize>, unnamed: Unnamed) -> Nodes {
         let mut nodes = Nodes::new(name, 3);
         nodes.query_memory = query_memory;
         let (places, _) = nodes.files.text.split_once("group").unwrap();
@@ -61,7 +62,7 @@ impl Nodes {
             format!("{places}group 1 1 2 3\ngroup 2 1 2 3\ngroup 3 1 2 3\nmax_offset 5000\n");
         fs::write(nodes.files.path("cluster"), &nodes.files.text).unwrap();
         nodes.clock_error = Some(Duration::from_micros(500));
-        nodes.in_turn = true;
+        nodes.unnamed = unnamed;
         (1..=3).for_each(|n| nodes.start(n));
         // A group that nobody leads yet refuses its part of a transaction.
         for group in 1..=3 {
@@ -101,7 +102,7 @@ impl Nodes {
             panic!("help");
         };
         c.clock_error = self.clock_error;
-        c.sql.tables_in_turn = self.in_turn;
+        c.sql.unnamed_tables = self.unnamed;
         c.sql.query_memory = self.query_memory.unwrap_or(c.sql.query_memory);
         if let Some(o) = &self.objects {
             c.objects = Some(o.clone());

@@ -26,7 +26,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::task::{Context, Waker};
 
-use pscale_catalog::{Database, Error, Groups, key};
+use pscale_catalog::{Database, Error, Groups, Unnamed, key};
 use pscale_exec::types::Datum;
 use pscale_sim::Entropy;
 use pscale_store::{Ended, Store, StoreError};
@@ -41,7 +41,7 @@ const PARTS: u32 = 4;
 async fn open(home: Store) -> Arc<Database> {
     let groups = Groups {
         all: vec![1, 2, 3],
-        in_turn: false,
+        unnamed: Unnamed::Home,
     };
     Arc::new(Database::open_among(home, DB, groups).await.unwrap())
 }

@@ -4672,11 +4672,20 @@ grows with the partitions; AC-132 holds ours to that of a plain table. Citus sen
 - **A read takes the copy of the group at hand:** in a fragment that of its group, else that of the anchor, which always has one. All copies show the same at one timestamp, since a write commits at one timestamp in all.
 - **A write goes to all, in the order of the list.** Writers of one row meet at the first copy. The commit is that of any transaction over groups (OQ-65).
 - **`KEY SHARE` and `SHARE` lock one copy, `NO KEY UPDATE` and `UPDATE` all.** So two that exclude each other always meet at some copy, `NOWAIT` and `SKIP LOCKED` included: a row is locked only if it is in every copy.
+- **A lock that a session has let go of is nobody's, though the part that has it was not told yet.** Nobody waits for other nodes to end their parts of a transaction, unless they wrote, or to go back to a savepoint, and the next statement may be there before they did. Who waits for the lock does not notice, but `SKIP LOCKED` passed the row and `NOWAIT` failed for it. So before a node says that a row is held it lets the parts of that database that have unread messages, or were left, catch up: the order of messages on a connection makes that enough for one session and for sessions of one node, and all sessions of a database run on one. Not chosen: an answer to the end of each part and to each `ROLLBACK TO`, a round trip for every `FOR UPDATE`.
 - **The locks of all copies are taken before the first is written, and none is held while one is waited for,** in the way of a definition's locks (OQ-102). Else a `DELETE` that has two copies and waits at the third for a foreign key's check would stop the checking transaction
   when that writes the same row, where Postgres lets the holder pass. Of the eight rounds the same holds: after them a writer keeps what it has, so on a row that checks never leave alone `40P01` is possible.
+- **Those who wait with nothing held have the lock in the order in which they came.** They let others pass, and without an order among themselves four writers of one row could each find it taken again.
+- **A write takes the table's lock at the other copies too, `SHARE`, in the message that has its rows,** and a definition takes it at every copy. A transaction is over at the first copy once it is decided and at the others a message later: a `TRUNCATE` that asked only the first would meet its rows
+  at the others with the outcome still unknown.
+- **The first copy says how a statement goes on** (a key that is taken, a row that changed), and the others repeat what it did. A copy that answers otherwise has lost its leader meanwhile, which ends the transaction with `40001`.
+- **Above READ COMMITTED a statement over many rows may name another of two errors than Postgres:** it locks all rows of a batch before it writes the first, so it meets a row that changed since the snapshot (`40001`) before a key of an earlier row that is taken (`23505`). One recorded step shows it.
 - **The setting is given with `CREATE TABLE`** and only in a spread database. A group that the server gets later is not on the list; nothing of the database lies there but tables that name it, and what runs there reads the anchor's copy.
 
 **Evidence** `[design]`: [routing](design/routing-and-scale-out.md) §4.2, and Aurora Limitless's reference tables, which it cites. A check of a foreign key locks its target until the commit, so without a copy each insert into a partition is a commit in two groups; AC-106 counts them.
+
+`[measured, simulated]`: 14,000 random programs with savepoints and older views answer over three copies as over one group, and 50,000 transfers while nodes die, are cut off and are held up leave three equal copies
+(`store/tests/parts_random.rs`, `parts_bank.rs`). The files recorded from Postgres pass with every table copied to three nodes (`node/tests/cluster_copied.rs`); what differs is listed in `spread/copied.toml`.
 
 **Not chosen**
 - *Copies that follow later,* by the log of one group: a check of a foreign key against an old copy would let a row in whose target is gone.

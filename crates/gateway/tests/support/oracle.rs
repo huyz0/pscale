@@ -22,9 +22,10 @@ struct Difference {
 /// Reads `[[difference]]` rows: `file`, `line` and `why`, and `ours`, the answer's lines, all as
 /// TOML's multi-line literal strings, in which nothing is escaped; and a number, `step`, if the
 /// row has one.
-fn differences(more: Option<&Path>) -> Vec<Difference> {
+fn differences(more: &[&Path]) -> Vec<Difference> {
     let read = |p: &Path| std::fs::read_to_string(p).unwrap();
-    let text = read(&dir().join("differences.toml")) + &more.map_or(String::new(), read);
+    let text =
+        read(&dir().join("differences.toml")) + &more.iter().map(|p| read(p)).collect::<String>();
     let rows = text.split("[[difference]]\n").skip(1);
     rows.map(|row| {
         let field = |name: &str| {
@@ -117,10 +118,10 @@ fn check(addr: &str, name: &str, text: &str, rows: &[Difference]) -> (Vec<usize>
 
 /// Runs every script, `at_once` at a time, each against a server that `start` makes for it, and
 /// fails if one answers otherwise than recorded, but for what `differences.toml` lists. A server
-/// may have a file of `more` differences, and scripts that it is tested `without`.
+/// may have files of `more` differences, and scripts that it is tested `without`.
 pub fn all_answer_as_recorded<S>(
     at_once: usize,
-    more: Option<&Path>,
+    more: &[&Path],
     without: &[&str],
     start: impl Fn() -> (String, S) + Sync,
 ) {

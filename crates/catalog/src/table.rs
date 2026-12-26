@@ -37,11 +37,29 @@ pub struct Table {
     pub referred: Vec<Arc<ForeignKey>>,
     /// The group that its rows, its indexes and its lock are in.
     pub group: u64,
+    /// If its rows have a copy in every group (decision OQ-103), those groups, `group` first; else nothing.
+    pub copies: Arc<[u64]>,
     /// What makes it a partition, if it is one.
     pub part: Option<Part>,
 }
 
 impl Table {
+    /// The groups that a write of its rows goes to: all that have a copy, or its own.
+    pub fn groups(&self) -> &[u64] {
+        match self.copies.is_empty() {
+            true => std::slice::from_ref(&self.group),
+            false => &self.copies,
+        }
+    }
+
+    /// Where a row of it is looked for beside what lies in `group`: there, if that has a copy.
+    pub fn group_near(&self, group: u64) -> u64 {
+        match self.copies.contains(&group) {
+            true => group,
+            false => self.group,
+        }
+    }
+
     /// Whether its key is the hidden row id. The rows of a partition may have the key of its parent, and nobody
     /// have said that it is the partition's too: `ALTER TABLE ONLY`.
     pub fn has_row_id(&self) -> bool {

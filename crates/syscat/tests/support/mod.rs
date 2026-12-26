@@ -63,6 +63,7 @@ fn table(n: u32, id: u32) -> Table {
         referred: Vec::new(),
         unique_constraints: Default::default(),
         group: 0,
+        copies: Default::default(),
         part: None,
     }
 }

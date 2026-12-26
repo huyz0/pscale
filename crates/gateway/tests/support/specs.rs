@@ -48,6 +48,8 @@ fn difference(ours: &[String], theirs: &[String]) -> Option<String> {
 pub struct Excused {
     /// The specs that have some, and how many.
     pub by: &'static [(&'static str, usize)],
+    /// Those that are not run.
+    pub not: &'static [&'static str],
     /// Those that have so many at most, by how soon one part of the server hears of another.
     pub up_to: &'static [(&'static str, usize)],
     /// What is wrong with such an answer of the server at this address.
@@ -77,7 +79,9 @@ pub fn all_answer_as_recorded<S>(
     start: impl Fn() -> (String, S) + Sync,
 ) {
     let mut wrong = String::new();
-    for some in specs().chunks(4) {
+    let mut all = specs();
+    all.retain(|(n, _)| excused.is_none_or(|e| !e.not.contains(&n.as_str())));
+    for some in all.chunks(4) {
         let run = |(name, spec): &(String, Spec)| {
             let text = std::fs::read_to_string(dir().join(format!("out/{name}.out")));
             let text = text.unwrap_or_else(|_| panic!("{name} was never recorded"));

@@ -12,7 +12,6 @@ use pscale_txn::LockMode;
 use crate::alter::row_id;
 use crate::define::{Notice, error, exists, skipped_existing};
 use crate::relations::{Kind, as_table};
-use crate::stored::{PLACES, id_datum, number};
 use crate::view::{MAX_COLUMNS, path_kept};
 use crate::{Database, Error};
 
@@ -90,10 +89,7 @@ impl Database {
         let mut columns: Vec<ColumnDef> = columns.collect();
         check_columns(&columns)?;
         columns.push(row_id());
-        let group = self.place(id, c.group)?;
-        if group != self.home() {
-            PLACES.put(txn, self.id(), &[id_datum(id), number(group)?])?;
-        }
+        self.put_place(txn, id, (c.lies, false)).await?;
         for (i, c) in columns.iter().enumerate() {
             self.put_column(txn, id, i, c)?;
         }

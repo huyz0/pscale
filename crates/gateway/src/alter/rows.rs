@@ -178,7 +178,10 @@ impl<'a> Pass<'a> {
     /// Reads the newest rows and tests them; and writes them, if they change.
     pub(super) async fn run(&mut self) -> Result<()> {
         let st = self.st;
-        let at = st.stop.unless(pin!(st.txn.at(self.table.group))).await?;
+        let at = st
+            .stop
+            .unless(pin!(st.txn.at_all(self.table.groups(), Vec::new)))
+            .await?;
         let mut prefix = Vec::with_capacity(key::PREFIX);
         key::begin(
             &mut prefix,

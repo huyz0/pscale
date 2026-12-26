@@ -22,7 +22,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cluster::World;
-use pscale_catalog::{Database, Error, Groups};
+use pscale_catalog::{Database, Error, Groups, Unnamed};
 use pscale_store::{Limits, Store, StoreError};
 use pscale_txn::Isolation::ReadCommitted;
 use session::common::run;
@@ -45,7 +45,7 @@ async fn in_step<T>(w: &mut World, f: impl Future<Output = T>) -> T {
 async fn open(home: Store, all: &[u64]) -> Arc<Database> {
     let groups = Groups {
         all: all.to_vec(),
-        in_turn: false,
+        unnamed: Unnamed::Home,
     };
     Arc::new(Database::open_among(home, DB, groups).await.unwrap())
 }

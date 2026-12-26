@@ -2,50 +2,11 @@
 //! every writer of a partition passed before. Here a writer locks only the partitions that it comes to, so one
 //! that is in partition 5 and comes to 2 must not find there a definition that waits for 5.
 
-use pscale_store::Txn;
+use pscale_store::{ROUNDS, Round, Txn};
 use pscale_txn::LockMode;
 
 use crate::stored::{TABLES, id_datum};
 use crate::{Database, Error};
-
-/// How often a definition gives back what it has before it waits with it.
-const ROUNDS: usize = 8;
-
-/// A savepoint that no client knows of. If its future ends early the transaction is as failed as it would be
-/// without: what it held before is given up at once and not at the client's next word.
-struct Round<'a> {
-    txn: &'a Txn,
-    before: Option<u32>,
-}
-
-impl<'a> Round<'a> {
-    fn begin(txn: &'a Txn) -> Result<Self, Error> {
-        let before = Some(txn.savepoint()?);
-        Ok(Round { txn, before })
-    }
-
-    /// Whether the locks since are kept.
-    fn end(mut self, kept: bool) -> Result<(), Error> {
-        let Some(before) = self.before.take() else {
-            return Ok(());
-        };
-        if !kept {
-            self.txn.rollback_to(before)?;
-        }
-        Ok(self.txn.release(before)?)
-    }
-}
-
-impl Drop for Round<'_> {
-    fn drop(&mut self) {
-        if let Some(before) = self.before {
-            // If one of these fails there is no transaction left.
-            let undone = self.txn.rollback_to(before);
-            let _ = undone.and_then(|()| self.txn.release(before));
-            let _ = self.txn.fail_statement();
-        }
-    }
-}
 
 impl Database {
     /// [`lock_table`](Self::lock_table) of a table for a definition, and of its partitions: the parent
@@ -70,6 +31,12 @@ impl Database {
                 break;
             }
             group = now;
+        }
+        // Who wrote its rows and is over here may not be over yet where the other copies are.
+        for other in self.groups_of(txn, id).await? {
+            if other != group {
+                self.lock_table(txn, (id, other), mode).await?;
+            }
         }
         let mut parts = Vec::new();
         for (part, _) in self.parts_of(txn, id).await? {

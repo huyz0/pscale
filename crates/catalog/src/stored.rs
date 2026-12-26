@@ -124,6 +124,9 @@ pub(crate) const ANCHORS: System = System {
     columns: &[("id", TypeKind::Int8), ("group", TypeKind::Int8)],
 };
 
+/// What [`PLACES`] has for a table with a copy in each of [`GROUPS`].
+pub(crate) const EVERYWHERE: u64 = 0;
+
 /// The groups of the tables that are not in their database's anchor group, beside [`TABLES`].
 pub(crate) const PLACES: System = System {
     id: 8,

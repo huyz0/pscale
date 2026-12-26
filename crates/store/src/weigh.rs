@@ -1,12 +1,13 @@
 //! About how many keys a range has, so that a query can tell a small one from a large one.
 
 use pscale_fold::FoldError;
-use pscale_txn::wire_struct;
+use pscale_txn::{Memory, wire_struct};
 use std::ops::Bound;
 
 use crate::StoreError;
 use crate::merge::range;
 use crate::txn::Txn;
+use crate::wait::Waits;
 
 /// About how many keys a range has ([`Txn::weigh`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -47,12 +48,16 @@ impl Txn {
     /// About how many bytes `[start, end)` takes: of files what they have of it, compressed as it is, and of
     /// memory its keys and values, each version for itself. Of a file that holds the beginning or the
     /// end, it is right to a block at each. The range may be over several buckets; the files of those
-    /// that the leader does not know yet are loaded.
+    /// that the leader does not know yet are loaded. A commit of several groups that is on its way counts.
     pub async fn size(&self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> Result<u64, StoreError> {
         let all = range(start, end);
         if all.is_empty() {
             return Ok(0);
         }
+        let settled = self.ask(Waits::Commit, |e, id| {
+            Ok(e.wait_for_commits(id, &all).map(Memory::Has))
+        });
+        settled.await?;
         let (held, files) = loop {
             let sized = match self.store.shared(|e| Some(e.shared_size(&all))) {
                 Some(sized) => sized,

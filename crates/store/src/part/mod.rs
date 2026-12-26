@@ -6,6 +6,7 @@
 //! its writes a view of the session's sees.
 
 mod at;
+pub(crate) mod behind;
 mod hosted;
 mod remote;
 mod rows;
@@ -275,7 +276,12 @@ impl Txn {
             }
             _ => None,
         };
-        Ok(At { txn: self, part })
+        Ok(At {
+            txn: self,
+            part,
+            copies: Vec::new(),
+            beside: Vec::new(),
+        })
     }
 
     /// Fails the statement in every part if one of them failed it.

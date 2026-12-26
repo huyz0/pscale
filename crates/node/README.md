@@ -78,7 +78,9 @@ Clients also need the same user and password on every node.
   that it has been asked for before.
 - **A spread database** (`CREATE DATABASE d WITH spread = true`) is one whose tables may lie in several groups;
   whether it is cannot be changed. `CREATE TABLE t (...) WITH (pscale.group = 2)` puts a table with its indexes in
-  a group for good; one that names none lies with the catalog, in the database's anchor. A transaction may use
+  a group for good; one that names none lies with the catalog, in the database's anchor. `WITH (pscale.replicate =
+  'all_groups')` keeps a copy in every group instead, for a small table that others refer to or are joined with: a
+  read takes the copy at hand, and a write goes to all, so it waits while any group has no leader (decision OQ-103). A transaction may use
   tables of several groups, at every level. At SERIALIZABLE one that wrote gets `40001` if anything it read has changed by
   its `COMMIT`, where Postgres refuses only some of these (decision OQ-79). Its transactions are ordered by the nodes' clocks, so it takes writes only where
   `--clock-error` says how wrong the machine's clock may be, in microseconds, and a commit takes twice that
