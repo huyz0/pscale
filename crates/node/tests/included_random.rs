@@ -227,10 +227,37 @@ fn compare(c: &mut Client, r: &mut Entropy) -> Result<usize, String> {
             [of("?"), of("(?) + 0")]
         }
     };
-    let by_index = ask(c, &asked[0])?;
+    let mut by_index = ask(c, &asked[0])?;
     done(c, "set enable_indexscan = off");
     let by_scan = ask(c, &asked[1])?;
     done(c, "set enable_indexscan = on");
+    if by_index != by_scan && asked[0].contains("<->") {
+        // The index gives all of so few rows once it knows a condition. Else it looks for the nearest in a few clusters,
+        // and one may lie in another: then the next are given, as many. A search that looks closely at more rows than
+        // there are misses none of them.
+        let plan = ask(c, &format!("explain {}", asked[0]))?.join("\n");
+        assert!(
+            !plan.contains("Index Cond"),
+            "{}: {by_index:?}, not {by_scan:?}",
+            asked[0]
+        );
+        let far = |rows: &[String]| -> Vec<f64> {
+            rows.iter()
+                .map(|d| d.parse().unwrap_or(f64::INFINITY))
+                .collect()
+        };
+        let (found, nearest) = (far(&by_index), far(&by_scan));
+        assert_eq!(found.len(), nearest.len(), "{}", asked[0]);
+        assert!(found.is_sorted(), "{}: {found:?}", asked[0]);
+        assert!(
+            found.iter().zip(&nearest).all(|(f, n)| f >= n),
+            "{}",
+            asked[0]
+        );
+        done(c, "set hnsw.ef_search = 1000");
+        by_index = ask(c, &asked[0])?;
+        done(c, "reset hnsw.ef_search");
+    }
     assert_eq!(by_index, by_scan, "{}", asked[0]);
     Ok(by_scan.len())
 }

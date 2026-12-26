@@ -327,6 +327,36 @@ fn conditions_hold_for_the_found_that_are_found() {
     }
 }
 
+/// All rows of a part may meet each of several conditions: those a transaction gave one value, or one row alone.
+#[test]
+fn conditions_that_hold_for_all_of_a_part_lose_none() {
+    let rng = &mut Rng(1);
+    let mut some = |from: u32, to: u32, number: i64| -> Vec<(u32, Option<Row>)> {
+        let row = |rng: &mut Rng| Row {
+            number: Some(number),
+            ..Row::random(rng)
+        };
+        (from..to).map(|n| (n, Some(row(rng)))).collect()
+    };
+    let first = some(0, 40, 1);
+    let index = Three::new(&first);
+    let last = some(40, 41, 2);
+    index.apply(2, &last);
+    let own = some(10, 30, i64::MAX);
+    let mut rows = Rows::new();
+    for (n, row) in first.iter().chain(&last).chain(&own) {
+        rows.insert(*n, row.clone().unwrap());
+    }
+    for (from, to) in [(0, i64::MAX), (1, 1), (2, i64::MAX), (3, 4)] {
+        let within = |from| Condition {
+            column: 0,
+            test: Test::Within(vec![(from, to)]),
+        };
+        index.check(2, &rows, &own, &[within(from), within(-5)]);
+        index.check(2, &rows, &own, &[within(-5), within(-6), within(from)]);
+    }
+}
+
 /// Where a condition leaves many rows, the nearest of them are looked for; the others count for nothing.
 #[test]
 fn the_nearest_of_many_found_that_a_condition_leaves_are_found() {

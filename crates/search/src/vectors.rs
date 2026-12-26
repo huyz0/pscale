@@ -150,7 +150,12 @@ pub fn nearest(
                     return Ok(Err(e));
                 }
                 let mut keys = Vec::with_capacity(of);
-                seen.keys(&beside, of, |key| keys.push(key.to_vec()))?;
+                let whole = seen.keys(&beside, of, |key| keys.push(key.to_vec()))?;
+                // Two ways to the same rows. Should they ever differ a scan is to find them.
+                debug_assert!(whole && keys.len() == of, "{} keys of {of}", keys.len());
+                if !whole || keys.len() != of {
+                    return Ok(Ok(None));
+                }
                 return Ok(Ok(Some(Nearest::All(keys))));
             }
         }
