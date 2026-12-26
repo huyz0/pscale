@@ -190,7 +190,7 @@ directory := version: varint (5)  sst_id: u128  object_len: u64  entries: varint
 
 `dead` counts the entries no read needs once every snapshot is above them and no older SST is left out of a merge: deletes, and
 versions with a newer one of the same key in this SST. `hides` counts the keys whose oldest entry here is a delete: each was made for a
-row in an older SST. `min_ts` is a lower bound: an SST merged from others into L0 has the least of theirs. All three counts stop at `u32::MAX`, and range tombstones are in none. OQ-95 says what they are for.
+row in an older SST. A mark that rows are over (OQ-101) is a dead entry, as are those of its rows that are here, and hides as many as it says less these. `min_ts` is a lower bound: an SST merged from others into L0 has the least of theirs. All three counts stop at `u32::MAX`, and range tombstones are in none. OQ-95 says what they are for.
 
 The directory is stored as `payload ‖ mac: 16 B ‖ crc32c: u32`, where `mac` is HMAC-SHA-256 truncated to 16 bytes
 under `HKDF(bucket key, "sst-dir" ‖ sst_id)` ([security](security.md) §3.1; the bucket key, not
@@ -267,7 +267,7 @@ range := start: bound  has_end: u8  [end: bound if has_end = 1]
 bound := id: bytes (≤ 16: db_id ‖ table_id)  rest: bytes (empty, or key_version: u32 ‖ sealed)
 ```
 
-`seq` orders L0 (higher is newer); drops are `DROP TABLE` and `DROP DATABASE` ranges; every key
+`seq` orders L0 (higher is newer); drops are `DROP DATABASE` ranges; every key
 splits into an id prefix of at most 16 bytes, in clear, and the rest of the key, sealed as
 `key_version ‖ ciphertext ‖ tag ‖ nonce` under `HKDF(DEK, "range")` of the prefix's database at
 that key version, with associated data `"PSRG" ‖ db_id: u64be ‖ key_version: u32be ‖ role: u8 ‖ id`, where role is

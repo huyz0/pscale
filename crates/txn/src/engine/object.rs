@@ -43,7 +43,7 @@ impl Engine {
             self.snapshot(id)?;
         }
         self.check_size(id, key, value)?;
-        if key.len() == INDEX_PREFIX {
+        if key.len() == INDEX_PREFIX && !value.is_some_and(pscale_sst::over::is_gone) {
             self.active(id)?.drops = true;
         }
         let at = self.keys.enter(key);
@@ -52,8 +52,8 @@ impl Engine {
 
     /// Notes that `id` drops the index whose keys all begin with `index`, of the table whose rows' begin
     /// with `rows` and which it has locked against everybody: what SERIALIZABLE transactions read of
-    /// it counts as read of the rows. Called after the catalog's writes, with which it is undone. In a spread database a write of [`INDEX_PREFIX`]
-    /// says so.
+    /// it counts as read of the rows. Called after the catalog's writes, with which it is undone. In a spread
+    /// database the write of [`INDEX_PREFIX`] says so.
     pub fn drop_index(&mut self, id: TxnId, index: &[u8], rows: &[u8]) -> Result<(), TxnError> {
         self.writable(id)?;
         let writes = self.txns[&id].writes.len();
@@ -65,7 +65,7 @@ impl Engine {
 
     /// Notes that `id` takes away all rows, or entries, whose keys begin with `prefix`, of a table that it has
     /// locked against everybody, as if it had deleted each (`CheckTableForSerializableConflictIn`). In a
-    /// spread database a write of [`INDEX_PREFIX`] says so.
+    /// spread database the write of [`INDEX_PREFIX`] says so.
     pub fn empty(&mut self, id: TxnId, prefix: &[u8]) -> Result<(), TxnError> {
         self.writable(id)?;
         if self.is_ssi(id) || self.remembers(id) {

@@ -124,7 +124,7 @@ pub struct Stats {
     pub duplicates: u64,
     /// Versions no snapshot at or above the horizon sees.
     pub shadowed: u64,
-    /// Deletes dropped at the bottom.
+    /// Deletes and marks dropped at the bottom.
     pub deletes: u64,
     /// Versions under a manifest drop.
     pub dropped: u64,
@@ -272,7 +272,12 @@ pub async fn run<S: Sections, Z: ZoneExtractor + Clone, O: Outputs<W: Send>>(
         tombs.extend(input.tombstones());
         inputs.push(input);
     }
-    let mut filter = gc::Gc::new(job.horizon, job.bottom, gc::Tombs::new(tombs), drop_ranges);
+    let mut filter = gc::Gc::new(
+        job.horizon,
+        (job.bottom, job.range.end.clone()),
+        gc::Tombs::new(tombs),
+        drop_ranges,
+    );
     let kept: Vec<_> = filter
         .tombstones()
         .iter()

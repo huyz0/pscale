@@ -94,8 +94,16 @@ fn a_drop_hides_no_cycle_over_groups() {
             done(w, "commit");
             assert!(!goes(r, "commit"), "{group} {undone}: {change}, {read}");
         }
-        done(d, "delete from t");
-        done(d, "drop index if exists tb");
+        // A table that goes takes what was read of it along, as if its rows were deleted.
+        done(r, BEGIN);
+        done(r, "insert into u values (1)");
+        done(r, READ);
+        done(d, "drop table t");
+        assert!(!goes(r, "commit"), "{group}");
+        done(
+            d,
+            &format!("create table t (a int primary key, b int) {with}"),
+        );
         // Who only read is not refused, and nobody waits for it.
         done(d, "create index tb on t (b)");
         done(r, BEGIN);

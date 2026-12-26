@@ -160,18 +160,20 @@ impl Due<'_> {
         self.out.push(line.replace('\n', " "));
     }
 
-    /// Whether `c`, which runs `step`, answers now.
-    fn answers(&mut self, c: &mut Client, step: &str) -> bool {
+    /// Whether `c`, which runs `step`, answers now. A step that just `began` and is to wait is watched for as
+    /// long as when it was recorded: on a busy machine it may take a while to stand in the queue, and the
+    /// next one must not overtake it there.
+    fn answers(&mut self, c: &mut Client, step: &str, began: bool) -> bool {
         let Some(lines) = &self.lines else {
             return c.answers(WAITS);
         };
         // The lines of both are the same so far, or the permutation is wrong already.
         let next = lines.get(self.out.len() - self.from);
         let waits = next.is_none_or(|l| *l != format!("answer {step}"));
-        c.answers(if waits {
-            WAITS / 10
-        } else {
-            Duration::from_secs(20)
+        c.answers(match (waits, began) {
+            (true, true) => WAITS,
+            (true, false) => WAITS / 10,
+            (false, _) => Duration::from_secs(20),
         })
     }
 
@@ -253,7 +255,7 @@ fn run_steps(
         due.say(format!("step {name}: {sql}"));
         let c = all.get_mut(&*s.name).unwrap();
         c.send(b'Q', &[sql.as_bytes(), b"\0"].concat());
-        if due.answers(c, name) {
+        if due.answers(c, name, true) {
             due.answer(c, name);
         } else {
             due.say("waits".into());
@@ -292,7 +294,7 @@ fn settle<'a>(
     while i < waiting.len() {
         let (who, step) = waiting[i];
         let c = all.get_mut(who).unwrap();
-        if new != Some(step) && due.answers(c, step) {
+        if new != Some(step) && due.answers(c, step, false) {
             waiting.remove(i);
             due.answer(c, step);
             i = 0;

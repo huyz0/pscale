@@ -5,9 +5,13 @@
 //!   it is above the horizon (or none is): only then can a snapshot at or above the horizon see
 //!   it;
 //! - a delete at or below the horizon goes only in a bottom job, and so does a range tombstone;
-//! - a version under a manifest drop is hidden at every snapshot, so it goes too.
+//! - a version under a manifest drop is hidden at every snapshot, so it goes too;
+//! - what a mark ends ([`pscale_sst::over`]) is shadowed at the mark's own timestamp, and the mark
+//!   goes as a delete does, but only from a job whose range has all of its rows.
 
 use pscale_sst::entry::{EntryRef, KeyRange, Kind, RangeTombstone, cmp_key};
+use pscale_sst::over;
+use pscale_sst::reader::successor;
 use std::cmp::Ordering;
 
 /// The range tombstones that cover the key the merge is on, kept as the merge walks keys up.
@@ -64,7 +68,7 @@ pub(crate) enum Verdict {
     Duplicate,
     /// A newer version or tombstone at or below the horizon hides it from every snapshot.
     Shadowed,
-    /// A delete at or below the horizon in a bottom job: nothing older is left for it to hide.
+    /// A delete or a mark at or below the horizon in a bottom job: nothing older is left for it to hide.
     Delete,
     /// Under a manifest drop.
     Dropped,
@@ -75,27 +79,33 @@ pub(crate) enum Verdict {
 pub(crate) struct Gc {
     horizon: u64,
     bottom: bool,
+    /// The end of the job's range.
+    end: Option<Vec<u8>>,
     tombs: Tombs,
     drops: Vec<(KeyRange, u64)>,
+    /// The last mark at or below the horizon.
+    over: Option<over::Last>,
     key: Vec<u8>,
     prev: Option<u64>,
     started: bool,
 }
 
 impl Gc {
-    /// A filter at `horizon`; `bottom` when the job's inputs are every SST touching its range;
-    /// `drops` are the manifest's drops as (range, ts).
+    /// A filter at `horizon`; `bottom` when the job's inputs are every SST touching its range, which
+    /// goes up to `end`; `drops` are the manifest's drops as (range, ts).
     pub(crate) fn new(
         horizon: u64,
-        bottom: bool,
+        (bottom, end): (bool, Option<Vec<u8>>),
         tombs: Tombs,
         drops: Vec<(KeyRange, u64)>,
     ) -> Self {
         Gc {
             horizon,
             bottom,
+            end,
             tombs,
             drops,
+            over: None,
             key: Vec::with_capacity(64),
             prev: None,
             started: false,
@@ -124,12 +134,27 @@ impl Gc {
             .any(|(r, t)| e.ts < *t && r.contains(e.key))
         {
             Verdict::Dropped
-        } else if shadow <= self.horizon {
+        } else if shadow <= self.horizon || self.over.is_some_and(|o| o.ends(e)) {
             Verdict::Shadowed
+        } else if e.ts <= self.horizon && over::rows(e).is_some() {
+            self.over = Some(over::Last::of(e));
+            match self.bottom && self.covers(e.key) {
+                true => Verdict::Delete,
+                false => Verdict::Keep,
+            }
         } else if self.bottom && e.kind == Kind::Delete && e.ts <= self.horizon {
             Verdict::Delete
         } else {
             Verdict::Keep
+        }
+    }
+
+    /// Whether every key that begins with `prefix`, the current one, is in the job's range.
+    fn covers(&self, prefix: &[u8]) -> bool {
+        match (&self.end, successor(prefix)) {
+            (None, _) => true,
+            (Some(end), Some(next)) => *end >= next,
+            (Some(_), None) => false,
         }
     }
 
@@ -183,7 +208,7 @@ mod tests {
 
     #[test]
     fn the_newest_at_or_below_the_horizon_is_kept_and_older_ones_go() {
-        let mut gc = Gc::new(5, false, Tombs::default(), vec![]);
+        let mut gc = Gc::new(5, (false, None), Tombs::default(), vec![]);
         let es = [
             put(b"a", 9),
             put(b"a", 5),
@@ -192,7 +217,7 @@ mod tests {
             put(b"b", 2),
         ];
         assert_eq!(run(&mut gc, &es), [Keep, Keep, Shadowed, Shadowed, Keep]);
-        let mut gc = Gc::new(4, false, Tombs::default(), vec![]);
+        let mut gc = Gc::new(4, (false, None), Tombs::default(), vec![]);
         // a@3 is visible at snapshot 4: a@5 is above the horizon.
         assert_eq!(run(&mut gc, &es[..4]), [Keep, Keep, Keep, Shadowed]);
     }
@@ -200,18 +225,18 @@ mod tests {
     #[test]
     fn deletes_go_only_at_the_bottom_and_only_at_or_below_the_horizon() {
         let es = [del(b"a", 5), put(b"a", 3), del(b"b", 7), put(b"b", 2)];
-        let mut gc = Gc::new(5, false, Tombs::default(), vec![]);
+        let mut gc = Gc::new(5, (false, None), Tombs::default(), vec![]);
         assert_eq!(run(&mut gc, &es), [Keep, Shadowed, Keep, Keep]);
-        let mut gc = Gc::new(5, true, Tombs::default(), vec![]);
+        let mut gc = Gc::new(5, (true, None), Tombs::default(), vec![]);
         assert_eq!(run(&mut gc, &es), [Delete, Shadowed, Keep, Keep]);
-        let mut gc = Gc::new(7, true, Tombs::default(), vec![]);
+        let mut gc = Gc::new(7, (true, None), Tombs::default(), vec![]);
         assert_eq!(run(&mut gc, &es), [Delete, Shadowed, Delete, Shadowed]);
     }
 
     #[test]
     fn range_tombstones_shadow_what_they_cover_and_stay_above_the_bottom() {
         let t = Tombs::new(vec![tomb(b"b", b"d", 6), tomb(b"c", b"e", 9)]);
-        let mut gc = Gc::new(7, false, t, vec![]);
+        let mut gc = Gc::new(7, (false, None), t, vec![]);
         let es = [
             put(b"a", 1),
             put(b"b", 8),
@@ -226,26 +251,26 @@ mod tests {
             [Keep, Keep, Shadowed, Shadowed, Keep, Keep]
         );
         assert!(gc.keeps_tombstone(&tomb(b"b", b"d", 6)));
-        let gc = Gc::new(7, true, Tombs::new(vec![]), vec![]);
+        let gc = Gc::new(7, (true, None), Tombs::new(vec![]), vec![]);
         assert!(!gc.keeps_tombstone(&tomb(b"b", b"d", 6)));
         assert!(gc.keeps_tombstone(&tomb(b"b", b"d", 8)));
         // A tombstone's end is exclusive: the key at its end is not covered.
         let t = Tombs::new(vec![tomb(b"b", b"d", 6)]);
-        let mut gc = Gc::new(7, false, t, vec![]);
+        let mut gc = Gc::new(7, (false, None), t, vec![]);
         assert_eq!(
             run(&mut gc, &[put(b"c", 1), put(b"d", 2)]),
             [Shadowed, Keep]
         );
         // A tombstone above the horizon shadows nothing yet.
         let t = Tombs::new(vec![tomb(b"a", b"z", 9)]);
-        let mut gc = Gc::new(7, true, t, vec![]);
+        let mut gc = Gc::new(7, (true, None), t, vec![]);
         assert_eq!(run(&mut gc, &[put(b"k", 3)]), [Keep]);
     }
 
     #[test]
     fn duplicates_and_drops() {
         let drops = vec![(KeyRange::new(b"m", b"n"), 5)];
-        let mut gc = Gc::new(0, false, Tombs::default(), drops);
+        let mut gc = Gc::new(0, (false, None), Tombs::default(), drops);
         let es = [
             put(b"a", 3),
             put(b"a", 3),
@@ -262,7 +287,43 @@ mod tests {
         assert_eq!(gc.tombstones().len(), 0);
         // A drop at 5 hides versions below 5, not the one at 5.
         let drops = vec![(KeyRange::new(b"m", b"n"), 5)];
-        let mut gc = Gc::new(0, false, Tombs::default(), drops);
+        let mut gc = Gc::new(0, (false, None), Tombs::default(), drops);
         assert_eq!(run(&mut gc, &[put(b"m", 5), put(b"m", 4)]), [Keep, Dropped]);
+    }
+
+    #[test]
+    fn a_mark_ends_its_rows_and_stays_while_some_may_be_left() {
+        const P: [u8; 16] = *b"databasetab_ind_";
+        static MARK: [u8; 9] = *b"over\x09\0\0\0\0";
+        let mark = |ts| EntryRef {
+            value: &MARK,
+            ..put(&P, ts)
+        };
+        let es = [
+            mark(5),
+            put(b"databasetab_ind_a", 6),
+            put(b"databasetab_ind_a", 5),
+            del(b"databasetab_ind_b", 4),
+            put(b"databasetab_inda", 4),
+        ];
+        let judged = |horizon, bottom, end: Option<&[u8]>| {
+            let end = end.map(<[u8]>::to_vec);
+            let mut gc = Gc::new(horizon, (bottom, end), Tombs::default(), vec![]);
+            run(&mut gc, &es)
+        };
+        // Whoever reads at 4 may see them.
+        assert_eq!(judged(4, true, None), [Keep, Keep, Keep, Delete, Keep]);
+        let rows = [Keep, Shadowed, Shadowed, Keep];
+        let with = |mark| [&[mark], &rows[..]].concat();
+        assert_eq!(judged(5, false, None), with(Keep));
+        assert_eq!(judged(5, true, None), with(Delete));
+        // The job may leave files with rows of it out.
+        assert_eq!(judged(5, true, Some(b"databasetab_ind_z")), with(Keep));
+        assert_eq!(judged(5, true, Some(b"databasetab_ind`")), with(Delete));
+        assert_eq!(judged(5, true, Some(b"e")), with(Delete));
+        // One that is above the horizon ends nothing yet, nor does another row there.
+        let mut gc = Gc::new(9, (true, None), Tombs::default(), vec![]);
+        let row = [put(&P, 5), put(b"databasetab_ind_a", 4)];
+        assert_eq!(run(&mut gc, &row), [Keep, Keep]);
     }
 }
