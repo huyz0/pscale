@@ -13,6 +13,10 @@ use crate::func::Func;
 use crate::scalar::eval::Env;
 use crate::types::{Datum, SqlType};
 
+/// How many rows are counted before they are taken: one or a few mostly go one way together, which
+/// needs no list of them.
+const FEW: usize = 8;
+
 /// The rows no arm has taken yet: those of a selection, until some have.
 struct Open<'s> {
     all: Sel<'s>,
@@ -34,6 +38,19 @@ impl<'s> Open<'s> {
     /// Takes out the rows where `is` and returns them.
     fn take(&mut self, is: impl Fn(usize) -> bool) -> Vec<u32> {
         let n = self.rows().len();
+        if n <= FEW {
+            let mut hits = 0;
+            self.rows().for_each(|i| hits += usize::from(is(i)));
+            if hits == 0 {
+                return Vec::new();
+            }
+            if hits == n {
+                let mut yes = Vec::with_capacity(n);
+                self.rows().for_each(|i| yes.push(i as u32));
+                self.left = Some(Vec::new());
+                return yes;
+            }
+        }
         let (mut yes, mut no) = (vec![0; n], vec![0; n]);
         let (mut y, mut o) = (0, 0);
         // Without a branch: each row is written to both, and counts in one.

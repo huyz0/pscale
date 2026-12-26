@@ -44,6 +44,8 @@ fn record() {
             assert!(!is_error(&a), "{a:?}");
         }
         let mut c = login(&addr);
+        // As `test_setup.sql` does, for the files that go on as another user.
+        assert!(!is_error(&c.query("grant all on schema public to public")));
         for (sql, a) in run(&mut c, &setup(&text)) {
             assert!(!is_error(&a), "{sql}: {a:?}");
         }

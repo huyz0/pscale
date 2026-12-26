@@ -218,6 +218,9 @@ pub(super) fn needed(
 /// Adds what `stmt` alone reads or returns.
 fn read_by(stmt: &mut Statement, beside: &mut Option<Beside>, out: &mut BTreeSet<ColId>) {
     if let Some(b) = beside {
+        if let Statement::Update { cols, .. } | Statement::Delete { cols, .. } = stmt {
+            out.extend(cols.iter().copied());
+        }
         out.extend(b.cols.iter().map(|(id, _)| *id));
         b.recheck.iter_mut().for_each(|r| rel(r, out));
     }

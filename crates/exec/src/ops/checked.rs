@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use super::append;
+use super::project::List;
 use crate::error::{ExecError, Result};
 use crate::plan::{PhysicalPlan, TableRef};
 use crate::types::Schema;
@@ -14,6 +15,8 @@ pub(crate) struct Node {
     pub(super) schema: Arc<Schema>,
     /// The table it reads.
     pub(super) table: Option<Arc<TableRef>>,
+    /// The select list of a projection.
+    pub(super) list: Option<Arc<List>>,
     pub(super) children: Vec<Node>,
     /// Inputs that are built anew each time they run, in place of those in `children`.
     pub(super) again: Vec<Arc<Again>>,
@@ -90,8 +93,16 @@ pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
             (children, Vec::new())
         }
     };
+    let list = match plan {
+        PhysicalPlan::Project { exprs, .. } => {
+            let exprs = exprs.iter().map(|(e, _)| e.clone()).collect();
+            Some(Arc::new(List::new(exprs)))
+        }
+        _ => None,
+    };
     Ok(Node {
         schema: Arc::new(schema),
+        list,
         table: table.cloned().map(Arc::new),
         children,
         again,

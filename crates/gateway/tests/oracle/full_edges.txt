@@ -1,0 +1,92 @@
+# FULL JOIN at the limits: rows with null keys around a batch, conditions that are negated, compared with true and false or of parameters, keys that a filter above holds.
+create table l (a int, x int)
+create table r (b int, y int)
+insert into l select nullif(g % 700, 0), g from generate_series(1, 3000) g
+insert into r select nullif(g % 900, 5), g from generate_series(1, 3000) g
+select count(*), count(a), count(b), sum(x), sum(y) from l full join r on a = b
+select count(*), count(a), count(b), sum(x), sum(y) from l full join r on a = b and x < y
+select count(*), count(x), count(y), sum(y) from (select * from l where a is null) l full join r on a = b
+select count(*), count(x), count(y), sum(x) from l full join (select * from r where b is null) r on a = b
+select count(*), count(x), count(y) from (select * from l where a is null) l full join (select * from r where b is null) r on a = b
+select count(*), sum(x), sum(y) from (select null::int as a, g as x from generate_series(1, 2500) g) l full join (select null::int as b, g as y from generate_series(1, 2049) g) r on a = b
+select * from (select null::int as b, g as y from generate_series(1, 1024) g) r full join (values (1)) l (a) on a = b order by y limit 2
+select count(*), max(y) from (values (1)) l (a) full join (select null::int as b, g as y from generate_series(1, 1023) g) r on a = b
+select count(*), max(y) from (values (1)) l (a) full join (select null::int as b, g as y from generate_series(1, 1024) g) r on a = b
+select count(*), max(y) from (values (1)) l (a) full join (select null::int as b, g as y from generate_series(1, 1025) g) r on a = b
+select count(*), max(y) from (values (1)) l (a) full join (select g as b, g as y from generate_series(2, 1024) g union all select null, 3000) r on a = b
+select count(*), max(y) from (values (1)) l (a) full join (select g as b, g as y from generate_series(2, 1025) g union all select null, 3000) r on a = b
+create table p (a int, t bool)
+create table q (b int, u bool)
+insert into p values (1, true), (2, false), (null, null)
+insert into q values (1, false), (3, true), (null, null)
+select * from p full join q on not (a <> b) order by 1, 2, 3, 4
+select * from p full join q on not (a = b)
+select * from p full join q on (a = b) = true order by 1, 2, 3, 4
+select * from p full join q on (a = b) = false
+select * from p full join q on (a <> b) = false order by 1, 2, 3, 4
+select * from p full join q on (a = b) <> false order by 1, 2, 3, 4
+select * from p full join q on true = (a = b) order by 1, 2, 3, 4
+select * from p full join q on false = (a = b)
+select * from p full join q on false <> (a = b) order by 1, 2, 3, 4
+select * from p full join q on not (not (a = b)) order by 1, 2, 3, 4
+select * from p full join q on not (a <> b or t <> u) order by 1, 2, 3, 4
+select * from p full join q on not (a <> b and t <> u)
+select * from p full join q on (a = b and t) or (a = b and u) order by 1, 2, 3, 4
+select * from p full join q on (a = b and t) or (t = u and u)
+select * from p full join q on a = b and null order by 1, 2, 3, 4
+select * from p full join q on a = b or null order by 1, 2, 3, 4
+select * from p full join q on t = u order by 1, 2, 3, 4
+select * from p full join q on t = (a = b)
+select * from p full join q on (t and u) = true
+select * from p full join q on a = b and (t or u) = true order by 1, 2, 3, 4
+select * from p full join q on a = b and (t is null) = false order by 1, 2, 3, 4
+select * from p full join q on a = b and (t is null or true) order by 1, 2, 3, 4
+prepare one (bool) as select * from p full join q on a = b and $1 order by 1, 2, 3, 4
+execute one (true)
+execute one (false)
+prepare two (bool) as select * from p full join q on a = b or $1 order by 1, 2, 3, 4
+execute two (false)
+prepare three (bool, bool) as select * from p full join q on a = b and ($1 and $2) = true and (not $1) = false order by 1, 2, 3, 4
+execute three (true, true)
+execute three (true, false)
+prepare four (bool) as select * from p full join q on a = b and ($1 = true or t) order by 1, 2, 3, 4
+execute four (true)
+execute four (false)
+select * from p full join q on a = b where coalesce(a, b) = 1
+select * from p full join q on b = a where coalesce(a, b) = 1
+select * from p full join q on a = b where coalesce(b, a) = 3
+select * from p full join q on a = b where coalesce(a, 1) = 1 order by 1, 2, 3, 4
+select * from p full join q on a = b where coalesce(a, a) = 1
+select * from p full join q on a = b where coalesce(b, b) = 1
+select * from p full join q on a = b where coalesce(a, b) in (1, 3) order by 1, 2, 3, 4
+select * from p full join q on a + 1 = b where coalesce(a, b) = 3
+select * from p full join q on a + 1 = b where coalesce(a + 1, b) = 3
+# Comparisons of comparisons, whose sides are known only with the parameters.
+prepare five (bool, bool) as select * from p full join q on (a = b and $1) = $2 order by 1, 2, 3, 4
+execute five (true, true)
+execute five (false, false)
+prepare six (bool) as select * from p full join q on $1 = (a = b) order by 1, 2, 3, 4
+execute six (true)
+prepare seven (bool, bool) as select * from p full join q on (a = b or $1) = $2 order by 1, 2, 3, 4
+prepare eight (bool) as select * from p full join q on (not (a <> b)) = $1 order by 1, 2, 3, 4
+execute eight (true)
+prepare nine (bool, bool) as select * from p full join q on (not (a <> b or $1)) = $2 order by 1, 2, 3, 4
+execute nine (false, true)
+prepare ten (int, bool) as select * from p full join q on a + $1 = b and t = $2 order by 1, 2, 3, 4
+execute ten (0, true)
+execute ten (1, false)
+prepare eleven (bool) as select * from p full join q on (a = b) = (u or $1) order by 1, 2, 3, 4
+select * from p full join q on true = (a = b) order by 1, 2, 3, 4
+select * from p full join q on a = b and not (t < u) order by 1, 2, 3, 4
+select * from p full join q on a = b and (t < u) = false order by 1, 2, 3, 4
+select * from p full join q on a = b and not ((t < u) = true) order by 1, 2, 3, 4
+select * from p full join q on not (a < b)
+select * from p full join q on (a < b) = false
+select * from p full join q on (a = b and t) or null order by 1, 2, 3, 4
+select * from p full join q on (a = b and t) or (null and u) order by 1, 2, 3, 4
+create table same (a int, c int, d int)
+insert into same values (1, 1, 1), (1, 2, 2), (2, 2, 3), (3, 3, 4), (null, 3, 5)
+select * from same full join q on a = b and a = c where coalesce(a, c) = 1 order by 1, 2, 3, 4, 5
+select * from q full join same on a = b and a = c where coalesce(c, a) = 3 order by 1, 2, 3, 4, 5
+select * from same full join q on a = b and a = c where coalesce(a, b) = 1 order by 1, 2, 3, 4, 5
+select * from same full join q on a = b and a = c where coalesce(b, a) = 1 order by 1, 2, 3, 4, 5

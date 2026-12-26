@@ -1,0 +1,14 @@
+create table t (k int primary key, v int, w text default 'dw')
+create table s (k int, d int)
+insert into t values (1, 10, 'a'), (2, 20, 'b'), (3, 30, 'c')
+insert into s values (2, 200), (3, 300), (4, 400), (5, null)
+merge into t using s on t.k = s.k when matched then update set v = t.v + s.d when not matched then insert values (s.k, s.d)
+select * from t order by k
+merge into t using s on t.k = s.k when matched and s.d > 250 then delete when matched then do nothing when not matched by source then update set w = t.w || '!' returning merge_action(), t.*, s.*
+select * from t order by k
+with m as (merge into t using s on t.k = s.k and s.k < 4 when matched then delete when not matched by source and t.k > 2 then delete when not matched by target then insert (v, k) values (s.d, s.k + 100) returning merge_action(), t, s) select * from m order by 1, 2
+select * from t order by k
+insert into s values (2, 1)
+insert into t values (2, 1)
+merge into t using s on t.k = s.k when matched then delete
+merge into t using s on t.k = s.k when matched then update set v = 0

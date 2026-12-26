@@ -19,7 +19,7 @@ pub(super) struct Assigned {
     /// The columns that get something other than their defaults.
     pub(super) given: Vec<usize>,
     /// Each column in the order of the list, and whether only a part of it is set.
-    sets: Vec<(usize, bool)>,
+    pub(super) sets: Vec<(usize, bool)>,
 }
 
 impl Binder<'_> {
@@ -189,7 +189,7 @@ impl Binder<'_> {
                 part,
                 only_default: false,
             });
-            if let Some(e) = route.refuses(sets.collect()) {
+            if let Some(e) = route.refuses(vec![(false, sets.collect())]) {
                 return Ok(self.refused(e));
             }
             let all = assignments.iter_mut().map(|(_, e)| e);
@@ -219,6 +219,7 @@ impl Binder<'_> {
             row,
             check,
             options,
+            merge: None,
         })
     }
 

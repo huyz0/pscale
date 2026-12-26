@@ -302,6 +302,7 @@ pub fn location(n: &Node) -> i32 {
         Some(N::SortBy(s)) => s.node.as_deref().map_or(-1, location),
         Some(N::MinMaxExpr(m)) => m.location,
         Some(N::SqlvalueFunction(f)) => f.location,
+        Some(N::MergeSupportFunc(f)) => f.location,
         Some(N::SetToDefault(d)) => d.location,
         Some(N::AArrayExpr(a)) => a.location,
         Some(N::RowExpr(r)) => r.location,

@@ -1,0 +1,158 @@
+permutation b1 m1 s1 c1 b2 m2 s2 c2
+step b1: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer b1
+  done BEGIN
+  ready T
+step m1: MERGE INTO tgt USING src ON tgt.id = src.id              WHEN MATCHED THEN UPDATE SET val = src.val              WHEN NOT MATCHED THEN INSERT VALUES (src.id, src.val);
+answer m1
+  done MERGE 3
+  ready T
+step s1: SELECT * FROM tgt;
+answer s1
+  columns id:23:4:-1:0 val:23:4:-1:0
+  row 1 | 10
+  row 2 | 20
+  row 3 | 30
+  done SELECT 3
+  ready T
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+step b2: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer b2
+  done BEGIN
+  ready T
+step m2: MERGE INTO tgt USING src ON tgt.id = src.id              WHEN MATCHED THEN UPDATE SET val = src.val              WHEN NOT MATCHED THEN INSERT VALUES (src.id, src.val);
+answer m2
+  done MERGE 3
+  ready T
+step s2: SELECT * FROM tgt;
+answer s2
+  columns id:23:4:-1:0 val:23:4:-1:0
+  row 1 | 10
+  row 2 | 20
+  row 3 | 30
+  done SELECT 3
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+permutation b1 b2 m1 hj m2 c1 c2 s1
+step b1: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer b1
+  done BEGIN
+  ready T
+step b2: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer b2
+  done BEGIN
+  ready T
+step m1: MERGE INTO tgt USING src ON tgt.id = src.id              WHEN MATCHED THEN UPDATE SET val = src.val              WHEN NOT MATCHED THEN INSERT VALUES (src.id, src.val);
+answer m1
+  done MERGE 3
+  ready T
+step hj: SET LOCAL enable_mergejoin = off; SET LOCAL enable_nestloop = off;
+answer hj
+  done SET
+  done SET
+  ready T
+step m2: MERGE INTO tgt USING src ON tgt.id = src.id              WHEN MATCHED THEN UPDATE SET val = src.val              WHEN NOT MATCHED THEN INSERT VALUES (src.id, src.val);
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer m2
+  done MERGE 3
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step s1: SELECT * FROM tgt;
+answer s1
+  columns id:23:4:-1:0 val:23:4:-1:0
+  row 1 | 10
+  row 2 | 20
+  row 3 | 30
+  done SELECT 3
+  ready I
+permutation b1 b2 m1 mj m2 c1 c2 s1
+step b1: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer b1
+  done BEGIN
+  ready T
+step b2: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer b2
+  done BEGIN
+  ready T
+step m1: MERGE INTO tgt USING src ON tgt.id = src.id              WHEN MATCHED THEN UPDATE SET val = src.val              WHEN NOT MATCHED THEN INSERT VALUES (src.id, src.val);
+answer m1
+  done MERGE 3
+  ready T
+step mj: SET LOCAL enable_hashjoin = off; SET LOCAL enable_nestloop = off;
+answer mj
+  done SET
+  done SET
+  ready T
+step m2: MERGE INTO tgt USING src ON tgt.id = src.id              WHEN MATCHED THEN UPDATE SET val = src.val              WHEN NOT MATCHED THEN INSERT VALUES (src.id, src.val);
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer m2
+  done MERGE 3
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step s1: SELECT * FROM tgt;
+answer s1
+  columns id:23:4:-1:0 val:23:4:-1:0
+  row 1 | 10
+  row 2 | 20
+  row 3 | 30
+  done SELECT 3
+  ready I
+permutation b1 b2 m1 nl m2 c1 c2 s1
+step b1: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer b1
+  done BEGIN
+  ready T
+step b2: BEGIN ISOLATION LEVEL READ COMMITTED;
+answer b2
+  done BEGIN
+  ready T
+step m1: MERGE INTO tgt USING src ON tgt.id = src.id              WHEN MATCHED THEN UPDATE SET val = src.val              WHEN NOT MATCHED THEN INSERT VALUES (src.id, src.val);
+answer m1
+  done MERGE 3
+  ready T
+step nl: SET LOCAL enable_hashjoin = off; SET LOCAL enable_mergejoin = off;
+answer nl
+  done SET
+  done SET
+  ready T
+step m2: MERGE INTO tgt USING src ON tgt.id = src.id              WHEN MATCHED THEN UPDATE SET val = src.val              WHEN NOT MATCHED THEN INSERT VALUES (src.id, src.val);
+waits
+step c1: COMMIT;
+answer c1
+  done COMMIT
+  ready I
+answer m2
+  done MERGE 3
+  ready T
+step c2: COMMIT;
+answer c2
+  done COMMIT
+  ready I
+step s1: SELECT * FROM tgt;
+answer s1
+  columns id:23:4:-1:0 val:23:4:-1:0
+  row 1 | 10
+  row 2 | 20
+  row 3 | 30
+  done SELECT 3
+  ready I

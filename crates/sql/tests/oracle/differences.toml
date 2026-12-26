@@ -75,11 +75,6 @@ reason = "a CHECK or a COPY's WHERE names a table's row, which is made for neith
 # Met by the regression tests ported from Postgres (tests/oracle/regress).
 
 [[refused]]
-feature = "MERGE"
-reason = "MERGE is outside the M3 statements"
-masks = ["42601"]
-
-[[refused]]
 feature = "function numeric_inc"
 reason = "an internal support function; never callable in pscale"
 

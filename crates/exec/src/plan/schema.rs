@@ -279,7 +279,7 @@ impl PhysicalPlan {
                 check,
                 conflict,
             } => {
-                check_tests(check.as_ref(), table)?;
+                check_tests(check.as_ref(), &table.columns)?;
                 if let Some(u) = conflict.as_ref().and_then(|c| c.update.as_ref()) {
                     u.schema()?;
                 }
@@ -309,10 +309,11 @@ impl PhysicalPlan {
                 returning,
                 check,
                 joined,
+                merge: _,
             } => {
-                check_tests(check.as_ref(), table)?;
                 let s = source.schema()?;
                 let columns = check_whole_rows(table, joined, &s)?;
+                check_tests(check.as_ref(), &columns)?;
                 for (c, e) in assignments {
                     check_fits(e, &s, column(&table.columns, *c)?.ty)?;
                 }
@@ -381,8 +382,8 @@ impl PhysicalPlan {
 }
 
 /// A write's `check` gives a number over the table's columns.
-fn check_tests(check: Option<&Expr>, table: &TableRef) -> Result<()> {
-    check.map_or(Ok(()), |e| check_fits(e, &table.columns, SqlType::INT4))
+fn check_tests(check: Option<&Expr>, columns: &[Field]) -> Result<()> {
+    check.map_or(Ok(()), |e| check_fits(e, columns, SqlType::INT4))
 }
 
 fn mismatch(message: String) -> ExecError {

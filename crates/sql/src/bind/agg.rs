@@ -155,6 +155,12 @@ impl Binder<'_> {
     fn reads_own<'a>(&self, exprs: impl Iterator<Item = &'a Expr>) -> SqlResult<()> {
         let mut read = Vec::new();
         exprs.for_each(|e| e.columns(&mut read));
+        // `merge_action()` is no column of a query.
+        if let Some((_, action)) = &self.merge_action {
+            let mut its = Vec::new();
+            action.columns(&mut its);
+            read.retain(|id| !its.contains(id));
+        }
         let own = |id: &ColId| {
             let items = self.scopes.last().map_or(&[][..], |s| &s.items);
             items.iter().flat_map(|i| &i.cols).any(|c| c.id == *id)

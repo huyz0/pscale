@@ -8,6 +8,8 @@ pub(crate) enum Clause {
     /// The condition of a `COPY FROM`.
     CopyWhere,
     JoinOn,
+    /// The condition of a `WHEN` of a `MERGE`.
+    MergeWhen,
     Having,
     GroupBy,
     OrderBy,
@@ -58,6 +60,7 @@ impl Clause {
                 "aggregate functions are not allowed in COPY FROM WHERE conditions"
             }
             Clause::JoinOn => "aggregate functions are not allowed in JOIN conditions",
+            Clause::MergeWhen => "aggregate functions are not allowed in MERGE WHEN conditions",
             Clause::GroupBy => "aggregate functions are not allowed in GROUP BY",
             Clause::Limit => "aggregate functions are not allowed in LIMIT",
             Clause::Offset => "aggregate functions are not allowed in OFFSET",
@@ -95,6 +98,7 @@ impl Clause {
             Clause::Where => "window functions are not allowed in WHERE",
             Clause::CopyWhere => "window functions are not allowed in COPY FROM WHERE conditions",
             Clause::JoinOn => "window functions are not allowed in JOIN conditions",
+            Clause::MergeWhen => "window functions are not allowed in MERGE WHEN conditions",
             Clause::GroupBy => "window functions are not allowed in GROUP BY",
             Clause::Having => "window functions are not allowed in HAVING",
             Clause::Limit => "window functions are not allowed in LIMIT",
@@ -128,6 +132,7 @@ impl Clause {
             Clause::Where => "WHERE",
             Clause::CopyWhere => "COPY FROM WHERE conditions",
             Clause::JoinOn => "JOIN conditions",
+            Clause::MergeWhen => "MERGE WHEN conditions",
             Clause::Having => "HAVING",
             Clause::Limit => "LIMIT",
             Clause::Offset => "OFFSET",

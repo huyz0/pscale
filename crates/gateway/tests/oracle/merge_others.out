@@ -1,0 +1,597 @@
+> create table t (k int primary key, v int, w text)
+done CREATE TABLE
+ready I
+> create table s (k int, d int)
+done CREATE TABLE
+ready I
+> insert into t values (1, 10, 'a'), (2, 20, 'b'), (3, 30, 'c')
+done INSERT 0 3
+ready I
+> insert into s values (2, 200), (3, 300), (4, 400)
+done INSERT 0 3
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = 99 where k = 2
+done UPDATE 1
+ready T
+> @B & merge into t using s on t.k = s.k when matched and t.v = 20 then delete when matched and t.v = 99 then update set v = t.v + s.d, w = 'seen' when matched then update set w = 'late' when not matched then insert values (s.k, s.d) returning merge_action(), t.*, s.*
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns merge_action:25:-1:-1:0 k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0 k:23:4:-1:0 d:23:4:-1:0
+row UPDATE | 2 | 299 | seen | 2 | 200
+row UPDATE | 3 | 30 | late | 3 | 300
+row INSERT | 4 | 400 | null | 4 | 400
+done MERGE 3
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 1 | 10 | a
+row 2 | 299 | seen
+row 3 | 30 | late
+row 4 | 400 | null
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = 1 where k = 2
+done UPDATE 1
+ready T
+> @B & merge into t using s on t.k = s.k when matched and t.v > 100 then delete
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done MERGE 1
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 1 | 10 | a
+row 2 | 1 | seen
+row 3 | 30 | late
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = -1 where k = 2
+done UPDATE 1
+ready T
+> @B & merge into t using s on t.k = s.k and t.v >= 0 when matched then update set w = 'm' when not matched by source and t.k = 2 then update set w = 'alone' when not matched and s.k = 2 then insert values (s.k + 100, s.d, 'other') returning merge_action(), t.*, s.*
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns merge_action:25:-1:-1:0 k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0 k:23:4:-1:0 d:23:4:-1:0
+row UPDATE | 2 | -1 | alone | 2 | 200
+row INSERT | 102 | 200 | other | 2 | 200
+row UPDATE | 3 | 30 | m | 3 | 300
+done MERGE 3
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 1 | 10 | a
+row 2 | -1 | alone
+row 3 | 30 | m
+row 102 | 200 | other
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = 5 where k = 2
+done UPDATE 1
+ready T
+> @B & merge into t using s on t.k = s.k and t.v < 0 when matched then update set w = 'm' when not matched then insert values (s.k + 200, s.d, 'other')
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done MERGE 3
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 1 | 10 | a
+row 2 | 5 | alone
+row 3 | 30 | m
+row 102 | 200 | other
+row 202 | 200 | other
+row 203 | 300 | other
+row 204 | 400 | other
+done SELECT 7
+ready I
+> delete from t where k > 100
+done DELETE 4
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = -5 where k = 2
+done UPDATE 1
+ready T
+> @B & merge into t using s on t.k = s.k and t.v > 0 when matched then update set w = 'm' when not matched by source and t.k = 2 then delete
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done MERGE 2
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 1 | 10 | a
+row 3 | 30 | m
+done SELECT 2
+ready I
+> insert into t values (2, 20, 'b') on conflict do nothing
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where k = 2
+done DELETE 1
+ready T
+> @B & merge into t using s on t.k = s.k when matched then update set w = 'm' when not matched then insert values (s.k, s.d, 'back')
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done MERGE 3
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 1 | 10 | a
+row 2 | 200 | back
+row 3 | 30 | m
+row 4 | 400 | back
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where k = 2
+done DELETE 1
+ready T
+> @B & merge into t using s on t.k = s.k when matched then delete when not matched by source then delete
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done MERGE 3
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+done SELECT 0
+ready I
+> insert into t values (1, 10, 'a'), (2, 20, 'b'), (3, 30, 'c')
+done INSERT 0 3
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where k = 1
+done DELETE 1
+ready T
+> @B & merge into t using s on t.k = s.k when not matched by source then update set w = 'left' when not matched then insert values (s.k, s.d, 'new')
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done MERGE 1
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 2 | 20 | b
+row 3 | 30 | c
+row 4 | 400 | new
+done SELECT 3
+ready I
+> insert into t values (1, 10, 'a') on conflict do nothing
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set k = 50 where k = 3
+done UPDATE 1
+ready T
+> @B & merge into t using s on t.k = s.k when matched then update set w = 'm' when not matched then insert values (s.k, s.d, 'new')
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done MERGE 3
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 1 | 10 | a
+row 2 | 20 | m
+row 3 | 300 | new
+row 4 | 400 | m
+row 50 | 30 | c
+done SELECT 5
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (9, 9, 'first')
+done INSERT 0 1
+ready T
+> @B & merge into t using (values (9, 1)) as x (k, d) on t.k = x.k when matched then update set w = 'm' when not matched then insert values (x.k, x.d, 'second')
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(9) already exists. | s public | t t | n t_pkey
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (19, 9, 'first')
+done INSERT 0 1
+ready T
+> @B & merge into t using (values (19, 1)) as x (k, d) on t.k = x.k when matched then update set w = 'm' when not matched then insert values (x.k, x.d, 'second')
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done MERGE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = 77 where k = 1
+done UPDATE 1
+ready T
+> @B & merge into t using (values (1, 1)) as x (k, d) on t.k = x.k when matched and v = 77 then delete when matched then update set w = 'kept'
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done MERGE 1
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 1 | 10 | kept
+row 2 | 20 | m
+row 3 | 300 | new
+row 4 | 400 | m
+row 9 | 9 | first
+row 19 | 1 | second
+row 50 | 30 | c
+done SELECT 7
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = 78 where k = 1
+done UPDATE 1
+ready T
+> @B merge into t using (values (1, 1)) as x (k, d) on t.k = x.k when matched and v = 78 then delete when matched then do nothing
+done MERGE 0
+ready I
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = 79 where k = 1
+done UPDATE 1
+ready T
+> @B & merge into t using (values (1, 1), (1, 2)) as x (k, d) on t.k = 1 when matched and v = 79 and d = 1 then do nothing when matched then update set w = 'by ' || d
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done MERGE 1
+ready I
+> select * from t where k = 1
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 1 | 79 | by 2
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = 80 where k = 1
+done UPDATE 1
+ready T
+> @B & merge into t using (values (1, 1), (1, 2)) as x (k, d) on t.k = 1 when matched then update set w = 'by ' || d
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 21000 | M MERGE command cannot affect row a second time | H Ensure that not more than one source row matches any one target row.
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = 81 where k = 1
+done UPDATE 1
+ready T
+> @B begin isolation level repeatable read
+done BEGIN
+ready T
+> @B select v from t where k = 1
+columns v:23:4:-1:0
+row 80
+done SELECT 1
+ready T
+> @B & merge into t using (values (1, 1)) as x (k, d) on t.k = x.k when matched then update set w = 'rr'
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where k = 1
+done DELETE 1
+ready T
+> @B begin isolation level repeatable read
+done BEGIN
+ready T
+> @B & merge into t using (values (1, 1)) as x (k, d) on t.k = x.k when matched then update set w = 'rr' when not matched then insert values (x.k, x.d)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 40001 | M could not serialize access due to concurrent delete
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> insert into t values (1, 10, 'a')
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = 11 where k = 1
+done UPDATE 1
+ready T
+> update s set d = 1000 where k = 2
+done UPDATE 1
+ready T
+> @B & merge into t using (values (1, 1)) as x (k, d) on t.k = x.k when matched and exists (select from s where s.d = t.v + 989) then delete when matched then update set v = (select max(d) from s) + t.v
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done MERGE 1
+ready I
+> select * from t where k = 1
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 1 | 411 | a
+done SELECT 1
+ready I
+> create table f (a int, b int)
+done CREATE TABLE
+ready I
+> insert into f values (1, 1), (1, 2), (2, 1)
+done INSERT 0 3
+ready I
+> begin
+done BEGIN
+ready T
+> update f set b = b + 10 where a = 1
+done UPDATE 2
+ready T
+> @B & merge into f using (values (1), (3)) as x (k) on a = k when matched and b = 11 then delete when matched then update set b = -b when not matched then insert values (k, 0) when not matched by source then update set b = 5
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done MERGE 4
+ready I
+> select * from f order by a, b
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | -12
+row 2 | 5
+row 3 | 0
+done SELECT 3
+ready I
+> create view big as select * from t where v > 5 with check option
+done CREATE VIEW
+ready I
+> update t set v = 10 where k = 1
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = 1 where k = 1
+done UPDATE 1
+ready T
+> @B & merge into big using (values (1)) as x (k) on big.k = x.k when matched then update set w = 'big' when not matched then insert values (x.k + 30, 30, 'thirty')
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done MERGE 1
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 1 | 1 | a
+row 2 | 20 | m
+row 3 | 300 | new
+row 4 | 400 | m
+row 9 | 9 | first
+row 19 | 1 | second
+row 31 | 30 | thirty
+row 50 | 30 | c
+done SELECT 8
+ready I
+> create table ws (k int primary key, v int)
+done CREATE TABLE
+ready I
+> create view vv as select * from ws where v >= 0
+done CREATE VIEW
+ready I
+> insert into ws values (1, 1), (2, 2)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> update ws set v = -1 where k = 2
+done UPDATE 1
+ready T
+> @B & merge into vv using (values (1)) s (k) on vv.k = s.k when not matched by source then delete
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done MERGE 1
+ready I
+> select * from ws order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 1 | 1
+done SELECT 1
+ready I
+> truncate ws
+done TRUNCATE TABLE
+ready I
+> insert into ws values (1, 1), (2, 2)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> update ws set v = -1 where k = 2
+done UPDATE 1
+ready T
+> @B & merge into vv using (values (2)) s (k) on vv.k = s.k when matched then update set v = 50 when not matched by source and vv.k = 2 then delete when not matched then insert values (s.k + 10, 0)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done MERGE 2
+ready I
+> select * from ws order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 1 | 1
+row 12 | 0
+done SELECT 2
+ready I
+> truncate ws
+done TRUNCATE TABLE
+ready I
+> insert into ws values (1, 1), (2, 2)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> update ws set v = -1 where k = 2
+done UPDATE 1
+ready T
+> @B & merge into vv using (values (2)) s (k) on vv.k = s.k when matched then update set v = 50 when not matched by source and vv.k = 2 then delete
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done MERGE 0
+ready I
+> select * from ws order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 1 | 1
+row 2 | -1
+done SELECT 2
+ready I
+> create table w (k int primary key, v int)
+done CREATE TABLE
+ready I
+> insert into w values (1, 1), (2, 2), (3, 3)
+done INSERT 0 3
+ready I
+> begin
+done BEGIN
+ready T
+> update w set v = v + 10
+done UPDATE 3
+ready T
+> @B & with m as (merge into w using (values (null::int, 1), (7, 5), (null, 6)) as x (n, k) on w.k = x.k when matched then update set v = -w.v when not matched by source and w.k = 3 then delete when not matched by source then update set v = 0 when not matched then insert values (x.k * 10, x.n) returning merge_action(), w.*, x.n, x.k as xk) select * from m order by k
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns merge_action:25:-1:-1:0 k:23:4:-1:0 v:23:4:-1:0 n:23:4:-1:0 xk:23:4:-1:0
+row UPDATE | 1 | -11 | null | 1
+row UPDATE | 2 | 0 | null | null
+row DELETE | 3 | 13 | null | null
+row INSERT | 50 | 7 | 7 | 5
+row INSERT | 60 | null | null | 6
+done SELECT 5
+ready I
+> select * from w order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 1 | -11
+row 2 | 0
+row 50 | 7
+row 60 | null
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> update w set k = k + 100 where k = 1
+done UPDATE 1
+ready T
+> @B & with m as (merge into w using (values (null::int, 1), (null, 6)) as x (n, k) on w.k = x.k when matched then update set v = -w.v when not matched by source and w.v = 0 then delete when not matched by source then update set v = coalesce(w.v, 0) + 1 when not matched then insert values (x.k * 11, x.n) returning merge_action(), w.*, x.n) select * from m order by k
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns merge_action:25:-1:-1:0 k:23:4:-1:0 v:23:4:-1:0 n:23:4:-1:0
+row DELETE | 2 | 0 | null
+row INSERT | 11 | null | null
+row UPDATE | 50 | 8 | null
+row UPDATE | 60 | 1 | null
+row INSERT | 66 | null | null
+row UPDATE | 101 | -10 | null
+done SELECT 6
+ready I
+> select * from w order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 11 | null
+row 50 | 8
+row 60 | 1
+row 66 | null
+row 101 | -10
+done SELECT 5
+ready I

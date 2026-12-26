@@ -1,0 +1,80 @@
+# What MERGE refuses, with Postgres's words and places.
+create table t (k int primary key, v int not null, w varchar(3) check (w <> 'no'), id int generated always as identity, u int unique)
+create table s (k int, d int, w text)
+insert into t (k, v, w) values (1, 10, 'a'), (2, 20, 'b'), (3, 30, 'c')
+insert into s values (2, 200, 'x'), (3, null, 'long'), (4, 400, 'no'), (5, 500, 'ok')
+merge into none using s on true when matched then delete
+merge into t using none on true when matched then delete
+merge into t using s on t.k = s.k when matched then delete when matched then do nothing
+merge into t using s on t.k = s.k when not matched then do nothing when not matched by target and true then do nothing
+merge into t using s on t.k when matched then delete
+merge into t using s on t.k = s.k when matched and s.d then delete
+merge into t using s on t.k = s.k when matched and count(*) > 1 then delete
+merge into t using s on count(*) = 1 when matched then delete
+merge into t using s on t.k = s.k when matched and row_number() over () > 1 then delete
+merge into t using s on t.k = s.k when matched and generate_series(1, 2) > 1 then delete
+merge into t using s on t.k = s.k when matched then update set v = generate_series(1, 2)
+merge into t using s on t.k = s.k when matched then update set v = sum(s.d)
+merge into t using s on t.k = s.k when not matched then insert values (generate_series(1, 2))
+merge into t using s on t.k = s.k when not matched then insert values (max(s.k), 1)
+merge into t using s on t.k = s.k when not matched then insert values (t.k, 1)
+merge into t using s on t.k = s.k when not matched and t.v = 1 then insert values (1, 1)
+merge into t using s on t.k = s.k when not matched and v = 1 then insert values (1, 1)
+merge into t using s on t.k = s.k when not matched by source and s.d = 1 then delete
+merge into t using s on t.k = s.k when not matched by source and d = 1 then delete
+merge into t using s on t.k = s.k when not matched by source then update set v = d
+merge into t using s on t.k = s.k when matched then update set nothing = 1
+merge into t using s on t.k = s.k when matched then update set t.v = 1
+merge into t using s on t.k = s.k when matched then update set v = 1, v = 2
+merge into t using s on t.k = s.k when matched and w = 'x' then delete
+merge into t using s on t.k = s.k when matched then update set v = 'x'
+merge into t using s on t.k = s.k when matched then update set v = now()
+merge into t using s on t.k = s.k when matched then update set id = 4
+merge into t using s on t.k = s.k when not matched then insert (k, k) values (1, 2)
+merge into t using s on t.k = s.k when not matched then insert (k, x) values (1, 2)
+merge into t using s on t.k = s.k when not matched then insert (k) values (1, 2)
+merge into t using s on t.k = s.k when not matched then insert (k, v) values (1)
+merge into t using s on t.k = s.k when not matched then insert values (1, 2, 'a', 4, 5, 6)
+merge into t using s on t.k = s.k when not matched then insert (k, v, id) values (1, 2, 3)
+merge into t using s on t.k = s.k when not matched then insert values (1), (2)
+merge into t using s on t.k = s.k when not matched then insert select 1
+merge into t using s on t.k = s.k when matched then insert values (1)
+merge into t using s on t.k = s.k when not matched then delete
+merge into t using s on t.k = s.k when not matched then update set v = 1
+merge into t using s on t.k = s.k when not matched by source then insert values (1)
+merge into t using s on t.k = s.k
+merge into t using s when matched then delete
+merge into t on true when matched then delete
+merge into t using t on true when matched then delete
+merge into t using s as t on true when matched then delete
+merge into t using (select t.k) x on true when matched then delete
+merge into t using lateral (select t.k) x on true when matched then delete
+merge into t using s on t.k = s.k when matched then delete returning merge_action(1)
+merge into t using s on t.k = s.k when matched then delete returning count(*)
+merge into t using s on t.k = s.k when matched then delete returning x
+merge into t using s on t.k = s.k and merge_action() = 'x' when matched then delete
+merge into t using s on t.k = s.k when matched and merge_action() = 'x' then delete
+select merge_action()
+insert into s values (1) returning merge_action()
+with recursive x as (select 1 as a) merge into t using x on t.k = x.a when matched then delete
+create sequence q
+merge into q using s on true when matched then delete
+prepare p as merge into t using s on t.k = $1 when matched then delete
+execute p
+execute p ('x')
+# While it runs.
+merge into t using s on t.k = s.k when matched and s.k = 3 then update set w = s.w
+merge into t using s on t.k = s.k when matched then update set v = s.d
+merge into t using s on t.k = s.k when not matched and s.k = 4 then insert (k, v, w) values (s.k, s.d, s.w)
+merge into t using s on t.k = s.k when not matched and s.k = 5 then insert (k) values (s.k)
+merge into t using s on t.k = s.k when not matched and s.k = 5 then insert (k, v) values (1, 1)
+merge into t using s on t.k = s.k when matched then update set k = 1
+merge into t using s on t.k = s.k when matched then update set u = 7
+merge into t using s on t.k = s.k when not matched then insert (k, v, u) values (s.k, 1, 1)
+merge into t using s on true when matched and t.k = 1 then update set v = 1
+merge into t using s on true when matched and t.k = 1 then delete
+merge into t using s on true when matched and t.k = 1 and s.k = 2 then delete when matched and t.k = 1 then do nothing
+select k, v, w, u from t order by k
+merge into t using s on t.k = s.k when not matched and s.k = 5 then insert (k, v, id) overriding system value values (s.k, 1, 77)
+merge into t using s on t.k = s.k + 2 when not matched then insert (k, v, id) overriding user value values (s.k + 2, 1, 78)
+select k, v, w, id > 3 from t order by k

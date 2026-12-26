@@ -21,7 +21,7 @@ float8	136	18
 functional_deps	0	34
 guc	169	15
 horology	388	0
-identity	165	62
+identity	173	60
 inet	93	4
 insert	46	207
 insert_conflict	120	85
@@ -37,6 +37,7 @@ jsonpath	223	0
 limit	54	8
 macaddr	30	0
 macaddr8	66	0
+merge	382	99
 money	109	0
 name	39	0
 numeric	437	513
@@ -74,10 +75,10 @@ update	74	95
 uuid	40	0
 varchar	8	10
 window	268	28
-with	177	46
+with	184	43
 foreign_key	514	475
 create_view	209	68
-updatable_views	388	435
+updatable_views	403	517
 vacuum	132	110
 truncate	115	42
 namespace	33	5

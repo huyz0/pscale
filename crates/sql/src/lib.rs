@@ -96,10 +96,6 @@ mod api_tests {
         let c = MemCatalog::new();
         let s = Settings::default();
         for (sql, tag) in [
-            (
-                "merge into t using u on true when matched then delete",
-                "MERGE",
-            ),
             ("create table t (a int)", "CREATE TABLE"),
             ("create table t as select 1", "CREATE TABLE AS"),
             ("create index on t (a)", "CREATE INDEX"),

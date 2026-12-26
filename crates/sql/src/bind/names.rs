@@ -77,7 +77,6 @@ impl Names {
 /// Postgres's command tag for a statement kind the binder does not take (`cmdtaglist.h`).
 pub(super) fn statement(node: &N) -> &'static str {
     match node {
-        N::MergeStmt(_) => "MERGE",
         N::CreateStmt(_) => "CREATE TABLE",
         N::CreateTableAsStmt(_) => "CREATE TABLE AS",
         N::IndexStmt(_) => "CREATE INDEX",

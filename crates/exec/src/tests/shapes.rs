@@ -167,6 +167,7 @@ fn every_node_lists_its_expressions_and_inputs() {
         ),
         (
             PhysicalPlan::Update {
+                merge: None,
                 table: table(),
                 assignments: vec![(1, Expr::lit(Datum::Text("z".into())))],
                 source: scan(),

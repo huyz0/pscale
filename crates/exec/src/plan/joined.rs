@@ -15,6 +15,41 @@ pub struct Joined {
     pub recheck: Option<PhysicalPlan>,
 }
 
+/// What is done with a row of a `MERGE`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// The values of its columns become a new row.
+    Insert,
+    /// They become those of the row that it is.
+    Update,
+    /// The row that it is goes.
+    Delete,
+}
+
+impl Action {
+    /// Its name, as `MERGE_ACTION()` gives it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Action::Insert => "INSERT",
+            Action::Update => "UPDATE",
+            Action::Delete => "DELETE",
+        }
+    }
+}
+
+/// What makes a [`PhysicalPlan::Update`] a `MERGE`. The last of its [`Joined::columns`] is an `int4`: the
+/// place in `actions` of what is done with the row, null for nothing. A row that is inserted has nulls
+/// where the others have the table's columns.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Merge {
+    /// What its `WHEN`s do.
+    pub actions: Vec<Action>,
+    /// The columns that those set which update.
+    pub updates: Vec<usize>,
+    /// Which of [`Joined::columns`] is null where the row was joined to none, if there may be such.
+    pub from: Option<usize>,
+}
+
 /// What an `INSERT` does with a row that another is in the way of.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OnConflict {

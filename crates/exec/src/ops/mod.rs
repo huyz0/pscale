@@ -348,11 +348,13 @@ fn build_op(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Boxe
         PhysicalPlan::Filter { input, predicate } => {
             Box::new(Filter::new(child(0, input)?, predicate.clone()))
         }
-        PhysicalPlan::Project { input, exprs } => {
+        PhysicalPlan::Project { input, .. } => {
             let mut input = child(0, input)?;
-            let exprs: Vec<Expr> = exprs.iter().map(|(e, _)| e.clone()).collect();
-            fields::tell(&mut input, &exprs);
-            Box::new(Project::new(input, exprs, schema))
+            let Some(list) = &node.list else {
+                unreachable!("made when the plan was checked")
+            };
+            fields::tell(&mut input, list.exprs());
+            Box::new(Project::of(input, Arc::clone(list), schema))
         }
         PhysicalPlan::Expand {
             input,

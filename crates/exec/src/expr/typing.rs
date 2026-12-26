@@ -162,6 +162,32 @@ impl Expr {
     }
 }
 
+impl Expr {
+    /// [`Self::ty`] of what was checked already, where that needs no look at conditions: `column` gives
+    /// the types of the input's columns.
+    pub(crate) fn plain_ty(&self, column: &dyn Fn(usize) -> SqlType) -> Option<SqlType> {
+        match self {
+            Expr::Column(i) => Some(column(*i)),
+            Expr::Literal { ty, .. } | Expr::Param { ty, .. } | Expr::InitRef { ty, .. } => {
+                Some(*ty)
+            }
+            Expr::Binary { op, left, right } => {
+                binary_type(*op, left.plain_ty(column)?, right.plain_ty(column)?).ok()
+            }
+            Expr::Case {
+                whens,
+                otherwise: Some(otherwise),
+                ..
+            } => {
+                let ty = otherwise.plain_ty(column)?;
+                let same = |(_, then): &(Expr, Expr)| then.plain_ty(column) == Some(ty);
+                whens.iter().all(same).then_some(ty)
+            }
+            _ => None,
+        }
+    }
+}
+
 pub(super) fn mismatch(message: String) -> ExecError {
     ExecError::new(SqlState::DatatypeMismatch, message)
 }
