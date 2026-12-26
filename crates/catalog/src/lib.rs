@@ -10,6 +10,7 @@
 
 mod alter;
 mod build;
+mod comment;
 pub mod covered;
 mod database;
 mod define;

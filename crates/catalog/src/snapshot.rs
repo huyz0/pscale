@@ -12,6 +12,7 @@ use pscale_sql::types::SqlType;
 use pscale_sql::{CheckDef, ColumnDef, Identity, IndexDef, SequenceDef, TableDef};
 use pscale_store::Txn;
 
+use crate::comment::Comments;
 use crate::database::is_private;
 use crate::define::schema_known;
 use crate::relations::Indexes;
@@ -104,6 +105,7 @@ pub struct Snapshot {
     pub(crate) indexes: Indexes,
     sequences: Arc<Sequences>,
     pub(crate) views: Arc<Views>,
+    pub(crate) comments: Arc<Comments>,
 }
 
 #[derive(Debug, Default)]
@@ -205,6 +207,7 @@ impl Snapshot {
             version,
             sequences: Arc::clone(&self.sequences),
             views: Arc::clone(&self.views),
+            comments: Arc::clone(&self.comments),
             ..Snapshot::default()
         };
         for t in self.tables() {
@@ -426,6 +429,9 @@ impl Snapshot {
         ];
         if left.contains(&false) {
             return Err(corrupt());
+        }
+        if only.is_none() {
+            out.comments = Arc::new(Comments::load(txn, db, at, &out).await?);
         }
         Ok(out)
     }

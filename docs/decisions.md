@@ -4149,6 +4149,12 @@ clients that cannot list nodes.
   storage tells, for the reader only: the planner decides by rules (OQ-76) and does not read them.
 - **`EXPLAIN ANALYZE` wraps every operator** in one that counts and reads the clock, once a batch. A run that nobody watches has no such wrapper and no test for one. It runs on one thread, as rows counted by helpers would be no node's.
 
+**Comments** (`COMMENT ON`, FR-D8) are rows of a system table of ours, by the table, view or sequence that they go with, the system table and number of what they are on, and a column's place. They are kept in the
+catalog in memory, so that `pg_description` and the functions over it read nothing. A long one is 1 MiB at most, as a row of the store is, and all over 4 KiB of a database together 16 MiB (`54000`). An index that
+`TRUNCATE` or `ALTER TABLE` makes again under a new number hands its comments on. `ALTER TABLE` and `DROP INDEX` remove those on what the table has no more, by one read of the
+table's comments. `COMMENT ON` waits for no writer, and none for it. A comment on the schema `public`, an
+extension or the database itself takes the place of the one that every database has.
+
 **Not chosen**
 - *Stored system tables,* as Postgres has: 10 million databases would each hold the same 3 MB, and each definition would write a dozen more rows.
 - *A cache of the made rows by database and version:* a definition's change is rare, but so is a catalog query after the first; the maker is linear in the objects of the database. Reopened by the bound below.

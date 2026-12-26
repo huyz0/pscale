@@ -5,6 +5,7 @@
 //! column named twice) is refused here with Postgres's error.
 
 mod alter;
+mod comment;
 mod copy;
 mod cursor;
 mod default;
@@ -25,6 +26,7 @@ pub use alter::add::{AddedColumn, WrittenColumn};
 pub use alter::rename::{Kind, Part as Renamed, Rename};
 pub use alter::retype::{Retyped, WrittenType, retyped_check, retyped_default};
 pub use alter::{Action, AlterTable, Expression, Pass, Written};
+pub use comment::{Comment, CommentOn, Commented, Fixed};
 pub use copy::{Columns, Copied, Copy, CopyFormat, CopyOptions, Header, Part};
 pub use cursor::{Declare, Execute, Fetch, Given, Prepare, Towards};
 pub use default::{check_reads, renamed};
@@ -111,6 +113,8 @@ pub enum Utility {
     DropTable(Drop),
     /// `TRUNCATE`.
     Truncate(Truncate),
+    /// `COMMENT ON`.
+    Comment(Box<Comment>),
     /// `DROP INDEX`.
     DropIndex(Drop),
     /// `CREATE VIEW`.
@@ -182,6 +186,7 @@ impl Utility {
             Utility::CreateIndex(_) => "CREATE INDEX",
             Utility::DropTable(_) => "DROP TABLE",
             Utility::Truncate(_) => "TRUNCATE TABLE",
+            Utility::Comment(_) => "COMMENT",
             Utility::DropIndex(_) => "DROP INDEX",
             Utility::CreateView(_) => "CREATE VIEW",
             Utility::DropView(_) => "DROP VIEW",
@@ -273,6 +278,7 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
         N::RenameStmt(r) => Utility::Rename(Box::new(alter::rename::rename(r, sql)?)),
         N::IndexStmt(i) => Utility::CreateIndex(Box::new(index::create_index(sql, i)?)),
         N::DropStmt(d) => index::drop(d)?,
+        N::CommentStmt(c) => Utility::Comment(Box::new(comment::comment(c)?)),
         N::TruncateStmt(t) => Utility::Truncate(index::truncate(t, sql)?),
         N::CreateSeqStmt(c) => Utility::CreateSequence(Box::new(sequence::create(c, sql)?)),
         N::AlterSeqStmt(a) => Utility::AlterSequence(Box::new(sequence::alter(a, sql)?)),

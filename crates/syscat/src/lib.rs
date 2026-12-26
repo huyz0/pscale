@@ -4,6 +4,7 @@
 mod describe;
 mod directory;
 mod files;
+mod fixed;
 mod lists;
 mod made;
 mod names;

@@ -6,3 +6,5 @@ create index on parent (name); create unique index pu on parent (price, id);
 insert into parent values (1, E'a\tb\\', 1.5, '2024-01-02 03:04:05+00', '{a,"b c"}', '{"k": [1, null]}'), (2, 'q''é', null, null, null, null);
 insert into child (a, b) values (1, 'x'), (2, 'y');
 select setval('own', 20);
+comment on table parent is 'it''s the parent'; comment on column parent.tags is E'two\nlines'; comment on column child.b is 'text';
+comment on constraint pos on parent is 'a check'; comment on constraint uc on child is 'a key'; comment on index pu is 'an index'; comment on sequence own is 'numbers';

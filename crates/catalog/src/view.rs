@@ -351,6 +351,7 @@ impl Database {
         let v = self.view(txn, id).await?;
         self.release(txn, &v.schema, &v.name).await?;
         self.forget_view(txn, &v).await?;
+        self.forget_comments(txn, id).await?;
         self.mark(txn, id)
     }
 

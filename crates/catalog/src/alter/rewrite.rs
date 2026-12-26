@@ -94,6 +94,7 @@ impl Database {
         for i in &table.searches {
             let id = self.take_id()?;
             self.is_unnamed(txn, table, (i.id, &i.name), path).await?;
+            self.hand_comments(txn, of, (i.id, id)).await?;
             self.forget_search(txn, (of, &table.def.schema), (i.id, &i.name))
                 .await?;
             self.claim_again(txn, table, (id, &i.name)).await?;
@@ -113,6 +114,8 @@ impl Database {
         let id = self.take_id()?;
         self.refer_by(txn, index.id, id).await?;
         self.is_unnamed(txn, table, (index.id, &index.name), path)
+            .await?;
+        self.hand_comments(txn, table.def.id, (index.id, id))
             .await?;
         self.forget_index(txn, table, (index.id, &index.name))
             .await?;

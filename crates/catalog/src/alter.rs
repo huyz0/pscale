@@ -203,6 +203,9 @@ impl Database {
         change.after_types().await?;
         change.catch_up(Pass::Rest).await?;
         let out = change.out;
+        if found.is_table() {
+            self.sweep_comments(txn, found.id).await?;
+        }
         self.changed(txn, &found).await?;
         Ok(Altered {
             table: found.id,

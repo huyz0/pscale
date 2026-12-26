@@ -1,5 +1,6 @@
 //! The commands that are not planned: transactions, settings and definitions (`utility.c`).
 
+mod comment;
 mod set;
 
 use std::pin::pin;
@@ -321,6 +322,10 @@ impl Session {
                 // Postgres tells first what else would go.
                 unused?;
                 self.block.define();
+            }
+            Utility::Comment(c) => {
+                self.check_writable(tag)?;
+                Box::pin(self.comment(c)).await?;
             }
             Utility::Truncate(t) => {
                 self.check_writable(tag)?;

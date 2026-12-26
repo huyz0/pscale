@@ -90,6 +90,17 @@ impl Reader<'_> {
         for (a, b) in spans {
             merge(stored, &made, a, b, &mut order);
         }
+        let mut hidden = Vec::new();
+        for k in made::in_place(table, &of) {
+            let mut key = Vec::new();
+            key::find(&mut key, &k)?;
+            hidden.push(key);
+        }
+        if !hidden.is_empty() {
+            hidden.sort_unstable();
+            let is = |i: u32| hidden.binary_search_by(|k| (**k).cmp(stored.key(i as usize)));
+            order.retain(|&i| i & MADE != 0 || is(i).is_err());
+        }
         Ok(Found {
             stored,
             made,

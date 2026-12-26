@@ -6,6 +6,7 @@ use pscale_exec::scalar::datetime::DateStyle;
 
 mod alter;
 mod checks;
+mod comment;
 mod foreign;
 mod view;
 
