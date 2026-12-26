@@ -16,8 +16,9 @@ Postgres's system catalogs without a table behind them (decision OQ-90).
 
 What the rows of a user's objects have otherwise than Postgres 17's, beside their numbers:
 
-- `pg_class.reltype`, `reltoastrelid`, `relfrozenxid` and `relminmxid` are 0, and `pg_type` has no row type
-  and no array of one: the server has no composite types and keeps long values where the row is.
+- The row type of a table or view has the number of that, and there is no type of arrays of it. No value has a row
+  type yet, nor can a column.
+- `reltoastrelid`, `relfrozenxid` and `relminmxid` are 0: the server keeps long values where the row is.
 - `pg_class.relfilenode` stays the relation's own number, also after `ALTER SEQUENCE ... RESTART`.
 - `pg_constraint.oid` is the number of the constraint's index, but for a `CHECK` or a foreign key, which have their own; and `pg_attrdef.oid` holds for one statement:
   the catalog keeps no number of it.

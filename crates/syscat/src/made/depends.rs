@@ -14,6 +14,7 @@ use crate::directory::schema;
 
 // The system tables that the objects are in.
 const CLASS: u32 = 1259;
+const TYPE: u32 = 1247;
 const ATTRDEF: u32 = 2604;
 const CONSTRAINT: u32 = 2606;
 const NAMESPACE: u32 = 2615;
@@ -27,9 +28,9 @@ fn named_by(def: &TableDef) -> Result<Vec<(u32, u32, u32)>> {
     Ok(all.map(|u| (def.id, u.part, u.of)).collect())
 }
 
-/// Those of each table: on its schema, and of its indexes, keys, defaults and `CHECK`s on its
+/// Those of each table: on its schema, its row type on it, and of its indexes, keys, defaults and `CHECK`s on its
 /// columns, and of the last two on the relations that they name; those of each foreign key, on the
-/// columns of both tables and the index that it goes by; those of each view, on its schema, and of the
+/// columns of both tables and the index that it goes by; those of each view, on its schema, its row type on it, and of the
 /// defaults of its columns; and those of each sequence, on its schema and the column that it is of.
 pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
     let mut one = |(class, object, _): Address, on: Address, kind: u8| {
@@ -55,6 +56,7 @@ pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
         named.extend(named_by(&t.def)?);
         let namespace = schema(&t.def.schema).unwrap_or_default();
         one((CLASS, table, 0), (NAMESPACE, namespace, 0), b'n')?;
+        one((TYPE, table, 0), (CLASS, table, 0), b'i')?;
         for Index {
             id,
             columns,
@@ -123,6 +125,7 @@ pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
     for v in of.catalog.views() {
         let namespace = schema(&v.schema).unwrap_or_default();
         one((CLASS, v.id, 0), (NAMESPACE, namespace, 0), b'n')?;
+        one((TYPE, v.id, 0), (CLASS, v.id, 0), b'i')?;
     }
     for s in of.catalog.sequences() {
         let namespace = schema(&s.schema).unwrap_or_default();

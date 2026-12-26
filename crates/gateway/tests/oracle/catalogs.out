@@ -479,7 +479,7 @@ ready I
 > create index held_twice on held (b, a)
 done CREATE INDEX
 ready I
-> select classid::regclass, objsubid, refclassid::regclass, refobjid::regclass::text = 'held', refobjsubid, deptype, count(*) from pg_depend where classid <> 'pg_type'::regclass and deptype <> 'i' and refobjid = 'held'::regclass or objid in ('held'::regclass, 'held_twice'::regclass, 'held_b_c_a_key'::regclass) group by 1, 2, 3, 4, 5, 6 order by 1, 2, 3, 4, 5, 6
+> select classid::regclass, objsubid, refclassid::regclass, refobjid::regclass::text = 'held', refobjsubid, deptype, count(*) from pg_depend where classid <> 'pg_type'::regclass and (deptype <> 'i' and refobjid = 'held'::regclass or objid in ('held'::regclass, 'held_twice'::regclass, 'held_b_c_a_key'::regclass)) group by 1, 2, 3, 4, 5, 6 order by 1, 2, 3, 4, 5, 6
 columns classid:2205:4:-1:0 objsubid:23:4:-1:0 refclassid:2205:4:-1:0 ?column?:16:1:-1:0 refobjsubid:23:4:-1:0 deptype:18:1:-1:0 count:20:8:-1:0
 row pg_class | 0 | pg_class | t | 1 | a | 1
 row pg_class | 0 | pg_class | t | 2 | a | 1
@@ -667,5 +667,150 @@ ready I
 > select count(*) from pg_sequence
 columns count:20:8:-1:0
 row 0
+done SELECT 1
+ready I
+> create table "Row t" (a int primary key, b text)
+done CREATE TABLE
+ready I
+> select relname, relkind, reltype <> 0, reltype::regtype, reltype = 0 from pg_class where relname in ('Row t', 'Row t_pkey', 'pg_type') order by 1
+columns relname:19:64:-1:0 relkind:18:1:-1:0 ?column?:16:1:-1:0 reltype:2206:4:-1:0 ?column?:16:1:-1:0
+row Row t | r | t | "Row t" | f
+row Row t_pkey | i | f | - | t
+row pg_type | r | t | pg_type | f
+done SELECT 3
+ready I
+> select t.typname, n.nspname, typowner, typlen, typbyval, typtype, typcategory, typispreferred, typisdefined, typdelim, typrelid::regclass, typsubscript, typelem, typinput, typoutput, typreceive, typsend, typmodin, typmodout, typanalyze, typalign, typstorage, typnotnull, typbasetype, typtypmod, typndims, typcollation, typdefaultbin, typdefault, typacl from pg_type t join pg_namespace n on n.oid = typnamespace where typname = 'Row t'
+columns typname:19:64:-1:0 nspname:19:64:-1:0 typowner:26:4:-1:0 typlen:21:2:-1:0 typbyval:16:1:-1:0 typtype:18:1:-1:0 typcategory:18:1:-1:0 typispreferred:16:1:-1:0 typisdefined:16:1:-1:0 typdelim:18:1:-1:0 typrelid:2205:4:-1:0 typsubscript:24:4:-1:0 typelem:26:4:-1:0 typinput:24:4:-1:0 typoutput:24:4:-1:0 typreceive:24:4:-1:0 typsend:24:4:-1:0 typmodin:24:4:-1:0 typmodout:24:4:-1:0 typanalyze:24:4:-1:0 typalign:18:1:-1:0 typstorage:18:1:-1:0 typnotnull:16:1:-1:0 typbasetype:26:4:-1:0 typtypmod:23:4:-1:0 typndims:23:4:-1:0 typcollation:26:4:-1:0 typdefaultbin:194:-1:-1:0 typdefault:25:-1:-1:0 typacl:1034:-1:-1:0
+row Row t | public | 10 | -1 | f | c | C | f | t | , | "Row t" | - | 0 | record_in | record_out | record_recv | record_send | - | - | - | d | x | f | 0 | -1 | 0 | 0 | null | null | null
+done SELECT 1
+ready I
+> select typname from pg_type where typrelid = '"Row t"'::regclass and typtype = 'c'
+columns typname:19:64:-1:0
+row Row t
+done SELECT 1
+ready I
+> select '"Row t"'::regtype, 'public."Row t"'::regtype::text, format_type('"Row t"'::regtype, -1), format_type('"Row t"'::regtype, null), pg_type_is_visible('"Row t"'::regtype), has_type_privilege('"Row t"', 'usage'), to_regtype('"Row t"') is not null, to_regtype('"Row t_pkey"')
+columns regtype:2206:4:-1:0 text:25:-1:-1:0 format_type:25:-1:-1:0 format_type:25:-1:-1:0 pg_type_is_visible:16:1:-1:0 has_type_privilege:16:1:-1:0 ?column?:16:1:-1:0 to_regtype:2206:4:-1:0
+row "Row t" | "Row t" | "Row t" | "Row t" | t | t | t | null
+done SELECT 1
+ready I
+> select '"Row t_pkey"'::regtype
+error | S ERROR | C 42704 | M type "Row t_pkey" does not exist | P 8
+ready I
+> select 'row_t'::regtype
+error | S ERROR | C 42704 | M type "row_t" does not exist | P 8
+ready I
+> select deptype, refclassid::regclass, refobjid::regclass, refobjsubid from pg_depend where classid = 'pg_type'::regclass and objid = '"Row t"'::regtype
+columns deptype:18:1:-1:0 refclassid:2205:4:-1:0 refobjid:2205:4:-1:0 refobjsubid:23:4:-1:0
+row i | pg_class | "Row t" | 0
+done SELECT 1
+ready I
+> select c.relname, a.attname from pg_class c join pg_attribute a on a.attrelid = c.oid where c.reltype > 0 and attnum > 0 and c.relname = 'Row t' order by attnum
+columns relname:19:64:-1:0 attname:19:64:-1:0
+row Row t | a
+row Row t | b
+done SELECT 2
+ready I
+> set search_path = pg_catalog
+done SET
+ready I
+> select 'public."Row t"'::regtype, pg_type_is_visible('public."Row t"'::regtype), pg_type_is_visible(3), format_type('public."Row t"'::regtype, 5)
+columns regtype:2206:4:-1:0 pg_type_is_visible:16:1:-1:0 pg_type_is_visible:16:1:-1:0 format_type:25:-1:-1:0
+row public."Row t" | f | null | public."Row t"(5)
+done SELECT 1
+ready I
+> select '"Row t"'::regtype
+error | S ERROR | C 42704 | M type "Row t" does not exist | P 8
+ready I
+> reset search_path
+done RESET
+ready I
+> drop table "Row t"
+done DROP TABLE
+ready I
+> create table path (a int primary key)
+done CREATE TABLE
+ready I
+> create table pg_class_oid_index (a int)
+done CREATE TABLE
+ready I
+> select 'public.path'::regtype, 'path'::regtype::oid, pg_type_is_visible('public.path'::regtype), format_type('public.path'::regtype, -1)
+columns regtype:2206:4:-1:0 oid:26:4:-1:0 pg_type_is_visible:16:1:-1:0 format_type:25:-1:-1:0
+row public.path | 602 | f | public.path
+done SELECT 1
+ready I
+> select 'public.path'::regtype::text::regtype = 'public.path'::regtype, 'public.path'::regclass, pg_table_is_visible('path'::regclass)
+columns ?column?:16:1:-1:0 regclass:2205:4:-1:0 pg_table_is_visible:16:1:-1:0
+row t | path | t
+done SELECT 1
+ready I
+> select 'pg_class_oid_index'::regtype, 'public.pg_class_oid_index'::regtype, 'public.pg_class_oid_index'::regclass
+columns regtype:2206:4:-1:0 regtype:2206:4:-1:0 regclass:2205:4:-1:0
+row pg_class_oid_index | pg_class_oid_index | public.pg_class_oid_index
+done SELECT 1
+ready I
+> select 'public.path(3)'::regtype
+error | S ERROR | C 42601 | M type modifier is not allowed for type "public.path" | P 8
+ready I
+> select to_regtype('pg_class(3)')
+columns to_regtype:2206:4:-1:0
+error | S ERROR | C 42601 | M type modifier is not allowed for type "pg_class"
+ready I
+> set search_path = public, pg_catalog
+done SET
+ready I
+> select 'path'::regtype, 'pg_catalog.path'::regtype, pg_type_is_visible('pg_catalog.path'::regtype), pg_type_is_visible('path'::regtype)
+columns regtype:2206:4:-1:0 regtype:2206:4:-1:0 pg_type_is_visible:16:1:-1:0 pg_type_is_visible:16:1:-1:0
+row path | pg_catalog.path | f | t
+done SELECT 1
+ready I
+> select 'pg_catalog.path[]'::regtype, format_type(602, null)
+columns regtype:2206:4:-1:0 format_type:25:-1:-1:0
+row pg_catalog.path[] | pg_catalog.path
+done SELECT 1
+ready I
+> reset search_path
+done RESET
+ready I
+> drop table path
+done DROP TABLE
+ready I
+> drop table public.pg_class_oid_index
+done DROP TABLE
+ready I
+> create view "Seen t" as select 1 as a, 'x'::text as b
+done CREATE VIEW
+ready I
+> select reltype::regtype, reltype <> 0 from pg_class where relname = 'Seen t'
+columns reltype:2206:4:-1:0 ?column?:16:1:-1:0
+row "Seen t" | t
+done SELECT 1
+ready I
+> select t.typname, n.nspname, typowner, typlen, typbyval, typtype, typcategory, typisdefined, typrelid::regclass, typinput, typalign, typstorage from pg_type t join pg_namespace n on n.oid = typnamespace where typname = 'Seen t'
+columns typname:19:64:-1:0 nspname:19:64:-1:0 typowner:26:4:-1:0 typlen:21:2:-1:0 typbyval:16:1:-1:0 typtype:18:1:-1:0 typcategory:18:1:-1:0 typisdefined:16:1:-1:0 typrelid:2205:4:-1:0 typinput:24:4:-1:0 typalign:18:1:-1:0 typstorage:18:1:-1:0
+row Seen t | public | 10 | -1 | f | c | C | t | "Seen t" | record_in | d | x
+done SELECT 1
+ready I
+> select typname from pg_type where oid = '"Seen t"'::regtype
+columns typname:19:64:-1:0
+row Seen t
+done SELECT 1
+ready I
+> select '"Seen t"'::regtype, format_type('"Seen t"'::regtype, -1), pg_type_is_visible('"Seen t"'::regtype), has_type_privilege('"Seen t"', 'usage')
+columns regtype:2206:4:-1:0 format_type:25:-1:-1:0 pg_type_is_visible:16:1:-1:0 has_type_privilege:16:1:-1:0
+row "Seen t" | "Seen t" | t | t
+done SELECT 1
+ready I
+> select deptype, refclassid::regclass, refobjid::regclass, refobjsubid from pg_depend where classid = 'pg_type'::regclass and objid = '"Seen t"'::regtype
+columns deptype:18:1:-1:0 refclassid:2205:4:-1:0 refobjid:2205:4:-1:0 refobjsubid:23:4:-1:0
+row i | pg_class | "Seen t" | 0
+done SELECT 1
+ready I
+> drop view "Seen t"
+done DROP VIEW
+ready I
+> select to_regtype('"Seen t"')
+columns to_regtype:2206:4:-1:0
+row null
 done SELECT 1
 ready I

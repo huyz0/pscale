@@ -69,6 +69,14 @@ impl Directory {
         find(seen.as_deref(), schemas, name)
     }
 
+    /// Whether `oid` is a table or a view of the database, and so its row type's number too.
+    pub(crate) fn has_rows(&self, oid: u32) -> bool {
+        let catalog = self.seen();
+        catalog.is_some_and(|c| {
+            c.view_with(oid).is_some() || c.table_of(oid).is_some_and(|t| t.def.id == oid)
+        })
+    }
+
     /// Calls `print` with the schema and the name of relation `oid`, and whether it is the one that
     /// `schemas` have under this name; false if there is none.
     pub(crate) fn named_relation(

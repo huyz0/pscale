@@ -1,6 +1,8 @@
 //! Objects by the names a session gives them and back (`regproc.c`, `namespace.c`,
 //! `format_type.c`).
 
+mod types;
+
 use std::sync::Arc;
 
 use pscale_exec::error::{ExecError, Result, SqlState};
@@ -11,7 +13,6 @@ use pscale_exec::sets::Row;
 use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::SqlError;
 use pscale_sql::qualified::qualified;
-use pscale_sql::types::{resolve_type_name, written};
 
 use crate::directory::{Directory, schema};
 use crate::objects::{self, Object, Objects, PG_CATALOG};
@@ -136,35 +137,6 @@ impl Path {
         })
     }
 
-    /// The type that `text` names (`parseTypeString`).
-    fn named_type(&self, text: &str) -> Result<u32> {
-        let t = written::read(text).map_err(refused)?;
-        let mut name = t.names.join(".");
-        if t.array {
-            name.push_str("[]");
-        }
-        let w = self.wanted(&t.names)?;
-        if let [.., s, _] = &t.names[..]
-            && schema(s).is_none()
-        {
-            return Err(no_schema(s));
-        }
-        let types = objects::types();
-        let found = Self::first(types, &w).and_then(|oid| match t.array {
-            true => Some(types.get(oid)?.element_and_array().1).filter(|&oid| oid != 0),
-            false => Some(oid),
-        });
-        let oid = found.ok_or_else(|| {
-            let e = format!("type \"{name}\" does not exist");
-            ExecError::new(SqlState::UndefinedObject, e)
-        })?;
-        if !t.modifiers.is_empty() {
-            let schema = t.names.len().checked_sub(2).map(|i| &*t.names[i]);
-            resolve_type_name(schema, &w.name, &t.modifiers, false).map_err(refused)?;
-        }
-        Ok(oid)
-    }
-
     /// `regprocedurein` and `regoperatorin`.
     pub(crate) fn with_arguments(&self, kind: TypeKind, s: &str) -> Result<u32> {
         let bad = |e: &str| ExecError::new(SqlState::InvalidTextRepresentation, e);
@@ -247,6 +219,15 @@ impl Path {
         }
     }
 
+    /// Appends the name of a relation; false if there is none.
+    fn push_relation(&self, oid: u32, out: &mut String) -> bool {
+        let print = |schema, name: &str, visible| {
+            self.push_schema(visible, schema, out);
+            out.push_str(&quote_ident(name));
+        };
+        self.directory.named_relation(oid, &self.schemas, print)
+    }
+
     /// Whether the session finds `o` by its name (`TypeIsVisible` and its like) and arguments
     /// (`FunctionIsVisible`).
     pub(crate) fn is_visible(&self, all: &Objects, o: &Object, by_arguments: bool) -> bool {
@@ -256,46 +237,6 @@ impl Path {
             same.find(|f| f.schema == s && (!by_arguments || f.args == o.args))
         });
         found.is_some_and(|f| f.oid == o.oid)
-    }
-
-    /// `format_type_be`: appends what type `oid` is called; false if there is none.
-    pub(crate) fn push_type(&self, oid: u32, out: &mut String) -> bool {
-        let types = objects::types();
-        let Some(t) = types.get(oid) else {
-            return false;
-        };
-        let element = types.get(t.element_and_array().0);
-        let t = element.unwrap_or(t);
-        let written = match t.oid {
-            1560 => "bit",
-            16 => "boolean",
-            1042 => "character",
-            700 => "real",
-            701 => "double precision",
-            21 => "smallint",
-            23 => "integer",
-            20 => "bigint",
-            1700 => "numeric",
-            1186 => "interval",
-            1083 => "time without time zone",
-            1266 => "time with time zone",
-            1114 => "timestamp without time zone",
-            1184 => "timestamp with time zone",
-            1562 => "bit varying",
-            1043 => "character varying",
-            114 => "json",
-            _ => "",
-        };
-        if written.is_empty() {
-            self.push_schema(self.is_visible(types, t, false), t.schema, out);
-            out.push_str(&quote_ident(t.name));
-        } else {
-            out.push_str(written);
-        }
-        if element.is_some() {
-            out.push_str("[]");
-        }
-        true
     }
 
     /// Appends the types of a function's arguments or an operator's operands.
@@ -368,13 +309,7 @@ fn alone(s: &str) -> Result<String> {
 impl Names for Path {
     fn name(&self, kind: TypeKind, oid: u32, out: &mut String) -> bool {
         let all = match kind {
-            TypeKind::Regclass => {
-                let directory = &self.directory;
-                return directory.named_relation(oid, &self.schemas, |schema, name, visible| {
-                    self.push_schema(visible, schema, out);
-                    out.push_str(&quote_ident(name));
-                });
-            }
+            TypeKind::Regclass => return self.push_relation(oid, out),
             TypeKind::Regtype => return self.push_type(oid, out),
             TypeKind::Regrole => {
                 let name = self.role_name(oid);
