@@ -150,6 +150,15 @@ fn a_column_has_no_more_values_than_rows() {
     near(of(2, 1.0), 1.0, "a part of one");
     near(of(3, 30.0), 30.0, "unknown, of few");
     near(of(3, 3_000.0), 200.0, "unknown, of many");
+    // None is what `ANALYZE` writes when it could not tell.
+    let mut def = (*tables[&table.id].0).clone();
+    def.columns[3].stats = Some(ColumnStats {
+        null_frac: 1.0,
+        n_distinct: 0.0,
+    });
+    let tables = Tables::from([(table.id, (Arc::new(def), Some(TABLE_ROWS)))]);
+    let none = distinct(&tables, &table, 3, 3_000.0);
+    near(none, 200.0, "told to be unknown");
 }
 
 #[test]

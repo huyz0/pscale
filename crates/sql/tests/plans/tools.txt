@@ -1,0 +1,894 @@
+# Subqueries that are numbered, tested and passed over.
+select (select max(b) from t where a = u.x), (select min(b) from t) from u where x < any (select a from t where b > u.z)
+  Nested Loop Semi Join  (cost=0.00..1842.51 rows=100 width=8)
+    Output: (SubPlan 1), (InitPlan 2).col1
+    Join Filter: ((t.b > u.z) AND (u.x < t.a))
+    InitPlan 2
+      ->  Aggregate  (cost=0.21..0.22 rows=1 width=4)
+            Output: min(t_2.b)
+            ->  Limit  (cost=0.15..0.21 rows=1 width=4)
+                  Output: t_2.b
+                  ->  Index Scan using t_b on public.t t_2  (cost=0.15..57.56 rows=995 width=4)
+                        Output: t_2.b
+                        Index Cond: (t_2.b IS NOT NULL)
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=8)
+          Output: u.x, u.z
+    ->  Materialize  (cost=0.00..19.00 rows=1000 width=8)
+          Output: t.a, t.b
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: t.a, t.b
+    SubPlan 1
+      ->  Aggregate  (cost=8.17..8.18 rows=1 width=4)
+            Output: max(t_1.b)
+            ->  Limit  (cost=0.15..8.17 rows=1 width=4)
+                  Output: t_1.b
+                  ->  Index Scan using t_pkey on public.t t_1  (cost=0.15..8.17 rows=1 width=4)
+                        Output: t_1.b
+                        Index Cond: (t_1.a = u.x)
+select (x, z) in (select a, b from t where c <> u.y), (select count(*) from t) from u
+  Seq Scan on public.u  (cost=0.00..4305.00 rows=200 width=9)
+    Output: (ANY ((u.x = (SubPlan 1).col1) AND (u.z = (SubPlan 1).col2))), (InitPlan 2).col1
+    InitPlan 2
+      ->  Aggregate  (cost=21.50..21.51 rows=1 width=8)
+            Output: count(*)
+            ->  Seq Scan on public.t t_1  (cost=0.00..19.00 rows=1000 width=4)
+                  Output: t_1.a
+    SubPlan 1
+      ->  Seq Scan on public.t  (cost=0.00..21.50 rows=995 width=8)
+            Output: t.a, t.b
+            Filter: (t.c <> u.y)
+select (x, z) not in (select a, b from t where c <> u.y), x > all (select a from t where b = u.z) from u
+  Seq Scan on public.u  (cost=0.00..9152.52 rows=200 width=2)
+    Output: (NOT (ANY ((u.x = (SubPlan 1).col1) AND (u.z = (SubPlan 1).col2)))), (NOT (ANY (u.x <= (SubPlan 2).col1)))
+    SubPlan 1
+      ->  Seq Scan on public.t  (cost=0.00..21.50 rows=995 width=8)
+            Output: t.a, t.b
+            Filter: (t.c <> u.y)
+    SubPlan 2
+      ->  Index Scan using t_b on public.t t_1  (cost=0.15..24.24 rows=5 width=4)
+            Output: t_1.a
+            Index Cond: (t_1.b = u.z)
+with w as materialized (select * from t) select (select count(*) from w), (select max(b) from w) from u where (x, z) in (select a, b from w where b > u.z)
+  Hash Semi Join  (cost=20.00..31.50 rows=100 width=12)
+    Output: (InitPlan 2).col1, (InitPlan 3).col1
+    Hash Cond: ((u.x = w.a) AND (u.z = w.b))
+    Join Filter: (w.b > u.z)
+    CTE w
+      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+            Output: t.a, t.b
+    InitPlan 2
+      ->  Aggregate  (cost=22.50..22.51 rows=1 width=8)
+            Output: count(*)
+            ->  CTE Scan on w w_1  (cost=0.00..20.00 rows=1000 width=8)
+                  Output: w_1.a, w_1.b
+    InitPlan 3
+      ->  Aggregate  (cost=22.50..22.51 rows=1 width=4)
+            Output: max(w_2.b)
+            ->  CTE Scan on w w_2  (cost=0.00..20.00 rows=1000 width=8)
+                  Output: w_2.a, w_2.b
+    ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=8)
+          Output: u.x, u.z
+          Index Cond: (u.x = w.a)
+    ->  Hash  (cost=0.00..20.00 rows=1000 width=12)
+          Output: w.a, w.b, w.b
+          ->  CTE Scan on w  (cost=0.00..20.00 rows=1000 width=12)
+                Output: w.a, w.b, w.b
+select x in (select k from few), x in (select k from many) from u
+  Seq Scan on public.u  (cost=0.00..2881811.00 rows=200 width=2)
+    Output: (ANY (u.x = (hashed SubPlan 1).col1)), (ANY (u.x = (hashed SubPlan 2).col1))
+    SubPlan 1
+      ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+            Output: few.k
+    SubPlan 2
+      ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=4)
+            Output: many.k
+select x from u where exists (select from few) and z = (select max(k) from many) and z = 1
+  Result  (cost=0.00..5.00 rows=1 width=4)
+    Output: u.x
+    One-Time Filter: ((InitPlan 1).col1 IS TRUE)
+    InitPlan 1
+      ->  Limit  (cost=0.00..0.35 rows=1 width=1)
+            Output: true
+            ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                  Output: few.k
+    InitPlan 2
+      ->  Aggregate  (cost=16908.00..16908.01 rows=1 width=4)
+            Output: max(many.k)
+            ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=4)
+                  Output: many.k
+    ->  Seq Scan on public.u  (cost=0.00..5.00 rows=1 width=0)
+          Output: u.x
+          Filter: ((u.z = (InitPlan 2).col1) AND (u.z = 1))
+select x from u where (select max(b) from t where a = u.x) = 1 and x < 6 and z in (1, 2, 3)
+  Index Scan using u_x on public.u  (cost=0.15..21.84 rows=1 width=4)
+    Output: u.x
+    Index Cond: (u.x < 6)
+    Filter: ((u.z = ANY ('{1,2,3}'::integer[])) AND ((SubPlan 1) = 1))
+    SubPlan 1
+      ->  Aggregate  (cost=8.17..8.18 rows=1 width=4)
+            Output: max(t.b)
+            ->  Limit  (cost=0.15..8.17 rows=1 width=4)
+                  Output: t.b
+                  ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=4)
+                        Output: t.b
+                        Index Cond: (t.a = u.x)
+select x from u where x < 6 and z in (1, 2, 3) and (select max(b) from t where a = u.x) = 1
+  Index Scan using u_x on public.u  (cost=0.15..21.84 rows=1 width=4)
+    Output: u.x
+    Index Cond: (u.x < 6)
+    Filter: ((u.z = ANY ('{1,2,3}'::integer[])) AND ((SubPlan 1) = 1))
+    SubPlan 1
+      ->  Aggregate  (cost=8.17..8.18 rows=1 width=4)
+            Output: max(t.b)
+            ->  Limit  (cost=0.15..8.17 rows=1 width=4)
+                  Output: t.b
+                  ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=4)
+                        Output: t.b
+                        Index Cond: (t.a = u.x)
+select x from u where (select max(b) from t where a = u.x + z * 2 - 1) = 1 and (select max(b) from t where a = 1 and c = u.y) = 1
+  Seq Scan on public.u  (cost=0.00..21.36 rows=1 width=4)
+    Output: u.x
+    Filter: (((SubPlan 1) = 1) AND ((SubPlan 2) = 1))
+    SubPlan 1
+      ->  Aggregate  (cost=8.17..8.18 rows=1 width=4)
+            Output: max(t.b)
+            ->  Limit  (cost=0.15..8.17 rows=1 width=4)
+                  Output: t.b
+                  ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=4)
+                        Output: t.b
+                        Index Cond: (t.a = ((u.x + (u.z * 2)) - 1))
+    SubPlan 2
+      ->  Aggregate  (cost=8.17..8.18 rows=1 width=4)
+            Output: max(t_1.b)
+            ->  Limit  (cost=0.15..8.17 rows=1 width=4)
+                  Output: t_1.b
+                  ->  Index Scan using t_pkey on public.t t_1  (cost=0.15..8.17 rows=1 width=4)
+                        Output: t_1.b
+                        Index Cond: (t_1.a = 1)
+                        Filter: (t_1.c = u.y)
+# Rows of null, fields, and whole rows.
+select u is null, u is not null, (u).x, row(1, x) is null, row(x, z) is not null from u
+  Seq Scan on public.u  (cost=0.00..6.00 rows=200 width=8)
+    Output: (ROW(x, y, z) IS NULL), (ROW(x, y, z) IS NOT NULL), x, false, ((x IS NOT NULL) AND (z IS NOT NULL))
+select r is null, (r).f1 from (select row(x, y) r from u) s
+  Seq Scan on public.u  (cost=0.00..5.50 rows=200 width=5)
+    Output: (ROW(x, y) IS NULL), (ROW(x, y)).f1
+select distinct on (u) u from u
+  Unique  (cost=12.14..13.14 rows=200 width=32)
+    Output: (ROW(x, y, z))
+    ->  Sort  (cost=12.14..12.64 rows=200 width=32)
+          Output: (ROW(x, y, z))
+          Sort Key: (ROW(u.x, u.y, u.z))
+          ->  Seq Scan on public.u  (cost=0.00..4.50 rows=200 width=32)
+                Output: ROW(x, y, z)
+# Filters over windows, limits and what is made once.
+select * from (select sum(b) over (partition by a) s from t) q where s > 1
+  Subquery Scan  (cost=0.00..36.50 rows=500 width=8)
+    Output: (sum(b) OVER (?))
+    Filter: (sum(t.b) OVER (?) > 1)
+    ->  WindowAgg  (cost=0.00..34.00 rows=1000 width=16)
+          Output: a, b, sum(b) OVER (?)
+          ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                Output: a, b
+select * from (select t.a, row_number() over (order by t.b) n from t join u on u.x = t.a) q where n + a > 3
+  Subquery Scan  (cost=35.64..39.64 rows=100 width=12)
+    Output: t.a, (row_number() OVER (?))
+    Filter: ((row_number() OVER (?) + (t.a)::bigint) > 3)
+    ->  WindowAgg  (cost=35.64..39.14 rows=200 width=20)
+          Output: t.a, t.b, u.x, row_number() OVER (?)
+          ->  Sort  (cost=35.64..36.14 rows=200 width=12)
+                Output: t.a, t.b, u.x
+                Sort Key: t.b
+                ->  Hash Join  (cost=4.00..28.00 rows=200 width=12)
+                      Output: t.a, t.b, u.x
+                      Hash Cond: (t.a = u.x)
+                      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                            Output: t.a, t.b
+                      ->  Hash  (cost=0.00..4.00 rows=200 width=4)
+                            Output: u.x
+                            ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=4)
+                                  Output: u.x
+                                  Index Cond: (u.x = t.a)
+select * from (select b from t order by b limit 5) q where b > 1
+  Subquery Scan  (cost=0.15..0.44 rows=3 width=4)
+    Output: b
+    Filter: (t.b > 1)
+    ->  Limit  (cost=0.15..0.43 rows=5 width=4)
+          Output: b
+          ->  Index Scan using t_b on public.t  (cost=0.15..55.15 rows=1000 width=4)
+                Output: b
+select * from (select distinct b from t) q where b > 1
+  HashAggregate  (cost=46.81..48.81 rows=200 width=4)
+    Output: b
+    Group Key: t.b
+    ->  Index Scan using t_b on public.t  (cost=0.15..45.98 rows=333 width=4)
+          Output: b
+          Index Cond: (t.b > 1)
+select * from (select b from t order by b offset 0) q where b > 1
+  Subquery Scan  (cost=68.83..73.83 rows=500 width=4)
+    Output: b
+    Filter: (t.b > 1)
+    ->  Limit  (cost=68.83..71.33 rows=1000 width=4)
+          Output: b
+          ->  Sort  (cost=68.83..71.33 rows=1000 width=4)
+                Output: b
+                Sort Key: t.b
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: b
+with w as materialized (select * from t) select * from w where a > 1
+  CTE Scan on w  (cost=0.00..22.50 rows=500 width=40)
+    Output: w.a, w.b, w.c
+    Filter: (w.a > 1)
+    CTE w
+      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+            Output: t.a, t.b, t.c
+with w as materialized (select * from t) select * from w, u where w.a > u.x and w.b = 1
+  Nested Loop  (cost=0.00..776.50 rows=50000 width=80)
+    Output: w.a, w.b, w.c, u.x, u.y, u.z
+    Join Filter: (w.a > u.x)
+    CTE w
+      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+            Output: t.a, t.b, t.c
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+    ->  Materialize  (cost=0.00..22.50 rows=500 width=40)
+          Output: w.a, w.b, w.c
+          ->  CTE Scan on w  (cost=0.00..22.50 rows=500 width=40)
+                Output: w.a, w.b, w.c
+                Filter: (w.b = 1)
+with recursive r(n) as (select 1 union all select n + 1 from r where n < 5) select * from r, u where n > x
+  Nested Loop  (cost=0.00..81.52 rows=5100 width=44)
+    Output: r.n, u.x, u.y, u.z
+    Join Filter: (r.n > u.x)
+    CTE r
+      ->  Recursive Union  (cost=0.00..2.90 rows=51 width=4)
+            ->  Result  (cost=0.00..0.01 rows=1 width=4)
+                  Output: 1
+            ->  WorkTable Scan on r r_1  (cost=0.00..0.24 rows=5 width=4)
+                  Output: (r_1.n + 1)
+                  Filter: (r_1.n < 5)
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+    ->  Materialize  (cost=0.00..1.02 rows=51 width=4)
+          Output: r.n
+          ->  CTE Scan on r  (cost=0.00..1.02 rows=51 width=4)
+                Output: r.n
+select sum(t.b) over (partition by t.a), first_value(u.z) over (partition by t.a order by t.b) from t join u on u.x = t.a
+  WindowAgg  (cost=35.64..42.64 rows=200 width=12)
+    Output: sum(t.b) OVER (?), (first_value(u.z) OVER (?))
+    ->  WindowAgg  (cost=35.64..39.64 rows=200 width=20)
+          Output: t.a, t.b, u.x, u.z, first_value(u.z) OVER (?)
+          ->  Sort  (cost=35.64..36.14 rows=200 width=16)
+                Output: t.a, t.b, u.x, u.z
+                Sort Key: t.a, t.b
+                ->  Hash Join  (cost=4.00..28.00 rows=200 width=16)
+                      Output: t.a, t.b, u.x, u.z
+                      Hash Cond: (t.a = u.x)
+                      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                            Output: t.a, t.b
+                      ->  Hash  (cost=0.00..4.00 rows=200 width=8)
+                            Output: u.x, u.z
+                            ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=8)
+                                  Output: u.x, u.z
+                                  Index Cond: (u.x = t.a)
+# LATERAL that a join does, and that none does.
+select * from u, lateral (select max(b) m from t where a = u.x) q where m > 5
+  Nested Loop  (cost=8.17..1642.52 rows=200 width=44)
+    Output: u.x, u.y, u.z, (max(t.b))
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+    ->  Aggregate  (cost=8.17..8.18 rows=1 width=4)
+          Output: max(t.b)
+          Filter: (max(t.b) > 5)
+          ->  Limit  (cost=0.15..8.17 rows=1 width=4)
+                Output: t.b
+                ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=4)
+                      Output: t.b
+                      Index Cond: (t.a = u.x)
+select * from u left join lateral (select b from t where a = u.x order by b limit 1) q on true
+  Nested Loop Left Join  (cost=0.15..1639.52 rows=200 width=44)
+    Output: u.x, u.y, u.z, t.b
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+    ->  Limit  (cost=0.15..8.17 rows=1 width=4)
+          Output: t.b
+          ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=4)
+                Output: t.b
+                Index Cond: (t.a = u.x)
+select * from u left join lateral (select b from t where a = u.x order by b limit 1) q on q.b > 2 and exists (select from few where k = u.z)
+  Nested Loop Left Join  (cost=0.15..1640.02 rows=200 width=44)
+    Output: u.x, u.y, u.z, t.b
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+    ->  Result  (cost=0.15..8.17 rows=1 width=4)
+          Output: t.b
+          One-Time Filter: ((InitPlan 1).col1 IS TRUE)
+          InitPlan 1
+            ->  Limit  (cost=0.00..1.04 rows=1 width=1)
+                  Output: true
+                  ->  Seq Scan on public.few  (cost=0.00..1.04 rows=1 width=4)
+                        Output: few.k
+                        Filter: (few.k = u.z)
+          ->  Subquery Scan  (cost=0.15..8.17 rows=1 width=4)
+                Output: t.b
+                Filter: (t.b > 2)
+                ->  Limit  (cost=0.15..8.17 rows=1 width=4)
+                      Output: t.b
+                      ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=4)
+                            Output: t.b
+                            Index Cond: (t.a = u.x)
+select * from u left join lateral (select b from t where a = u.x) q on exists (select from few where k = q.b)
+  Hash Left Join  (cost=540.25..548.00 rows=200 width=44)
+    Output: u.x, u.y, u.z, t.b
+    Hash Cond: (u.x = t.a)
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+    ->  Hash  (cost=0.00..540.25 rows=500 width=8)
+          Output: t.b, t.a
+          ->  Index Scan using t_pkey on public.t  (cost=0.00..540.25 rows=500 width=8)
+                Output: t.b, t.a
+                Index Cond: (t.a = u.x)
+                Filter: EXISTS(SubPlan 2)
+                SubPlan 2
+                  ->  Seq Scan on public.few  (cost=0.00..1.04 rows=1 width=4)
+                        Output: few.k
+                        Filter: (few.k = t.b)
+select * from u left join lateral (select b, b > 3 as big from t where a = u.x) q on q.big
+  Hash Left Join  (cost=46.81..54.14 rows=200 width=45)
+    Output: u.x, u.y, u.z, t.b, ((t.b > 3))
+    Hash Cond: (u.x = t.a)
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+    ->  Hash  (cost=0.15..46.81 rows=333 width=9)
+          Output: t.b, ((t.b > 3)), t.a
+          ->  Index Scan using t_b on public.t  (cost=0.15..46.81 rows=333 width=9)
+                Output: t.b, (t.b > 3), t.a
+                Index Cond: (t.b > 3)
+select * from u join lateral (select b from t where a = u.x limit 2) q on q.b < 6 and q.b + u.z > 3
+  Nested Loop  (cost=0.15..1640.53 rows=200 width=44)
+    Output: u.x, u.y, u.z, t.b
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+    ->  Subquery Scan  (cost=0.15..8.17 rows=1 width=4)
+          Output: t.b
+          Filter: ((t.b < 6) AND ((t.b + u.z) > 3))
+          ->  Limit  (cost=0.15..8.17 rows=1 width=4)
+                Output: t.b
+                ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=4)
+                      Output: t.b
+                      Index Cond: (t.a = u.x)
+select * from u left join lateral (select b, random() r from t where a = u.x) q on true
+  Nested Loop Left Join  (cost=0.15..1640.02 rows=200 width=52)
+    Output: u.x, u.y, u.z, t.b, (random())
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+    ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=12)
+          Output: t.b, random()
+          Index Cond: (t.a = u.x)
+select * from u join lateral (select b, random() r from t where a = u.x) q on true where b > 1
+  Nested Loop  (cost=0.15..1640.52 rows=200 width=52)
+    Output: u.x, u.y, u.z, t.b, (random())
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+    ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=12)
+          Output: t.b, random()
+          Index Cond: (t.a = u.x)
+          Filter: (t.b > 1)
+select * from u, lateral (select b from t where a = u.x) q where b > 1 and z = (select max(k) from many where k = q.b)
+  Hash Join  (cost=4.15..1692104.81 rows=100 width=44)
+    Output: u.x, u.y, u.z, t.b
+    Hash Cond: (t.a = u.x)
+    Filter: (u.z = (SubPlan 1))
+    ->  Index Scan using t_b on public.t  (cost=0.15..45.98 rows=333 width=8)
+          Output: t.a, t.b
+          Index Cond: (t.b > 1)
+    ->  Hash  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+          ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=40)
+                Output: u.x, u.y, u.z
+                Index Cond: (u.x = t.a)
+    SubPlan 1
+      ->  Aggregate  (cost=16920.50..16920.51 rows=1 width=4)
+            Output: max(many.k)
+            ->  Seq Scan on public.many  (cost=0.00..16908.00 rows=5000 width=4)
+                  Output: many.k
+                  Filter: (many.k = t.b)
+# A column of one value in all rows.
+select distinct on (u.x) u.x, t.b from u join t on true where u.x = 3 order by u.x, t.b
+  Limit  (cost=89.50..89.50 rows=1 width=8)
+    Output: u.x, t.b
+    ->  Sort  (cost=89.50..92.00 rows=1000 width=8)
+          Output: u.x, t.b
+          Sort Key: u.x, t.b
+          ->  Result  (cost=0.15..39.67 rows=1000 width=8)
+                Output: u.x, t.b
+                One-Time Filter: true
+                ->  Nested Loop  (cost=0.15..39.67 rows=1000 width=8)
+                      Output: t.b, u.x
+                      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                            Output: t.b
+                      ->  Materialize  (cost=0.15..8.17 rows=1 width=4)
+                            Output: u.x
+                            ->  Index Scan using u_x on public.u  (cost=0.15..8.17 rows=1 width=4)
+                                  Output: u.x
+                                  Index Cond: (u.x = 3)
+select distinct on (u.x) u.x, t.b from t join u on true where u.x = 3 order by u.x, t.b
+  Limit  (cost=89.50..89.50 rows=1 width=8)
+    Output: u.x, t.b
+    ->  Sort  (cost=89.50..92.00 rows=1000 width=8)
+          Output: u.x, t.b
+          Sort Key: u.x, t.b
+          ->  Result  (cost=0.15..39.67 rows=1000 width=8)
+                Output: u.x, t.b
+                One-Time Filter: true
+                ->  Nested Loop  (cost=0.15..39.67 rows=1000 width=8)
+                      Output: t.b, u.x
+                      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                            Output: t.b
+                      ->  Materialize  (cost=0.15..8.17 rows=1 width=4)
+                            Output: u.x
+                            ->  Index Scan using u_x on public.u  (cost=0.15..8.17 rows=1 width=4)
+                                  Output: u.x
+                                  Index Cond: (u.x = 3)
+select distinct on (u.x) u.x, t.b from t left join u on u.x = 3 order by u.x, t.b
+  Unique  (cost=89.50..94.50 rows=200 width=8)
+    Output: u.x, t.b
+    ->  Sort  (cost=89.50..92.00 rows=1000 width=8)
+          Output: u.x, t.b
+          Sort Key: u.x, t.b
+          ->  Nested Loop Left Join  (cost=0.15..39.67 rows=1000 width=8)
+                Output: u.x, t.b
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: t.b
+                ->  Materialize  (cost=0.15..8.17 rows=1 width=4)
+                      Output: u.x
+                      ->  Index Scan using u_x on public.u  (cost=0.15..8.17 rows=1 width=4)
+                            Output: u.x
+                            Index Cond: (u.x = 3)
+select distinct on (u.x) u.x, t.b from (select * from u where x = 3) u right join t on t.b > 4 order by u.x, t.b
+  Unique  (cost=89.50..94.50 rows=200 width=8)
+    Output: u.x, t.b
+    ->  Sort  (cost=89.50..92.00 rows=1000 width=8)
+          Output: u.x, t.b
+          Sort Key: u.x, t.b
+          ->  Nested Loop Left Join  (cost=0.15..39.67 rows=1000 width=8)
+                Output: u.x, t.b
+                Join Filter: (t.b > 4)
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: t.b
+                ->  Materialize  (cost=0.15..8.17 rows=1 width=4)
+                      Output: u.x
+                      ->  Index Scan using u_x on public.u  (cost=0.15..8.17 rows=1 width=4)
+                            Output: u.x
+                            Index Cond: (u.x = 3)
+select distinct on (u.x) u.x, t.b from (select * from u where x = 3) u left join t on t.b > 4 order by u.x, t.b
+  Limit  (cost=72.26..72.26 rows=1 width=8)
+    Output: u.x, t.b
+    ->  Sort  (cost=72.26..73.09 rows=333 width=8)
+          Output: u.x, t.b
+          Sort Key: u.x, t.b
+          ->  Nested Loop Left Join  (cost=0.30..58.31 rows=333 width=8)
+                Output: u.x, t.b
+                ->  Index Scan using u_x on public.u  (cost=0.15..8.17 rows=1 width=4)
+                      Output: u.x
+                      Index Cond: (u.x = 3)
+                ->  Materialize  (cost=0.15..45.98 rows=333 width=4)
+                      Output: t.b
+                      ->  Index Scan using t_b on public.t  (cost=0.15..45.98 rows=333 width=4)
+                            Output: t.b
+                            Index Cond: (t.b > 4)
+select distinct on (t.a) t.a, u.x from u right join (select * from t where a = 2) t on t.b = u.x order by t.a, u.x
+  Limit  (cost=12.69..12.69 rows=1 width=8)
+    Output: t.a, u.x
+    ->  Sort  (cost=12.69..12.69 rows=1 width=8)
+          Output: t.a, u.x
+          Sort Key: t.a, u.x
+          ->  Hash Left Join  (cost=4.15..12.68 rows=1 width=8)
+                Output: t.a, u.x
+                Hash Cond: (t.b = u.x)
+                ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=8)
+                      Output: t.a, t.b
+                      Index Cond: (t.a = 2)
+                ->  Hash  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+                      ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=4)
+                            Output: u.x
+                            Index Cond: (u.x = t.b)
+select distinct on (u.x) u.x from u where u.x = 3 and exists (select from few where k = u.z) order by u.x, u.z
+  Limit  (cost=9.23..9.23 rows=1 width=4)
+    Output: u.x
+    ->  Sort  (cost=9.23..9.23 rows=1 width=8)
+          Output: u.x, u.z
+          Sort Key: u.x, u.z
+          ->  Hash Semi Join  (cost=1.18..9.22 rows=1 width=8)
+                Output: u.x, u.z
+                Hash Cond: (u.z = few.k)
+                ->  Index Scan using u_x on public.u  (cost=0.15..8.17 rows=1 width=8)
+                      Output: u.x, u.z
+                      Index Cond: (u.x = 3)
+                ->  Hash  (cost=0.00..1.03 rows=3 width=4)
+                      Output: few.k
+                      ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                            Output: few.k
+select distinct on (u.x) u.x from u where 3 = u.x or u.x = 4 order by u.x, u.z
+  Unique  (cost=12.20..12.21 rows=2 width=4)
+    Output: x
+    ->  Sort  (cost=12.20..12.20 rows=2 width=8)
+          Output: x, z
+          Sort Key: u.x, u.z
+          ->  Index Scan using u_x on public.u  (cost=0.15..12.19 rows=2 width=8)
+                Output: x, z
+                Index Cond: ((u.x = 3) OR (u.x = 4))
+select distinct on (g) g, b from (select x g, z b from u where x = 3 group by x, z) q order by g, b
+  Limit  (cost=8.19..8.20 rows=1 width=8)
+    Output: x, z
+    ->  Sort  (cost=8.19..8.20 rows=1 width=8)
+          Output: x, z
+          Sort Key: u.x, u.z
+          ->  HashAggregate  (cost=8.17..8.18 rows=1 width=8)
+                Output: x, z
+                Group Key: u.x, u.z
+                ->  Index Scan using u_x on public.u  (cost=0.15..8.17 rows=1 width=8)
+                      Output: x, z
+                      Index Cond: (u.x = 3)
+select distinct on (g) g, b from (select 1 g, b from t) q order by g, b
+  Limit  (cost=71.33..71.33 rows=1 width=8)
+    Output: (1), b
+    ->  Sort  (cost=71.33..73.83 rows=1000 width=8)
+          Output: (1), b
+          Sort Key: (1), t.b
+          ->  Seq Scan on public.t  (cost=0.00..21.50 rows=1000 width=8)
+                Output: 1, b
+# What may be null in NOT IN.
+select x from u where x not in (select k from few)
+  Hash Anti Join  (cost=1.03..6.54 rows=100 width=4)
+    Output: u.x
+    Hash Cond: (u.x = few.k)
+    Null Aware: true
+    ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+          Output: u.x
+    ->  Hash  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+          ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+                Output: few.k
+select k from few where k not in (select k from many)
+  Hash Anti Join  (cost=14408.00..16909.06 rows=2 width=4)
+    Output: few.k
+    Hash Cond: (few.k = many.k)
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+    ->  Hash  (cost=0.00..14408.00 rows=1000000 width=4)
+          Output: many.k
+          ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=4)
+                Output: many.k
+select k from few where k not in (select a from t)
+  Hash Anti Join  (cost=19.00..22.56 rows=2 width=4)
+    Output: few.k
+    Hash Cond: (few.k = t.a)
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+    ->  Hash  (cost=0.00..19.00 rows=1000 width=4)
+          Output: t.a
+          ->  Index Scan using t_pkey on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                Output: t.a
+                Index Cond: (t.a = few.k)
+select k from few where k not in (select u.x from t left join u on u.x = t.b)
+  Hash Anti Join  (cost=36.00..39.56 rows=2 width=4)
+    Output: few.k
+    Hash Cond: (few.k = u.x)
+    Null Aware: true
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+    ->  Hash  (cost=4.00..36.00 rows=1000 width=4)
+          Output: u.x
+          ->  Hash Left Join  (cost=4.00..36.00 rows=1000 width=4)
+                Output: u.x
+                Hash Cond: (t.b = u.x)
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: t.b
+                ->  Hash  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+                      ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=4)
+                            Output: u.x
+                            Index Cond: (u.x = t.b)
+select k from few where k not in (select t.a from t left join u on u.x = t.b)
+  Hash Anti Join  (cost=36.00..39.56 rows=2 width=4)
+    Output: few.k
+    Hash Cond: (few.k = t.a)
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+    ->  Hash  (cost=4.00..36.00 rows=1000 width=4)
+          Output: t.a
+          ->  Hash Left Join  (cost=4.00..36.00 rows=1000 width=4)
+                Output: t.a
+                Hash Cond: (t.b = u.x)
+                ->  Index Scan using t_pkey on public.t  (cost=0.00..19.00 rows=1000 width=8)
+                      Output: t.a, t.b
+                      Index Cond: (t.a = few.k)
+                ->  Hash  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+                      ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=4)
+                            Output: u.x
+                            Index Cond: (u.x = t.b)
+select k from few where k not in (select many.k from many join few f on f.v = many.v)
+  Hash Anti Join  (cost=16909.07..16910.13 rows=2 width=4)
+    Output: few.k
+    Hash Cond: (few.k = many.k)
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+    ->  Hash  (cost=1.03..16909.07 rows=3 width=4)
+          Output: many.k
+          ->  Hash Join  (cost=1.03..16909.07 rows=3 width=4)
+                Output: many.k
+                Hash Cond: (many.v = f.v)
+                ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=8)
+                      Output: many.k, many.v
+                ->  Hash  (cost=0.00..1.03 rows=3 width=4)
+                      Output: f.v
+                      ->  Seq Scan on public.few f  (cost=0.00..1.03 rows=3 width=4)
+                            Output: f.v
+select k from few where k not in (select k from few union all select a from t)
+  Hash Anti Join  (cost=20.03..23.59 rows=1 width=4)
+    Output: few.k
+    Hash Cond: (few.k = few_1.k)
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+    ->  Hash  (cost=0.00..20.03 rows=1003 width=4)
+          Output: few_1.k
+          ->  Append  (cost=0.00..20.03 rows=1003 width=4)
+                ->  Seq Scan on public.few few_1  (cost=0.00..1.03 rows=3 width=4)
+                      Output: few_1.k
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: t.a
+select k from few where k not in (select k from few union all select b from t)
+  Hash Anti Join  (cost=20.03..23.59 rows=1 width=4)
+    Output: few.k
+    Hash Cond: (few.k = few_1.k)
+    Null Aware: true
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+    ->  Hash  (cost=0.00..20.03 rows=1003 width=4)
+          Output: few_1.k
+          ->  Append  (cost=0.00..20.03 rows=1003 width=4)
+                ->  Seq Scan on public.few few_1  (cost=0.00..1.03 rows=3 width=4)
+                      Output: few_1.k
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: t.b
+select k from few where k not in (select count(*) from t group by b)
+  Hash Anti Join  (cost=26.00..27.56 rows=2 width=4)
+    Output: few.k
+    Hash Cond: ((few.k)::bigint = (count(*)))
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+    ->  Hash  (cost=24.00..26.00 rows=200 width=8)
+          Output: (count(*))
+          ->  HashAggregate  (cost=24.00..26.00 rows=200 width=8)
+                Output: count(*)
+                Group Key: t.b
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+                      Output: t.b
+select k from few where k not in (select a from t group by a)
+  Hash Anti Join  (cost=28.50..30.06 rows=2 width=4)
+    Output: few.k
+    Hash Cond: (few.k = t.a)
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+    ->  Hash  (cost=26.50..28.50 rows=200 width=4)
+          Output: t.a
+          ->  HashAggregate  (cost=26.50..28.50 rows=200 width=4)
+                Output: t.a
+                Group Key: t.a, t.b, t.c
+                ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+                      Output: t.a, t.b, t.c
+select k from few where k not in (select many.k from many, generate_series(1, many.v))
+  Hash Anti Join  (cost=10014408.00..12514409.06 rows=2 width=4)
+    Output: few.k
+    Hash Cond: (few.k = many.k)
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+    ->  Hash  (cost=0.00..10014408.00 rows=1000000000 width=4)
+          Output: many.k
+          ->  Function Scan on pg_catalog.generate_series  (cost=0.00..10014408.00 rows=1000000000 width=4)
+                Output: many.k
+                Function Call: generate_series(1, many.v)
+                ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=8)
+                      Output: many.k, many.v
+select k from few where k not in (select g from many, generate_series(1, many.v) g)
+  Hash Anti Join  (cost=10014408.00..12514409.06 rows=2 width=4)
+    Output: few.k
+    Hash Cond: (few.k = g.g)
+    Null Aware: true
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+    ->  Hash  (cost=0.00..10014408.00 rows=1000000000 width=4)
+          Output: g.g
+          ->  Function Scan on pg_catalog.generate_series g  (cost=0.00..10014408.00 rows=1000000000 width=4)
+                Output: g.g
+                Function Call: generate_series(1, many.v)
+                ->  Seq Scan on public.many  (cost=0.00..14408.00 rows=1000000 width=4)
+                      Output: many.v
+select k from few where k not in (select q.k from u, lateral (select k from many where v = u.x limit 1) q)
+  Hash Anti Join  (cost=682.32..683.88 rows=2 width=4)
+    Output: few.k
+    Hash Cond: (few.k = many.k)
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+    ->  Hash  (cost=0.00..682.32 rows=200 width=4)
+          Output: many.k
+          ->  Nested Loop  (cost=0.00..682.32 rows=200 width=4)
+                Output: many.k
+                ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=4)
+                      Output: u.x
+                ->  Limit  (cost=0.00..3.38 rows=1 width=4)
+                      Output: many.k
+                      ->  Seq Scan on public.many  (cost=0.00..16908.00 rows=5000 width=4)
+                            Output: many.k
+                            Filter: (many.v = u.x)
+select k from few where k + random()::int in (select a from t)
+  Seq Scan on public.few  (cost=0.00..39.04 rows=2 width=4)
+    Output: few.k
+    Filter: (ANY ((few.k + (random())::integer) = (hashed SubPlan 1).col1))
+    SubPlan 1
+      ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
+            Output: t.a
+select k from few where k in (select a from t where random() > 0.5)
+  Hash Semi Join  (cost=21.50..23.39 rows=2 width=4)
+    Output: few.k
+    Hash Cond: (few.k = t.a)
+    ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
+          Output: few.k
+    ->  Hash  (cost=0.00..21.50 rows=333 width=4)
+          Output: t.a
+          ->  Seq Scan on public.t  (cost=0.00..21.50 rows=333 width=4)
+                Output: t.a
+                Filter: (random() > '0.5'::double precision)
+select k from few where exists (select from t where a = k and random() > 0.5)
+  Seq Scan on public.few  (cost=0.00..17.38 rows=2 width=4)
+    Output: few.k
+    Filter: EXISTS(SubPlan 1)
+    SubPlan 1
+      ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=4)
+            Output: t.a
+            Index Cond: (t.a = few.k)
+            Filter: (random() > '0.5'::double precision)
+# EXISTS as a value among others.
+select x, exists (select from t where b = x) from u
+  Seq Scan on public.u  (cost=0.00..4852.02 rows=200 width=5)
+    Output: u.x, EXISTS(SubPlan 2)
+    SubPlan 2
+      ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=4)
+            Output: t.b
+            Index Cond: (t.b = u.x)
+select x, exists (select from t where x = b) from u
+  Seq Scan on public.u  (cost=0.00..4852.02 rows=200 width=5)
+    Output: u.x, EXISTS(SubPlan 2)
+    SubPlan 2
+      ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=4)
+            Output: t.b
+            Index Cond: (t.b = u.x)
+select x, exists (select from t where b = 1 and x > 6) from u
+  Seq Scan on public.u  (cost=0.00..4852.02 rows=200 width=5)
+    Output: u.x, EXISTS(SubPlan 1)
+    SubPlan 1
+      ->  Result  (cost=0.15..24.24 rows=5 width=4)
+            Output: t.a
+            One-Time Filter: (u.x > 6)
+            ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=0)
+                  Output: t.a
+                  Index Cond: (t.b = 1)
+select x, exists (select from t where b + x = a) from u
+  Seq Scan on public.u  (cost=0.00..4304.50 rows=200 width=5)
+    Output: u.x, EXISTS(SubPlan 1)
+    SubPlan 1
+      ->  Seq Scan on public.t  (cost=0.00..21.50 rows=1 width=4)
+            Output: t.a
+            Filter: ((t.b + u.x) = t.a)
+select x, exists (select from t where b = x + z) from u
+  Seq Scan on public.u  (cost=0.00..4852.02 rows=200 width=5)
+    Output: u.x, EXISTS(SubPlan 1)
+    SubPlan 1
+      ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=4)
+            Output: t.a
+            Index Cond: (t.b = (u.x + u.z))
+select x, exists (select from t where b = x and c = y) from u
+  Seq Scan on public.u  (cost=0.00..4854.53 rows=200 width=5)
+    Output: u.x, EXISTS(SubPlan 1)
+    SubPlan 1
+      ->  Index Scan using t_b on public.t  (cost=0.15..24.25 rows=1 width=4)
+            Output: t.a
+            Index Cond: (t.b = u.x)
+            Filter: (t.c = u.y)
+select x, exists (select from t where b::bigint = x) from u
+  Seq Scan on public.u  (cost=0.00..4304.50 rows=200 width=5)
+    Output: u.x, EXISTS(SubPlan 2)
+    SubPlan 2
+      ->  Seq Scan on public.t  (cost=0.00..21.50 rows=5 width=4)
+            Output: t.b
+            Filter: ((t.b)::bigint = (u.x)::bigint)
+select x, exists (select from t where b = x::bigint) from u
+  Seq Scan on public.u  (cost=0.00..4304.50 rows=200 width=5)
+    Output: u.x, EXISTS(SubPlan 2)
+    SubPlan 2
+      ->  Seq Scan on public.t  (cost=0.00..21.50 rows=5 width=4)
+            Output: t.b
+            Filter: ((t.b)::bigint = (u.x)::bigint)
+select x, exists (select from t where b = x::bigint::int) from u
+  Seq Scan on public.u  (cost=0.00..4852.02 rows=200 width=5)
+    Output: u.x, EXISTS(SubPlan 1)
+    SubPlan 1
+      ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=4)
+            Output: t.a
+            Index Cond: (t.b = ((u.x)::bigint)::integer)
+select x, exists (select from t where c = y) from u
+  Seq Scan on public.u  (cost=0.00..4304.50 rows=200 width=5)
+    Output: u.x, EXISTS(SubPlan 2)
+    SubPlan 2
+      ->  Seq Scan on public.t  (cost=0.00..21.50 rows=5 width=32)
+            Output: t.c
+            Filter: (t.c = u.y)
+select x, exists (select from t where c < y) from u
+  Seq Scan on public.u  (cost=0.00..4304.50 rows=200 width=5)
+    Output: u.x, EXISTS(SubPlan 1)
+    SubPlan 1
+      ->  Seq Scan on public.t  (cost=0.00..21.50 rows=333 width=4)
+            Output: t.a
+            Filter: (t.c < u.y)
+select x, exists (select from t where b = x limit 0) from u
+  Seq Scan on public.u  (cost=0.00..34.52 rows=200 width=5)
+    Output: u.x, EXISTS(SubPlan 1)
+    SubPlan 1
+      ->  Limit  (cost=0.15..0.15 rows=1 width=0)
+            ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=0)
+                  Index Cond: (t.b = u.x)
+select x, exists (select from t where 1 = x) from u
+  Seq Scan on public.u  (cost=0.00..3804.50 rows=200 width=5)
+    Output: u.x, EXISTS(SubPlan 1)
+    SubPlan 1
+      ->  Result  (cost=0.00..19.00 rows=1000 width=4)
+            Output: t.a
+            One-Time Filter: (1 = u.x)
+            ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=0)
+                  Output: t.a
+# Estimates of what is read once for each row, and of what is kept.
+select t.b, (select count(*) from many where k = t.b) from t where a < 10
+  Index Scan using t_pkey on public.t  (cost=0.15..5634576.64 rows=333 width=12)
+    Output: t.b, (SubPlan 1)
+    Index Cond: (t.a < 10)
+    SubPlan 1
+      ->  Aggregate  (cost=16920.50..16920.51 rows=1 width=8)
+            Output: count(*)
+            ->  Seq Scan on public.many  (cost=0.00..16908.00 rows=5000 width=4)
+                  Output: many.k
+                  Filter: (many.k = t.b)
+select * from t where a in (select k from many where v = 1) and b > 2
+  Hash Semi Join  (cost=16908.15..16968.98 rows=167 width=40)
+    Output: t.a, t.b, t.c
+    Hash Cond: (t.a = many.k)
+    ->  Index Scan using t_b on public.t  (cost=0.15..45.98 rows=333 width=40)
+          Output: t.a, t.b, t.c
+          Index Cond: (t.b > 2)
+    ->  Hash  (cost=0.00..16908.00 rows=5000 width=4)
+          Output: many.k
+          ->  Seq Scan on public.many  (cost=0.00..16908.00 rows=5000 width=4)
+                Output: many.k
+                Filter: (many.v = 1)
+select * from few f join t on t.a = f.k join u on u.x = f.v where t.b > u.z
+  Hash Join  (cost=5.57..27.11 rows=3 width=88)
+    Output: f.k, f.v, t.a, t.b, t.c, u.x, u.y, u.z
+    Hash Cond: (t.a = f.k)
+    Join Filter: (t.b > u.z)
+    ->  Index Scan using t_pkey on public.t  (cost=0.00..19.00 rows=1000 width=40)
+          Output: t.a, t.b, t.c
+          Index Cond: (t.a = f.k)
+    ->  Hash  (cost=1.03..5.57 rows=3 width=48)
+          Output: u.x, u.y, u.z, f.k, f.v
+          ->  Hash Join  (cost=1.03..5.57 rows=3 width=48)
+                Output: u.x, u.y, u.z, f.k, f.v
+                Hash Cond: (u.x = f.v)
+                ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=40)
+                      Output: u.x, u.y, u.z
+                      Index Cond: (u.x = f.v)
+                ->  Hash  (cost=0.00..1.03 rows=3 width=8)
+                      Output: f.k, f.v
+                      ->  Seq Scan on public.few f  (cost=0.00..1.03 rows=3 width=8)
+                            Output: f.k, f.v

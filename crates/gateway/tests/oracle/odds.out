@@ -1,0 +1,2621 @@
+> create table odd (id int primary key, s smallint, b bigint, v varchar(20), c char(3), f8 float8, f4 float4, n numeric, iv interval, j jsonb, x text)
+done CREATE TABLE
+ready I
+> insert into odd select i, i, i, 'v' || i, 'c' || i, i / 2.0, i / 2.0, i / 2.0, i * interval '1 day', to_jsonb(i), 'x' || i from generate_series(1, 9) i
+done INSERT 0 9
+ready I
+> select indrelid::regclass from pg_index where indkey <> '1' and indrelid = 'odd'::regclass
+columns indrelid:2205:4:-1:0
+done SELECT 0
+ready I
+> select '1 2'::int2vector is distinct from '1 2'::int2vector, '1 2'::int2vector is distinct from '1 3'::int2vector, '1 2'::oidvector is distinct from a.v, a.v <> '1 3', a.v is not distinct from '1 2' from (values ('1 2'::oidvector), ('1 3')) a(v)
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row f | t | f | t | t
+row f | t | t | f | f
+done SELECT 2
+ready I
+> select d::text, t::text, (d + i)::text from (values (date '2020-01-01', time '10:00', 3), (date '2021-01-01', time '11:00', 4)) a(d, t, i)
+columns d:25:-1:-1:0 t:25:-1:-1:0 text:25:-1:-1:0
+row 2020-01-01 | 10:00:00 | 2020-01-04
+row 2021-01-01 | 11:00:00 | 2021-01-05
+done SELECT 2
+ready I
+> select nameconcatoid(repeat('é', 40)::name, 5), nameconcatoid(('a' || repeat('é', 40))::name, 12345), nameconcatoid('b', 4294967295)
+columns nameconcatoid:19:64:-1:0 nameconcatoid:19:64:-1:0 nameconcatoid:19:64:-1:0
+row éééééééééééééééééééééééééééééé_5 | aéééééééééééééééééééééééééééé_12345 | b_4294967295
+done SELECT 1
+ready I
+> select count(distinct a) from (values (array[0.0::float8]), (array['-0'::float8])) t(a)
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> select count(distinct a) from (values (array[0.0::float4]), (array['-0'::float4])) t(a)
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> select count(distinct a) from (values (array[1.0]), (array[1.00])) t(a)
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> select count(distinct a) from (values (array[interval '1 month']), (array[interval '30 days'])) t(a)
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> select count(distinct a) from (values (array['a'::char(3)]), (array['a'::char(2)])) t(a)
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> select count(distinct a) from (values (array['1.0'::jsonb]), (array['1.00'::jsonb])) t(a)
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> select count(distinct r) from (values (row(1.0)), (row(1.00))) t(r)
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> select count(distinct r) from (values (row(array[1.0], 0.0::float8)), (row(array[1.00], '-0'::float8))) t(r)
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> select a, count(*) from (values (array[interval '1 month']), (array[interval '30 days']), (array[interval '31 days'])) t(a) group by a order by 2
+columns a:1187:-1:-1:0 count:20:8:-1:0
+row {"31 days"} | 1
+row {"1 mon"} | 2
+done SELECT 2
+ready I
+> select row() is distinct from row(), row() is not distinct from row()
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row f | t
+done SELECT 1
+ready I
+> select row(1) is distinct from row(1), row(1, null) is distinct from row(1, null), row(1, 2) is not distinct from row(1, null)
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row f | f | f
+done SELECT 1
+ready I
+> copy (merge into odd using (values (1)) v(i) on id = i when matched then do nothing) to stdout
+error | S ERROR | C 0A000 | M COPY query must have a RETURNING clause
+ready I
+> copy (select * into odd2 from odd) to stdout
+error | S ERROR | C 0A000 | M COPY (SELECT INTO) is not supported
+ready I
+> copy (update odd set s = 1) to stdout
+error | S ERROR | C 0A000 | M COPY query must have a RETURNING clause
+ready I
+> copy odd to stdout (format true)
+error | S ERROR | C 22023 | M COPY format "true" not recognized | P 21
+ready I
+> copy odd to stdout (delimiter false)
+error | S ERROR | C 0A000 | M COPY delimiter must be a single one-byte character
+ready I
+> copy odd to stdout (null true)
+copy out 0 0,0,0,0,0,0,0,0,0,0,0
+data 1\t1\t1\tv1\tc1 \t0.5\t0.5\t0.50000000000000000000\t1 day\t1\tx1\n
+data 2\t2\t2\tv2\tc2 \t1\t1\t1.00000000000000000000\t2 days\t2\tx2\n
+data 3\t3\t3\tv3\tc3 \t1.5\t1.5\t1.5000000000000000\t3 days\t3\tx3\n
+data 4\t4\t4\tv4\tc4 \t2\t2\t2.0000000000000000\t4 days\t4\tx4\n
+data 5\t5\t5\tv5\tc5 \t2.5\t2.5\t2.5000000000000000\t5 days\t5\tx5\n
+data 6\t6\t6\tv6\tc6 \t3\t3\t3.0000000000000000\t6 days\t6\tx6\n
+data 7\t7\t7\tv7\tc7 \t3.5\t3.5\t3.5000000000000000\t7 days\t7\tx7\n
+data 8\t8\t8\tv8\tc8 \t4\t4\t4.0000000000000000\t8 days\t8\tx8\n
+data 9\t9\t9\tv9\tc9 \t4.5\t4.5\t4.5000000000000000\t9 days\t9\tx9\n
+copied
+done COPY 9
+ready I
+> copy odd to stdout (format 1)
+error | S ERROR | C 22023 | M COPY format "1" not recognized | P 21
+ready I
+> copy odd to stdout (null 1.50, encoding 1)
+error | S ERROR | C 22023 | M argument to option "encoding" must be a valid encoding name | P 32
+ready I
+> copy odd to stdout (format a.b)
+error | S ERROR | C 42601 | M syntax error at or near "." | P 29
+ready I
+> begin
+done BEGIN
+ready T
+> declare c cursor with hold for select * from odd for key share
+error | S ERROR | C 0A000 | M DECLARE CURSOR WITH HOLD ... FOR KEY SHARE is not supported | D Holdable cursors must be READ ONLY.
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> declare c insensitive cursor for select * from odd for no key update
+error | S ERROR | C 42P11 | M DECLARE INSENSITIVE CURSOR ... FOR NO KEY UPDATE is not valid | D Insensitive cursors must be READ ONLY.
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> declare c scroll cursor for select * from odd for share
+error | S ERROR | C 0A000 | M DECLARE SCROLL CURSOR ... FOR SHARE is not supported | D Scrollable cursors must be READ ONLY.
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> declare c scroll cursor for select * from odd for update
+error | S ERROR | C 0A000 | M DECLARE SCROLL CURSOR ... FOR UPDATE is not supported | D Scrollable cursors must be READ ONLY.
+ready E
+> rollback
+done ROLLBACK
+ready I
+> select id from odd where s in (select b from odd where b > 7 limit 5) order by 1
+columns id:23:4:-1:0
+row 8
+row 9
+done SELECT 2
+ready I
+> select id from odd where b in (select s from odd where s > 7 limit 5) order by 1
+columns id:23:4:-1:0
+row 8
+row 9
+done SELECT 2
+ready I
+> select id from odd where s in (select id from odd where id > 7 limit 5) order by 1
+columns id:23:4:-1:0
+row 8
+row 9
+done SELECT 2
+ready I
+> select id, s in (select b - 1 from odd o where o.id > 5 offset 0) from odd order by 1
+columns id:23:4:-1:0 ?column?:16:1:-1:0
+row 1 | f
+row 2 | f
+row 3 | f
+row 4 | f
+row 5 | t
+row 6 | t
+row 7 | t
+row 8 | t
+row 9 | f
+done SELECT 9
+ready I
+> select id from odd a where exists (select from odd b where b.b = a.s and b.id > 7) order by 1
+columns id:23:4:-1:0
+row 8
+row 9
+done SELECT 2
+ready I
+> select id from odd a where not exists (select from odd b where b.b::int = a.s and b.id > 2) order by 1
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select id, exists (select from odd b where b.b = a.s and b.id > 7) from odd a order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+row 1 | f
+row 2 | f
+row 3 | f
+row 4 | f
+row 5 | f
+row 6 | f
+row 7 | f
+row 8 | t
+row 9 | t
+done SELECT 9
+ready I
+> select id, exists (select from odd b where b.b::int2 = a.s and b.id > 7) from odd a order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+row 1 | f
+row 2 | f
+row 3 | f
+row 4 | f
+row 5 | f
+row 6 | f
+row 7 | f
+row 8 | t
+row 9 | t
+done SELECT 9
+ready I
+> select id, exists (select from odd b where b.v::text = a.v and b.id > 7) from odd a order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+row 1 | f
+row 2 | f
+row 3 | f
+row 4 | f
+row 5 | f
+row 6 | f
+row 7 | f
+row 8 | t
+row 9 | t
+done SELECT 9
+ready I
+> select id, exists (select from odd b where (b.b + 40000)::int2 = a.s and b.id > 7) from odd a order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> select 'odd('::regprocedure
+error | S ERROR | C 22P02 | M expected a right parenthesis | P 8
+ready I
+> select 'abs(nosuch)'::regprocedure
+error | S ERROR | C 42704 | M type "nosuch" does not exist | P 8
+ready I
+> select 'abs(varchar(0))'::regprocedure
+error | S ERROR | C 22023 | M length for type varchar must be at least 1 | P 8
+ready I
+> select 'abs(varchar(1,2))'::regprocedure
+error | S ERROR | C 42601 | M syntax error at or near "," | W invalid type name "varchar(1,2)" | P 8
+ready I
+> select 'abs(int4 int4)'::regprocedure
+error | S ERROR | C 42601 | M syntax error at or near "int4" | W invalid type name "int4 int4" | P 8
+ready I
+> select pg_get_function_arguments(p.oid), pg_get_function_identity_arguments(p.oid) from pg_proc p where 'b' = any(proargmodes) order by p.oid limit 5
+columns pg_get_function_arguments:25:-1:-1:0 pg_get_function_identity_arguments:25:-1:-1:0
+done SELECT 0
+ready I
+> select count(*) from pg_proc where 'b' = any(proargmodes)
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> create index odd_by on odd (v, x, s)
+done CREATE INDEX
+ready I
+> select n, pg_get_indexdef('odd_by'::regclass, n, true), pg_get_indexdef('odd_by'::regclass, n, false) from generate_series(-1, 5) n
+columns n:23:4:-1:0 pg_get_indexdef:25:-1:-1:0 pg_get_indexdef:25:-1:-1:0
+row -1 |  | 
+row 0 | CREATE INDEX odd_by ON odd USING btree (v, x, s) | CREATE INDEX odd_by ON public.odd USING btree (v, x, s)
+row 1 | v | v
+row 2 | x | x
+row 3 | s | s
+row 4 |  | 
+row 5 |  | 
+done SELECT 7
+ready I
+> select * from pg_shdescription where classoid = 'pg_database'::regclass and objoid = (select oid from pg_database where datname = current_database())
+columns objoid:26:4:-1:0 classoid:26:4:-1:0 description:25:-1:-1:0
+done SELECT 0
+ready I
+> comment on extension nosuch is 'x'
+error | S ERROR | C 42704 | M extension "nosuch" does not exist
+ready I
+> comment on schema pg_toast_nosuch is 'x'
+error | S ERROR | C 3F000 | M schema "pg_toast_nosuch" does not exist
+ready I
+> select opcname from pg_index, pg_opclass o where indexrelid = 'odd_by'::regclass and o.oid = any(indclass) order by 1
+columns opcname:19:64:-1:0
+row int2_ops
+row text_ops
+done SELECT 2
+ready I
+> create index on odd (iv)
+done CREATE INDEX
+ready I
+> create index on odd (c, f4, f8, n, b, s)
+done CREATE INDEX
+ready I
+> select array_agg(opcname order by opcname) from pg_index i, pg_opclass o where indrelid = 'odd'::regclass and o.oid = any(indclass)
+columns array_agg:1003:-1:-1:0
+row {bpchar_ops,float4_ops,float8_ops,int2_ops,int2_ops,int4_ops,int8_ops,interval_ops,numeric_ops,text_ops}
+done SELECT 1
+ready I
+> select relname from pg_class where oid between 1247 and 1259 order by oid
+columns relname:19:64:-1:0
+row pg_type
+row pg_attribute
+row pg_proc
+row pg_class
+done SELECT 4
+ready I
+> select relname from pg_class where oid > 1249 and oid < 1259 order by oid
+columns relname:19:64:-1:0
+row pg_proc
+done SELECT 1
+ready I
+> select relname from pg_class where oid >= 1249 and oid <= 1255 order by oid
+columns relname:19:64:-1:0
+row pg_attribute
+row pg_proc
+done SELECT 2
+ready I
+> select relname from pg_class where oid <= 1259 and relkind = 'r' order by oid
+columns relname:19:64:-1:0
+row pg_default_acl
+row pg_tablespace
+row pg_shdepend
+row pg_type
+row pg_attribute
+row pg_proc
+row pg_class
+done SELECT 7
+ready I
+> begin
+done BEGIN
+ready T
+> declare c scroll cursor for select g from generate_series(1, 5000) g where g % 3 <> 0
+done DECLARE CURSOR
+ready T
+> move 3000 in c
+done MOVE 3000
+ready T
+> fetch backward 3 from c
+columns g:23:4:-1:0
+row 4498
+row 4496
+row 4495
+done FETCH 3
+ready T
+> fetch 2 from c
+columns g:23:4:-1:0
+row 4496
+row 4498
+done FETCH 2
+ready T
+> move backward 1000 in c
+done MOVE 1000
+ready T
+> fetch backward 2 from c
+columns g:23:4:-1:0
+row 2996
+row 2995
+done FETCH 2
+ready T
+> fetch absolute 2050 from c
+columns g:23:4:-1:0
+row 3074
+done FETCH 1
+ready T
+> fetch relative -2 from c
+columns g:23:4:-1:0
+row 3071
+done FETCH 1
+ready T
+> fetch prior from c
+columns g:23:4:-1:0
+row 3070
+done FETCH 1
+ready T
+> fetch last from c
+columns g:23:4:-1:0
+row 5000
+done FETCH 1
+ready T
+> fetch backward 1 from c
+columns g:23:4:-1:0
+row 4999
+done FETCH 1
+ready T
+> fetch first from c
+columns g:23:4:-1:0
+row 1
+done FETCH 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> create table ends (a text, b text)
+done CREATE TABLE
+ready I
+> \copying 'a\\\t1\t2\n' '\\101\\x41\\x4\\7\tx\\\\\n' '\\q\tz\\\n' done
+> copy ends from stdin
+copy in 0 0,0
+done COPY 3
+ready I
+> select a, b, length(a), length(b) from ends order by 1
+columns a:25:-1:-1:0 b:25:-1:-1:0 length:23:4:-1:0 length:23:4:-1:0
+row \x41410407 | x\ | 4 | 2
+row \x610931 | 2 | 3 | 1
+row q | \x7a0a | 1 | 2
+done SELECT 3
+ready I
+> \copying '\n\n' done
+> copy ends from stdin
+copy in 0 0,0
+error | S ERROR | C 22P04 | M missing data for column "b" | W COPY ends, line 1: ""
+ready I
+> drop table ends
+done DROP TABLE
+ready I
+> create table lat (a int, b int, c text)
+done CREATE TABLE
+ready I
+> insert into lat select i % 4, i, 'l' || i from generate_series(1, 12) i
+done INSERT 0 12
+ready I
+> analyze lat
+done ANALYZE
+ready I
+> analyze odd
+done ANALYZE
+ready I
+> delete from lat where a > 99
+done DELETE 0
+ready I
+> explain (costs off) select (select max(b) from lat where a = odd.id), (select min(b) from lat) from odd where id < any (select a from lat where b > odd.id)
+columns QUERY PLAN:25:-1:-1:0
+row Nested Loop Semi Join
+row   Join Filter: ((lat.b > odd.id) AND (odd.id < lat.a))
+row   InitPlan 2
+row     ->  Aggregate
+row           ->  Seq Scan on lat lat_2
+row   ->  Seq Scan on odd
+row   ->  Materialize
+row         ->  Seq Scan on lat
+row   SubPlan 1
+row     ->  Aggregate
+row           ->  Seq Scan on lat lat_1
+row                 Filter: (a = odd.id)
+done EXPLAIN
+ready I
+> explain (costs off) select (id, s) in (select a, b from lat where c <> odd.x), (select count(*) from lat) from odd
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on odd
+row   InitPlan 2
+row     ->  Aggregate
+row           ->  Seq Scan on lat lat_1
+row   SubPlan 1
+row     ->  Seq Scan on lat
+row           Filter: (c <> odd.x)
+done EXPLAIN
+ready I
+> explain (costs off) select * from (select distinct l.a from lat l, odd o) t where a > 1
+columns QUERY PLAN:25:-1:-1:0
+row HashAggregate
+row   Group Key: l.a
+row   ->  Nested Loop
+row         ->  Seq Scan on odd o
+row         ->  Materialize
+row               ->  Seq Scan on lat l
+row                     Filter: (a > 1)
+done EXPLAIN
+ready I
+> explain (analyze, costs off, timing off, summary off) insert into lat select id + 100, id, x from odd
+columns QUERY PLAN:25:-1:-1:0
+row Insert on lat (actual rows=0 loops=1)
+row   ->  Seq Scan on odd (actual rows=9 loops=1)
+done EXPLAIN
+ready I
+> delete from lat where a > 99
+done DELETE 9
+ready I
+> explain (analyze, costs off, timing off, summary off) with recursive r(n) as (select 1 union all select n + 1 from r where n < 5) select * from r where n > 2
+columns QUERY PLAN:25:-1:-1:0
+row CTE Scan on r (actual rows=3 loops=1)
+row   Filter: (n > 2)
+row   Rows Removed by Filter: 2
+row   CTE r
+row     ->  Recursive Union (actual rows=5 loops=1)
+row           ->  Result (actual rows=1 loops=1)
+row           ->  WorkTable Scan on r r_1 (actual rows=1 loops=5)
+row                 Filter: (n < 5)
+row                 Rows Removed by Filter: 0
+done EXPLAIN
+ready I
+> explain (costs off) select * from lat order by a, b, c limit 3
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   ->  Sort
+row         Sort Key: a, b, c
+row         ->  Seq Scan on lat
+done EXPLAIN
+ready I
+> explain (format yaml, costs off) select b, max(a) from lat where a = 1 and b > 2 group by b order by 2
+columns QUERY PLAN:25:-1:-1:0
+row \x2d20506c616e3a200a202020204e6f646520547970653a2022536f7274220a20202020506172616c6c656c2041776172653a2066616c73650a202020204173796e632043617061626c653a2066616c73650a20202020536f7274204b65793a200a2020202020202d2022286d617828612929220a20202020506c616e733a200a2020202020202d204e6f646520547970653a2022416767726567617465220a202020202020202053747261746567793a2022486173686564220a20202020202020205061727469616c204d6f64653a202253696d706c65220a2020202020202020506172656e742052656c6174696f6e736869703a20224f75746572220a2020202020202020506172616c6c656c2041776172653a2066616c73650a20202020202020204173796e632043617061626c653a2066616c73650a202020202020202047726f7570204b65793a200a202020202020202020202d202262220a2020202020202020506c616e733a200a202020202020202020202d204e6f646520547970653a2022536571205363616e220a202020202020202020202020506172656e742052656c6174696f6e736869703a20224f75746572220a202020202020202020202020506172616c6c656c2041776172653a2066616c73650a2020202020202020202020204173796e632043617061626c653a2066616c73650a20202020202020202020202052656c6174696f6e204e616d653a20226c6174220a202020202020202020202020416c6961733a20226c6174220a20202020202020202020202046696c7465723a2022282862203e20322920414e44202861203d2031292922
+done EXPLAIN
+ready I
+> explain (format json, costs off) select b, max(a) from lat where a = 1 and b > 2 group by b order by 2
+columns QUERY PLAN:114:-1:-1:0
+row \x5b0a20207b0a2020202022506c616e223a207b0a202020202020224e6f64652054797065223a2022536f7274222c0a20202020202022506172616c6c656c204177617265223a2066616c73652c0a202020202020224173796e632043617061626c65223a2066616c73652c0a20202020202022536f7274204b6579223a205b22286d617828612929225d2c0a20202020202022506c616e73223a205b0a20202020202020207b0a20202020202020202020224e6f64652054797065223a2022416767726567617465222c0a20202020202020202020225374726174656779223a2022486173686564222c0a20202020202020202020225061727469616c204d6f6465223a202253696d706c65222c0a2020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a2020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a20202020202020202020224173796e632043617061626c65223a2066616c73652c0a202020202020202020202247726f7570204b6579223a205b2262225d2c0a2020202020202020202022506c616e73223a205b0a2020202020202020202020207b0a2020202020202020202020202020224e6f64652054797065223a2022536571205363616e222c0a202020202020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a202020202020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a2020202020202020202020202020224173796e632043617061626c65223a2066616c73652c0a20202020202020202020202020202252656c6174696f6e204e616d65223a20226c6174222c0a202020202020202020202020202022416c696173223a20226c6174222c0a20202020202020202020202020202246696c746572223a2022282862203e20322920414e44202861203d20312929220a2020202020202020202020207d0a202020202020202020205d0a20202020202020207d0a2020202020205d0a202020207d0a20207d0a5d
+done EXPLAIN
+ready I
+> explain (format xml, costs off) select b, max(a) from lat where a = 1 and b > 2 group by b order by 2
+columns QUERY PLAN:142:-1:-1:0
+row \x3c6578706c61696e20786d6c6e733d22687474703a2f2f7777772e706f737467726573716c2e6f72672f323030392f6578706c61696e223e0a20203c51756572793e0a202020203c506c616e3e0a2020202020203c4e6f64652d547970653e536f72743c2f4e6f64652d547970653e0a2020202020203c506172616c6c656c2d41776172653e66616c73653c2f506172616c6c656c2d41776172653e0a2020202020203c4173796e632d43617061626c653e66616c73653c2f4173796e632d43617061626c653e0a2020202020203c536f72742d4b65793e0a20202020202020203c4974656d3e286d6178286129293c2f4974656d3e0a2020202020203c2f536f72742d4b65793e0a2020202020203c506c616e733e0a20202020202020203c506c616e3e0a202020202020202020203c4e6f64652d547970653e4167677265676174653c2f4e6f64652d547970653e0a202020202020202020203c53747261746567793e4861736865643c2f53747261746567793e0a202020202020202020203c5061727469616c2d4d6f64653e53696d706c653c2f5061727469616c2d4d6f64653e0a202020202020202020203c506172656e742d52656c6174696f6e736869703e4f757465723c2f506172656e742d52656c6174696f6e736869703e0a202020202020202020203c506172616c6c656c2d41776172653e66616c73653c2f506172616c6c656c2d41776172653e0a202020202020202020203c4173796e632d43617061626c653e66616c73653c2f4173796e632d43617061626c653e0a202020202020202020203c47726f75702d4b65793e0a2020202020202020202020203c4974656d3e623c2f4974656d3e0a202020202020202020203c2f47726f75702d4b65793e0a202020202020202020203c506c616e733e0a2020202020202020202020203c506c616e3e0a20202020202020202020202020203c4e6f64652d547970653e536571205363616e3c2f4e6f64652d547970653e0a20202020202020202020202020203c506172656e742d52656c6174696f6e736869703e4f757465723c2f506172656e742d52656c6174696f6e736869703e0a20202020202020202020202020203c506172616c6c656c2d41776172653e66616c73653c2f506172616c6c656c2d41776172653e0a20202020202020202020202020203c4173796e632d43617061626c653e66616c73653c2f4173796e632d43617061626c653e0a20202020202020202020202020203c52656c6174696f6e2d4e616d653e6c61743c2f52656c6174696f6e2d4e616d653e0a20202020202020202020202020203c416c6961733e6c61743c2f416c6961733e0a20202020202020202020202020203c46696c7465723e282862202667743b20322920414e44202861203d203129293c2f46696c7465723e0a2020202020202020202020203c2f506c616e3e0a202020202020202020203c2f506c616e733e0a20202020202020203c2f506c616e3e0a2020202020203c2f506c616e733e0a202020203c2f506c616e3e0a20203c2f51756572793e0a3c2f6578706c61696e3e
+done EXPLAIN
+ready I
+> select * from odd o, lateral (select max(b) m from lat where a = o.id) t where m > 5 order by id
+columns id:23:4:-1:0 s:21:2:-1:0 b:20:8:-1:0 v:1043:-1:24:0 c:1042:-1:7:0 f8:701:8:-1:0 f4:700:4:-1:0 n:1700:-1:-1:0 iv:1186:16:-1:0 j:3802:-1:-1:0 x:25:-1:-1:0 m:23:4:-1:0
+row 1 | 1 | 1 | v1 | c1  | 0.5 | 0.5 | 0.50000000000000000000 | 1 day | 1 | x1 | 9
+row 2 | 2 | 2 | v2 | c2  | 1 | 1 | 1.00000000000000000000 | 2 days | 2 | x2 | 10
+row 3 | 3 | 3 | v3 | c3  | 1.5 | 1.5 | 1.5000000000000000 | 3 days | 3 | x3 | 11
+done SELECT 3
+ready I
+> select o.id, t.b from odd o left join lateral (select b from lat where a = o.id order by b limit 1) t on true order by 1
+columns id:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | null
+row 5 | null
+row 6 | null
+row 7 | null
+row 8 | null
+row 9 | null
+done SELECT 9
+ready I
+> select o.id, t.b from odd o left join lateral (select b from lat where a = o.id order by b limit 1) t on t.b > 2 and exists (select from lat where b = o.id) order by 1
+columns id:23:4:-1:0 b:23:4:-1:0
+row 1 | null
+row 2 | null
+row 3 | 3
+row 4 | null
+row 5 | null
+row 6 | null
+row 7 | null
+row 8 | null
+row 9 | null
+done SELECT 9
+ready I
+> select o.id, t.b from odd o left join lateral (select b from lat where a = o.id) t on exists (select from lat x where x.b = t.b and x.a = 2) order by 1, 2
+columns id:23:4:-1:0 b:23:4:-1:0
+row 1 | null
+row 2 | 2
+row 2 | 6
+row 2 | 10
+row 3 | null
+row 4 | null
+row 5 | null
+row 6 | null
+row 7 | null
+row 8 | null
+row 9 | null
+done SELECT 11
+ready I
+> select o.id, t.b from odd o left join lateral (select b, b > 3 as big from lat where a = o.id) t on t.big order by 1, 2
+columns id:23:4:-1:0 b:23:4:-1:0
+row 1 | 5
+row 1 | 9
+row 2 | 6
+row 2 | 10
+row 3 | 7
+row 3 | 11
+row 4 | null
+row 5 | null
+row 6 | null
+row 7 | null
+row 8 | null
+row 9 | null
+done SELECT 12
+ready I
+> select o.id, t.b from odd o join lateral (select b from lat where a = o.id limit 2) t on t.b < 6 and t.b + o.id > 3 order by 1, 2
+columns id:23:4:-1:0 b:23:4:-1:0
+row 1 | 5
+row 2 | 2
+row 3 | 3
+done SELECT 3
+ready I
+> select o.id, (select t.b from lateral (select b from lat where a = o.id) t order by b limit 1) from odd o order by 1
+columns id:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | null
+row 5 | null
+row 6 | null
+row 7 | null
+row 8 | null
+row 9 | null
+done SELECT 9
+ready I
+> select distinct on (o.id) o.id, l.b from odd o join lat l on true where o.id = 3 order by o.id, l.b
+columns id:23:4:-1:0 b:23:4:-1:0
+row 3 | 1
+done SELECT 1
+ready I
+> select distinct on (o.id) o.id, l.b from lat l join odd o on true where o.id = 3 order by o.id, l.b
+columns id:23:4:-1:0 b:23:4:-1:0
+row 3 | 1
+done SELECT 1
+ready I
+> select distinct on (o.id) o.id, l.b from lat l left join odd o on o.id = 3 and l.b > 4 order by o.id, l.b
+columns id:23:4:-1:0 b:23:4:-1:0
+row 3 | 5
+row null | 1
+done SELECT 2
+ready I
+> select distinct on (o.id) o.id, l.b from odd o right join lat l on o.id = 3 and l.b > 4 order by o.id, l.b
+columns id:23:4:-1:0 b:23:4:-1:0
+row 3 | 5
+row null | 1
+done SELECT 2
+ready I
+> select distinct on (o.id) o.id, l.b from (select * from odd where id = 3) o right join lat l on l.b > 4 order by o.id, l.b
+columns id:23:4:-1:0 b:23:4:-1:0
+row 3 | 5
+row null | 1
+done SELECT 2
+ready I
+> select distinct on (x) x, b from (select a x, b from lat where a = 2 union all select 1, 7) t order by x, b desc
+columns x:23:4:-1:0 b:23:4:-1:0
+row 1 | 7
+row 2 | 10
+done SELECT 2
+ready I
+> select distinct on (l.a) l.a, o.id from odd o left join (select * from lat where a = 2) l on l.b = o.id order by l.a, o.id
+columns a:23:4:-1:0 id:23:4:-1:0
+row 2 | 2
+row null | 1
+done SELECT 2
+ready I
+> select id from odd where id not in (select a from lat where a > 0) order by 1
+columns id:23:4:-1:0
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 6
+ready I
+> select id from odd where id not in (select x.a from generate_series(1, 2) g, lateral (select nullif(g, 2) a) x) order by 1
+columns id:23:4:-1:0
+done SELECT 0
+ready I
+> select id from odd where id not in (select unnest(array[1, null])) order by 1
+columns id:23:4:-1:0
+done SELECT 0
+ready I
+> select id from odd where id not in (select x.id from odd x, unnest(array[x.id, null]) u) order by 1
+columns id:23:4:-1:0
+done SELECT 0
+ready I
+> select id from odd where id not in (select o.id from lat l left join odd o on o.id = l.b) order by 1
+columns id:23:4:-1:0
+done SELECT 0
+ready I
+> select id from odd where id not in (select count(*) from lat group by a) order by 1
+columns id:23:4:-1:0
+row 1
+row 2
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 8
+ready I
+> select id from odd where id + (random() * 0)::int in (select a from lat) order by 1
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> select id from odd where (random() * 0)::int + id not in (select a from lat) order by 1
+columns id:23:4:-1:0
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 6
+ready I
+> select id, exists (select from lat where a = id and b > 6) from odd order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+row 1 | t
+row 2 | t
+row 3 | t
+row 4 | f
+row 5 | f
+row 6 | f
+row 7 | f
+row 8 | f
+row 9 | f
+done SELECT 9
+ready I
+> select id, exists (select from lat where id = a and b > 6) from odd order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+row 1 | t
+row 2 | t
+row 3 | t
+row 4 | f
+row 5 | f
+row 6 | f
+row 7 | f
+row 8 | f
+row 9 | f
+done SELECT 9
+ready I
+> select id, exists (select from lat where a = s and b > 6) from odd order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+row 1 | t
+row 2 | t
+row 3 | t
+row 4 | f
+row 5 | f
+row 6 | f
+row 7 | f
+row 8 | f
+row 9 | f
+done SELECT 9
+ready I
+> select id, exists (select from lat where a = 1 and s > 6) from odd order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+row 1 | f
+row 2 | f
+row 3 | f
+row 4 | f
+row 5 | f
+row 6 | f
+row 7 | t
+row 8 | t
+row 9 | t
+done SELECT 9
+ready I
+> select id, exists (select from lat where a + s = b) from odd order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+row 1 | f
+row 2 | f
+row 3 | f
+row 4 | t
+row 5 | f
+row 6 | f
+row 7 | f
+row 8 | t
+row 9 | f
+done SELECT 9
+ready I
+> select id, exists (select from lat where a = s + id) from odd order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+row 1 | t
+row 2 | f
+row 3 | f
+row 4 | f
+row 5 | f
+row 6 | f
+row 7 | f
+row 8 | f
+row 9 | f
+done SELECT 9
+ready I
+> select id, exists (select from lat where 1 = s) from odd order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+row 1 | t
+row 2 | f
+row 3 | f
+row 4 | f
+row 5 | f
+row 6 | f
+row 7 | f
+row 8 | f
+row 9 | f
+done SELECT 9
+ready I
+> select id, exists (select from lat where a::smallint = s) from odd order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+row 1 | t
+row 2 | t
+row 3 | t
+row 4 | f
+row 5 | f
+row 6 | f
+row 7 | f
+row 8 | f
+row 9 | f
+done SELECT 9
+ready I
+> select id, exists (select from lat where a = (b.b + 3000000000 - 3000000000)::int) from odd b order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+row 1 | t
+row 2 | t
+row 3 | t
+row 4 | f
+row 5 | f
+row 6 | f
+row 7 | f
+row 8 | f
+row 9 | f
+done SELECT 9
+ready I
+> select id, exists (select from lat where a = (4 / (id - 1))) from odd b where id > 1 order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+row 2 | f
+row 3 | t
+row 4 | t
+row 5 | t
+row 6 | t
+row 7 | t
+row 8 | t
+row 9 | t
+done SELECT 8
+ready I
+> select id, exists (select from lat where a = (4 / (id - 1)) and b > 100) from odd b order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+row 1 | f
+row 2 | f
+row 3 | f
+row 4 | f
+row 5 | f
+row 6 | f
+row 7 | f
+row 8 | f
+row 9 | f
+done SELECT 9
+ready I
+> select id, exists (select from lat where c = x) from odd b order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+row 1 | f
+row 2 | f
+row 3 | f
+row 4 | f
+row 5 | f
+row 6 | f
+row 7 | f
+row 8 | f
+row 9 | f
+done SELECT 9
+ready I
+> select id, exists (select from lat where c = 'l' || id) from odd b order by 1
+columns id:23:4:-1:0 exists:16:1:-1:0
+row 1 | t
+row 2 | t
+row 3 | t
+row 4 | t
+row 5 | t
+row 6 | t
+row 7 | t
+row 8 | t
+row 9 | t
+done SELECT 9
+ready I
+> select id, s in (select a from lat) i, b in (select a from lat) j, id in (select a::smallint from lat) k, id in (select a::bigint from lat) l from odd order by 1
+columns id:23:4:-1:0 i:16:1:-1:0 j:16:1:-1:0 k:16:1:-1:0 l:16:1:-1:0
+row 1 | t | t | t | t
+row 2 | t | t | t | t
+row 3 | t | t | t | t
+row 4 | f | f | f | f
+row 5 | f | f | f | f
+row 6 | f | f | f | f
+row 7 | f | f | f | f
+row 8 | f | f | f | f
+row 9 | f | f | f | f
+done SELECT 9
+ready I
+> select id, id > any (select a from lat), id <> all (select a from lat) from odd order by 1
+columns id:23:4:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row 1 | t | f
+row 2 | t | f
+row 3 | t | f
+row 4 | t | t
+row 5 | t | t
+row 6 | t | t
+row 7 | t | t
+row 8 | t | t
+row 9 | t | t
+done SELECT 9
+ready I
+> select id from odd where (select max(a) from lat where b = id) = 1 and id < 6 and 1 / (6 - id) >= 0 order by 1
+columns id:23:4:-1:0
+row 1
+row 5
+done SELECT 2
+ready I
+> select id from odd where 1 / (6 - id) >= 0 and id < 6 and (select max(a) from lat where b = id) = 1 order by 1
+columns id:23:4:-1:0
+row 1
+row 5
+done SELECT 2
+ready I
+> select count(*), odd from odd
+error | S ERROR | C 42803 | M column "odd.*" must appear in the GROUP BY clause or be used in an aggregate function | P 18
+ready I
+> select count(*), odd.* from odd
+error | S ERROR | C 42803 | M column "odd.id" must appear in the GROUP BY clause or be used in an aggregate function | P 18
+ready I
+> select case when true then odd when true then lat end from odd, lat
+error | S ERROR | C 42846 | M CASE/WHEN could not convert type lat to odd | P 47
+ready I
+> select coalesce(odd, lat) from odd, lat
+error | S ERROR | C 42846 | M COALESCE could not convert type lat to odd | P 22
+ready I
+> select array[odd, lat] from odd, lat
+error | S ERROR | C 42846 | M ARRAY could not convert type lat to odd | P 19
+ready I
+> select greatest(odd, lat) from odd, lat
+error | S ERROR | C 42846 | M GREATEST could not convert type lat to odd | P 22
+ready I
+> select case when true then odd else row(1) end from odd
+error | S ERROR | C 42804 | M CASE types record and odd cannot be matched | P 28
+ready I
+> values ((select odd from odd limit 1)), ((select lat from lat limit 1))
+error | S ERROR | C 42846 | M VALUES could not convert type lat to odd | P 42
+ready I
+> select odd from odd union select lat from lat
+error | S ERROR | C 42846 | M UNION could not convert type lat to odd | P 34
+ready I
+> select odd + lat from odd, lat
+error | S ERROR | C 42883 | M operator does not exist: odd + lat | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 12
+ready I
+> select nosuch(odd, 1, lat) from odd, lat
+error | S ERROR | C 42883 | M function nosuch(odd, integer, lat) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select nosuch(odd, array[lat]) from odd, lat
+error | S ERROR | C 42883 | M function nosuch(odd, lat[]) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select nosuch(odd) from odd
+error | S ERROR | C 42883 | M function nosuch(odd) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select upper(odd) from odd
+error | S ERROR | C 42883 | M function upper(odd) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select id(odd), s(odd) from odd where id = 1
+columns id:23:4:-1:0 s:21:2:-1:0
+row 1 | 1
+done SELECT 1
+ready I
+> select id(nosuch(odd)) from odd
+error | S ERROR | C 42883 | M function nosuch(odd) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 11
+ready I
+> select nosuch(id(odd)) from odd
+error | S ERROR | C 42883 | M function nosuch(integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select nosuch(id(odd), odd) from odd
+error | S ERROR | C 42883 | M function nosuch(integer, odd) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select id(odd, 1) from odd
+error | S ERROR | C 42883 | M function id(odd, integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select id(distinct odd) from odd
+error | S ERROR | C 42883 | M function id(odd) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select row(row(1, 2)) = row(row(1, 2)), row(row(1, 2)) < row(row(1, 3)), row(array[row(1, 2)]) = row(array[row(1, 2)])
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t | t
+done SELECT 1
+ready I
+> select distinct row(a, row(b % 2)) from lat order by 1
+columns row:2249:-1:-1:0
+row (0,"(0)")
+row (1,"(1)")
+row (2,"(0)")
+row (3,"(1)")
+done SELECT 4
+ready I
+> select distinct (l) from lat l where b < 3 order by 1
+columns l:16384:-1:-1:0
+row (1,1,l1)
+row (2,2,l2)
+done SELECT 2
+ready I
+> select int4(1.5), int4('7'), int4(true), text(1), text('a'::name), numeric(5), float8(1), date(now()) = current_date, int4(row(1))
+error | S ERROR | C 42601 | M syntax error at or near "," | P 78
+ready I
+> select text(odd) from odd where id = 1
+error | S ERROR | C 42883 | M function text(odd) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select int2(1.5::money)
+error | S ERROR | C 42883 | M function int2(money) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select interval(1)
+error | S ERROR | C 42601 | M syntax error at end of input | P 19
+ready I
+> select date(1)
+error | S ERROR | C 42883 | M function date(integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select generate_series(1, 2), generate_series(1, 2), generate_series(1, 3)
+columns generate_series:23:4:-1:0 generate_series:23:4:-1:0 generate_series:23:4:-1:0
+row 1 | 1 | 1
+row 2 | 2 | 2
+row null | null | 3
+done SELECT 3
+ready I
+> select (pg_get_keywords()).word is null, (pg_get_keywords()).catcode is null limit 1
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row f | f
+done SELECT 1
+ready I
+> select (json_each('{"a": 1}')).key, (json_each('{"b": 2}')).value, (json_each('{"a": 1}')).value
+columns key:25:-1:-1:0 value:114:-1:-1:0 value:114:-1:-1:0
+row a | 2 | 1
+done SELECT 1
+ready I
+> select (json_each('{"a": 1}')).key, (json_each_text('{"a": 1}')).value
+columns key:25:-1:-1:0 value:25:-1:-1:0
+row a | 1
+done SELECT 1
+ready I
+> select key, value from json_each('{"a": 1}'), lateral (select (json_each('{"b": 2}')).*) x(k, v)
+columns key:25:-1:-1:0 value:114:-1:-1:0
+row a | 1
+done SELECT 1
+ready I
+> select row(1) = any (select a from lat), row(1) in (select a from lat), (1, 1) in (select a, b from lat), (1) in (select a, b from lat)
+error | S ERROR | C 42601 | M subquery has too many columns | P 111
+ready I
+> select row(1) in (select a from lat), row(1) = any (select a from lat)
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t
+done SELECT 1
+ready I
+> select row(1, 1) in (select a, b from lat), row(1, 1) not in (select a, b from lat), row(1, 1) = any (select a, b from lat)
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | f | t
+done SELECT 1
+ready I
+> select row(1, 1) in (select a from lat)
+error | S ERROR | C 42601 | M subquery has too few columns | P 18
+ready I
+> select (odd) in (select odd from odd) from odd where id = 1
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select 'int) + (1'::regtype
+error | S ERROR | C 42601 | M syntax error at or near ")" | W invalid type name "int) + (1" | P 8
+ready I
+> select 'numeric(10,'::regtype
+error | S ERROR | C 42601 | M syntax error at end of input | W invalid type name "numeric(10," | P 8
+ready I
+> select 'int[] int'::regtype
+error | S ERROR | C 42601 | M syntax error at or near "int" | W invalid type name "int[] int" | P 8
+ready I
+> select 'setof int'::regtype
+error | S ERROR | C 42601 | M invalid type name "setof int" | P 8
+ready I
+> select 'int4 -- a comment'::regtype
+columns regtype:2206:4:-1:0
+row integer
+done SELECT 1
+ready I
+> select '  '::regtype
+error | S ERROR | C 42601 | M invalid type name "  " | P 8
+ready I
+> create view typed as select null::odd is null as n
+done CREATE VIEW
+ready I
+> create index on odd (id int8_ops)
+error | S ERROR | C 42804 | M operator class "int8_ops" does not accept data type integer
+ready I
+> create index on odd (v text_ops, x varchar_ops)
+done CREATE INDEX
+ready I
+> create index on odd (j array_ops)
+error | S ERROR | C 42804 | M operator class "array_ops" does not accept data type jsonb
+ready I
+> create table vecs (o oidvector, i int2vector, a int[], r regclass, n int)
+done CREATE TABLE
+ready I
+> create index on vecs (i array_ops)
+done CREATE INDEX
+ready I
+> create index on vecs (a array_ops)
+done CREATE INDEX
+ready I
+> create index on vecs (r oid_ops)
+done CREATE INDEX
+ready I
+> create unique index vecs_r on vecs (r)
+done CREATE INDEX
+ready I
+> insert into vecs values ('1 2', '1 2', '{1}', 'odd', 1), ('1 3', '1 3', '{2}', 'lat', 2), ('1 3', null, null, 'pg_class', 3)
+done INSERT 0 3
+ready I
+> insert into vecs values ('1 3', null, null, 'pg_class', 4)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "vecs_r" | D Key (r)=(1259) already exists. | s public | t vecs | n vecs_r
+ready I
+> select n from vecs where r = 'lat'::regclass
+columns n:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> select r, n from vecs order by n
+columns r:2205:4:-1:0 n:23:4:-1:0
+row odd | 1
+row lat | 2
+row pg_class | 3
+done SELECT 3
+ready I
+> select r is not null from vecs order by r
+columns ?column?:16:1:-1:0
+row t
+row t
+row t
+done SELECT 3
+ready I
+> drop table vecs
+done DROP TABLE
+ready I
+> prepare p1 (int) as select $1 as "as", (select 1 as b) as c
+done PREPARE
+ready I
+> execute p1 (2)
+columns as:23:4:-1:0 c:23:4:-1:0
+row 2 | 1
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> declare "for" cursor for select 1 as "for" for read only
+done DECLARE CURSOR
+ready T
+> fetch "for"
+columns for:23:4:-1:0
+row 1
+done FETCH 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> create schema odds create table t (a int /* create */, b int default 1) -- create
+done CREATE SCHEMA
+ready I
+> drop schema odds cascade
+notice | S NOTICE | C 00000 | M drop cascades to table odds.t
+done DROP SCHEMA
+ready I
+> create schema odds create table t (a int) /* create view v */ create view v as select a as create from t
+done CREATE SCHEMA
+ready I
+> drop schema odds cascade
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to table odds.t\ndrop cascades to view odds.v
+done DROP SCHEMA
+ready I
+> create schema odds
+done CREATE SCHEMA
+ready I
+> create table odds.own (a serial, b int generated by default as identity, c int generated always as identity (sequence name odds.own_seq))
+done CREATE TABLE
+ready I
+> create table odds.own2 (c int generated always as identity (sequence name public.own_seq2))
+error | S ERROR | C 42P01 | M relation "public.own2" does not exist
+ready I
+> alter table odds.own alter b drop identity
+done ALTER TABLE
+ready I
+> alter table odds.own alter b add generated always as identity (sequence name public.bseq)
+error | S ERROR | C 42P01 | M relation "public.own" does not exist
+ready I
+> alter table odds.own add d int generated always as identity (sequence name public.dseq)
+error | S ERROR | C 42P01 | M relation "public.own" does not exist
+ready I
+> create table odds.own3 (c int generated always as identity (sequence name nosuch.own_seq2))
+error | S ERROR | C 3F000 | M schema "nosuch" does not exist
+ready I
+> select relname, relnamespace::regnamespace from pg_class where relname like 'own%' and relkind = 'S' order by 1
+columns relname:19:64:-1:0 relnamespace:4089:4:-1:0
+row own_a_seq | odds
+row own_seq | odds
+done SELECT 2
+ready I
+> alter table odds.own set schema public
+done ALTER TABLE
+ready I
+> select relname, relnamespace::regnamespace from pg_class where relname like 'own%' and relkind = 'S' order by 1
+columns relname:19:64:-1:0 relnamespace:4089:4:-1:0
+row own_a_seq | public
+row own_seq | public
+done SELECT 2
+ready I
+> create table odds.own (a int)
+done CREATE TABLE
+ready I
+> create sequence odds.own_a_seq
+done CREATE SEQUENCE
+ready I
+> alter table own set schema odds
+error | S ERROR | C 42P07 | M relation "own" already exists in schema "odds"
+ready I
+> drop table odds.own
+done DROP TABLE
+ready I
+> alter table own set schema odds
+error | S ERROR | C 42P07 | M relation "own_a_seq" already exists in schema "odds"
+ready I
+> drop sequence odds.own_a_seq
+done DROP SEQUENCE
+ready I
+> alter table own set schema odds
+done ALTER TABLE
+ready I
+> create schema other
+done CREATE SCHEMA
+ready I
+> create table plain (a int)
+done CREATE TABLE
+ready I
+> alter table plain set schema other
+done ALTER TABLE
+ready I
+> create table plain (a int)
+done CREATE TABLE
+ready I
+> alter table other.plain set schema public
+error | S ERROR | C 42P07 | M relation "plain" already exists in schema "public"
+ready I
+> drop schema other cascade
+notice | S NOTICE | C 00000 | M drop cascades to table other.plain
+done DROP SCHEMA
+ready I
+> drop schema odds cascade
+notice | S NOTICE | C 00000 | M drop cascades to table odds.own
+done DROP SCHEMA
+ready I
+> drop table plain
+done DROP TABLE
+ready I
+> select o.id from odd o where exists (select o from lat where a = o.id) order by 1
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> select id, (select (select o.id from lat limit 1) from lat limit 1) from odd o order by 1 limit 2
+columns id:23:4:-1:0 id:23:4:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready I
+> select id, (select (select o.tableoid::regclass from lat limit 1) from lat limit 1) from odd o order by 1 limit 2
+columns id:23:4:-1:0 tableoid:2205:4:-1:0
+row 1 | odd
+row 2 | odd
+done SELECT 2
+ready I
+> select id, (select (select o from lat limit 1) from lat limit 1) from odd o where id = 1
+columns id:23:4:-1:0 o:16384:-1:-1:0
+row 1 | (1,1,1,v1,"c1 ",0.5,0.5,0.50000000000000000000,"1 day",1,x1)
+done SELECT 1
+ready I
+> select count(*) from odd o join (select a as id, b as s from lat) l using (id)
+columns count:20:8:-1:0
+row 9
+done SELECT 1
+ready I
+> select count(*) from odd o join (select a as id, b as s from lat) l using (id, s)
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> create schema said
+done CREATE SCHEMA
+ready I
+> create schema said2
+done CREATE SCHEMA
+ready I
+> comment on schema said is 'one'
+done COMMENT
+ready I
+> comment on schema said2 is 'two'
+done COMMENT
+ready I
+> select count(*), max(description) from pg_description where classoid = 'pg_namespace'::regclass and objoid >= 16384
+columns count:20:8:-1:0 max:25:-1:-1:0
+row 2 | two
+done SELECT 1
+ready I
+> drop schema said
+done DROP SCHEMA
+ready I
+> select description, objoid = 'said2'::regnamespace from pg_description where classoid = 'pg_namespace'::regclass and objoid >= 16384
+columns description:25:-1:-1:0 ?column?:16:1:-1:0
+row two | t
+done SELECT 1
+ready I
+> create table said2.t (a int generated always as identity (sequence name plain_seq), b int default null, c text default 'null', d text default 'nullable'::text)
+done CREATE TABLE
+ready I
+> select relnamespace::regnamespace from pg_class where relname = 'plain_seq'
+columns relnamespace:4089:4:-1:0
+row said2
+done SELECT 1
+ready I
+> select attname, atthasdef from pg_attribute where attrelid = 'said2.t'::regclass and attnum > 0 order by attnum
+columns attname:19:64:-1:0 atthasdef:16:1:-1:0
+row a | f
+row b | f
+row c | t
+row d | t
+done SELECT 4
+ready I
+> drop schema said2 cascade
+notice | S NOTICE | C 00000 | M drop cascades to table said2.t
+done DROP SCHEMA
+ready I
+> select column_name, column_default, is_nullable, identity_generation from information_schema.columns where table_name = 'odd' order by ordinal_position
+columns column_name:19:64:-1:0 column_default:1043:-1:-1:0 is_nullable:1043:-1:7:0 identity_generation:1043:-1:-1:0
+row id | null | NO | null
+row s | null | YES | null
+row b | null | YES | null
+row v | null | YES | null
+row c | null | YES | null
+row f8 | null | YES | null
+row f4 | null | YES | null
+row n | null | YES | null
+row iv | null | YES | null
+row j | null | YES | null
+row x | null | YES | null
+done SELECT 11
+ready I
+> select information_schema._pg_datetime_precision(1114, 0), information_schema._pg_datetime_precision(1083, 3), information_schema._pg_datetime_precision(1184, -1), information_schema._pg_datetime_precision(1186, -1), information_schema._pg_datetime_precision(1186, 2147418112), information_schema._pg_datetime_precision(1186, 2147418115), information_schema._pg_datetime_precision(1082, 0)
+columns _pg_datetime_precision:23:4:-1:0 _pg_datetime_precision:23:4:-1:0 _pg_datetime_precision:23:4:-1:0 _pg_datetime_precision:23:4:-1:0 _pg_datetime_precision:23:4:-1:0 _pg_datetime_precision:23:4:-1:0 _pg_datetime_precision:23:4:-1:0
+row 0 | 3 | 6 | 6 | 0 | 3 | 0
+done SELECT 1
+ready I
+> select name, vartype, enumvals, min_val, max_val, unit from pg_settings where name in ('seq_page_cost', 'bytea_output', 'work_mem', 'DateStyle', 'enable_seqscan', 'statement_timeout', 'intervalstyle', 'IntervalStyle', 'extra_float_digits', 'default_transaction_isolation') order by name
+columns name:25:-1:-1:0 vartype:25:-1:-1:0 enumvals:1009:-1:-1:0 min_val:25:-1:-1:0 max_val:25:-1:-1:0 unit:25:-1:-1:0
+row DateStyle | string | null | null | null | null
+row IntervalStyle | enum | {postgres,postgres_verbose,sql_standard,iso_8601} | null | null | null
+row bytea_output | enum | {escape,hex} | null | null | null
+row default_transaction_isolation | enum | {serializable,"repeatable read","read committed","read uncommitted"} | null | null | null
+row enable_seqscan | bool | null | null | null | null
+row extra_float_digits | integer | null | -15 | 3 | null
+row seq_page_cost | real | null | 0 | 1.79769e+308 | null
+row statement_timeout | integer | null | 0 | 2147483647 | ms
+row work_mem | integer | null | 64 | 2147483647 | kB
+done SELECT 9
+ready I
+> select name from pg_settings where name = 'datestyle'
+columns name:25:-1:-1:0
+done SELECT 0
+ready I
+> select name from pg_settings where name = 'DateStyle'
+columns name:25:-1:-1:0
+row DateStyle
+done SELECT 1
+ready I
+> select name from pg_settings where lower(name) = 'datestyle'
+columns name:25:-1:-1:0
+row DateStyle
+done SELECT 1
+ready I
+> select name, setting from pg_settings where name in ('DateStyle', 'TimeZone', 'nosuch') order by 1
+columns name:25:-1:-1:0 setting:25:-1:-1:0
+row DateStyle | ISO, MDY
+row TimeZone | UTC
+done SELECT 2
+ready I
+> select x, odd from odd group by x
+error | S ERROR | C 42803 | M column "odd.*" must appear in the GROUP BY clause or be used in an aggregate function | P 11
+ready I
+> select id, (select odd.x from lat limit 1), odd from odd group by odd.id, odd.x limit 0
+columns id:23:4:-1:0 x:25:-1:-1:0 odd:16384:-1:-1:0
+done SELECT 0
+ready I
+> select upper(x), count(odd), odd.* from odd group by x
+error | S ERROR | C 42803 | M column "odd.id" must appear in the GROUP BY clause or be used in an aggregate function | P 30
+ready I
+> insert into odd (id, s) select
+error | S ERROR | C 42601 | M INSERT has more target columns than expressions | P 18
+ready I
+> insert into odd (id) values (1, 2)
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 33
+ready I
+> insert into odd (id, s) select 1, 2, 3
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 38
+ready I
+> insert into odd (id, s) values (1, 2), (1)
+error | S ERROR | C 42601 | M VALUES lists must all be the same length | P 41
+ready I
+> vacuum (full, parallel 1) odd
+error | S ERROR | C 0A000 | M VACUUM FULL cannot be performed in parallel
+ready I
+> vacuum (full, disable_page_skipping) odd
+error | S ERROR | C 0A000 | M VACUUM option DISABLE_PAGE_SKIPPING cannot be used with FULL
+ready I
+> vacuum (only_database_stats, freeze)
+error | S ERROR | C 0A000 | M ONLY_DATABASE_STATS cannot be specified with other VACUUM options
+ready I
+> vacuum (only_database_stats, full)
+error | S ERROR | C 0A000 | M ONLY_DATABASE_STATS cannot be specified with other VACUUM options
+ready I
+> vacuum (only_database_stats, analyze)
+error | S ERROR | C 0A000 | M ONLY_DATABASE_STATS cannot be specified with other VACUUM options
+ready I
+> vacuum (only_database_stats, skip_locked)
+error | S ERROR | C 0A000 | M ONLY_DATABASE_STATS cannot be specified with other VACUUM options
+ready I
+> vacuum (only_database_stats) odd
+error | S ERROR | C 0A000 | M ONLY_DATABASE_STATS cannot be specified with a list of tables
+ready I
+> vacuum (freeze) odd (id)
+error | S ERROR | C 0A000 | M ANALYZE option must be specified when a column list is provided
+ready I
+> vacuum (process_toast false, full) odd
+error | S ERROR | C 0A000 | M PROCESS_TOAST required with VACUUM FULL
+ready I
+> vacuum (parallel -1) odd
+error | S ERROR | C 42601 | M parallel workers for vacuum must be between 0 and 1024 | P 9
+ready I
+> vacuum (parallel 1025) odd
+error | S ERROR | C 42601 | M parallel workers for vacuum must be between 0 and 1024 | P 9
+ready I
+> copy (select (1) as "where", ((2)) as b where (1 = 1)) to stdout
+copy out 0 0,0
+data 1\t2\n
+copied
+done COPY 1
+ready I
+> copy (select id from odd where (id in (1, (2)))) to stdout
+copy out 0 0
+data 1\n
+data 2\n
+copied
+done COPY 2
+ready I
+> copy (select id from odd where id = 1) to stdout (format csv, header)
+copy out 0 0
+data id\n
+data 1\n
+copied
+done COPY 1
+ready I
+> select ('abc'::name)[0], ('abc'::name)[3], ('abc'::name)[63], ('abc'::name)[64], ('abc'::name)[-1], ('abc'::name)[1][2]
+columns name:18:1:-1:0 name:18:1:-1:0 name:18:1:-1:0 name:18:1:-1:0 name:18:1:-1:0 name:18:1:-1:0
+row a |  |  | null | null | null
+done SELECT 1
+ready I
+> select (relname)[0], (relname)[1][1] from pg_class where relname = 'odd'
+columns relname:18:1:-1:0 relname:18:1:-1:0
+row o | null
+done SELECT 1
+ready I
+> select case when id = 1 then null else row(id, s) end from odd where id < 3 order by id
+columns row:2249:-1:-1:0
+row null
+row (2,2)
+done SELECT 2
+ready I
+> select coalesce(null, odd) is null from odd where id = 1
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> select case when id = 1 then odd else null end is null from odd where id < 3 order by id
+columns ?column?:16:1:-1:0
+row f
+row t
+done SELECT 2
+ready I
+> values (null), (row(1, 2)), (null)
+columns column1:2249:-1:-1:0
+row null
+row (1,2)
+row null
+done SELECT 3
+ready I
+> values (null::record), (row(1, 2))
+columns column1:2249:-1:-1:0
+row null
+row (1,2)
+done SELECT 2
+ready I
+> select array[null, row(1, 2)], array[row(1, 2), null]
+columns array:2287:-1:-1:0 array:2287:-1:-1:0
+row {NULL,"(1,2)"} | {"(1,2)",NULL}
+done SELECT 1
+ready I
+> prepare q1 (int, text) as select $1, $2
+done PREPARE
+ready I
+> execute q1 (1 + 1, 'a' || 'b')
+columns ?column?:23:4:-1:0 ?column?:25:-1:-1:0
+row 2 | ab
+done SELECT 1
+ready I
+> execute q1 ((random() * 0)::int, current_date - current_date || '')
+columns ?column?:23:4:-1:0 ?column?:25:-1:-1:0
+row 0 | 0
+done SELECT 1
+ready I
+> execute q1 (length('abc'), upper('x'))
+columns ?column?:23:4:-1:0 ?column?:25:-1:-1:0
+row 3 | X
+done SELECT 1
+ready I
+> execute q1 (2.5, 1)
+columns ?column?:23:4:-1:0 ?column?:25:-1:-1:0
+row 3 | 1
+done SELECT 1
+ready I
+> execute q1 ((select 1), 'x')
+error | S ERROR | C 0A000 | M cannot use subquery in EXECUTE parameter | P 13
+ready I
+> execute q1 (id, 'x')
+error | S ERROR | C 42703 | M column "id" does not exist | P 13
+ready I
+> execute q1 (count(*), 'x')
+error | S ERROR | C 42803 | M aggregate functions are not allowed in EXECUTE parameters | P 13
+ready I
+> execute q1 (1)
+error | S ERROR | C 42601 | M wrong number of parameters for prepared statement "q1" | D Expected 2 parameters but got 1.
+ready I
+> execute q1 (null, null)
+columns ?column?:23:4:-1:0 ?column?:25:-1:-1:0
+row null | null
+done SELECT 1
+ready I
+> execute q1 ('7', 'x')
+columns ?column?:23:4:-1:0 ?column?:25:-1:-1:0
+row 7 | x
+done SELECT 1
+ready I
+> execute q1 ('x', 'x')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | P 13
+ready I
+> deallocate q1
+done DEALLOCATE
+ready I
+> select count(distinct r) > 1 from generate_series(1, 9) g, lateral (select random() r where g > 0) x
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select count(distinct r) > 1 from odd o, lateral (select random() + o.b * 0 r) x
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select count(distinct r) from odd o, lateral (select o.b * 0 r) x
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> select count(*) from odd where exists (select from lat where a = id and random() >= 0)
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> select id from odd where id in (1, 2) and id not in (2, 3) and s in (1, null) order by 1
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select typname, typcategory, typispreferred from pg_type where typname in ('int2vector', 'oidvector', '_int4', 'record', 'odd', 'name', 'char', 'unknown', 'regclass', 'pg_class') order by 1
+columns typname:19:64:-1:0 typcategory:18:1:-1:0 typispreferred:16:1:-1:0
+row _int4 | A | f
+row char | Z | f
+row int2vector | A | f
+row name | S | f
+row odd | C | f
+row oidvector | A | f
+row pg_class | C | f
+row record | P | f
+row regclass | N | f
+row unknown | X | f
+done SELECT 10
+ready I
+> select proname, count(*) from pg_proc where oid between 60 and 70 group by proname order by 1
+columns proname:19:64:-1:0 count:20:8:-1:0
+row booleq | 1
+row chareq | 1
+row charne | 1
+row cideq | 1
+row int2eq | 1
+row int2lt | 1
+row int4eq | 1
+row int4lt | 1
+row nameeq | 1
+row texteq | 1
+row xideq | 1
+done SELECT 11
+ready I
+> select relname from pg_class where relname in ('odd', 'pg_class', 'odd_pkey', 'lat', 'nosuch') order by relname
+columns relname:19:64:-1:0
+row lat
+row odd
+row odd_pkey
+row pg_class
+done SELECT 4
+ready I
+> select oid::regclass from pg_class where oid in ('odd'::regclass, 'pg_class'::regclass, 0) order by relname desc
+columns oid:2205:4:-1:0
+row pg_class
+row odd
+done SELECT 2
+ready I
+> select has_schema_privilege('pg_read_all_data', 'information_schema', 'usage'), has_schema_privilege('pg_read_all_data', 'pg_catalog', 'create'), has_schema_privilege('public', 'usage')
+columns has_schema_privilege:16:1:-1:0 has_schema_privilege:16:1:-1:0 has_schema_privilege:16:1:-1:0
+row t | f | t
+done SELECT 1
+ready I
+> select pg_get_constraintdef(oid) from pg_constraint where conrelid = 'odd'::regclass
+columns pg_get_constraintdef:25:-1:-1:0
+row PRIMARY KEY (id)
+done SELECT 1
+ready I
+> create view needs as select id, count(*) from odd group by id
+done CREATE VIEW
+ready I
+> select d.refclassid::regclass, d.refobjsubid, d.deptype from pg_depend d join pg_rewrite r on r.oid = d.objid where r.ev_class = 'needs'::regclass order by 1, 2, 3
+columns refclassid:2205:4:-1:0 refobjsubid:23:4:-1:0 deptype:18:1:-1:0
+row pg_class | 0 | i
+row pg_class | 1 | n
+done SELECT 2
+ready I
+> drop view needs
+done DROP VIEW
+ready I
+> create view needs as select x, s from odd where b > 0
+done CREATE VIEW
+ready I
+> select d.refclassid::regclass, d.refobjsubid, d.deptype from pg_depend d join pg_rewrite r on r.oid = d.objid where r.ev_class = 'needs'::regclass order by 1, 2, 3
+columns refclassid:2205:4:-1:0 refobjsubid:23:4:-1:0 deptype:18:1:-1:0
+row pg_class | 0 | i
+row pg_class | 2 | n
+row pg_class | 3 | n
+row pg_class | 11 | n
+done SELECT 4
+ready I
+> drop view needs
+done DROP VIEW
+ready I
+> begin
+done BEGIN
+ready T
+> declare c scroll cursor for select id from odd order by id
+done DECLARE CURSOR
+ready T
+> move c
+done MOVE 1
+ready T
+> move 2 c
+done MOVE 2
+ready T
+> fetch 2 c
+columns id:23:4:-1:0
+row 4
+row 5
+done FETCH 2
+ready T
+> move all c
+done MOVE 4
+ready T
+> fetch 0 c
+columns id:23:4:-1:0
+done FETCH 0
+ready T
+> move 0 c
+done MOVE 0
+ready T
+> move backward 3 c
+done MOVE 3
+ready T
+> fetch 0 c
+columns id:23:4:-1:0
+row 7
+done FETCH 1
+ready T
+> fetch relative 1 c
+columns id:23:4:-1:0
+row 8
+done FETCH 1
+ready T
+> fetch relative 2 c
+columns id:23:4:-1:0
+done FETCH 0
+ready T
+> move relative -1 c
+done MOVE 1
+ready T
+> move absolute 3 c
+done MOVE 1
+ready T
+> fetch absolute 0 c
+columns id:23:4:-1:0
+done FETCH 0
+ready T
+> fetch backward all c
+columns id:23:4:-1:0
+done FETCH 0
+ready T
+> close c
+done CLOSE CURSOR
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select length(row(repeat('"', 1000), repeat('a', 1000), array[repeat('\', 1000)])::text)
+columns length:23:4:-1:0
+row 7014
+done SELECT 1
+ready I
+> select count(*), length(max(r::text)) from (select row(repeat('x', id * 1000), id % 2) r from odd) t
+columns count:20:8:-1:0 length:23:4:-1:0
+row 9 | 9004
+done SELECT 1
+ready I
+> select r from (select distinct row(id % 3, case when id % 2 = 0 then id / 4 end) r from odd) t order by r
+columns r:2249:-1:-1:0
+row (0,1)
+row (0,)
+row (1,1)
+row (1,)
+row (2,0)
+row (2,2)
+row (2,)
+done SELECT 7
+ready I
+> select a.id from odd a join odd b on row(a.id, a.x) = row(b.s::int, b.x) order by 1
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 9
+ready I
+> select a.id from odd a join odd b on a = b order by 1
+error | S ERROR | C 42702 | M column reference "b" is ambiguous | P 42
+ready I
+> select count(*) from (select odd from odd union select odd from odd) t
+columns count:20:8:-1:0
+row 9
+done SELECT 1
+ready I
+> select count(*) from (select odd from odd union all select odd from odd) t
+columns count:20:8:-1:0
+row 18
+done SELECT 1
+ready I
+> select 1::smallint in (1, 2), 1 in (1::smallint, 2::bigint), 'a' in ('a', 'b'::varchar), row(1, 'a') in (row(1, 'a'), row(2, 'b')), row(1, 2) in ((1, 3), (1, 2))
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t | t | t | t
+done SELECT 1
+ready I
+> select row(1, 'a') = row('1', 'a'), (1, null) is distinct from (1, null), (1, 2) < (1, 3), (1, 2) >= (1, null), (2, null) > (1, null)
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | f | t | null | t
+done SELECT 1
+ready I
+> select greatest(row(1, 2), row(1, 3)), least(row(1, 'b'::text), row(1, 'a'::text)), greatest('1 2'::int2vector::int2[], '1 3'::int2vector::int2[])
+columns greatest:2249:-1:-1:0 least:2249:-1:-1:0 greatest:1005:-1:-1:0
+row (1,3) | (1,a) | [0:1]={1,3}
+done SELECT 1
+ready I
+> select nullif(row(1, 2), row(1, 2)), case row(1, 2) when row(1, 3) then 'a' when row(1, 2) then 'b' end
+columns nullif:2249:-1:-1:0 case:25:-1:-1:0
+row null | b
+done SELECT 1
+ready I
+> select count(distinct r) from (values (row(row(1.0))), (row(row(1.00)))) t(r)
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> select count(distinct r) from (values (row('a & b'::tsquery)), (row('a & b'::tsquery)), (row('a | b'::tsquery))) t(r)
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> select distinct on (a) a, id from (select row(id % 2) a, id from odd) t order by a, id
+columns a:2249:-1:-1:0 id:23:4:-1:0
+row (0) | 2
+row (1) | 1
+done SELECT 2
+ready I
+> select distinct on (iv) iv, id from (select iv - iv as iv, id from odd) t order by iv, id
+columns iv:1186:16:-1:0 id:23:4:-1:0
+row 00:00:00 | 1
+done SELECT 1
+ready I
+> select distinct on (v) v, id from (select nullif(id % 3, 1) v, id from odd) t order by v, id
+columns v:23:4:-1:0 id:23:4:-1:0
+row 0 | 3
+row 2 | 2
+row null | 1
+done SELECT 3
+ready I
+> select relname from pg_class where oid >= 'odd'::regclass and oid <= 'odd'::regclass
+columns relname:19:64:-1:0
+row odd
+done SELECT 1
+ready I
+> select relname from pg_class where oid > 'odd'::regclass and oid < 'odd'::regclass
+columns relname:19:64:-1:0
+done SELECT 0
+ready I
+> select relname from pg_class where oid > 'odd'::regclass and oid <= 'odd'::regclass
+columns relname:19:64:-1:0
+done SELECT 0
+ready I
+> select attname from pg_attribute where attrelid = 'odd'::regclass and attnum >= 2 and attnum < 4 order by attnum
+columns attname:19:64:-1:0
+row s
+row b
+done SELECT 2
+ready I
+> select attname from pg_attribute where attrelid = 'odd'::regclass and attnum > 2 and attnum <= 4 order by attnum
+columns attname:19:64:-1:0
+row b
+row v
+done SELECT 2
+ready I
+> select attname from pg_attribute where attrelid = 'odd'::regclass and attnum < -5 order by attnum
+columns attname:19:64:-1:0
+row tableoid
+done SELECT 1
+ready I
+> select attname from pg_attribute where attrelid = 'odd'::regclass and attnum > 10 order by attnum
+columns attname:19:64:-1:0
+row x
+done SELECT 1
+ready I
+> select attname from pg_attribute where attrelid = 'odd'::regclass and attnum between 3 and 2
+columns attname:19:64:-1:0
+done SELECT 0
+ready I
+> select attname from pg_attribute where attrelid = 'odd'::regclass and attname > 'v' and attname <= 'x' order by attname
+columns attname:19:64:-1:0
+row x
+done SELECT 1
+ready I
+> select attname from pg_attribute where attrelid = 'pg_class'::regclass and attnum > 30 order by attnum
+columns attname:19:64:-1:0
+row relacl
+row reloptions
+row relpartbound
+done SELECT 3
+ready I
+> select attname from pg_attribute where attrelid in ('pg_am'::regclass, 'lat'::regclass) and attnum > 0 order by attrelid = 'lat'::regclass, attnum
+columns attname:19:64:-1:0
+row oid
+row amname
+row amhandler
+row amtype
+row a
+row b
+row c
+done SELECT 7
+ready I
+> select c.relname, a.attname from pg_class c join pg_attribute a on a.attrelid = c.oid where c.relname in ('lat', 'pg_am') and a.attnum > 0 order by 1, a.attnum
+columns relname:19:64:-1:0 attname:19:64:-1:0
+row lat | a
+row lat | b
+row lat | c
+row pg_am | oid
+row pg_am | amname
+row pg_am | amhandler
+row pg_am | amtype
+done SELECT 7
+ready I
+> begin
+done BEGIN
+ready T
+> declare c scroll cursor for select id from odd order by id
+done DECLARE CURSOR
+ready T
+> fetch absolute -2 from c
+columns id:23:4:-1:0
+row 8
+done FETCH 1
+ready T
+> fetch absolute -1 from c
+columns id:23:4:-1:0
+row 9
+done FETCH 1
+ready T
+> fetch absolute -9 from c
+columns id:23:4:-1:0
+row 1
+done FETCH 1
+ready T
+> fetch absolute -10 from c
+columns id:23:4:-1:0
+done FETCH 0
+ready T
+> fetch absolute -3 from c
+columns id:23:4:-1:0
+row 7
+done FETCH 1
+ready T
+> fetch 1 from c
+columns id:23:4:-1:0
+row 8
+done FETCH 1
+ready T
+> fetch backward 2 from c
+columns id:23:4:-1:0
+row 7
+row 6
+done FETCH 2
+ready T
+> move absolute -4 in c
+done MOVE 1
+ready T
+> fetch 0 from c
+columns id:23:4:-1:0
+row 6
+done FETCH 1
+ready T
+> fetch absolute 1 from c
+columns id:23:4:-1:0
+row 1
+done FETCH 1
+ready T
+> fetch absolute 0 from c
+columns id:23:4:-1:0
+done FETCH 0
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> declare c cursor for select 6 / (id - 3) from odd
+done DECLARE CURSOR
+ready T
+> fetch 2 from c
+columns ?column?:23:4:-1:0
+row -3
+row -6
+done FETCH 2
+ready T
+> fetch 2 from c
+error | S ERROR | C 22012 | M division by zero
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> declare c cursor with hold for select 6 / (id - 3) from odd
+done DECLARE CURSOR
+ready T
+> fetch 2 from c
+columns ?column?:23:4:-1:0
+row -3
+row -6
+done FETCH 2
+ready T
+> commit
+error | S ERROR | C 22012 | M division by zero
+ready I
+> fetch 2 from c
+error | S ERROR | C 34000 | M cursor "c" does not exist
+ready I
+> begin
+done BEGIN
+ready T
+> declare c cursor with hold for select id from odd order by id
+done DECLARE CURSOR
+ready T
+> declare d cursor for select id from odd order by id
+done DECLARE CURSOR
+ready T
+> fetch 2 from c
+columns id:23:4:-1:0
+row 1
+row 2
+done FETCH 2
+ready T
+> commit
+done COMMIT
+ready I
+> fetch 1 from c
+columns id:23:4:-1:0
+row 3
+done FETCH 1
+ready I
+> fetch 1 from d
+error | S ERROR | C 34000 | M cursor "d" does not exist
+ready I
+> close c
+done CLOSE CURSOR
+ready I
+> begin
+done BEGIN
+ready T
+> declare c cursor with hold for select id from odd order by id
+done DECLARE CURSOR
+ready T
+> select 1 / 0
+error | S ERROR | C 22012 | M division by zero
+ready E
+> commit
+done ROLLBACK
+ready I
+> fetch 1 from c
+error | S ERROR | C 34000 | M cursor "c" does not exist
+ready I
+> create table ends (a text, b text, c int)
+done CREATE TABLE
+ready I
+> \copying 'a\\\\\tb\\\\\t1\nab\\\n\\N\t\\N\t\\N\n' done
+> copy ends from stdin
+copy in 0 0,0,0
+done COPY 2
+ready I
+> \copying 'ab\\ncd\t\\\t2\n\\t\\v\\0\t\\1234\t3\n' done
+> copy ends from stdin
+copy in 0 0,0,0
+error | S ERROR | C 22P04 | M missing data for column "c" | W COPY ends, line 1: "ab\ncd	\	2"
+ready I
+> select a, b, c, length(a), length(b) from ends order by c, a
+columns a:25:-1:-1:0 b:25:-1:-1:0 c:23:4:-1:0 length:23:4:-1:0 length:23:4:-1:0
+row a\ | b\ | 1 | 2 | 2
+row \x61620a4e | null | null | 4 | null
+done SELECT 2
+ready I
+> copy ends from stdin (default '\\D')
+error | S ERROR | C 57014 | M COPY from stdin failed: no data | W COPY ends, line 1
+ready I
+> drop table ends
+done DROP TABLE
+ready I
+> vacuum (buffer_usage_limit '17 GB') odd
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB
+ready I
+> vacuum (buffer_usage_limit '1025 MB', full) odd
+error | S ERROR | C 0A000 | M BUFFER_USAGE_LIMIT cannot be specified for VACUUM FULL
+ready I
+> vacuum (buffer_usage_limit '100 kB') odd
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB
+ready I
+> vacuum (buffer_usage_limit '1 PB') odd
+error | S ERROR | C 22023 | M BUFFER_USAGE_LIMIT option must be 0 or between 128 kB and 16777216 kB | H Valid units for this parameter are "B", "kB", "MB", "GB", and "TB".
+ready I
+> copy odd to stdout (delimiter *)
+copy out 0 0,0,0,0,0,0,0,0,0,0,0
+data 1*1*1*v1*c1 *0.5*0.5*0.50000000000000000000*1 day*1*x1\n
+data 2*2*2*v2*c2 *1*1*1.00000000000000000000*2 days*2*x2\n
+data 3*3*3*v3*c3 *1.5*1.5*1.5000000000000000*3 days*3*x3\n
+data 4*4*4*v4*c4 *2*2*2.0000000000000000*4 days*4*x4\n
+data 5*5*5*v5*c5 *2.5*2.5*2.5000000000000000*5 days*5*x5\n
+data 6*6*6*v6*c6 *3*3*3.0000000000000000*6 days*6*x6\n
+data 7*7*7*v7*c7 *3.5*3.5*3.5000000000000000*7 days*7*x7\n
+data 8*8*8*v8*c8 *4*4*4.0000000000000000*8 days*8*x8\n
+data 9*9*9*v9*c9 *4.5*4.5*4.5000000000000000*9 days*9*x9\n
+copied
+done COPY 9
+ready I
+> copy odd to stdout (null *)
+copy out 0 0,0,0,0,0,0,0,0,0,0,0
+data 1\t1\t1\tv1\tc1 \t0.5\t0.5\t0.50000000000000000000\t1 day\t1\tx1\n
+data 2\t2\t2\tv2\tc2 \t1\t1\t1.00000000000000000000\t2 days\t2\tx2\n
+data 3\t3\t3\tv3\tc3 \t1.5\t1.5\t1.5000000000000000\t3 days\t3\tx3\n
+data 4\t4\t4\tv4\tc4 \t2\t2\t2.0000000000000000\t4 days\t4\tx4\n
+data 5\t5\t5\tv5\tc5 \t2.5\t2.5\t2.5000000000000000\t5 days\t5\tx5\n
+data 6\t6\t6\tv6\tc6 \t3\t3\t3.0000000000000000\t6 days\t6\tx6\n
+data 7\t7\t7\tv7\tc7 \t3.5\t3.5\t3.5000000000000000\t7 days\t7\tx7\n
+data 8\t8\t8\tv8\tc8 \t4\t4\t4.0000000000000000\t8 days\t8\tx8\n
+data 9\t9\t9\tv9\tc9 \t4.5\t4.5\t4.5000000000000000\t9 days\t9\tx9\n
+copied
+done COPY 9
+ready I
+> copy odd to stdout (format csv, quote '"', null '"')
+error | S ERROR | C 22023 | M CSV quote character must not appear in the NULL specification
+ready I
+> copy odd to stdout (format csv, quote '"', null 'a"')
+error | S ERROR | C 22023 | M CSV quote character must not appear in the NULL specification
+ready I
+> copy odd from stdin (format csv, default 'a"')
+error | S ERROR | C 0A000 | M CSV quote character must not appear in the DEFAULT specification
+ready I
+> copy odd from stdin (format csv, default ',')
+error | S ERROR | C 0A000 | M COPY delimiter character must not appear in the DEFAULT specification
+ready I
+> copy odd to stdout (format csv, default 'x')
+error | S ERROR | C 0A000 | M COPY DEFAULT cannot be used with COPY TO
+ready I
+> copy odd to stdout (format csv, force_quote *, header) 
+copy out 0 0,0,0,0,0,0,0,0,0,0,0
+data id,s,b,v,c,f8,f4,n,iv,j,x\n
+data \"1\",\"1\",\"1\",\"v1\",\"c1 \",\"0.5\",\"0.5\",\"0.50000000000000000000\",\"1 day\",\"1\",\"x1\"\n
+data \"2\",\"2\",\"2\",\"v2\",\"c2 \",\"1\",\"1\",\"1.00000000000000000000\",\"2 days\",\"2\",\"x2\"\n
+data \"3\",\"3\",\"3\",\"v3\",\"c3 \",\"1.5\",\"1.5\",\"1.5000000000000000\",\"3 days\",\"3\",\"x3\"\n
+data \"4\",\"4\",\"4\",\"v4\",\"c4 \",\"2\",\"2\",\"2.0000000000000000\",\"4 days\",\"4\",\"x4\"\n
+data \"5\",\"5\",\"5\",\"v5\",\"c5 \",\"2.5\",\"2.5\",\"2.5000000000000000\",\"5 days\",\"5\",\"x5\"\n
+data \"6\",\"6\",\"6\",\"v6\",\"c6 \",\"3\",\"3\",\"3.0000000000000000\",\"6 days\",\"6\",\"x6\"\n
+data \"7\",\"7\",\"7\",\"v7\",\"c7 \",\"3.5\",\"3.5\",\"3.5000000000000000\",\"7 days\",\"7\",\"x7\"\n
+data \"8\",\"8\",\"8\",\"v8\",\"c8 \",\"4\",\"4\",\"4.0000000000000000\",\"8 days\",\"8\",\"x8\"\n
+data \"9\",\"9\",\"9\",\"v9\",\"c9 \",\"4.5\",\"4.5\",\"4.5000000000000000\",\"9 days\",\"9\",\"x9\"\n
+copied
+done COPY 9
+ready I
+> select g.g from generate_series(1, 2) g
+columns g:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select (g).g from generate_series(1, 2) g
+error | S ERROR | C 42809 | M column notation .g applied to type integer, which is not a composite type | P 9
+ready I
+> select g.nosuch from generate_series(1, 2) g
+error | S ERROR | C 42703 | M column g.nosuch does not exist | P 8
+ready I
+> select g(1) from generate_series(1, 2) g
+error | S ERROR | C 42883 | M function g(integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select x.x from (select 1 as x) x
+columns x:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select x.y from (select row(1, 2) as x) x
+error | S ERROR | C 42703 | M column x.y does not exist | P 8
+ready I
+> select (x.x).f1 from (select row(1, 2) as x) x
+columns f1:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select id.id from odd id where id.id = 1
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select x.* from odd x where x.id = 1
+columns id:23:4:-1:0 s:21:2:-1:0 b:20:8:-1:0 v:1043:-1:24:0 c:1042:-1:7:0 f8:701:8:-1:0 f4:700:4:-1:0 n:1700:-1:-1:0 iv:1186:16:-1:0 j:3802:-1:-1:0 x:25:-1:-1:0
+row 1 | 1 | 1 | v1 | c1  | 0.5 | 0.5 | 0.50000000000000000000 | 1 day | 1 | x1
+done SELECT 1
+ready I
+> select x.* from (select 1 as x, 2 as y) x
+columns x:23:4:-1:0 y:23:4:-1:0
+row 1 | 2
+done SELECT 1
+ready I
+> select row() is null, row() is not null, row(null) is null, row(null) is not null, row(1) is null, row(1) is not null, row(null, 1) is null
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t | t | f | f | t | f
+done SELECT 1
+ready I
+> select row(1) is distinct from row(1), row(1) is not distinct from row(2), row(1) = row(1), row(1) <> row(2), row(1) < row(2)
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row f | f | t | t | t
+done SELECT 1
+ready I
+> select row(1, 2) = row(1, 'a')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "a" | P 27
+ready I
+> select row(1, 2) = row(1)
+error | S ERROR | C 42601 | M unequal number of entries in row expressions | P 18
+ready I
+> select row(1, 2) = row(1::bigint, 2.0)
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select row(1, '{}'::json) = row(1, '{}'::json)
+error | S ERROR | C 42883 | M operator does not exist: json = json | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 27
+ready I
+> select max(id) from odd group by row(id % 2, 'x'::text) order by 1
+columns max:23:4:-1:0
+row 8
+row 9
+done SELECT 2
+ready I
+> select 1 from odd group by row(id % 2) having row(id % 2) = row(1)
+error | S ERROR | C 42803 | M column "odd.id" must appear in the GROUP BY clause or be used in an aggregate function | P 51
+ready I
+> select row(id, x) from odd group by id order by id
+columns row:2249:-1:-1:0
+row (1,x1)
+row (2,x2)
+row (3,x3)
+row (4,x4)
+row (5,x5)
+row (6,x6)
+row (7,x7)
+row (8,x8)
+row (9,x9)
+done SELECT 9
+ready I
+> select row(id, x) from odd group by row(id)
+error | S ERROR | C 42803 | M column "odd.id" must appear in the GROUP BY clause or be used in an aggregate function | P 12
+ready I
+> select row(id % 2, 1) from odd group by row(id % 2, 1) order by 1
+columns row:2249:-1:-1:0
+row (0,1)
+row (1,1)
+done SELECT 2
+ready I
+> create table many_of (a int)
+done CREATE TABLE
+ready I
+> create schema crowd create view v0 as select a from many_of create view v1 as select a from many_of create view v2 as select a from many_of create view v3 as select a from many_of create view v4 as select a from many_of create view v5 as select a from many_of create view v6 as select a from many_of create view v7 as select a from many_of create view v8 as select a from many_of create view v9 as select a from many_of create view v10 as select a from many_of create view v11 as select a from many_of create view v12 as select a from many_of create view v13 as select a from many_of create view v14 as select a from many_of create view v15 as select a from many_of create view v16 as select a from many_of create view v17 as select a from many_of create view v18 as select a from many_of create view v19 as select a from many_of create view v20 as select a from many_of create view v21 as select a from many_of create view v22 as select a from many_of create view v23 as select a from many_of create view v24 as select a from many_of create view v25 as select a from many_of create view v26 as select a from many_of create view v27 as select a from many_of create view v28 as select a from many_of create view v29 as select a from many_of create view v30 as select a from many_of create view v31 as select a from many_of create view v32 as select a from many_of create view v33 as select a from many_of create view v34 as select a from many_of create view v35 as select a from many_of create view v36 as select a from many_of create view v37 as select a from many_of create view v38 as select a from many_of create view v39 as select a from many_of create view v40 as select a from many_of create view v41 as select a from many_of create view v42 as select a from many_of create view v43 as select a from many_of create view v44 as select a from many_of create view v45 as select a from many_of create view v46 as select a from many_of create view v47 as select a from many_of create view v48 as select a from many_of create view v49 as select a from many_of create view v50 as select a from many_of create view v51 as select a from many_of create view v52 as select a from many_of create view v53 as select a from many_of create view v54 as select a from many_of create view v55 as select a from many_of create view v56 as select a from many_of create view v57 as select a from many_of create view v58 as select a from many_of create view v59 as select a from many_of create view v60 as select a from many_of create view v61 as select a from many_of create view v62 as select a from many_of create view v63 as select a from many_of create view v64 as select a from many_of create view v65 as select a from many_of create view v66 as select a from many_of create view v67 as select a from many_of create view v68 as select a from many_of create view v69 as select a from many_of create view v70 as select a from many_of create view v71 as select a from many_of create view v72 as select a from many_of create view v73 as select a from many_of create view v74 as select a from many_of create view v75 as select a from many_of create view v76 as select a from many_of create view v77 as select a from many_of create view v78 as select a from many_of create view v79 as select a from many_of create view v80 as select a from many_of create view v81 as select a from many_of create view v82 as select a from many_of create view v83 as select a from many_of create view v84 as select a from many_of create view v85 as select a from many_of create view v86 as select a from many_of create view v87 as select a from many_of create view v88 as select a from many_of create view v89 as select a from many_of create view v90 as select a from many_of create view v91 as select a from many_of create view v92 as select a from many_of create view v93 as select a from many_of create view v94 as select a from many_of create view v95 as select a from many_of create view v96 as select a from many_of create view v97 as select a from many_of create view v98 as select a from many_of create view v99 as select a from many_of create view v100 as select a from many_of
+done CREATE SCHEMA
+ready I
+> drop table many_of
+error | S ERROR | C 2BP01 | M cannot drop table many_of because other objects depend on it | D view crowd.v0 depends on table many_of\nview crowd.v1 depends on table many_of\nview crowd.v2 depends on table many_of\nview crowd.v3 depends on table many_of\nview crowd.v4 depends on table many_of\nview crowd.v5 depends on table many_of\nview crowd.v6 depends on table many_of\nview crowd.v7 depends on table many_of\nview crowd.v8 depends on table many_of\nview crowd.v9 depends on table many_of\nview crowd.v10 depends on table many_of\nview crowd.v11 depends on table many_of\nview crowd.v12 depends on table many_of\nview crowd.v13 depends on table many_of\nview crowd.v14 depends on table many_of\nview crowd.v15 depends on table many_of\nview crowd.v16 depends on table many_of\nview crowd.v17 depends on table many_of\nview crowd.v18 depends on table many_of\nview crowd.v19 depends on table many_of\nview crowd.v20 depends on table many_of\nview crowd.v21 depends on table many_of\nview crowd.v22 depends on table many_of\nview crowd.v23 depends on table many_of\nview crowd.v24 depends on table many_of\nview crowd.v25 depends on table many_of\nview crowd.v26 depends on table many_of\nview crowd.v27 depends on table many_of\nview crowd.v28 depends on table many_of\nview crowd.v29 depends on table many_of\nview crowd.v30 depends on table many_of\nview crowd.v31 depends on table many_of\nview crowd.v32 depends on table many_of\nview crowd.v33 depends on table many_of\nview crowd.v34 depends on table many_of\nview crowd.v35 depends on table many_of\nview crowd.v36 depends on table many_of\nview crowd.v37 depends on table many_of\nview crowd.v38 depends on table many_of\nview crowd.v39 depends on table many_of\nview crowd.v40 depends on table many_of\nview crowd.v41 depends on table many_of\nview crowd.v42 depends on table many_of\nview crowd.v43 depends on table many_of\nview crowd.v44 depends on table many_of\nview crowd.v45 depends on table many_of\nview crowd.v46 depends on table many_of\nview crowd.v47 depends on table many_of\nview crowd.v48 depends on table many_of\nview crowd.v49 depends on table many_of\nview crowd.v50 depends on table many_of\nview crowd.v51 depends on table many_of\nview crowd.v52 depends on table many_of\nview crowd.v53 depends on table many_of\nview crowd.v54 depends on table many_of\nview crowd.v55 depends on table many_of\nview crowd.v56 depends on table many_of\nview crowd.v57 depends on table many_of\nview crowd.v58 depends on table many_of\nview crowd.v59 depends on table many_of\nview crowd.v60 depends on table many_of\nview crowd.v61 depends on table many_of\nview crowd.v62 depends on table many_of\nview crowd.v63 depends on table many_of\nview crowd.v64 depends on table many_of\nview crowd.v65 depends on table many_of\nview crowd.v66 depends on table many_of\nview crowd.v67 depends on table many_of\nview crowd.v68 depends on table many_of\nview crowd.v69 depends on table many_of\nview crowd.v70 depends on table many_of\nview crowd.v71 depends on table many_of\nview crowd.v72 depends on table many_of\nview crowd.v73 depends on table many_of\nview crowd.v74 depends on table many_of\nview crowd.v75 depends on table many_of\nview crowd.v76 depends on table many_of\nview crowd.v77 depends on table many_of\nview crowd.v78 depends on table many_of\nview crowd.v79 depends on table many_of\nview crowd.v80 depends on table many_of\nview crowd.v81 depends on table many_of\nview crowd.v82 depends on table many_of\nview crowd.v83 depends on table many_of\nview crowd.v84 depends on table many_of\nview crowd.v85 depends on table many_of\nview crowd.v86 depends on table many_of\nview crowd.v87 depends on table many_of\nview crowd.v88 depends on table many_of\nview crowd.v89 depends on table many_of\nview crowd.v90 depends on table many_of\nview crowd.v91 depends on table many_of\nview crowd.v92 depends on table many_of\nview crowd.v93 depends on table many_of\nview crowd.v94 depends on table many_of\nview crowd.v95 depends on table many_of\nview crowd.v96 depends on table many_of\nview crowd.v97 depends on table many_of\nview crowd.v98 depends on table many_of\nview crowd.v99 depends on table many_of\nand 1 other object (see server log for list) | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop table many_of cascade
+notice | S NOTICE | C 00000 | M drop cascades to 101 other objects | D drop cascades to view crowd.v0\ndrop cascades to view crowd.v1\ndrop cascades to view crowd.v2\ndrop cascades to view crowd.v3\ndrop cascades to view crowd.v4\ndrop cascades to view crowd.v5\ndrop cascades to view crowd.v6\ndrop cascades to view crowd.v7\ndrop cascades to view crowd.v8\ndrop cascades to view crowd.v9\ndrop cascades to view crowd.v10\ndrop cascades to view crowd.v11\ndrop cascades to view crowd.v12\ndrop cascades to view crowd.v13\ndrop cascades to view crowd.v14\ndrop cascades to view crowd.v15\ndrop cascades to view crowd.v16\ndrop cascades to view crowd.v17\ndrop cascades to view crowd.v18\ndrop cascades to view crowd.v19\ndrop cascades to view crowd.v20\ndrop cascades to view crowd.v21\ndrop cascades to view crowd.v22\ndrop cascades to view crowd.v23\ndrop cascades to view crowd.v24\ndrop cascades to view crowd.v25\ndrop cascades to view crowd.v26\ndrop cascades to view crowd.v27\ndrop cascades to view crowd.v28\ndrop cascades to view crowd.v29\ndrop cascades to view crowd.v30\ndrop cascades to view crowd.v31\ndrop cascades to view crowd.v32\ndrop cascades to view crowd.v33\ndrop cascades to view crowd.v34\ndrop cascades to view crowd.v35\ndrop cascades to view crowd.v36\ndrop cascades to view crowd.v37\ndrop cascades to view crowd.v38\ndrop cascades to view crowd.v39\ndrop cascades to view crowd.v40\ndrop cascades to view crowd.v41\ndrop cascades to view crowd.v42\ndrop cascades to view crowd.v43\ndrop cascades to view crowd.v44\ndrop cascades to view crowd.v45\ndrop cascades to view crowd.v46\ndrop cascades to view crowd.v47\ndrop cascades to view crowd.v48\ndrop cascades to view crowd.v49\ndrop cascades to view crowd.v50\ndrop cascades to view crowd.v51\ndrop cascades to view crowd.v52\ndrop cascades to view crowd.v53\ndrop cascades to view crowd.v54\ndrop cascades to view crowd.v55\ndrop cascades to view crowd.v56\ndrop cascades to view crowd.v57\ndrop cascades to view crowd.v58\ndrop cascades to view crowd.v59\ndrop cascades to view crowd.v60\ndrop cascades to view crowd.v61\ndrop cascades to view crowd.v62\ndrop cascades to view crowd.v63\ndrop cascades to view crowd.v64\ndrop cascades to view crowd.v65\ndrop cascades to view crowd.v66\ndrop cascades to view crowd.v67\ndrop cascades to view crowd.v68\ndrop cascades to view crowd.v69\ndrop cascades to view crowd.v70\ndrop cascades to view crowd.v71\ndrop cascades to view crowd.v72\ndrop cascades to view crowd.v73\ndrop cascades to view crowd.v74\ndrop cascades to view crowd.v75\ndrop cascades to view crowd.v76\ndrop cascades to view crowd.v77\ndrop cascades to view crowd.v78\ndrop cascades to view crowd.v79\ndrop cascades to view crowd.v80\ndrop cascades to view crowd.v81\ndrop cascades to view crowd.v82\ndrop cascades to view crowd.v83\ndrop cascades to view crowd.v84\ndrop cascades to view crowd.v85\ndrop cascades to view crowd.v86\ndrop cascades to view crowd.v87\ndrop cascades to view crowd.v88\ndrop cascades to view crowd.v89\ndrop cascades to view crowd.v90\ndrop cascades to view crowd.v91\ndrop cascades to view crowd.v92\ndrop cascades to view crowd.v93\ndrop cascades to view crowd.v94\ndrop cascades to view crowd.v95\ndrop cascades to view crowd.v96\ndrop cascades to view crowd.v97\ndrop cascades to view crowd.v98\ndrop cascades to view crowd.v99\nand 1 other object (see server log for list)
+done DROP TABLE
+ready I
+> create table many_of (a int)
+done CREATE TABLE
+ready I
+> drop schema crowd
+done DROP SCHEMA
+ready I
+> create schema crowd create view v0 as select a from many_of create view v1 as select a from many_of create view v2 as select a from many_of create view v3 as select a from many_of create view v4 as select a from many_of create view v5 as select a from many_of create view v6 as select a from many_of create view v7 as select a from many_of create view v8 as select a from many_of create view v9 as select a from many_of create view v10 as select a from many_of create view v11 as select a from many_of create view v12 as select a from many_of create view v13 as select a from many_of create view v14 as select a from many_of create view v15 as select a from many_of create view v16 as select a from many_of create view v17 as select a from many_of create view v18 as select a from many_of create view v19 as select a from many_of create view v20 as select a from many_of create view v21 as select a from many_of create view v22 as select a from many_of create view v23 as select a from many_of create view v24 as select a from many_of create view v25 as select a from many_of create view v26 as select a from many_of create view v27 as select a from many_of create view v28 as select a from many_of create view v29 as select a from many_of create view v30 as select a from many_of create view v31 as select a from many_of create view v32 as select a from many_of create view v33 as select a from many_of create view v34 as select a from many_of create view v35 as select a from many_of create view v36 as select a from many_of create view v37 as select a from many_of create view v38 as select a from many_of create view v39 as select a from many_of create view v40 as select a from many_of create view v41 as select a from many_of create view v42 as select a from many_of create view v43 as select a from many_of create view v44 as select a from many_of create view v45 as select a from many_of create view v46 as select a from many_of create view v47 as select a from many_of create view v48 as select a from many_of create view v49 as select a from many_of create view v50 as select a from many_of create view v51 as select a from many_of create view v52 as select a from many_of create view v53 as select a from many_of create view v54 as select a from many_of create view v55 as select a from many_of create view v56 as select a from many_of create view v57 as select a from many_of create view v58 as select a from many_of create view v59 as select a from many_of create view v60 as select a from many_of create view v61 as select a from many_of create view v62 as select a from many_of create view v63 as select a from many_of create view v64 as select a from many_of create view v65 as select a from many_of create view v66 as select a from many_of create view v67 as select a from many_of create view v68 as select a from many_of create view v69 as select a from many_of create view v70 as select a from many_of create view v71 as select a from many_of create view v72 as select a from many_of create view v73 as select a from many_of create view v74 as select a from many_of create view v75 as select a from many_of create view v76 as select a from many_of create view v77 as select a from many_of create view v78 as select a from many_of create view v79 as select a from many_of create view v80 as select a from many_of create view v81 as select a from many_of create view v82 as select a from many_of create view v83 as select a from many_of create view v84 as select a from many_of create view v85 as select a from many_of create view v86 as select a from many_of create view v87 as select a from many_of create view v88 as select a from many_of create view v89 as select a from many_of create view v90 as select a from many_of create view v91 as select a from many_of create view v92 as select a from many_of create view v93 as select a from many_of create view v94 as select a from many_of create view v95 as select a from many_of create view v96 as select a from many_of create view v97 as select a from many_of create view v98 as select a from many_of create view v99 as select a from many_of create view v100 as select a from many_of create view v101 as select a from many_of create view v102 as select a from many_of
+done CREATE SCHEMA
+ready I
+> drop table many_of cascade
+notice | S NOTICE | C 00000 | M drop cascades to 103 other objects | D drop cascades to view crowd.v0\ndrop cascades to view crowd.v1\ndrop cascades to view crowd.v2\ndrop cascades to view crowd.v3\ndrop cascades to view crowd.v4\ndrop cascades to view crowd.v5\ndrop cascades to view crowd.v6\ndrop cascades to view crowd.v7\ndrop cascades to view crowd.v8\ndrop cascades to view crowd.v9\ndrop cascades to view crowd.v10\ndrop cascades to view crowd.v11\ndrop cascades to view crowd.v12\ndrop cascades to view crowd.v13\ndrop cascades to view crowd.v14\ndrop cascades to view crowd.v15\ndrop cascades to view crowd.v16\ndrop cascades to view crowd.v17\ndrop cascades to view crowd.v18\ndrop cascades to view crowd.v19\ndrop cascades to view crowd.v20\ndrop cascades to view crowd.v21\ndrop cascades to view crowd.v22\ndrop cascades to view crowd.v23\ndrop cascades to view crowd.v24\ndrop cascades to view crowd.v25\ndrop cascades to view crowd.v26\ndrop cascades to view crowd.v27\ndrop cascades to view crowd.v28\ndrop cascades to view crowd.v29\ndrop cascades to view crowd.v30\ndrop cascades to view crowd.v31\ndrop cascades to view crowd.v32\ndrop cascades to view crowd.v33\ndrop cascades to view crowd.v34\ndrop cascades to view crowd.v35\ndrop cascades to view crowd.v36\ndrop cascades to view crowd.v37\ndrop cascades to view crowd.v38\ndrop cascades to view crowd.v39\ndrop cascades to view crowd.v40\ndrop cascades to view crowd.v41\ndrop cascades to view crowd.v42\ndrop cascades to view crowd.v43\ndrop cascades to view crowd.v44\ndrop cascades to view crowd.v45\ndrop cascades to view crowd.v46\ndrop cascades to view crowd.v47\ndrop cascades to view crowd.v48\ndrop cascades to view crowd.v49\ndrop cascades to view crowd.v50\ndrop cascades to view crowd.v51\ndrop cascades to view crowd.v52\ndrop cascades to view crowd.v53\ndrop cascades to view crowd.v54\ndrop cascades to view crowd.v55\ndrop cascades to view crowd.v56\ndrop cascades to view crowd.v57\ndrop cascades to view crowd.v58\ndrop cascades to view crowd.v59\ndrop cascades to view crowd.v60\ndrop cascades to view crowd.v61\ndrop cascades to view crowd.v62\ndrop cascades to view crowd.v63\ndrop cascades to view crowd.v64\ndrop cascades to view crowd.v65\ndrop cascades to view crowd.v66\ndrop cascades to view crowd.v67\ndrop cascades to view crowd.v68\ndrop cascades to view crowd.v69\ndrop cascades to view crowd.v70\ndrop cascades to view crowd.v71\ndrop cascades to view crowd.v72\ndrop cascades to view crowd.v73\ndrop cascades to view crowd.v74\ndrop cascades to view crowd.v75\ndrop cascades to view crowd.v76\ndrop cascades to view crowd.v77\ndrop cascades to view crowd.v78\ndrop cascades to view crowd.v79\ndrop cascades to view crowd.v80\ndrop cascades to view crowd.v81\ndrop cascades to view crowd.v82\ndrop cascades to view crowd.v83\ndrop cascades to view crowd.v84\ndrop cascades to view crowd.v85\ndrop cascades to view crowd.v86\ndrop cascades to view crowd.v87\ndrop cascades to view crowd.v88\ndrop cascades to view crowd.v89\ndrop cascades to view crowd.v90\ndrop cascades to view crowd.v91\ndrop cascades to view crowd.v92\ndrop cascades to view crowd.v93\ndrop cascades to view crowd.v94\ndrop cascades to view crowd.v95\ndrop cascades to view crowd.v96\ndrop cascades to view crowd.v97\ndrop cascades to view crowd.v98\ndrop cascades to view crowd.v99\nand 3 other objects (see server log for list)
+done DROP TABLE
+ready I
+> drop schema crowd
+done DROP SCHEMA
+ready I
+> create table many_of (a int)
+done CREATE TABLE
+ready I
+> create schema crowd create view v0 as select a from many_of create view v1 as select a from many_of create view v2 as select a from many_of create view v3 as select a from many_of create view v4 as select a from many_of create view v5 as select a from many_of create view v6 as select a from many_of create view v7 as select a from many_of create view v8 as select a from many_of create view v9 as select a from many_of create view v10 as select a from many_of create view v11 as select a from many_of create view v12 as select a from many_of create view v13 as select a from many_of create view v14 as select a from many_of create view v15 as select a from many_of create view v16 as select a from many_of create view v17 as select a from many_of create view v18 as select a from many_of create view v19 as select a from many_of create view v20 as select a from many_of create view v21 as select a from many_of create view v22 as select a from many_of create view v23 as select a from many_of create view v24 as select a from many_of create view v25 as select a from many_of create view v26 as select a from many_of create view v27 as select a from many_of create view v28 as select a from many_of create view v29 as select a from many_of create view v30 as select a from many_of create view v31 as select a from many_of create view v32 as select a from many_of create view v33 as select a from many_of create view v34 as select a from many_of create view v35 as select a from many_of create view v36 as select a from many_of create view v37 as select a from many_of create view v38 as select a from many_of create view v39 as select a from many_of create view v40 as select a from many_of create view v41 as select a from many_of create view v42 as select a from many_of create view v43 as select a from many_of create view v44 as select a from many_of create view v45 as select a from many_of create view v46 as select a from many_of create view v47 as select a from many_of create view v48 as select a from many_of create view v49 as select a from many_of create view v50 as select a from many_of create view v51 as select a from many_of create view v52 as select a from many_of create view v53 as select a from many_of create view v54 as select a from many_of create view v55 as select a from many_of create view v56 as select a from many_of create view v57 as select a from many_of create view v58 as select a from many_of create view v59 as select a from many_of create view v60 as select a from many_of create view v61 as select a from many_of create view v62 as select a from many_of create view v63 as select a from many_of create view v64 as select a from many_of create view v65 as select a from many_of create view v66 as select a from many_of create view v67 as select a from many_of create view v68 as select a from many_of create view v69 as select a from many_of create view v70 as select a from many_of create view v71 as select a from many_of create view v72 as select a from many_of create view v73 as select a from many_of create view v74 as select a from many_of create view v75 as select a from many_of create view v76 as select a from many_of create view v77 as select a from many_of create view v78 as select a from many_of create view v79 as select a from many_of create view v80 as select a from many_of create view v81 as select a from many_of create view v82 as select a from many_of create view v83 as select a from many_of create view v84 as select a from many_of create view v85 as select a from many_of create view v86 as select a from many_of create view v87 as select a from many_of create view v88 as select a from many_of create view v89 as select a from many_of create view v90 as select a from many_of create view v91 as select a from many_of create view v92 as select a from many_of create view v93 as select a from many_of create view v94 as select a from many_of create view v95 as select a from many_of create view v96 as select a from many_of create view v97 as select a from many_of create view v98 as select a from many_of create view v99 as select a from many_of
+done CREATE SCHEMA
+ready I
+> drop table many_of cascade
+notice | S NOTICE | C 00000 | M drop cascades to 100 other objects | D drop cascades to view crowd.v0\ndrop cascades to view crowd.v1\ndrop cascades to view crowd.v2\ndrop cascades to view crowd.v3\ndrop cascades to view crowd.v4\ndrop cascades to view crowd.v5\ndrop cascades to view crowd.v6\ndrop cascades to view crowd.v7\ndrop cascades to view crowd.v8\ndrop cascades to view crowd.v9\ndrop cascades to view crowd.v10\ndrop cascades to view crowd.v11\ndrop cascades to view crowd.v12\ndrop cascades to view crowd.v13\ndrop cascades to view crowd.v14\ndrop cascades to view crowd.v15\ndrop cascades to view crowd.v16\ndrop cascades to view crowd.v17\ndrop cascades to view crowd.v18\ndrop cascades to view crowd.v19\ndrop cascades to view crowd.v20\ndrop cascades to view crowd.v21\ndrop cascades to view crowd.v22\ndrop cascades to view crowd.v23\ndrop cascades to view crowd.v24\ndrop cascades to view crowd.v25\ndrop cascades to view crowd.v26\ndrop cascades to view crowd.v27\ndrop cascades to view crowd.v28\ndrop cascades to view crowd.v29\ndrop cascades to view crowd.v30\ndrop cascades to view crowd.v31\ndrop cascades to view crowd.v32\ndrop cascades to view crowd.v33\ndrop cascades to view crowd.v34\ndrop cascades to view crowd.v35\ndrop cascades to view crowd.v36\ndrop cascades to view crowd.v37\ndrop cascades to view crowd.v38\ndrop cascades to view crowd.v39\ndrop cascades to view crowd.v40\ndrop cascades to view crowd.v41\ndrop cascades to view crowd.v42\ndrop cascades to view crowd.v43\ndrop cascades to view crowd.v44\ndrop cascades to view crowd.v45\ndrop cascades to view crowd.v46\ndrop cascades to view crowd.v47\ndrop cascades to view crowd.v48\ndrop cascades to view crowd.v49\ndrop cascades to view crowd.v50\ndrop cascades to view crowd.v51\ndrop cascades to view crowd.v52\ndrop cascades to view crowd.v53\ndrop cascades to view crowd.v54\ndrop cascades to view crowd.v55\ndrop cascades to view crowd.v56\ndrop cascades to view crowd.v57\ndrop cascades to view crowd.v58\ndrop cascades to view crowd.v59\ndrop cascades to view crowd.v60\ndrop cascades to view crowd.v61\ndrop cascades to view crowd.v62\ndrop cascades to view crowd.v63\ndrop cascades to view crowd.v64\ndrop cascades to view crowd.v65\ndrop cascades to view crowd.v66\ndrop cascades to view crowd.v67\ndrop cascades to view crowd.v68\ndrop cascades to view crowd.v69\ndrop cascades to view crowd.v70\ndrop cascades to view crowd.v71\ndrop cascades to view crowd.v72\ndrop cascades to view crowd.v73\ndrop cascades to view crowd.v74\ndrop cascades to view crowd.v75\ndrop cascades to view crowd.v76\ndrop cascades to view crowd.v77\ndrop cascades to view crowd.v78\ndrop cascades to view crowd.v79\ndrop cascades to view crowd.v80\ndrop cascades to view crowd.v81\ndrop cascades to view crowd.v82\ndrop cascades to view crowd.v83\ndrop cascades to view crowd.v84\ndrop cascades to view crowd.v85\ndrop cascades to view crowd.v86\ndrop cascades to view crowd.v87\ndrop cascades to view crowd.v88\ndrop cascades to view crowd.v89\ndrop cascades to view crowd.v90\ndrop cascades to view crowd.v91\ndrop cascades to view crowd.v92\ndrop cascades to view crowd.v93\ndrop cascades to view crowd.v94\ndrop cascades to view crowd.v95\ndrop cascades to view crowd.v96\ndrop cascades to view crowd.v97\ndrop cascades to view crowd.v98\ndrop cascades to view crowd.v99
+done DROP TABLE
+ready I
+> drop schema crowd
+done DROP SCHEMA
+ready I
+> drop view typed
+done DROP VIEW
+ready I
+> drop table lat
+done DROP TABLE
+ready I
+> drop table odd
+done DROP TABLE
+ready I
+> -- An index has no indexes of its own.
+empty query
+ready I
+> create table od_sized (a int, b text)
+done CREATE TABLE
+ready I
+> create index od_sized_b on od_sized (b)
+done CREATE INDEX
+ready I
+> insert into od_sized select i, repeat('b', 50) || i from generate_series(1, 2000) i
+done INSERT 0 2000
+ready I
+> select pg_indexes_size('od_sized_b'), pg_indexes_size('od_sized') > 50000, pg_relation_size('od_sized_b') > 50000
+columns pg_indexes_size:20:8:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row 0 | t | t
+done SELECT 1
+ready I
+> drop table od_sized
+done DROP TABLE
+ready I
+> select (json_each('{"a":"x"}')).value, (json_each_text('{"a":"x"}')).value
+columns value:114:-1:-1:0 value:25:-1:-1:0
+row "x" | x
+done SELECT 1
+ready I
+> select (json_each('{"a":"x"}')).key, (json_each('{"a":"y"}')).value
+columns key:25:-1:-1:0 value:114:-1:-1:0
+row a | "y"
+done SELECT 1
+ready I
+> select count(distinct x) from (select (select random()+t.a) x from (values (1),(1),(1)) t(a)) s
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> select count(distinct x) from (select t.a, (select random()+t.a+max(v) from generate_series(1,3) v where v >= t.a) x from (values (1),(1),(1)) t(a)) s
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> select information_schema._pg_datetime_precision(1186::oid, 0), information_schema._pg_datetime_precision(1186::oid, -1)
+columns _pg_datetime_precision:23:4:-1:0 _pg_datetime_precision:23:4:-1:0
+row 0 | 6
+done SELECT 1
+ready I
+> select greatest(row(1,2),row(1,-1)), least(row(256),row(1)), greatest(row('b'::text),row('abc'::text))
+columns greatest:2249:-1:-1:0 least:2249:-1:-1:0 greatest:2249:-1:-1:0
+row (1,2) | (1) | (b)
+done SELECT 1
+ready I
+> select nullif(row(1,2),row(1,2)), case row(1,2) when row(1,2) then 'y' else 'n' end, row(1,null::int) = row(1,null::int)
+columns nullif:2249:-1:-1:0 case:25:-1:-1:0 ?column?:16:1:-1:0
+row null | y | null
+done SELECT 1
+ready I
+> select '1 2'::int2vector = '1 2'::int2vector, greatest('256 1'::int2vector, '1 3'::int2vector)
+columns ?column?:16:1:-1:0 greatest:22:-1:-1:0
+row t | 256 1
+done SELECT 1
+ready I
+> create table cp (a date, b timestamptz, c time, d regclass, e timestamp)
+done CREATE TABLE
+ready I
+> \copying 'now\ttoday\t10:00\tcp\tnow\n' done
+> copy cp from stdin
+copy in 0 0,0,0,0,0
+done COPY 1
+ready I
+> select a = current_date, b = current_date, c, d, now() - e < '1 minute' from cp
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 c:1083:8:-1:0 d:2205:4:-1:0 ?column?:16:1:-1:0
+row t | t | 10:00:00 | cp | t
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> select pg_typeof(now())
+columns pg_typeof:2206:4:-1:0
+row timestamp with time zone
+done SELECT 1
+ready T
+> \copying 'today\tnow\tnow\tcp\ttomorrow\n' done
+> copy cp from stdin
+copy in 0 0,0,0,0,0
+done COPY 1
+ready T
+> select a = current_date, b = now(), c = localtime(6), e = current_date + 1 from cp offset 1
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t | t | t
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> drop table cp
+done DROP TABLE
+ready I
+> create table ck (a int primary key check (a > 0))
+done CREATE TABLE
+ready I
+> \copying '-1\nx\n' done
+> copy ck from stdin
+copy in 0 0
+error | S ERROR | C 23514 | M new row for relation "ck" violates check constraint "ck_a_check" | D Failing row contains (-1). | W COPY ck, line 1: "-1" | s public | t ck | n ck_a_check
+ready I
+> \copying '1\n1\nx\n' done
+> copy ck from stdin
+copy in 0 0
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | W COPY ck, line 3, column a: "x"
+ready I
+> drop table ck
+done DROP TABLE
+ready I
+> create table n1 (a int, b int, arr int[])
+done CREATE TABLE
+ready I
+> insert into n1 values (1, null, '{1,2}'), (2, 7, '{3}')
+done INSERT 0 2
+ready I
+> create table two (a int primary key, b int not null)
+done CREATE TABLE
+ready I
+> insert into two values (1,1),(2,2),(3,3)
+done INSERT 0 3
+ready I
+> select a from two t where not exists (select 1 from n1 where n1.a = t.a and t.b > 1) order by a
+columns a:23:4:-1:0
+row 1
+row 3
+done SELECT 2
+ready I
+> select count(*) from two t where exists (select 1 from n1 where n1.a = t.a and random() >= 0)
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> select two.a, exists (select 1 from n1 where two.a = n1.a + two.b - 1) e from two order by 1
+columns a:23:4:-1:0 e:16:1:-1:0
+row 1 | t
+row 2 | t
+row 3 | t
+done SELECT 3
+ready I
+> create table lg (tenant int, id int, x text, primary key (tenant, id))
+done CREATE TABLE
+ready I
+> insert into lg select t, i, t||'-'||i from generate_series(1,30) t, generate_series(1,40) i
+done INSERT 0 1200
+ready I
+> create index lg_id on lg (id)
+done CREATE INDEX
+ready I
+> create table sm (id int, k int)
+done CREATE TABLE
+ready I
+> insert into sm values (1,1),(2,2),(3,3)
+done INSERT 0 3
+ready I
+> analyze lg
+done ANALYZE
+ready I
+> analyze sm
+done ANALYZE
+ready I
+> select count(*) from sm join lg on lg.id = sm.id where lg.tenant between 1 and 2
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> select count(*) from sm join lg on lg.id = sm.id where lg.tenant >= 2 and lg.tenant < 4
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> select count(*) from sm join lg on lg.id = sm.id where lg.tenant = 2
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> select count(*) from sm join lg on lg.id = sm.id where lg.tenant > 2 and lg.tenant <= 3
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> select count(*) from sm left join lg on lg.id = sm.id and lg.tenant between 1 and 2
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> select (g).x from generate_series(1,2) g(x)
+error | S ERROR | C 42809 | M column notation .x applied to type integer, which is not a composite type | P 9
+ready I
+> create table q (q int, a int)
+done CREATE TABLE
+ready I
+> insert into q values (1, 2)
+done INSERT 0 1
+ready I
+> select (q).a from q
+error | S ERROR | C 42809 | M column notation .a applied to type integer, which is not a composite type | P 9
+ready I
+> select (q.*).a from q
+columns a:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> select x.id, two from sm x, two group by x.id
+error | S ERROR | C 42803 | M column "two.*" must appear in the GROUP BY clause or be used in an aggregate function | P 14
+ready I
+> select row(x.id, two) from sm x, two group by x.id
+error | S ERROR | C 42803 | M column "two.*" must appear in the GROUP BY clause or be used in an aggregate function | P 18
+ready I
+> drop table q
+done DROP TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> declare c1 cursor for select 1/(100000-i) from generate_series(1,200000) i
+done DECLARE CURSOR
+ready T
+> fetch 1 c1
+columns ?column?:23:4:-1:0
+row 0
+done FETCH 1
+ready T
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> declare c1 cursor for select 1/(3-i) from generate_series(1,5) i
+done DECLARE CURSOR
+ready T
+> fetch 1 c1
+columns ?column?:23:4:-1:0
+row 0
+done FETCH 1
+ready T
+> move 1 c1
+done MOVE 1
+ready T
+> fetch 1 c1
+error | S ERROR | C 22012 | M division by zero
+ready E
+> commit
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> declare c2 cursor with hold for select i from generate_series(1,5) i
+done DECLARE CURSOR
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> declare c3 cursor for select 1/(100000-i) from generate_series(1,200000) i
+done DECLARE CURSOR
+ready T
+> fetch 2 c2
+columns i:23:4:-1:0
+row 1
+row 2
+done FETCH 2
+ready T
+> commit
+done COMMIT
+ready I
+> fetch 2 c2
+columns i:23:4:-1:0
+row 3
+row 4
+done FETCH 2
+ready I
+> close c2
+done CLOSE CURSOR
+ready I
+> explain (format json, costs off) select * from two where a::text = E'\x01\x1f'
+columns QUERY PLAN:114:-1:-1:0
+row \x5b0a20207b0a2020202022506c616e223a207b0a202020202020224e6f64652054797065223a2022536571205363616e222c0a20202020202022506172616c6c656c204177617265223a2066616c73652c0a202020202020224173796e632043617061626c65223a2066616c73652c0a2020202020202252656c6174696f6e204e616d65223a202274776f222c0a20202020202022416c696173223a202274776f222c0a2020202020202246696c746572223a2022282861293a3a74657874203d20275c75303030315c7530303166273a3a7465787429220a202020207d0a20207d0a5d
+done EXPLAIN
+ready I
+> create table cs (a text, b text, c int)
+done CREATE TABLE
+ready I
+> \copying '"a","b\r' '\nc",1\r\n"d\ne",f,2\r' '\n"x",y,z\r\n' done
+> copy cs from stdin (format csv)
+copy in 0 0,0,0
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "z" | W COPY cs, line 4, column c: "z"
+ready I
+> \copying '"a\nb",c,1\n"d\ne",f,x\n' done
+> copy cs from stdin (format csv)
+copy in 0 0,0,0
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | W COPY cs, line 3, column c: "x"
+ready I
+> \copying '"a\rb",c,1\r"d\re",f,x\r' done
+> copy cs from stdin (format csv)
+copy in 0 0,0,0
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | W COPY cs, line 4, column c: "x"
+ready I
+> \copying 'a\tb\t1\r\n\\.\r\nzzz' done
+> copy cs from stdin
+copy in 0 0,0,0
+done COPY 1
+ready I
+> \copying 'a\tb\t1\n\\.' done
+> copy cs from stdin
+copy in 0 0,0,0
+error | S ERROR | C 22P04 | M end-of-copy marker corrupt | W COPY cs, line 2
+ready I
+> \copying 'a\tb\t1\n\\.x\n' done
+> copy cs from stdin
+copy in 0 0,0,0
+error | S ERROR | C 22P04 | M end-of-copy marker corrupt | W COPY cs, line 2
+ready I
+> \copying 'a\\\tb\\' '\tc\t1\n' done
+> copy cs from stdin
+copy in 0 0,0,0
+error | S ERROR | C 22P04 | M missing data for column "c" | W COPY cs, line 1: "a\	b\	c	1"
+ready I
+> \copying 'a\\' '101\\x4' '1\\\\\\n\tc\t1\n' done
+> copy cs from stdin
+copy in 0 0,0,0
+done COPY 1
+ready I
+> select * from cs
+columns a:25:-1:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+row a | b | 1
+row \x6141415c0a | c | 1
+done SELECT 2
+ready I
+> copy cs to stdout (format csv)
+copy out 0 0,0,0
+data a,b,1\n
+data \"aAA\\\n\",c,1\n
+copied
+done COPY 2
+ready I
+> copy cs to stdout
+copy out 0 0,0,0
+data a\tb\t1\n
+data aAA\\\\\\n\tc\t1\n
+copied
+done COPY 2
+ready I
+> drop table cs, sm, lg, two, n1
+done DROP TABLE
+ready I

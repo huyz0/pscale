@@ -17,6 +17,29 @@ use pscale_blob::{MemStore, Op, TokioTimer};
 use running::directory;
 use searching::{done, login, start, status, stop, until};
 
+/// The sizes of the five indexes of `t`, and what is summed of them.
+fn sizes_are_those_of_the_files(c: &mut client::Client) {
+    let mut size = |of: &str| -> i64 {
+        let row = c.query(&format!("select {of}"));
+        let row = row.iter().find_map(|l| l.strip_prefix("row "));
+        row.and_then(|r| r.parse().ok()).expect("a number")
+    };
+    let words = size("pg_relation_size('words')");
+    // 500 words of up to four bytes, and in which rows and where each is.
+    assert!((500 * 8..500 * 80).contains(&words), "{words}");
+    let each = ["l2", "ip", "cos"].map(|i| size(&format!("pg_relation_size('{i}')")));
+    // 501 vectors of twelve bytes.
+    assert!(each.iter().all(|n| *n > 501 * 12), "{each:?}");
+    let keys = size("pg_relation_size('t_n_key')");
+    let all = size("pg_indexes_size('t')");
+    let sum = words + each.iter().sum::<i64>() + keys;
+    assert!((all - sum).abs() <= sum / 5, "{all}, not {sum}");
+    let total = size("pg_total_relation_size('t')");
+    let rows = size("pg_table_size('t')");
+    assert!((total - all - rows).abs() <= total / 5, "{total}");
+    assert!(size("pg_database_size(current_database())") >= total * 4 / 5);
+}
+
 #[test]
 fn indexes_are_built_after_the_commit_and_go_with_their_tables() {
     let data = directory("search");
@@ -58,6 +81,7 @@ fn indexes_are_built_after_the_commit_and_go_with_their_tables() {
     until(&mut c, "words", "ready");
     done(&mut c, "insert into t values (903, 'cats')");
     assert_eq!(status(&mut c, "words"), "ready");
+    sizes_are_those_of_the_files(&mut c);
     // Several in one transaction, and one that is undone.
     done(
         &mut c,
