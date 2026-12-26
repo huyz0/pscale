@@ -17,7 +17,7 @@ The server refused each of these with `0A000`, so hardly any real schema could b
 - **Foreign keys** with every action, `MATCH FULL`, and deferrable constraints.
 - **Views,** and writes through the simple ones.
 - **A bound expression written as Postgres writes it** (`pg_get_expr`), for `CHECK` and `DEFAULT`, which the catalogs show.
-- Not here: `pg_catalog` itself and `information_schema` (part tools), inheritance (FR-D10), partitions (FR-D6), exclusion constraints, materialized views,
+- Not here: `pg_catalog` itself and `information_schema` (part tools), inheritance (FR-D10), partitions (FR-D6), exclusion constraints, materialized views (part matviews),
   schemas, domains and enums, backfills of large tables that let others write (FR-D4 but for `ADD COLUMN`).
 
 ## Acceptance criteria

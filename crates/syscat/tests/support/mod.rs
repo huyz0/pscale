@@ -49,6 +49,7 @@ fn table(n: u32, id: u32) -> Table {
         rows: None,
         short: None,
         heap: 0,
+        made: None,
     };
     Table {
         rows: table_ref(&def).unwrap(),

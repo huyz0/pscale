@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, PoisonError};
 
+use pscale_catalog::Building;
 use pscale_exec::interrupt::Reason;
 use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::scalar::eval::Env;
@@ -26,7 +27,7 @@ use crate::named::Statements;
 use crate::options::split_options;
 use crate::params;
 use crate::planning::planning;
-use crate::portal::{Bound, Kind, Part, Portal, Run, Simple, Statement, is_plain};
+use crate::portal::{Bound, Kind, Part, Plan, Portal, Run, Simple, Statement, is_plain};
 use crate::rows::Sender;
 use crate::run::{Last, Text};
 use crate::service::{Open, Place, Shared, Tenure};
@@ -176,6 +177,14 @@ impl Session {
         let mut held = self.memory.reservation();
         grow(&mut held, n)?;
         Ok(held)
+    }
+
+    /// What building an index may use.
+    pub(crate) fn building(&self) -> Building<'_> {
+        Building {
+            memory: &self.queries,
+            style: &self.gucs.get().style,
+        }
     }
 
     /// What reading a literal or a parameter depends on.
@@ -349,6 +358,14 @@ impl Session {
                     let plan = query.kind().plan();
                     let given = plan.map(|plan| Text::Prepared(plan, &p.params));
                     Box::pin(self.declare(d, given)).await?
+                }
+                Kind::Filled(c, query) => {
+                    let types = query.kind().plan().map(Plan::types).unwrap_or_default();
+                    let mut notices = Vec::new();
+                    let given = (&types[..], &p.params[..]);
+                    let rows = Box::pin(self.create_as(c, given, &mut notices)).await;
+                    self.notify(&notices, out);
+                    rows?
                 }
                 Kind::Explained(e, query) => {
                     let given = query.kind().plan().map(|plan| (plan, &p.params));

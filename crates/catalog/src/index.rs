@@ -16,7 +16,7 @@ use crate::define::{Notice, error, exists, skipped_existing};
 use crate::relations::{Kind, Relation};
 use crate::snapshot::Table;
 use crate::stored::{SEARCHES, corrupt, id_datum, ordinals, text};
-use crate::{Database, Error};
+use crate::{Building, Database, Error};
 
 /// The columns that an index names, by ordinal.
 fn columns_of(table: &Table, names: &[&str]) -> Result<Vec<usize>, Error> {
@@ -62,13 +62,13 @@ fn column_of(table: &Table, name: &str) -> Result<Option<usize>, Error> {
 
 impl Database {
     /// `CREATE INDEX`: once no transaction that wrote the table is open, gives every newest row
-    /// an entry. `style` prints a date in an error.
+    /// an entry.
     pub async fn create_index(
         &self,
         txn: &Txn,
         c: &CreateIndex,
         path: &[String],
-        style: &Style,
+        by: Building<'_>,
     ) -> Result<Option<Notice>, Error> {
         // Nothing has to be written for a search index before its commit, so writers go on.
         let mode = match c.using {
@@ -79,7 +79,7 @@ impl Database {
         let Some(found) = found else {
             return Err(self.undefined(txn, "relation", &c.table).await);
         };
-        if !found.is_table() {
+        if !found.has_rows() {
             let refused = match found.kind() {
                 Kind::Sequence | Kind::View => "cannot create index on",
                 _ => "cannot open",
@@ -96,7 +96,7 @@ impl Database {
         let names: Vec<&str> = c.columns.iter().chain(included).map(|n| &**n).collect();
         if c.using.is_some() {
             return self
-                .create_search(txn, c, style, (&found, &table, &names))
+                .create_search(txn, c, by.style, (&found, &table, &names))
                 .await;
         }
         // One key after another (`ComputeIndexAttrs`).
@@ -125,7 +125,7 @@ impl Database {
             classes,
             unique: c.unique,
         };
-        self.build(txn, &table, &index, style).await?;
+        self.build(txn, &table, &index, by).await?;
         self.put_index(txn, found.id, &index, false)?;
         self.fence(txn, (found.id, found.group)).await?;
         self.bump(txn)?;

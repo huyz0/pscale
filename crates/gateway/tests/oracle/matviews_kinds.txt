@@ -1,0 +1,54 @@
+# What is a materialized view and what is none, where both are meant.
+create schema s2
+create table t (a int, b text)
+create index t_i on t (a)
+create view v as select a, b from t
+create materialized view m as select a, b from t
+create index m_i on m (a)
+create view vm as select a from m
+create sequence s
+alter materialized view t alter column a set statistics 5
+alter materialized view v alter column a set statistics 5
+alter materialized view t rename column a to c
+alter materialized view v rename to w
+alter materialized view t set schema s2
+alter materialized view s set schema s2
+alter materialized view t_i rename to w
+alter table m rename column a to a2
+alter materialized view m rename column a2 to a
+alter table m rename to m2
+alter view m2 rename to m
+alter materialized view if exists nothing rename to m
+alter materialized view m2 rename to m
+select relname, pg_relation_is_updatable(oid, false), pg_relation_is_updatable(oid, true) from pg_class where relname in ('t', 'v', 'm', 'vm', 't_i', 'm_i', 's') order by 1
+select relname, n, pg_column_is_updatable(oid, n::int2, false), pg_column_is_updatable(oid, n::int2, true) from pg_class, generate_series(-1, 2) n where relname in ('t', 'v', 'm', 'vm', 's') and (n < 2 or relname <> 'vm') order by 1, 2
+select table_name, column_name, is_updatable from information_schema.columns where table_schema = 'public' order by 1, 2
+select * from nextval('m')
+select * from nextval('t')
+select * from nextval('v')
+select * from nextval('m_i')
+# Moved, they stay what they were.
+alter table t set schema s2
+alter materialized view m set schema s2
+select relname, relkind, relnamespace::regnamespace from pg_class where relname in ('t', 't_i', 'm', 'm_i') order by 1
+drop table s2.m
+drop materialized view s2.t
+drop index s2.m_i
+drop index s2.t_i
+comment on materialized view s2.m is 'moved'
+refresh materialized view s2.m
+drop materialized view s2.m
+drop materialized view s2.m cascade
+drop table s2.t cascade
+# What foreign keys stand in the way of.
+create table p (a int primary key, b int unique, c int)
+create table f1 (x int references p, y int constraint second references p (b))
+create table f2 (z int constraint third references p (b), w int constraint fourth references p)
+alter table p drop column b
+alter table p drop column a
+alter table p drop constraint p_pkey
+drop index p_b_key
+drop table p
+alter table p drop column b cascade
+alter table p drop constraint p_pkey cascade
+drop table p, f1, f2

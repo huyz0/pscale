@@ -4,17 +4,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use pg_query::protobuf::{RawStmt, node::Node as N};
+use pg_query::protobuf::SelectStmt;
 
 use super::relation::{Relation, is_number};
-use super::{Binder, OutputColumn, ScopeCol, Settings, inner};
+use super::{Binder, OutputColumn, ScopeCol, Settings};
 use crate::catalog::{Catalog, StoodFor, TableDef, ViewColumn, ViewDef};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, Rel, Value};
 use crate::plan::generic::for_each_rel_expr;
 use crate::plan::{Slot, literals};
 use crate::qualified::qualified;
-use crate::types::{REGCLASS, UNKNOWN};
+use crate::types::{REGCLASS, SqlType, UNKNOWN};
 
 /// The first id of a relation that a user made, as Postgres's `FirstNormalObjectId`.
 const FIRST_ID: u32 = 16_384;
@@ -52,22 +52,18 @@ pub struct NewQuery {
     pub needs: BTreeSet<(u32, Needed)>,
 }
 
-/// Binds the query of the `CREATE VIEW` that `raw`, a statement of `sql`, is; with the literals in it.
-pub fn view_query(
+/// Binds `query`, which stands in `sql` and is to be stored; with the literals in it. It may name parameters
+/// of the types `params`. `writing` is the error of one whose `WITH` writes.
+pub(crate) fn stored_query(
     catalog: &dyn Catalog,
     settings: &Settings,
     sql: &str,
-    raw: &RawStmt,
+    (query, params): (&SelectStmt, &[SqlType]),
+    writing: impl FnOnce() -> SqlError,
 ) -> SqlResult<(NewQuery, Vec<Slot>)> {
-    let view = match raw.stmt.as_deref().and_then(inner) {
-        Some(N::ViewStmt(v)) => v,
-        _ => return Err(SqlError::internal("a view without its query")),
-    };
-    let Some(N::SelectStmt(query)) = view.query.as_deref().and_then(inner) else {
-        return Err(SqlError::internal("a view of no query"));
-    };
     let mut b = Binder::new(catalog, settings, sql);
-    b.no_params = true;
+    b.no_params = params.is_empty();
+    b.params = params.iter().copied().map(Some).collect();
     b.marks = true;
     b.named = Some(Box::default());
     let (mut rel, output) = b.select_stmt(query, false)?;
@@ -77,8 +73,7 @@ pub fn view_query(
     let mut writes = false;
     rel.walk(&mut |r| writes |= matches!(r, Rel::Write(..)));
     if writes {
-        let e = "views must not contain data-modifying statements in WITH";
-        return Err(SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, e));
+        return Err(writing());
     }
     let mut wrong = None;
     for_each_rel_expr(&mut rel, &mut |e| {

@@ -42,7 +42,7 @@ pub(crate) const RELATIONS: System = System {
         ("schema", TypeKind::Text),
         ("name", TypeKind::Text),
         ("id", TypeKind::Int8),
-        // The table of an index, or its own id.
+        // The table of an index, or its own id, or a number that says what else it is.
         ("table_id", TypeKind::Int8),
     ],
 };
@@ -312,6 +312,20 @@ pub(crate) const SCHEMAS: System = System {
         ("id", TypeKind::Int8),
         ("owner", TypeKind::Int8),
         ("open", TypeKind::Bool),
+    ],
+};
+
+/// The query of every materialized view, beside its row in [`TABLES`].
+pub(crate) const MATVIEWS: System = System {
+    id: 24,
+    key: 1,
+    columns: &[
+        ("id", TypeKind::Int8),
+        ("query", TypeKind::Text),
+        // As that of a view.
+        ("search_path", TypeKind::Text),
+        // Not so after `WITH NO DATA`.
+        ("filled", TypeKind::Bool),
     ],
 };
 

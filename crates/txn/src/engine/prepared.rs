@@ -196,6 +196,7 @@ impl Engine {
     pub(super) fn keep_prepared(&mut self) {
         self.keys.clear();
         self.committing.clear();
+        self.unplaced.clear();
         self.doubt.open.clear();
         self.settle.step_down();
         self.buffered = 0;

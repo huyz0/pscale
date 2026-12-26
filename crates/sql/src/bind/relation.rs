@@ -177,7 +177,9 @@ impl Binder<'_> {
             return Err(SqlError::unsupported("a view of no query"));
         };
         let mut b = Binder::new(self.catalog, settings, &view.query);
-        b.no_params = true;
+        // The query of a table that is filled has those of its statement, and no other view has any.
+        b.no_params = self.params.is_empty();
+        b.params.clone_from(&self.params);
         b.next_col = self.next_col;
         b.depth = self.depth;
         b.names = std::mem::take(&mut self.names);

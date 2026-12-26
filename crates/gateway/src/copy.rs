@@ -173,6 +173,11 @@ impl Session {
                 return Err(e.with_hint("Try the COPY (SELECT ...) TO variant."));
             }
         };
+        if table.is_materialized() {
+            let e = format!("cannot copy from materialized view \"{}\"", table.name);
+            let e: Failure = PgError::error(*b"42809", e).into();
+            return Err(e.with_hint("Try the COPY (SELECT ...) TO variant."));
+        }
         let names = names(&table);
         let copied = places(&names, columns, Some(&table.name))?;
         let options = c.options.as_ref().map_err(Clone::clone)?;
@@ -224,6 +229,13 @@ impl Session {
                 }
             };
             let into = self.way(c, &table, columns, &seen)?;
+            if table.is_materialized() {
+                self.check_writable("COPY FROM")?;
+                let options = c.options.as_ref().map_err(Clone::clone)?;
+                out.copy_in(format(options), into.1.len());
+                let e = format!("cannot copy to materialized view \"{}\"", table.name);
+                return fail(b"42809", e);
+            }
             if locked == Some(table.id) {
                 break into;
             }

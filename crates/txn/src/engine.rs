@@ -158,6 +158,8 @@ pub struct Engine {
     pins: BTreeMap<(Timestamp, bool), u32>,
     /// Transactions whose commit or prepare is in the log and whose outcome is not known.
     committing: BTreeSet<TxnId>,
+    /// Those of them with keys that have no place among [`Engine::keys`] ([`Engine::write_fresh`]).
+    unplaced: BTreeSet<TxnId>,
     /// Those of them that prepared for other groups, by name.
     doubt: prepared::Doubt,
     /// Commits not to be shown yet.
@@ -196,6 +198,7 @@ impl Engine {
             moves: row::Moves::default(),
             pins: BTreeMap::new(),
             committing: BTreeSet::new(),
+            unplaced: BTreeSet::new(),
             doubt: prepared::Doubt::default(),
             settle: settle::Settle::default(),
             buffered: 0,

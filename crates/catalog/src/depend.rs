@@ -1,12 +1,12 @@
 //! What uses what: a relation that a default or a `CHECK` names by its number is not dropped
 //! without them (`dependency.c`).
 
+mod dependent;
 mod member;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use pscale_exec::func::quote_ident;
 use pscale_exec::types::Datum;
 use pscale_sql::foreign::ForeignKey;
 use pscale_sql::{ColumnDef, SequenceDef, SequenceOwner, SqlError, SqlState, TableDef, uses};
@@ -21,6 +21,7 @@ use crate::stored::{
 use crate::view::view_called;
 use crate::{Database, Error};
 
+pub(crate) use dependent::{Dependent, index_called, shown};
 pub(crate) use member::Member;
 
 /// How many dependents a message lists (`MAX_REPORTED_DEPS`).
@@ -77,56 +78,6 @@ struct Users {
     of: String,
     /// The view, which comes after them.
     view: Option<Dependent>,
-}
-
-/// The default or the `CHECK` of a table, or the view, that names a relation.
-pub(crate) struct Dependent {
-    table: u32,
-    part: u32,
-    /// How messages call it.
-    what: String,
-    /// The relation, likewise.
-    of: String,
-    /// Whether it is the default of a view's column.
-    of_view: bool,
-    kind: User,
-}
-
-impl Dependent {
-    /// Whether it is a view.
-    pub(crate) fn is_view(&self) -> bool {
-        self.kind == User::View
-    }
-
-    /// What it is.
-    pub(crate) fn what(&self) -> &str {
-        &self.what
-    }
-
-    /// Orders foreign keys by age, after the rest.
-    pub(crate) fn age(&self) -> Option<u32> {
-        (self.kind == User::Foreign).then_some(self.part)
-    }
-
-    /// A foreign key depends on the columns too, of which `column` goes.
-    pub(crate) fn through(&mut self, column: &str) {
-        if self.kind == User::Foreign {
-            self.of = column.to_string();
-        }
-    }
-}
-
-/// A relation's name in a message: with its schema, unless `path` leads to it.
-pub(crate) fn shown(path: &[String], schema: &str, name: &str) -> String {
-    match path.iter().any(|s| s == schema) {
-        true => quote_ident(name),
-        false => format!("{}.{}", quote_ident(schema), quote_ident(name)),
-    }
-}
-
-/// How messages call index `name`.
-pub(crate) fn index_called(path: &[String], schema: &str, name: &str) -> String {
-    format!("index {}", shown(path, schema, name))
 }
 
 fn is_check(part: u32) -> bool {
@@ -337,12 +288,22 @@ impl Database {
             }
             let of = last.of.clone();
             if part == VIEW_USES {
-                let v = self.view(txn, user).await?;
-                let view = Target {
-                    id: user,
-                    part: None,
-                    name: view_called(found.path, &v),
+                let one = Snapshot::load(txn, self, At::Latest, Some(user), 0).await?;
+                let called: Vec<(u32, String)> = match one.by_id(user) {
+                    // What names an index of it goes too.
+                    Some(t) => t.called(found.path).collect(),
+                    None => {
+                        let v = one.view_with(user).ok_or_else(corrupt)?;
+                        vec![(user, view_called(found.path, v))]
+                    }
                 };
+                let mut called = called.into_iter().map(|(id, name)| Target {
+                    id,
+                    part: None,
+                    name,
+                });
+                let view = called.next().ok_or_else(corrupt)?;
+                let indexes: Vec<Target> = called.collect();
                 within.push(Users {
                     left: self.users(txn, &view, found.gone).await?,
                     of: view.name.clone(),
@@ -355,6 +316,13 @@ impl Database {
                         kind: User::View,
                     }),
                 });
+                for index in indexes {
+                    within.push(Users {
+                        left: self.users(txn, &index, found.gone).await?,
+                        of: index.name,
+                        view: None,
+                    });
+                }
                 continue;
             }
             let one = Snapshot::load(txn, self, At::Latest, Some(user), 0).await?;

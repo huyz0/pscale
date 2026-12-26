@@ -6,7 +6,8 @@ use pg_query::protobuf::{DefElem, ExplainStmt, Token};
 use super::copy::Part;
 use super::copy::options::{flag, text as text_value};
 use super::cursor::{Execute, after, before, execute, piece};
-use crate::bind::inner;
+use super::filled;
+use crate::bind::{has_into, inner};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::explain::{Format, Options};
 use crate::ffi;
@@ -69,8 +70,27 @@ pub(super) fn explain(sql: &str, text: &str, e: &ExplainStmt) -> SqlResult<Expla
         Some(N::DeclareCursorStmt(_)) => {
             Explained::Query(after(&part.text, part.before as usize, Token::For)?)
         }
+        Some(N::SelectStmt(s)) if has_into(s) => {
+            // It would make the table.
+            if options.analyze {
+                return Err(SqlError::unsupported("EXPLAIN of this statement"));
+            }
+            let from = text.len() - part.text.len();
+            Explained::Query(Part {
+                text: filled::without_into(sql, &text[from..], s)?.0,
+                ..part
+            })
+        }
         Some(N::SelectStmt(_) | N::InsertStmt(_) | N::UpdateStmt(_) | N::DeleteStmt(_)) => {
             Explained::Query(part)
+        }
+        Some(N::CreateTableAsStmt(c))
+            if !options.analyze
+                && matches!(c.query.as_deref().and_then(inner), Some(N::SelectStmt(_))) =>
+        {
+            let mut query = after(&part.text, part.before as usize, Token::As)?;
+            filled::cut_data(&mut query.text);
+            Explained::Query(query)
         }
         _ => return Err(SqlError::unsupported("EXPLAIN of this statement")),
     };

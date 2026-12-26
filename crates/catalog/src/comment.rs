@@ -242,7 +242,7 @@ impl Database {
         column: &str,
     ) -> Result<i32, Error> {
         let at = match found.kind() {
-            Kind::Table => {
+            Kind::Table | Kind::Materialized => {
                 let t = self.table(txn, found.id).await?;
                 let mut columns = t.def.columns.iter();
                 columns.position(|c| !c.is_hidden() && *c.name == *column)
@@ -349,10 +349,12 @@ fn is_a(found: &Relation, kind: Commented, name: &TableName) -> Result<(), Error
     let what = match (kind, found.kind()) {
         (Commented::Table, Kind::Table)
         | (Commented::View, Kind::View)
+        | (Commented::Materialized, Kind::Materialized)
         | (Commented::Index, Kind::Index)
         | (Commented::Sequence, Kind::Sequence) => return Ok(()),
         (Commented::Table, _) => "a table",
         (Commented::View, _) => "a view",
+        (Commented::Materialized, _) => "a materialized view",
         (Commented::Index, _) => "an index",
         (Commented::Sequence, _) => "a sequence",
     };

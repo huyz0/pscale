@@ -1,7 +1,7 @@
 //! `CREATE TABLE` (`parse_utilcmd.c`).
 
 use pg_query::protobuf::node::Node as N;
-use pg_query::protobuf::{ConstrType, Constraint, CreateStmt, Node, RangeVar};
+use pg_query::protobuf::{ConstrType, Constraint, CreateStmt, Node, OnCommitAction, RangeVar};
 
 use super::foreign::NewForeign;
 use super::storage::storage;
@@ -117,6 +117,16 @@ pub(super) fn table_name(sql: &str, r: Option<&RangeVar>) -> SqlResult<TableName
         name: r.relname.clone(),
         position: char_position(sql, r.location),
     })
+}
+
+/// The error of an `ON COMMIT`, which only a temporary table can have.
+pub(super) fn on_commit(action: i32) -> Option<SqlError> {
+    let none = [
+        OnCommitAction::Undefined as i32,
+        OnCommitAction::OncommitNoop as i32,
+    ];
+    let e = "ON COMMIT can only be used on temporary tables";
+    (!none.contains(&action)).then(|| SqlError::new(SqlState::INVALID_TABLE_DEFINITION, e))
 }
 
 /// What a `CREATE TABLE` collects while its elements are read.
@@ -362,6 +372,9 @@ fn read<'a>(c: &'a CreateStmt, table: &'a str, sql: &'a str) -> SqlResult<NewTab
     }
     let (primary_key, uniques) = r.resolve_keys()?;
     // What DefineRelation checks after the keys.
+    if let Some(e) = on_commit(c.oncommit) {
+        return Err(e);
+    }
     if r.columns.len() > MAX_COLUMNS {
         return Err(SqlError::new(
             SqlState::TOO_MANY_COLUMNS,

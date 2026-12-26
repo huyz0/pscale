@@ -1,0 +1,304 @@
+# `CREATE MATERIALIZED VIEW`, `REFRESH MATERIALIZED VIEW` and `DROP MATERIALIZED VIEW`.
+create table t (a int primary key, b text, c numeric(6,2) default 1.5)
+insert into t values (1, 'one', 1), (2, 'two', 2.25), (3, null, null)
+create materialized view m as select a, b from t where a > 1
+select * from m order by a
+select b, a from m x order by x.a desc
+select m.*, t.c from m join t using (a) order by a
+# Its rows are those from when it was filled.
+insert into t values (4, 'four', 4)
+update t set b = 'zwei' where a = 2
+select * from m order by a
+refresh materialized view m
+select * from m order by a
+delete from t where a = 2
+refresh materialized view m with data
+select * from m order by a
+select a, b, count(*) from m group by a, b order by a
+# Names that are taken.
+create materialized view m as select 1
+create materialized view t as select 1
+create view m as select 1
+create or replace view m as select a, b from t
+create table m (a int)
+create materialized view if not exists m as select 1
+create materialized view if not exists t as select 1 as x
+create materialized view if not exists m as select nothing
+create view v as select a from t
+create materialized view v as select 1
+create materialized view if not exists v as select 1 with no data
+# Without rows.
+create materialized view e as select a, b from t where a > 1 with no data
+select * from e
+select count(*) from e
+select * from t left join e using (a)
+select * from e limit 0
+explain (costs off) select * from e
+refresh materialized view e with no data
+select * from e
+create view over_e as select * from e
+select * from over_e
+refresh materialized view e
+select * from e order by a
+select * from over_e order by a
+refresh materialized view e with no data
+select * from e
+refresh materialized view e
+select * from e order by a
+refresh materialized view m with no data
+select * from m
+refresh materialized view m
+# Its columns.
+create materialized view n (x) as select a, b, c from t
+select * from n order by x
+select a from n
+create materialized view many (x, y, z, w) as select a, b, c from t
+create materialized view many (x, y, z, w) as select a, b, c from t with no data
+create materialized view twice as select a, a from t
+create materialized view twice (x, x) as select a, b from t
+create materialized view twice (x, y, x) as select a, b, c from t with no data
+create materialized view sys (ctid) as select a from t
+create materialized view named as select a + 1, count(*) from t group by a
+select * from named order by 1
+create materialized view unnamed as select a + 1, a + 2 from t
+create materialized view unk as select 'x' as s, null as n
+select s || '!', n from unk
+create materialized view typed as select 'abc'::varchar(5) as v, 1.5::numeric(4,2) as n, 'x'::char(3) as c, array[1,2] as i, '{"a":1}'::jsonb as j
+select * from typed
+create materialized view keyed (id) as select a from t
+create unique index on keyed (id)
+select id from keyed where id = 3
+# What it may be made of.
+create materialized view w as with q as (select a from t) select * from q
+create materialized view w1 as with q as (insert into t values (9) returning a) select * from q
+create materialized view w1 as with q as (delete from t returning a) select 1
+create materialized view w2 as values (1, 'a'), (2, 'b')
+select * from w2 order by 1
+create materialized view w3 as table t
+create materialized view w4 as select a from t union all select a from t order by 1
+select * from w4 order by 1
+create materialized view w5 as (select 1 as one)
+create materialized view w6 as select * from w5, v where a = 1
+create materialized view w7 as select * from nothing
+create materialized view w7 as select nothing from t
+create materialized view w7 as select a from t where b
+create materialized view w7 as select 1 / 0 as x
+create materialized view w7 as select 1 / 0 as x with no data
+refresh materialized view w7
+select * from w7
+create materialized view w8 as select $1
+create materialized view w9 as select a, row_number() over (order by a) as r from t
+select * from w9 order by a
+create materialized view w10 as select g, generate_series(1, g) as s from generate_series(1, 3) g
+select * from w10 order by 1, 2
+create unlogged materialized view w11 as select 1
+create unlogged materialized view w11 as select nothing
+create materialized view w12 as select * from t for update
+create materialized view w13 as select row(1, 2) as r
+create materialized view w14 as select t from t
+select * from w14 order by (t).a
+# Names in its query go on meaning what they did.
+alter table t rename to u
+refresh materialized view m
+select * from m order by a
+create table t (z int)
+insert into t values (77)
+refresh materialized view m
+select * from m order by a
+alter table u rename column b to bb
+refresh materialized view m
+select * from m order by a
+alter table u rename column bb to b
+drop table t
+alter table u rename to t
+# What it may not do.
+insert into m values (1, 'x')
+insert into m select 1, nothing
+insert into m default values
+update m set b = 'x'
+update m set nothing = 'x'
+delete from m
+delete from m where nothing
+insert into over_m values (1)
+create view over_m as select * from m
+insert into over_m values (1, 'x')
+update over_m set b = 'x'
+delete from over_m
+select * from m for update
+select * from m for share of m
+select * from over_m for key share
+select * from t join m using (a) order by a for update of t
+select * from t join m using (a) order by a for update
+truncate m
+lock table m
+begin
+lock table m in share mode
+rollback
+create table refers (a int references m (a))
+create sequence owned owned by m.a
+insert into t values (1) on conflict do nothing
+copy m from stdin
+copy m to stdout
+copy (select a from m order by a) to stdout
+alter table m add column z int
+alter table m drop column a
+alter table m alter column a type bigint
+alter table m alter column a set not null
+alter table m alter column a set default 1
+alter table m add constraint u unique (a)
+alter table m add check (a > 0)
+alter materialized view m alter column a set statistics 100
+alter materialized view m alter column nothing set statistics 100
+select nextval('m')
+select currval('m')
+analyze m
+# Another kind of relation.
+refresh materialized view t
+refresh materialized view v
+refresh materialized view nothing
+refresh materialized view nowhere.nothing
+refresh materialized view keyed_id_idx
+drop table m
+drop view m
+drop index m
+drop sequence m
+drop materialized view t
+drop materialized view v
+drop materialized view keyed_id_idx
+drop materialized view nothing
+drop materialized view if exists nothing
+drop materialized view if exists nothing, nowhere.nothing
+drop materialized view nowhere.nothing
+alter materialized view t rename to tt
+alter materialized view v rename to tt
+alter materialized view nothing rename to tt
+alter materialized view if exists nothing rename to tt
+alter view m rename to mm
+# Other names.
+alter materialized view m rename to mm
+select * from mm order by a
+alter table mm rename to m
+alter materialized view m rename to t
+alter materialized view m rename column b to bee
+select bee from m order by a
+refresh materialized view m
+select bee from m order by a
+alter table m rename column bee to b
+alter materialized view m rename column nothing to b
+alter materialized view m rename column a to b
+create schema other
+alter materialized view m set schema other
+select * from m
+select * from other.m order by a
+refresh materialized view other.m
+alter materialized view other.m set schema public
+alter materialized view t set schema other
+alter materialized view if exists nothing set schema other
+create materialized view other.o as select a from t
+select * from other.o order by a
+alter schema other rename to another
+refresh materialized view another.o
+select * from another.o order by a
+create materialized view nowhere.o as select 1
+drop schema another
+drop schema another cascade
+select * from another.o
+# Who needs what.
+create table base (a int, b int, c int)
+insert into base values (1, 2, 3)
+create materialized view first as select a, b from base
+create materialized view second as select a from first
+create view third as select a from second
+drop table base
+drop materialized view first
+drop materialized view second
+alter table base drop column a
+alter table base drop column c
+alter table base alter column b type bigint
+alter table base drop column b cascade
+select * from first
+create materialized view first as select a from base
+create view third as select * from first
+create materialized view fourth as select * from third
+drop view third
+drop materialized view first cascade
+select * from fourth
+create materialized view first as select a from base
+drop table base cascade
+select * from first
+create table grouped (id int primary key, n int)
+create materialized view of_key as select id, n from grouped group by id
+alter table grouped drop constraint grouped_pkey
+drop table grouped, of_key
+drop materialized view of_key
+drop table grouped
+create materialized view one as select 1 as a
+create materialized view two as select 2 as a
+drop materialized view one, two, one
+drop materialized view one, two
+select 1 from one
+# In a transaction.
+begin
+create materialized view inside as select a from t
+select * from inside order by a
+insert into t values (20, 'twenty')
+select count(*) from inside
+refresh materialized view inside
+select * from inside order by a
+savepoint s
+refresh materialized view inside with no data
+select * from inside
+rollback to s
+select * from inside order by a
+drop materialized view inside
+select * from inside
+rollback to s
+commit
+select * from inside order by a
+begin
+insert into t values (21, 'x')
+refresh materialized view inside
+rollback
+select * from inside order by a
+begin read only
+refresh materialized view inside
+rollback
+begin read only
+create materialized view ro as select 1
+rollback
+begin read only
+drop materialized view inside
+rollback
+begin isolation level repeatable read
+select count(*) from t
+refresh materialized view inside
+select count(*) from inside
+commit
+# Dates are read when it is made.
+set datestyle to 'sql, dmy'
+create materialized view dated as select '03/04/2020'::date as d, date '05/06/2021' as e
+set datestyle to 'iso, mdy'
+refresh materialized view dated
+select * from dated
+reset datestyle
+# Plans.
+explain (costs off) create materialized view planned as select a from t where b = 'x'
+explain (costs off) create materialized view planned as select a from t where b = 'x' with no data
+select * from planned
+prepare p as select * from m where a = $1
+execute p (3)
+insert into t values (30, 'thirty')
+refresh materialized view m
+execute p (30)
+# One without rows is not asked for them where none can be wanted.
+create materialized view unready as select 1 as x with no data
+select * from unready where false
+select * from unready where null
+select * from unready limit 0
+select count(*) from t join unready on false
+select count(*) from t where exists (select from unready where false)
+select count(*) from (select a from t union all select x from unready where 1 = 2) s
+select count(*) > 0 from t left join unready on false
+select 1 where false and exists (select from unready)
+select case when false then (select x from unready) end
+select count(*) > 0 from t left join unready on x = a

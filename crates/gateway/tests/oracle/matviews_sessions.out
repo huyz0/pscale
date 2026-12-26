@@ -1,0 +1,111 @@
+> create table t (a int primary key, b text)
+done CREATE TABLE
+ready I
+> insert into t values (1, 'x'), (2, 'y')
+done INSERT 0 2
+ready I
+> create materialized view m as select a, b from t
+done SELECT 2
+ready I
+> create unique index m_a on m (a)
+done CREATE INDEX
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (3, 'z')
+done INSERT 0 1
+ready T
+> refresh materialized view m
+done REFRESH MATERIALIZED VIEW
+ready T
+> @B insert into t values (4, 'w')
+done INSERT 0 1
+ready I
+> @B & refresh materialized view m
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done REFRESH MATERIALIZED VIEW
+ready I
+> select * from m order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | x
+row 2 | y
+row 4 | w
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t
+done DELETE 4
+ready T
+> refresh materialized view m
+done REFRESH MATERIALIZED VIEW
+ready T
+> rollback
+done ROLLBACK
+ready I
+> @B select * from m order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | x
+row 2 | y
+row 4 | w
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> create materialized view n as select a from t
+done SELECT 4
+ready T
+> @B & drop table t
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 2BP01 | M cannot drop table t because other objects depend on it | D materialized view m depends on table t\nmaterialized view n depends on table t | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> begin
+done BEGIN
+ready T
+> drop materialized view n
+done DROP MATERIALIZED VIEW
+ready T
+> @B & refresh materialized view n
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 42P01 | M relation "n" does not exist
+ready I
+> begin
+done BEGIN
+ready T
+> alter materialized view m rename to o
+done ALTER MATERIALIZED VIEW
+ready T
+> @B & refresh materialized view m
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 42P01 | M relation "m" does not exist
+ready I
+> refresh materialized view o
+done REFRESH MATERIALIZED VIEW
+ready I
+> @B select * from o order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | x
+row 2 | y
+row 3 | z
+row 4 | w
+done SELECT 4
+ready I

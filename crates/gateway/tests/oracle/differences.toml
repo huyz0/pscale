@@ -68,39 +68,57 @@ why = '''140 expressions of 1,024 additions, where a statement of a session may 
 
 [[difference]]
 file = '''adds_random'''
-line = '''alter table t add unique (c, a)'''
+line = '''alter table t add unique (a)'''
 ours = '''
-error | S ERROR | C 23505 | M could not create unique index "t_c_a_key" | D Key (c, a)=(2, 5) is duplicated. | s public | t t | n t_c_a_key
+error | S ERROR | C 23505 | M could not create unique index "t_a_key" | D Key (a)=(0) is duplicated. | s public | t t | n t_a_key
 ready I
 '''
-why = '''the first of several duplicates in the order of the rows, not in that of the index'''
+why = '''the lowest of several duplicates; Postgres tells of the two rows that its sort compares first'''
+
+[[difference]]
+file = '''adds_random'''
+line = '''create unique index i1 on t (h, d)'''
+ours = '''
+error | S ERROR | C 23505 | M could not create unique index "i1" | D Key (h, d)=(2, 3) is duplicated. | s public | t t | n i1
+ready I
+'''
+why = '''the lowest of several duplicates; Postgres tells of the two rows that its sort compares first'''
+
+[[difference]]
+file = '''adds_random'''
+line = '''alter table t add unique (c, a)'''
+ours = '''
+error | S ERROR | C 23505 | M could not create unique index "t_c_a_key" | D Key (c, a)=(0, 2) is duplicated. | s public | t t | n t_c_a_key
+ready I
+'''
+why = '''the lowest of several duplicates; Postgres tells of the two rows that its sort compares first'''
 
 [[difference]]
 file = '''adds_random'''
 line = '''create unique index i1 on t (a, d)'''
 ours = '''
-error | S ERROR | C 23505 | M could not create unique index "i1" | D Key (a, d)=(5, 7) is duplicated. | s public | t t | n i1
+error | S ERROR | C 23505 | M could not create unique index "i1" | D Key (a, d)=(0, 0) is duplicated. | s public | t t | n i1
 ready E
 '''
-why = '''the first of several duplicates in the order of the rows, not in that of the index'''
+why = '''the lowest of several duplicates; Postgres tells of the two rows that its sort compares first'''
 
 [[difference]]
 file = '''adds_random'''
 line = '''alter table t add unique (d, b)'''
 ours = '''
-error | S ERROR | C 23505 | M could not create unique index "t_d_b_key" | D Key (d, b)=(10, 5) is duplicated. | s public | t t | n t_d_b_key
+error | S ERROR | C 23505 | M could not create unique index "t_d_b_key" | D Key (d, b)=(0, 0) is duplicated. | s public | t t | n t_d_b_key
 ready E
 '''
-why = '''the first of several duplicates in the order of the rows, not in that of the index'''
+why = '''the lowest of several duplicates; Postgres tells of the two rows that its sort compares first'''
 
 [[difference]]
 file = '''adds_random'''
 line = '''alter table t add constraint k4 unique (d), alter b set default 0, validate constraint k9'''
 ours = '''
-error | S ERROR | C 23505 | M could not create unique index "k4" | D Key (d)=(10) is duplicated. | s public | t t | n k4
+error | S ERROR | C 23505 | M could not create unique index "k4" | D Key (d)=(0) is duplicated. | s public | t t | n k4
 ready E
 '''
-why = '''the first of several duplicates in the order of the rows, not in that of the index'''
+why = '''the lowest of several duplicates; Postgres tells of the two rows that its sort compares first'''
 
 [[difference]]
 file = '''settings'''
@@ -1256,3 +1274,94 @@ done SELECT 3
 ready T
 '''
 why = '''a transaction that ran a definition sees the newest catalog, on which that may stand, and no mix of two times (OQ-90)'''
+
+[[difference]]
+file = '''matviews'''
+line = '''create materialized view w14 as select t from t'''
+ours = '''
+error | S ERROR | C 0A000 | M a view's column of a table's rows is not supported
+ready I
+'''
+why = '''a column cannot have the type of a table's rows, in a view as in a table (OQ-90)'''
+
+[[difference]]
+file = '''matviews'''
+line = '''select * from w14 order by (t).a'''
+ours = '''
+error | S ERROR | C 42P01 | M relation "w14" does not exist | P 15
+ready I
+'''
+why = '''as above'''
+
+[[difference]]
+file = '''matviews_indexed'''
+line = '''refresh materialized view concurrently u'''
+ours = '''
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "u_a" | D Key (a)=(1) already exists. | s public | t u | n u_a
+ready I
+'''
+why = '''Postgres adds the statement by which it merges the new rows, with a temporary table's number (OQ-105)'''
+
+[[difference]]
+file = '''matviews_sessions'''
+line = '''select * from m order by a'''
+ours = '''
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | x
+row 2 | y
+row 3 | z
+row 4 | w
+done SELECT 4
+ready I
+'''
+why = '''a refresh that waited for another reads what that committed, where Postgres reads the rows of before it waited (OQ-105)'''
+
+[[difference]]
+file = '''matviews_sessions'''
+line = '''@B select * from m order by a'''
+ours = '''
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | x
+row 2 | y
+row 3 | z
+row 4 | w
+done SELECT 4
+ready I
+'''
+why = '''as above'''
+
+[[difference]]
+file = '''matviews'''
+line = '''select count(*) from (select a from t union all select x from unready where 1 = 2) s'''
+ours = '''
+error | S ERROR | C 55000 | M materialized view "unready" has not been populated | H Use the REFRESH MATERIALIZED VIEW command.
+ready I
+'''
+why = '''a view that nobody refreshed is asked for before the first row is read, also where a constant condition keeps the query from it, which Postgres's planner finds out before (OQ-105)'''
+
+[[difference]]
+file = '''matviews'''
+line = '''select count(*) > 0 from t left join unready on false'''
+ours = '''
+error | S ERROR | C 55000 | M materialized view "unready" has not been populated | H Use the REFRESH MATERIALIZED VIEW command.
+ready I
+'''
+why = '''as above'''
+
+[[difference]]
+file = '''matviews'''
+line = '''select 1 where false and exists (select from unready)'''
+ours = '''
+error | S ERROR | C 55000 | M materialized view "unready" has not been populated | H Use the REFRESH MATERIALIZED VIEW command.
+ready I
+'''
+why = '''as above'''
+
+[[difference]]
+file = '''matviews'''
+line = '''select case when false then (select x from unready) end'''
+ours = '''
+error | S ERROR | C 55000 | M materialized view "unready" has not been populated | H Use the REFRESH MATERIALIZED VIEW command.
+ready I
+'''
+why = '''as above'''

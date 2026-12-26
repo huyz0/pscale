@@ -2,13 +2,14 @@
 
 use std::collections::VecDeque;
 use std::ops::Range;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use pscale_exec::memory::Reservation;
 use pscale_exec::types::Datum;
 use pscale_sql::SqlError;
 use pscale_sql::cache::Prepared;
-use pscale_sql::utility::{Declare, Explain, Utility};
+use pscale_sql::types::SqlType;
+use pscale_sql::utility::{CreateAs, Declare, Explain, Utility};
 use pscale_wire::Format;
 
 use crate::answer::Rows;
@@ -39,6 +40,8 @@ pub(crate) enum Kind {
     Declared(Box<Declare>, Statement),
     /// An `EXPLAIN`, and what it explains, prepared likewise.
     Explained(Box<Explain>, Statement),
+    /// A `CREATE TABLE AS`, and its query, likewise.
+    Filled(Box<CreateAs>, Statement),
 }
 
 impl Kind {
@@ -46,7 +49,9 @@ impl Kind {
     pub(crate) fn plan(&self) -> Option<&Mutex<Plan>> {
         match self {
             Kind::Planned(plan) => Some(plan),
-            Kind::Declared(_, query) | Kind::Explained(_, query) => query.kind().plan(),
+            Kind::Declared(_, query) | Kind::Explained(_, query) | Kind::Filled(_, query) => {
+                query.kind().plan()
+            }
             _ => None,
         }
     }
@@ -57,6 +62,14 @@ impl Kind {
 pub(crate) struct Plan {
     pub(crate) prepared: Prepared,
     pub(crate) held: Arc<Reservation>,
+}
+
+impl Plan {
+    /// The types of its parameters.
+    pub(crate) fn types(plan: &Mutex<Plan>) -> Vec<SqlType> {
+        let plan = plan.lock().unwrap_or_else(PoisonError::into_inner);
+        plan.prepared.params().to_vec()
+    }
 }
 
 /// A bound statement, or a simple query's statements.
@@ -131,7 +144,8 @@ impl Bound {
     }
 }
 
-/// Whether `sql` is one planned statement and nothing else, seen without parsing it.
+/// Whether `sql` is one planned statement and nothing else, seen without parsing it. A `SELECT` with the
+/// word `INTO` may be one that makes a table.
 pub(crate) fn is_plain(sql: &str) -> bool {
     let sql = sql.trim_ascii_start();
     let word = sql
@@ -142,4 +156,13 @@ pub(crate) fn is_plain(sql: &str) -> bool {
         && sql
             .find(';')
             .is_none_or(|at| sql[at + 1..].trim_ascii().is_empty())
+        && (!["select", "with"]
+            .iter()
+            .any(|w| w.eq_ignore_ascii_case(word))
+            || !has_into(sql))
+}
+
+fn has_into(sql: &str) -> bool {
+    let mut four = sql.as_bytes().windows(4);
+    four.any(|w| w[0] | 0x20 == b'i' && w.eq_ignore_ascii_case(b"into"))
 }

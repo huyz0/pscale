@@ -136,12 +136,13 @@ impl Database {
                     c.text()?;
                 }
                 let id = c.id()?;
-                let table = c.id()?;
+                let (table, materialized) = Relation::table_written(id, c.id()?);
                 return Ok(Some(Relation {
                     schema: schema.clone(),
                     id,
                     table,
                     group: self.group_of(txn, table).await?,
+                    materialized,
                 }));
             }
         }
@@ -425,6 +426,7 @@ impl Database {
             rows: None,
             short: None,
             heap: 0,
+            made: None,
         };
         self.note_uses(txn, &expressions, false)?;
         self.put_table(

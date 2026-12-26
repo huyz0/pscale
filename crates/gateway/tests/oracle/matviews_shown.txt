@@ -1,0 +1,42 @@
+# What the system tables have of materialized views.
+create table t (a int primary key, b text)
+insert into t values (1, 'x')
+create materialized view m as select a, b || '!' as b from t where a > 0 with data
+create materialized view e (x) as select a from m with no data
+create index m_b on m (b)
+create view v as select * from m
+select relname, relkind, relispopulated, relhasrules, relhasindex, relreplident, relnatts, relpersistence, reltype <> 0 from pg_class where relname in ('m', 'e', 't', 'v', 'm_b') order by 1
+refresh materialized view e
+select relname, relispopulated from pg_class where relname = 'e'
+refresh materialized view e with no data
+select schemaname, matviewname, tablespace, hasindexes, ispopulated, definition from pg_matviews order by 2
+select pg_get_viewdef('m')
+select pg_get_viewdef('m'::regclass, true)
+select pg_get_viewdef('m'::regclass, 0)
+select pg_get_viewdef('e'), pg_get_viewdef('v')
+select rulename, ev_type, is_instead, pg_get_ruledef(r.oid) from pg_rewrite r where ev_class in ('m'::regclass, 'e'::regclass) order by ev_class
+select schemaname, tablename, rulename, definition from pg_rules where tablename in ('m', 'e') order by 2
+select count(*) from pg_views where viewname in ('m', 'e')
+select count(*) from pg_tables where tablename in ('m', 'e')
+select table_name, table_type from information_schema.tables where table_schema = 'public' order by 1
+select count(*) from information_schema.views where table_schema = 'public'
+select column_name from information_schema.columns where table_name = 'm'
+select attname, attnum, atttypid::regtype, attnotnull, attndims from pg_attribute where attrelid = 'm'::regclass order by attnum
+select refobjid::regclass, refobjsubid, classid::regclass, deptype from pg_depend where refobjid in ('t'::regclass, 'm'::regclass) and classid <> 'pg_type'::regclass and refobjsubid > 0 order by 1, 2, 3
+select 'm'::regclass, 'm'::regclass::text, to_regclass('m'), 'm'::regtype
+select pg_table_is_visible('m'::regclass), has_table_privilege('m', 'select'), pg_relation_is_updatable('m'::regclass, false)
+select pg_relation_size('m') >= 0, pg_total_relation_size('m') >= 0
+select indexname, indexdef from pg_indexes where tablename = 'm'
+comment on materialized view m is 'filled'
+comment on column m.b is 'exclaimed'
+comment on materialized view t is 'x'
+comment on table m is 'x'
+comment on view m is 'x'
+comment on materialized view nothing is 'x'
+select obj_description('m'::regclass, 'pg_class'), col_description('m'::regclass, 2)
+comment on materialized view m is null
+select obj_description('m'::regclass, 'pg_class')
+drop materialized view m cascade
+select count(*) from pg_matviews
+select count(*) from pg_description where description = 'exclaimed'
+select relname from pg_class where relnamespace = 'public'::regnamespace order by 1

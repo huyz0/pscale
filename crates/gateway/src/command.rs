@@ -267,7 +267,7 @@ impl Session {
                 let txn = self.define()?;
                 let d = self.gucs.get();
                 let path = &d.bind.search_path;
-                let made = Box::pin(self.db.data.create_index(&txn, c, path, &d.style));
+                let made = Box::pin(self.db.data.create_index(&txn, c, path, self.building()));
                 let notice = self.stop.unless(pin!(made)).await?;
                 self.block.define();
                 self.tell(notice, notices);
@@ -292,10 +292,20 @@ impl Session {
                 self.check_writable(tag)?;
                 Box::pin(self.create_view(v)).await?;
             }
+            Utility::CreateAs(c) => {
+                return Box::pin(self.create_as(c, (&[], &[]), notices)).await;
+            }
+            Utility::Refresh(r) => {
+                self.check_writable(tag)?;
+                self.not_built_in(std::slice::from_ref(&r.name), false)
+                    .await?;
+                Box::pin(self.refresh(r)).await?;
+            }
             Utility::DropTable(d)
             | Utility::DropIndex(d)
             | Utility::DropSequence(d)
-            | Utility::DropView(d) => {
+            | Utility::DropView(d)
+            | Utility::DropMaterialized(d) => {
                 self.check_writable(tag)?;
                 if d.concurrently {
                     self.alone("DROP INDEX CONCURRENTLY")?;
@@ -313,7 +323,10 @@ impl Session {
                         Utility::DropSequence(_) => {
                             db.drop_sequence(&txn, d, path, own, &mut all).await
                         }
-                        Utility::DropView(_) => db.drop_view(&txn, d, path, &mut all).await,
+                        Utility::DropView(_) | Utility::DropMaterialized(_) => {
+                            let made = matches!(u, Utility::DropMaterialized(_));
+                            db.drop_view(&txn, d, made, path, &mut all).await
+                        }
                         _ => db.drop_table(&txn, d, path, own, &mut all).await,
                     }
                 });

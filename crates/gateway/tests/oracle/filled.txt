@@ -1,0 +1,224 @@
+# `CREATE TABLE AS` and `SELECT INTO`.
+create table t (a int primary key, b text not null, c numeric(6,2) default 1.5)
+insert into t values (1, 'one', 1), (2, 'two', 2.25), (3, 'three', null)
+create table x as select a, b from t where a > 1
+select * from x order by a
+insert into x values (9, 'nine'), (null, null)
+select * from x order by a
+update x set b = 'zwei' where a = 2
+delete from x where a = 3
+select * from x order by a
+create table x as select 1
+create table if not exists x as select 1 / 0
+create table if not exists x as select nothing
+create table n (x, y) as select a, b, c from t
+select * from n order by x
+create table many (x, y, z, w) as select a, b, c from t
+create table many (x, y, z, w) as select a, b, c from t with no data
+create table twice as select a, a from t
+create table twice (x, x) as select a, b from t
+create table sys as select a as xmin from t
+create table e as select a, b from t with no data
+select * from e
+insert into e values (1, 'x')
+select * from e
+create table w as select a from t with data
+select * from w order by a
+create table unk as select 'x' as s, null as n
+select s || '!', n from unk
+create table none as select from t
+select count(*) from none
+create table v as values (1, 'a'), (2, 'b')
+select * from v order by 1
+create table tt as table t
+select * from tt order by a
+create table u as select a from t union select a + 1 from t
+select * from u order by a
+create table p as (select a from t) with no data
+create table s as select g, g * 2 as d from generate_series(1, 5000) g
+select count(*), sum(d) from s
+create table typed as select 'abc'::varchar(5) as v, 1.5::numeric(4,2) as n, 'x'::char(3) as c, array[1,2] as i
+insert into typed values ('abcdef')
+insert into typed values ('ab', 2.345, 'y')
+select * from typed order by v
+create table q as with q as (select 1 as a) select * from q
+select * from q
+create table now_there as select now() as at
+select at <= now() from now_there
+create table seq as select row_number() over () as r, a from t
+select count(*) from seq
+create sequence counter
+create table numbered as select nextval('counter') as n from t
+select max(n), count(*) from numbered
+create table bad as select a from t where b
+create table bad as select nothing from t
+create table bad as select 1 / 0 as x
+select * from bad
+create table bad as select row(1, 2)
+create table bad as select $1
+create table nowhere.bad as select 1
+create schema other
+create table other.x as select 5 as five
+select * from other.x
+# `SELECT INTO`.
+select a, b into i from t where a < 3
+select * from i order by a
+select a, b into i from t
+select a into table i2 from t
+select count(*) from i2
+select a into other.i3 from t order by a limit 1
+select * from other.i3
+select /* into nothing */ 'into' as s, a into "I 4" from t
+select * from "I 4" order by a
+select 1 as a into i5 union all select 2
+select * from i5 order by a
+with q as (select 7 as a) select a into i6 from q
+select * from i6
+select 1 union select 2 into i7
+select a into i8 from (select 1 as a into i9) z
+select * from (select 1 into i9) z
+insert into t select 1 into i9
+select 'ü' as "ä", a into i10 from t where nothing
+select 'ü' as "ä", nothing into i10 from t
+select 'ü' as "ä", a into i10 from t
+select * from i10 order by a
+select nothing into nowhere.i11 from t
+select 1 into nowhere.i11
+create table i12 as select 1 into i13
+create view i12 as select 1 into i13
+create materialized view i12 as select 1 into i13
+begin
+declare c cursor for select 1 into i13
+rollback
+# In a transaction.
+begin
+create table inside as select a from t
+insert into inside values (77)
+select * from inside order by a
+savepoint s
+create table inside as select 1
+rollback to s
+select a into inside2 from inside
+select count(*) from inside2
+rollback
+select * from inside
+begin read only
+create table ro as select 1
+rollback
+begin read only
+select 1 into ro
+rollback
+explain (costs off) create table planned as select a from t where b = 'x'
+explain (costs off) create table planned as select a from t where b = 'x' with no data
+explain (costs off) select 'ü' as x, a into planned from t where b = 'x'
+explain (costs off) with q as (select a from t where b = 'x') select a into other.planned from q
+select * from planned
+prepare p as select 1 into i14
+prepare p as insert into t select 1 into i14
+copy (select 1 into i14) to stdout
+# Its query is forgotten.
+drop table t
+select * from x order by a
+alter table x add primary key (a)
+delete from x where a is null
+alter table x add primary key (a)
+insert into x values (2, 'again')
+# In the extended protocol, with parameters, described, twice, and in one pipeline.
+drop table e
+create table e (a int, b text)
+insert into e values (1, 'x'), (2, 'y'), (3, null)
+\parse fill create table e1 as select a, b from e where a > $1
+\describe s fill
+\bind - fill ['1']
+\describe p -
+\execute - 0
+\sync
+select * from e1 order by a
+\bind - fill ['1']
+\execute - 0
+\sync
+\parse more create table if not exists e1 as select a, b from e where a > $1
+\bind - more ['1']
+\execute - 0
+\sync
+\parse many select $1::text as s, a + $2 as n, $3::numeric(6,2) as c, 'it''s' as l, $4::int[] as i into e4 from e where b like $5 or b is null order by $2, a limit $6
+\describe s many
+\bind - many ['quo\te%x' '10' '1.005' '{1,2}' '%x%' '5']
+\execute - 0
+\sync
+select * from e4 order by n
+\parse none create table e5 as select a from e where a = $1 with no data
+\describe s none
+\bind - none [null]
+\execute - 0
+\sync
+select * from e5
+\parse - create table e6 as select $1 as a
+\describe s -
+\bind - - ['x']
+\execute - 0
+\sync
+select * from e6
+\parse - create materialized view e7 as select a from e where a > $1
+\sync
+\parse - create table e7 as select nothing from e
+\sync
+\parse - create table e7 as select a from e where a = $1 and b = $1
+\sync
+create table e7 as select $1
+begin
+\parse - create table e8 as select a, count(*) over () as n from (select a from e where a <> $1 union all select $2) x
+\bind - - ['2' '7']
+\execute - 0
+\sync
+select * from e8 order by a
+rollback
+select * from e8
+\parse into select a * 2 as c into e2 from e
+\describe s into
+\bind - into
+\describe p -
+\execute - 0
+\bind - into
+\execute - 0
+\sync
+select * from e2 order by c
+\bind - into
+\execute - 0
+\sync
+select * from e2 order by c
+\parse view create materialized view e3 as select b, count(*) from e group by b
+\bind - view
+\describe p -
+\execute - 0
+\parse again refresh materialized view e3
+\describe s again
+\bind - again
+\describe p -
+\execute - 0
+\sync
+select * from e3 order by b
+insert into e values (4, 'x')
+\bind - again
+\execute - 0
+\sync
+select * from e3 order by b
+\parse nothing refresh materialized view nothing
+\sync
+\bind - nothing
+\execute - 0
+\sync
+# ON COMMIT is for temporary tables.
+create table gone (a int) on commit drop
+create table gone (a int, a int) on commit delete rows
+create table gone on commit drop as select 1 as a
+create table gone on commit delete rows as select 1 as a
+create table gone on commit preserve rows as select 1 as a
+create table gone (a) on commit drop as select nothing
+create table there (a int)
+create table if not exists there on commit drop as select 1 a
+create table there on commit drop as select 1 a
+create table nowhere.there on commit drop as select 1 a
+create table gone (a, b, c) on commit drop as select 1 a
+create table gone on commit drop as select 1 a, 2 a
+select * from gone

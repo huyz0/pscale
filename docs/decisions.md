@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.50, 2026-12-26 (OQ-101 added). v0.49, 2026-12-25 (OQ-99 and OQ-100 added). v0.48, 2026-12-25 (OQ-98 added). v0.47, 2026-12-25 (OQ-92 extended: writes in a `WITH`). v0.46, 2026-12-25 (OQ-92 extended: row locks). v0.45, 2026-12-25 (OQ-92 extended: `ON CONFLICT`). v0.44, 2026-12-25 (OQ-97 added). v0.43, 2026-12-24 (OQ-92 extended: joined writes). v0.42, 2026-12-24 (OQ-92 extended: window functions). v0.41, 2026-12-24 (OQ-92 extended: `WITH`). v0.40, 2026-12-24 (OQ-91 added). v0.39, 2026-12-24 (OQ-90 added). v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.51, 2026-12-26 (OQ-105 added). v0.50, 2026-12-26 (OQ-101 added). v0.49, 2026-12-25 (OQ-99 and OQ-100 added). v0.48, 2026-12-25 (OQ-98 added). v0.47, 2026-12-25 (OQ-92 extended: writes in a `WITH`). v0.46, 2026-12-25 (OQ-92 extended: row locks). v0.45, 2026-12-25 (OQ-92 extended: `ON CONFLICT`). v0.44, 2026-12-25 (OQ-97 added). v0.43, 2026-12-24 (OQ-92 extended: joined writes). v0.42, 2026-12-24 (OQ-92 extended: window functions). v0.41, 2026-12-24 (OQ-92 extended: `WITH`). v0.40, 2026-12-24 (OQ-91 added). v0.39, 2026-12-24 (OQ-90 added). v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -107,6 +107,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-99 | **`TRUNCATE` deletes few rows and leaves many behind:** up to 1,000 rows and index entries are deleted, and the catalog stays as it is; the rows of a larger table lie under a new number from then on |
 | OQ-100 | **A constant that one side of a join is held to holds for the other,** which is filtered by it before the join; and a join looks rows up by its keys also among those that a constant leaves of a table, such as one tenant's |
 | OQ-101 | **A drop leaves a mark in front of the rows:** one key in their own group, written by the transaction that drops them. Merges take what is behind it and at last the mark; reads never look for it. The same for indexes and for rows written anew |
+| OQ-105 | **A materialized view is a table that keeps the query it was filled by;** a refresh takes its rows as `TRUNCATE` does and puts the query's there, in one transaction. Nobody who reads waits for it, so `CONCURRENTLY` is the same refresh with Postgres's conditions |
 
 ## Detail
 
@@ -4610,3 +4611,42 @@ system where the catalog may lie in another group than the rows, any node may di
 **It rests on** two things. Whoever writes under a number holds the table's lock, so the rows are in the log before the mark, and no merge has a horizon above a commit that is not folded; and a bucket has whole databases, so a mark and its rows lie in one.
 
 **Reopen if:** a bucket is to be split inside a table, whose upper part would have no mark; or merges that drop large tables take more than a tenth of merging's time, in which case they skip the blocks behind a mark.
+
+### OQ-105: materialized views and tables that a query fills
+
+**Question.** Postgres fills a new file and swaps it in, and nobody reads the view meanwhile; `REFRESH ... CONCURRENTLY` lets them, joins the new rows with the old ones and writes what differs. Here a definition never makes readers wait (OQ-91), and rows have versions. What is a refresh then, and what is left of `CONCURRENTLY`?
+
+**Decision**
+- **A materialized view is a table for everything that reads:** its rows, indexes of every kind, sizes, plans on several cores, merges and moves are those of tables. A row of one more table of the catalog, `MATVIEWS`, has its query as text, as views do (OQ-91), and whether it is filled.
+  What writes, locks rows, alters columns, copies in or refers to one asks for that and refuses with Postgres's words. What the query names is noted as for a view, so `DROP`, `ALTER TABLE` and `CASCADE` find it.
+- **A refresh takes the old rows away as `TRUNCATE` does** (OQ-99): up to 1,000 rows and entries are deleted and the catalog stays; more lie under an old number from then on (OQ-101). Then it runs `INSERT INTO view SELECT * FROM query` over a catalog in which both have names that nobody can type, by the one path that writes rows.
+  Indexes are made once all rows are there, by the pass that `CREATE INDEX` has.
+- **What fills a table goes a way of its own to the log.** Nobody else can name, lock or write a row that a transaction puts where it alone writes, so such writes take no place in the lock table; who reads one while its commit is on its way to the disk finds it in that commit's record and waits, as ever. They are found again by the order that they came in, in sorted runs, of which a transaction has 64 at most.
+  A row goes from the query's columns into the bytes that are stored, with no list of values between, and the entries of an index are sorted in memory, 32 MiB at a time against the query's budget, before they are written. SERIALIZABLE transactions and those of a spread database write as before, since others must see what they touch.
+- **Its query runs with `search_path` as `pg_catalog, pg_temp`,** at the refresh and when the view is made, as since Postgres 17: what `current_schema()`, `to_regclass` or the text of a `regclass` say is stored, so it must not depend on who refreshes. What the query sets itself ends with it. `CREATE TABLE AS` keeps the caller's path.
+- **Nobody who reads waits, and nobody sees a part:** all of it commits at once. A second refresh, a new index and a `DROP` wait. A `REPEATABLE READ` snapshot from before sees the old rows if they were few and gets `40001` otherwise, as after `TRUNCATE`; Postgres shows it the new rows.
+- **`CONCURRENTLY` is the same refresh.** What it is for in Postgres is had without it. Its conditions stay, a unique index and a view that is filled, so that a script that passes here passes there, and so do its errors for rows that are there twice.
+- **A refresh that waited reads what the other committed.** Postgres takes the snapshot of the statement before it waits for the lock, so its second refresh can leave out rows that the first one had.
+- **A view without rows has a storage number that no table has.** Whoever plans a read of it gets that number, and the executor refuses with `55000` before the first row, also below a `LIMIT 0`, as Postgres does at the start of the executor. It does so too where a constant condition keeps the query from the view and Postgres's planner has dropped it. So no reader needs to know of it, `EXPLAIN` shows the plan, and `WITH NO DATA` is a change of the catalog, by which plans are made again.
+- **`CREATE TABLE AS` and `SELECT INTO` are the same without the query.** A `SELECT INTO` is one whose words `INTO name` are blanks, so positions in errors stay right. A short look for the word tells which queries must be parsed before a cached plan is asked for.
+- **A refresh is one transaction with the limit of one** (FR-X7): 256 MiB of rows, `54000` beyond. Bulk writes by files are to come for `COPY` and serve this too.
+- Not taken over: `CREATE TABLE AS EXECUTE`, `EXPLAIN ANALYZE` of either, temporary and unlogged ones, a `WITH` that writes in `CREATE TABLE AS`.
+
+**Evidence** `[code]`, provisional, both servers on one 4-core machine, what psql waits as a share of Postgres 17.12's time (`scripts/filled-vs-pg.sh`):
+
+| Rows | create | refresh | `CONCURRENTLY` | refresh, 2 indexes | `CREATE TABLE AS` | view of a `GROUP BY` | its refresh |
+|---|---|---|---|---|---|---|---|
+| 10 | 0.35 | 0.34 | 0.27 | 0.45 | 0.70 | 0.45 | 0.44 |
+| 1,000 | 0.56 | 0.86 | 0.34 | 0.87 | 0.96 | 0.52 | 0.70 |
+| 100,000 | 1.01 | 1.18 | 0.22 | 1.61 | 1.11 | 0.24 | 0.23 |
+| 300,000 | 1.16 | 1.13 | 0.22 | 1.84 | 1.15 | 0.23 | 0.21 |
+
+By the ordinary way of an `INSERT` it was 3.0 to 4.5 at 100,000 rows. One step at a time: 400,000 writes that only their transaction knows take 67 ms and 184 by the lock table (`engine/fill`); a row of five columns 28 ns and 99 by way of values (`written/five_columns`); a commit of 25 MB was copied seven times on its way to the disk and is three times.
+What is left of many rows and indexes is spread evenly: a fifth is the kernel handing out memory, a third the commit (record, checksum, encryption, memtable), a quarter the transaction's own list of writes. Postgres writes an index as whole pages, and logs those; here each entry is a write, in the log and in memory.
+
+**Not chosen**
+- *Writing only what changed,* as `CONCURRENTLY` does in Postgres: a join of the old rows with the new and, for each index, a read of what is there. It writes less to the log where little changes; a refresh that rewrites all costs what a load costs. It would also keep the catalog's version for large views.
+- *Incremental maintenance,* where writers of the tables keep the view: another feature, which Postgres does not have.
+- *A kind of relation of its own with its own readers:* every place that reads tables would have to learn of it.
+
+**Reopen if:** an application refreshes a large view often and changes little of it, so that its log or its merges show the rewriting; or refreshes meet the limit of a transaction before bulk writes by files are there; those would also take the entries of an index out of the log one by one, which is what large refreshes still lose to Postgres by.

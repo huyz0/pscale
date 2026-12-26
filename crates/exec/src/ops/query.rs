@@ -18,7 +18,7 @@ use crate::error::{ExecError, Result, SqlState};
 use crate::eval::Val;
 use crate::interrupt::Interrupt;
 use crate::memory::{MemoryBudget, Reservation};
-use crate::plan::{InitValue, Query, Strength};
+use crate::plan::{InitValue, PhysicalPlan, Query, Strength};
 use crate::scalar::Style;
 use crate::scalar::eval::{Env, Init, LazyValues, Patterns, eval_row};
 use crate::scalar::session::Session;
@@ -264,6 +264,8 @@ impl Ready {
     fn checked(&self) -> Result<&Checked> {
         let checked = self.checked.get_or_init(|| {
             self.query.schema()?;
+            let init = self.query.init.iter().flat_map(InitValue::plans);
+            { init.chain([&self.query.root]) }.try_for_each(PhysicalPlan::all_filled)?;
             let mut readers = common::readers(&self.query);
             if self.lends {
                 readers.fill(usize::MAX);

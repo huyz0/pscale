@@ -198,6 +198,10 @@ fn note_one(
     sql: &str,
 ) -> SqlResult<()> {
     match &e.kind {
+        Kind::Table(table, _) if table.is_materialized() => Err(SqlError::new(
+            SqlState::WRONG_OBJECT_TYPE,
+            format!("cannot lock rows in materialized view \"{}\"", table.name),
+        )),
         Kind::Table(table, cols) => {
             let (strength, held) = how(l);
             let mark = Mark {

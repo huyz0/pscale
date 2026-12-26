@@ -2,7 +2,8 @@
 //! without `unsafe`: the vector keeps a few spare bytes in front and moves its contents when a
 //! reallocation shifts the alignment (rare: only when the buffer grows).
 
-use crate::format::BLOCK;
+/// What direct I/O reads and writes at the least.
+const BLOCK: usize = 4096;
 
 /// A byte buffer whose contents start on a 4 KiB boundary (see the module docs).
 #[derive(Debug, Default)]
@@ -15,6 +16,16 @@ impl AlignedBuf {
     /// The vector to append to; its bytes before the current contents are not data.
     pub fn vec(&mut self) -> &mut Vec<u8> {
         &mut self.raw
+    }
+
+    /// Makes room for `n` more bytes such that what comes to be there need not move again: a large append
+    /// begins with this.
+    pub fn reserve(&mut self, n: usize) {
+        // The last is for the zeros of a block that is not full.
+        if self.raw.capacity() - self.raw.len() < n + BLOCK {
+            self.raw.reserve(n + 2 * BLOCK);
+            self.data();
+        }
     }
 
     /// Whether nothing was appended since the last clear.
@@ -84,5 +95,21 @@ mod tests {
         }
         b.clear();
         assert!(b.is_empty());
+    }
+
+    #[test]
+    fn a_large_append_into_reserved_room_stays_where_it_is() {
+        for before in [0, 1, 100, 5_000] {
+            let mut b = AlignedBuf::default();
+            b.vec().resize(before, 7);
+            b.reserve(1 << 20);
+            let there = b.vec().as_ptr() as usize;
+            b.vec().extend_from_slice(&vec![8; 1 << 20]);
+            b.pad();
+            let d = b.data();
+            assert_eq!(d.as_ptr().align_offset(BLOCK), 0);
+            assert!(d[..before].iter().all(|v| *v == 7) && d[before] == 8);
+            assert_eq!(b.vec().as_ptr() as usize, there);
+        }
     }
 }

@@ -1,0 +1,201 @@
+> create schema s2
+done CREATE SCHEMA
+ready I
+> create table t (a int, b text)
+done CREATE TABLE
+ready I
+> create index t_i on t (a)
+done CREATE INDEX
+ready I
+> create view v as select a, b from t
+done CREATE VIEW
+ready I
+> create materialized view m as select a, b from t
+done SELECT 0
+ready I
+> create index m_i on m (a)
+done CREATE INDEX
+ready I
+> create view vm as select a from m
+done CREATE VIEW
+ready I
+> create sequence s
+done CREATE SEQUENCE
+ready I
+> alter materialized view t alter column a set statistics 5
+error | S ERROR | C 42809 | M "t" is not a materialized view
+ready I
+> alter materialized view v alter column a set statistics 5
+error | S ERROR | C 42809 | M "v" is not a materialized view
+ready I
+> alter materialized view t rename column a to c
+done ALTER MATERIALIZED VIEW
+ready I
+> alter materialized view v rename to w
+error | S ERROR | C 42809 | M "v" is not a materialized view
+ready I
+> alter materialized view t set schema s2
+error | S ERROR | C 42809 | M "t" is not a materialized view
+ready I
+> alter materialized view s set schema s2
+error | S ERROR | C 42809 | M "s" is not a materialized view
+ready I
+> alter materialized view t_i rename to w
+error | S ERROR | C 42809 | M "t_i" is not a materialized view
+ready I
+> alter table m rename column a to a2
+done ALTER TABLE
+ready I
+> alter materialized view m rename column a2 to a
+done ALTER MATERIALIZED VIEW
+ready I
+> alter table m rename to m2
+done ALTER TABLE
+ready I
+> alter view m2 rename to m
+error | S ERROR | C 42809 | M "m2" is not a view
+ready I
+> alter materialized view if exists nothing rename to m
+notice | S NOTICE | C 00000 | M relation "nothing" does not exist, skipping
+done ALTER MATERIALIZED VIEW
+ready I
+> alter materialized view m2 rename to m
+done ALTER MATERIALIZED VIEW
+ready I
+> select relname, pg_relation_is_updatable(oid, false), pg_relation_is_updatable(oid, true) from pg_class where relname in ('t', 'v', 'm', 'vm', 't_i', 'm_i', 's') order by 1
+columns relname:19:64:-1:0 pg_relation_is_updatable:23:4:-1:0 pg_relation_is_updatable:23:4:-1:0
+row m | 0 | 0
+row m_i | 0 | 0
+row s | 0 | 0
+row t | 28 | 28
+row t_i | 0 | 0
+row v | 28 | 28
+row vm | 0 | 0
+done SELECT 7
+ready I
+> select relname, n, pg_column_is_updatable(oid, n::int2, false), pg_column_is_updatable(oid, n::int2, true) from pg_class, generate_series(-1, 2) n where relname in ('t', 'v', 'm', 'vm', 's') and (n < 2 or relname <> 'vm') order by 1, 2
+columns relname:19:64:-1:0 n:23:4:-1:0 pg_column_is_updatable:16:1:-1:0 pg_column_is_updatable:16:1:-1:0
+row m | -1 | f | f
+row m | 0 | f | f
+row m | 1 | f | f
+row m | 2 | f | f
+row s | -1 | f | f
+row s | 0 | f | f
+row s | 1 | f | f
+row s | 2 | f | f
+row t | -1 | f | f
+row t | 0 | f | f
+row t | 1 | t | t
+row t | 2 | t | t
+row v | -1 | f | f
+row v | 0 | f | f
+row v | 1 | t | t
+row v | 2 | t | t
+row vm | -1 | f | f
+row vm | 0 | f | f
+row vm | 1 | f | f
+done SELECT 19
+ready I
+> select table_name, column_name, is_updatable from information_schema.columns where table_schema = 'public' order by 1, 2
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 is_updatable:1043:-1:7:0
+row t | b | YES
+row t | c | YES
+row v | a | YES
+row v | b | YES
+row vm | a | NO
+done SELECT 5
+ready I
+> select * from nextval('m')
+columns nextval:20:8:-1:0
+error | S ERROR | C 42809 | M cannot open relation "m" | D This operation is not supported for materialized views.
+ready I
+> select * from nextval('t')
+columns nextval:20:8:-1:0
+error | S ERROR | C 42809 | M cannot open relation "t" | D This operation is not supported for tables.
+ready I
+> select * from nextval('v')
+columns nextval:20:8:-1:0
+error | S ERROR | C 42809 | M cannot open relation "v" | D This operation is not supported for views.
+ready I
+> select * from nextval('m_i')
+columns nextval:20:8:-1:0
+error | S ERROR | C 42809 | M cannot open relation "m_i" | D This operation is not supported for indexes.
+ready I
+> alter table t set schema s2
+done ALTER TABLE
+ready I
+> alter materialized view m set schema s2
+done ALTER MATERIALIZED VIEW
+ready I
+> select relname, relkind, relnamespace::regnamespace from pg_class where relname in ('t', 't_i', 'm', 'm_i') order by 1
+columns relname:19:64:-1:0 relkind:18:1:-1:0 relnamespace:4089:4:-1:0
+row m | m | s2
+row m_i | i | s2
+row t | r | s2
+row t_i | i | s2
+done SELECT 4
+ready I
+> drop table s2.m
+error | S ERROR | C 42809 | M "m" is not a table | H Use DROP MATERIALIZED VIEW to remove a materialized view.
+ready I
+> drop materialized view s2.t
+error | S ERROR | C 42809 | M "t" is not a materialized view | H Use DROP TABLE to remove a table.
+ready I
+> drop index s2.m_i
+done DROP INDEX
+ready I
+> drop index s2.t_i
+done DROP INDEX
+ready I
+> comment on materialized view s2.m is 'moved'
+done COMMENT
+ready I
+> refresh materialized view s2.m
+done REFRESH MATERIALIZED VIEW
+ready I
+> drop materialized view s2.m
+error | S ERROR | C 2BP01 | M cannot drop materialized view s2.m because other objects depend on it | D view vm depends on materialized view s2.m | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop materialized view s2.m cascade
+notice | S NOTICE | C 00000 | M drop cascades to view vm
+done DROP MATERIALIZED VIEW
+ready I
+> drop table s2.t cascade
+notice | S NOTICE | C 00000 | M drop cascades to view v
+done DROP TABLE
+ready I
+> create table p (a int primary key, b int unique, c int)
+done CREATE TABLE
+ready I
+> create table f1 (x int references p, y int constraint second references p (b))
+done CREATE TABLE
+ready I
+> create table f2 (z int constraint third references p (b), w int constraint fourth references p)
+done CREATE TABLE
+ready I
+> alter table p drop column b
+error | S ERROR | C 2BP01 | M cannot drop column b of table p because other objects depend on it | D constraint second on table f1 depends on column b of table p\nconstraint third on table f2 depends on column b of table p | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table p drop column a
+error | S ERROR | C 2BP01 | M cannot drop column a of table p because other objects depend on it | D constraint f1_x_fkey on table f1 depends on column a of table p\nconstraint fourth on table f2 depends on column a of table p | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table p drop constraint p_pkey
+error | S ERROR | C 2BP01 | M cannot drop constraint p_pkey on table p because other objects depend on it | D constraint f1_x_fkey on table f1 depends on index p_pkey\nconstraint fourth on table f2 depends on index p_pkey | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop index p_b_key
+error | S ERROR | C 2BP01 | M cannot drop index p_b_key because constraint p_b_key on table p requires it | H You can drop constraint p_b_key on table p instead.
+ready I
+> drop table p
+error | S ERROR | C 2BP01 | M cannot drop table p because other objects depend on it | D constraint f1_x_fkey on table f1 depends on table p\nconstraint second on table f1 depends on table p\nconstraint third on table f2 depends on table p\nconstraint fourth on table f2 depends on table p | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter table p drop column b cascade
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to constraint second on table f1\ndrop cascades to constraint third on table f2
+done ALTER TABLE
+ready I
+> alter table p drop constraint p_pkey cascade
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to constraint f1_x_fkey on table f1\ndrop cascades to constraint fourth on table f2
+done ALTER TABLE
+ready I
+> drop table p, f1, f2
+done DROP TABLE
+ready I

@@ -1,0 +1,242 @@
+permutation s1_begin s1_refresh s2_read s2_one s1_commit s2_read s2_one
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY sums;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_read: SELECT sum(n), count(*) FROM sums;
+answer s2_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row 0 | 3000
+  done SELECT 1
+  ready I
+step s2_one: SELECT n FROM sums WHERE id = 7;
+answer s2_one
+  columns n:23:4:-1:0
+  row 0
+  done SELECT 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_read: SELECT sum(n), count(*) FROM sums;
+answer s2_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row 3000 | 3000
+  done SELECT 1
+  ready I
+step s2_one: SELECT n FROM sums WHERE id = 7;
+answer s2_one
+  columns n:23:4:-1:0
+  row 1
+  done SELECT 1
+  ready I
+permutation s1_begin s1_refresh s2_read s1_rollback s2_read s2_one
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY sums;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_read: SELECT sum(n), count(*) FROM sums;
+answer s2_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row 0 | 3000
+  done SELECT 1
+  ready I
+step s1_rollback: ROLLBACK;
+answer s1_rollback
+  done ROLLBACK
+  ready I
+step s2_read: SELECT sum(n), count(*) FROM sums;
+answer s2_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row 0 | 3000
+  done SELECT 1
+  ready I
+step s2_one: SELECT n FROM sums WHERE id = 7;
+answer s2_one
+  columns n:23:4:-1:0
+  row 0
+  done SELECT 1
+  ready I
+permutation s1_begin s1_refresh s2_write s1_commit s2_read s2_refresh s2_read
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY sums;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_write: UPDATE many SET n = 2 WHERE id = 7;
+answer s2_write
+  done UPDATE 1
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_read: SELECT sum(n), count(*) FROM sums;
+answer s2_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row 3000 | 3000
+  done SELECT 1
+  ready I
+step s2_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY sums;
+answer s2_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready I
+step s2_read: SELECT sum(n), count(*) FROM sums;
+answer s2_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row 3001 | 3000
+  done SELECT 1
+  ready I
+permutation s1_begin s1_refresh s2_refresh s1_commit s2_read
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY sums;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY sums;
+waits
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+answer s2_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready I
+step s2_read: SELECT sum(n), count(*) FROM sums;
+answer s2_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row 3000 | 3000
+  done SELECT 1
+  ready I
+permutation s1_begin s1_refresh s2_refresh s1_rollback s2_read
+step s1_begin: BEGIN;
+answer s1_begin
+  done BEGIN
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY sums;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY sums;
+waits
+step s1_rollback: ROLLBACK;
+answer s1_rollback
+  done ROLLBACK
+  ready I
+answer s2_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready I
+step s2_read: SELECT sum(n), count(*) FROM sums;
+answer s2_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row 3000 | 3000
+  done SELECT 1
+  ready I
+permutation s1_serial s2_serial s2_read s2_write s1_refresh s1_commit s2_commit
+step s1_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_serial
+  done BEGIN
+  ready T
+step s2_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_serial
+  done BEGIN
+  ready T
+step s2_read: SELECT sum(n), count(*) FROM sums;
+answer s2_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row 0 | 3000
+  done SELECT 1
+  ready T
+step s2_write: UPDATE many SET n = 2 WHERE id = 7;
+answer s2_write
+  done UPDATE 1
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY sums;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_commit: COMMIT;
+answer s2_commit
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation s1_serial s2_serial s2_read s1_refresh s2_write s1_commit s2_commit
+step s1_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_serial
+  done BEGIN
+  ready T
+step s2_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_serial
+  done BEGIN
+  ready T
+step s2_read: SELECT sum(n), count(*) FROM sums;
+answer s2_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row 0 | 3000
+  done SELECT 1
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY sums;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_write: UPDATE many SET n = 2 WHERE id = 7;
+answer s2_write
+  done UPDATE 1
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_commit: COMMIT;
+answer s2_commit
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation s1_serial s2_serial s2_one s1_refresh s2_write s1_commit s2_commit
+step s1_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_serial
+  done BEGIN
+  ready T
+step s2_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_serial
+  done BEGIN
+  ready T
+step s2_one: SELECT n FROM sums WHERE id = 7;
+answer s2_one
+  columns n:23:4:-1:0
+  row 0
+  done SELECT 1
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY sums;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_write: UPDATE many SET n = 2 WHERE id = 7;
+answer s2_write
+  done UPDATE 1
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_commit: COMMIT;
+answer s2_commit
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I

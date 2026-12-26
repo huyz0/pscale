@@ -130,6 +130,8 @@ pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
         let namespace = of.schema(&v.schema).unwrap_or_default();
         one((CLASS, v.id, 0), (NAMESPACE, namespace, 0), b'n')?;
         one((TYPE, v.id, 0), (CLASS, v.id, 0), b'i')?;
+    }
+    for v in of.catalog.queries() {
         let rule = (REWRITE, views::rule(v.id), 0);
         one(rule, (CLASS, v.id, 0), b'i')?;
         let needs = of.catalog.view_needs(v.id);

@@ -7,6 +7,7 @@ use pscale_exec::scalar::datetime::DateStyle;
 mod alter;
 mod checks;
 mod comment;
+mod filled;
 mod foreign;
 mod schema;
 mod view;
@@ -325,7 +326,7 @@ fn what_is_not_supported_says_so() {
         "create index i on t (a collate \"C\")",
         "create index i on t (a) with (fillfactor = 70)",
         "create unique index i on t (a) nulls not distinct",
-        "drop materialized view v",
+        "create table u as execute p",
         "create database d template x",
     ] {
         assert_eq!(err(sql).0, "0A000", "{sql}");

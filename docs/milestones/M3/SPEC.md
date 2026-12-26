@@ -31,3 +31,4 @@ catalog's key layout: the executor part runs it once the SQL part defines it.
 | [queries](queries/SPEC.md) | Set operations, `WITH`, windows, joined writes, `ON CONFLICT`, row locks (OQ-92) | `pscale-exec`, `pscale-sql`, `pscale-gateway` |
 | [tools](tools/SPEC.md) | What common tools need: system catalogs, `COPY`, cursors, `EXPLAIN` (OQ-90) | `pscale-syscat`, `pscale-exec`, `pscale-sql`, `pscale-gateway`, `pscale-wire` |
 | [memory](memory/SPEC.md) | One sum for the memory of all queries (OQ-95) | `pscale-exec`, `pscale-gateway`, `pscale-node` |
+| [matviews](matviews/SPEC.md) | Materialized views, `CREATE TABLE AS`, `SELECT INTO` (OQ-105) | `pscale-sql`, `pscale-catalog`, `pscale-gateway`, `pscale-syscat` |

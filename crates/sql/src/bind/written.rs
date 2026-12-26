@@ -49,6 +49,7 @@ impl Binder<'_> {
         let (shown, route) = match relation {
             Relation::Table(t) => {
                 permission(&t)?;
+                self.not_materialized(&t);
                 (t, None)
             }
             Relation::View(v) => {
@@ -69,6 +70,15 @@ impl Binder<'_> {
             unaliased: r.alias.is_none(),
             route,
         })
+    }
+
+    /// `CheckValidResultRel`: the rows of a materialized view are its query's. Told once nothing else is wrong.
+    fn not_materialized(&mut self, table: &TableDef) {
+        if table.is_materialized() {
+            let e = format!("cannot change materialized view \"{}\"", table.name);
+            let e = SqlError::new(SqlState::WRONG_OBJECT_TYPE, e);
+            self.pending.get_or_insert(e);
+        }
     }
 
     /// New columns for a row of `table`, which goes by `alias`.

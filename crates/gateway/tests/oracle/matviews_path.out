@@ -1,0 +1,272 @@
+> create schema a1
+done CREATE SCHEMA
+ready I
+> create schema s2
+done CREATE SCHEMA
+ready I
+> create table a1.t (a int)
+done CREATE TABLE
+ready I
+> insert into a1.t values (1)
+done INSERT 0 1
+ready I
+> create table s2.t (a int, b int)
+done CREATE TABLE
+ready I
+> insert into s2.t values (2, 2)
+done INSERT 0 1
+ready I
+> set search_path = a1, public
+done SET
+ready I
+> create materialized view public.k as select current_schema() c, to_regclass('t') is not null seen, current_setting('search_path') p, 'a1.t'::regclass::text n, (select x.a from t x) a from t
+done SELECT 1
+ready I
+> select * from public.k
+columns c:19:64:-1:0 seen:16:1:-1:0 p:25:-1:-1:0 n:25:-1:-1:0 a:23:4:-1:0
+row pg_catalog | f | pg_catalog, pg_temp | a1.t | 1
+done SELECT 1
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row a1, public
+done SHOW
+ready I
+> refresh materialized view public.k
+done REFRESH MATERIALIZED VIEW
+ready I
+> select * from public.k
+columns c:19:64:-1:0 seen:16:1:-1:0 p:25:-1:-1:0 n:25:-1:-1:0 a:23:4:-1:0
+row pg_catalog | f | pg_catalog, pg_temp | a1.t | 1
+done SELECT 1
+ready I
+> set search_path = s2, public
+done SET
+ready I
+> refresh materialized view k
+done REFRESH MATERIALIZED VIEW
+ready I
+> select * from k
+columns c:19:64:-1:0 seen:16:1:-1:0 p:25:-1:-1:0 n:25:-1:-1:0 a:23:4:-1:0
+row pg_catalog | f | pg_catalog, pg_temp | a1.t | 1
+done SELECT 1
+ready I
+> create unique index on k (n)
+done CREATE INDEX
+ready I
+> refresh materialized view concurrently k
+done REFRESH MATERIALIZED VIEW
+ready I
+> select * from k
+columns c:19:64:-1:0 seen:16:1:-1:0 p:25:-1:-1:0 n:25:-1:-1:0 a:23:4:-1:0
+row pg_catalog | f | pg_catalog, pg_temp | a1.t | 1
+done SELECT 1
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row s2, public
+done SHOW
+ready I
+> create materialized view late as select current_schema() c, a from t with no data
+done CREATE MATERIALIZED VIEW
+ready I
+> refresh materialized view late
+done REFRESH MATERIALIZED VIEW
+ready I
+> select * from late
+columns c:19:64:-1:0 a:23:4:-1:0
+row pg_catalog | 2
+done SELECT 1
+ready I
+> create table public.kt as select current_schema() c, to_regclass('t') is not null seen, 'a1.t'::regclass::text n, 's2.t'::regclass::text m from t
+done SELECT 1
+ready I
+> select * from kt
+columns c:19:64:-1:0 seen:16:1:-1:0 n:25:-1:-1:0 m:25:-1:-1:0
+row s2 | t | a1.t | t
+done SELECT 1
+ready I
+> select current_schema() c, 's2.t'::regclass::text m into public.kt2 from t
+done SELECT 1
+ready I
+> select * from kt2
+columns c:19:64:-1:0 m:25:-1:-1:0
+row s2 | t
+done SELECT 1
+ready I
+> create materialized view sets as select set_config('search_path', 'a1', false) p, set_config('extra_float_digits', '0', false) f
+done SELECT 1
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row s2, public
+done SHOW
+ready I
+> show extra_float_digits
+columns extra_float_digits:25:-1:-1:0
+row 1
+done SHOW
+ready I
+> select * from sets
+columns p:25:-1:-1:0 f:25:-1:-1:0
+row a1 | 0
+done SELECT 1
+ready I
+> refresh materialized view sets
+done REFRESH MATERIALIZED VIEW
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row s2, public
+done SHOW
+ready I
+> show extra_float_digits
+columns extra_float_digits:25:-1:-1:0
+row 1
+done SHOW
+ready I
+> create table z (a int)
+done CREATE TABLE
+ready I
+> insert into z values (1)
+done INSERT 0 1
+ready I
+> create materialized view fails as select 1 / a as q from z
+done SELECT 1
+ready I
+> update z set a = 0
+done UPDATE 1
+ready I
+> refresh materialized view fails
+error | S ERROR | C 22012 | M division by zero
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row s2, public
+done SHOW
+ready I
+> begin
+done BEGIN
+ready T
+> set local search_path = s2, a1, public
+done SET
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> refresh materialized view fails
+error | S ERROR | C 22012 | M division by zero
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> show search_path
+columns search_path:25:-1:-1:0
+row s2, a1, public
+done SHOW
+ready T
+> refresh materialized view late
+done REFRESH MATERIALIZED VIEW
+ready T
+> show search_path
+columns search_path:25:-1:-1:0
+row s2, a1, public
+done SHOW
+ready T
+> select * from late
+columns c:19:64:-1:0 a:23:4:-1:0
+row pg_catalog | 2
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row s2, public
+done SHOW
+ready I
+> create materialized view failed as select 1 / a as q from z
+error | S ERROR | C 22012 | M division by zero
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row s2, public
+done SHOW
+ready I
+> create table a1.twice (a int)
+done CREATE TABLE
+ready I
+> insert into a1.twice values (1)
+done INSERT 0 1
+ready I
+> set search_path = a1, public
+done SET
+ready I
+> create materialized view many as select 'twice'::regclass n, a from twice
+done SELECT 1
+ready I
+> create unique index on many (n, a)
+done CREATE INDEX
+ready I
+> insert into twice values (1)
+done INSERT 0 1
+ready I
+> refresh materialized view concurrently many
+error | S ERROR | C 21000 | M new data for materialized view "many" contains duplicate rows without any null columns | D Row: (a1.twice,1)
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row a1, public
+done SHOW
+ready I
+> create table a1.tables (table_name int)
+done CREATE TABLE
+ready I
+> set search_path = information_schema, a1
+done SET
+ready I
+> create materialized view a1.ms as select table_name::text n from tables where table_schema = 'a1' and table_name = 'tables'
+done SELECT 1
+ready I
+> create view a1.vs as select table_name::text n from tables where table_schema = 'a1' and table_name = 'tables'
+done CREATE VIEW
+ready I
+> set search_path = a1
+done SET
+ready I
+> select * from ms
+columns n:25:-1:-1:0
+row tables
+done SELECT 1
+ready I
+> select * from vs
+columns n:25:-1:-1:0
+row tables
+done SELECT 1
+ready I
+> refresh materialized view ms
+done REFRESH MATERIALIZED VIEW
+ready I
+> select * from ms
+columns n:25:-1:-1:0
+row tables
+done SELECT 1
+ready I
+> set search_path = pg_catalog, a1
+done SET
+ready I
+> create view a1.vc as select relname from pg_class where relname = 'tables' and relkind = 'r'
+done CREATE VIEW
+ready I
+> set search_path = a1
+done SET
+ready I
+> create table a1.pg_class (relname text)
+done CREATE TABLE
+ready I
+> select * from vc
+columns relname:19:64:-1:0
+row tables
+done SELECT 1
+ready I

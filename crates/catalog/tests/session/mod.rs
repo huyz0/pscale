@@ -13,6 +13,7 @@ use common::{Disk, begin, open};
 use pscale_catalog::{
     Database, Directory, Error, Notice, OwnNumbers, Snapshot, TxnCatalog, entry, key,
 };
+use pscale_exec::memory::MemoryBudget;
 use pscale_exec::row;
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::eval::Env;
@@ -63,7 +64,7 @@ impl Session {
         let stmts = parse(sql, true)?;
         let command = utility(&stmts[0], sql)?.expect(sql);
         let seen = match command {
-            Utility::CreateView(_) => Some(self.try_catalog().await?),
+            Utility::CreateView(_) | Utility::CreateAs(_) => Some(self.try_catalog().await?),
             _ => None,
         };
         self.txn.statement()?;
@@ -84,7 +85,11 @@ impl Session {
                 n.into_iter().collect()
             }
             Utility::CreateIndex(c) => {
-                let n = db.create_index(t, &c, &p, <&Style>::default()).await?;
+                let by = pscale_catalog::Building {
+                    memory: &MemoryBudget::new(1 << 20),
+                    style: <&Style>::default(),
+                };
+                let n = db.create_index(t, &c, &p, by).await?;
                 n.into_iter().collect()
             }
             Utility::DropTable(d) => {
@@ -141,19 +146,41 @@ impl Session {
                 };
                 let seen = seen.expect("the catalog that a view is read by");
                 let new = v.read(&*seen, &settings, &Env::default())?;
-                db.hold_needed(t, &new, &seen).await?;
+                db.hold_needed(t, &new.query, &seen).await?;
                 db.create_view(t, &v, &new, &p).await?;
                 Vec::new()
             }
             Utility::DropView(d) => {
                 let mut all = Vec::new();
-                db.drop_view(t, &d, &p, &mut all).await?;
+                db.drop_view(t, &d, false, &p, &mut all).await?;
+                all
+            }
+            // Its rows are the server's to write.
+            Utility::CreateAs(c) => {
+                let settings = pscale_sql::Settings {
+                    search_path: p.clone(),
+                    ..Default::default()
+                };
+                let seen = seen.expect("the catalog that a query is read by");
+                let new = c.read(&*seen, &settings, &[], &Env::default())?;
+                db.hold_needed(t, &new.query, &seen).await?;
+                let made = db.create_filled(t, &c, &new, &p).await?;
+                made.err().into_iter().collect()
+            }
+            Utility::Refresh(r) => {
+                db.empty_to_refresh(t, &r, &p).await?;
+                Vec::new()
+            }
+            Utility::DropMaterialized(d) => {
+                let mut all = Vec::new();
+                db.drop_view(t, &d, true, &p, &mut all).await?;
                 all
             }
             Utility::AlterTable(a) => {
                 let by = pscale_catalog::Asker {
                     path: &p,
                     style: &self.reads.0,
+                    memory: &MemoryBudget::new(1 << 20),
                     now: self.reads.1,
                     user: "me",
                     own: &self.own,

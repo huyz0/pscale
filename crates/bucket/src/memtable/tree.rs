@@ -109,6 +109,14 @@ pub(super) struct Place {
     at: u32,
 }
 
+/// What the keys of a leaf are below, once somebody asked: none at the end of the tree.
+#[derive(Debug, Default)]
+pub(super) enum End {
+    #[default]
+    Unknown,
+    At(Option<Box<[u8]>>),
+}
+
 /// The map.
 #[derive(Debug)]
 pub(super) struct Tree<V> {
@@ -203,6 +211,31 @@ impl<V> Tree<V> {
         }
     }
 
+    /// Whether `key` goes in at `p`, which [`Tree::insert`] returned for a lower one. `end` is of that leaf, and
+    /// of those that [`Tree::insert`] went on to from it.
+    pub(super) fn goes_on(&self, p: Place, key: &[u8], end: &mut End) -> bool {
+        let leaf = self.leaf(p.leaf);
+        if let Some((next, _)) = leaf.slots.get(p.at as usize) {
+            return *key < **next;
+        }
+        if leaf.next == NONE {
+            return true;
+        }
+        if let End::Unknown = end {
+            // The way to its last key.
+            let last = leaf.slots.last().map_or(&[][..], |s| &s.0);
+            let (mut high, mut node) = (None, self.root);
+            for _ in 0..self.height {
+                let inner = &self.inner[node as usize];
+                let i = inner.child(last);
+                high = inner.keys.get(i).or(high);
+                node = inner.children[i];
+            }
+            *end = End::At(high.cloned());
+        }
+        matches!(end, End::At(high) if high.as_ref().is_none_or(|h| *key < **h))
+    }
+
     /// [`Tree::get`] of each of `keys`, all at once: puts into `found` what the tree has for those it
     /// has. `ask` is given what is likely to be found, to ask for what that points to.
     pub(super) fn get_many<'a>(
@@ -259,8 +292,9 @@ impl<V> Tree<V> {
         prefetch(node.map(|n| &n.keys));
     }
 
-    /// Adds a key that is not there, at the place where [`Tree::find`] says it goes.
-    pub(super) fn insert(&mut self, p: Place, key: Box<[u8]>, value: V) {
+    /// Adds a key that is not there, at the place where [`Tree::find`] says it goes. Returns the place behind
+    /// it, unless the leaf's keys end elsewhere now.
+    pub(super) fn insert(&mut self, p: Place, key: Box<[u8]>, value: V) -> Option<Place> {
         self.len += 1;
         if self.leaves.is_empty() {
             let heads = Heads::new(std::iter::once(&*key), None, None);
@@ -272,7 +306,7 @@ impl<V> Tree<V> {
                 before: NONE,
                 last: 0,
             });
-            return;
+            return Some(Place { leaf: 0, at: 1 });
         }
         let at = p.at as usize;
         let leaf = self.leaf_mut(p.leaf);
@@ -286,6 +320,7 @@ impl<V> Tree<V> {
         if !fits {
             leaf.heads = Heads::new(Leaf::keys(&leaf.slots), None, None);
         }
+        Some(Place { at: p.at + 1, ..p })
     }
 
     fn push_leaf(&mut self, leaf: Leaf<V>) -> u32 {
@@ -302,7 +337,7 @@ impl<V> Tree<V> {
 
     /// [`Tree::insert`] into a full leaf.
     #[inline(never)]
-    fn split(&mut self, p: Place, key: Box<[u8]>, value: V) {
+    fn split(&mut self, p: Place, key: Box<[u8]>, value: V) -> Option<Place> {
         // The way down again, and the keys that bound the leaf.
         let (mut path, mut bounds) = (Vec::new(), (None, None));
         let mut node = self.root;
@@ -350,6 +385,11 @@ impl<V> Tree<V> {
             self.leaf_mut(next).before = new;
         }
         self.grow(path, sep, new);
+        let at = goes_right.then_some(last)?;
+        Some(Place {
+            leaf: new,
+            at: at + 1,
+        })
     }
 
     /// Puts the node `new`, with the keys from `sep` on, behind the child that `path` leads to.

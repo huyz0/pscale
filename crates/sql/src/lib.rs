@@ -25,7 +25,7 @@ pub mod utility;
 
 pub use catalog::{
     Catalog, CheckDef, CheckOption, ColumnDef, ColumnStats, Constraint, Identity, IndexDef,
-    MemCatalog, StoodFor, TableDef, ViewColumn, ViewDef, ViewOptions,
+    Materialized, MemCatalog, StoodFor, TableDef, ViewColumn, ViewDef, ViewOptions,
 };
 pub use error::{SqlError, SqlResult, SqlState};
 pub mod bind;
@@ -33,7 +33,7 @@ pub mod ir;
 
 pub use bind::{
     Bound, Needed, NewQuery, OutputColumn, Settings, Statement, Updatable, check_columns,
-    not_updatable, updatable, view_query,
+    not_updatable, updatable,
 };
 pub use chain::MAX_CHAIN;
 pub use sequence::{SequenceDef, SequenceOwner, SequenceParams, SequenceState};

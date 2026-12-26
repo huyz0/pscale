@@ -59,7 +59,7 @@ impl Engine {
         let newest = self.data.newest_held(key).filter(|v| v.ts > ts);
         let mut outcome = RowLock::Locked;
         if let Some(newest) = newest
-            && slot.is_none_or(|s| s.write_of(id).is_none())
+            && self.own_newest(id, slot, key).is_none()
             && (mode != LockMode::KeyShare || self.changed_after(key, ts, mode).is_some())
         {
             // Committed already: it fails whoever holds the row now, NOWAIT too.
@@ -161,6 +161,7 @@ impl Engine {
             txn.touched.push(at);
         }
         let prev = slot.write(id, txn.writes.next());
+        let prev = prev.or_else(|| txn.writes.fresh(key));
         txn.writes.put(at, prev, key, value);
         self.charge(id)?;
         if self.is_ssi(id) {

@@ -20,7 +20,7 @@ pub struct Rename {
     pub to: String,
 }
 
-/// What a command calls a relation. Only `ALTER SEQUENCE` and `ALTER VIEW` insist.
+/// What a command calls a relation. `ALTER TABLE` and `ALTER INDEX` do not insist.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     /// `ALTER TABLE`.
@@ -31,6 +31,8 @@ pub enum Kind {
     Sequence,
     /// `ALTER VIEW`.
     View,
+    /// `ALTER MATERIALIZED VIEW`.
+    Materialized,
 }
 
 /// What is renamed.
@@ -52,6 +54,7 @@ impl Kind {
             Kind::Index => "ALTER INDEX",
             Kind::Sequence => "ALTER SEQUENCE",
             Kind::View => "ALTER VIEW",
+            Kind::Materialized => "ALTER MATERIALIZED VIEW",
         }
     }
 }
@@ -62,6 +65,7 @@ pub(crate) fn kind(of: i32) -> SqlResult<Kind> {
         Ok(ObjectType::ObjectIndex) => Kind::Index,
         Ok(ObjectType::ObjectSequence) => Kind::Sequence,
         Ok(ObjectType::ObjectView) => Kind::View,
+        Ok(ObjectType::ObjectMatview) => Kind::Materialized,
         _ => return Err(SqlError::unsupported("this ALTER")),
     })
 }

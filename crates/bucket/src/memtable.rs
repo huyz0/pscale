@@ -11,7 +11,7 @@ use smallvec::{SmallVec, smallvec};
 pub use refused::ApplyError;
 pub use scan::ScanVersions;
 pub use tree::TOGETHER;
-use tree::Tree;
+use tree::{End, Place, Tree};
 
 mod changes;
 mod recent;
@@ -155,30 +155,38 @@ impl Memtable {
         if ts == Timestamp::MAX {
             return Err(ApplyError::ReservedTimestamp);
         }
+        let place = match self.keys.find(&key) {
+            Ok(place) => place,
+            Err(place) => {
+                self.add_key(place, key, Version { ts, value });
+                return Ok(());
+            }
+        };
         let version = Version { ts, value };
         let mut size = version.size();
-        let recent = (self.recent.as_ref()).is_some_and(|r| r.is_on());
-        let recent = recent.then(|| key.clone());
-        let marked = (self.keys.len() + 1).is_multiple_of(KEYS_PER_MARK);
-        match self.keys.find(&key) {
-            Ok(place) => {
-                let chain = self.keys.at_mut(place).map(|(_, chain)| chain);
-                chain.map_or(Ok(()), |chain| push(chain, version))?;
-            }
-            Err(place) => {
-                size += key.len();
-                if marked {
-                    size += VERSION_OVERHEAD + key.len();
-                    self.marks.insert(key.clone());
-                }
-                self.keys.insert(place, key, smallvec![version]);
-            }
-        }
-        if let (Some(recent), Some(key)) = (&mut self.recent, recent) {
+        let chain = self.keys.at_mut(place).map(|(_, chain)| chain);
+        chain.map_or(Ok(()), |chain| push(chain, version))?;
+        if let Some(recent) = self.recent.as_mut().filter(|r| r.is_on()) {
             size += recent.add(key, ts);
         }
         self.count(ts, 1, size);
         Ok(())
+    }
+
+    /// Adds the first version of a key that goes in at `place`, and returns what [`Tree::insert`] does.
+    #[inline]
+    fn add_key(&mut self, place: Place, key: Box<[u8]>, version: Version) -> Option<Place> {
+        let (ts, mut size) = (version.ts, version.size() + key.len());
+        if let Some(recent) = self.recent.as_mut().filter(|r| r.is_on()) {
+            size += recent.add(key.clone(), ts);
+        }
+        if (self.keys.len() + 1).is_multiple_of(KEYS_PER_MARK) {
+            size += VERSION_OVERHEAD + key.len();
+            self.marks.insert(key.clone());
+        }
+        let next = self.keys.insert(place, key, smallvec![version]);
+        self.count(ts, 1, size);
+        next
     }
 
     /// Adds one commit's versions, in rising order of their keys. Rows that lie side by side here
@@ -202,11 +210,35 @@ impl Memtable {
                 rest = REST;
             }
             rest = rest.saturating_sub(1);
-            if let Some((key, value)) = next {
-                self.apply_owned(key, ts, value)?;
+            while let Some((key, value)) = next.take() {
+                match self.keys.find(&key) {
+                    Ok(_) => self.apply_owned(key, ts, value)?,
+                    Err(place) => next = self.fill(place, ts, (key, value), &mut writes),
+                }
             }
         }
         Ok(())
+    }
+
+    /// Adds `next`, a new key that goes in at `place`, and those of `writes` after it while they go in behind
+    /// it, before the next key there is: each but the first without a search from the top. Returns the first
+    /// that does not.
+    fn fill(
+        &mut self,
+        mut place: Place,
+        ts: Timestamp,
+        (mut key, mut value): Write,
+        writes: &mut impl Iterator<Item = Write>,
+    ) -> Option<Write> {
+        let mut end = End::default();
+        loop {
+            let behind = self.add_key(place, key, Version { ts, value });
+            let next = writes.next()?;
+            match behind.filter(|p| self.keys.goes_on(*p, &next.0, &mut end)) {
+                Some(p) => (place, (key, value)) = (p, next),
+                None => return Some(next),
+            }
+        }
     }
 
     /// Adds `next` and those of `writes` after it while each is the key after the last one, and

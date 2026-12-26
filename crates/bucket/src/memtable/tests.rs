@@ -141,6 +141,21 @@ fn bytes_follow_what_is_held() {
 }
 
 #[test]
+fn keys_that_are_remembered_count_once_more() {
+    let (mut plain, mut watched) = (Memtable::new(), Memtable::new());
+    watched.watch();
+    for i in 0..20u8 {
+        for m in [&mut plain, &mut watched] {
+            m.apply(&[i % 15; 10], ts(u64::from(i) + 1), Some(b"v"))
+                .unwrap();
+        }
+    }
+    // Each of the twenty with its timestamp, in a place that grows by doubling.
+    let more = watched.bytes() - plain.bytes();
+    assert!((20 * 34..20 * 100).contains(&more), "{more}");
+}
+
+#[test]
 fn empty_and_inverted_ranges_yield_nothing() {
     let mut m = Memtable::new();
     m.apply(b"b", ts(1), Some(b"v")).unwrap();

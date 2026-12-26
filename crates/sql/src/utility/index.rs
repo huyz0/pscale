@@ -271,6 +271,7 @@ pub(super) fn drop(d: &DropStmt) -> SqlResult<Utility> {
         Ok(ObjectType::ObjectSequence) => Utility::DropSequence,
         Ok(ObjectType::ObjectIndex) => Utility::DropIndex,
         Ok(ObjectType::ObjectView) => Utility::DropView,
+        Ok(ObjectType::ObjectMatview) => Utility::DropMaterialized,
         _ => return Err(SqlError::unsupported("this DROP")),
     };
     let names = d

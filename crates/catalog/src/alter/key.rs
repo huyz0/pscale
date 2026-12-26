@@ -77,7 +77,7 @@ impl Change<'_> {
             unique: true,
         };
         match self.out.filled.is_empty() && self.out.rewritten.is_none() {
-            true => db.build(txn, table, &index, self.by.style).await?,
+            true => db.build(txn, table, &index, self.by.building()).await?,
             false => self.out.indexes.push(id),
         }
         db.put_index(txn, self.id, &index, true)

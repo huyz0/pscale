@@ -119,6 +119,7 @@ impl Session {
             rows: None,
             short: None,
             heap: 0,
+            made: None,
         });
         let d = self.gucs.get();
         let mut key = self.key.clone();

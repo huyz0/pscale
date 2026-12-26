@@ -22,12 +22,23 @@ impl Own {
     fn put(&mut self, key: &[u8], value: Option<&[u8]>) {
         let id = self.keys.enter(key);
         let prev = self.keys[id].write(1, self.w.next());
+        let prev = prev.or_else(|| self.w.fresh(key));
         self.w.put(id, prev, key, value);
     }
 
+    /// Writes a key that was never written.
+    fn put_fresh(&mut self, key: &[u8], value: &[u8]) -> bool {
+        assert_eq!((self.keys.find(key), self.w.fresh(key)), (None, None));
+        let did = self.w.put_fresh(key, value);
+        if !did {
+            self.put(key, Some(value));
+        }
+        did
+    }
+
     fn get_at(&self, key: &[u8], mark: usize) -> Option<Option<&[u8]>> {
-        let at = self.keys[self.keys.find(key)?].write_of(1)?;
-        self.w.get_at(at, mark)
+        let known = self.keys.find(key).and_then(|at| self.keys[at].write_of(1));
+        self.w.get_at(known.or_else(|| self.w.fresh(key))?, mark)
     }
 
     fn truncate(&mut self, len: usize) {
@@ -99,17 +110,21 @@ fn into_writes_keeps_the_last_write_per_key_in_key_order() {
     );
 }
 
-/// Random writes, savepoints undone and ranges, in rising key order or not, against a list of
-/// every write that is gone through whole.
+/// Random writes, savepoints undone and ranges, in rising key order, or not, or first not and then, against
+/// a list of every write that is gone through whole.
 #[test]
 fn reads_find_what_a_list_of_the_writes_holds() {
-    let (mut rose, mut fell) = (0, 0);
+    let (mut rose, mut fell, mut both, mut fresh) = (0, 0, 0, 0);
     for seed in 0..500 {
         let mut r = Entropy::new(seed);
         let (mut o, mut all) = (Own::new(), Vec::<(Vec<u8>, Option<Vec<u8>>)>::new());
-        let rising = r.below(2) == 0;
+        let rising_from = [0, 15, 60][r.below(3) as usize];
         for step in 0..60u8 {
-            let key = if rising { step } else { r.below(20) as u8 };
+            let key = if step >= rising_from {
+                step
+            } else {
+                r.below(20) as u8
+            };
             let value = (r.below(4) > 0).then(|| vec![step]);
             match r.below(12) {
                 0 => {
@@ -118,6 +133,10 @@ fn reads_find_what_a_list_of_the_writes_holds() {
                     o.truncate(len);
                 }
                 1 => o.w.put_in_order(),
+                2..5 if all.iter().all(|(k, _)| k[0] != key) => {
+                    fresh += usize::from(o.put_fresh(&[key], &[step]));
+                    all.push((vec![key], Some(vec![step])));
+                }
                 _ => {
                     o.put(&[key], value.as_deref());
                     all.push((vec![key], value));
@@ -154,6 +173,7 @@ fn reads_find_what_a_list_of_the_writes_holds() {
                 assert_eq!(end, want, "seed {seed}");
                 rose += usize::from(o.w.order.is_none() && !got.is_empty());
                 fell += usize::from(o.w.order.is_some() && !got.is_empty());
+                both += usize::from(o.w.order.is_some() && o.w.log.len() > o.w.tail + 1);
             }
         }
         let mut last = BTreeMap::new();
@@ -163,4 +183,101 @@ fn reads_find_what_a_list_of_the_writes_holds() {
         assert!(writes.eq(last.into_iter().map(|(k, v)| (k.clone(), v.as_deref()))));
     }
     assert!(rose > 1_000 && fell > 1_000, "{rose} and {fell}");
+    assert!(both > 1_000 && fresh > 1_000, "{both} and {fresh}");
+}
+
+/// Tables that are filled and indexes that are built are parts in order by themselves, however they are
+/// read, written again and undone.
+#[test]
+fn long_parts_in_order_stay_as_they_are() {
+    let mut o = Own::new();
+    let key = |table: u8, i: u16| [&[table][..], &i.to_be_bytes()].concat();
+    o.put(b"z", None);
+    o.put(b"a", None);
+    for table in [5, 4, 3] {
+        for i in 0..500 {
+            match table {
+                4 => o.put(&key(table, i), Some(b"v")),
+                _ => assert!(o.put_fresh(&key(table, i), b"v")),
+            }
+        }
+        o.w.put_in_order();
+    }
+    o.put(b"b", None);
+    assert_eq!(o.keys.len(), 503, "only the writes know the others");
+    let runs: Vec<_> = o.w.runs.iter().collect();
+    assert_eq!((runs, o.w.tail), (vec![(2, 502), (502, 1_002)], 1_002));
+    assert_eq!(o.w.order.as_ref().map(BTreeMap::len), Some(2));
+    o.put(&key(3, 7), None);
+    o.put(&key(5, 499), Some(b"w"));
+    o.w.put_in_order();
+    let all = |o: &Own, mark| {
+        let all = o.w.range(Unbounded, Unbounded, mark);
+        let all: Vec<_> = all
+            .map(|(k, v)| (k.to_vec(), v.map(<[u8]>::to_vec)))
+            .collect();
+        assert!(all.is_sorted_by(|a, b| a.0 < b.0));
+        all
+    };
+    assert_eq!(all(&o, usize::MAX).len(), 1_503);
+    let found = |key: Vec<u8>, mark| all(&o, mark).into_iter().find(|(k, _)| *k == key);
+    assert_eq!(found(key(3, 7), usize::MAX), Some((key(3, 7), None)));
+    assert_eq!(
+        found(key(3, 7), 1_503),
+        Some((key(3, 7), Some(b"v".to_vec())))
+    );
+    assert_eq!(
+        o.w.tail(Unbounded, Excluded(&key(5, 499)), 2),
+        Some(&key(5, 497)[..])
+    );
+    assert_eq!(
+        o.w.tail(Unbounded, Included(&key(5, 499)), 2),
+        Some(&key(5, 498)[..])
+    );
+    let is = |v: &'static [u8]| move |found: Option<&[u8]>| found == Some(v);
+    let within = |i| (Included(key(5, i)), Included(key(5, i)));
+    let kept = |i, marks: &[usize], v| {
+        let (a, b) = within(i);
+        let range = (a.as_ref().map(|k| &k[..]), b.as_ref().map(|k| &k[..]));
+        o.w.any_kept(range, marks, is(v))
+    };
+    assert!(kept(499, &[usize::MAX], b"w") && !kept(499, &[usize::MAX], b"v"));
+    assert!(kept(499, &[1_503, usize::MAX], b"v") && kept(498, &[usize::MAX], b"v"));
+    o.truncate(700);
+    assert_eq!(o.w.runs.iter().collect::<Vec<_>>(), [(2, 502), (502, 700)]);
+    assert_eq!(
+        (o.get_at(&key(4, 197), 700), o.get_at(&key(4, 198), 700)),
+        (Some(Some(&b"v"[..])), None)
+    );
+    o.w.put_in_order();
+    assert_eq!(all(&o, usize::MAX).len(), 700);
+    assert_eq!(o.w.into_writes().len(), 700);
+}
+
+/// Nobody makes a range look into many parts: from some number on they are ordinary writes.
+#[test]
+fn a_write_set_has_few_parts() {
+    let mut o = Own::new();
+    let mut did = 0;
+    for i in (0..200u8).rev().filter(|i| *i != b'a') {
+        did += usize::from(o.put_fresh(&[i], b""));
+        o.put(b"a", None);
+    }
+    assert_eq!((did, o.w.runs.iter().count()), (64, 64));
+    o.w.put_in_order();
+    assert_eq!(o.w.range(Unbounded, Unbounded, usize::MAX).count(), 200);
+}
+
+#[test]
+fn a_part_goes_on_when_there_is_no_room_for_another() {
+    let mut o = Own::new();
+    // Each begins a part.
+    for i in (100..=164u8).rev() {
+        assert!(o.put_fresh(&[i], b""));
+    }
+    for more in 0..100 {
+        assert!(o.put_fresh(&[100, more], b""));
+    }
+    assert_eq!(o.w.runs.iter().count(), 64);
+    assert!(!o.put_fresh(&[100, 5, 5], b""));
 }

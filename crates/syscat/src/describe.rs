@@ -215,6 +215,7 @@ impl Path {
             // An `UPDATE`, an `INSERT` and a `DELETE`, by their numbers' bits.
             3842 => Ok(Datum::Int4(match updatable(of) {
                 Some((events, _)) => events,
+                None if self.is_filled(of) => 0,
                 None if self.is_table(of) => 4 | 8 | 16,
                 None => {
                     let may = self.updatable(of, None)?;
@@ -231,7 +232,7 @@ impl Path {
                 };
                 Ok(Datum::Bool(match updatable(of) {
                     Some((_, columns)) => columns.split(' ').any(|c| c.parse() == Ok(column)),
-                    None if column <= 0 => false,
+                    None if column <= 0 || self.is_filled(of) => false,
                     None if self.is_table(of) => true,
                     None => {
                         let may = self.updatable(of, Some(column as usize - 1))?;
@@ -245,6 +246,12 @@ impl Path {
                 other.unwrap_or_else(|| Err(ExecError::unsupported(format!("function {oid}"))))
             }
         }
+    }
+
+    /// Whether `oid` is a materialized view, which only `REFRESH` writes.
+    fn is_filled(&self, oid: u32) -> bool {
+        let seen = self.directory.seen();
+        seen.is_some_and(|c| c.by_id(oid).is_some_and(|t| t.def.is_materialized()))
     }
 
     /// Whether `oid` is a table, and no index or view.

@@ -50,6 +50,33 @@ impl Engine {
         self.put(id, at, key, value)
     }
 
+    /// Writes `key` unless `id` wrote a value there before, and says whether it did: a row, or an entry of an
+    /// index, that nobody else can lock or write before `id` commits, since its table is locked or not
+    /// known yet. Whoever reads waits for the commit as ever. Many cost least in rising order.
+    pub fn write_fresh(&mut self, id: TxnId, key: &[u8], value: &[u8]) -> Result<bool, TxnError> {
+        self.writable(id)?;
+        let slot = self.keys.find(key).map(|at| &self.keys[at]);
+        let own = self.own_newest(id, slot, key);
+        let own = own.and_then(|at| self.txns[&id].writes.get_at(at, usize::MAX));
+        if own.is_some_and(|v| v.is_some()) {
+            return Ok(false);
+        }
+        let known = own.is_some() || slot.is_some() || key.len() == INDEX_PREFIX;
+        // Other groups' snapshots may be ahead of what becomes of a part of a transaction.
+        let shared = self.is_ssi(id) || self.txns[&id].opts.spread.is_some();
+        if known || shared {
+            self.write_derived(id, key, Some(value))?;
+            return Ok(true);
+        }
+        self.check_size(id, key, Some(value))?;
+        if self.active(id)?.writes.put_fresh(key, value) {
+            self.charge(id)?;
+        } else {
+            self.write_derived(id, key, Some(value))?;
+        }
+        Ok(true)
+    }
+
     /// Notes that `id` drops the index whose keys all begin with `index`, of the table whose rows' begin
     /// with `rows` and which it has locked against everybody: what SERIALIZABLE transactions read of
     /// it counts as read of the rows. Called after the catalog's writes, with which it is undone. In a spread

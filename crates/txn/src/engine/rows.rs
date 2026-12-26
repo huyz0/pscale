@@ -40,8 +40,7 @@ pub enum RowOp<'a> {
     Insert(&'a [u8], &'a [u8]),
     /// [`Engine::write_derived`] of a value.
     Put(&'a [u8], &'a [u8]),
-    /// The same, done if the transaction wrote no value under the key before: an entry of a unique
-    /// index that nobody else knows yet.
+    /// [`Engine::write_fresh`], done if it did.
     Fresh(&'a [u8], &'a [u8]),
     /// [`Engine::write_derived`] of a delete.
     Delete(&'a [u8]),
@@ -262,13 +261,7 @@ impl Engine {
                 self.write_derived(id, key, Some(value))?;
                 true
             }
-            RowOp::Fresh(key, value) => {
-                let free = !self.read_latest(id)?.own(key);
-                if free {
-                    self.write_derived(id, key, Some(value))?;
-                }
-                free
-            }
+            RowOp::Fresh(key, value) => self.write_fresh(id, key, value)?,
             RowOp::Delete(key) => {
                 self.write_derived(id, key, None)?;
                 true

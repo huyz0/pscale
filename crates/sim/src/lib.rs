@@ -7,6 +7,7 @@
 //! simulated latency only echoes its profile, so it is evidence of structure
 //! (hops, fsyncs, quorum waits), never of a latency target.
 
+mod aligned;
 pub mod disk;
 pub mod entropy;
 pub mod profile;
@@ -14,6 +15,7 @@ pub mod scenario;
 pub mod time;
 pub mod world;
 
+pub use aligned::AlignedBuf;
 pub use disk::{DiskStats, LogDisk, SimDisk};
 pub use entropy::Entropy;
 pub use profile::{Distribution, Profile, ProfileError, S3Class, S3Op};

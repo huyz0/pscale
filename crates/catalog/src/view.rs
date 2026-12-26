@@ -1,5 +1,7 @@
 //! `CREATE VIEW` and `DROP VIEW`.
 
+mod kept;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -7,7 +9,8 @@ use pscale_exec::types::Datum;
 use pscale_sql::types::type_name_with_typmod;
 use pscale_sql::utility::{CreateView, Drop, NewView, TableName};
 use pscale_sql::{
-    CheckOption, ColumnDef, Needed, SqlError, SqlState, StoodFor, ViewColumn, ViewDef, ViewOptions,
+    CheckOption, ColumnDef, Materialized, Needed, NewQuery, SqlError, SqlState, StoodFor,
+    ViewColumn, ViewDef, ViewOptions,
 };
 use pscale_store::Txn;
 use pscale_txn::LockMode;
@@ -18,53 +21,57 @@ use crate::relations::{Kind, VIEW};
 use crate::remove::unfit;
 use crate::snapshot::Snapshot;
 use crate::stored::{
-    At, COLUMNS, Cursor, NAMES, USES, VIEW_USES, VIEWS, corrupt, id_datum, number, text,
+    At, COLUMNS, Cursor, MATVIEWS, NAMES, USES, VIEWS, corrupt, id_datum, number, text,
 };
 use crate::{Database, Error};
 
+pub(crate) use kept::part_of;
+use kept::{apart, needed_as, search_path, together};
+
 /// How many columns a view may have.
-const MAX_COLUMNS: usize = 1_600;
+pub(crate) const MAX_COLUMNS: usize = 1_600;
 
 /// The views of a catalog.
 #[derive(Debug, Default)]
 pub(crate) struct Views {
     ids: BTreeMap<u32, Arc<ViewDef>>,
     names: BTreeMap<String, BTreeMap<String, u32>>,
-    /// What each needs of which relations; not there if one view alone was read.
+    /// What each needs of which relations, a materialized one too; not there if one alone was read.
     needs: BTreeMap<u32, Vec<(u32, Needed)>>,
 }
 
-/// `all` as one text, from which [`apart`] gets each whatever is in it.
-fn together<'a>(all: impl IntoIterator<Item = &'a str>) -> Datum {
-    let mut out = String::new();
-    for one in all {
-        out.push_str(&one.len().to_string());
-        out.push(':');
-        out.push_str(one);
-    }
-    text(&out)
+/// The materialized views, whose names and columns are those of their tables: still to come.
+pub(crate) type Made = BTreeMap<u32, Materialized>;
+
+/// `m` as the view of `columns`, those of its table `name` in `schema`.
+pub(crate) fn named(
+    mut m: Materialized,
+    (schema, name): (&str, &str),
+    columns: &[ColumnDef],
+) -> Materialized {
+    (m.view.schema, m.view.name) = (schema.into(), name.into());
+    let shown = columns.iter().filter(|c| !c.is_hidden());
+    m.view.columns = shown.map(as_viewed).collect();
+    m
 }
 
-fn apart(mut all: &str) -> Result<Vec<&str>, Error> {
-    let mut out = Vec::new();
-    while !all.is_empty() {
-        let (len, rest) = all.split_once(':').ok_or_else(corrupt)?;
-        let len = len.parse().map_err(|_| corrupt())?;
-        let (one, rest) = rest.split_at_checked(len).ok_or_else(corrupt)?;
-        out.push(one);
-        all = rest;
+fn as_viewed(c: &ColumnDef) -> ViewColumn {
+    ViewColumn {
+        name: Arc::clone(&c.name),
+        ty: c.ty,
+        default: c.default.clone(),
     }
-    Ok(out)
 }
 
 impl Views {
-    /// Reads them, or view `only`; their columns are taken from `columns`.
+    /// Reads them, or view `only`, and the materialized ones; the columns of views are taken from
+    /// `columns`.
     pub(crate) async fn load(
         txn: &Txn,
         db: u64,
         (at, only): (At, Option<u32>),
         columns: &mut BTreeMap<u32, Vec<ColumnDef>>,
-    ) -> Result<Views, Error> {
+    ) -> Result<(Views, Made), Error> {
         let mut out = Views::default();
         let mut names: BTreeMap<u32, Vec<StoodFor>> = BTreeMap::new();
         for row in NAMES.all(txn, db, at, only).await?.iter() {
@@ -88,18 +95,13 @@ impl Views {
             let path = c.text()?;
             let of = out.names.entry(schema.clone()).or_default();
             of.insert(name.clone(), id);
-            let own = own.into_iter().map(|c| ViewColumn {
-                name: c.name,
-                ty: c.ty,
-                default: c.default,
-            });
             let view = ViewDef {
                 id,
                 schema,
                 name,
                 query,
-                search_path: apart(&path)?.into_iter().map(String::from).collect(),
-                columns: own.collect(),
+                search_path: search_path(&path)?,
+                columns: own.iter().map(as_viewed).collect(),
                 stood_for: names.remove(&id).unwrap_or_default(),
                 options: ViewOptions {
                     barrier: c.flag_or_null()?,
@@ -112,10 +114,27 @@ impl Views {
             };
             out.ids.insert(id, Arc::new(view));
         }
+        let mut made = Made::new();
+        for row in MATVIEWS.all(txn, db, at, only).await?.iter() {
+            let mut c = Cursor::new(row);
+            let id = c.id()?;
+            let view = ViewDef {
+                id,
+                schema: String::new(),
+                name: String::new(),
+                query: c.text()?,
+                search_path: search_path(&c.text()?)?,
+                columns: Vec::new(),
+                stood_for: names.remove(&id).unwrap_or_default(),
+                options: ViewOptions::default(),
+            };
+            let filled = c.flag()?;
+            made.insert(id, Materialized { view, filled });
+        }
         if !names.is_empty() {
             return Err(corrupt());
         }
-        if only.is_none() && !out.ids.is_empty() {
+        if only.is_none() && !(out.ids.is_empty() && made.is_empty()) {
             for row in USES.all(txn, db, at, None).await?.iter() {
                 let mut c = Cursor::new(row);
                 let (of, view, part) = (c.id()?, c.id()?, c.long()?);
@@ -124,7 +143,7 @@ impl Views {
                 }
             }
         }
-        Ok(out)
+        Ok((out, made))
     }
 
     pub(crate) fn by_id(&self, id: u32) -> Option<&Arc<ViewDef>> {
@@ -143,6 +162,13 @@ impl Views {
     pub(crate) fn all(&self) -> impl ExactSizeIterator<Item = &Arc<ViewDef>> {
         self.ids.values()
     }
+}
+
+/// The part of search path `path` that a stored query is read under: every name of the user's own is
+/// written down with what it stands for.
+pub fn path_kept(path: &[String]) -> Vec<String> {
+    let system = |s: &&String| matches!(&***s, "pg_catalog" | "information_schema");
+    path.iter().filter(system).cloned().collect()
 }
 
 /// `checkViewColumns`: a view that is replaced keeps its columns.
@@ -178,26 +204,9 @@ pub(crate) fn view_called(path: &[String], v: &ViewDef) -> String {
     format!("view {}", shown(path, &v.schema, &v.name))
 }
 
-/// The last column of a row of [`USES`] for what a view needs of a relation.
-pub(crate) fn part_of(needed: Needed) -> Result<u64, Error> {
-    let part = match needed {
-        Needed::Whole => 0,
-        Needed::Key => u32::MAX,
-        Needed::Column(at) => u32::try_from(at + 1).map_err(|_| corrupt())?,
-    };
-    Ok(VIEW_USES + u64::from(part))
-}
-
-/// What a view needs by the last column of such a row; none in a row that is not a view's.
-fn needed_as(part: u64) -> Result<Option<Needed>, Error> {
-    let Some(part) = part.checked_sub(VIEW_USES) else {
-        return Ok(None);
-    };
-    Ok(Some(match u32::try_from(part).map_err(|_| corrupt())? {
-        0 => Needed::Whole,
-        u32::MAX => Needed::Key,
-        n => Needed::Column(n as usize - 1),
-    }))
+/// The same of a materialized one.
+pub(crate) fn made_called(path: &[String], v: &ViewDef) -> String {
+    format!("materialized {}", view_called(path, v))
 }
 
 impl Database {
@@ -213,10 +222,10 @@ impl Database {
     pub async fn hold_needed(
         &self,
         txn: &Txn,
-        new: &NewView,
+        new: &NewQuery,
         seen: &Snapshot,
     ) -> Result<(), Error> {
-        let ids: BTreeSet<u32> = new.query.needs.iter().map(|(id, _)| *id).collect();
+        let ids: BTreeSet<u32> = new.needs.iter().map(|(id, _)| *id).collect();
         let locks: BTreeSet<_> = ids
             .iter()
             .filter_map(|id| self.lock_of(seen, *id))
@@ -294,8 +303,6 @@ impl Database {
                 id
             }
         };
-        // Every name of the user's own is written down with what it stands for.
-        let system = |s: &&String| matches!(&***s, "pg_catalog" | "information_schema");
         let mut columns = columns.clone();
         for (c, default) in columns.iter_mut().zip(defaults) {
             c.default = default;
@@ -305,7 +312,7 @@ impl Database {
             schema: schema.to_string(),
             name: name.name.clone(),
             query: new.text.clone(),
-            search_path: path.iter().filter(system).cloned().collect(),
+            search_path: path_kept(path),
             columns,
             stood_for: Vec::new(),
             options: new.options,
@@ -316,7 +323,13 @@ impl Database {
             self.put_column(txn, id, at, c)?;
         }
         self.note_uses(txn, &shape, false)?;
-        for (n, s) in (0..).zip(&new.query.stood_for) {
+        self.put_query(txn, id, &new.query)?;
+        self.bump(txn)
+    }
+
+    /// Writes what the names in the query of view `id` stand for, and what it needs.
+    pub(crate) fn put_query(&self, txn: &Txn, id: u32, new: &NewQuery) -> Result<(), Error> {
+        for (n, s) in (0..).zip(&new.stood_for) {
             let row = [
                 id_datum(id),
                 Datum::Int4(n),
@@ -327,11 +340,22 @@ impl Database {
             ];
             NAMES.put(txn, self.id(), &row)?;
         }
-        for (of, needed) in &new.query.needs {
+        for (of, needed) in &new.needs {
             let part = number(part_of(*needed)?)?;
             USES.put(txn, self.id(), &[id_datum(*of), id_datum(id), part])?;
         }
-        self.bump(txn)
+        Ok(())
+    }
+
+    /// Writes the row of materialized view `v`.
+    pub(crate) fn put_made(&self, txn: &Txn, v: &ViewDef, filled: bool) -> Result<(), Error> {
+        let row = [
+            id_datum(v.id),
+            text(&v.query),
+            together(v.search_path.iter().map(|s| &**s)),
+            Datum::Bool(filled),
+        ];
+        MATVIEWS.put(txn, self.id(), &row)
     }
 
     /// Writes the row of `v`.
@@ -359,6 +383,12 @@ impl Database {
             let key = [id_datum(v.id), Datum::Int4(n)];
             txn.write(&COLUMNS.key(db, &key)?, None)?;
         }
+        self.forget_query(txn, v).await
+    }
+
+    /// Removes what is written of the names in the query of `v`, and of what it needs.
+    pub(crate) async fn forget_query(&self, txn: &Txn, v: &ViewDef) -> Result<(), Error> {
+        let db = self.id();
         for n in (0..).take(v.stood_for.len()) {
             let key = [id_datum(v.id), Datum::Int4(n)];
             txn.write(&NAMES.key(db, &key)?, None)?;
@@ -374,23 +404,32 @@ impl Database {
         Ok(())
     }
 
-    /// Removes a view that is locked and that nothing uses.
+    /// Removes a view that is locked and that nothing uses, or a materialized one.
     pub(crate) async fn remove_view(&self, txn: &Txn, id: u32) -> Result<(), Error> {
-        let v = self.view(txn, id).await?;
+        let one = Snapshot::load(txn, self, At::Latest, Some(id), 0).await?;
+        let Some(v) = one.view_with(id) else {
+            let table = one.into_table(id).ok_or_else(corrupt)?;
+            return self.drop_one(txn, &table).await;
+        };
         self.release(txn, &v.schema, &v.name).await?;
-        self.forget_view(txn, &v).await?;
+        self.forget_view(txn, v).await?;
         self.forget_comments(txn, id).await?;
         self.mark(txn, id)
     }
 
-    /// `DROP VIEW`.
+    /// `DROP VIEW`, or `DROP MATERIALIZED VIEW`.
     pub async fn drop_view(
         &self,
         txn: &Txn,
         d: &Drop,
+        materialized: bool,
         path: &[String],
         notices: &mut Vec<Notice>,
     ) -> Result<(), Error> {
+        let (kind, called) = match materialized {
+            true => (Kind::Materialized, "materialized view"),
+            false => (Kind::View, "view"),
+        };
         let mut gone: Vec<u32> = Vec::new();
         // A name given twice counts as two in the message.
         let mut again = Vec::new();
@@ -399,18 +438,30 @@ impl Database {
                 .find_and_lock(txn, name, path, LockMode::Update)
                 .await?
             {
-                Some(r) if r.kind() != Kind::View => return Err(unfit(&r, name, "a view")),
+                Some(r) if r.kind() != kind => {
+                    return Err(unfit(&r, name, &format!("a {called}")));
+                }
                 Some(r) if gone.contains(&r.id) => again.push(String::new()),
                 Some(r) => gone.push(r.id),
-                None => notices.push(self.missing(txn, "view", name, d.if_exists).await?),
+                None => notices.push(self.missing(txn, called, name, d.if_exists).await?),
             }
         }
         let mut of = Vec::with_capacity(gone.len());
+        let mut dropped = Vec::with_capacity(gone.len());
         for id in &gone {
-            of.push((*id, view_called(path, &*self.view(txn, *id).await?)));
+            let name = match materialized {
+                true => {
+                    let table = self.table(txn, *id).await?;
+                    of.extend(table.called(path).skip(1));
+                    made_called(path, &table.def.made.as_ref().ok_or_else(corrupt)?.view)
+                }
+                false => view_called(path, &*self.view(txn, *id).await?),
+            };
+            of.push((*id, name.clone()));
+            dropped.push(name);
         }
+        dropped.extend(again);
         let uses = self.uses_of(txn, &of, &gone, path).await?;
-        let dropped: Vec<String> = of.into_iter().map(|(_, name)| name).chain(again).collect();
         self.let_go(txn, d.cascade, &dropped, &uses, notices)
             .await?;
         for id in &gone {
@@ -420,28 +471,5 @@ impl Database {
             self.bump(txn)?;
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn names_are_put_together_and_taken_apart() {
-        for all in [
-            vec![],
-            vec![""],
-            vec!["", ""],
-            vec!["a", "1:b", "", "é:", "12"],
-        ] {
-            let Datum::Text(one) = together(all.iter().copied()) else {
-                panic!("a text");
-            };
-            assert_eq!(apart(&one).unwrap(), all);
-        }
-        for bad in ["a", "2:a", "1:é", ":", "-1:a", "1:ab"] {
-            assert!(apart(bad).is_err(), "{bad}");
-        }
     }
 }

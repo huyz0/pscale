@@ -77,13 +77,14 @@ pub use names::Names;
 pub(crate) use record::{Of, Whole};
 pub use relation::{Relation, relation};
 pub(crate) use scope::{Item, Scope, ScopeCol};
-pub(crate) use setops::has_into;
+pub(crate) use setops::{has_into, take_into};
 pub(crate) use sets::one_row;
 pub(crate) use statement::bind_named;
 pub use statement::{MAX_DEPTH, bind};
 use std::sync::Arc;
 use stored::Named;
-pub use stored::{Needed, NewQuery, view_query};
+pub(crate) use stored::stored_query;
+pub use stored::{Needed, NewQuery};
 pub(crate) use through::new_not_updatable;
 pub use through::{Updatable, not_updatable, updatable};
 

@@ -1,7 +1,7 @@
 //! The log's disk, with the slow part taken out from under the store's lock.
 //!
 //! The node writes and syncs through [`StagedDisk`]. Once the store runs, a write only copies
-//! into a staging buffer; the flushing session takes it ([`StagedDisk::take`]), writes and syncs
+//! into a staging buffer, or gives its own; the flushing session takes it ([`StagedDisk::take`]), writes and syncs
 //! it on the real disk without the lock, hands back the result ([`StagedDisk::done`]) and only
 //! then tells the node, whose own `sync` reports that result. File creation and removal, one of
 //! each per 64 MiB of log, go straight through, so they run under the lock.
@@ -9,8 +9,7 @@
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use pscale_logstore::AlignedBuf;
-use pscale_sim::LogDisk;
+use pscale_sim::{AlignedBuf, LogDisk};
 
 /// A flush buffer grown past this by a large commit is not kept.
 pub(crate) const SPARE_BYTES: usize = 8 << 20;
@@ -112,13 +111,22 @@ impl LogDisk for StagedDisk {
         if !self.staging {
             return self.disk.with(|d| d.write_at(file, offset, data));
         }
+        let mut copy = AlignedBuf::default();
+        copy.vec().extend_from_slice(data);
+        self.write_buf(file, offset, &mut copy)
+    }
+
+    fn write_buf(&mut self, file: u64, offset: u64, data: &mut AlignedBuf) -> io::Result<()> {
+        if !self.staging {
+            return self.disk.with(|d| d.write_buf(file, offset, data));
+        }
         if self.staged.is_some() {
             return Err(io::Error::other("a flush began before the last was taken"));
         }
         let mut f = std::mem::take(&mut self.spare);
         (f.file, f.offset) = (file, offset);
         f.data.clear();
-        f.data.vec().extend_from_slice(data);
+        std::mem::swap(&mut f.data, data);
         self.staged = Some(f);
         Ok(())
     }

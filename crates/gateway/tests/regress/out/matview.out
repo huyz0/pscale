@@ -1,0 +1,675 @@
+> 0 CREATE TABLE mvtest_t (id int NOT NULL PRIMARY KEY, type text NOT NULL, amt numeric NOT NULL)
+done CREATE TABLE
+ready I
+> 1 INSERT INTO mvtest_t VALUES
+done INSERT 0 5
+ready I
+> 2 CREATE VIEW mvtest_tv AS SELECT type, sum(amt) AS totamt FROM mvtest_t GROUP BY type
+done CREATE VIEW
+ready I
+> 3 SELECT * FROM mvtest_tv ORDER BY type
+columns type:25:-1:-1:0 totamt:1700:-1:-1:0
+row x | 5
+row y | 12
+row z | 11
+done SELECT 3
+ready I
+> 4 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Seq Scan on mvtest_t
+row   Group Key: type
+row HashAggregate
+done EXPLAIN
+ready I
+> 5 CREATE MATERIALIZED VIEW mvtest_tm AS SELECT type, sum(amt) AS totamt FROM mvtest_t GROUP BY type WITH NO DATA
+done CREATE MATERIALIZED VIEW
+ready I
+> 6 SELECT relispopulated FROM pg_class WHERE oid = 'mvtest_tm'::regclass
+columns relispopulated:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 7 SELECT * FROM mvtest_tm ORDER BY type
+error | S ERROR | C 55000 | M materialized view "mvtest_tm" has not been populated | H Use the REFRESH MATERIALIZED VIEW command.
+ready I
+> 8 REFRESH MATERIALIZED VIEW mvtest_tm
+done REFRESH MATERIALIZED VIEW
+ready I
+> 9 SELECT relispopulated FROM pg_class WHERE oid = 'mvtest_tm'::regclass
+columns relispopulated:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 10 CREATE UNIQUE INDEX mvtest_tm_type ON mvtest_tm (type)
+done CREATE INDEX
+ready I
+> 11 SELECT * FROM mvtest_tm ORDER BY type
+columns type:25:-1:-1:0 totamt:1700:-1:-1:0
+row x | 5
+row y | 12
+row z | 11
+done SELECT 3
+ready I
+> 12 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: mvtest_t.type
+row   ->  HashAggregate
+row         Group Key: mvtest_t.type
+row         ->  Seq Scan on mvtest_t
+done EXPLAIN
+ready I
+> 13 CREATE MATERIALIZED VIEW mvtest_tvm AS SELECT * FROM mvtest_tv ORDER BY type
+done SELECT 3
+ready I
+> 14 SELECT * FROM mvtest_tvm
+columns type:25:-1:-1:0 totamt:1700:-1:-1:0
+row x | 5
+row y | 12
+row z | 11
+done SELECT 3
+ready I
+> 15 CREATE MATERIALIZED VIEW mvtest_tmm AS SELECT sum(totamt) AS grandtot FROM mvtest_tm
+done SELECT 1
+ready I
+> 16 CREATE MATERIALIZED VIEW mvtest_tvmm AS SELECT sum(totamt) AS grandtot FROM mvtest_tvm
+done SELECT 1
+ready I
+> 17 CREATE UNIQUE INDEX mvtest_tvmm_expr ON mvtest_tvmm ((grandtot > 0))
+done CREATE INDEX
+ready I
+> 18 CREATE UNIQUE INDEX mvtest_tvmm_pred ON mvtest_tvmm (grandtot) WHERE grandtot < 0
+done CREATE INDEX
+ready I
+> 19 CREATE VIEW mvtest_tvv AS SELECT sum(totamt) AS grandtot FROM mvtest_tv
+done CREATE VIEW
+ready I
+> 20 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on mvtest_t
+row         Group Key: mvtest_t.type
+row   ->  HashAggregate
+row Aggregate
+done EXPLAIN
+ready I
+> 21 CREATE MATERIALIZED VIEW mvtest_tvvm AS SELECT * FROM mvtest_tvv
+done SELECT 1
+ready I
+> 22 CREATE VIEW mvtest_tvvmv AS SELECT * FROM mvtest_tvvm
+done CREATE VIEW
+ready I
+> 23 CREATE MATERIALIZED VIEW mvtest_bb AS SELECT * FROM mvtest_tvvmv
+done SELECT 1
+ready I
+> 24 CREATE INDEX mvtest_aa ON mvtest_bb (grandtot)
+done CREATE INDEX
+ready I
+> 25 CREATE SCHEMA mvtest_mvschema
+done CREATE SCHEMA
+ready I
+> 26 ALTER MATERIALIZED VIEW mvtest_tvm SET SCHEMA mvtest_mvschema
+done ALTER MATERIALIZED VIEW
+ready I
+> 27 SET search_path = mvtest_mvschema, public
+done SET
+ready I
+> 28 INSERT INTO mvtest_t VALUES (6, 'z', 13)
+done INSERT 0 1
+ready I
+> 29 SELECT * FROM mvtest_tm ORDER BY type
+columns type:25:-1:-1:0 totamt:1700:-1:-1:0
+row x | 5
+row y | 12
+row z | 11
+done SELECT 3
+ready I
+> 30 SELECT * FROM mvtest_tvm ORDER BY type
+columns type:25:-1:-1:0 totamt:1700:-1:-1:0
+row x | 5
+row y | 12
+row z | 11
+done SELECT 3
+ready I
+> 31 REFRESH MATERIALIZED VIEW CONCURRENTLY mvtest_tm
+done REFRESH MATERIALIZED VIEW
+ready I
+> 32 REFRESH MATERIALIZED VIEW mvtest_tvm
+done REFRESH MATERIALIZED VIEW
+ready I
+> 33 SELECT * FROM mvtest_tm ORDER BY type
+columns type:25:-1:-1:0 totamt:1700:-1:-1:0
+row x | 5
+row y | 12
+row z | 24
+done SELECT 3
+ready I
+> 34 SELECT * FROM mvtest_tvm ORDER BY type
+columns type:25:-1:-1:0 totamt:1700:-1:-1:0
+row x | 5
+row y | 12
+row z | 24
+done SELECT 3
+ready I
+> 35 RESET search_path
+done RESET
+ready I
+> 36 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on mvtest_tmm
+done EXPLAIN
+ready I
+> 37 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on mvtest_tvmm
+done EXPLAIN
+ready I
+> 38 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on mvtest_tvvm
+done EXPLAIN
+ready I
+> 39 SELECT * FROM mvtest_tmm
+columns grandtot:1700:-1:-1:0
+row 28
+done SELECT 1
+ready I
+> 40 SELECT * FROM mvtest_tvmm
+columns grandtot:1700:-1:-1:0
+row 28
+done SELECT 1
+ready I
+> 41 SELECT * FROM mvtest_tvvm
+columns grandtot:1700:-1:-1:0
+row 28
+done SELECT 1
+ready I
+> 42 REFRESH MATERIALIZED VIEW mvtest_tmm
+done REFRESH MATERIALIZED VIEW
+ready I
+> 43 REFRESH MATERIALIZED VIEW CONCURRENTLY mvtest_tvmm
+error | S ERROR | C 55000 | M cannot refresh materialized view "public.mvtest_tvmm" concurrently | H Create a unique index with no WHERE clause on one or more columns of the materialized view.
+ready I
+> 44 REFRESH MATERIALIZED VIEW mvtest_tvmm
+done REFRESH MATERIALIZED VIEW
+ready I
+> 45 REFRESH MATERIALIZED VIEW mvtest_tvvm
+done REFRESH MATERIALIZED VIEW
+ready I
+> 46 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on mvtest_tmm
+done EXPLAIN
+ready I
+> 47 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on mvtest_tvmm
+done EXPLAIN
+ready I
+> 48 EXPLAIN (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on mvtest_tvvm
+done EXPLAIN
+ready I
+> 49 SELECT * FROM mvtest_tmm
+columns grandtot:1700:-1:-1:0
+row 41
+done SELECT 1
+ready I
+> 50 SELECT * FROM mvtest_tvmm
+columns grandtot:1700:-1:-1:0
+row 41
+done SELECT 1
+ready I
+> 51 SELECT * FROM mvtest_tvvm
+columns grandtot:1700:-1:-1:0
+row 41
+done SELECT 1
+ready I
+> 52 DROP MATERIALIZED VIEW IF EXISTS no_such_mv
+notice | S NOTICE | C 00000 | M materialized view "no_such_mv" does not exist, skipping
+done DROP MATERIALIZED VIEW
+ready I
+> 53 REFRESH MATERIALIZED VIEW CONCURRENTLY mvtest_tvmm WITH NO DATA
+error | S ERROR | C 42601 | M CONCURRENTLY and WITH NO DATA options cannot be used together
+ready I
+> 54 SELECT * FROM mvtest_tvvm FOR SHARE
+error | S ERROR | C 42809 | M cannot lock rows in materialized view "mvtest_tvvm"
+ready I
+> 55 SELECT type, m.totamt AS mtot, v.totamt AS vtot FROM mvtest_tm m LEFT JOIN mvtest_tv v USING (type) ORDER BY type
+columns type:25:-1:-1:0 mtot:1700:-1:-1:0 vtot:1700:-1:-1:0
+row x | 5 | 5
+row y | 12 | 12
+row z | 24 | 24
+done SELECT 3
+ready I
+> 56 DROP TABLE mvtest_t
+error | S ERROR | C 2BP01 | M cannot drop table mvtest_t because other objects depend on it | D view mvtest_tv depends on table mvtest_t\nmaterialized view mvtest_mvschema.mvtest_tvm depends on view mvtest_tv\nmaterialized view mvtest_tvmm depends on materialized view mvtest_mvschema.mvtest_tvm\nview mvtest_tvv depends on view mvtest_tv\nmaterialized view mvtest_tvvm depends on view mvtest_tvv\nview mvtest_tvvmv depends on materialized view mvtest_tvvm\nmaterialized view mvtest_bb depends on view mvtest_tvvmv\nmaterialized view mvtest_tm depends on table mvtest_t\nmaterialized view mvtest_tmm depends on materialized view mvtest_tm | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 57 BEGIN
+done BEGIN
+ready T
+> 58 DROP TABLE mvtest_t CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 9 other objects | D drop cascades to view mvtest_tv\ndrop cascades to materialized view mvtest_mvschema.mvtest_tvm\ndrop cascades to materialized view mvtest_tvmm\ndrop cascades to view mvtest_tvv\ndrop cascades to materialized view mvtest_tvvm\ndrop cascades to view mvtest_tvvmv\ndrop cascades to materialized view mvtest_bb\ndrop cascades to materialized view mvtest_tm\ndrop cascades to materialized view mvtest_tmm
+done DROP TABLE
+ready T
+> 59 ROLLBACK
+done ROLLBACK
+ready I
+> 60 CREATE VIEW mvtest_vt1 AS SELECT 1 moo
+done CREATE VIEW
+ready I
+> 61 CREATE VIEW mvtest_vt2 AS SELECT moo, 2*moo FROM mvtest_vt1 UNION ALL SELECT moo, 3*moo FROM mvtest_vt1
+done CREATE VIEW
+ready I
+> 62 CREATE MATERIALIZED VIEW mv_test2 AS SELECT moo, 2*moo FROM mvtest_vt2 UNION ALL SELECT moo, 3*moo FROM mvtest_vt2
+done SELECT 4
+ready I
+> 63 CREATE MATERIALIZED VIEW mv_test3 AS SELECT * FROM mv_test2 WHERE moo = 12345
+done SELECT 0
+ready I
+> 64 SELECT relispopulated FROM pg_class WHERE oid = 'mv_test3'::regclass
+columns relispopulated:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 65 DROP VIEW mvtest_vt1 CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 3 other objects | D drop cascades to view mvtest_vt2\ndrop cascades to materialized view mv_test2\ndrop cascades to materialized view mv_test3
+done DROP VIEW
+ready I
+> 66 CREATE TABLE mvtest_foo(a, b) AS VALUES(1, 10)
+done SELECT 1
+ready I
+> 67 CREATE MATERIALIZED VIEW mvtest_mv AS SELECT * FROM mvtest_foo
+done SELECT 1
+ready I
+> 68 CREATE UNIQUE INDEX ON mvtest_mv(a)
+done CREATE INDEX
+ready I
+> 69 INSERT INTO mvtest_foo SELECT * FROM mvtest_foo
+done INSERT 0 1
+ready I
+> 70 REFRESH MATERIALIZED VIEW mvtest_mv
+error | S ERROR | C 23505 | M could not create unique index "mvtest_mv_a_idx" | D Key (a)=(1) is duplicated. | s public | t mvtest_mv | n mvtest_mv_a_idx
+ready I
+> 71 REFRESH MATERIALIZED VIEW CONCURRENTLY mvtest_mv
+error | S ERROR | C 21000 | M new data for materialized view "mvtest_mv" contains duplicate rows without any null columns | D Row: (1,10)
+ready I
+> 72 DROP TABLE mvtest_foo CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to materialized view mvtest_mv
+done DROP TABLE
+ready I
+> 73 CREATE TABLE mvtest_foo(a, b, c) AS VALUES(1, 2, 3)
+done SELECT 1
+ready I
+> 74 CREATE MATERIALIZED VIEW mvtest_mv AS SELECT * FROM mvtest_foo
+done SELECT 1
+ready I
+> 75 CREATE UNIQUE INDEX ON mvtest_mv (a)
+done CREATE INDEX
+ready I
+> 76 CREATE UNIQUE INDEX ON mvtest_mv (b)
+done CREATE INDEX
+ready I
+> 77 CREATE UNIQUE INDEX on mvtest_mv (c)
+done CREATE INDEX
+ready I
+> 78 INSERT INTO mvtest_foo VALUES(2, 3, 4)
+done INSERT 0 1
+ready I
+> 79 INSERT INTO mvtest_foo VALUES(3, 4, 5)
+done INSERT 0 1
+ready I
+> 80 REFRESH MATERIALIZED VIEW mvtest_mv
+done REFRESH MATERIALIZED VIEW
+ready I
+> 81 REFRESH MATERIALIZED VIEW CONCURRENTLY mvtest_mv
+done REFRESH MATERIALIZED VIEW
+ready I
+> 82 DROP TABLE mvtest_foo CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to materialized view mvtest_mv
+done DROP TABLE
+ready I
+> 83 CREATE MATERIALIZED VIEW mvtest_mv1 AS SELECT 1 AS col1 WITH NO DATA
+done CREATE MATERIALIZED VIEW
+ready I
+> 84 CREATE MATERIALIZED VIEW mvtest_mv2 AS SELECT * FROM mvtest_mv1
+done CREATE MATERIALIZED VIEW
+ready I
+> 85 DROP MATERIALIZED VIEW mvtest_mv1 CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to materialized view mvtest_mv2
+done DROP MATERIALIZED VIEW
+ready I
+> 86 CREATE TABLE mvtest_boxes (id serial primary key, b box)
+done CREATE TABLE
+ready I
+> 87 INSERT INTO mvtest_boxes (b) VALUES
+done INSERT 0 3
+ready I
+> 88 CREATE MATERIALIZED VIEW mvtest_boxmv AS SELECT * FROM mvtest_boxes
+done SELECT 3
+ready I
+> 89 CREATE UNIQUE INDEX mvtest_boxmv_id ON mvtest_boxmv (id)
+done CREATE INDEX
+ready I
+> 90 UPDATE mvtest_boxes SET b = '(2,2),(1,1)' WHERE id = 2
+done UPDATE 1
+ready I
+> 91 REFRESH MATERIALIZED VIEW CONCURRENTLY mvtest_boxmv
+done REFRESH MATERIALIZED VIEW
+ready I
+> 92 SELECT * FROM mvtest_boxmv ORDER BY id
+columns id:23:4:-1:0 b:603:32:-1:0
+row 1 | (32,32),(31,31)
+row 2 | (2,2),(1,1)
+row 3 | (1.9999996,1.9999996),(1,1)
+done SELECT 3
+ready I
+> 93 DROP TABLE mvtest_boxes CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to materialized view mvtest_boxmv
+done DROP TABLE
+ready I
+> 94 CREATE TABLE mvtest_v (i int, j int)
+done CREATE TABLE
+ready I
+> 95 CREATE MATERIALIZED VIEW mvtest_mv_v (ii, jj, kk) AS SELECT i, j FROM mvtest_v
+error | S ERROR | C 42601 | M too many column names were specified
+ready I
+> 96 CREATE MATERIALIZED VIEW mvtest_mv_v (ii, jj) AS SELECT i, j FROM mvtest_v
+done SELECT 0
+ready I
+> 97 CREATE MATERIALIZED VIEW mvtest_mv_v_2 (ii) AS SELECT i, j FROM mvtest_v
+done SELECT 0
+ready I
+> 98 CREATE MATERIALIZED VIEW mvtest_mv_v_3 (ii, jj, kk) AS SELECT i, j FROM mvtest_v WITH NO DATA
+error | S ERROR | C 42601 | M too many column names were specified
+ready I
+> 99 CREATE MATERIALIZED VIEW mvtest_mv_v_3 (ii, jj) AS SELECT i, j FROM mvtest_v WITH NO DATA
+done CREATE MATERIALIZED VIEW
+ready I
+> 100 CREATE MATERIALIZED VIEW mvtest_mv_v_4 (ii) AS SELECT i, j FROM mvtest_v WITH NO DATA
+done CREATE MATERIALIZED VIEW
+ready I
+> 101 ALTER TABLE mvtest_v RENAME COLUMN i TO x
+done ALTER TABLE
+ready I
+> 102 INSERT INTO mvtest_v values (1, 2)
+done INSERT 0 1
+ready I
+> 103 CREATE UNIQUE INDEX mvtest_mv_v_ii ON mvtest_mv_v (ii)
+done CREATE INDEX
+ready I
+> 104 REFRESH MATERIALIZED VIEW mvtest_mv_v
+done REFRESH MATERIALIZED VIEW
+ready I
+> 105 UPDATE mvtest_v SET j = 3 WHERE x = 1
+done UPDATE 1
+ready I
+> 106 REFRESH MATERIALIZED VIEW CONCURRENTLY mvtest_mv_v
+done REFRESH MATERIALIZED VIEW
+ready I
+> 107 REFRESH MATERIALIZED VIEW mvtest_mv_v_2
+done REFRESH MATERIALIZED VIEW
+ready I
+> 108 REFRESH MATERIALIZED VIEW mvtest_mv_v_3
+done REFRESH MATERIALIZED VIEW
+ready I
+> 109 REFRESH MATERIALIZED VIEW mvtest_mv_v_4
+done REFRESH MATERIALIZED VIEW
+ready I
+> 110 SELECT * FROM mvtest_v
+columns x:23:4:-1:0 j:23:4:-1:0
+row 1 | 3
+done SELECT 1
+ready I
+> 111 SELECT * FROM mvtest_mv_v
+columns ii:23:4:-1:0 jj:23:4:-1:0
+row 1 | 3
+done SELECT 1
+ready I
+> 112 SELECT * FROM mvtest_mv_v_2
+columns ii:23:4:-1:0 j:23:4:-1:0
+row 1 | 3
+done SELECT 1
+ready I
+> 113 SELECT * FROM mvtest_mv_v_3
+columns ii:23:4:-1:0 jj:23:4:-1:0
+row 1 | 3
+done SELECT 1
+ready I
+> 114 SELECT * FROM mvtest_mv_v_4
+columns ii:23:4:-1:0 j:23:4:-1:0
+row 1 | 3
+done SELECT 1
+ready I
+> 115 DROP TABLE mvtest_v CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 4 other objects | D drop cascades to materialized view mvtest_mv_v\ndrop cascades to materialized view mvtest_mv_v_2\ndrop cascades to materialized view mvtest_mv_v_3\ndrop cascades to materialized view mvtest_mv_v_4
+done DROP TABLE
+ready I
+> 116 CREATE MATERIALIZED VIEW mv_unspecified_types AS
+done SELECT 1
+ready I
+> 117 SELECT * FROM mv_unspecified_types
+columns i:23:4:-1:0 num:1700:-1:-1:0 u:25:-1:-1:0 u2:25:-1:-1:0 n:25:-1:-1:0
+row 42 | 42.5 | foo | foo | null
+done SELECT 1
+ready I
+> 118 DROP MATERIALIZED VIEW mv_unspecified_types
+done DROP MATERIALIZED VIEW
+ready I
+> 119 create materialized view mvtest_error as select 1/0 as x
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 120 create materialized view mvtest_error as select 1/0 as x with no data
+done CREATE MATERIALIZED VIEW
+ready I
+> 121 refresh materialized view mvtest_error
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 122 drop materialized view mvtest_error
+done DROP MATERIALIZED VIEW
+ready I
+> 123 CREATE TABLE mvtest_v AS SELECT generate_series(1,10) AS a
+done SELECT 10
+ready I
+> 124 CREATE MATERIALIZED VIEW mvtest_mv_v AS SELECT a FROM mvtest_v WHERE a <= 5
+done SELECT 5
+ready I
+> 125 DELETE FROM mvtest_v WHERE EXISTS ( SELECT * FROM mvtest_mv_v WHERE mvtest_mv_v.a = mvtest_v.a )
+done DELETE 5
+ready I
+> 126 SELECT * FROM mvtest_v
+columns a:23:4:-1:0
+row 10
+row 6
+row 7
+row 8
+row 9
+done SELECT 5
+ready I
+> 127 SELECT * FROM mvtest_mv_v
+columns a:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+done SELECT 5
+ready I
+> 128 DROP TABLE mvtest_v CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to materialized view mvtest_mv_v
+done DROP TABLE
+ready I
+> 129 CREATE ROLE regress_user_mvtest
+done CREATE ROLE
+ready I
+> 130 SET ROLE regress_user_mvtest
+done SET
+parameter is_superuser=off
+ready I
+> 131 CREATE TABLE mvtest_foo_data AS SELECT i,
+error | S ERROR | C 42883 | M function fipshash(text) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 59
+ready I
+> 132 CREATE MATERIALIZED VIEW mvtest_mv_foo AS SELECT * FROM mvtest_foo_data
+error | S ERROR | C 42P01 | M relation "mvtest_foo_data" does not exist | P 57
+ready I
+> 133 CREATE MATERIALIZED VIEW mvtest_mv_foo AS SELECT * FROM mvtest_foo_data
+error | S ERROR | C 42P01 | M relation "mvtest_foo_data" does not exist | P 57
+ready I
+> 134 CREATE MATERIALIZED VIEW IF NOT EXISTS mvtest_mv_foo AS SELECT * FROM mvtest_foo_data
+error | S ERROR | C 42P01 | M relation "mvtest_foo_data" does not exist | P 71
+ready I
+> 135 CREATE UNIQUE INDEX ON mvtest_mv_foo (i)
+error | S ERROR | C 42P01 | M relation "mvtest_mv_foo" does not exist
+ready I
+> 136 RESET ROLE
+done RESET
+parameter is_superuser=on
+ready I
+> 137 REFRESH MATERIALIZED VIEW mvtest_mv_foo
+error | S ERROR | C 42P01 | M relation "mvtest_mv_foo" does not exist
+ready I
+> 138 REFRESH MATERIALIZED VIEW CONCURRENTLY mvtest_mv_foo
+error | S ERROR | C 42P01 | M relation "mvtest_mv_foo" does not exist
+ready I
+> 139 DROP OWNED BY regress_user_mvtest CASCADE
+done DROP OWNED
+ready I
+> 140 DROP ROLE regress_user_mvtest
+done DROP ROLE
+ready I
+> 141 SET search_path = mvtest_mvschema, public
+done SET
+ready I
+> 142 CREATE OR REPLACE FUNCTION mvtest_drop_the_index()
+done CREATE FUNCTION
+ready I
+> 143 CREATE MATERIALIZED VIEW drop_idx_matview AS
+notice | S NOTICE | C 00000 | M index "mvtest_drop_idx" does not exist, skipping | W SQL statement "DROP INDEX IF EXISTS mvtest_mvschema.mvtest_drop_idx"\nPL/pgSQL function mvtest_drop_the_index() line 3 at EXECUTE
+done SELECT 1
+ready I
+> 144 CREATE UNIQUE INDEX mvtest_drop_idx ON drop_idx_matview (i)
+done CREATE INDEX
+ready I
+> 145 REFRESH MATERIALIZED VIEW CONCURRENTLY drop_idx_matview
+error | S ERROR | C XX000 | M could not find suitable unique index on materialized view
+ready I
+> 146 DROP MATERIALIZED VIEW drop_idx_matview
+done DROP MATERIALIZED VIEW
+ready I
+> 147 RESET search_path
+done RESET
+ready I
+> 148 BEGIN
+done BEGIN
+ready T
+> 149 CREATE FUNCTION mvtest_func()
+done CREATE FUNCTION
+ready T
+> 150 SELECT mvtest_func()
+columns mvtest_func:2278:4:-1:0
+row 
+done SELECT 1
+ready T
+> 151 SELECT * FROM mvtest1
+columns x:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> 152 SELECT * FROM mvtest2
+error | S ERROR | C 55000 | M materialized view "mvtest2" has not been populated | H Use the REFRESH MATERIALIZED VIEW command.
+ready E
+> 153 ROLLBACK
+done ROLLBACK
+ready I
+> 154 CREATE SCHEMA matview_schema
+done CREATE SCHEMA
+ready I
+> 155 CREATE USER regress_matview_user
+done CREATE ROLE
+ready I
+> 156 ALTER DEFAULT PRIVILEGES FOR ROLE regress_matview_user
+done ALTER DEFAULT PRIVILEGES
+ready I
+> 157 GRANT ALL ON SCHEMA matview_schema TO public
+done GRANT
+ready I
+> 158 SET SESSION AUTHORIZATION regress_matview_user
+done SET
+parameter session_authorization=regress_matview_user
+parameter is_superuser=off
+ready I
+> 159 CREATE MATERIALIZED VIEW matview_schema.mv_withdata1 (a) AS
+done SELECT 10
+ready I
+> 160 EXPLAIN (ANALYZE, COSTS OFF, SUMMARY OFF, TIMING OFF)
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result (actual rows=1 loops=1)
+row ProjectSet (actual rows=10 loops=1)
+done EXPLAIN
+ready I
+> 161 REFRESH MATERIALIZED VIEW matview_schema.mv_withdata2
+done REFRESH MATERIALIZED VIEW
+ready I
+> 162 CREATE MATERIALIZED VIEW matview_schema.mv_nodata1 (a) AS
+done CREATE MATERIALIZED VIEW
+ready I
+> 163 EXPLAIN (ANALYZE, COSTS OFF, SUMMARY OFF, TIMING OFF)
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result (never executed)
+row ProjectSet (never executed)
+done EXPLAIN
+ready I
+> 164 REFRESH MATERIALIZED VIEW matview_schema.mv_nodata2
+done REFRESH MATERIALIZED VIEW
+ready I
+> 165 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 166 ALTER DEFAULT PRIVILEGES FOR ROLE regress_matview_user
+done ALTER DEFAULT PRIVILEGES
+ready I
+> 167 DROP SCHEMA matview_schema CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 4 other objects | D drop cascades to materialized view matview_schema.mv_withdata1\ndrop cascades to materialized view matview_schema.mv_withdata2\ndrop cascades to materialized view matview_schema.mv_nodata1\ndrop cascades to materialized view matview_schema.mv_nodata2
+done DROP SCHEMA
+ready I
+> 168 DROP USER regress_matview_user
+done DROP ROLE
+ready I
+> 169 CREATE MATERIALIZED VIEW matview_ine_tab AS SELECT 1
+done SELECT 1
+ready I
+> 170 CREATE MATERIALIZED VIEW matview_ine_tab AS SELECT 1 / 0
+error | S ERROR | C 42P07 | M relation "matview_ine_tab" already exists
+ready I
+> 171 CREATE MATERIALIZED VIEW IF NOT EXISTS matview_ine_tab AS
+notice | S NOTICE | C 42P07 | M relation "matview_ine_tab" already exists, skipping
+done CREATE MATERIALIZED VIEW
+ready I
+> 172 CREATE MATERIALIZED VIEW matview_ine_tab AS
+error | S ERROR | C 42P07 | M relation "matview_ine_tab" already exists
+ready I
+> 173 CREATE MATERIALIZED VIEW IF NOT EXISTS matview_ine_tab AS
+notice | S NOTICE | C 42P07 | M relation "matview_ine_tab" already exists, skipping
+done CREATE MATERIALIZED VIEW
+ready I
+> 174 EXPLAIN (ANALYZE, COSTS OFF, SUMMARY OFF, TIMING OFF)
+error | S ERROR | C 42P07 | M relation "matview_ine_tab" already exists
+ready I
+> 175 EXPLAIN (ANALYZE, COSTS OFF, SUMMARY OFF, TIMING OFF)
+notice | S NOTICE | C 42P07 | M relation "matview_ine_tab" already exists, skipping
+columns QUERY PLAN:25:-1:-1:0
+done EXPLAIN
+ready I
+> 176 EXPLAIN (ANALYZE, COSTS OFF, SUMMARY OFF, TIMING OFF)
+error | S ERROR | C 42P07 | M relation "matview_ine_tab" already exists
+ready I
+> 177 EXPLAIN (ANALYZE, COSTS OFF, SUMMARY OFF, TIMING OFF)
+notice | S NOTICE | C 42P07 | M relation "matview_ine_tab" already exists, skipping
+columns QUERY PLAN:25:-1:-1:0
+done EXPLAIN
+ready I
+> 178 DROP MATERIALIZED VIEW matview_ine_tab
+done DROP MATERIALIZED VIEW
+ready I

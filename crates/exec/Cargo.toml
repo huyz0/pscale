@@ -30,6 +30,10 @@ name = "kernels"
 harness = false
 
 [[bench]]
+name = "written"
+harness = false
+
+[[bench]]
 name = "fields"
 harness = false
 

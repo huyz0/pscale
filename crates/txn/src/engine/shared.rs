@@ -51,7 +51,7 @@ impl Engine {
         if let Some(own) = self.own_write(id, key, view.mark) {
             return Some(Memory::Has(own));
         }
-        if self.committing_below(self.writers(key), view.ts).is_some() {
+        if self.committing_at(key, view.ts).is_some() {
             return None;
         }
         let seen = self.data.get(key, view.ts);
@@ -80,7 +80,7 @@ impl Engine {
             for (key, seen) in keys.iter().zip(seen) {
                 let read = match (self.own_write(id, key, view.mark), seen, &base) {
                     (Some(own), ..) => Ok(own),
-                    _ if self.committing_below(self.writers(key), view.ts).is_some() => {
+                    _ if self.committing_at(key, view.ts).is_some() => {
                         return None;
                     }
                     (None, None, Some(base)) => Err(base),

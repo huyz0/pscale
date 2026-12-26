@@ -23,6 +23,10 @@ fn what_a_comment_is_on() {
     for (sql, want) in [
         ("table t", CommentOn::Relation(Commented::Table, t())),
         ("view s.t", CommentOn::Relation(Commented::View, of_s())),
+        (
+            "materialized view t",
+            CommentOn::Relation(Commented::Materialized, t()),
+        ),
         ("index t", CommentOn::Relation(Commented::Index, t())),
         (
             "sequence s.t",
@@ -60,7 +64,6 @@ fn what_no_comment_is_on() {
         ("type t", "0A000"),
         ("role r", "0A000"),
         ("trigger g on t", "0A000"),
-        ("materialized view t", "0A000"),
     ] {
         assert_eq!(err(&format!("comment on {sql} is 'x'")).0, code, "{sql}");
     }

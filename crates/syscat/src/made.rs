@@ -376,17 +376,18 @@ pub(crate) fn in_place(table: &Table, of: &Of<'_>) -> Result<Vec<Vec<Datum>>> {
 /// About how many rows `table` has beside the recorded ones.
 pub(crate) fn count(table: &Table, catalog: &Snapshot) -> usize {
     let (tables, views) = (catalog.tables().len(), catalog.views().len());
+    let queries = catalog.queries().count();
     let sequences = catalog.sequences().count();
     match &*table.def.name {
         "pg_class" => 3 * tables + sequences + views,
         "pg_index" | "pg_constraint" => 3 * tables,
-        "pg_depend" => 7 * tables + 3 * sequences + 6 * views,
+        "pg_depend" => 7 * tables + 3 * sequences + 6 * queries,
         "pg_attribute" => 10 * (tables + views) + 9 * sequences,
         "pg_sequence" => sequences,
         "pg_namespace" => catalog.schemas().count(),
         "pg_description" => catalog.comments().count(),
         "pg_attrdef" => tables,
-        "pg_rewrite" => views,
+        "pg_rewrite" => queries,
         "pg_type" => tables + views,
         "pg_authid" | "pg_database" => 1,
         _ => 0,

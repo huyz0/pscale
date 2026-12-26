@@ -1,5 +1,7 @@
 //! `pg_get_viewdef`.
 
+use std::sync::Arc;
+
 use std::sync::OnceLock;
 
 use pscale_exec::error::{ExecError, Result, SqlState};
@@ -73,7 +75,7 @@ impl Path {
             let o = objects::relations().get(oid)?;
             crate::view(objects::schemas().get(o.schema)?.name, o.name)
         };
-        let own = seen.view_with(oid).cloned();
+        let own = seen.stored_query(oid).cloned().map(Arc::new);
         let is_system = own.is_none();
         let Some(view) = own.or_else(system) else {
             return Ok(Datum::Null);

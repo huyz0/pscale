@@ -1,8 +1,7 @@
 //! Definitions in a database spread over groups that three nodes lead, whose nodes die at every
 //! step of a commit: the catalog's group and the table's agree on what was defined.
 
-/// The nodes here have no object store.
-#[allow(dead_code)]
+#[allow(dead_code)] // The nodes here have no object store.
 mod cell {
     pub struct Cell;
 
@@ -482,16 +481,20 @@ fn no_row_comes_in_a_view_that_is_too_old() {
 }
 
 #[test]
-fn a_search_index_lies_with_the_catalog() {
+fn a_filled_table_lies_where_it_says_and_a_search_index_with_the_catalog() {
     run(async {
         let (mut w, table) = (World::new(1, 3, 3), "create table t (v vector(3))");
         w.settings.txn.several_groups = true;
         w.start_all();
         let (home, _) = (w.elect(1), w.elect(TABLES));
         let mut s = session(&w.until(open(w.store(home, 1))).await, ReadCommitted);
-        let table = format!("{table} with (pscale.group = 2)");
-        w.until(s.ddl(&table)).await.unwrap();
+        let filled = "create table f with (pscale.group = 2) as select 1 as a";
+        for sql in [&format!("{table} with (pscale.group = 2)"), filled] {
+            w.until(s.ddl(sql)).await.unwrap();
+        }
         let made = w.until(s.ddl("create index on t using ivfflat (v)"));
         assert_eq!(session::code(made.await).0, "0A000");
+        let seen = w.until(s.try_catalog()).await.unwrap();
+        assert_eq!(seen.find("public", "f").unwrap().group, TABLES);
     });
 }

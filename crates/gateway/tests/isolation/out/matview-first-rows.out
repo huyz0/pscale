@@ -1,0 +1,220 @@
+permutation s1_serial s2_serial s1_refresh s2_read s2_write s1_commit s2_commit s3_read
+step s1_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_serial
+  done BEGIN
+  ready T
+step s2_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_serial
+  done BEGIN
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY firsts;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_read: SELECT sum(n), count(*) FROM firsts;
+answer s2_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row null | 0
+  done SELECT 1
+  ready T
+step s2_write: INSERT INTO few VALUES (3, 3);
+answer s2_write
+  done INSERT 0 1
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_commit: COMMIT;
+answer s2_commit
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+step s3_read: SELECT sum(n), count(*) FROM firsts;
+answer s3_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row 3 | 2
+  done SELECT 1
+  ready I
+permutation s1_serial s2_serial s1_refresh s2_one s2_write s2_commit s1_commit s3_read
+step s1_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_serial
+  done BEGIN
+  ready T
+step s2_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_serial
+  done BEGIN
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY firsts;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_one: SELECT n FROM firsts WHERE id = 1;
+answer s2_one
+  columns n:23:4:-1:0
+  done SELECT 0
+  ready T
+step s2_write: INSERT INTO few VALUES (3, 3);
+answer s2_write
+  done INSERT 0 1
+  ready T
+step s2_commit: COMMIT;
+answer s2_commit
+  done COMMIT
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+step s3_read: SELECT sum(n), count(*) FROM firsts;
+answer s3_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row null | 0
+  done SELECT 1
+  ready I
+permutation s1_serial s2_serial s2_read s1_refresh s2_write s1_commit s2_commit s3_read
+step s1_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_serial
+  done BEGIN
+  ready T
+step s2_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_serial
+  done BEGIN
+  ready T
+step s2_read: SELECT sum(n), count(*) FROM firsts;
+answer s2_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row null | 0
+  done SELECT 1
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY firsts;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_write: INSERT INTO few VALUES (3, 3);
+answer s2_write
+  done INSERT 0 1
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_commit: COMMIT;
+answer s2_commit
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+step s3_read: SELECT sum(n), count(*) FROM firsts;
+answer s3_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row 3 | 2
+  done SELECT 1
+  ready I
+permutation s1_serial s2_serial s2_one s2_write s1_refresh s2_commit s1_commit s3_read
+step s1_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_serial
+  done BEGIN
+  ready T
+step s2_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_serial
+  done BEGIN
+  ready T
+step s2_one: SELECT n FROM firsts WHERE id = 1;
+answer s2_one
+  columns n:23:4:-1:0
+  done SELECT 0
+  ready T
+step s2_write: INSERT INTO few VALUES (3, 3);
+answer s2_write
+  done INSERT 0 1
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY firsts;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_commit: COMMIT;
+answer s2_commit
+  done COMMIT
+  ready I
+step s1_commit: COMMIT;
+answer s1_commit
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+step s3_read: SELECT sum(n), count(*) FROM firsts;
+answer s3_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row null | 0
+  done SELECT 1
+  ready I
+permutation s1_serial s2_serial s1_refresh s2_read s1_commit s2_write s2_commit s3_read
+step s1_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_serial
+  done BEGIN
+  ready T
+step s2_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_serial
+  done BEGIN
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY firsts;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_read: SELECT sum(n), count(*) FROM firsts;
+answer s2_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row null | 0
+  done SELECT 1
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_write: INSERT INTO few VALUES (3, 3);
+answer s2_write
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step s2_commit: COMMIT;
+answer s2_commit
+  done ROLLBACK
+  ready I
+step s3_read: SELECT sum(n), count(*) FROM firsts;
+answer s3_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row 3 | 2
+  done SELECT 1
+  ready I
+permutation s1_serial s2_serial s1_refresh s1_commit s2_read s2_write s2_commit s3_read
+step s1_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_serial
+  done BEGIN
+  ready T
+step s2_serial: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_serial
+  done BEGIN
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY firsts;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_read: SELECT sum(n), count(*) FROM firsts;
+answer s2_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row 3 | 2
+  done SELECT 1
+  ready T
+step s2_write: INSERT INTO few VALUES (3, 3);
+answer s2_write
+  done INSERT 0 1
+  ready T
+step s2_commit: COMMIT;
+answer s2_commit
+  done COMMIT
+  ready I
+step s3_read: SELECT sum(n), count(*) FROM firsts;
+answer s3_read
+  columns sum:20:8:-1:0 count:20:8:-1:0
+  row 3 | 2
+  done SELECT 1
+  ready I

@@ -8,7 +8,7 @@ use pscale_txn::LockMode;
 use super::{is_free_to_use, is_system};
 use crate::alter::not_a;
 use crate::define::{Notice, error};
-use crate::relations::{Kind, VIEW};
+use crate::relations::{Kind, VIEW, as_table};
 use crate::remove::skipped;
 use crate::snapshot::{Snapshot, Table};
 use crate::stored::corrupt;
@@ -52,6 +52,9 @@ impl Database {
         match (s.of, found.kind()) {
             (Called::Sequence, k) if k != Kind::Sequence => return Err(not_a(name, "a sequence")),
             (Called::View, k) if k != Kind::View => return Err(not_a(name, "a view")),
+            (Called::Materialized, k) if k != Kind::Materialized => {
+                return Err(not_a(name, "a materialized view"));
+            }
             (_, Kind::Index) => {
                 let e = format!("cannot change schema of index \"{}\"", name.name);
                 return Err(SqlError::new(SqlState::WRONG_OBJECT_TYPE, e)
@@ -126,7 +129,8 @@ impl Database {
         let table = known.by_id(id).ok_or_else(corrupt)?;
         let def = &table.def;
         for (id, name) in names_of(table) {
-            self.move_name(txn, (&def.schema, to), name, (id, def.id))
+            let of = as_table(def.id, def.is_materialized() && id == def.id);
+            self.move_name(txn, (&def.schema, to), name, (id, of))
                 .await?;
         }
         self.put_table(

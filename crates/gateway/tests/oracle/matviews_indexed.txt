@@ -1,0 +1,88 @@
+# Indexes of materialized views, and `REFRESH MATERIALIZED VIEW CONCURRENTLY`.
+create table t (id int primary key, k int, s text)
+insert into t select g, g % 10, 's' || g from generate_series(1, 100) g
+create materialized view m as select id, k, s from t
+refresh materialized view concurrently m
+create index m_k on m (k)
+refresh materialized view concurrently m
+create unique index m_id on m (id)
+refresh materialized view concurrently m
+select count(*) from m where k = 3
+select s from m where id = 77
+insert into t values (101, 3, 'new')
+delete from t where id = 77
+refresh materialized view concurrently m
+select count(*) from m where k = 3
+select s from m where id = 77
+select s from m where id = 101
+refresh materialized view concurrently m with no data
+refresh materialized view concurrently m with data
+refresh materialized view m with no data
+refresh materialized view concurrently m
+refresh materialized view m
+select s from m where id = 101
+create materialized view same as select 1 as k from generate_series(1, 2)
+create unique index m_k_unique on same (k)
+create index on m (nothing)
+create index on m (s, k)
+create index if not exists m_k on m (k)
+drop index m_k
+select count(*) from m where k = 3
+# Rows that break a unique index.
+create table d (a int, b int)
+insert into d values (1, 1), (2, 2)
+create materialized view u as select * from d
+create unique index u_a on u (a)
+insert into d values (1, 2)
+refresh materialized view u
+select * from u order by a
+refresh materialized view concurrently u
+delete from d where b = 2
+insert into d values (1, 1)
+refresh materialized view u
+refresh materialized view concurrently u
+select * from u order by a
+delete from d
+insert into d values (null, 1), (null, 1), (3, 3)
+refresh materialized view concurrently u
+select * from u order by a, b
+begin
+insert into d values (3, 4)
+savepoint s
+refresh materialized view u
+rollback to s
+select * from u order by a, b
+commit
+# More rows than are deleted one by one.
+create table big (id int primary key, k int)
+insert into big select g, g % 7 from generate_series(1, 3000) g
+create materialized view b as select id, k from big
+create unique index b_id on b (id)
+create index b_k on b (k)
+update big set k = k + 1
+insert into big select g, 0 from generate_series(3001, 3500) g
+refresh materialized view b
+select k, count(*) from b group by k order by k
+select k from b where id = 3500
+select count(*) from b where k = 0
+insert into big values (4000, 1)
+refresh materialized view concurrently b
+select k from b where id = 4000
+begin
+refresh materialized view b
+update big set k = 100 where id = 1
+refresh materialized view b
+select k from b where id = 1
+rollback
+select k from b where id = 1
+truncate big
+refresh materialized view b
+select count(*) from b
+select k from b where id = 1
+insert into big values (1, 1)
+refresh materialized view b
+select * from b
+drop materialized view b
+create materialized view b as select id from big
+select * from b
+select indexname from pg_indexes where tablename = 'b'

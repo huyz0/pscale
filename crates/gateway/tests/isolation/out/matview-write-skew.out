@@ -1,0 +1,248 @@
+permutation s1_begin s2_begin s1_refresh s2_read s2_insert s1_commit s2_commit
+step s1_begin: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_begin
+  done BEGIN
+  ready T
+step s2_begin: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_begin
+  done BEGIN
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY order_summary;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_read: SELECT max(date) FROM order_summary;
+answer s2_read
+  columns max:1082:4:-1:0
+  row 2022-04-01
+  done SELECT 1
+  ready T
+step s2_insert: INSERT INTO orders VALUES ('2022-04-02', 'orange', 15);
+answer s2_insert
+  done INSERT 0 1
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_commit: COMMIT;
+answer s2_commit
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation s1_begin s2_begin s1_refresh s2_read s2_update s1_commit s2_commit
+step s1_begin: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_begin
+  done BEGIN
+  ready T
+step s2_begin: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_begin
+  done BEGIN
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY order_summary;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_read: SELECT max(date) FROM order_summary;
+answer s2_read
+  columns max:1082:4:-1:0
+  row 2022-04-01
+  done SELECT 1
+  ready T
+step s2_update: UPDATE orders SET num = num + 1;
+answer s2_update
+  done UPDATE 3
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_commit: COMMIT;
+answer s2_commit
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation s1_begin s2_begin s2_read s1_refresh s2_insert s1_commit s2_commit
+step s1_begin: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_begin
+  done BEGIN
+  ready T
+step s2_begin: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_begin
+  done BEGIN
+  ready T
+step s2_read: SELECT max(date) FROM order_summary;
+answer s2_read
+  columns max:1082:4:-1:0
+  row 2022-04-01
+  done SELECT 1
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY order_summary;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_insert: INSERT INTO orders VALUES ('2022-04-02', 'orange', 15);
+answer s2_insert
+  done INSERT 0 1
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_commit: COMMIT;
+answer s2_commit
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation s1_begin s2_begin s2_read s1_refresh s2_update s1_commit s2_commit
+step s1_begin: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_begin
+  done BEGIN
+  ready T
+step s2_begin: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_begin
+  done BEGIN
+  ready T
+step s2_read: SELECT max(date) FROM order_summary;
+answer s2_read
+  columns max:1082:4:-1:0
+  row 2022-04-01
+  done SELECT 1
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY order_summary;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_update: UPDATE orders SET num = num + 1;
+answer s2_update
+  done UPDATE 3
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_commit: COMMIT;
+answer s2_commit
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation s1_begin s2_begin s2_read s2_insert s1_refresh s1_commit s2_commit
+step s1_begin: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_begin
+  done BEGIN
+  ready T
+step s2_begin: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_begin
+  done BEGIN
+  ready T
+step s2_read: SELECT max(date) FROM order_summary;
+answer s2_read
+  columns max:1082:4:-1:0
+  row 2022-04-01
+  done SELECT 1
+  ready T
+step s2_insert: INSERT INTO orders VALUES ('2022-04-02', 'orange', 15);
+answer s2_insert
+  done INSERT 0 1
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY order_summary;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_commit: COMMIT;
+answer s2_commit
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation s1_begin s2_begin s2_read s2_update s1_refresh s1_commit s2_commit
+step s1_begin: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_begin
+  done BEGIN
+  ready T
+step s2_begin: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_begin
+  done BEGIN
+  ready T
+step s2_read: SELECT max(date) FROM order_summary;
+answer s2_read
+  columns max:1082:4:-1:0
+  row 2022-04-01
+  done SELECT 1
+  ready T
+step s2_update: UPDATE orders SET num = num + 1;
+answer s2_update
+  done UPDATE 3
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY order_summary;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_commit: COMMIT;
+answer s2_commit
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation s1_begin s2_begin s1_refresh s2_insert s2_read s1_commit s2_commit
+step s1_begin: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_begin
+  done BEGIN
+  ready T
+step s2_begin: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_begin
+  done BEGIN
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY order_summary;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_insert: INSERT INTO orders VALUES ('2022-04-02', 'orange', 15);
+answer s2_insert
+  done INSERT 0 1
+  ready T
+step s2_read: SELECT max(date) FROM order_summary;
+answer s2_read
+  columns max:1082:4:-1:0
+  row 2022-04-01
+  done SELECT 1
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_commit: COMMIT;
+answer s2_commit
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I
+permutation s1_begin s2_begin s1_refresh s2_update s2_read s1_commit s2_commit
+step s1_begin: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s1_begin
+  done BEGIN
+  ready T
+step s2_begin: BEGIN ISOLATION LEVEL SERIALIZABLE;
+answer s2_begin
+  done BEGIN
+  ready T
+step s1_refresh: REFRESH MATERIALIZED VIEW CONCURRENTLY order_summary;
+answer s1_refresh
+  done REFRESH MATERIALIZED VIEW
+  ready T
+step s2_update: UPDATE orders SET num = num + 1;
+answer s2_update
+  done UPDATE 3
+  ready T
+step s2_read: SELECT max(date) FROM order_summary;
+answer s2_read
+  columns max:1082:4:-1:0
+  row 2022-04-01
+  done SELECT 1
+  ready T
+step s1_commit: COMMIT;
+answer s1_commit
+  done COMMIT
+  ready I
+step s2_commit: COMMIT;
+answer s2_commit
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready I

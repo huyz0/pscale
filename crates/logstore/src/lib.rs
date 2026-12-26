@@ -6,14 +6,13 @@
 //! plaintext. The disk is a [`pscale_sim::LogDisk`]: [`DirDisk`] on a real directory with
 //! direct I/O, `pscale_sim::SimDisk` in tests and simulation.
 
-mod aligned;
 mod direct;
 mod format;
 mod replay;
 mod store;
 
-pub use aligned::AlignedBuf;
 pub use direct::DirDisk;
 pub use format::BLOCK;
+pub use pscale_sim::AlignedBuf;
 pub use replay::{GroupLog, OpenError};
 pub use store::{LogStore, Options};
