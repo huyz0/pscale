@@ -1,0 +1,8 @@
+# A step of scripts/real-tools.sh that this server refuses: the step, its error, the feature it needs. This list only shrinks.
+asyncpg enum	this statement is not supported	CREATE TYPE .. AS ENUM (FR-D2)
+sequelize an enum	DO is not supported	DO, and CREATE TYPE .. AS ENUM (FR-D2)
+django a descending index	DESC and NULLS in an index is not supported	DESC in an index (FR-I1)
+django a partial index	a partial index is not supported	a partial index (FR-I1)
+django an index with more columns	INCLUDE is not supported	INCLUDE in an index (FR-I1)
+rails a descending index	PG::FeatureNotSupported: ERROR:  DESC and NULLS in an index is not supported	DESC in an index (FR-I1)
+rails a partial index	PG::FeatureNotSupported: ERROR:  a partial index is not supported	a partial index (FR-I1)
