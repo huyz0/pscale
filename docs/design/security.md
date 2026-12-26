@@ -206,7 +206,8 @@ bound: (sst_id, offset) already names one place, and an index or filter partitio
   transaction crates every in-memory map is keyed by `DbScoped<K>`; a check refuses a map keyed
   by a bare OID or integer there, and these names are NFR-T3 fuzz targets.
 - **Plans and RLS:** the plan cache key includes the current role, `row_security` and whether RLS
-  applies, as Postgres tracks `rewriteRoleId`. The gateway classify cache is keyed by `db_id` and
+  applies, as Postgres tracks `rewriteRoleId`. Once OQ-122 is built, databases of one
+  project with the same schema share plans that hold no literal's value; BYOK databases share nothing. The gateway classify cache is keyed by `db_id` and
   catalog version. Postgres's `rowsecurity.sql` and `select_views.sql` run as gates. Ported
   builtins carry Postgres's leakproof flags exactly, and non-leakproof quals stay above
   security-barrier views and RLS quals. SECURITY DEFINER functions pin `search_path`; `public`
