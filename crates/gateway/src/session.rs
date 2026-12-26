@@ -11,7 +11,7 @@ use pscale_exec::types::Datum;
 use pscale_sql::cache::CacheKey;
 use pscale_sql::parse::{RawStmt, parse};
 use pscale_sql::types::names_objects;
-use pscale_sql::utility::{Utility, text_of, utility};
+use pscale_sql::utility::{Utility, plain_execute, text_of, utility};
 use pscale_wire::startup::Startup;
 use pscale_wire::{CancelFlag, Format, Output, Params, PgError, Progress, Severity};
 
@@ -198,6 +198,12 @@ impl Session {
             }]));
         }
         let strings = self.gucs.get().bind.standard_conforming_strings;
+        if let Some(e) = plain_execute(sql, strings) {
+            return Ok(VecDeque::from([Part {
+                text: 0..sql.len(),
+                command: Ok(Some(Utility::Execute(Box::new(e)))),
+            }]));
+        }
         let part = |raw: &RawStmt| {
             let text = text_of(sql, raw);
             let at = text.as_ptr() as usize - sql.as_ptr() as usize;
