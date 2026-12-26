@@ -53,6 +53,33 @@ fn a_join_marks_the_tables_with_an_index_on_its_columns() {
         // Not equal columns, or not columns.
         ("select u.y from u join t on t.a > u.x", vec![]),
         ("select u.y from u join t on t.a + 1 = u.x", vec![]),
+        // A column of the index that the scan has a value for already.
+        (
+            "select u.y from u join k on k.q = u.x where k.p = 3",
+            vec!["k_pkey*"],
+        ),
+        (
+            "select u.y from u join k on k.p = 3 and k.p = u.x and k.q = length(u.y)",
+            vec!["k_pkey*"],
+        ),
+        (
+            "select u.y from u join k on k.q = u.x where k.r = 1",
+            vec!["k_rq"],
+        ),
+        // One row by the join's columns, or many of which the scan's value keeps few.
+        (
+            "select u.y from u join t on t.a = u.x where t.b = 3",
+            vec![t],
+        ),
+        (
+            "select u.y from u join k on k.p = u.x where k.r = 1",
+            vec![],
+        ),
+        // The range tests more than that a column has a value.
+        (
+            "select u.y from u join k on k.q = u.x where k.r = 1 and k.q > 3",
+            vec![],
+        ),
         // Read by a key of its own already.
         (
             "select u.y from u join t on t.b = u.x where t.a = 3",

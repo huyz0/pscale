@@ -2,6 +2,8 @@
 
 #[path = "support/client.rs"]
 mod client;
+#[path = "explain/constants.rs"]
+mod constants;
 #[path = "support/server.rs"]
 mod server;
 #[path = "explain/words.rs"]
@@ -41,7 +43,7 @@ const ROWS: &str = "explain (analyze, costs off, timing off, summary off)";
 #[test]
 fn a_join_shows_which_side_it_looks_up_by_key() {
     let (_server, mut c) = tables();
-    let few = "select t.v, u.n from t join u on u.tid = t.id where t.id = 3";
+    let few = "select t.v, u.n from t join u on u.tid = t.id where t.id < 2";
     let shown = [
         "Hash Join",
         "  Hash Cond: (u.tid = t.id)",
@@ -49,7 +51,7 @@ fn a_join_shows_which_side_it_looks_up_by_key() {
         "        Index Cond: (tid = t.id)",
         "  ->  Hash",
         "        ->  Index Scan using t_pkey on t",
-        "              Index Cond: (id = 3)",
+        "              Index Cond: (id < 2)",
     ];
     assert_eq!(plan(&mut c, &format!("explain (costs off) {few}")), shown);
     let ran = [
@@ -59,7 +61,7 @@ fn a_join_shows_which_side_it_looks_up_by_key() {
         "        Index Cond: (tid = t.id)",
         "  ->  Hash (actual rows=1 loops=1)",
         "        ->  Index Scan using t_pkey on t (actual rows=1 loops=1)",
-        "              Index Cond: (id = 3)",
+        "              Index Cond: (id < 2)",
     ];
     assert_eq!(plan(&mut c, &format!("{ROWS} {few}")), ran);
     // With many rows on both sides it reads all of the table, and says so once it ran.
@@ -145,7 +147,7 @@ fn keys_passed_down_through_a_join_are_told_of_where_rows_are_found_by_them() {
     let (_server, mut c) = tables();
     let sql = format!(
         "{ROWS} select count(*) from u left join u x on x.id = u.id + 5000 join t on u.tid = t.id \
-         where t.id = 3"
+         where t.id < 2"
     );
     let ran = plan(&mut c, &sql);
     let at = |s: &str| ran.iter().position(|l| l.trim_start() == s);

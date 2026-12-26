@@ -85,10 +85,11 @@ fn strict_on(e: &Expr, side: &[ColId]) -> bool {
 /// How many nodes the conditions of a statement may get more, all together, by moving down.
 const MOST_ADDED: usize = 1 << 17;
 
-/// Pushes filters down through `rel`.
+/// Pushes filters down through `rel`, and adds those that they imply.
 pub(crate) fn push(rel: Rel) -> Rel {
     let mut room = MOST_ADDED;
-    push_within(rel, &mut room)
+    let rel = push_within(rel, &mut room);
+    super::implied::imply(rel, &mut room)
 }
 
 fn push_within(rel: Rel, room: &mut usize) -> Rel {
@@ -122,7 +123,7 @@ fn push_within(rel: Rel, room: &mut usize) -> Rel {
 }
 
 /// `preds` over `input`, moved as far down as each may go.
-fn push_filter(input: Rel, mut preds: Vec<Expr>, room: &mut usize) -> Rel {
+pub(super) fn push_filter(input: Rel, mut preds: Vec<Expr>, room: &mut usize) -> Rel {
     match input {
         Rel::Filter { input, pred } => {
             let mut inner = Vec::new();

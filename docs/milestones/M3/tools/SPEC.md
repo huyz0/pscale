@@ -5,7 +5,7 @@ Part of [M3](../SPEC.md); owns AC-400..449.
 ## Serves
 
 FR-O1 (`pg_catalog` and `information_schema`), FR-Q4 (`COPY`), FR-Q6 (cursors), FR-Q7 (`EXPLAIN`), FR-O4 (`VACUUM` and `ANALYZE` accepted), the first step to FR-D9 and FR-R1, NFR-L3 (first-contact traffic), NFR-E1 (an idle
-database holds nothing), NFR-L7, OQ-5, OQ-90; FR-Q1 (`LATERAL` and subqueries as values, which psql and every ORM send), OQ-97.
+database holds nothing), NFR-L7, OQ-5, OQ-90, OQ-100; FR-Q1 (`LATERAL` and subqueries as values, which psql and every ORM send), OQ-97.
 
 ## Delta
 
@@ -42,6 +42,7 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - AC-435: a subquery that reads the row around it, at any depth and in any clause, and `LATERAL`, give Postgres's rows and errors, over a recorded corpus and random queries; `EXPLAIN` names them as Postgres does.
 - AC-436: `SELECT DISTINCT ON`, and `ORDER BY` with `USING <` or `>`, give Postgres's rows, columns and errors; where a condition on the columns gives them one value, one row is read.
 - AC-437: a whole row (`t`, `t.*`), `ROW(..)`, a field of either and comparisons of rows give Postgres's rows, names, types and errors, and `row_to_json` and `json_agg` of a row its text; a field of a row made in a subquery is read where the table is, by an index too.
+- AC-438: a column that a join holds equal to a constant's is filtered by that constant on its own side, through views, unions, groupings and outer joins as Postgres does, and rows and errors stay Postgres's; a join finds rows by its keys among those that a constant leaves of a table (OQ-100), also when its plan is cached.
 - AC-440: each recorded tool runs its introspection, a migration and a round of reads and writes against the server; each step that fails is listed with the feature it needs, and the list only shrinks.
 - AC-441: `pg_dump` of the common schema restores into Postgres 17.12 and into the server; the two dumps are equal.
 - AC-442: `VACUUM` and `ANALYZE` take the options and names that Postgres takes and refuse the others as it does; `VACUUM` says in a notice that it does nothing. `LOCK TABLE` keeps out what Postgres's would, waits, times out and is given back as there, but that plain reads and it do not see each other (OQ-90) and that `VACUUM` and `ANALYZE` do not wait; in a block at REPEATABLE READ it comes before the snapshot.
@@ -59,6 +60,7 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - AC-435: `crates/sql/tests/oracle/{describe,results}.sql`, each also run by the reference evaluator; `scripts/subqueries-vs-pg.py`, by hand, random queries with a seed; `crates/exec/src/tests/each.rs` for what is kept from run to run, its memory and errors; `explains.txt` of the gateway.
 - AC-436: `crates/sql/tests/oracle/{describe,errors,results}.sql`, the results also run by the reference evaluator; `crates/exec/tests/plan_fuzz.rs`, random plans; `on_*` of `scripts/shapes-vs-pg.sh`.
 - AC-437: `crates/gateway/tests/oracle/records.txt`; `crates/sql/tests/oracle/{describe,errors,results}.sql`, the results also run by the reference evaluator; `row_*` of `scripts/shapes-vs-pg.sh`.
+- AC-438: `crates/sql/src/plan/tests_{implied,keyed}.rs`; `crates/exec/src/tests/join_few.rs`, what is read of a table; `crates/gateway/tests/explain.rs`, plans that ran; `crates/sql/tests/oracle/results.sql`; `PSCALE_SHAPES=tenants scripts/lookups-vs-pg.sh`.
 - AC-440: `crates/gateway/tests/tools.rs`, 380 queries that 12 tools send (all of FR-O1 but psycopg, which asks nothing of its own), of which 236 give rows, with the answers of Postgres 17.12, and ours where they differ; a script (M3.147) that runs the real tools, each at a pinned version.
 - AC-441: `scripts/dump-vs-pg.sh`, by hand: one schema dumped from both, in every format and with the options that change its queries, is the same text. Restoring needs `ALTER TABLE` (OQ-91), a dump with `--quote-all-identifiers` the setting `quote_all_identifiers`: both are open.
 - AC-442: `crates/gateway/tests/oracle/upkeep.txt`, two sessions; `lock-table.spec` in `tests/isolation`, timeouts; Postgres's `vacuum.sql`.
@@ -72,9 +74,10 @@ A catalog read asks the object store for nothing beyond the database's own catal
 
 | Path | Benchmark | Target against Postgres 17 |
 |---|---|---|
-| psql's `\d t`, all its queries | a script of M3.147 | ≤ 1.0 of its time |
+| psql's `\d t`, all its queries | `scripts/tools-vs-pg.sh` | ≤ 1.0 of its time |
 | drivers' and ORMs' introspection | the same | ≤ 1.0, and ≤ 1 ms each when warm (OQ-5) |
 | `COPY FROM`, 10⁶ rows of 5 columns | the same | ≤ 1.0 of its CPU, goal 0.5 |
+| joins within one tenant's rows | `PSCALE_SHAPES=tenants scripts/lookups-vs-pg.sh` | ≤ 1.0 of its CPU, goal 0.5 |
 | cursors, `PREPARE`, `EXECUTE` | `scripts/cursors-vs-pg.sh` | ≤ 1.0 of its CPU |
 | subqueries that run for each row, `LATERAL` | `PSCALE_SHAPES=subqueries scripts/lookups-vs-pg.sh`, `scripts/shapes-vs-pg.sh` | ≤ 1.0 of its CPU, goal 0.5 |
 | `COPY TO`, the same rows | the same | ≤ 1.0 of its CPU, goal 0.5 |
@@ -91,4 +94,4 @@ A catalog read asks the object store for nothing beyond the database's own catal
 - M3.140: this spec, OQ-90, the types (AC-401). M3.141: `pscale-syscat`, system tables and the functions for psql (AC-400, AC-402 to AC-405, AC-407).
 - M3.142: `COPY` (AC-410 to AC-412). M3.143: cursors and `PREPARE` (AC-420). M3.144: `EXPLAIN` (AC-430).
 - M3.145: `information_schema` and the other views (AC-406). M3.146: `pg_dump`, `VACUUM`, `ANALYZE` and `LOCK TABLE` (AC-441, AC-442) and the queries of the real tools. M3.147: a script that runs those (AC-440), speed, mutants, VERIFIED.md (AC-445, AC-446).
-- M3.148: subqueries as values and `LATERAL` (AC-435). M3.149: settings, statistics and extensions as rows (AC-408). M3.150: `DISTINCT ON` (AC-436). M3.151: sizes in bytes and the last functions tools ask for (AC-409). M3.152: the row types of tables in `pg_type` (AC-402). M3.153: whole rows as values (AC-437). M3.154: snapshots shared between transactions (AC-443).
+- M3.148: subqueries as values and `LATERAL` (AC-435). M3.149: settings, statistics and extensions as rows (AC-408). M3.150: `DISTINCT ON` (AC-436). M3.151: sizes in bytes and the last functions tools ask for (AC-409). M3.152: the row types of tables in `pg_type` (AC-402). M3.153: whole rows as values (AC-437). M3.154: snapshots shared between transactions (AC-443). M3.155: joins within the rows that a constant leaves (AC-438).

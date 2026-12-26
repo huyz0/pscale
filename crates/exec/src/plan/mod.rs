@@ -205,11 +205,14 @@ pub enum PhysicalPlan {
         /// Kept only if true, over the table's columns.
         filter: Option<Expr>,
     },
-    /// The rows of a scan of a whole table; or, once the join above knows that
-    /// it wants a few keys, only those with them, found by an index.
+    /// The rows of a scan of a whole table, or of those with some values in an index's first columns; or,
+    /// once the join above knows that it wants a few keys, only those with them, found by an index.
     Keyed {
-        /// The scan, a [`PhysicalPlan::SeqScan`].
+        /// The scan: a [`PhysicalPlan::SeqScan`], or a [`PhysicalPlan::IndexScan`] in no order.
         input: Box<PhysicalPlan>,
+        /// So many first columns of the index of the latter have one value, which both ends of its
+        /// range are of, and it tests nothing else. 0 for the former.
+        pins: usize,
         /// The index.
         index: IndexRef,
         /// It finds one row at most by each of the join's keys.

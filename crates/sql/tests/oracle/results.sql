@@ -5518,3 +5518,35 @@ select u::text || '!', concat(u, 1), length(u::text) from u order by u
 select max(a), count(row(a, b)), count(s) from (select a, b from t) s
 --# rows
 select a from t where row(a, b) between row(1, 11) and row(3, 5) order by a
+--# rows
+select a, b, x, y from t join u on a = x where a = 1 order by a, x, y
+--# rows
+select a, b, x, y from t left join u on a = x where a = 1 order by a, x, y
+--# rows
+select a, b, x, y from t left join u on a = x and x = 2 order by a, x, y
+--# rows
+select a, b, x, y from u right join t on a = x where a = 2 order by a, x, y
+--# rows
+select t.a, s.a, x from t left join (select a from t where a = 2) s on s.a = t.a left join u on x = s.a order by 1, 2, 3
+--# rows
+select t.a, r.a, x from t join t r on r.a = t.a join u on x = r.a where x = 1 order by 1, 2, 3
+--# rows
+select a from t where a = 1 and not exists (select 1 from u where x = a) order by a
+--# rows
+select a from t where a = 5 and a not in (select x from u) order by a
+--# rows
+select a from t where exists (select 1 from u where x = a and x = 2) order by a
+--# rows
+select v.a, x from (select a from t where a = 1 union all select x from u where x = 1) v join u on x = v.a order by 1, 2
+--# rows
+select v.a, x from (select a::int8 from t) v join u on x = v.a where v.a = 1 order by 1, 2
+--# rows
+select t.a, u.y from t join u on u.y = 'c' and u.x = t.a and t.a = length('ab') order by 1, 2
+--# rows
+select s.a, n, x from (select a, count(*) n from t group by a) s left join u on x = a where a = 2 order by 1, 2, 3
+--# rows
+select t.a, t.b, n from t join (select 1 as n, 1 as m from u) r on t.a = n and t.b = n and t.b = m where t.a = 1 order by 1, 2, 3
+--# rows
+select t.a, t.b, n, y from t join (select 1 as n, 1 as m, y from u union all select 2, 2, y from u) r on t.a = n and t.a = m where t.a = 1 order by 1, 2, 3, 4
+--# rows
+select t.a, r.w from t left join (select 1 as w, t.a from t left join (select 2 as w, x from u) q on t.a = q.w where t.a = 1) r on t.a = r.w where t.a = 1 order by 1, 2
