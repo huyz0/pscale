@@ -2,6 +2,7 @@
 //! straight to its place.
 
 use super::{corrupt, push_bytes};
+use crate::batch::{Column, Values};
 use crate::error::Result;
 use crate::scalar::cast::{input, length_excess};
 use crate::scalar::eval::Env;
@@ -51,6 +52,20 @@ impl Writer {
         match d.bytes() {
             Some(b) => push_bytes(&mut self.bytes, b)?,
             None => packed::pack(d, &mut self.bytes),
+        }
+        self.has(column);
+        Ok(())
+    }
+
+    /// Writes row `at` of `from`, whose type's values lie as those of its own do, into `column`.
+    #[inline]
+    pub fn copy(&mut self, column: usize, from: &Column, at: usize) -> Result<()> {
+        if !from.is_valid(at) {
+            return Ok(());
+        }
+        match &from.values {
+            Values::Bytes { .. } => push_bytes(&mut self.bytes, from.values.bytes(at))?,
+            _ => from.pack(at, &mut self.bytes),
         }
         self.has(column);
         Ok(())
@@ -150,6 +165,66 @@ mod tests {
                     assert_eq!(writer.is_null(i), d.is_null());
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_row_written_from_columns_is_the_encoded_row() {
+        let env = Env::default();
+        // One of each way that a batch has values, with a null behind each.
+        let of = [
+            (TypeKind::Bool, "t"),
+            (TypeKind::Int2, "-12"),
+            (TypeKind::Int4, "7"),
+            (TypeKind::Date, "2024-02-29"),
+            (TypeKind::Int8, "-8"),
+            (TypeKind::Oid, "4000000000"),
+            (TypeKind::Regclass, "42"),
+            (TypeKind::Char, "x"),
+            (TypeKind::Money, "$1.25"),
+            (TypeKind::Time, "01:02:03.4"),
+            (TypeKind::TimestampTz, "2024-02-29 01:02:03+04"),
+            (TypeKind::TimeTz, "01:02:03+04"),
+            (TypeKind::Float4, "1.5"),
+            (TypeKind::Float8, "-0"),
+            (TypeKind::Uuid, "00112233-4455-6677-8899-aabbccddeeff"),
+            (TypeKind::Interval, "1 mon 2 days 3 s"),
+            (TypeKind::Numeric, "1.50"),
+            (TypeKind::Text, "a string"),
+            (TypeKind::Bytea, "\\x0102"),
+            (TypeKind::Jsonb, "[1, {\"a\": null}]"),
+            (TypeKind::Inet, "10.0.0.1/8"),
+            (TypeKind::Varbit, "101"),
+        ];
+        let schema: Vec<Field> = of
+            .iter()
+            .map(|(k, _)| Field::new("c", SqlType::of(*k), true))
+            .collect();
+        let row = |null: usize| {
+            let value = |(i, (k, s)): (usize, &(TypeKind, &str))| match i % 3 == null {
+                true => Datum::Null,
+                false => input(s, SqlType::of(*k), &env).unwrap(),
+            };
+            of.iter().enumerate().map(value).collect::<Vec<_>>()
+        };
+        let rows: Vec<Vec<Datum>> = (0..4).map(row).collect();
+        let mut columns: Vec<Column> = { schema.iter() }
+            .map(|f| Column::with_capacity(f.ty, 4).unwrap())
+            .collect();
+        for row in &rows {
+            for (c, d) in columns.iter_mut().zip(row) {
+                c.push(d).unwrap();
+            }
+        }
+        let mut writer = Writer::default();
+        for (at, row) in rows.iter().enumerate() {
+            writer.begin(of.len()).unwrap();
+            for (i, c) in columns.iter().enumerate() {
+                writer.copy(i, c, at).unwrap();
+            }
+            let mut expected = Vec::new();
+            encode(row, &schema, &mut expected).unwrap();
+            assert_eq!(writer.bytes(), expected, "row {at}");
         }
     }
 

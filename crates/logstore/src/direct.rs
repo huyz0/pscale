@@ -12,9 +12,8 @@ use std::io::{self, Read};
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
-use pscale_sim::LogDisk;
+use pscale_sim::{AlignedBuf, LogDisk};
 
-use crate::aligned::AlignedBuf;
 use crate::format::BLOCK;
 
 /// Zeros reach to a multiple of this.

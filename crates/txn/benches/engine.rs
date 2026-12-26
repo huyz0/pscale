@@ -11,7 +11,7 @@
 use std::alloc::System;
 use std::hint::black_box;
 
-use criterion::{Criterion, criterion_group, criterion_main};
+use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
 use pscale_bucket::Tap;
 use pscale_clock::Timestamp;
 use pscale_sim::SimTime;
@@ -232,5 +232,42 @@ fn bench(c: &mut Criterion) {
     }
 }
 
-criterion_group!(benches, bench, tapped, key_share);
+/// The rows of a table that nobody else sees and as many entries of its index, in one transaction, in order: as writes that only it knows and as others.
+fn filled(c: &mut Criterion) {
+    let mut g = c.benchmark_group("engine/fill");
+    g.sample_size(20);
+    let ways = [("fresh", true), ("derived", false)];
+    for (rows, (how, fresh)) in [KEYS, 20 * KEYS]
+        .into_iter()
+        .flat_map(|n| ways.map(|w| (n, w)))
+    {
+        g.throughput(Throughput::Elements(2 * rows));
+        g.bench_function(format!("{how}/{rows}"), |b| {
+            let new = || Engine::new(Settings::default(), Timestamp::ZERO);
+            let fill = |mut e: Engine| {
+                let t = e.begin(BeginOptions::new(Isolation::ReadCommitted));
+                for (table, value) in [(1, &[1; 60][..]), (2, &[])] {
+                    for i in 0..rows {
+                        // A key of 16 bytes would be the mark of a dropped index.
+                        let mut long = [0; 24];
+                        long[..16].copy_from_slice(&key(table));
+                        long[16..].copy_from_slice(&i.to_be_bytes());
+                        let key = long;
+                        if fresh {
+                            assert!(e.write_fresh(t, &key, value).unwrap());
+                        } else {
+                            e.write_derived(t, &key, Some(value)).unwrap();
+                        }
+                    }
+                }
+                black_box(e.commit(t, &mut Discard).unwrap());
+                e.on_durable(t);
+                e
+            };
+            b.iter_batched(new, fill, BatchSize::PerIteration);
+        });
+    }
+}
+
+criterion_group!(benches, bench, tapped, key_share, filled);
 criterion_main!(benches);

@@ -55,6 +55,9 @@ impl Database {
                     Called::View if found.kind() != Kind::View => {
                         return Err(not_a(&r.relation, "a view"));
                     }
+                    Called::Materialized if found.kind() != Kind::Materialized => {
+                        return Err(not_a(&r.relation, "a materialized view"));
+                    }
                     _ => {}
                 }
                 let name = (&*r.relation.name, &*r.to);
@@ -70,7 +73,7 @@ impl Database {
                 let v = self.view(txn, found.id).await?;
                 self.rename_view_column(txn, &v, from, &r.to)?;
             }
-            Part::Column(_) if !found.is_table() => {
+            Part::Column(_) if !found.has_rows() => {
                 return Err(SqlError::unsupported("renaming a column of an index").into());
             }
             Part::Column(from) => {
@@ -113,7 +116,7 @@ impl Database {
         of: &Relation,
         (from, to): (&str, &str),
     ) -> Result<(), Error> {
-        if !self.claim(txn, &of.schema, to, of.id, of.table).await? {
+        if !{ self.claim(txn, &of.schema, to, of.id, of.written()) }.await? {
             return Err(exists(to));
         }
         self.release(txn, &of.schema, from).await?;
@@ -129,7 +132,7 @@ impl Database {
             return self.put_view(txn, &v);
         }
         let table = self.table(txn, of.table).await?;
-        if of.is_table() {
+        if of.has_rows() {
             return self.put_named(txn, &table, to, table.primary_key_name.as_deref());
         }
         let constraint = |n| {
@@ -266,6 +269,7 @@ impl Database {
             id: id.ok_or_else(corrupt)?,
             table: of.table,
             group: of.group,
+            materialized: false,
         };
         self.rename_relation(txn, &index, (from, to)).await
     }

@@ -141,7 +141,7 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
             g.applied = index;
             for (_, _, w) in g.own.drain(..) {
                 host.dropped(group, w.seq, Dropped::Overwritten);
-                g.spare.push(w);
+                g.spare.push(w.emptied());
             }
             host.reset(group);
         }
@@ -180,7 +180,7 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                 .pop_front_if(|o| o.1 < index || (o.1 == index && o.0 != term))
             {
                 host.dropped(group, w.seq, Dropped::Overwritten);
-                g.spare.push(w);
+                g.spare.push(w.emptied());
             }
             if e.kind != EntryKind::Normal {
                 g.applied = e.index;
@@ -200,7 +200,7 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                             data: &w.data[s..s + l],
                         });
                     });
-                g.spare.push(w);
+                g.spare.push(w.emptied());
                 g.applied = index;
                 continue;
             }

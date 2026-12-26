@@ -88,6 +88,7 @@ impl Caller {
         let what = match catalog.view_with(id) {
             Some(_) => "views",
             None if is_index => "indexes",
+            None if catalog.stored_query(id).is_some() => "materialized views",
             None => "tables",
         };
         let e = format!("cannot open relation \"{name}\"");

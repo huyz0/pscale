@@ -103,8 +103,7 @@ impl Engine {
 
     /// [`Engine::version_at`] with nothing to change, or whose commit it must wait for.
     pub(super) fn version_from(&self, view: View, key: &[u8]) -> Result<Memory<Timestamp>, TxnId> {
-        let writers = self.writers(key);
-        if let Some(w) = self.committing_below(writers, view.ts) {
+        if let Some(w) = self.committing_at(key, view.ts) {
             return Err(w);
         }
         let seen = self.data.get(key, view.ts);

@@ -36,6 +36,8 @@ pub enum Commented {
     Table,
     /// `VIEW`.
     View,
+    /// `MATERIALIZED VIEW`.
+    Materialized,
     /// `INDEX`.
     Index,
     /// `SEQUENCE`.
@@ -67,6 +69,7 @@ pub(super) fn comment(c: &CommentStmt) -> SqlResult<Comment> {
     let on = match ObjectType::try_from(c.objtype) {
         Ok(ObjectType::ObjectTable) => relation(Commented::Table, names)?,
         Ok(ObjectType::ObjectView) => relation(Commented::View, names)?,
+        Ok(ObjectType::ObjectMatview) => relation(Commented::Materialized, names)?,
         Ok(ObjectType::ObjectIndex) => relation(Commented::Index, names)?,
         Ok(ObjectType::ObjectSequence) => relation(Commented::Sequence, names)?,
         Ok(kind @ (ObjectType::ObjectColumn | ObjectType::ObjectTabconstraint)) => {

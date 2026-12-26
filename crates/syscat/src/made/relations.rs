@@ -28,6 +28,9 @@ pub(super) fn number(n: usize) -> i16 {
     n as i16 + 1
 }
 
+/// The kind of a materialized view that nobody may read yet: Postgres says that in another column.
+const UNFILLED: u8 = b'M';
+
 /// What a row of `pg_class` says that another may not.
 struct Relation<'a> {
     id: u32,
@@ -48,7 +51,8 @@ struct Relation<'a> {
 
 impl Relation<'_> {
     fn row(self) -> [Datum; 33] {
-        let is_table = self.kind == b'r';
+        let made = matches!(self.kind, b'm' | UNFILLED);
+        let is_table = self.kind == b'r' || made;
         [
             Oid(self.id),
             text(self.name),
@@ -66,16 +70,17 @@ impl Relation<'_> {
             Bool(self.has_index),
             Bool(false),
             char(b'p'),
-            char(self.kind),
+            char(if made { b'm' } else { self.kind }),
             Int2(self.columns as i16),
             Int2(self.checks as i16),
-            Bool(false),
+            // The one that says what it was filled with.
+            Bool(made),
             // Those that Postgres looks after a foreign key by, on both sides.
             Bool(self.has_triggers),
             Bool(false),
             Bool(false),
             Bool(false),
-            Bool(true),
+            Bool(self.kind != UNFILLED),
             char(if is_table { b'd' } else { b'n' }),
             Bool(false),
             Oid(0),
@@ -95,7 +100,11 @@ pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
                 id: t.def.id,
                 name: &t.def.name,
                 schema: of.schema(&t.def.schema).unwrap_or_default(),
-                kind: b'r',
+                kind: match &t.def.made {
+                    None => b'r',
+                    Some(m) if m.filled => b'm',
+                    Some(_) => UNFILLED,
+                },
                 method: HEAP,
                 columns: t.attributes().count(),
                 has_index: indexes_of(t).next().is_some(),
@@ -253,7 +262,11 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
                 attribute(t.def.id, n, &fixed(name, ty), Kind::Table)?;
             }
             for (i, c) in t.attributes() {
-                attribute(t.def.id, t.attnum(i), c, Kind::Table)?;
+                let of = match t.def.is_materialized() {
+                    true => Kind::View,
+                    false => Kind::Table,
+                };
+                attribute(t.def.id, t.attnum(i), c, of)?;
             }
         }
         for index in indexes_of(t).filter(|i| wanted.has(i.id)) {

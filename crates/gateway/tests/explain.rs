@@ -323,7 +323,7 @@ fn what_is_not_explained_yet_is_refused() {
         ),
         ("explain (memory) select 1", "EXPLAIN option MEMORY"),
         (
-            "explain create table x as select 1",
+            "explain analyze create table x as select 1",
             "EXPLAIN of this statement",
         ),
     ] {

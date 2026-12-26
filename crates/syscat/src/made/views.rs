@@ -56,9 +56,9 @@ pub(crate) fn view_of(rule: u32) -> Option<u32> {
     (rule & RULE != 0).then_some(rule & !RULE)
 }
 
-/// `pg_rewrite`: the rule of each.
+/// `pg_rewrite`: the rule of each, and of each materialized one.
 pub(super) fn rules(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
-    for v in of.catalog.views().filter(|v| wanted.has(rule(v.id))) {
+    for v in of.catalog.queries().filter(|v| wanted.has(rule(v.id))) {
         // The trees are not Postgres's, and are not shown.
         let tree = || text("<>");
         to(&[

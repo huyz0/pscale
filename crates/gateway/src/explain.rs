@@ -74,10 +74,6 @@ impl Session {
         e: &Explain,
         given: Option<(&Mutex<Plan>, &Arc<[Datum]>)>,
     ) -> Result<Rows> {
-        let types = |plan: &Mutex<Plan>| {
-            let plan = plan.lock().unwrap_or_else(PoisonError::into_inner);
-            plan.prepared.params().to_vec()
-        };
         let new = |sql: &str, params| Explaining {
             sql: sql.to_string(),
             params,
@@ -88,7 +84,7 @@ impl Session {
         let lines = match &e.what {
             Explained::Query(part) => {
                 let (params, values) = match given {
-                    Some((plan, values)) => (Some(types(plan)), Arc::clone(values)),
+                    Some((plan, values)) => (Some(Plan::types(plan)), Arc::clone(values)),
                     None => (e.options.generic.then(Vec::new), Arc::default()),
                 };
                 let explaining = new(&part.text, params);
@@ -108,7 +104,7 @@ impl Session {
                     let plan = plan.lock().unwrap_or_else(PoisonError::into_inner);
                     plan.prepared.text().to_string()
                 };
-                let explaining = new(&text, Some(types(plan)));
+                let explaining = new(&text, Some(Plan::types(plan)));
                 self.explained(e, &explaining, params).await?
             }
         };

@@ -59,6 +59,7 @@ impl Engine {
         self.keys.clear();
         self.buffered = 0;
         self.committing.clear();
+        self.unplaced.clear();
         self.doubt = super::prepared::Doubt::default();
         self.settle.waiting.clear();
         self.data.restart();

@@ -86,15 +86,18 @@ pub(crate) fn has_into(s: &SelectStmt) -> bool {
     leftmost(s).into_clause.is_some()
 }
 
+/// Takes the `INTO` out of `s`.
+pub(crate) fn take_into(s: &mut SelectStmt) -> Option<Box<IntoClause>> {
+    match &mut s.larg {
+        Some(left) => take_into(left),
+        None => s.into_clause.take(),
+    }
+}
+
 impl Binder<'_> {
-    /// Binds a set operation at the current query level; `nested` is whether it is a part of
-    /// another query.
-    pub(super) fn set_operation(
-        &mut self,
-        s: &SelectStmt,
-        nested: bool,
-    ) -> SqlResult<(Rel, Vec<OutputColumn>)> {
-        self.no_into(s, nested)?;
+    /// Binds a set operation at the current query level.
+    pub(super) fn set_operation(&mut self, s: &SelectStmt) -> SqlResult<(Rel, Vec<OutputColumn>)> {
+        self.no_into(s)?;
         self.no_locks(s)?;
         self.scope().level.refuses = Some("UNION/INTERSECT/EXCEPT");
         self.with_clause(s.with_clause.as_ref())?;
@@ -137,18 +140,17 @@ impl Binder<'_> {
         Ok((rel, output))
     }
 
-    pub(super) fn no_into(&self, s: &SelectStmt, nested: bool) -> SqlResult<()> {
+    /// Refuses an `INTO` in a query that is not a statement of its own: one that is makes a table, and is
+    /// no query.
+    pub(super) fn no_into(&self, s: &SelectStmt) -> SqlResult<()> {
         let Some(into) = &leftmost(s).into_clause else {
             return Ok(());
         };
-        Err(match nested {
-            false => SqlError::unsupported("SELECT INTO"),
-            true => self.err_at(
-                SqlState::SYNTAX_ERROR,
-                "SELECT ... INTO is not allowed here",
-                into_at(into),
-            ),
-        })
+        Err(self.err_at(
+            SqlState::SYNTAX_ERROR,
+            "SELECT ... INTO is not allowed here",
+            into_at(into),
+        ))
     }
 
     fn no_locks(&self, s: &SelectStmt) -> SqlResult<()> {

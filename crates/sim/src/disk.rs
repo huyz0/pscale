@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::io;
 
-use crate::Entropy;
+use crate::{AlignedBuf, Entropy};
 
 /// The files a log store keeps: numbered, written at offsets, synced, read whole at startup.
 pub trait LogDisk {
@@ -15,6 +15,13 @@ pub trait LogDisk {
     fn create(&mut self, file: u64) -> io::Result<()>;
     /// Writes `data` at `offset`. Under direct I/O both are multiples of 4 KiB.
     fn write_at(&mut self, file: u64, offset: u64, data: &[u8]) -> io::Result<()>;
+    /// [`LogDisk::write_at`] of the contents of `data`, which is empty afterwards: a disk that goes on
+    /// with them may keep the buffer, and leave another.
+    fn write_buf(&mut self, file: u64, offset: u64, data: &mut AlignedBuf) -> io::Result<()> {
+        self.write_at(file, offset, data.data())?;
+        data.clear();
+        Ok(())
+    }
     /// Makes every completed write to `file` durable (`fdatasync`).
     fn sync(&mut self, file: u64) -> io::Result<()>;
     /// Replaces `out` with the file's contents.

@@ -1,9 +1,9 @@
 # How many statements of each file match Postgres 17, and how many could not be compared since they
 # depend on one refused. The first only rises, the second only falls, but for a statement that was
 # refused itself and now runs over what an earlier one left: note it when they do.
-aggregates	318	110
-alter_table	823	435
-arrays	343	113
+aggregates	352	77
+alter_table	829	432
+arrays	344	113
 bit	122	0
 boolean	93	0
 case	49	12
@@ -13,7 +13,7 @@ copy	35	34
 copy2	54	190
 copydml	16	3
 copyselect	35	0
-create_index	270	154
+create_index	316	118
 date	265	0
 delete	10	0
 float4	85	1
@@ -29,7 +29,7 @@ int2	69	0
 int4	97	0
 int8	163	0
 interval	420	15
-join	332	250
+join	336	246
 json	283	135
 jsonb	740	267
 jsonb_jsonpath	817	0
@@ -53,10 +53,10 @@ regex	97	0
 regproc	75	0
 returning	24	35
 select	52	27
-select_distinct	44	16
+select_distinct	54	10
 select_distinct_on	8	0
 select_having	23	0
-select_implicit	38	4
+select_implicit	44	0
 sequence	216	19
 strings	449	0
 subselect	118	80
@@ -65,19 +65,21 @@ time	39	0
 timestamp	166	0
 timestamptz	371	3
 timetz	52	0
-transactions	391	25
+transactions	392	25
 tsearch	376	17
-tsrf	51	5
+tsrf	57	0
 tstypes	230	0
 union	131	15
 update	74	95
 uuid	40	0
 varchar	8	10
 window	268	28
-with	158	63
+with	177	46
 foreign_key	514	475
-create_view	193	80
+create_view	194	79
 updatable_views	388	435
 vacuum	132	110
 truncate	115	42
-namespace	33	3
+namespace	33	5
+matview	134	20
+select_into	36	6

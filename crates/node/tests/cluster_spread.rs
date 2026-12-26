@@ -38,6 +38,7 @@ const OTHERWISE: specs::Excused = specs::Excused {
     by: &[
         ("classroom-scheduling", 6),
         ("insert-conflict-serializable", 1),
+        ("matview-first-rows", 1),
         ("project-manager", 6),
         ("read-only-anomaly-2", 2),
         ("read-write-unique-4", 2),

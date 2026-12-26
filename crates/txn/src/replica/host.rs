@@ -16,7 +16,6 @@ pub(super) struct Submit<'a, D: LogDisk, C: Ciphers, H: Host> {
     pub(super) node: &'a mut Node<D, C>,
     pub(super) host: Deferring<'a, H>,
     pub(super) group: GroupId,
-    pub(super) scratch: &'a mut Vec<u8>,
     pub(super) at: Option<(u64, u32)>,
 }
 
@@ -76,12 +75,10 @@ impl<D: LogDisk, C: Ciphers, H: Host> CommitLog for Submit<'_, D, C, H> {
         let Some((key, _)) = record.writes.first() else {
             return;
         };
-        self.scratch.clear();
-        record.encode_into(self.scratch);
-        self.at = self
-            .node
-            .submit(&mut self.host, self.group, db_of(key), self.scratch)
-            .ok();
+        let len = record.encoded_len();
+        let write = |to: &mut Vec<u8>| record.encode_into(to);
+        let (host, db) = (&mut self.host, db_of(key));
+        self.at = self.node.submit_with(host, self.group, db, len, write).ok();
     }
 }
 

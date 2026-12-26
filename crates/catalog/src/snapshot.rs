@@ -1,5 +1,7 @@
 //! The catalog as of one version.
 
+mod search;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -7,7 +9,7 @@ use pscale_exec::plan::TableRef;
 use pscale_exec::row::{Lacked, Short};
 use pscale_sql::foreign::{ForeignKey, RefAction};
 use pscale_sql::plan::table_ref;
-use pscale_sql::search::{Holds, Method, Options, SearchIndex};
+use pscale_sql::search::SearchIndex;
 use pscale_sql::types::SqlType;
 use pscale_sql::{CheckDef, ColumnDef, Identity, IndexDef, SequenceDef, TableDef};
 use pscale_store::Txn;
@@ -21,8 +23,10 @@ use crate::stored::{
     ADDED, At, CHECKS, COLUMNS, Cursor, FOREIGN, HEAPS, INDEXES, PLACES, SEARCHES, SEQUENCES,
     TABLES, corrupt,
 };
-use crate::view::Views;
+use crate::view::{Views, named};
 use crate::{Database, Error};
+
+use search::search_index;
 
 /// A table with what the planner need not know.
 #[derive(Debug)]
@@ -357,7 +361,7 @@ impl Snapshot {
                 no_inherit: c.flag()?,
             });
         }
-        let views = Views::load(txn, db, (at, only), &mut columns).await?;
+        let (views, mut made) = Views::load(txn, db, (at, only), &mut columns).await?;
         let (mut foreign, mut referred) = read_foreign(txn, db, at, only).await?;
         let mut out = Snapshot {
             version,
@@ -388,6 +392,8 @@ impl Snapshot {
             let searches = searches.remove(&id).unwrap_or_default();
             let mut checks = checks.remove(&id).unwrap_or_default();
             checks.sort_by(|a, b| a.name.cmp(&b.name));
+            let made = made.remove(&id);
+            let made = made.map(|m| Arc::new(named(m, (&schema, &name), &columns)));
             let def = TableDef {
                 id,
                 schema,
@@ -400,9 +406,14 @@ impl Snapshot {
                 rows: None,
                 short,
                 heap: heaps.remove(&id).unwrap_or_default(),
+                made,
             };
             out.insert(Arc::new(Table {
-                rows: table_ref(&def)?,
+                // The planner alone minds that nobody may read it yet.
+                rows: TableRef {
+                    heap: def.heap,
+                    ..table_ref(&def)?
+                },
                 def: Arc::new(def),
                 primary_key_name,
                 primary_key_id,
@@ -424,6 +435,7 @@ impl Snapshot {
             only.is_some() || referred.is_empty(),
             added.is_empty(),
             heaps.is_empty(),
+            made.is_empty(),
             identities.is_empty(),
         ];
         if left.contains(&false) {
@@ -474,20 +486,4 @@ async fn read_foreign(
     // They are looked after by age, whatever tables they are of.
     referred.values_mut().for_each(|v| v.sort_by_key(|k| k.id));
     Ok((own, referred))
-}
-
-/// Reads a row of [`SEARCHES`] after its table's id.
-fn search_index(c: &mut Cursor, width: usize) -> Result<SearchIndex, Error> {
-    let (id, name) = (c.id()?, c.text()?);
-    let method = Method::named(&c.text()?).ok_or_else(corrupt)?;
-    let (class, columns) = (c.text()?, c.ordinals(width)?);
-    let options = Options::of_text(method, &c.text()?).ok_or_else(corrupt)?;
-    Ok(SearchIndex {
-        id,
-        name,
-        method,
-        holds: Holds::of_class(&class, c.id_or_null()?).ok_or_else(corrupt)?,
-        columns,
-        options,
-    })
 }

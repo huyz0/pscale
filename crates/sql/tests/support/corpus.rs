@@ -69,6 +69,20 @@ pub(crate) struct Corpus {
 }
 
 pub(crate) fn load(name: &'static str) -> Corpus {
+    let (secs, cases) = read(name);
+    let mut catalog = MemCatalog::new();
+    for s in secs.iter().filter(|s| s.mode == "setup") {
+        catalog.apply_ddl(&s.body).expect("setup DDL");
+    }
+    Corpus {
+        name,
+        catalog,
+        cases,
+    }
+}
+
+/// A corpus's sections and its fixture's cases, checked fresh.
+pub(crate) fn read(name: &str) -> (Vec<Section>, Vec<Value>) {
     let dir = oracle_dir();
     let text = std::fs::read_to_string(dir.join(format!("{name}.sql"))).expect("corpus");
     let fixture: Value = serde_json::from_str(
@@ -86,21 +100,13 @@ pub(crate) fn load(name: &'static str) -> Corpus {
         (170_000..180_000).contains(&version),
         "{name}.json was recorded from Postgres {version}, not 17"
     );
-    let mut catalog = MemCatalog::new();
-    for s in secs.iter().filter(|s| s.mode == "setup") {
-        catalog.apply_ddl(&s.body).expect("setup DDL");
-    }
     let cases = fixture["cases"].as_array().expect("cases").clone();
     let recorded: Vec<&Section> = secs
         .iter()
         .filter(|s| s.mode != "setup" && s.mode != "nosetup")
         .collect();
     assert_eq!(cases.len(), recorded.len(), "{name}: one case per section");
-    Corpus {
-        name,
-        catalog,
-        cases,
-    }
+    (secs, cases)
 }
 
 /// Per refused feature, the Postgres SQLSTATEs its refusal may stand in for: errors Postgres

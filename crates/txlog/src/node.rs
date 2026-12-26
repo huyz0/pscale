@@ -36,12 +36,24 @@ struct Window {
     recs: Vec<(u64, usize, usize)>,
 }
 
+/// A window's buffer that grew past this is not kept.
+const KEPT: usize = 1 << 20;
+
 impl Window {
-    /// Empties the window, keeping its buffers, as window `seq`.
+    /// Empties the window, keeping its buffers unless a large record made them so, as window `seq`.
     fn clear_for(&mut self, seq: u64) {
         self.seq = seq;
         self.data.clear();
+        if self.data.capacity() > KEPT {
+            self.data = Vec::new();
+        }
         self.recs.clear();
+    }
+
+    /// It to be used again.
+    fn emptied(mut self) -> Self {
+        self.clear_for(self.seq);
+        self
     }
 }
 
@@ -241,6 +253,20 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
         db: u64,
         record: &[u8],
     ) -> Result<(u64, u32), SubmitError> {
+        let write = |to: &mut Vec<u8>| to.extend_from_slice(record);
+        self.submit_with(host, group, db, record.len(), write)
+    }
+
+    /// [`Node::submit`] of a record of `len` bytes that `write` appends to what it is given: a large one is
+    /// not made elsewhere first.
+    pub fn submit_with(
+        &mut self,
+        host: &mut impl Host,
+        group: GroupId,
+        db: u64,
+        len: usize,
+        write: impl FnOnce(&mut Vec<u8>),
+    ) -> Result<(u64, u32), SubmitError> {
         let g = self.groups.get_mut(&group).ok_or(SubmitError::NoGroup)?;
         if g.raft.role() != Role::Leader {
             return Err(SubmitError::NotLeader(g.raft.leader()));
@@ -249,7 +275,7 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
             .has_keys(std::iter::once(db))
             .map_err(|_| SubmitError::NoKey(db))?;
         drop_stale_window(host, group, g);
-        if record.len() >= self.settings.window_bytes && !g.window.recs.is_empty() {
+        if len >= self.settings.window_bytes && !g.window.recs.is_empty() {
             // Raft may refuse the large record; those before it must not fail with it.
             self.close(host, group);
         }
@@ -259,8 +285,9 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
             w.term = g.raft.term();
         }
         let start = w.data.len();
-        w.data.extend_from_slice(record);
-        w.recs.push((db, start, record.len()));
+        write(&mut w.data);
+        debug_assert_eq!(w.data.len(), start + len);
+        w.recs.push((db, start, w.data.len() - start));
         let at = (w.seq, (w.recs.len() - 1) as u32);
         if w.data.len() >= self.settings.window_bytes {
             self.close(host, group);
@@ -437,4 +464,27 @@ fn drop_stale_window(host: &mut impl Host, group: GroupId, g: &mut Group) {
         seq,
         Dropped::Propose(ProposeError::NotLeader(g.raft.leader())),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_keeps_its_buffer_but_a_large_one() {
+        for (size, kept) in [(KEPT, KEPT), (KEPT + 1, 0)] {
+            let mut data = Vec::with_capacity(size);
+            data.push(1);
+            assert_eq!(data.capacity(), size);
+            let w = Window {
+                seq: 5,
+                data,
+                recs: vec![(1, 0, 1)],
+                ..Window::default()
+            };
+            let w = w.emptied();
+            assert!(w.data.is_empty() && w.recs.is_empty());
+            assert_eq!((w.seq, w.data.capacity()), (5, kept));
+        }
+    }
 }

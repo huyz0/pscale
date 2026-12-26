@@ -1,18 +1,35 @@
 //! The entries of a new index: what `CREATE INDEX` writes once the table's lock keeps writers out.
 
+mod entries;
+
 use pscale_exec::batch::Column;
+use pscale_exec::memory::MemoryBudget;
 use pscale_exec::row::Decoder;
 use pscale_exec::scalar::Style;
 use pscale_exec::types::Datum;
 use pscale_sql::{IndexDef, SqlError, SqlState};
-use pscale_store::{Chunk, Txn, blocking};
-use pscale_txn::{RowOp, RowOps};
+use pscale_store::{At, Chunk, Txn, blocking};
+use pscale_txn::{RowOp, RowOps, View};
+
+use entries::Entries;
 
 use crate::define::key_text;
-use crate::entry::{index_entry, row_key};
+use crate::entry::{index_entry, own_columns, row_key};
 use crate::key;
 use crate::snapshot::Table;
 use crate::{Database, Error, Violation};
+
+/// What building an index may use, and how it prints a value in an error.
+#[derive(Clone, Copy)]
+pub struct Building<'a> {
+    /// The memory that its entries are sorted in is held against this.
+    pub memory: &'a MemoryBudget,
+    /// See there.
+    pub style: &'a Style,
+}
+
+/// About the most bytes of entries that are written at once.
+const PIECE: usize = 256 << 10;
 
 /// Makes the entries of an index from rows as they are stored.
 struct Builder<'a> {
@@ -72,21 +89,30 @@ impl<'a> Builder<'a> {
         Ok(())
     }
 
-    /// Adds the writes of the entries for the rows of `chunk` to `ops`, one for each.
-    fn entries(&mut self, chunk: &Chunk, ops: &mut RowOps) -> Result<(), Error> {
+    /// Adds the entries for the rows of `chunk` from that at `from` to `to` until it is full. Returns how many
+    /// of the chunk's are done, with why it failed at the next one.
+    fn entries(
+        &mut self,
+        chunk: &Chunk,
+        from: usize,
+        to: &mut Entries,
+    ) -> (usize, Result<(), Error>) {
         let (mut own, mut key, mut value) = (Vec::new(), Vec::new(), Vec::new());
-        let rows = &self.table.rows;
-        for i in 0..chunk.len() {
-            self.read(chunk.row(i).1)?;
-            row_key(&mut own, self.db, rows, &self.row)?;
-            let row = &self.row;
-            let alone = index_entry(&mut key, &mut value, self.db, rows, self.index, row, &own)?;
-            ops.push(match alone {
-                true => RowOp::Fresh(&key, &value),
-                false => RowOp::Put(&key, &value),
-            });
+        for i in from..chunk.len() {
+            let mut entry = || {
+                self.read(chunk.row(i).1)?;
+                let (db, rows, row) = (self.db, &self.table.rows, &self.row);
+                row_key(&mut own, db, rows, row)?;
+                index_entry(&mut key, &mut value, db, rows, self.index, row, &own)?;
+                Ok(to.push(&key, &value)?)
+            };
+            match entry() {
+                Ok(true) => {}
+                Ok(false) => return (i, Ok(())),
+                Err(e) => return (i, Err(e)),
+            }
         }
-        Ok(())
+        (chunk.len(), Ok(()))
     }
 
     /// `stored` has the key of a row before it.
@@ -112,22 +138,22 @@ impl Database {
         &self,
         txn: &Txn,
         (table, index): (u32, u32),
-        style: &Style,
+        by: Building<'_>,
     ) -> Result<(), Error> {
         let table = self.table(txn, table).await?;
         let index = table.indexes.iter().find(|i| i.id == index);
         let index = index.ok_or_else(crate::stored::corrupt)?;
-        self.build(txn, &table, index, style).await
+        self.build(txn, &table, index, by).await
     }
 
     /// Writes an entry for every row of `table`, as the newest commits and the transaction's own
-    /// writes leave them; its lock keeps writers out. `style` prints a value in an error.
+    /// writes leave them; its lock keeps writers out.
     pub(crate) async fn build(
         &self,
         txn: &Txn,
         table: &Table,
         index: &IndexDef,
-        style: &Style,
+        by: Building<'_>,
     ) -> Result<(), Error> {
         let at = txn.at(table.group).await?;
         let view = txn.view()?;
@@ -140,24 +166,57 @@ impl Database {
         );
         let (start, end) = key::all(&prefix);
         let mut builder = Builder::new(self.id(), table, index)?;
-        let (mut chunk, mut ops) = (Chunk::new(), RowOps::default());
+        let (mut chunk, mut entries) = (Chunk::new(), Entries::new(by.memory.reservation()));
+        let mut done = 0;
         loop {
-            let (start, end) = (start.as_ref(), end.as_ref());
-            at.scan_latest(start.map(|v| &**v), end.map(|v| &**v), &mut chunk)
-                .await?;
-            ops.clear();
+            if done == chunk.len() {
+                let (start, end) = (start.as_ref(), end.as_ref());
+                at.scan_latest(start.map(|v| &**v), end.map(|v| &**v), &mut chunk)
+                    .await?;
+                done = 0;
+            }
             // One that failed has added the rows before it, which may be duplicates.
-            let added = blocking(|| builder.entries(&chunk, &mut ops));
-            let (done, r) = at.run_rows(view, &ops, 0).await;
-            r?;
-            if done < ops.len() {
+            let (now, added) = blocking(|| builder.entries(&chunk, done, &mut entries));
+            done = now;
+            if done == chunk.len() && chunk.more() {
+                continue;
+            }
+            blocking(|| entries.sort());
+            if let Some(own) = write(&at, view, &entries).await? {
                 // Nobody else writes under a new index's id: the key is one of its own.
-                return Err(builder.duplicate(chunk.row(done).1, style)?);
+                prefix.extend_from_slice(&own);
+                let row = { at.read_latest(&prefix, |row| row.map(<[u8]>::to_vec)) }.await?;
+                let row = row.ok_or_else(crate::stored::corrupt)?;
+                return Err(builder.duplicate(&row, by.style)?);
             }
             added?;
-            if !chunk.more() {
+            if done == chunk.len() {
                 return Ok(());
             }
+            entries.clear();
         }
     }
+}
+
+/// Writes `entries` until one has a key that is there already: the key columns of its row, if there is such.
+async fn write(at: &At<'_>, view: View, entries: &Entries) -> Result<Option<Vec<u8>>, Error> {
+    let mut ops = RowOps::default();
+    let mut left = entries.iter().peekable();
+    while left.peek().is_some() {
+        ops.clear();
+        while ops.bytes() < PIECE
+            && let Some((key, value)) = left.next()
+        {
+            ops.push(RowOp::Fresh(key, value));
+        }
+        let (done, r) = at.run_rows(view, &ops, 0).await;
+        r?;
+        if done < ops.len() {
+            let RowOp::Fresh(key, value) = ops.get(done) else {
+                return Err(crate::stored::corrupt());
+            };
+            return Ok(Some(own_columns(key, value)?.to_vec()));
+        }
+    }
+    Ok(None)
 }

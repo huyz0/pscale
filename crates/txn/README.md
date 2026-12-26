@@ -35,6 +35,7 @@ buckets' memory, and the `Replica` that puts it on a txlog group.
   bounded (`53200`). In a database spread over groups instead (decision OQ-79): what a transaction that
   may write read is remembered, at most 64 KiB of it, must still be the newest at `COMMIT`, and is held from `prepare` to
   the outcome.
+- **Writes that only their transaction knows** (`Engine::write_fresh`, OQ-105): rows and entries where nobody else can write, as when a query fills a table that is locked against everybody. They have no place in the lock table; the write set finds them by the sorted runs that they came in, and who reads one while the commit is on its way finds it among that record's writes and waits.
 - **Savepoints** truncate the write set and release locks taken after them. After an error
   inside a savepoint, `rollback_to` makes the transaction usable again with what it held
   before; with no savepoint, an error releases everything at once.

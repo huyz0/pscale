@@ -115,7 +115,7 @@ fn what_is_not_built_is_refused() {
         "alter table t replica identity full",
         "alter table t disable trigger all",
         "alter index i set (fillfactor = 70)",
-        "alter materialized view v owner to me",
+        "alter materialized view v set (fillfactor = 70)",
         "alter type t rename to u",
     ] {
         assert_eq!(err(sql).0, "0A000", "{sql}");

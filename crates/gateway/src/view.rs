@@ -15,7 +15,10 @@ impl Session {
         let new = loop {
             let bind = &self.gucs.get().bind;
             let new = v.read(&self.sized(&seen), bind, &self.env())?;
-            let hold = self.db.data.hold_needed(&seen.txn, &new, &seen.catalog);
+            let hold = self
+                .db
+                .data
+                .hold_needed(&seen.txn, &new.query, &seen.catalog);
             self.stop.unless(pin!(hold)).await?;
             let again = self.see().await?;
             let same = again.catalog.version() == seen.catalog.version();

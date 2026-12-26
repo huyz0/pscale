@@ -163,7 +163,7 @@ impl Binder<'_> {
 
     /// A query that reads itself, which [`Binder::with_order`] found to be a `UNION`.
     fn recursive_query(&mut self, c: &CommonTableExpr, s: &SelectStmt) -> SqlResult<WithItem> {
-        self.no_into(s, true)?;
+        self.no_into(s)?;
         self.with_clause(s.with_clause.as_ref())?;
         let empty = SelectStmt::default();
         let left = self.part(s.larg.as_deref().unwrap_or(&empty), s)?;

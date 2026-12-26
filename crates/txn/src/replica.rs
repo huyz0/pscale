@@ -237,7 +237,6 @@ impl Replica {
                 events: Vec::new(),
             },
             group: self.group,
-            scratch: &mut self.scratch,
             at: None,
         };
         let c = self.engine.commit(id, &mut log)?;

@@ -1,0 +1,38 @@
+# Materialized views and other sessions.
+create table t (a int primary key, b text)
+insert into t values (1, 'x'), (2, 'y')
+create materialized view m as select a, b from t
+create unique index m_a on m (a)
+# Two that refresh it follow one another.
+begin
+insert into t values (3, 'z')
+refresh materialized view m
+@B insert into t values (4, 'w')
+@B & refresh materialized view m
+commit
+@B ?
+select * from m order by a
+# One that is undone leaves the rows there were.
+begin
+delete from t
+refresh materialized view m
+rollback
+@B select * from m order by a
+# What a query names is not dropped meanwhile.
+begin
+create materialized view n as select a from t
+@B & drop table t
+commit
+@B ?
+begin
+drop materialized view n
+@B & refresh materialized view n
+commit
+@B ?
+begin
+alter materialized view m rename to o
+@B & refresh materialized view m
+commit
+@B ?
+refresh materialized view o
+@B select * from o order by a

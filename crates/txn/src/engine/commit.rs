@@ -18,6 +18,7 @@ impl Engine {
         let commit_ts = self.hlc.now(&Now(self.now));
         // A doomed pivot is not ours: dooming another never fails this commit.
         let _ = self.ssi.commit(id, commit_ts);
+        let fresh = self.txns[&id].writes.has_fresh();
         let writes = self.take_writes(id);
         if writes.is_empty() {
             self.release_all(id);
@@ -34,6 +35,9 @@ impl Engine {
         log.append(&record);
         self.txns.get_mut(&id).expect("active").state = State::Committing(record);
         self.committing.insert(id);
+        if fresh {
+            self.unplaced.insert(id);
+        }
         Ok(Commit::Pending(commit_ts))
     }
 

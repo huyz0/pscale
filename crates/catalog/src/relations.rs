@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
-use pscale_sql::{Catalog, Constraint, Needed, TableDef, ViewDef};
+use pscale_sql::{Catalog, Constraint, Materialized, Needed, TableDef, ViewDef};
 
 use crate::snapshot::{Snapshot, Table};
 
@@ -15,10 +15,13 @@ pub(crate) enum Kind {
     Index,
     Sequence,
     View,
+    Materialized,
 }
 
 /// The table of a view: no relation has this number.
 pub(crate) const VIEW: u32 = 1;
+/// That of a materialized view, where its name is written: it is a table with that of its own.
+const MATERIALIZED: u32 = 2;
 
 impl Kind {
     /// What a command says that needs another kind.
@@ -28,6 +31,7 @@ impl Kind {
             Kind::Index => "This operation is not supported for indexes.",
             Kind::Sequence => "This operation is not supported for sequences.",
             Kind::View => "This operation is not supported for views.",
+            Kind::Materialized => "This operation is not supported for materialized views.",
         }
     }
 
@@ -38,6 +42,7 @@ impl Kind {
             Kind::Index => "Use DROP INDEX to remove an index.",
             Kind::Sequence => "Use DROP SEQUENCE to remove a sequence.",
             Kind::View => "Use DROP VIEW to remove a view.",
+            Kind::Materialized => "Use DROP MATERIALIZED VIEW to remove a materialized view.",
         }
     }
 }
@@ -50,11 +55,37 @@ pub(crate) struct Relation {
     pub table: u32,
     /// The group that the table is in.
     pub group: u64,
+    /// Whether it is a materialized view.
+    pub materialized: bool,
+}
+
+/// What is written as the table of table `id`.
+pub(crate) fn as_table(id: u32, materialized: bool) -> u32 {
+    if materialized { MATERIALIZED } else { id }
 }
 
 impl Relation {
+    /// Relation `id` with what is written as its `table`, and that.
+    pub fn table_written(id: u32, table: u32) -> (u32, bool) {
+        match table {
+            MATERIALIZED => (id, true),
+            table => (table, false),
+        }
+    }
+
+    /// What is written as its table.
+    pub fn written(&self) -> u32 {
+        as_table(self.table, self.materialized)
+    }
+
+    /// Whether it is a table or a materialized view.
+    pub fn has_rows(&self) -> bool {
+        self.table == self.id
+    }
+
     pub fn kind(&self) -> Kind {
         match self.table {
+            _ if self.materialized => Kind::Materialized,
             0 => Kind::Sequence,
             VIEW => Kind::View,
             t if t == self.id => Kind::Table,
@@ -110,7 +141,24 @@ impl Snapshot {
         self.views.all()
     }
 
-    /// What the query of view `id` needs of which relations of the database, in their order.
+    /// Its materialized views, by id.
+    pub fn materialized(&self) -> impl Iterator<Item = &Arc<Materialized>> {
+        self.tables().filter_map(|t| t.def.made.as_ref())
+    }
+
+    /// What is stored of queries: its views, and the views that the rows of its materialized ones are of.
+    pub fn queries(&self) -> impl Iterator<Item = &ViewDef> {
+        let views = self.views().map(|v| &**v);
+        views.chain(self.materialized().map(|m| &m.view))
+    }
+
+    /// The view or materialized view with this id.
+    pub fn stored_query(&self, id: u32) -> Option<&ViewDef> {
+        let made = || Some(&self.by_id(id)?.def.made.as_ref()?.view);
+        self.views.by_id(id).map(|v| &**v).or_else(made)
+    }
+
+    /// What the query of view or materialized view `id` needs of which relations of the database, in their order.
     pub fn view_needs(&self, id: u32) -> &[(u32, Needed)] {
         self.views.needs(id)
     }

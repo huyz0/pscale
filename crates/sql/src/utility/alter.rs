@@ -43,6 +43,8 @@ pub struct AlterTable {
     pub of_tables: Option<&'static str>,
     /// The same if a view does not have it either.
     pub not_of_views: Option<&'static str>,
+    /// What it does that a materialized view has none of.
+    pub not_of_materialized: Option<&'static str>,
     sql: String,
 }
 
@@ -204,6 +206,10 @@ pub(super) fn alter(a: &AlterTableStmt, sql: &str) -> SqlResult<AlterTable> {
     let not_of_views = { steps.iter() }
         .find(|s| !owner(&s.2) && !default(&s.2))
         .map(|s| s.1);
+    let statistics = |a: &Action| matches!(a, Action::SetStatistics(_));
+    let not_of_materialized = { steps.iter() }
+        .find(|s| !owner(&s.2) && !statistics(&s.2))
+        .map(|s| s.1);
     if of == Kind::Index || of == Kind::Sequence && of_tables.is_some() {
         return Err(refused());
     }
@@ -215,6 +221,7 @@ pub(super) fn alter(a: &AlterTableStmt, sql: &str) -> SqlResult<AlterTable> {
         steps: steps.into_iter().map(|s| (s.0, s.2)).collect(),
         of_tables,
         not_of_views,
+        not_of_materialized,
         sql: sql.to_string(),
     })
 }

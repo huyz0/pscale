@@ -1,0 +1,718 @@
+> create table t (a int primary key, b text not null, c numeric(6,2) default 1.5)
+done CREATE TABLE
+ready I
+> insert into t values (1, 'one', 1), (2, 'two', 2.25), (3, 'three', null)
+done INSERT 0 3
+ready I
+> create table x as select a, b from t where a > 1
+done SELECT 2
+ready I
+> select * from x order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 2 | two
+row 3 | three
+done SELECT 2
+ready I
+> insert into x values (9, 'nine'), (null, null)
+done INSERT 0 2
+ready I
+> select * from x order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 2 | two
+row 3 | three
+row 9 | nine
+row null | null
+done SELECT 4
+ready I
+> update x set b = 'zwei' where a = 2
+done UPDATE 1
+ready I
+> delete from x where a = 3
+done DELETE 1
+ready I
+> select * from x order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 2 | zwei
+row 9 | nine
+row null | null
+done SELECT 3
+ready I
+> create table x as select 1
+error | S ERROR | C 42P07 | M relation "x" already exists
+ready I
+> create table if not exists x as select 1 / 0
+notice | S NOTICE | C 42P07 | M relation "x" already exists, skipping
+done CREATE TABLE AS
+ready I
+> create table if not exists x as select nothing
+error | S ERROR | C 42703 | M column "nothing" does not exist | P 40
+ready I
+> create table n (x, y) as select a, b, c from t
+done SELECT 3
+ready I
+> select * from n order by x
+columns x:23:4:-1:0 y:25:-1:-1:0 c:1700:-1:393222:0
+row 1 | one | 1.00
+row 2 | two | 2.25
+row 3 | three | null
+done SELECT 3
+ready I
+> create table many (x, y, z, w) as select a, b, c from t
+error | S ERROR | C 42601 | M too many column names were specified
+ready I
+> create table many (x, y, z, w) as select a, b, c from t with no data
+error | S ERROR | C 42601 | M too many column names were specified
+ready I
+> create table twice as select a, a from t
+error | S ERROR | C 42701 | M column "a" specified more than once
+ready I
+> create table twice (x, x) as select a, b from t
+error | S ERROR | C 42701 | M column "x" specified more than once
+ready I
+> create table sys as select a as xmin from t
+error | S ERROR | C 42701 | M column name "xmin" conflicts with a system column name
+ready I
+> create table e as select a, b from t with no data
+done CREATE TABLE AS
+ready I
+> select * from e
+columns a:23:4:-1:0 b:25:-1:-1:0
+done SELECT 0
+ready I
+> insert into e values (1, 'x')
+done INSERT 0 1
+ready I
+> select * from e
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | x
+done SELECT 1
+ready I
+> create table w as select a from t with data
+done SELECT 3
+ready I
+> select * from w order by a
+columns a:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> create table unk as select 'x' as s, null as n
+done SELECT 1
+ready I
+> select s || '!', n from unk
+columns ?column?:25:-1:-1:0 n:25:-1:-1:0
+row x! | null
+done SELECT 1
+ready I
+> create table none as select from t
+done SELECT 3
+ready I
+> select count(*) from none
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> create table v as values (1, 'a'), (2, 'b')
+done SELECT 2
+ready I
+> select * from v order by 1
+columns column1:23:4:-1:0 column2:25:-1:-1:0
+row 1 | a
+row 2 | b
+done SELECT 2
+ready I
+> create table tt as table t
+done SELECT 3
+ready I
+> select * from tt order by a
+columns a:23:4:-1:0 b:25:-1:-1:0 c:1700:-1:393222:0
+row 1 | one | 1.00
+row 2 | two | 2.25
+row 3 | three | null
+done SELECT 3
+ready I
+> create table u as select a from t union select a + 1 from t
+done SELECT 4
+ready I
+> select * from u order by a
+columns a:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+done SELECT 4
+ready I
+> create table p as (select a from t) with no data
+done CREATE TABLE AS
+ready I
+> create table s as select g, g * 2 as d from generate_series(1, 5000) g
+done SELECT 5000
+ready I
+> select count(*), sum(d) from s
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5000 | 25005000
+done SELECT 1
+ready I
+> create table typed as select 'abc'::varchar(5) as v, 1.5::numeric(4,2) as n, 'x'::char(3) as c, array[1,2] as i
+done SELECT 1
+ready I
+> insert into typed values ('abcdef')
+error | S ERROR | C 22001 | M value too long for type character varying(5)
+ready I
+> insert into typed values ('ab', 2.345, 'y')
+done INSERT 0 1
+ready I
+> select * from typed order by v
+columns v:1043:-1:9:0 n:1700:-1:262150:0 c:1042:-1:7:0 i:1007:-1:-1:0
+row ab | 2.35 | y   | null
+row abc | 1.50 | x   | {1,2}
+done SELECT 2
+ready I
+> create table q as with q as (select 1 as a) select * from q
+done SELECT 1
+ready I
+> select * from q
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> create table now_there as select now() as at
+done SELECT 1
+ready I
+> select at <= now() from now_there
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> create table seq as select row_number() over () as r, a from t
+done SELECT 3
+ready I
+> select count(*) from seq
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> create sequence counter
+done CREATE SEQUENCE
+ready I
+> create table numbered as select nextval('counter') as n from t
+done SELECT 3
+ready I
+> select max(n), count(*) from numbered
+columns max:20:8:-1:0 count:20:8:-1:0
+row 3 | 3
+done SELECT 1
+ready I
+> create table bad as select a from t where b
+error | S ERROR | C 42804 | M argument of WHERE must be type boolean, not type text | P 43
+ready I
+> create table bad as select nothing from t
+error | S ERROR | C 42703 | M column "nothing" does not exist | P 28
+ready I
+> create table bad as select 1 / 0 as x
+error | S ERROR | C 22012 | M division by zero
+ready I
+> select * from bad
+error | S ERROR | C 42P01 | M relation "bad" does not exist | P 15
+ready I
+> create table bad as select row(1, 2)
+error | S ERROR | C 42P16 | M column "row" has pseudo-type record
+ready I
+> create table bad as select $1
+error | S ERROR | C 42P02 | M there is no parameter $1 | P 28
+ready I
+> create table nowhere.bad as select 1
+error | S ERROR | C 3F000 | M schema "nowhere" does not exist
+ready I
+> create schema other
+done CREATE SCHEMA
+ready I
+> create table other.x as select 5 as five
+done SELECT 1
+ready I
+> select * from other.x
+columns five:23:4:-1:0
+row 5
+done SELECT 1
+ready I
+> select a, b into i from t where a < 3
+done SELECT 2
+ready I
+> select * from i order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | one
+row 2 | two
+done SELECT 2
+ready I
+> select a, b into i from t
+error | S ERROR | C 42P07 | M relation "i" already exists
+ready I
+> select a into table i2 from t
+done SELECT 3
+ready I
+> select count(*) from i2
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> select a into other.i3 from t order by a limit 1
+done SELECT 1
+ready I
+> select * from other.i3
+columns a:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select /* into nothing */ 'into' as s, a into "I 4" from t
+done SELECT 3
+ready I
+> select * from "I 4" order by a
+columns s:25:-1:-1:0 a:23:4:-1:0
+row into | 1
+row into | 2
+row into | 3
+done SELECT 3
+ready I
+> select 1 as a into i5 union all select 2
+done SELECT 2
+ready I
+> select * from i5 order by a
+columns a:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> with q as (select 7 as a) select a into i6 from q
+done SELECT 1
+ready I
+> select * from i6
+columns a:23:4:-1:0
+row 7
+done SELECT 1
+ready I
+> select 1 union select 2 into i7
+error | S ERROR | C 42601 | M INTO is only allowed on first SELECT of UNION/INTERSECT/EXCEPT | P 30
+ready I
+> select a into i8 from (select 1 as a into i9) z
+error | S ERROR | C 42601 | M SELECT ... INTO is not allowed here | P 43
+ready I
+> select * from (select 1 into i9) z
+error | S ERROR | C 42601 | M SELECT ... INTO is not allowed here | P 30
+ready I
+> insert into t select 1 into i9
+error | S ERROR | C 42601 | M SELECT ... INTO is not allowed here | P 29
+ready I
+> select 'ü' as "ä", a into i10 from t where nothing
+error | S ERROR | C 42703 | M column "nothing" does not exist | P 44
+ready I
+> select 'ü' as "ä", nothing into i10 from t
+error | S ERROR | C 42703 | M column "nothing" does not exist | P 20
+ready I
+> select 'ü' as "ä", a into i10 from t
+done SELECT 3
+ready I
+> select * from i10 order by a
+columns ä:25:-1:-1:0 a:23:4:-1:0
+row ü | 1
+row ü | 2
+row ü | 3
+done SELECT 3
+ready I
+> select nothing into nowhere.i11 from t
+error | S ERROR | C 42703 | M column "nothing" does not exist | P 8
+ready I
+> select 1 into nowhere.i11
+error | S ERROR | C 3F000 | M schema "nowhere" does not exist
+ready I
+> create table i12 as select 1 into i13
+error | S ERROR | C 42601 | M SELECT ... INTO is not allowed here | P 35
+ready I
+> create view i12 as select 1 into i13
+error | S ERROR | C 0A000 | M views must not contain SELECT INTO
+ready I
+> create materialized view i12 as select 1 into i13
+error | S ERROR | C 42601 | M SELECT ... INTO is not allowed here | P 47
+ready I
+> begin
+done BEGIN
+ready T
+> declare c cursor for select 1 into i13
+error | S ERROR | C 42601 | M SELECT ... INTO is not allowed here | P 36
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> create table inside as select a from t
+done SELECT 3
+ready T
+> insert into inside values (77)
+done INSERT 0 1
+ready T
+> select * from inside order by a
+columns a:23:4:-1:0
+row 1
+row 2
+row 3
+row 77
+done SELECT 4
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> create table inside as select 1
+error | S ERROR | C 42P07 | M relation "inside" already exists
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> select a into inside2 from inside
+done SELECT 4
+ready T
+> select count(*) from inside2
+columns count:20:8:-1:0
+row 4
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select * from inside
+error | S ERROR | C 42P01 | M relation "inside" does not exist | P 15
+ready I
+> begin read only
+done BEGIN
+ready T
+> create table ro as select 1
+error | S ERROR | C 25006 | M cannot execute CREATE TABLE AS in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> select 1 into ro
+error | S ERROR | C 25006 | M cannot execute SELECT INTO in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> explain (costs off) create table planned as select a from t where b = 'x'
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: (b = 'x'::text)
+done EXPLAIN
+ready I
+> explain (costs off) create table planned as select a from t where b = 'x' with no data
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: (b = 'x'::text)
+done EXPLAIN
+ready I
+> explain (costs off) select 'ü' as x, a into planned from t where b = 'x'
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: (b = 'x'::text)
+done EXPLAIN
+ready I
+> explain (costs off) with q as (select a from t where b = 'x') select a into other.planned from q
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: (b = 'x'::text)
+done EXPLAIN
+ready I
+> select * from planned
+error | S ERROR | C 42P01 | M relation "planned" does not exist | P 15
+ready I
+> prepare p as select 1 into i14
+done PREPARE
+ready I
+> prepare p as insert into t select 1 into i14
+error | S ERROR | C 42601 | M SELECT ... INTO is not allowed here | P 42
+ready I
+> copy (select 1 into i14) to stdout
+error | S ERROR | C 0A000 | M COPY (SELECT INTO) is not supported
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> select * from x order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 2 | zwei
+row 9 | nine
+row null | null
+done SELECT 3
+ready I
+> alter table x add primary key (a)
+error | S ERROR | C 23502 | M column "a" of relation "x" contains null values | s public | t x | c a
+ready I
+> delete from x where a is null
+done DELETE 1
+ready I
+> alter table x add primary key (a)
+done ALTER TABLE
+ready I
+> insert into x values (2, 'again')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "x_pkey" | D Key (a)=(2) already exists. | s public | t x | n x_pkey
+ready I
+> drop table e
+done DROP TABLE
+ready I
+> create table e (a int, b text)
+done CREATE TABLE
+ready I
+> insert into e values (1, 'x'), (2, 'y'), (3, null)
+done INSERT 0 3
+ready I
+> \parse fill create table e1 as select a, b from e where a > $1
+> \describe s fill
+> \bind - fill ['1']
+> \describe p -
+> \execute - 0
+> \sync
+parsed
+parameters 23
+no data
+bound
+no data
+done SELECT 2
+ready I
+> select * from e1 order by a
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 2 | y
+row 3 | null
+done SELECT 2
+ready I
+> \bind - fill ['1']
+> \execute - 0
+> \sync
+bound
+error | S ERROR | C 42P07 | M relation "e1" already exists
+ready I
+> \parse more create table if not exists e1 as select a, b from e where a > $1
+> \bind - more ['1']
+> \execute - 0
+> \sync
+parsed
+bound
+notice | S NOTICE | C 42P07 | M relation "e1" already exists, skipping
+done CREATE TABLE AS
+ready I
+> \parse many select $1::text as s, a + $2 as n, $3::numeric(6,2) as c, 'it''s' as l, $4::int[] as i into e4 from e where b like $5 or b is null order by $2, a limit $6
+> \describe s many
+> \bind - many ['quo\te%x' '10' '1.005' '{1,2}' '%x%' '5']
+> \execute - 0
+> \sync
+parsed
+parameters 25 23 1700 1007 25 20
+no data
+bound
+done SELECT 2
+ready I
+> select * from e4 order by n
+columns s:25:-1:-1:0 n:23:4:-1:0 c:1700:-1:393222:0 l:25:-1:-1:0 i:1007:-1:-1:0
+row quo\te%x | 11 | 1.01 | it's | {1,2}
+row quo\te%x | 13 | 1.01 | it's | {1,2}
+done SELECT 2
+ready I
+> \parse none create table e5 as select a from e where a = $1 with no data
+> \describe s none
+> \bind - none [null]
+> \execute - 0
+> \sync
+parsed
+parameters 23
+no data
+bound
+done CREATE TABLE AS
+ready I
+> select * from e5
+columns a:23:4:-1:0
+done SELECT 0
+ready I
+> \parse - create table e6 as select $1 as a
+> \describe s -
+> \bind - - ['x']
+> \execute - 0
+> \sync
+parsed
+parameters 25
+no data
+bound
+done SELECT 1
+ready I
+> select * from e6
+columns a:25:-1:-1:0
+row x
+done SELECT 1
+ready I
+> \parse - create materialized view e7 as select a from e where a > $1
+> \sync
+error | S ERROR | C 0A000 | M materialized views may not be defined using bound parameters
+ready I
+> \parse - create table e7 as select nothing from e
+> \sync
+error | S ERROR | C 42703 | M column "nothing" does not exist | P 27
+ready I
+> \parse - create table e7 as select a from e where a = $1 and b = $1
+> \sync
+error | S ERROR | C 42883 | M operator does not exist: text = integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 55
+ready I
+> create table e7 as select $1
+error | S ERROR | C 42P02 | M there is no parameter $1 | P 27
+ready I
+> begin
+done BEGIN
+ready T
+> \parse - create table e8 as select a, count(*) over () as n from (select a from e where a <> $1 union all select $2) x
+> \bind - - ['2' '7']
+> \execute - 0
+> \sync
+parsed
+bound
+done SELECT 3
+ready T
+> select * from e8 order by a
+columns a:23:4:-1:0 n:20:8:-1:0
+row 1 | 3
+row 3 | 3
+row 7 | 3
+done SELECT 3
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select * from e8
+error | S ERROR | C 42P01 | M relation "e8" does not exist | P 15
+ready I
+> \parse into select a * 2 as c into e2 from e
+> \describe s into
+> \bind - into
+> \describe p -
+> \execute - 0
+> \bind - into
+> \execute - 0
+> \sync
+parsed
+parameters 
+no data
+bound
+no data
+done SELECT 3
+bound
+error | S ERROR | C 42P07 | M relation "e2" already exists
+ready I
+> select * from e2 order by c
+error | S ERROR | C 42P01 | M relation "e2" does not exist | P 15
+ready I
+> \bind - into
+> \execute - 0
+> \sync
+bound
+done SELECT 3
+ready I
+> select * from e2 order by c
+columns c:23:4:-1:0
+row 2
+row 4
+row 6
+done SELECT 3
+ready I
+> \parse view create materialized view e3 as select b, count(*) from e group by b
+> \bind - view
+> \describe p -
+> \execute - 0
+> \parse again refresh materialized view e3
+> \describe s again
+> \bind - again
+> \describe p -
+> \execute - 0
+> \sync
+parsed
+bound
+no data
+done SELECT 3
+parsed
+parameters 
+no data
+bound
+no data
+done REFRESH MATERIALIZED VIEW
+ready I
+> select * from e3 order by b
+columns b:25:-1:-1:0 count:20:8:-1:0
+row x | 1
+row y | 1
+row null | 1
+done SELECT 3
+ready I
+> insert into e values (4, 'x')
+done INSERT 0 1
+ready I
+> \bind - again
+> \execute - 0
+> \sync
+bound
+done REFRESH MATERIALIZED VIEW
+ready I
+> select * from e3 order by b
+columns b:25:-1:-1:0 count:20:8:-1:0
+row x | 2
+row y | 1
+row null | 1
+done SELECT 3
+ready I
+> \parse nothing refresh materialized view nothing
+> \sync
+parsed
+ready I
+> \bind - nothing
+> \execute - 0
+> \sync
+bound
+error | S ERROR | C 42P01 | M relation "nothing" does not exist
+ready I
+> create table gone (a int) on commit drop
+error | S ERROR | C 42P16 | M ON COMMIT can only be used on temporary tables
+ready I
+> create table gone (a int, a int) on commit delete rows
+error | S ERROR | C 42P16 | M ON COMMIT can only be used on temporary tables
+ready I
+> create table gone on commit drop as select 1 as a
+error | S ERROR | C 42P16 | M ON COMMIT can only be used on temporary tables
+ready I
+> create table gone on commit delete rows as select 1 as a
+error | S ERROR | C 42P16 | M ON COMMIT can only be used on temporary tables
+ready I
+> create table gone on commit preserve rows as select 1 as a
+error | S ERROR | C 42P16 | M ON COMMIT can only be used on temporary tables
+ready I
+> create table gone (a) on commit drop as select nothing
+error | S ERROR | C 42703 | M column "nothing" does not exist | P 48
+ready I
+> create table there (a int)
+done CREATE TABLE
+ready I
+> create table if not exists there on commit drop as select 1 a
+notice | S NOTICE | C 42P07 | M relation "there" already exists, skipping
+done CREATE TABLE AS
+ready I
+> create table there on commit drop as select 1 a
+error | S ERROR | C 42P07 | M relation "there" already exists
+ready I
+> create table nowhere.there on commit drop as select 1 a
+error | S ERROR | C 3F000 | M schema "nowhere" does not exist
+ready I
+> create table gone (a, b, c) on commit drop as select 1 a
+error | S ERROR | C 42601 | M too many column names were specified
+ready I
+> create table gone on commit drop as select 1 a, 2 a
+error | S ERROR | C 42P16 | M ON COMMIT can only be used on temporary tables
+ready I
+> select * from gone
+error | S ERROR | C 42P01 | M relation "gone" does not exist | P 15
+ready I

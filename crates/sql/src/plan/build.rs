@@ -1,6 +1,8 @@
 //! Building the physical plan from the logical one, node by node: each node's columns are
 //! laid out by ordinal, and its expressions are lowered over its input's layout.
 
+mod name;
+
 use pscale_exec::expr::Expr as X;
 use pscale_exec::plan::{IndexRef, JoinKind as XJoin, PhysicalPlan as P, SetCall, TableRef};
 use pscale_exec::types::Field;
@@ -10,6 +12,8 @@ use crate::bind::names::Names;
 use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{ColId, Expr, JoinKind, Rel};
+
+pub(super) use name::name;
 
 /// A built node and the ids of its output columns, by ordinal.
 pub(crate) struct Built {
@@ -30,7 +34,10 @@ pub fn table_ref(t: &TableDef) -> SqlResult<TableRef> {
             .collect::<SqlResult<_>>()?,
         primary_key: t.primary_key.clone().unwrap_or_default(),
         short: t.short.clone(),
-        heap: t.heap,
+        heap: match &t.made {
+            Some(m) if !m.filled => TableRef::UNFILLED,
+            _ => t.heap,
+        },
     })
 }
 
@@ -63,27 +70,6 @@ pub(crate) struct Builder<'a> {
     pub beside_sets: std::collections::BTreeSet<ColId>,
     /// Those that such calls read of the rows of calls below them.
     pub above: Vec<ColId>,
-}
-
-/// `c<id>`, written without the formatting machinery (a projection names every column).
-pub(super) fn name(id: ColId) -> String {
-    let mut digits = [0u8; 10];
-    let mut n = id;
-    let mut i = digits.len();
-    loop {
-        i -= 1;
-        digits[i] = b'0' + (n % 10) as u8;
-        n /= 10;
-        if n == 0 {
-            break;
-        }
-    }
-    let mut s = String::with_capacity(1 + digits.len() - i);
-    s.push('c');
-    for &d in &digits[i..] {
-        s.push(char::from(d));
-    }
-    s
 }
 
 impl Builder<'_> {
@@ -485,15 +471,5 @@ impl Builder<'_> {
             },
             layout,
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn column_names_are_c_and_the_id() {
-        assert_eq!(super::name(0), "c0");
-        assert_eq!(super::name(7), "c7");
-        assert_eq!(super::name(4_294_967_295), "c4294967295");
     }
 }

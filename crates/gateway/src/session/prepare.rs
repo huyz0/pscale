@@ -1,5 +1,6 @@
 //! Statements that the client prepares, and those that sessions share.
 
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use pscale_sql::cache::{PlanCache, Prepared};
@@ -45,9 +46,10 @@ impl Session {
         }
         if let Some(u) = command? {
             let within = match &u {
-                Utility::Declare(d) => Some(&d.query),
+                Utility::Declare(d) => Some(Cow::Borrowed(&d.query)),
+                Utility::CreateAs(c) => Some(Cow::Owned(c.query()?)),
                 Utility::Explain(e) => match &e.what {
-                    Explained::Query(q) => Some(q),
+                    Explained::Query(q) => Some(Cow::Borrowed(q)),
                     Explained::Execute(_) => None,
                 },
                 _ => None,
@@ -67,6 +69,11 @@ impl Session {
                 let kind = match u {
                     Utility::Declare(d) => Kind::Declared(d, query),
                     Utility::Explain(e) => Kind::Explained(e, query),
+                    Utility::CreateAs(c) if c.materialized && !desc.params.is_empty() => {
+                        let e = "materialized views may not be defined using bound parameters";
+                        return Err(SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, e).into());
+                    }
+                    Utility::CreateAs(c) => Kind::Filled(c, query),
                     _ => return Err(SqlError::internal("a statement within none").into()),
                 };
                 return Ok((Statement::new(kind), desc));

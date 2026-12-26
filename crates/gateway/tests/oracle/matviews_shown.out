@@ -1,0 +1,193 @@
+> create table t (a int primary key, b text)
+done CREATE TABLE
+ready I
+> insert into t values (1, 'x')
+done INSERT 0 1
+ready I
+> create materialized view m as select a, b || '!' as b from t where a > 0 with data
+done SELECT 1
+ready I
+> create materialized view e (x) as select a from m with no data
+done CREATE MATERIALIZED VIEW
+ready I
+> create index m_b on m (b)
+done CREATE INDEX
+ready I
+> create view v as select * from m
+done CREATE VIEW
+ready I
+> select relname, relkind, relispopulated, relhasrules, relhasindex, relreplident, relnatts, relpersistence, reltype <> 0 from pg_class where relname in ('m', 'e', 't', 'v', 'm_b') order by 1
+columns relname:19:64:-1:0 relkind:18:1:-1:0 relispopulated:16:1:-1:0 relhasrules:16:1:-1:0 relhasindex:16:1:-1:0 relreplident:18:1:-1:0 relnatts:21:2:-1:0 relpersistence:18:1:-1:0 ?column?:16:1:-1:0
+row e | m | f | t | f | d | 1 | p | t
+row m | m | t | t | t | d | 2 | p | t
+row m_b | i | t | f | f | n | 1 | p | f
+row t | r | t | f | t | d | 2 | p | t
+row v | v | t | t | f | n | 2 | p | t
+done SELECT 5
+ready I
+> refresh materialized view e
+done REFRESH MATERIALIZED VIEW
+ready I
+> select relname, relispopulated from pg_class where relname = 'e'
+columns relname:19:64:-1:0 relispopulated:16:1:-1:0
+row e | t
+done SELECT 1
+ready I
+> refresh materialized view e with no data
+done REFRESH MATERIALIZED VIEW
+ready I
+> select schemaname, matviewname, tablespace, hasindexes, ispopulated, definition from pg_matviews order by 2
+columns schemaname:19:64:-1:0 matviewname:19:64:-1:0 tablespace:19:64:-1:0 hasindexes:16:1:-1:0 ispopulated:16:1:-1:0 definition:25:-1:-1:0
+row public | e | null | f | f | \x2053454c454354206120415320780a20202046524f4d206d3b
+row public | m | null | t | t | \x2053454c45435420612c0a202020202862207c7c202721273a3a746578742920415320620a20202046524f4d20740a20205748455245202861203e2030293b
+done SELECT 2
+ready I
+> select pg_get_viewdef('m')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420612c0a202020202862207c7c202721273a3a746578742920415320620a20202046524f4d20740a20205748455245202861203e2030293b
+done SELECT 1
+ready I
+> select pg_get_viewdef('m'::regclass, true)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420612c0a2020202062207c7c202721273a3a7465787420415320620a20202046524f4d20740a202057484552452061203e20303b
+done SELECT 1
+ready I
+> select pg_get_viewdef('m'::regclass, 0)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420612c0a2020202062207c7c202721273a3a7465787420415320620a20202046524f4d20740a202057484552452061203e20303b
+done SELECT 1
+ready I
+> select pg_get_viewdef('e'), pg_get_viewdef('v')
+columns pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206120415320780a20202046524f4d206d3b | \x2053454c45435420612c0a20202020620a20202046524f4d206d3b
+done SELECT 1
+ready I
+> select rulename, ev_type, is_instead, pg_get_ruledef(r.oid) from pg_rewrite r where ev_class in ('m'::regclass, 'e'::regclass) order by ev_class
+columns rulename:19:64:-1:0 ev_type:18:1:-1:0 is_instead:16:1:-1:0 pg_get_ruledef:25:-1:-1:0
+row _RETURN | 1 | t | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f207075626c69632e6d20444f20494e5354454144202053454c45435420612c0a202020202862207c7c202721273a3a746578742920415320620a20202046524f4d20740a20205748455245202861203e2030293b
+row _RETURN | 1 | t | \x4352454154452052554c4520225f52455455524e222041530a202020204f4e2053454c45435420544f207075626c69632e6520444f20494e5354454144202053454c454354206120415320780a20202046524f4d206d3b
+done SELECT 2
+ready I
+> select schemaname, tablename, rulename, definition from pg_rules where tablename in ('m', 'e') order by 2
+columns schemaname:19:64:-1:0 tablename:19:64:-1:0 rulename:19:64:-1:0 definition:25:-1:-1:0
+done SELECT 0
+ready I
+> select count(*) from pg_views where viewname in ('m', 'e')
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> select count(*) from pg_tables where tablename in ('m', 'e')
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> select table_name, table_type from information_schema.tables where table_schema = 'public' order by 1
+columns table_name:19:64:-1:0 table_type:1043:-1:-1:0
+row t | BASE TABLE
+row v | VIEW
+done SELECT 2
+ready I
+> select count(*) from information_schema.views where table_schema = 'public'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> select column_name from information_schema.columns where table_name = 'm'
+columns column_name:19:64:-1:0
+done SELECT 0
+ready I
+> select attname, attnum, atttypid::regtype, attnotnull, attndims from pg_attribute where attrelid = 'm'::regclass order by attnum
+columns attname:19:64:-1:0 attnum:21:2:-1:0 atttypid:2206:4:-1:0 attnotnull:16:1:-1:0 attndims:21:2:-1:0
+row tableoid | -6 | oid | t | 0
+row cmax | -5 | cid | t | 0
+row xmax | -4 | xid | t | 0
+row cmin | -3 | cid | t | 0
+row xmin | -2 | xid | t | 0
+row ctid | -1 | tid | t | 0
+row a | 1 | integer | f | 0
+row b | 2 | text | f | 0
+done SELECT 8
+ready I
+> select refobjid::regclass, refobjsubid, classid::regclass, deptype from pg_depend where refobjid in ('t'::regclass, 'm'::regclass) and classid <> 'pg_type'::regclass and refobjsubid > 0 order by 1, 2, 3
+columns refobjid:2205:4:-1:0 refobjsubid:23:4:-1:0 classid:2205:4:-1:0 deptype:18:1:-1:0
+row t | 1 | pg_constraint | a
+row t | 1 | pg_rewrite | n
+row t | 2 | pg_rewrite | n
+row m | 1 | pg_rewrite | n
+row m | 1 | pg_rewrite | n
+row m | 2 | pg_class | a
+row m | 2 | pg_rewrite | n
+done SELECT 7
+ready I
+> select 'm'::regclass, 'm'::regclass::text, to_regclass('m'), 'm'::regtype
+columns regclass:2205:4:-1:0 text:25:-1:-1:0 to_regclass:2205:4:-1:0 regtype:2206:4:-1:0
+row m | m | m | m
+done SELECT 1
+ready I
+> select pg_table_is_visible('m'::regclass), has_table_privilege('m', 'select'), pg_relation_is_updatable('m'::regclass, false)
+columns pg_table_is_visible:16:1:-1:0 has_table_privilege:16:1:-1:0 pg_relation_is_updatable:23:4:-1:0
+row t | t | 0
+done SELECT 1
+ready I
+> select pg_relation_size('m') >= 0, pg_total_relation_size('m') >= 0
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t
+done SELECT 1
+ready I
+> select indexname, indexdef from pg_indexes where tablename = 'm'
+columns indexname:19:64:-1:0 indexdef:25:-1:-1:0
+row m_b | CREATE INDEX m_b ON public.m USING btree (b)
+done SELECT 1
+ready I
+> comment on materialized view m is 'filled'
+done COMMENT
+ready I
+> comment on column m.b is 'exclaimed'
+done COMMENT
+ready I
+> comment on materialized view t is 'x'
+error | S ERROR | C 42809 | M "t" is not a materialized view
+ready I
+> comment on table m is 'x'
+error | S ERROR | C 42809 | M "m" is not a table
+ready I
+> comment on view m is 'x'
+error | S ERROR | C 42809 | M "m" is not a view
+ready I
+> comment on materialized view nothing is 'x'
+error | S ERROR | C 42P01 | M relation "nothing" does not exist
+ready I
+> select obj_description('m'::regclass, 'pg_class'), col_description('m'::regclass, 2)
+columns obj_description:25:-1:-1:0 col_description:25:-1:-1:0
+row filled | exclaimed
+done SELECT 1
+ready I
+> comment on materialized view m is null
+done COMMENT
+ready I
+> select obj_description('m'::regclass, 'pg_class')
+columns obj_description:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> drop materialized view m cascade
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to materialized view e\ndrop cascades to view v
+done DROP MATERIALIZED VIEW
+ready I
+> select count(*) from pg_matviews
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> select count(*) from pg_description where description = 'exclaimed'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> select relname from pg_class where relnamespace = 'public'::regnamespace order by 1
+columns relname:19:64:-1:0
+row t
+row t_pkey
+done SELECT 2
+ready I

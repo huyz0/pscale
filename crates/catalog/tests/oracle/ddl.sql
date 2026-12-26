@@ -1,5 +1,10 @@
 create table a1 (a int primary key, b int, c text);
 create index a1_b on a1 (b);
+create table mt (a int primary key, b text, c int);
+create materialized view mv as select a, b from mt with no data;
+create index mv_a on mv (a);
+create materialized view mw (x, y) as select a, count(*) from mv group by a with no data;
+create view mz as select x from mw;
 --# error
 create table a1 (x int)
 --# error
@@ -262,3 +267,69 @@ create table t (x int unique not deferrable primary key initially immediate)
 create table t (x int, check (x > 0) deferrable)
 --# error
 create table t (x int, check (x > 0) initially deferred)
+--# error
+create materialized view mv as select 1 with no data
+--# error
+create materialized view if not exists mv as select 1 with no data
+--# error
+create materialized view m2 (a, b, c) as select 1, 2 with no data
+--# error
+create table m2 (xmin) as select 1 with no data
+--# error
+create table mv as select 1 with no data
+--# error
+create table nos.m2 as select 1 with no data
+--# error
+drop table mt
+--# error
+drop table mv
+--# error
+drop view mv
+--# error
+drop materialized view mz
+--# error
+drop materialized view mt
+--# error
+drop materialized view mv
+--# error
+drop materialized view mv, mw
+--# error
+alter table mt drop column b
+--# error
+alter table mt drop column c
+--# error
+alter table mt alter column a type bigint
+--# error
+alter table mv drop column a
+--# error
+alter table mv add column z int
+--# error
+alter table mv add primary key (a)
+--# error
+truncate mv
+--# error
+create table m3 (a int references mv (a))
+--# error
+refresh materialized view mt with no data
+--# error
+refresh materialized view mz with no data
+--# error
+refresh materialized view nos.mv with no data
+--# error
+refresh materialized view concurrently mv
+--# error
+alter materialized view mv rename to mw
+--# error
+alter materialized view mt rename to mu
+--# error
+alter materialized view mv rename column a to b
+--# error
+comment on materialized view mt is 'x'
+--# error
+comment on materialized view mz is 'x'
+--# error
+drop materialized view if exists nomv
+--# error
+drop materialized view if exists nos.mv
+--# error
+drop materialized view mv cascade

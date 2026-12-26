@@ -7,7 +7,7 @@ use pscale_txn::LockMode;
 
 use super::{is_system, no_schema};
 use crate::define::Notice;
-use crate::depend::{Member, shown};
+use crate::depend::Member;
 use crate::numbers::OwnNumbers;
 use crate::sequence::called;
 use crate::snapshot::Snapshot;
@@ -62,12 +62,12 @@ impl Database {
         let uses = self.uses_of_members(txn, members, path).await?;
         self.let_go(txn, d.cascade, &dropped, &uses, notices)
             .await?;
-        // The views are gone already.
+        // The views are gone already, those with rows too.
         for s in gone.iter().filter_map(|id| known.sequence_by_id(*id)) {
             self.remove_sequence(txn, s, own).await?;
         }
         for id in gone {
-            if known.by_id(id).is_some() {
+            if known.by_id(id).is_some_and(|t| !t.def.is_materialized()) {
                 let table = self.table(txn, id).await?;
                 self.drop_one(txn, &table).await?;
             }
@@ -83,6 +83,7 @@ impl Database {
 /// Relation `id`, which goes with its schema; none for a sequence that goes with its table.
 fn member(known: &Snapshot, id: u32, path: &[String]) -> Option<Member> {
     let view = known.view_with(id);
+    let mut is_view = view.is_some();
     let (schema, what, parts) = if let Some(v) = view {
         let name = view_called(path, v);
         (&v.schema, name.clone(), vec![(id, name)])
@@ -94,15 +95,17 @@ fn member(known: &Snapshot, id: u32, path: &[String]) -> Option<Member> {
         (&s.schema, name.clone(), vec![(id, name)])
     } else {
         let table = known.by_id(id)?;
-        let name = format!("table {}", shown(path, &table.def.schema, &table.def.name));
+        let mut names = table.called(path);
+        let (_, name) = names.next()?;
+        is_view = table.def.is_materialized();
         let owned = known.owned_by(id).map(|s| (s.id, called(s, path)));
-        let parts = owned.chain(table.called(path)).collect();
+        let parts = owned.chain([(id, name.clone())]).chain(names).collect();
         (&table.def.schema, name, parts)
     };
     Some(Member {
         id,
         what,
-        is_view: view.is_some(),
+        is_view,
         of: format!("schema {schema}"),
         parts,
     })

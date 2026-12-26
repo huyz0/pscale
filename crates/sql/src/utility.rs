@@ -12,6 +12,7 @@ mod cursor;
 mod default;
 mod define;
 mod explain;
+mod filled;
 mod foreign;
 mod index;
 mod maintain;
@@ -39,6 +40,7 @@ pub use define::{
     on_system_column,
 };
 pub use explain::{Explain, Explained};
+pub use filled::{CreateAs, FilledBy, Refresh};
 pub use foreign::NewForeign;
 pub use index::{CreateIndex, Drop, Truncate, key_type};
 pub use maintain::{Lock, TableLock, Vacuum};
@@ -48,7 +50,7 @@ pub use sequence::{AlterSequence, CreateSequence, OwnedBy, SequenceChange, Seque
 pub use settings::{Level, Mode, SetValue};
 pub use view::{CreateView, NewView};
 
-use crate::bind::{inner, string};
+use crate::bind::{has_into, inner, string};
 use crate::error::{SqlError, SqlResult, SqlState};
 use settings::{set, transaction};
 
@@ -135,6 +137,12 @@ pub enum Utility {
     CreateView(Box<CreateView>),
     /// `DROP VIEW`.
     DropView(Drop),
+    /// `CREATE MATERIALIZED VIEW`, `CREATE TABLE AS` or `SELECT INTO`.
+    CreateAs(Box<CreateAs>),
+    /// `REFRESH MATERIALIZED VIEW`.
+    Refresh(Box<Refresh>),
+    /// `DROP MATERIALIZED VIEW`.
+    DropMaterialized(Drop),
     /// `CREATE SEQUENCE`.
     CreateSequence(Box<CreateSequence>),
     /// `ALTER SEQUENCE` with options.
@@ -208,6 +216,9 @@ impl Utility {
             Utility::DropIndex(_) => "DROP INDEX",
             Utility::CreateView(_) => "CREATE VIEW",
             Utility::DropView(_) => "DROP VIEW",
+            Utility::CreateAs(c) => c.tag(),
+            Utility::Refresh(_) => "REFRESH MATERIALIZED VIEW",
+            Utility::DropMaterialized(_) => "DROP MATERIALIZED VIEW",
             Utility::CreateSequence(_) => "CREATE SEQUENCE",
             Utility::AlterSequence(_) => "ALTER SEQUENCE",
             Utility::DropSequence(_) => "DROP SEQUENCE",
@@ -311,6 +322,13 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
         N::CreateSeqStmt(c) => Utility::CreateSequence(Box::new(sequence::create(c, sql)?)),
         N::AlterSeqStmt(a) => Utility::AlterSequence(Box::new(sequence::alter(a, sql)?)),
         N::ViewStmt(v) => Utility::CreateView(Box::new(view::create(sql, text_of(sql, raw), v)?)),
+        N::CreateTableAsStmt(c) => {
+            Utility::CreateAs(Box::new(filled::create(sql, text_of(sql, raw), c)?))
+        }
+        N::SelectStmt(s) if has_into(s) => {
+            Utility::CreateAs(Box::new(filled::select_into(sql, text_of(sql, raw), s)?))
+        }
+        N::RefreshMatViewStmt(r) => Utility::Refresh(Box::new(filled::refresh(sql, r)?)),
         N::CopyStmt(c) => Utility::Copy(Box::new(copy::copy(sql, text_of(sql, raw), c)?)),
         N::VacuumStmt(v) => Utility::Vacuum(maintain::vacuum(sql, v)?),
         N::LockStmt(l) => Utility::Lock(maintain::lock(sql, l)?),

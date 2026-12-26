@@ -14,9 +14,8 @@ use session::{Session, fresh};
 #[test]
 fn definitions_answer_as_postgres_does() {
     run(async {
-        let text = std::fs::read_to_string(corpus::oracle_dir().join("ddl.sql")).unwrap();
-        let setup = corpus::sections(&text).remove(0).body;
-        let cases = corpus::load("ddl").cases;
+        let (mut sections, cases) = corpus::read("ddl");
+        let setup = sections.remove(0).body;
         assert!(cases.len() > 80);
         let (_, db) = fresh().await;
         let lines: Vec<&str> = setup.lines().collect();

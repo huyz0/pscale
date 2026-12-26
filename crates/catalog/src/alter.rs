@@ -13,6 +13,7 @@ mod view;
 
 use std::sync::Arc;
 
+use pscale_exec::memory::MemoryBudget;
 use pscale_exec::scalar::Style;
 use pscale_sql::utility::{Action, AlterTable, Kind as Called, Pass, TableName, is_system_column};
 use pscale_sql::{CheckDef, ColumnDef, SqlError, SqlState, TableDef};
@@ -31,7 +32,7 @@ use crate::relations::{Kind, Relation};
 use crate::remove::skipped;
 use crate::snapshot::{Snapshot, Table};
 use crate::stored::{CHECKS, corrupt, id_datum};
-use crate::{Database, Error};
+use crate::{Building, Database, Error};
 
 /// For whom a definition is changed.
 #[derive(Clone, Copy)]
@@ -40,6 +41,8 @@ pub struct Asker<'a> {
     pub path: &'a [String],
     /// What expressions are read under.
     pub style: &'a Style,
+    /// What sorting the entries of an index holds memory against.
+    pub memory: &'a MemoryBudget,
     /// The transaction's start, likewise.
     pub now: Option<i64>,
     /// The role, the only one there is to them.
@@ -50,6 +53,15 @@ pub struct Asker<'a> {
     pub seen: Option<&'a Snapshot>,
     /// What a new column's default gives the rows that are there.
     pub value: &'a (dyn Fn(&ColumnDef) -> Result<Fill, Error> + Sync),
+}
+
+impl<'a> Asker<'a> {
+    fn building(&self) -> Building<'a> {
+        Building {
+            memory: self.memory,
+            style: self.style,
+        }
+    }
 }
 
 /// What is to be done to the rows of a table after an `ALTER TABLE`: in this order.
@@ -162,10 +174,14 @@ impl Database {
                 return Err(not_a(&a.table, "a sequence"));
             }
             Called::View if found.kind() != Kind::View => return Err(not_a(&a.table, "a view")),
+            Called::Materialized if found.kind() != Kind::Materialized => {
+                return Err(not_a(&a.table, "a materialized view"));
+            }
             _ => {}
         }
         let unfit = match found.kind() {
             Kind::View => a.not_of_views,
+            Kind::Materialized => a.not_of_materialized,
             _ => a.of_tables.filter(|_| !found.is_table()),
         };
         if let Some(action) = unfit {
@@ -183,7 +199,7 @@ impl Database {
             of: a,
             by,
             id: found.id,
-            found: match found.is_table() {
+            found: match found.has_rows() {
                 true => Some(Arc::new(self.table(txn, found.id).await?)),
                 false => None,
             },
@@ -203,7 +219,7 @@ impl Database {
         change.after_types().await?;
         change.catch_up(Pass::Rest).await?;
         let out = change.out;
-        if found.is_table() {
+        if found.has_rows() {
             self.sweep_comments(txn, found.id).await?;
         }
         self.changed(txn, &found).await?;

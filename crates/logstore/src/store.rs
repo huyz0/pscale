@@ -10,9 +10,8 @@ use std::collections::BTreeMap;
 use std::io;
 
 use pscale_raft::{Entry, HardState, Index, Term};
-use pscale_sim::LogDisk;
+use pscale_sim::{AlignedBuf, LogDisk};
 
-use crate::aligned::AlignedBuf;
 use crate::format::Encoder;
 use crate::replay::{GroupLog, OpenError, replay};
 
@@ -186,6 +185,7 @@ impl<D: LogDisk> LogStore<D> {
             self.records += 1;
         }
         for e in entries {
+            self.buf.reserve(e.data.len());
             self.enc().entry(group, e);
             self.records += 1;
         }
@@ -319,12 +319,10 @@ impl<D: LogDisk> LogStore<D> {
         self.enc().end(records);
         self.buf.pad();
         let len = self.buf.len() as u64;
-        self.disk
-            .write_at(self.file, self.offset, self.buf.data())?;
+        self.disk.write_buf(self.file, self.offset, &mut self.buf)?;
         self.inflight = Some((self.file, std::mem::take(&mut self.restating)));
         std::mem::swap(&mut self.marks, &mut self.inflight_marks);
         self.offset += len;
-        self.buf.clear();
         self.records = 0;
         self.urgent = false;
         self.seq += 1;

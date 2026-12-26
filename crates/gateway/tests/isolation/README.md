@@ -2,7 +2,7 @@
 
 `specs/` holds files copied unchanged from the PostgreSQL 17.12 source, directory
 `src/test/isolation/specs/`; `out/` what a Postgres 17.12 answered to them through
-`../support/spec.rs`. Our own are `lock-table`, `net-key-update`, `several-keys-update`,
+`../support/spec.rs`. Our own are `lock-table`, `matview-first-rows`, `matview-many-rows`, `net-key-update`, `several-keys-update`,
 `upsert-free-key`, `upsert-unique-read` and those whose names begin with `keys-`. `../isolation.rs`
 runs every permutation of them on the server.
 
@@ -32,7 +32,7 @@ pscale-gateway --test isolation sort -- --ignored --nocapture` tells it again):
   `lock-nowait`
 - function pg_advisory_lock: `lock-committed-update`, `lock-update-delete`, `nowait-4`,
   `skip-locked-4`, `tuplelock-update`
-- CREATE TABLE AS: `matview-write-skew`, `serializable-parallel-2`, `serializable-parallel-3`,
+- `ALTER TABLE ... SET`: `serializable-parallel-2`, `serializable-parallel-3`,
   `vacuum-no-cleanup-lock`
 - INCLUDE: `insert-conflict-do-nothing-2`, `insert-conflict-do-update-2`,
   `lock-committed-keyupdate`, `lock-update-traversal`

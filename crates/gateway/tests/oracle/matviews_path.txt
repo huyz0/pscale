@@ -1,0 +1,81 @@
+# What the query of a materialized view finds does not depend on the path of who fills it.
+create schema a1
+create schema s2
+create table a1.t (a int)
+insert into a1.t values (1)
+create table s2.t (a int, b int)
+insert into s2.t values (2, 2)
+set search_path = a1, public
+create materialized view public.k as select current_schema() c, to_regclass('t') is not null seen, current_setting('search_path') p, 'a1.t'::regclass::text n, (select x.a from t x) a from t
+select * from public.k
+show search_path
+refresh materialized view public.k
+select * from public.k
+set search_path = s2, public
+refresh materialized view k
+select * from k
+create unique index on k (n)
+refresh materialized view concurrently k
+select * from k
+show search_path
+# Without rows at first.
+create materialized view late as select current_schema() c, a from t with no data
+refresh materialized view late
+select * from late
+# A table is filled on the caller's.
+create table public.kt as select current_schema() c, to_regclass('t') is not null seen, 'a1.t'::regclass::text n, 's2.t'::regclass::text m from t
+select * from kt
+select current_schema() c, 's2.t'::regclass::text m into public.kt2 from t
+select * from kt2
+# What the query sets ends with it.
+create materialized view sets as select set_config('search_path', 'a1', false) p, set_config('extra_float_digits', '0', false) f
+show search_path
+show extra_float_digits
+select * from sets
+refresh materialized view sets
+show search_path
+show extra_float_digits
+# Also after an error, in a transaction and not.
+create table z (a int)
+insert into z values (1)
+create materialized view fails as select 1 / a as q from z
+update z set a = 0
+refresh materialized view fails
+show search_path
+begin
+set local search_path = s2, a1, public
+savepoint s
+refresh materialized view fails
+rollback to s
+show search_path
+refresh materialized view late
+show search_path
+select * from late
+commit
+show search_path
+create materialized view failed as select 1 / a as q from z
+show search_path
+# Rows in errors are written on it, too.
+create table a1.twice (a int)
+insert into a1.twice values (1)
+set search_path = a1, public
+create materialized view many as select 'twice'::regclass n, a from twice
+create unique index on many (n, a)
+insert into twice values (1)
+refresh materialized view concurrently many
+show search_path
+# Names of the system's own schemas are found again without their path.
+create table a1.tables (table_name int)
+set search_path = information_schema, a1
+create materialized view a1.ms as select table_name::text n from tables where table_schema = 'a1' and table_name = 'tables'
+create view a1.vs as select table_name::text n from tables where table_schema = 'a1' and table_name = 'tables'
+set search_path = a1
+select * from ms
+select * from vs
+refresh materialized view ms
+select * from ms
+set search_path = pg_catalog, a1
+create view a1.vc as select relname from pg_class where relname = 'tables' and relkind = 'r'
+set search_path = a1
+create table a1.pg_class (relname text)
+select * from vc

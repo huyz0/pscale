@@ -29,12 +29,15 @@ enum Add {
     Any(Vec<u8>),
     /// So many keys in order behind a start.
     Run(Vec<u8>, u16, bool),
+    /// So many, each put in behind the one before while it goes there.
+    Fill(Vec<u8>, u16),
 }
 
 fn adds() -> impl Strategy<Value = Vec<Add>> {
     let run = (key(), 1..300u16, any::<bool>()).prop_map(|(k, n, down)| Add::Run(k, n, down));
+    let fill = (key(), 1..300u16).prop_map(|(k, n)| Add::Fill(k, n));
     prop::collection::vec(
-        prop_oneof![20 => key().prop_map(Add::Any), 1 => run],
+        prop_oneof![20 => key().prop_map(Add::Any), 1 => run, 1 => fill],
         0..600,
     )
 }
@@ -53,6 +56,28 @@ fn put(tree: &mut Tree<u32>, map: &mut BTreeMap<Vec<u8>, u32>, key: Vec<u8>) {
         }
     }
     assert_eq!(tree.len(), map.len());
+}
+
+fn fill(tree: &mut Tree<u32>, map: &mut BTreeMap<Vec<u8>, u32>, start: &[u8], n: u16) {
+    let mut last: Option<(Place, End)> = None;
+    for i in 0..n {
+        let key = [start, &i.to_be_bytes()].concat();
+        let found = tree.find(&key);
+        if let Some((place, end)) = &mut last {
+            let goes_on = tree.goes_on(*place, &key, end);
+            assert_eq!(goes_on, found == Err(*place), "{key:?}");
+        }
+        let Err(place) = found else {
+            last = None;
+            continue;
+        };
+        let behind = tree.insert(place, Box::from(&*key), map.len() as u32);
+        map.insert(key, map.len() as u32);
+        last = match (behind, last) {
+            (Some(p), Some((before, end))) if before == place => Some((p, end)),
+            (p, _) => p.map(|p| (p, End::Unknown)),
+        };
+    }
 }
 
 fn all<'a>(tree: &'a Tree<u32>, start: Bound<&[u8]>, end: Bound<&[u8]>) -> Vec<(&'a [u8], u32)> {
@@ -76,6 +101,7 @@ proptest! {
                     let i = if down { n - i } else { i };
                     put(&mut tree, &mut map, [&start[..], &i.to_be_bytes()].concat());
                 },
+                Add::Fill(start, n) => fill(&mut tree, &mut map, &start, n),
             }
         }
         let known: Vec<_> = map.keys().cloned().collect();

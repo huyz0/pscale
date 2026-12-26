@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use pg_query::protobuf::node::Node as N;
-use pg_query::protobuf::{DefElem, Node, Token, ViewCheckOption, ViewStmt};
+use pg_query::protobuf::{DefElem, Node, ScanToken, Token, ViewCheckOption, ViewStmt};
 use pscale_exec::func::quote_ident;
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::eval::Env;
@@ -12,7 +12,7 @@ use pscale_exec::scalar::text::parse_bool;
 
 use super::copy::Part;
 use super::define::{TableName, table_name};
-use crate::bind::{NewQuery, Settings, has_into, inner, new_not_updatable, string, view_query};
+use crate::bind::{NewQuery, Settings, has_into, inner, new_not_updatable, stored_query, string};
 use crate::catalog::{Catalog, CheckOption, ViewOptions};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ffi;
@@ -114,7 +114,15 @@ impl CreateView {
             let e = "views must not contain SELECT INTO";
             return Err(SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, e));
         }
-        let (mut query, literals) = view_query(catalog, settings, text, raw).map_err(moved)?;
+        let Some(N::SelectStmt(select)) = v.query.as_deref().and_then(inner) else {
+            return Err(SqlError::internal("a view of no query"));
+        };
+        let writing = || {
+            let e = "views must not contain data-modifying statements in WITH";
+            SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, e)
+        };
+        let bound = stored_query(catalog, settings, text, (select, &[]), writing);
+        let (mut query, literals) = bound.map_err(moved)?;
         let fixed = fixed(text, &literals, env).map_err(moved)?;
         if let Some(e) = &self.refused {
             return Err(e.clone());
@@ -157,63 +165,14 @@ impl CreateView {
         strings: bool,
         fixed: &BTreeMap<u32, String>,
     ) -> SqlResult<String> {
+        let behind: &[&[Token]] = match v.with_check_option() {
+            ViewCheckOption::NoCheckOption => &[],
+            _ => &CHECK_OPTION,
+        };
         let text = &*self.statement.text;
-        if !strings && text.contains('\\') {
-            return Err(SqlError::unsupported(
-                "CREATE VIEW with a backslash without standard_conforming_strings",
-            ));
-        }
-        let lost = || SqlError::internal("a view without the text of its query");
-        let mut tokens = ffi::scan(text, strings).ok_or_else(lost)?;
-        let is = |t: Token| move |n: i32| n == t as i32;
-        while let Some(last) = tokens.last()
-            && (is(Token::Ascii59)(last.token)
-                || is(Token::SqlComment)(last.token)
-                || is(Token::CComment)(last.token))
-        {
-            tokens.pop();
-        }
-        if v.with_check_option() != ViewCheckOption::NoCheckOption {
-            // `WITH [CASCADED | LOCAL] CHECK OPTION`.
-            while let Some(last) = tokens.pop()
-                && !is(Token::With)(last.token)
-            {}
-        }
-        // The first `AS` outside parentheses is before the query.
-        let (mut depth, mut from, mut recursive) = (0, None, false);
-        for t in &tokens {
-            match t.token {
-                n if is(Token::Ascii40)(n) => depth += 1,
-                n if is(Token::Ascii41)(n) => depth -= 1,
-                n if is(Token::Recursive)(n) => recursive = true,
-                n if depth == 0 && is(Token::As)(n) => {
-                    from = Some(t.end as usize);
-                    break;
-                }
-                _ => {}
-            }
-        }
-        let end = tokens.last().map_or(0, |t| t.end as usize);
-        let mut from = from.ok_or_else(lost)?;
-        let mut query = String::new();
-        for (i, t) in tokens.iter().enumerate() {
-            let Some(new) = u32::try_from(t.start).ok().and_then(|at| fixed.get(&at)) else {
-                continue;
-            };
-            if tokens
-                .get(i + 1)
-                .is_some_and(|n| is(Token::Uescape)(n.token))
-            {
-                return Err(SqlError::unsupported("a date with UESCAPE in a view"));
-            }
-            query.push_str(text.get(from..t.start as usize).ok_or_else(lost)?);
-            query.push_str(new);
-            from = t.end as usize;
-        }
-        query.push_str(text.get(from..end).ok_or_else(lost)?);
-        let query = query.trim();
+        let (query, recursive) = query_text(text, strings, fixed, Begins::BehindAs, behind)?;
         if !recursive {
-            return Ok(query.to_string());
+            return Ok(query);
         }
         // `makeRecursiveViewSelect`.
         let columns: Vec<String> = self.columns.iter().map(|c| quote_ident(c)).collect();
@@ -224,10 +183,105 @@ impl CreateView {
     }
 }
 
+/// `WITH [CASCADED | LOCAL] CHECK OPTION`.
+const CHECK_OPTION: [&[Token]; 3] = [
+    &[Token::With, Token::Check, Token::Option],
+    &[Token::With, Token::Cascaded, Token::Check, Token::Option],
+    &[Token::With, Token::Local, Token::Check, Token::Option],
+];
+
+/// Where a query begins in the statement that has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Begins {
+    /// With it.
+    AtOnce,
+    /// Behind the first `AS` outside parentheses.
+    BehindAs,
+}
+
+/// The tokens of `text`, but for comments and what ends it.
+pub(super) fn code(text: &str, strings: bool) -> Option<Vec<ScanToken>> {
+    let mut tokens = ffi::scan(text, strings)?;
+    tokens.retain(|t| ![Token::SqlComment as i32, Token::CComment as i32].contains(&t.token));
+    while tokens
+        .pop_if(|t| t.token == Token::Ascii59 as i32)
+        .is_some()
+    {}
+    Some(tokens)
+}
+
+/// `tokens` without the one of `behind` that they end with, if any.
+pub(super) fn without<'a>(tokens: &'a [ScanToken], behind: &[&[Token]]) -> &'a [ScanToken] {
+    let mut ends = behind.iter().filter_map(|with| {
+        let (query, last) = tokens.split_at(tokens.len().checked_sub(with.len())?);
+        let last = last.iter().map(|t| t.token);
+        last.eq(with.iter().map(|t| *t as i32)).then_some(query)
+    });
+    ends.next().unwrap_or(tokens)
+}
+
+/// The text of the query that `begins` in `text`, a statement, with the strings that are `fixed`, by where
+/// they start; and whether the statement says `RECURSIVE` before it. What stands `behind` the query, one of
+/// these, is no part of it. It is read with `standard_conforming_strings`.
+pub(super) fn query_text(
+    text: &str,
+    strings: bool,
+    fixed: &BTreeMap<u32, String>,
+    begins: Begins,
+    behind: &[&[Token]],
+) -> SqlResult<(String, bool)> {
+    if !strings && text.contains('\\') {
+        return Err(SqlError::unsupported(
+            "a backslash in a stored query without standard_conforming_strings",
+        ));
+    }
+    let lost = || SqlError::internal("a view without the text of its query");
+    let is = |t: Token| move |n: i32| n == t as i32;
+    let all = code(text, strings).ok_or_else(lost)?;
+    let tokens = without(&all, behind);
+    let (mut depth, mut recursive) = (0, false);
+    let mut from = (begins == Begins::AtOnce).then_some(0);
+    for t in tokens {
+        if from.is_some() {
+            break;
+        }
+        match t.token {
+            n if is(Token::Ascii40)(n) => depth += 1,
+            n if is(Token::Ascii41)(n) => depth -= 1,
+            n if is(Token::Recursive)(n) => recursive = true,
+            n if depth == 0 && is(Token::As)(n) => from = Some(t.end as usize),
+            _ => {}
+        }
+    }
+    let end = tokens.last().map_or(0, |t| t.end as usize);
+    let mut from = from.ok_or_else(lost)?;
+    let mut query = String::new();
+    for (i, t) in tokens.iter().enumerate() {
+        let Some(new) = u32::try_from(t.start).ok().and_then(|at| fixed.get(&at)) else {
+            continue;
+        };
+        if tokens
+            .get(i + 1)
+            .is_some_and(|n| is(Token::Uescape)(n.token))
+        {
+            return Err(SqlError::unsupported("a date with UESCAPE in a view"));
+        }
+        query.push_str(text.get(from..t.start as usize).ok_or_else(lost)?);
+        query.push_str(new);
+        from = t.end as usize;
+    }
+    query.push_str(text.get(from..end).ok_or_else(lost)?);
+    Ok((query.trim().to_string(), recursive))
+}
+
 /// What is written for the `literals` of `text` that another session may read otherwise, by where they
 /// start: dates and times, in the one form that every `DateStyle` reads alike, and lists of relations, by
 /// their numbers. All are read here, as Postgres reads them when it makes the view.
-fn fixed(text: &str, literals: &[Slot], env: &Env<'_>) -> SqlResult<BTreeMap<u32, String>> {
+pub(super) fn fixed(
+    text: &str,
+    literals: &[Slot],
+    env: &Env<'_>,
+) -> SqlResult<BTreeMap<u32, String>> {
     let mut out: BTreeMap<u32, String> = BTreeMap::new();
     for slot in literals {
         if !matches!(slot.value, Value::Str(_)) || slot.ty.oid == REGCLASS {

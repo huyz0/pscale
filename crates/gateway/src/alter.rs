@@ -52,6 +52,7 @@ impl Session {
         let by = Asker {
             path: &d.bind.search_path,
             style: &d.style,
+            memory: &self.queries,
             now: Some(self.block.now()),
             user: self.gucs.user(),
             own: &self.block.lent.numbers.own,
@@ -77,8 +78,8 @@ impl Session {
         }
         let txn = self.define()?;
         for index in &altered.indexes {
-            let (db, style) = (&self.db.data, &self.gucs.get().style);
-            let built = Box::pin(db.build_index(&txn, (altered.table, *index), style));
+            let (db, by) = (&self.db.data, self.building());
+            let built = Box::pin(db.build_index(&txn, (altered.table, *index), by));
             self.stop.unless(pin!(built)).await?;
         }
         for key in &altered.foreign {

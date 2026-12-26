@@ -57,7 +57,7 @@ impl Engine {
         self.active(id)?;
         let View { ts, mark, .. } = view;
         if self.own_write(id, key, mark).is_none() {
-            if let Some(w) = self.committing_below(self.writers(key), ts) {
+            if let Some(w) = self.committing_at(key, ts) {
                 return Ok(self.wait_for_commit(id, w));
             }
             if self.remembers(id) {

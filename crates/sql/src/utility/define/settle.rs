@@ -106,6 +106,7 @@ impl NewTable<'_> {
             rows: None,
             short: None,
             heap: 0,
+            made: None,
         };
         for k in std::mem::take(&mut self.conditions) {
             let none = Node::default();

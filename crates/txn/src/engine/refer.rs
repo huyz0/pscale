@@ -62,7 +62,7 @@ impl Engine {
                 false => Step::Wait(w),
             });
         }
-        let own = slot.and_then(|s| s.write_of(id));
+        let own = self.own_newest(id, slot, key);
         let own = own.and_then(|at| self.txns[&id].writes.get_at(at, usize::MAX));
         let said = match own.map(|v| v.is_some()) {
             Some(true) => Some(Referred::Kept),

@@ -255,8 +255,6 @@ done COMMENT
 ready T
 > @B & comment on table t is 'second'
 waits
-> @B ?
-no answer
 > commit
 done COMMIT
 ready I

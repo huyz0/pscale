@@ -24,10 +24,10 @@ impl Binder<'_> {
             self.scopes.push(super::Scope::default());
         }
         let bound = if super::setops::is_set_operation(s) {
-            self.set_operation(s, nested)?
+            self.set_operation(s)?
         } else {
             self.with_clause(s.with_clause.as_ref())?;
-            self.no_into(s, nested)?;
+            self.no_into(s)?;
             self.select_itself(s, inserted)?
         };
         self.draw_over(s);

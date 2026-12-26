@@ -149,7 +149,7 @@ impl Engine {
         let look = self.keys.look(key);
         let slot = look.id.map(|at| &self.keys[at]);
         let contended = slot.is_some_and(|s| s.writers().iter().any(|w| w.txn != id));
-        let own = slot.and_then(|s| s.write_of(id));
+        let own = self.own_newest(id, slot, key);
         let own = own.and_then(|at| self.txns[&id].writes.get_at(at, usize::MAX));
         let own = own.map(|v| v.is_some());
         let live = match own {
@@ -238,7 +238,7 @@ impl Engine {
                 return Ok(self.wait_for_commit(id, w));
             }
             let txn = &self.txns[&id];
-            let newest = slot.and_then(|s| s.write_of(id));
+            let newest = self.own_newest(id, slot, &at);
             // The versions it did not see come first: whoever holds the key now, this statement
             // too, may have put another row under it once the one it looks for was gone. Only an
             // own write that the view sees kept every other from the key.
@@ -304,7 +304,7 @@ impl Engine {
         if slot.is_some_and(|s| s.writers().iter().any(|w| w.txn != id)) {
             return false;
         }
-        match slot.and_then(|s| s.write_of(id)) {
+        match self.own_newest(id, slot, key) {
             Some(own) if own as usize >= view.mark => false,
             // Its lock has kept others from the key since.
             Some(own) if self.txns[&id].writes.get_at(own, view.mark).is_some() => true,

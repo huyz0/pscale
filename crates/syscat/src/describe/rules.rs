@@ -38,7 +38,7 @@ impl Path {
         let seen = self.directory.seen();
         let own = seen
             .zip(view_of(oid))
-            .and_then(|(s, id)| s.view_with(id).cloned());
+            .and_then(|(s, id)| s.stored_query(id).cloned());
         if let Some(view) = own {
             let schema = self.directory.schema(&view.schema).unwrap_or_default();
             let is_visible = self.directory.relation(&self.schemas(), &view.name) == Some(view.id);

@@ -466,6 +466,7 @@ fn a_deep_check_is_read_and_kept() {
                 rows: None,
                 short: None,
                 heap: 0,
+                made: None,
             };
             let check = pscale_sql::CheckDef {
                 id: 2,

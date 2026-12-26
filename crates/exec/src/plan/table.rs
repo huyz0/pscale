@@ -1,5 +1,6 @@
 //! The table that a node of a plan reads or writes.
 
+use super::PhysicalPlan;
 use crate::types::Field;
 
 /// A table's identity and columns, as the catalog resolved them.
@@ -28,14 +29,27 @@ impl TableRef {
     /// which sees none of them.
     pub const LATER: u32 = u32::MAX;
 
+    /// The [`heap`](Self::heap) of a materialized view that nobody may read before it is refreshed.
+    pub const UNFILLED: u32 = u32::MAX - 1;
+
     /// The number that its rows are stored under, if the reader may see them.
     #[inline]
     pub fn stored_under(&self) -> crate::Result<u32> {
-        if self.heap == Self::LATER {
-            let e = "could not serialize access due to concurrent update";
-            return Err(crate::ExecError::new(crate::SqlState::Source("40001"), e));
+        if self.heap >= Self::UNFILLED {
+            return Err(self.unseen());
         }
         Ok(self.heap)
+    }
+
+    #[cold]
+    fn unseen(&self) -> crate::ExecError {
+        if self.heap == Self::LATER {
+            let e = "could not serialize access due to concurrent update";
+            return crate::ExecError::new(crate::SqlState::Source("40001"), e);
+        }
+        let e = format!("materialized view \"{}\" has not been populated", self.name);
+        crate::ExecError::new(crate::SqlState::Source("55000"), e)
+            .with_hint("Use the REFRESH MATERIALIZED VIEW command.")
     }
 
     /// The stored `row` with all its columns.
@@ -43,6 +57,24 @@ impl TableRef {
         match &self.short {
             Some(short) => short.whole(row),
             None => Ok(row),
+        }
+    }
+}
+
+impl PhysicalPlan {
+    /// Whether every materialized view that it reads may be read, which is asked before any row is,
+    /// also where none would be.
+    pub(crate) fn all_filled(&self) -> crate::Result<()> {
+        match self {
+            PhysicalPlan::SeqScan { table, .. }
+            | PhysicalPlan::IndexScan { table, .. }
+            | PhysicalPlan::IndexProbe { table, .. }
+            | PhysicalPlan::PkGet { table, .. }
+                if table.heap == TableRef::UNFILLED =>
+            {
+                Err(table.unseen())
+            }
+            _ => { self.children().into_iter() }.try_for_each(PhysicalPlan::all_filled),
         }
     }
 }

@@ -126,6 +126,7 @@ impl MemCatalog {
             rows: None,
             short: None,
             heap: 0,
+            made: None,
         });
         Ok(())
     }

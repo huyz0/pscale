@@ -17,8 +17,9 @@ use crate::schema::undefined_in;
 use crate::sequence::called;
 use crate::snapshot::{Snapshot, Table};
 use crate::stored::{
-    At, CHECKS, COLUMNS, HEAPS, INDEXES, PLACES, SEARCHES, TABLES, corrupt, id_datum,
+    At, CHECKS, COLUMNS, HEAPS, INDEXES, MATVIEWS, PLACES, SEARCHES, TABLES, corrupt, id_datum,
 };
+use crate::view::made_called;
 use crate::{Database, Error};
 
 /// What an `ALTER ... IF EXISTS` says of a relation that is not there, whatever is missing.
@@ -39,7 +40,10 @@ impl Table {
     /// The numbers of the table, its key and its indexes, with how messages call each.
     pub(crate) fn called(&self, path: &[String]) -> impl Iterator<Item = (u32, String)> {
         let def = &self.def;
-        let name = format!("table {}", shown(path, &def.schema, &def.name));
+        let name = match &def.made {
+            Some(m) => made_called(path, &m.view),
+            None => format!("table {}", shown(path, &def.schema, &def.name)),
+        };
         let key = (self.primary_key_id).zip(self.primary_key_name.as_deref());
         let indexes = self.indexes.iter().map(|i| (i.id, &*i.name));
         let searches = self.searches.iter().map(|i| (i.id, &*i.name));
@@ -358,6 +362,10 @@ impl Database {
             self.release(txn, schema, &i.name).await?;
             txn.write(&SEARCHES.key(db, &[id_datum(id), id_datum(i.id)])?, None)?;
             self.mark(txn, i.id)?;
+        }
+        if let Some(m) = &table.def.made {
+            self.forget_query(txn, &m.view).await?;
+            txn.write(&MATVIEWS.key(db, &[id_datum(id)])?, None)?;
         }
         for k in &table.foreign {
             self.forget_foreign(txn, k)?;

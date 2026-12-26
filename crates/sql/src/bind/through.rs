@@ -172,6 +172,9 @@ impl Binder<'_> {
         let Some((table, ids, values, tests)) = one.then(|| peel(rel)).flatten() else {
             return Ok(Err(NOT_ONE));
         };
+        if table.is_materialized() {
+            return Ok(Err(NOT_ONE));
+        }
         let column = |id: &ColId, ty| {
             let value = values.get(id).cloned();
             value.unwrap_or(Expr::Col { id: *id, ty })

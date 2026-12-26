@@ -6,7 +6,7 @@ use std::ops::Bound;
 use pscale_clock::Timestamp;
 
 use super::Engine;
-use crate::keys::{KeyId, Writer};
+use crate::keys::{KeyId, Slot, Writer};
 use crate::lock::Walk;
 use crate::txn::Waiting;
 use crate::{LockMode, Step, TxnError, TxnId};
@@ -86,8 +86,15 @@ impl Engine {
         if writes.is_empty() {
             return None;
         }
-        let at = self.keys[self.keys.find(key)?].write_of(id)?;
-        writes.get_at(at, mark)
+        let slot = self.keys.find(key).map(|at| &self.keys[at]);
+        writes.get_at(self.own_newest(id, slot, key)?, mark)
+    }
+
+    /// Where `id`'s newest write of `key`, whose place is `slot`, is among its writes.
+    #[inline]
+    pub(super) fn own_newest(&self, id: TxnId, slot: Option<&Slot>, key: &[u8]) -> Option<u32> {
+        let known = slot.and_then(|s| s.write_of(id));
+        known.or_else(|| self.txns[&id].writes.fresh(key))
     }
 
     /// A writer of `key` whose commit or prepare is in the log at or below `ts`: a reader must
@@ -96,6 +103,22 @@ impl Engine {
         writers.iter().map(|w| w.txn).find(|w| {
             let logged = self.txns.get(w).and_then(|t| t.state.logged());
             logged.is_some_and(|(at, _)| at <= ts)
+        })
+    }
+
+    /// [`Engine::committing_below`] of `key`'s writers, those too that wrote it with
+    /// [`Engine::write_fresh`].
+    #[inline]
+    pub(super) fn committing_at(&self, key: &[u8], ts: Timestamp) -> Option<TxnId> {
+        let writer = self.committing_below(self.writers(key), ts);
+        if writer.is_some() || self.unplaced.is_empty() {
+            return writer;
+        }
+        self.unplaced.iter().copied().find(|w| {
+            let logged = self.txns.get(w).and_then(|t| t.state.logged());
+            logged.is_some_and(|(at, writes)| {
+                at <= ts && writes.binary_search_by(|(k, _)| (**k).cmp(key)).is_ok()
+            })
         })
     }
 
