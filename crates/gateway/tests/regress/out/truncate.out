@@ -1,0 +1,715 @@
+> 0 CREATE TABLE truncate_a (col1 integer primary key)
+done CREATE TABLE
+ready I
+> 1 INSERT INTO truncate_a VALUES (1)
+done INSERT 0 1
+ready I
+> 2 INSERT INTO truncate_a VALUES (2)
+done INSERT 0 1
+ready I
+> 3 SELECT * FROM truncate_a
+columns col1:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> 4 BEGIN
+done BEGIN
+ready T
+> 5 TRUNCATE truncate_a
+done TRUNCATE TABLE
+ready T
+> 6 ROLLBACK
+done ROLLBACK
+ready I
+> 7 SELECT * FROM truncate_a
+columns col1:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> 8 BEGIN
+done BEGIN
+ready T
+> 9 TRUNCATE truncate_a
+done TRUNCATE TABLE
+ready T
+> 10 COMMIT
+done COMMIT
+ready I
+> 11 SELECT * FROM truncate_a
+columns col1:23:4:-1:0
+done SELECT 0
+ready I
+> 12 CREATE TABLE trunc_b (a int REFERENCES truncate_a)
+done CREATE TABLE
+ready I
+> 13 CREATE TABLE trunc_c (a serial PRIMARY KEY)
+done CREATE TABLE
+ready I
+> 14 CREATE TABLE trunc_d (a int REFERENCES trunc_c)
+done CREATE TABLE
+ready I
+> 15 CREATE TABLE trunc_e (a int REFERENCES truncate_a, b int REFERENCES trunc_c)
+done CREATE TABLE
+ready I
+> 16 TRUNCATE TABLE truncate_a
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "trunc_b" references "truncate_a". | H Truncate table "trunc_b" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> 17 TRUNCATE TABLE truncate_a,trunc_b
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "trunc_e" references "truncate_a". | H Truncate table "trunc_e" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> 18 TRUNCATE TABLE truncate_a,trunc_b,trunc_e
+done TRUNCATE TABLE
+ready I
+> 19 TRUNCATE TABLE truncate_a,trunc_e
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "trunc_b" references "truncate_a". | H Truncate table "trunc_b" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> 20 TRUNCATE TABLE trunc_c
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "trunc_d" references "trunc_c". | H Truncate table "trunc_d" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> 21 TRUNCATE TABLE trunc_c,trunc_d
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "trunc_e" references "trunc_c". | H Truncate table "trunc_e" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> 22 TRUNCATE TABLE trunc_c,trunc_d,trunc_e
+done TRUNCATE TABLE
+ready I
+> 23 TRUNCATE TABLE trunc_c,trunc_d,trunc_e,truncate_a
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "trunc_b" references "truncate_a". | H Truncate table "trunc_b" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> 24 TRUNCATE TABLE trunc_c,trunc_d,trunc_e,truncate_a,trunc_b
+done TRUNCATE TABLE
+ready I
+> 25 TRUNCATE TABLE truncate_a RESTRICT
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "trunc_b" references "truncate_a". | H Truncate table "trunc_b" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> 26 TRUNCATE TABLE truncate_a CASCADE
+notice | S NOTICE | C 00000 | M truncate cascades to table "trunc_b"
+notice | S NOTICE | C 00000 | M truncate cascades to table "trunc_e"
+done TRUNCATE TABLE
+ready I
+> 27 ALTER TABLE truncate_a ADD FOREIGN KEY (col1) REFERENCES trunc_c
+done ALTER TABLE
+ready I
+> 28 INSERT INTO trunc_c VALUES (1)
+done INSERT 0 1
+ready I
+> 29 INSERT INTO truncate_a VALUES (1)
+done INSERT 0 1
+ready I
+> 30 INSERT INTO trunc_b VALUES (1)
+done INSERT 0 1
+ready I
+> 31 INSERT INTO trunc_d VALUES (1)
+done INSERT 0 1
+ready I
+> 32 INSERT INTO trunc_e VALUES (1,1)
+done INSERT 0 1
+ready I
+> 33 TRUNCATE TABLE trunc_c
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "truncate_a" references "trunc_c". | H Truncate table "truncate_a" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> 34 TRUNCATE TABLE trunc_c,truncate_a
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "trunc_d" references "trunc_c". | H Truncate table "trunc_d" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> 35 TRUNCATE TABLE trunc_c,truncate_a,trunc_d
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "trunc_e" references "trunc_c". | H Truncate table "trunc_e" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> 36 TRUNCATE TABLE trunc_c,truncate_a,trunc_d,trunc_e
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "trunc_b" references "truncate_a". | H Truncate table "trunc_b" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> 37 TRUNCATE TABLE trunc_c,truncate_a,trunc_d,trunc_e,trunc_b
+done TRUNCATE TABLE
+ready I
+> 38 SELECT * FROM truncate_a
+columns col1:23:4:-1:0
+done SELECT 0
+ready I
+> 39 SELECT * FROM trunc_e
+columns a:23:4:-1:0 b:23:4:-1:0
+done SELECT 0
+ready I
+> 40 INSERT INTO trunc_c VALUES (1)
+done INSERT 0 1
+ready I
+> 41 INSERT INTO truncate_a VALUES (1)
+done INSERT 0 1
+ready I
+> 42 INSERT INTO trunc_b VALUES (1)
+done INSERT 0 1
+ready I
+> 43 INSERT INTO trunc_d VALUES (1)
+done INSERT 0 1
+ready I
+> 44 INSERT INTO trunc_e VALUES (1,1)
+done INSERT 0 1
+ready I
+> 45 TRUNCATE TABLE trunc_c CASCADE
+notice | S NOTICE | C 00000 | M truncate cascades to table "truncate_a"
+notice | S NOTICE | C 00000 | M truncate cascades to table "trunc_d"
+notice | S NOTICE | C 00000 | M truncate cascades to table "trunc_e"
+notice | S NOTICE | C 00000 | M truncate cascades to table "trunc_b"
+done TRUNCATE TABLE
+ready I
+> 46 SELECT * FROM truncate_a
+columns col1:23:4:-1:0
+done SELECT 0
+ready I
+> 47 SELECT * FROM trunc_e
+columns a:23:4:-1:0 b:23:4:-1:0
+done SELECT 0
+ready I
+> 48 DROP TABLE truncate_a,trunc_c,trunc_b,trunc_d,trunc_e CASCADE
+done DROP TABLE
+ready I
+> 49 CREATE TABLE trunc_f (col1 integer primary key)
+done CREATE TABLE
+ready I
+> 50 INSERT INTO trunc_f VALUES (1)
+done INSERT 0 1
+ready I
+> 51 INSERT INTO trunc_f VALUES (2)
+done INSERT 0 1
+ready I
+> 52 CREATE TABLE trunc_fa (col2a text) INHERITS (trunc_f)
+done CREATE TABLE
+ready I
+> 53 INSERT INTO trunc_fa VALUES (3, 'three')
+done INSERT 0 1
+ready I
+> 54 CREATE TABLE trunc_fb (col2b int) INHERITS (trunc_f)
+done CREATE TABLE
+ready I
+> 55 INSERT INTO trunc_fb VALUES (4, 444)
+done INSERT 0 1
+ready I
+> 56 CREATE TABLE trunc_faa (col3 text) INHERITS (trunc_fa)
+done CREATE TABLE
+ready I
+> 57 INSERT INTO trunc_faa VALUES (5, 'five', 'FIVE')
+done INSERT 0 1
+ready I
+> 58 BEGIN
+done BEGIN
+ready T
+> 59 SELECT * FROM trunc_f
+columns col1:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+done SELECT 5
+ready T
+> 60 TRUNCATE trunc_f
+done TRUNCATE TABLE
+ready T
+> 61 SELECT * FROM trunc_f
+columns col1:23:4:-1:0
+done SELECT 0
+ready T
+> 62 ROLLBACK
+done ROLLBACK
+ready I
+> 63 BEGIN
+done BEGIN
+ready T
+> 64 SELECT * FROM trunc_f
+columns col1:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+done SELECT 5
+ready T
+> 65 TRUNCATE ONLY trunc_f
+done TRUNCATE TABLE
+ready T
+> 66 SELECT * FROM trunc_f
+columns col1:23:4:-1:0
+row 3
+row 4
+row 5
+done SELECT 3
+ready T
+> 67 ROLLBACK
+done ROLLBACK
+ready I
+> 68 BEGIN
+done BEGIN
+ready T
+> 69 SELECT * FROM trunc_f
+columns col1:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+done SELECT 5
+ready T
+> 70 SELECT * FROM trunc_fa
+columns col1:23:4:-1:0 col2a:25:-1:-1:0
+row 3 | three
+row 5 | five
+done SELECT 2
+ready T
+> 71 SELECT * FROM trunc_faa
+columns col1:23:4:-1:0 col2a:25:-1:-1:0 col3:25:-1:-1:0
+row 5 | five | FIVE
+done SELECT 1
+ready T
+> 72 TRUNCATE ONLY trunc_fb, ONLY trunc_fa
+done TRUNCATE TABLE
+ready T
+> 73 SELECT * FROM trunc_f
+columns col1:23:4:-1:0
+row 1
+row 2
+row 5
+done SELECT 3
+ready T
+> 74 SELECT * FROM trunc_fa
+columns col1:23:4:-1:0 col2a:25:-1:-1:0
+row 5 | five
+done SELECT 1
+ready T
+> 75 SELECT * FROM trunc_faa
+columns col1:23:4:-1:0 col2a:25:-1:-1:0 col3:25:-1:-1:0
+row 5 | five | FIVE
+done SELECT 1
+ready T
+> 76 ROLLBACK
+done ROLLBACK
+ready I
+> 77 BEGIN
+done BEGIN
+ready T
+> 78 SELECT * FROM trunc_f
+columns col1:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+done SELECT 5
+ready T
+> 79 SELECT * FROM trunc_fa
+columns col1:23:4:-1:0 col2a:25:-1:-1:0
+row 3 | three
+row 5 | five
+done SELECT 2
+ready T
+> 80 SELECT * FROM trunc_faa
+columns col1:23:4:-1:0 col2a:25:-1:-1:0 col3:25:-1:-1:0
+row 5 | five | FIVE
+done SELECT 1
+ready T
+> 81 TRUNCATE ONLY trunc_fb, trunc_fa
+done TRUNCATE TABLE
+ready T
+> 82 SELECT * FROM trunc_f
+columns col1:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready T
+> 83 SELECT * FROM trunc_fa
+columns col1:23:4:-1:0 col2a:25:-1:-1:0
+done SELECT 0
+ready T
+> 84 SELECT * FROM trunc_faa
+columns col1:23:4:-1:0 col2a:25:-1:-1:0 col3:25:-1:-1:0
+done SELECT 0
+ready T
+> 85 ROLLBACK
+done ROLLBACK
+ready I
+> 86 DROP TABLE trunc_f CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 3 other objects | D drop cascades to table trunc_fa\ndrop cascades to table trunc_faa\ndrop cascades to table trunc_fb
+done DROP TABLE
+ready I
+> 87 CREATE TABLE trunc_trigger_test (f1 int, f2 text, f3 text)
+done CREATE TABLE
+ready I
+> 88 CREATE TABLE trunc_trigger_log (tgop text, tglevel text, tgwhen text,
+done CREATE TABLE
+ready I
+> 89 CREATE FUNCTION trunctrigger() RETURNS trigger as $$
+done CREATE FUNCTION
+ready I
+> 90 INSERT INTO trunc_trigger_test VALUES(1, 'foo', 'bar'), (2, 'baz', 'quux')
+done INSERT 0 2
+ready I
+> 91 CREATE TRIGGER t
+done CREATE TRIGGER
+ready I
+> 92 SELECT count(*) as "Row count in test table" FROM trunc_trigger_test
+columns Row count in test table:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 93 SELECT * FROM trunc_trigger_log
+columns tgop:25:-1:-1:0 tglevel:25:-1:-1:0 tgwhen:25:-1:-1:0 tgargv:25:-1:-1:0 tgtable:19:64:-1:0 rowcount:20:8:-1:0
+done SELECT 0
+ready I
+> 94 TRUNCATE trunc_trigger_test
+done TRUNCATE TABLE
+ready I
+> 95 SELECT count(*) as "Row count in test table" FROM trunc_trigger_test
+columns Row count in test table:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 96 SELECT * FROM trunc_trigger_log
+columns tgop:25:-1:-1:0 tglevel:25:-1:-1:0 tgwhen:25:-1:-1:0 tgargv:25:-1:-1:0 tgtable:19:64:-1:0 rowcount:20:8:-1:0
+row TRUNCATE | STATEMENT | BEFORE | before trigger truncate | trunc_trigger_test | 2
+done SELECT 1
+ready I
+> 97 DROP TRIGGER t ON trunc_trigger_test
+done DROP TRIGGER
+ready I
+> 98 truncate trunc_trigger_log
+done TRUNCATE TABLE
+ready I
+> 99 INSERT INTO trunc_trigger_test VALUES(1, 'foo', 'bar'), (2, 'baz', 'quux')
+done INSERT 0 2
+ready I
+> 100 CREATE TRIGGER tt
+done CREATE TRIGGER
+ready I
+> 101 SELECT count(*) as "Row count in test table" FROM trunc_trigger_test
+columns Row count in test table:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 102 SELECT * FROM trunc_trigger_log
+columns tgop:25:-1:-1:0 tglevel:25:-1:-1:0 tgwhen:25:-1:-1:0 tgargv:25:-1:-1:0 tgtable:19:64:-1:0 rowcount:20:8:-1:0
+done SELECT 0
+ready I
+> 103 TRUNCATE trunc_trigger_test
+done TRUNCATE TABLE
+ready I
+> 104 SELECT count(*) as "Row count in test table" FROM trunc_trigger_test
+columns Row count in test table:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 105 SELECT * FROM trunc_trigger_log
+columns tgop:25:-1:-1:0 tglevel:25:-1:-1:0 tgwhen:25:-1:-1:0 tgargv:25:-1:-1:0 tgtable:19:64:-1:0 rowcount:20:8:-1:0
+row TRUNCATE | STATEMENT | AFTER | after trigger truncate | trunc_trigger_test | 0
+done SELECT 1
+ready I
+> 106 DROP TABLE trunc_trigger_test
+done DROP TABLE
+ready I
+> 107 DROP TABLE trunc_trigger_log
+done DROP TABLE
+ready I
+> 108 DROP FUNCTION trunctrigger()
+done DROP FUNCTION
+ready I
+> 109 CREATE SEQUENCE truncate_a_id1 START WITH 33
+done CREATE SEQUENCE
+ready I
+> 110 CREATE TABLE truncate_a (id serial,
+done CREATE TABLE
+ready I
+> 111 ALTER SEQUENCE truncate_a_id1 OWNED BY truncate_a.id1
+done ALTER SEQUENCE
+ready I
+> 112 INSERT INTO truncate_a DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 113 INSERT INTO truncate_a DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 114 SELECT * FROM truncate_a
+columns id:23:4:-1:0 id1:23:4:-1:0
+row 1 | 33
+row 2 | 34
+done SELECT 2
+ready I
+> 115 TRUNCATE truncate_a
+done TRUNCATE TABLE
+ready I
+> 116 INSERT INTO truncate_a DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 117 INSERT INTO truncate_a DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 118 SELECT * FROM truncate_a
+columns id:23:4:-1:0 id1:23:4:-1:0
+row 3 | 35
+row 4 | 36
+done SELECT 2
+ready I
+> 119 TRUNCATE truncate_a RESTART IDENTITY
+done TRUNCATE TABLE
+ready I
+> 120 INSERT INTO truncate_a DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 121 INSERT INTO truncate_a DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 122 SELECT * FROM truncate_a
+columns id:23:4:-1:0 id1:23:4:-1:0
+row 1 | 33
+row 2 | 34
+done SELECT 2
+ready I
+> 123 CREATE TABLE truncate_b (id int GENERATED ALWAYS AS IDENTITY (START WITH 44))
+done CREATE TABLE
+ready I
+> 124 INSERT INTO truncate_b DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 125 INSERT INTO truncate_b DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 126 SELECT * FROM truncate_b
+columns id:23:4:-1:0
+row 44
+row 45
+done SELECT 2
+ready I
+> 127 TRUNCATE truncate_b
+done TRUNCATE TABLE
+ready I
+> 128 INSERT INTO truncate_b DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 129 INSERT INTO truncate_b DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 130 SELECT * FROM truncate_b
+columns id:23:4:-1:0
+row 46
+row 47
+done SELECT 2
+ready I
+> 131 TRUNCATE truncate_b RESTART IDENTITY
+done TRUNCATE TABLE
+ready I
+> 132 INSERT INTO truncate_b DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 133 INSERT INTO truncate_b DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 134 SELECT * FROM truncate_b
+columns id:23:4:-1:0
+row 44
+row 45
+done SELECT 2
+ready I
+> 135 BEGIN
+done BEGIN
+ready T
+> 136 TRUNCATE truncate_a RESTART IDENTITY
+done TRUNCATE TABLE
+ready T
+> 137 INSERT INTO truncate_a DEFAULT VALUES
+done INSERT 0 1
+ready T
+> 138 SELECT * FROM truncate_a
+columns id:23:4:-1:0 id1:23:4:-1:0
+row 1 | 33
+done SELECT 1
+ready T
+> 139 ROLLBACK
+done ROLLBACK
+ready I
+> 140 INSERT INTO truncate_a DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 141 INSERT INTO truncate_a DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 142 SELECT * FROM truncate_a
+columns id:23:4:-1:0 id1:23:4:-1:0
+row 1 | 33
+row 2 | 34
+row 3 | 35
+row 4 | 36
+done SELECT 4
+ready I
+> 143 DROP TABLE truncate_a
+done DROP TABLE
+ready I
+> 144 SELECT nextval('truncate_a_id1')
+error | S ERROR | C 42P01 | M relation "truncate_a_id1" does not exist | P 16
+ready I
+> 145 CREATE TABLE truncparted (a int, b char) PARTITION BY LIST (a)
+done CREATE TABLE
+ready I
+> 146 TRUNCATE ONLY truncparted
+error | S ERROR | C 42809 | M cannot truncate only a partitioned table | H Do not specify the ONLY keyword, or use TRUNCATE ONLY on the partitions directly.
+ready I
+> 147 CREATE TABLE truncparted1 PARTITION OF truncparted FOR VALUES IN (1)
+done CREATE TABLE
+ready I
+> 148 INSERT INTO truncparted VALUES (1, 'a')
+done INSERT 0 1
+ready I
+> 149 TRUNCATE ONLY truncparted
+error | S ERROR | C 42809 | M cannot truncate only a partitioned table | H Do not specify the ONLY keyword, or use TRUNCATE ONLY on the partitions directly.
+ready I
+> 150 TRUNCATE truncparted
+done TRUNCATE TABLE
+ready I
+> 151 DROP TABLE truncparted
+done DROP TABLE
+ready I
+> 152 CREATE FUNCTION tp_ins_data() RETURNS void LANGUAGE plpgsql AS $$
+done CREATE FUNCTION
+ready I
+> 153 CREATE FUNCTION tp_chk_data(OUT pktb regclass, OUT pkval int, OUT fktb regclass, OUT fkval int)
+done CREATE FUNCTION
+ready I
+> 154 CREATE TABLE truncprim (a int PRIMARY KEY)
+done CREATE TABLE
+ready I
+> 155 CREATE TABLE truncpart (a int REFERENCES truncprim)
+done CREATE TABLE
+ready I
+> 156 CREATE TABLE truncpart_1 PARTITION OF truncpart FOR VALUES FROM (0) TO (100)
+done CREATE TABLE
+ready I
+> 157 CREATE TABLE truncpart_2 PARTITION OF truncpart FOR VALUES FROM (100) TO (200)
+done CREATE TABLE
+ready I
+> 158 CREATE TABLE truncpart_2_1 PARTITION OF truncpart_2 FOR VALUES FROM (100) TO (150)
+done CREATE TABLE
+ready I
+> 159 CREATE TABLE truncpart_2_d PARTITION OF truncpart_2 DEFAULT
+done CREATE TABLE
+ready I
+> 160 TRUNCATE TABLE truncprim
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "truncpart" references "truncprim". | H Truncate table "truncpart" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> 161 select tp_ins_data()
+columns tp_ins_data:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> 162 TRUNCATE TABLE truncprim, truncpart
+done TRUNCATE TABLE
+ready I
+> 163 select * from tp_chk_data()
+columns pktb:2205:4:-1:0 pkval:23:4:-1:0 fktb:2205:4:-1:0 fkval:23:4:-1:0
+done SELECT 0
+ready I
+> 164 select tp_ins_data()
+columns tp_ins_data:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> 165 TRUNCATE TABLE truncprim CASCADE
+notice | S NOTICE | C 00000 | M truncate cascades to table "truncpart"
+notice | S NOTICE | C 00000 | M truncate cascades to table "truncpart_1"
+notice | S NOTICE | C 00000 | M truncate cascades to table "truncpart_2"
+notice | S NOTICE | C 00000 | M truncate cascades to table "truncpart_2_1"
+notice | S NOTICE | C 00000 | M truncate cascades to table "truncpart_2_d"
+done TRUNCATE TABLE
+ready I
+> 166 SELECT * FROM tp_chk_data()
+columns pktb:2205:4:-1:0 pkval:23:4:-1:0 fktb:2205:4:-1:0 fkval:23:4:-1:0
+done SELECT 0
+ready I
+> 167 SELECT tp_ins_data()
+columns tp_ins_data:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> 168 TRUNCATE TABLE truncpart
+done TRUNCATE TABLE
+ready I
+> 169 SELECT * FROM tp_chk_data()
+columns pktb:2205:4:-1:0 pkval:23:4:-1:0 fktb:2205:4:-1:0 fkval:23:4:-1:0
+row truncprim | 1 | null | null
+row truncprim | 100 | null | null
+row truncprim | 150 | null | null
+done SELECT 3
+ready I
+> 170 DROP TABLE truncprim, truncpart
+done DROP TABLE
+ready I
+> 171 DROP FUNCTION tp_ins_data(), tp_chk_data()
+done DROP FUNCTION
+ready I
+> 172 CREATE TABLE trunc_a (a INT PRIMARY KEY) PARTITION BY RANGE (a)
+done CREATE TABLE
+ready I
+> 173 CREATE TABLE trunc_a1 PARTITION OF trunc_a FOR VALUES FROM (0) TO (10)
+done CREATE TABLE
+ready I
+> 174 CREATE TABLE trunc_a2 PARTITION OF trunc_a FOR VALUES FROM (10) TO (20)
+done CREATE TABLE
+ready I
+> 175 CREATE TABLE trunc_a21 PARTITION OF trunc_a2 FOR VALUES FROM (10) TO (12)
+done CREATE TABLE
+ready I
+> 176 CREATE TABLE trunc_a22 PARTITION OF trunc_a2 FOR VALUES FROM (12) TO (16)
+done CREATE TABLE
+ready I
+> 177 CREATE TABLE trunc_a2d PARTITION OF trunc_a2 DEFAULT
+done CREATE TABLE
+ready I
+> 178 CREATE TABLE trunc_a3 PARTITION OF trunc_a FOR VALUES FROM (20) TO (30)
+done CREATE TABLE
+ready I
+> 179 INSERT INTO trunc_a VALUES (0), (5), (10), (15), (20), (25)
+done INSERT 0 6
+ready I
+> 180 CREATE TABLE ref_b (
+done CREATE TABLE
+ready I
+> 181 INSERT INTO ref_b VALUES (10, 0), (50, 5), (100, 10), (150, 15)
+done INSERT 0 4
+ready I
+> 182 TRUNCATE TABLE trunc_a1 CASCADE
+notice | S NOTICE | C 00000 | M truncate cascades to table "ref_b"
+done TRUNCATE TABLE
+ready I
+> 183 SELECT a FROM ref_b
+columns a:23:4:-1:0
+done SELECT 0
+ready I
+> 184 DROP TABLE ref_b
+done DROP TABLE
+ready I
+> 185 CREATE TABLE ref_c (
+done CREATE TABLE
+ready I
+> 186 CREATE TABLE ref_c1 PARTITION OF ref_c FOR VALUES FROM (100) TO (200)
+done CREATE TABLE
+ready I
+> 187 CREATE TABLE ref_c2 PARTITION OF ref_c FOR VALUES FROM (200) TO (300)
+done CREATE TABLE
+ready I
+> 188 INSERT INTO ref_c VALUES (100, 10), (150, 15), (200, 20), (250, 25)
+done INSERT 0 4
+ready I
+> 189 TRUNCATE TABLE trunc_a21 CASCADE
+notice | S NOTICE | C 00000 | M truncate cascades to table "ref_c"
+notice | S NOTICE | C 00000 | M truncate cascades to table "ref_c1"
+notice | S NOTICE | C 00000 | M truncate cascades to table "ref_c2"
+done TRUNCATE TABLE
+ready I
+> 190 SELECT a as "from table ref_c" FROM ref_c
+columns from table ref_c:23:4:-1:0
+done SELECT 0
+ready I
+> 191 SELECT a as "from table trunc_a" FROM trunc_a ORDER BY a
+columns from table trunc_a:23:4:-1:0
+row 15
+row 20
+row 25
+done SELECT 3
+ready I
+> 192 DROP TABLE trunc_a, ref_c
+done DROP TABLE
+ready I

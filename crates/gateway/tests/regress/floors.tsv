@@ -2,15 +2,15 @@
 # depend on one refused. The first only rises, the second only falls, but for a statement that was
 # refused itself and now runs over what an earlier one left: note it when they do.
 aggregates	318	110
-alter_table	773	447
-arrays	343	112
+alter_table	774	447
+arrays	343	113
 bit	122	0
 boolean	93	0
 case	49	12
 char	18	10
 constraints	132	124
-copy	35	28
-copy2	54	179
+copy	35	34
+copy2	54	190
 copydml	16	3
 copyselect	35	0
 create_index	240	157
@@ -23,8 +23,8 @@ guc	166	15
 horology	388	0
 identity	165	62
 inet	93	4
-insert	46	203
-insert_conflict	118	83
+insert	46	207
+insert_conflict	118	89
 int2	69	0
 int4	97	0
 int8	163	0
@@ -43,8 +43,8 @@ numeric	437	513
 oid	27	0
 pgvector_cast	23	0
 pgvector_copy	7	10
-pgvector_hnsw_vector	47	14
-pgvector_ivfflat_vector	38	13
+pgvector_hnsw_vector	49	8
+pgvector_ivfflat_vector	39	12
 pgvector_vector_type	130	0
 portals	199	125
 prepare	20	2
@@ -58,12 +58,12 @@ select_distinct_on	8	0
 select_having	23	0
 select_implicit	38	4
 sequence	213	19
-strings	447	0
+strings	449	0
 subselect	118	80
 text	74	0
 time	39	0
-timestamp	143	22
-timestamptz	347	26
+timestamp	166	0
+timestamptz	371	3
 timetz	52	0
 transactions	391	25
 tsearch	376	17
@@ -71,11 +71,12 @@ tsrf	51	5
 tstypes	230	0
 union	131	15
 update	74	95
-uuid	38	1
+uuid	40	0
 varchar	8	10
 window	268	28
-with	149	68
-foreign_key	480	552
+with	158	63
+foreign_key	480	556
 create_view	170	92
-updatable_views	384	435
+updatable_views	388	435
 vacuum	132	110
+truncate	115	42

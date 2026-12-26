@@ -63,6 +63,19 @@ impl Engine {
         Ok(())
     }
 
+    /// Notes that `id` takes away all rows, or entries, whose keys begin with `prefix`, of a table that it has
+    /// locked against everybody, as if it had deleted each (`CheckTableForSerializableConflictIn`). In a
+    /// spread database a write of [`INDEX_PREFIX`] says so.
+    pub fn empty(&mut self, id: TxnId, prefix: &[u8]) -> Result<(), TxnError> {
+        self.writable(id)?;
+        if self.is_ssi(id) || self.remembers(id) {
+            self.snapshot(id)?;
+        }
+        let readers = self.ssi.readers_under(prefix);
+        let pairs: Vec<(TxnId, TxnId)> = readers.into_iter().map(|r| (r, id)).collect();
+        self.edges(id, &pairs)
+    }
+
     /// Minds that `key`, read by serializable `id`, may be of an index dropped since its statement was
     /// planned.
     #[inline]

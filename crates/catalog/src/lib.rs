@@ -30,6 +30,7 @@ mod sequence;
 mod sight;
 mod snapshot;
 mod stored;
+mod truncate;
 mod view;
 
 pub use alter::{Altered, Asker, Cast, Fill, Filled, Rewritten};

@@ -1,14 +1,15 @@
 //! The commands that are not planned: transactions, settings and definitions (`utility.c`).
 
+mod set;
+
 use std::pin::pin;
 use std::time::Duration;
 
 use pscale_catalog::{Notice, Snapshot};
-use pscale_exec::batch::{Batch, Column};
-use pscale_exec::types::{Datum, SqlType};
+use pscale_exec::batch::Batch;
 use pscale_sql::SqlError;
 use pscale_sql::types::TEXT;
-use pscale_sql::utility::{Action, Level, Mode, SetValue, TableName, Utility};
+use pscale_sql::utility::{Action, TableName, Utility};
 use pscale_syscat::is_built_in;
 use pscale_wire::{Field, PgError, Severity};
 
@@ -17,7 +18,7 @@ use crate::block::{Modes, level_name};
 use crate::databases::Wanted;
 use crate::error::{Result, fail};
 use crate::explain;
-use crate::guc::{Gucs, boolean, level};
+use crate::guc::Gucs;
 use crate::rows::field;
 use crate::session::Session;
 
@@ -321,6 +322,22 @@ impl Session {
                 unused?;
                 self.block.define();
             }
+            Utility::Truncate(t) => {
+                self.check_writable(tag)?;
+                self.not_built_in(&t.names, false).await?;
+                let txn = self.define()?;
+                let path = &self.gucs.get().bind.search_path;
+                let mut all = Vec::new();
+                let own = &self.block.lent.numbers.own;
+                let waits = |id| self.block.waits.is_about(id);
+                let done = self.db.data.truncate(&txn, t, path, own, &waits, &mut all);
+                let done = Box::pin(done);
+                let changed = self.stop.unless(pin!(done)).await;
+                self.tell(all, notices);
+                if changed? {
+                    self.block.define();
+                }
+            }
             Utility::CreateDatabase {
                 name,
                 anchor,
@@ -416,74 +433,5 @@ impl Session {
         }
         let e = format!("{what} cannot run inside a transaction block");
         fail(b"25001", e)
-    }
-
-    /// `SET SESSION CHARACTERISTICS`: the defaults of later transactions.
-    fn set_defaults(&mut self, modes: &[Mode]) -> Result<()> {
-        for m in modes {
-            let (name, value) = match *m {
-                Mode::Isolation(l) => ("default_transaction_isolation", level_name(l)),
-                Mode::ReadOnly(b) => ("default_transaction_read_only", on_off(b)),
-                Mode::Deferrable(b) => ("default_transaction_deferrable", on_off(b)),
-            };
-            let value = SetValue::Text(value.into());
-            self.gucs.set(name, &[value], false)?;
-        }
-        Ok(())
-    }
-
-    fn set(&mut self, name: &str, values: &[SetValue], local: bool) -> Result<()> {
-        let Some(mode) = mode_name(name) else {
-            self.gucs.set(name, values, local)?;
-            if let Some(t) = self.block.begun() {
-                t.set_limits(self.gucs.get().limits);
-            }
-            return Ok(());
-        };
-        let Some(v) = values.first() else {
-            return fail(b"0A000", format!("parameter \"{name}\" cannot be reset"));
-        };
-        let v = v.as_str();
-        let flag = || match boolean(v) {
-            Some(b) => Ok(b),
-            None => fail(
-                b"22023",
-                format!("parameter \"{name}\" requires a Boolean value"),
-            ),
-        };
-        let mode = match mode {
-            ModeName::Isolation => {
-                let l = level(&v.to_ascii_lowercase());
-                if l == Level::ReadCommitted && !v.eq_ignore_ascii_case("read committed") {
-                    let e = PgError::error(
-                        *b"22023",
-                        format!("invalid value for parameter \"{name}\": \"{v}\""),
-                    );
-                    return Err(crate::error::Failure::from(e).with_hint(
-                        "Available values: serializable, repeatable read, read committed, read uncommitted.",
-                    ));
-                }
-                Mode::Isolation(l)
-            }
-            ModeName::ReadOnly => Mode::ReadOnly(flag()?),
-            ModeName::Deferrable => Mode::Deferrable(flag()?),
-        };
-        self.block.set_modes(&[mode])
-    }
-
-    fn show(&self, name: &str) -> Result<Batch> {
-        let text = |s: &str| Datum::Text(s.into());
-        let column = |all: &[Datum]| Column::from_datums(SqlType::TEXT, all);
-        if name.eq_ignore_ascii_case("all") {
-            let rows: Vec<_> = self.gucs.show_all().map(|r| r.map(text)).collect();
-            let mut columns = Vec::new();
-            for i in 0..3 {
-                let all: Vec<Datum> = rows.iter().map(|r| r[i].clone()).collect();
-                columns.push(column(&all)?);
-            }
-            return Ok(Batch::new(columns, rows.len()));
-        }
-        let value = shown(&self.gucs, *self.block.modes(), name)?;
-        Ok(Batch::new(vec![column(&[text(&value)])?], 1))
     }
 }

@@ -47,6 +47,7 @@ states! {
     SEQUENCE_GENERATOR_LIMIT_EXCEEDED = b"2200H", "`sequence_generator_limit_exceeded`";
     WITH_CHECK_OPTION_VIOLATION = b"44000", "`with_check_option_violation`";
     OBJECT_NOT_IN_PREREQUISITE_STATE = b"55000", "`object_not_in_prerequisite_state`";
+    OBJECT_IN_USE = b"55006", "`object_in_use`";
     CHECK_VIOLATION = b"23514", "`check_violation`";
     DUPLICATE_DATABASE = b"42P04", "`duplicate_database`";
     FOREIGN_KEY_VIOLATION = b"23503", "`foreign_key_violation`";

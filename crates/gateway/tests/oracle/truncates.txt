@@ -1,0 +1,270 @@
+create table t (id int primary key, u int unique, s text default 'x')
+insert into t select i, -i from generate_series(1, 9) i
+truncate t
+select count(*) from t
+insert into t values (1, -1), (2, -2)
+select * from t order by u
+# A table of many rows, whose rows and entries lie elsewhere afterwards.
+create index t_s on t (s, id)
+insert into t select i, -i, 's' || i from generate_series(3, 5000) i
+begin
+truncate table only t
+select count(*) from t
+insert into t values (3, -3, 's3')
+select * from t where u = -3
+select id from t where s = 's3'
+rollback
+select count(*), min(u) from t
+select id from t where s = 's77'
+truncate public.t, t
+select count(*) from t
+insert into t select i, -i, 's' || i from generate_series(1, 2000) i
+insert into t values (1, 1)
+insert into t values (2001, -1)
+select * from t where s = 's1999'
+select id from t where u = -1500
+# Undone, and undone in part.
+begin
+truncate t
+savepoint a
+insert into t values (1, 1)
+truncate t
+insert into t values (1, 1), (2, 2)
+rollback to a
+select * from t
+insert into t values (7, 7)
+commit
+select * from t
+begin
+insert into t select i, i from generate_series(10, 3000) i
+savepoint a
+truncate t
+select count(*) from t
+rollback to a
+select count(*) from t
+truncate t
+insert into t values (5, 5)
+commit
+select * from t
+# Rows that lack a column added later.
+insert into t select i, i from generate_series(10, 3000) i
+alter table t add column n int default 5
+truncate t
+insert into t values (1, 1)
+insert into t (id, n) values (2, null)
+select * from t order by id
+drop table t
+# What is no table, or is not there.
+create view v as select 1 as a
+create sequence q
+create table a (id int primary key)
+create index a_i on a (id)
+truncate v
+truncate q
+truncate a_i
+truncate nope
+truncate a, nope
+truncate other.nope
+truncate pg_class
+truncate a, pg_catalog.pg_class
+truncate
+truncate if exists nope
+begin read only
+truncate a
+rollback
+# Foreign keys.
+create table b (id int primary key, a int references a)
+create table c (id int primary key, a int references a, b int references b)
+create table lone (id int references lone, primary key (id))
+insert into a values (1), (2)
+insert into b values (1, 1), (2, 2)
+insert into c values (1, 1, 2)
+insert into lone values (1)
+truncate lone
+select * from lone
+truncate a
+truncate b
+truncate b, a
+truncate a, b
+truncate a restrict
+truncate c
+truncate a, b, c
+insert into a select generate_series(1, 1500)
+insert into b select i, i from generate_series(1, 1500) i
+insert into c values (1, 1, 2)
+truncate b cascade
+select (select count(*) from a), (select count(*) from b), (select count(*) from c)
+insert into b values (1, 1501)
+insert into b values (1, 1500)
+truncate a cascade
+select (select count(*) from a), (select count(*) from b), (select count(*) from c)
+insert into b values (1, 1500)
+insert into a values (1500)
+insert into b values (1, 1500)
+delete from a
+begin
+truncate a, b, nope cascade
+rollback
+create table d (id int primary key, a int references a deferrable initially deferred)
+begin
+insert into d values (1, 9)
+truncate d
+rollback
+begin
+insert into d values (1, 9)
+truncate a cascade
+rollback
+begin
+insert into d values (1, 9)
+truncate d, a
+rollback
+insert into a select generate_series(1, 1200)
+insert into d select i, i from generate_series(1, 1200) i
+begin
+insert into d values (5000, 9999)
+truncate a cascade
+commit
+begin
+insert into d values (5000, 1)
+set constraints all immediate
+truncate a cascade
+commit
+select (select count(*) from a), (select count(*) from d)
+begin
+insert into d values (1, 9)
+truncate a
+rollback
+# Sequences.
+create table s (id serial, k int generated always as identity (start with 44 increment by 2), n int)
+create sequence own start 5 owned by s.n
+create sequence free start 7
+alter table s alter n set default nextval('own') + 100 * nextval('free')
+insert into s default values
+insert into s default values
+truncate s
+insert into s default values returning *
+truncate s continue identity
+insert into s default values returning *
+truncate s restart identity
+insert into s default values returning *
+insert into s default values returning *
+begin
+truncate s restart identity
+insert into s default values returning *
+select nextval('own')
+rollback
+insert into s default values returning *
+select currval('own')
+begin
+savepoint a
+truncate s restart identity
+rollback to a
+insert into s default values returning *
+commit
+select last_value, is_called from own
+truncate s restart identity
+select last_value, is_called from own
+# Beside others.
+create table w (id int primary key)
+insert into w values (1), (2)
+begin
+select * from w for key share
+@B & truncate w
+insert into w values (3)
+commit
+@B ?
+select * from w
+insert into w values (1)
+begin
+truncate w
+@B & select count(*) from w
+rollback
+@B ?
+begin
+truncate w
+@B & insert into w values (1)
+commit
+@B ?
+select * from w
+begin isolation level repeatable read
+select count(*) from s
+@B truncate w
+insert into w values (5)
+select id from w order by id
+commit
+select * from w
+# A search index, over few rows and over many.
+create table g (id int primary key, body tsvector)
+create index on g using gin (body)
+insert into g values (1, 'cat dog'), (2, 'dog')
+truncate g
+select id from g where body @@ 'dog'
+insert into g select i, 'dog n' || i from generate_series(3, 1500) i
+select id from g where body @@ 'n77'
+begin
+truncate g
+select count(*) from g where body @@ 'dog'
+insert into g values (9, 'dog bird')
+select id from g where body @@ 'dog'
+rollback
+select count(*) from g where body @@ 'dog'
+truncate g
+insert into g values (10, 'dog fox')
+select id from g where body @@ 'dog'
+select id from g where body @@ 'n77'
+# Its own rows and those of others, in a table of many.
+insert into w select generate_series(10, 2000)
+begin isolation level repeatable read
+select count(*) from g
+@B insert into w values (3000)
+truncate w
+select count(*) from w
+insert into w values (3000)
+commit
+select * from w
+create table two (id int, n int)
+insert into two select i, i from generate_series(1, 1200) i
+truncate two
+insert into two values (1, 1), (1, 1)
+select * from two
+truncate two, two, w
+select (select count(*) from two), (select count(*) from w)
+# At SERIALIZABLE a TRUNCATE counts as a write to all who have read of the table.
+create table small (id int primary key, u int unique)
+create table big (id int primary key, u int unique)
+create table other (id int primary key)
+insert into small select i, i from generate_series(1, 9) i
+insert into big select i, i from generate_series(1, 1500) i
+begin isolation level serializable
+select count(*) from small
+@B begin isolation level serializable
+@B select count(*) from other
+insert into other values (1)
+commit
+@B truncate small
+@B commit
+@B rollback
+select count(*) from small
+delete from other
+begin isolation level serializable
+select count(*) from big
+@B begin isolation level serializable
+@B select count(*) from other
+insert into other values (1)
+commit
+@B truncate big
+@B commit
+@B rollback
+select count(*) from big
+delete from other
+begin isolation level serializable
+select id from big where u = 7
+@B begin isolation level serializable
+@B select count(*) from other
+insert into other values (1)
+commit
+@B truncate big
+@B commit
+@B rollback
+select count(*) from big
+delete from other

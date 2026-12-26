@@ -368,6 +368,11 @@ impl Txn {
         self.now(|e, id| e.drop_index(id, index, rows))
     }
 
+    /// Notes that it takes away all rows whose keys begin with `prefix` ([`Engine::empty`]).
+    pub fn empty(&self, prefix: &[u8]) -> Result<(), StoreError> {
+        self.now(|e, id| e.empty(id, prefix))
+    }
+
     /// Records that a row it updated has a new key ([`Engine::note_move`]).
     pub fn note_move(&self, old: &[u8], new: &[u8]) -> Result<(), StoreError> {
         self.now(|e, id| e.note_move(id, old, new))

@@ -92,8 +92,8 @@ fn the_specs_answer_as_postgres_does() {
 fn the_files_answer_as_postgres_does() {
     // These make search indexes, and a table that lies elsewhere gets none.
     let fewer = [
-        ("pgvector_hnsw_vector", "44\t16"),
-        ("pgvector_ivfflat_vector", "35\t15"),
+        ("pgvector_hnsw_vector", "46\t15"),
+        ("pgvector_ivfflat_vector", "36\t15"),
         ("tsearch", "375\t17"),
     ];
     files::all_answer_as_recorded(&fewer, start);

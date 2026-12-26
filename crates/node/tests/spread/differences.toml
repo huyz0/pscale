@@ -10,3 +10,73 @@ error | S ERROR | C 40001 | M could not serialize access due to read/write depen
 ready E
 '''
 why = '''the key was read and is taken since: OQ-79 says 40001, that a retry may not meet'''
+
+[[difference]]
+file = '''truncates'''
+line = '''create index on g using gin (body)'''
+step = 190
+ours = '''
+error | S ERROR | C 0A000 | M a search index on a table outside its database's anchor group is not supported
+ready I
+'''
+why = '''a search index is made only where the catalog lies'''
+
+[[difference]]
+file = '''truncates'''
+line = '''@B truncate small'''
+step = 234
+ours = '''
+done TRUNCATE TABLE
+ready T
+'''
+why = '''a transaction over several groups learns at COMMIT that it cannot go on (OQ-79)'''
+
+[[difference]]
+file = '''truncates'''
+line = '''@B commit'''
+step = 235
+ours = '''
+error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+ready I
+'''
+why = '''it learns it here (OQ-79)'''
+
+[[difference]]
+file = '''truncates'''
+line = '''@B truncate big'''
+step = 245
+ours = '''
+done TRUNCATE TABLE
+ready T
+'''
+why = '''a transaction over several groups learns at COMMIT that it cannot go on (OQ-79)'''
+
+[[difference]]
+file = '''truncates'''
+line = '''@B commit'''
+step = 246
+ours = '''
+error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+ready I
+'''
+why = '''it learns it here (OQ-79)'''
+
+[[difference]]
+file = '''truncates'''
+line = '''@B truncate big'''
+step = 256
+ours = '''
+done TRUNCATE TABLE
+ready T
+'''
+why = '''a transaction over several groups learns at COMMIT that it cannot go on (OQ-79)'''
+
+[[difference]]
+file = '''truncates'''
+line = '''@B commit'''
+step = 257
+ours = '''
+error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+ready I
+'''
+why = '''it learns it here (OQ-79)'''
