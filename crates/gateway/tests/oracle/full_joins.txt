@@ -1,0 +1,98 @@
+# FULL JOIN: every row of both sides, over the wire and with more rows than a batch.
+create table l (k int primary key, v text, n int)
+create table r (k int, w text, n int)
+insert into l select g, 'l' || g, nullif(g % 5, 0) from generate_series(1, 6000) g
+insert into r select nullif(g % 4000, 7) * 2, 'r' || g, g % 7 from generate_series(1, 9000) g
+analyze l
+analyze r
+select count(*), count(l.k), count(r.k), count(v), count(w), sum(l.k + r.k) from l full join r on l.k = r.k
+select count(*), count(l.k), count(r.k), count(v), count(w), sum(l.k + r.k) from l full join r on l.k = r.k and l.n < r.n
+select count(*), count(l.k), count(r.k), count(v), count(w) from l full join r on l.k = r.k and l.n = r.n
+select count(*), count(l.k), count(w) from l full join (select * from r where k < 5) r on true
+select count(*), count(l.k), count(w) from l full join r on false
+select count(*), count(l.k), count(w) from (select * from l where k < 0) l full join r on l.k = r.k
+select count(*), count(l.k), count(w) from (select * from l where k < 0) l full join r on true
+select count(*), count(l.k), count(w) from l full join (select * from r where k < 0) r on l.k = r.k
+select k, v, w from l full join r using (k) where v is null or w is null order by k desc nulls last, w limit 5
+select k, v, w from l full join r using (k) where w is null order by k limit 3
+select k, l.k, r.k, w from l full join r using (k) where k = 12000 or k = 11 or w = 'r7' order by k, w
+select k, l.k as lk, r.k as rk, w from l full join r using (k) where k = 6002 or k = 11 or w = 'r7' order by w
+select k, v, w from l full join r using (k) where k = 14 order by w
+select k, count(*) from l full join r using (k) group by l.k, r.k having k in (3, 14, 7998) order by k
+select count(*), count(k), count(v), count(w) from l natural full join r
+select x.k, x from l full join r using (k) as x where k in (1, 7998, 7994) order by 1
+select l, r from l full join r on l.k = r.k where l.k = 1 or r.k = 7998 order by 1
+select l.k, r.k, o.k from l full join r on l.k = r.k full join (values (1), (7994), (-5)) o(k) on o.k = coalesce(l.k, r.k) where o.k is not null order by 3
+select * from l full join r on l.k < r.k
+select * from l full join r on l.k = 1
+select * from l full join r on l.k = r.k or l.n = r.n
+select * from l full join r on (l.k = r.k) is true
+select * from l full join r on l.k = r.k for update
+select count(*) from l full join r on l.k = r.k and random() < 2
+select count(*) from l full join r on random() < 2
+select count(*) from l full join r on not (l.k <> r.k) and now() > '2000-01-01'
+select * from l full join r using (v)
+# Within a LIMIT that stops before either side is over, and read through a cursor.
+select count(*) from (select 1 from l full join r on l.k = r.k limit 7000) x
+begin
+declare c cursor for select l.k, r.k from (select * from l where k < 4) l full join (select * from r where k between 3 and 6) r on l.k = r.k order by 1, 2
+fetch 2 from c
+fetch all from c
+rollback
+# In a step of a recursion, in EXISTS, and for each row of another table.
+with recursive w(n) as (select 1 union all select w.n + 1 from (select * from l where k < 6) l full join (select * from r where k < 9) r on l.k = r.k join w on w.n = coalesce(l.k, r.k) where w.n < 7) select n, count(*) from w group by n order by n
+select k, (select count(*) from (select * from r where r.k < 20) r full join (values (2), (3)) o(k) on r.k = o.k where o.k = l.k or r.k = l.k) from l where k < 6 order by k
+select k from l where k < 9 and exists (select from r full join (values (3)) o(k) on r.k = o.k where l.k in (r.k, o.k)) order by k
+# What it is under a condition that rejects the rows of nulls.
+set enable_mergejoin = off
+set enable_nestloop = off
+set enable_indexscan = off
+set enable_bitmapscan = off
+create table big (k int, v text, n int)
+create table small (k int, w text, n int)
+insert into big select g, 'b' || g, g % 5 from generate_series(1, 5000) g
+insert into small select g, 's' || g, g % 7 from generate_series(4990, 5010) g
+explain (costs off) select * from big full join small on big.k = small.k
+explain (costs off) select * from big full join small on big.k = small.k and big.n < small.n
+explain (costs off, verbose) select * from big full join small on big.k = small.k
+explain (costs off) select * from big full join small on big.k = small.k where big.n > 1
+explain (costs off) select * from big full join small on big.k = small.k where big.n > 1 and small.n > 1
+explain (costs off, format json) select big.v from big full join small on big.k = small.k
+# In views, and as the source of writes.
+create view both_k as select k, v, w from l full join r using (k)
+create view both_n as select l.k as lk, r.k as rk from l full join r on l.k = r.k and l.n > 0
+create view both_a as select x.k, l.v from l full join r using (k) as x
+select pg_get_viewdef('both_k')
+select pg_get_viewdef('both_n')
+select pg_get_viewdef('both_a')
+select count(*), count(k), count(v) from both_k
+create table made (k int, v text, w text)
+insert into made select k, v, w from l full join r using (k) where k > 5998
+select count(*), min(k), max(k), count(v) from made
+update made set v = x.w from (select l.k, r.w from l full join r on l.k = r.k) x where x.k = made.k and made.k = 5999
+delete from made using (select r.k from l full join r on l.k = r.k where l.k is null) x where x.k = made.k
+select count(*) from made
+insert into made select coalesce(l.k, r.k), v, w from l full join r on l.k = r.k where l.k is null and r.k > 7990
+select count(*) from made
+# A null in the condition says no, and what a parameter comes to counts.
+create table few_l (k int, n int)
+create table few_r (k int, n int)
+insert into few_l values (1, 1), (2, 5), (null, 3)
+insert into few_r values (1, 1), (3, 5), (null, 3)
+select l.k, r.k from few_l l full join few_r r on l.k = r.k or null order by 1, 2
+select l.k, r.k from few_l l full join few_r r on null and l.k = 1 order by 1, 2
+select l.k, r.k from few_l l full join few_r r on (null and l.n = 1) or l.k = r.k order by 1, 2
+select l.k, r.k from few_l l full join few_r r on not (l.k <> r.k and null) order by 1, 2
+select l.k, r.k from few_l l full join few_r r on (l.k < r.k or null) order by 1, 2
+select l.k, r.k from few_l l full join few_r r on (l.k = r.k) is null order by 1, 2
+prepare fp1(int) as select l.k, r.k from few_l l full join few_r r on $1 = 1 or l.k = r.k order by 1, 2
+execute fp1(2)
+execute fp1(1)
+prepare fp2(bool) as select l.k, r.k from few_l l full join few_r r on (l.k = r.k) = $1 order by 1, 2
+execute fp2(true)
+prepare fp3(int) as select l.k, r.k from few_l l full join few_r r on $1 = 1 and l.k < r.k order by 1, 2
+execute fp3(2)
+select l.k + r.k + 1, count(*) from few_l l full join few_r r on l.k = r.k group by l.k + r.k + 1 order by 1
+select coalesce(l.k, r.k) + 1 from few_l l full join few_r r using (k) group by k order by 1
+select k + 1 + k from few_l l full join few_r r using (k) group by k + 1 order by 1
+select k + 1 + n from few_l l full join (select k from few_r) r using (k) group by coalesce(l.k, r.k) + 1, n order by 1

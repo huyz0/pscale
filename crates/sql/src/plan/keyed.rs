@@ -32,8 +32,9 @@ pub(super) fn keyed(mut p: P, indexes: &Indexes, only: bool) -> P {
         if matches!(kind, JoinKind::Inner | JoinKind::Semi) {
             asked = mark(left, keys.iter().map(|k| column(&k.0)).collect(), how(true));
         }
-        // `NOT IN` asks for more of its right side: whether it has a row, and a null.
-        if *kind == JoinKind::NotIn {
+        // `NOT IN` asks for more of its right side: whether it has a row, and a null. A
+        // full join gives all of its rows.
+        if matches!(kind, JoinKind::NotIn | JoinKind::Full) {
             return p;
         }
         // The right side is the one with fewer rows, as far as is known. If the left may be asked for

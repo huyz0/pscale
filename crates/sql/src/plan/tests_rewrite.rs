@@ -111,12 +111,8 @@ fn every_strict_form_reduces_an_outer_join() {
     // swapped.
     let sql = "select a from t full join u on a = x where y = 'q'";
     assert_eq!(kind(sql), JoinKind::Left, "{sql}");
-    let e = root(
-        "select a from t full join u on a = x",
-        PlanSettings::default(),
-    )
-    .expect_err("full join");
-    assert_eq!(e.code.as_str(), "0A000");
+    let sql = "select a from t full join u on a = x";
+    assert_eq!(kind(sql), JoinKind::Full, "{sql}");
     // A right join whose preserved side is filtered strictly on the other becomes inner.
     let sql = "select a from t right join u on a = x where b > 0";
     assert_eq!(kind(sql), JoinKind::Inner, "{sql}");

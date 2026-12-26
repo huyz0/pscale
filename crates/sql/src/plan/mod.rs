@@ -7,6 +7,7 @@ mod every;
 mod fields;
 mod finish;
 mod first;
+mod full;
 #[cfg(test)]
 mod functions_tests;
 pub(crate) mod generic;

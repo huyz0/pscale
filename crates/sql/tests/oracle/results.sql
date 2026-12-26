@@ -5550,3 +5550,197 @@ select t.a, t.b, n from t join (select 1 as n, 1 as m from u) r on t.a = n and t
 select t.a, t.b, n, y from t join (select 1 as n, 1 as m, y from u union all select 2, 2, y from u) r on t.a = n and t.a = m where t.a = 1 order by 1, 2, 3, 4
 --# rows
 select t.a, r.w from t left join (select 1 as w, t.a from t left join (select 2 as w, x from u) q on t.a = q.w where t.a = 1) r on t.a = r.w where t.a = 1 order by 1, 2
+--# rows
+select a, y from t full join u on a = x and b > 10
+--# rows
+select a, x, y from t full join u on a = x and z = b
+--# rows
+select a, x from t full join u on a = x and a > z
+--# rows
+select a, x from t full join u on x = a + 1 where a is null or x is null
+--# rows
+select a, x from t full join u on a = x where coalesce(a, x) > 5
+--# rows
+select a, x from t full join u on a = x where a > 5 or x > 5
+--# rows
+select a, x from t full join u on a = x where a is null
+--# rows
+select a, x from t full join u on true where a < 3
+--# rows
+select a, x from t full join u on false
+--# rows
+select a, x from t full join u on null
+--# rows
+select a, x from t full join (select * from u where false) v on true
+--# rows
+select a, x from (select * from t where false) t full join u on true
+--# rows
+select a, x from (select * from t where false) t full join u on a = x
+--# rows
+select a, x from t full join (select * from u where false) v on a = x
+--# rows
+select a, x from t full join u on a < x
+--# rows
+select a, x from t full join u on a = 1
+--# rows
+select a, x from t full join u on a = 1 or a = x
+--# rows
+select a, x from t full join u on a = x or b = z
+--# rows
+select a, k from t full join s on a = k
+--# rows
+select h, k from t full join s on h = k
+--# rows
+select c, y from t full join u on c = y
+--# rows
+select t.g, m.g, z from t full join m on t.g = m.g
+--# rows
+select t.g, m.z from t full join m on t.g = m.z
+--# rows
+select a, x, k from t full join u on a = x full join s on k = coalesce(a, x)
+--# rows
+select a, x, k from t full join u on a = x left join s on k = x
+--# rows
+select a, x, k from s left join (t full join u on a = x) on k = a
+--# rows
+select a, x, k from t full join u on a = x join s on k = x
+--# rows
+select a, x, k from (t full join u on a = x) right join s on k = a
+--# rows
+select a from t where exists (select 1 from u full join s on x = k where x = a)
+--# rows
+select a, (select count(*) from u full join s on x = k where x = a or k = a) from t
+--# rows
+select count(*), count(a), count(x) from t full join u on a = x
+--# rows
+select b, count(*), count(z) from t full join u on b = z group by b
+--# rows
+select t.a, r.w from t full join (select 1 as w) r on t.a = r.w
+--# rows
+select t.a, r.w from t full join (select 'x' as w, x from u) r on t.a = r.x where r.w is null
+--# rows
+select * from (select a, b from t) p full join (select x as a, z from u) q using (a)
+--# rows
+select * from (select a, b from t) p natural full join (select x as a, z as b from u) q
+--# rows
+select a from (select a, b from t) p full join (select x as a, z from u) q using (a) where a > 5
+--# rows
+select a, p.a, q.a from (select a, b from t) p full join (select x as a, z from u) q using (a) where a = 11
+--# rows
+select h, p.h, q.h from (select h from t) p full join (select k as h from s) q using (h)
+--# rows
+select h from (select k as h from s) q full join (select h from t) p using (h) order by h
+--# rows
+select j.a, j from (select a, b from t) p full join (select x as a, z from u) q using (a) as j
+--# rows
+select a, count(*) from (select a, b from t) p full join (select x as a, z from u) q using (a) group by a
+--# rows
+select a, b, k from (select a, b from t) p full join (select x as a, z from u) q using (a) full join (select k::int as a, k from s) o using (a)
+--# rows
+select p, q from (select a, b from t) p full join (select x as a, z from u) q using (a)
+--# rows
+select p is null, q is null from (select a, b from t) p full join (select x as a, z from u) q on p.a = q.a
+--# rows
+select * from (select a from t) p natural full join (select z from u where x = 1) q
+--# rows
+with recursive w(n, m) as (select 1, 1 union all select n + 1, x from w full join u on n = x where n < 4) select * from w
+--# rows
+with recursive w(n) as (select 1 union all select w.n + 1 from (select * from u where x < 4) u full join t on x = a join w on w.n = coalesce(t.a, u.x) where w.n < 6) select * from w
+--# rows
+select a, x from t full join u on a = x order by a nulls first, x limit 3
+--# rows
+select a, x from t full join u on a = x limit 0
+--# rows
+select 10 / (a - 1), x from t full join u on a = x + 10 where a = 1 or x = 1
+--# rows
+select k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k) group by p.k, q.k
+--# rows
+select k + 1 from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k) group by q.k, p.k
+--# rows
+select k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k) group by coalesce(p.k, q.k)
+--# rows
+select coalesce(p.k, q.k), count(*) from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k) group by k
+--# rows
+select k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k) group by p.k
+--# rows
+select p.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k) group by k
+--# rows
+select k, n from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k, n) group by k, p.n, q.n
+--# rows
+select count(*) from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k) group by k having k > 2
+--# rows
+select count(*) from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k) group by p.k, q.k having k > 2 order by k
+--# rows
+select (select count(*) from s where s.k = r.k) from (select k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k)) r
+--# rows
+select k, (select count(*) from s where s.k = p.k) from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k) group by k, p.k
+--# rows
+select (select count(*) from s o where o.k = k) from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k) group by p.k, q.k
+--# rows
+select k, (select max(v) from s o where o.k = r.k) from (select a as k from t) r full join (select x as k from u) q using (k) group by k, r.k
+--# rows
+select k, sum(k) over (order by k) from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k) group by p.k, q.k
+--# rows
+select * from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k) where k = 2
+--# rows
+select * from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k) where k = 11
+--# rows
+select * from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k) where 6 = k and n is not null
+--# rows
+select * from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q using (k, n) where k = 2 and n = 20
+--# rows
+select p.n, q.n from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on p.k = q.k where coalesce(q.k, p.k) = 11
+--# rows
+select p.n, q.n from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on p.k = q.k where coalesce(p.k, q.k) = 11
+--# rows
+select p.n, q.n from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on p.k = q.k + 1 where coalesce(p.k, q.k + 1) = 3
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on p.k = q.k where coalesce(p.k, q.n) = 10
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on not (p.k <> q.k)
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on (p.k = q.k) = true
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on (p.k <> q.k) = false
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on false <> (p.k = q.k)
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on p.k = q.k or false
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on p.k = q.k or p.k = q.k
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on p.k = q.k and true
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on (p.k = q.k and p.n = 10) or (p.k = q.k and q.n = 20)
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on (p.k = q.k and p.n = 10) or p.k = q.k
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on not (p.k <> q.k or p.n < q.n)
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on not (p.k <> q.k and p.n < q.n)
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on not not (p.k = q.k)
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on case when true then p.k = q.k end
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on (p.k = q.k) is not false
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on p.k = q.k and null
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on p.k = q.k and false
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on p.k < q.k where false
+--# rows
+select p.k, q.k from (select a as k from t where false) p full join (select x as k from u where false) q on p.k < q.k
+--# rows
+select p.k, q.k from (select a as k from t) p full join (select x as k from u where false) q on p.k < q.k
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on 1 = 1
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on now() > '2000-01-01'
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on (select true)
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on current_user is not null
+--# rows
+select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on random() < 2

@@ -256,7 +256,8 @@ impl<'a> Nodes<'a> {
         let mut found = [
             found_by(&outer, &sides, &r, (verbose, ran))
                 .filter(|_| kind == JoinKind::Inner || kind == JoinKind::Semi),
-            found_by(&inner, &turned, &l, (verbose, ran)).filter(|_| kind != JoinKind::NotIn),
+            found_by(&inner, &turned, &l, (verbose, ran))
+                .filter(|_| !matches!(kind, JoinKind::NotIn | JoinKind::Full)),
         ];
         if ran {
             for (found, asks) in found.iter_mut().zip(seen.asks) {
@@ -273,6 +274,7 @@ impl<'a> Nodes<'a> {
         n.join = Some(match kind {
             JoinKind::Inner => "Inner",
             JoinKind::Left => "Left",
+            JoinKind::Full => "Full",
             JoinKind::Semi => "Semi",
             JoinKind::Anti | JoinKind::NotIn => "Anti",
         });
@@ -311,6 +313,7 @@ impl<'a> Nodes<'a> {
         };
         let joined = (outer.cost.rows * inner.cost.rows * keep).max(match kind {
             JoinKind::Left => rows,
+            JoinKind::Full => rows.max(kept_rows),
             _ => 1.0,
         });
         for (n, found, asked) in [

@@ -29,7 +29,7 @@ int2	69	0
 int4	97	0
 int8	163	0
 interval	420	15
-join	336	246
+join	354	246
 json	283	135
 jsonb	740	267
 jsonb_jsonpath	817	0
@@ -76,7 +76,7 @@ varchar	8	10
 window	268	28
 with	177	46
 foreign_key	514	475
-create_view	194	79
+create_view	209	68
 updatable_views	388	435
 vacuum	132	110
 truncate	115	42

@@ -72,6 +72,8 @@ pub enum JoinKind {
     Inner,
     /// Every left row; the right's columns null where nothing matched.
     Left,
+    /// Every row of both sides; the other's columns null where nothing matched.
+    Full,
     /// Left rows with at least one match (`EXISTS`, `IN`); left columns only.
     Semi,
     /// Left rows with no match (`NOT EXISTS`); left columns only.

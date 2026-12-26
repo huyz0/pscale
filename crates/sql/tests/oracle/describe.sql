@@ -2072,3 +2072,5 @@ select g from generate_series(1, 2) g
 select g from generate_series(1, 2) with ordinality g
 --# describe
 select jsonb_each('{"a": 1}'), (jsonb_each('{"a": 1}')).value
+--# describe
+select k from t p full join (select x as a from u) q using (a) group by p.a

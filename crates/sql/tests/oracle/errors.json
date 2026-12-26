@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "de532282f46892a957e3cbcbeda6994fc2d9d35fa606adf037eb6958363ae92f", "cases": [
+{"server_version": 170012, "corpus_sha256": "03285404ebc2f65559274bbe9517713296d08e0ce01d803046cfe5ca24cefcdf", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -1064,5 +1064,13 @@
 {"mode": "error", "sql": "select min(u) + 1 from u", "error": {"code": "42883", "message": "function min(u) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
 {"mode": "error", "sql": "select json '1' = row(1)", "error": {"code": "42883", "message": "operator does not exist: json = record", "position": 17, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
 {"mode": "error", "sql": "select u.x.y from u", "error": {"code": "42P01", "message": "missing FROM-clause entry for table \"x\"", "position": 8}},
-{"mode": "error", "sql": "select unnest(row(1, 2))", "error": {"code": "42883", "message": "function unnest(record) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}}
+{"mode": "error", "sql": "select unnest(row(1, 2))", "error": {"code": "42883", "message": "function unnest(record) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "error", "sql": "select a from t p full join (select x as a from u) q using (a) group by p.a", "error": {"code": "42803", "message": "column \"q.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": null}},
+{"mode": "error", "sql": "select a from t p full join (select x as a from u) q using (a) group by q.a", "error": {"code": "42803", "message": "column \"p.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": null}},
+{"mode": "error", "sql": "select a + 1 from t p full join (select x as a from u) q using (a) group by b", "error": {"code": "42803", "message": "column \"p.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": null}},
+{"mode": "error", "sql": "select q.a from t p full join (select x as a from u) q using (a) group by a", "error": {"code": "42803", "message": "column \"q.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}},
+{"mode": "error", "sql": "select count(*) from t p full join (select x as a from u) q using (a) having a > 1", "error": {"code": "42803", "message": "column \"p.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": null}},
+{"mode": "error", "sql": "select (select count(*) from s where k = a) from t p full join (select x as a from u) q using (a) group by p.a", "error": {"code": "42P01", "message": "relation \"s\" does not exist", "position": 30}},
+{"mode": "error", "sql": "select a from t p left join (select x::int8 as a from u) q using (a) group by q.a", "error": {"code": "42803", "message": "column \"p.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": null}},
+{"mode": "error", "sql": "select a from t p full join (select x as a from u) q using (a) group by p.a order by a", "error": {"code": "42803", "message": "column \"q.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": null}}
 ]}
