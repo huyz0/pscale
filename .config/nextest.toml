@@ -10,3 +10,12 @@ status-level = "slow"
 final-status-level = "slow"
 # Report every failure of a run, not the first.
 fail-fast = false
+
+# Each runs three nodes and many sessions: with four at once on four cores a group's leader is not heard
+# in time, and sessions fail for the change of leaders that follows.
+[test-groups]
+clusters = { max-threads = 2 }
+
+[[profile.default.overrides]]
+filter = 'package(pscale-node) & binary(/^cluster/)'
+test-group = "clusters"

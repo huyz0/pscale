@@ -124,7 +124,11 @@ fn one_with_its_own_thread_is_parted_and_joined() {
     for _ in 0..3 {
         until_own(&mut c, &seats);
         c.write_all(b"P").unwrap();
-        std::thread::sleep(Duration::from_millis(5));
+        // On a busy machine it may be a while until it waits for the next byte.
+        let begun = Instant::now();
+        while seats.taken() == 1 && begun.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         c.write_all(b"xe").unwrap();
         let mut got = [0; 3];
         c.read_exact(&mut got).unwrap();
