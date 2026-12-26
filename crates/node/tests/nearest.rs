@@ -12,12 +12,13 @@ mod searching;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::time::Duration;
 
 use client::Client;
-use pscale_blob::{MemStore, TokioTimer};
+use pscale_blob::{Faults, MemStore, TokioTimer};
 use pscale_sim::Entropy;
 use running::directory;
-use searching::{ask, done, login, start, start_with, stop, until};
+use searching::{ask, done, left, login, start, start_with, status, stop, until};
 
 /// A search that fails if it looks at a row far away, as a scan does.
 const NEAR: &str =
@@ -318,6 +319,35 @@ fn random(seed: u64) {
     stop(running);
     assert!(seen.served > 10 && seen.found > 500, "{seen:?}");
     assert!(seen.right * 100 >= seen.found * 95, "{seen:?}");
+    std::fs::remove_dir_all(&data).unwrap();
+}
+
+/// An index build between two turns has a snapshot open, and with it the store. The node stops as soon as it
+/// waits for the object store, which is while one of the builds has its turn.
+#[test]
+fn a_node_that_stops_while_it_builds_indexes_lets_go_of_its_files() {
+    let data = directory("nearest-stopped");
+    let store = MemStore::new(Arc::new(TokioTimer::new()), 1);
+    store.set_faults(Faults {
+        latency: Duration::from_millis(20),
+        ..Faults::NONE
+    });
+    let running = start(&data, Some(&store));
+    let mut c = login(&running);
+    done(
+        &mut c,
+        "create table t (id int primary key, v vector(64)); insert into t select i, ('[' || repeat(i % 97 || ',', 63) || i || ']')::vector from generate_series(1, 5000) i",
+    );
+    for name in ["a", "b", "c", "d"] {
+        let sql = format!("create index {name} on t using hnsw (v vector_l2_ops)");
+        done(&mut c, &sql);
+    }
+    until(&mut c, "a", "ready");
+    let last = status(&mut c, "d");
+    drop(c);
+    stop(running);
+    assert_eq!(last, "building");
+    assert!(left(&data));
     std::fs::remove_dir_all(&data).unwrap();
 }
 

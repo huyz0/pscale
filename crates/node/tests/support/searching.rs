@@ -48,17 +48,19 @@ pub fn config(data: &Path, store: Option<&MemStore>) -> Config {
     }
 }
 
-/// Waits until nobody has `dir`: a node that stopped may still end a merge.
-fn left(dir: &Path) {
+/// Waits until nobody has `dir`: a node that stopped may still end a merge. False if somebody has it after a
+/// minute.
+pub fn left(dir: &Path) -> bool {
     let begun = Instant::now();
     let held = || File::open(dir).is_ok_and(|d| d.try_lock().is_err());
     while held() && begun.elapsed() < Duration::from_secs(60) {
         std::thread::sleep(Duration::from_millis(20));
     }
+    !held()
 }
 
 pub fn start_as(config: Config) -> (Node, Runtime) {
-    left(&config.data);
+    assert!(left(&config.data), "the node before is still there");
     let rt = runtime(Some(2)).unwrap();
     let node = rt.block_on(Node::start(config)).unwrap();
     (node, rt)
