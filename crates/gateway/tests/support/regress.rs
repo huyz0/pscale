@@ -40,7 +40,7 @@ pub fn files() -> Vec<(String, String)> {
             };
             let text = std::fs::read_to_string(&p).unwrap();
             // The tables that most of these read: nothing in them needs those to be temporary, nor
-            // that two of them refer to themselves.
+            // that two of them refer to themselves; nor that vacuuming those of MERGE's is off.
             let text = match matches!(&*name, "window" | "with" | "returning") {
                 true => text
                     .replace("CREATE TEMPORARY TABLE", "CREATE TABLE")
@@ -48,6 +48,7 @@ pub fn files() -> Vec<(String, String)> {
                     .replace("create temp table", "create table")
                     .replace(" REFERENCES department", "")
                     .replace(" REFERENCES tree(id)", ""),
+                false if name == "merge" => text.replace("WITH (autovacuum_enabled=off)", ""),
                 false => text,
             };
             (name, text)

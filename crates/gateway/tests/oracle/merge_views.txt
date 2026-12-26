@@ -1,0 +1,144 @@
+# MERGE into views, tables without a key, tables with foreign keys, defaults and rows that move.
+create table t (k int primary key, v int default 7, w text default 'tw', x int not null default 0)
+create table s (k int, d int)
+insert into t values (1, 10, 'a', 1), (2, 20, 'b', 2), (3, 30, 'c', 3), (4, 40, 'd', 4)
+insert into s values (2, 25), (3, 5), (4, 44), (5, 500), (6, 6)
+create view plain as select k, w as word, v from t
+create view some as select * from t where v > 15
+create view local as select k as id, v from t where v > 15 with local check option
+create view above as select id, v as val from local where v < 100 with cascaded check option
+create view calc as select k, v * 2 as twice, v from t
+create view none as select max(k) as m from t
+create view joined as select t.k, s.d from t join s on t.k = s.k
+create view fenced with (security_barrier) as select * from t where v > 15
+begin
+merge into plain p using s on p.k = s.k when matched then update set v = s.d, word = p.word || '!' when not matched then insert values (s.k, 'new', s.d)
+select * from t order by k
+rollback
+begin
+merge into plain p using s on p.k = s.k when not matched then insert (k) values (s.k) when not matched by source then delete
+select * from t order by k
+rollback
+begin
+with m as (merge into some using s on some.k = s.k when matched and v > d then update set v = d when matched then delete when not matched then insert values (s.k + 10, d) returning merge_action(), some.*, s.*, some as whole) select * from m order by k
+select * from t order by k
+rollback
+begin
+with m as (merge into some using s on some.k = s.k when not matched by source then delete when matched then update set v = 1 returning merge_action(), *) select * from m order by 2
+rollback
+insert into s values (1, 1)
+begin
+merge into some using s on some.k = s.k when not matched and s.k = 1 then insert values (s.k, d)
+rollback
+begin
+merge into some using s on some.k = s.k when not matched and s.k = 1 then do nothing when not matched then insert values (s.k, d)
+select * from t order by k
+rollback
+merge into local using s on id = k when matched and k = 2 then update set v = d
+merge into local using s on id = k when matched and k = 3 then update set v = d
+merge into local using s on id = k when not matched and k = 5 then insert values (k, d)
+merge into local using s on id = k when not matched and k = 6 then insert values (k, d)
+merge into above using s on id = k when matched and k = 4 then update set val = d + 1
+merge into above using s on id = k when matched and k = 4 then update set val = 1
+merge into above using s on id = k when matched and k = 4 then update set val = 1000
+merge into above using s on id = k when not matched and k = 6 then insert values (k, 200)
+merge into above using s on id = k when matched and k = 4 then delete returning id, val, d
+select * from t order by k
+merge into calc using s on calc.k = s.k when matched and s.k = 2 then update set v = twice
+merge into calc using s on calc.k = s.k when matched and s.k = 2 then update set twice = 2
+merge into calc using s on calc.k = s.k when not matched then insert values (1, 2, 3)
+merge into calc using s on calc.k = s.k when not matched and s.k = 6 then insert (k, v) values (s.k, 3) returning calc.*
+merge into none using s on none.m = s.k when matched then delete
+merge into none using s on none.m = s.k when matched then update set m = 1
+merge into none using s on none.m = s.k when not matched then insert values (1)
+merge into none using s on none.m = s.k when matched then do nothing
+merge into joined using s on joined.k = s.k when matched then update set d = 1
+merge into joined using s on joined.k = s.k when not matched then insert values (1)
+merge into fenced using s on fenced.k = s.k when matched and fenced.v / (fenced.v - 10) > 0 then update set x = 9
+select * from t order by k
+alter view plain alter column v set default 70
+begin
+merge into plain using s on plain.k = s.k when not matched then insert (k) values (s.k + 20) when matched then update set v = default
+select * from t order by k
+rollback
+# Without a key.
+create table free (a int, b text)
+insert into free values (1, 'x'), (1, 'x'), (2, 'y'), (null, 'z')
+begin
+merge into free using s on a = k when matched then update set b = b || d when not matched and k < 5 then insert values (k, 'new') when not matched by source then delete
+select * from free order by a, b
+rollback
+begin
+merge into free using s on a = k when matched then delete when not matched then insert (b) values (d)
+select * from free order by a, b
+rollback
+begin
+merge into free f using free g on f.a = g.a and f.b = 'y' when matched then update set a = null when not matched then insert values (g.a, 'copied')
+select * from free order by a, b
+rollback
+merge into free f using free g on f.a = g.a when matched then delete
+# Keys that move, and unique ones that are given up and taken in one statement.
+begin
+merge into t using (values (1, 11), (2, 12), (3, 13)) as n (o, m) on t.k = n.o when matched then update set k = n.m
+select * from t order by k
+rollback
+create table un (k int primary key, u int unique)
+insert into un values (1, 1), (2, 2), (3, 3)
+begin
+merge into un using (values (1, 'd'), (9, 'i')) as n (k, what) on un.k = n.k when matched then delete when not matched then insert values (n.k, 1)
+select * from un order by k
+rollback
+merge into un using (values (1, 5), (2, 5)) as n (k, u) on un.k = n.k when matched then update set u = n.u
+merge into un using (values (8, 8), (8, 9)) as n (k, u) on un.k = n.k when not matched then insert values (n.k, n.u)
+merge into un using (values (8, 8), (9, 8)) as n (k, u) on un.k = n.k when not matched then insert values (n.k, n.u)
+select * from un order by k
+# Foreign keys.
+create table p (id int primary key, n text)
+create table c (id int primary key, p int references p on delete cascade on update cascade, d int references p on delete set null)
+insert into p values (1, 'a'), (2, 'b'), (3, 'c')
+insert into c values (1, 1, 2), (2, 2, 3), (3, 3, 3)
+merge into c using (values (1, 9)) as n (k, p) on c.id = n.k when matched then update set p = n.p
+merge into c using (values (7, 9)) as n (k, p) on c.id = n.k when not matched then insert values (n.k, n.p)
+begin
+merge into p using (values (1, 10), (2, null), (4, 4)) as n (o, m) on p.id = n.o when matched and m is null then delete when matched then update set id = m when not matched then insert values (n.o, 'new')
+select * from p order by id
+select * from c order by id
+rollback
+begin
+merge into p using (values (3, 30)) as n (o, m) on p.id = n.o when matched then update set id = m
+rollback
+begin
+merge into p using (values (3, 'd'), (3, 'i')) as n (o, m) on p.id = n.o and m = 'd' when matched then delete when not matched then insert values (n.o, 'again')
+select * from p order by id
+select * from c order by id
+rollback
+create table self (id int primary key, up int references self)
+begin
+merge into self using (values (2, 1), (1, null), (3, 2)) as n (i, u) on id = i when not matched then insert values (i, u)
+select * from self order by id
+merge into self using (values (1), (2), (3)) as n (i) on id = i when matched then delete
+select count(*) from self
+rollback
+# Defaults and generated numbers, one new for each row that is inserted.
+create table g (k serial primary key, id int generated by default as identity, v text default 'none')
+insert into g (v) values ('one')
+merge into g using generate_series(1, 3) x on g.k = x when matched then update set v = 'was', id = default when not matched then insert (v) values ('n' || x)
+select k, id, v from g order by k
+merge into g using generate_series(1, 3) x on false when not matched then insert default values
+select count(*), count(distinct k), count(distinct id) from g
+merge into g using (values (100, 100)) as x (a, b) on g.k = a when not matched then insert values (a, b, default) returning g.*
+# A materialized view can be the source and not the target.
+create materialized view stored as select 1 as k, 2 as v
+create table goal (k int primary key, v int)
+merge into stored m using goal g on m.k = g.k when matched then delete
+merge into stored using goal g on stored.k = g.k when not matched then insert values (1, 2)
+merge into stored m using goal g on m.k = g.k when not matched by source then do nothing
+merge into stored m using goal g on m.k = nothing when matched then delete
+merge into stored m using missing g on m.k = g.k when matched then delete
+merge into stored m using goal g on m.k = g.k when matched then update set nothing = 1
+explain merge into stored m using goal g on m.k = g.k when matched then delete
+create view over_it as select * from stored
+merge into over_it m using goal g on m.k = g.k when matched then delete
+merge into over_it m using goal g on m.k = g.k when not matched then insert values (1, 2)
+merge into goal g using stored m on m.k = g.k when not matched then insert values (m.k, m.v) returning merge_action(), g.*
+merge into goal g using over_it m on m.k = g.k when matched then update set v = m.v + 1 returning merge_action(), g.*

@@ -178,7 +178,7 @@ fn either(v: Vec<X>) -> X {
     let of_first = sides.first().cloned().unwrap_or_default();
     let mut common: Vec<X> = Vec::new();
     for e in of_first {
-        if !e.is_volatile() && !common.contains(&e) && sides.iter().all(|s| s.contains(&e)) {
+        if !common.contains(&e) && sides.iter().all(|s| s.contains(&e)) {
             common.push(e);
         }
     }

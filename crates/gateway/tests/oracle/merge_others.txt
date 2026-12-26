@@ -1,0 +1,186 @@
+# MERGE of rows that others change while it waits for them.
+create table t (k int primary key, v int, w text)
+create table s (k int, d int)
+insert into t values (1, 10, 'a'), (2, 20, 'b'), (3, 30, 'c')
+insert into s values (2, 200), (3, 300), (4, 400)
+# Changed, and still joined: the conditions are asked again.
+begin
+update t set v = 99 where k = 2
+@B & merge into t using s on t.k = s.k when matched and t.v = 20 then delete when matched and t.v = 99 then update set v = t.v + s.d, w = 'seen' when matched then update set w = 'late' when not matched then insert values (s.k, s.d) returning merge_action(), t.*, s.*
+commit
+@B ?
+select * from t order by k
+# Changed, and no condition holds any more.
+begin
+update t set v = 1 where k = 2
+@B & merge into t using s on t.k = s.k when matched and t.v > 100 then delete
+commit
+@B ?
+select * from t order by k
+# Changed so that it is not joined any more: what is done with a row of either side alone.
+begin
+update t set v = -1 where k = 2
+@B & merge into t using s on t.k = s.k and t.v >= 0 when matched then update set w = 'm' when not matched by source and t.k = 2 then update set w = 'alone' when not matched and s.k = 2 then insert values (s.k + 100, s.d, 'other') returning merge_action(), t.*, s.*
+commit
+@B ?
+select * from t order by k
+begin
+update t set v = 5 where k = 2
+@B & merge into t using s on t.k = s.k and t.v < 0 when matched then update set w = 'm' when not matched then insert values (s.k + 200, s.d, 'other')
+commit
+@B ?
+select * from t order by k
+delete from t where k > 100
+begin
+update t set v = -5 where k = 2
+@B & merge into t using s on t.k = s.k and t.v > 0 when matched then update set w = 'm' when not matched by source and t.k = 2 then delete
+commit
+@B ?
+select * from t order by k
+# Deleted.
+insert into t values (2, 20, 'b') on conflict do nothing
+begin
+delete from t where k = 2
+@B & merge into t using s on t.k = s.k when matched then update set w = 'm' when not matched then insert values (s.k, s.d, 'back')
+commit
+@B ?
+select * from t order by k
+begin
+delete from t where k = 2
+@B & merge into t using s on t.k = s.k when matched then delete when not matched by source then delete
+commit
+@B ?
+select * from t order by k
+insert into t values (1, 10, 'a'), (2, 20, 'b'), (3, 30, 'c')
+begin
+delete from t where k = 1
+@B & merge into t using s on t.k = s.k when not matched by source then update set w = 'left' when not matched then insert values (s.k, s.d, 'new')
+commit
+@B ?
+select * from t order by k
+# A key that moves away, and one that another inserts.
+insert into t values (1, 10, 'a') on conflict do nothing
+begin
+update t set k = 50 where k = 3
+@B & merge into t using s on t.k = s.k when matched then update set w = 'm' when not matched then insert values (s.k, s.d, 'new')
+commit
+@B ?
+select * from t order by k
+begin
+insert into t values (9, 9, 'first')
+@B & merge into t using (values (9, 1)) as x (k, d) on t.k = x.k when matched then update set w = 'm' when not matched then insert values (x.k, x.d, 'second')
+commit
+@B ?
+begin
+insert into t values (19, 9, 'first')
+@B & merge into t using (values (19, 1)) as x (k, d) on t.k = x.k when matched then update set w = 'm' when not matched then insert values (x.k, x.d, 'second')
+rollback
+@B ?
+# Rolled back: as if nothing had been.
+begin
+update t set v = 77 where k = 1
+@B & merge into t using (values (1, 1)) as x (k, d) on t.k = x.k when matched and v = 77 then delete when matched then update set w = 'kept'
+rollback
+@B ?
+select * from t order by k
+# A row that nothing is done with is not waited for.
+begin
+update t set v = 78 where k = 1
+@B merge into t using (values (1, 1)) as x (k, d) on t.k = x.k when matched and v = 78 then delete when matched then do nothing
+commit
+# Two rows of the source for one that changed.
+begin
+update t set v = 79 where k = 1
+@B & merge into t using (values (1, 1), (1, 2)) as x (k, d) on t.k = 1 when matched and v = 79 and d = 1 then do nothing when matched then update set w = 'by ' || d
+commit
+@B ?
+select * from t where k = 1
+begin
+update t set v = 80 where k = 1
+@B & merge into t using (values (1, 1), (1, 2)) as x (k, d) on t.k = 1 when matched then update set w = 'by ' || d
+commit
+@B ?
+# The levels that see one time.
+begin
+update t set v = 81 where k = 1
+@B begin isolation level repeatable read
+@B select v from t where k = 1
+@B & merge into t using (values (1, 1)) as x (k, d) on t.k = x.k when matched then update set w = 'rr'
+commit
+@B ?
+@B rollback
+begin
+delete from t where k = 1
+@B begin isolation level repeatable read
+@B & merge into t using (values (1, 1)) as x (k, d) on t.k = x.k when matched then update set w = 'rr' when not matched then insert values (x.k, x.d)
+commit
+@B ?
+@B rollback
+# Subqueries and other tables see the time of the statement.
+insert into t values (1, 10, 'a')
+begin
+update t set v = 11 where k = 1
+update s set d = 1000 where k = 2
+@B & merge into t using (values (1, 1)) as x (k, d) on t.k = x.k when matched and exists (select from s where s.d = t.v + 989) then delete when matched then update set v = (select max(d) from s) + t.v
+commit
+@B ?
+select * from t where k = 1
+# Without a key.
+create table f (a int, b int)
+insert into f values (1, 1), (1, 2), (2, 1)
+begin
+update f set b = b + 10 where a = 1
+@B & merge into f using (values (1), (3)) as x (k) on a = k when matched and b = 11 then delete when matched then update set b = -b when not matched then insert values (k, 0) when not matched by source then update set b = 5
+commit
+@B ?
+select * from f order by a, b
+# A view's rows that leave it.
+create view big as select * from t where v > 5 with check option
+update t set v = 10 where k = 1
+begin
+update t set v = 1 where k = 1
+@B & merge into big using (values (1)) as x (k) on big.k = x.k when matched then update set w = 'big' when not matched then insert values (x.k + 30, 30, 'thirty')
+commit
+@B ?
+select * from t order by k
+# One without a partner that leaves the view.
+create table ws (k int primary key, v int)
+create view vv as select * from ws where v >= 0
+insert into ws values (1, 1), (2, 2)
+begin
+update ws set v = -1 where k = 2
+@B & merge into vv using (values (1)) s (k) on vv.k = s.k when not matched by source then delete
+commit
+@B ?
+select * from ws order by k
+truncate ws
+insert into ws values (1, 1), (2, 2)
+begin
+update ws set v = -1 where k = 2
+@B & merge into vv using (values (2)) s (k) on vv.k = s.k when matched then update set v = 50 when not matched by source and vv.k = 2 then delete when not matched then insert values (s.k + 10, 0)
+commit
+@B ?
+select * from ws order by k
+truncate ws
+insert into ws values (1, 1), (2, 2)
+begin
+update ws set v = -1 where k = 2
+@B & merge into vv using (values (2)) s (k) on vv.k = s.k when matched then update set v = 50 when not matched by source and vv.k = 2 then delete
+commit
+@B ?
+select * from ws order by k
+# A partner whose first column is null is one all the same, and rows alone stay so.
+create table w (k int primary key, v int)
+insert into w values (1, 1), (2, 2), (3, 3)
+begin
+update w set v = v + 10
+@B & with m as (merge into w using (values (null::int, 1), (7, 5), (null, 6)) as x (n, k) on w.k = x.k when matched then update set v = -w.v when not matched by source and w.k = 3 then delete when not matched by source then update set v = 0 when not matched then insert values (x.k * 10, x.n) returning merge_action(), w.*, x.n, x.k as xk) select * from m order by k
+commit
+@B ?
+select * from w order by k
+begin
+update w set k = k + 100 where k = 1
+@B & with m as (merge into w using (values (null::int, 1), (null, 6)) as x (n, k) on w.k = x.k when matched then update set v = -w.v when not matched by source and w.v = 0 then delete when not matched by source then update set v = coalesce(w.v, 0) + 1 when not matched then insert values (x.k * 11, x.n) returning merge_action(), w.*, x.n) select * from m order by k
+commit
+@B ?
+select * from w order by k

@@ -2,7 +2,7 @@
 //! with the per-row constraint checks Postgres makes.
 
 use pscale_exec::expr::Expr;
-use pscale_exec::plan::{OnConflict, PhysicalPlan as P, TableRef};
+use pscale_exec::plan::{Action, OnConflict, PhysicalPlan as P, TableRef};
 use pscale_exec::types::Datum;
 
 use pscale_sql::plan::program::MET_ROWS;
@@ -108,6 +108,59 @@ impl Eval<'_, '_> {
             new.truncate(width);
             if let Some(t) = self.tables.get_mut(&table.id) {
                 t[at] = new;
+            }
+        }
+        Ok(out)
+    }
+
+    /// `MERGE`, each of whose rows says at `said` which of `actions` is done with it.
+    pub(super) fn merge(
+        &mut self,
+        table: &TableRef,
+        (actions, said): (&[Action], usize),
+        assignments: &[(usize, Expr)],
+        source: &P,
+        returning: &[(Expr, String)],
+    ) -> Result<Vec<Vec<Datum>>> {
+        let rows = self.node(source)?;
+        let (mut out, mut own) = (Vec::new(), Vec::<Vec<Datum>>::new());
+        let mut before = self.tables.get(&table.id).cloned().unwrap_or_default();
+        let width = table.columns.len();
+        for r in rows {
+            let Datum::Int4(action) = r[said] else {
+                continue;
+            };
+            let action = actions[action as usize];
+            let mut new = r.clone();
+            if action != Action::Delete {
+                for (c, e) in assignments {
+                    new[*c] = self.eval(e, &r)?;
+                }
+            }
+            let mut at = None;
+            if action != Action::Insert {
+                // One of those there were at first, and only once.
+                let Some(first) = before.iter().position(|b| same(b, &r[..width])) else {
+                    let e = "MERGE command cannot affect row a second time";
+                    return Err(fail("21000", e));
+                };
+                let old = before.remove(first);
+                let now = &self.tables[&table.id];
+                let is_own = |row: &Vec<Datum>| own.iter().any(|o| same(o, row));
+                let found = now.iter().position(|b| same(b, &old) && !is_own(b));
+                at = found.or_else(|| now.iter().position(|b| same(b, &old)));
+            }
+            if action != Action::Delete {
+                self.check(table, &new[..width], at)?;
+                own.push(new[..width].to_vec());
+            }
+            out.extend(self.returned(returning, &new)?);
+            let rows = self.tables.entry(table.id).or_default();
+            new.truncate(width);
+            match (at, action) {
+                (Some(at), Action::Delete) => drop(rows.remove(at)),
+                (Some(at), _) => rows[at] = new,
+                (None, _) => rows.push(new),
             }
         }
         Ok(out)

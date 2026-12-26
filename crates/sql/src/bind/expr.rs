@@ -141,6 +141,7 @@ impl Binder<'_> {
                 "DEFAULT is not allowed in this context",
                 d.location,
             )),
+            N::MergeSupportFunc(f) => self.merge_action(f.location),
             N::GroupingFunc(_) => Err(SqlError::unsupported("GROUPING")),
             other => Err(SqlError::unsupported(&format!(
                 "the expression {}",

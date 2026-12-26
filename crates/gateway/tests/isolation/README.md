@@ -2,9 +2,11 @@
 
 `specs/` holds files copied unchanged from the PostgreSQL 17.12 source, directory
 `src/test/isolation/specs/`; `out/` what a Postgres 17.12 answered to them through
-`../support/spec.rs`. Our own are `lock-table`, `matview-first-rows`, `matview-many-rows`, `net-key-update`, `several-keys-update`,
+`../support/spec.rs`. Our own are `lock-table`, `matview-first-rows`, `matview-many-rows`,
+`merge-stronger-lock`, `net-key-update`, `several-keys-update`,
 `upsert-free-key`, `upsert-unique-read` and those whose names begin with `keys-`. `../isolation.rs`
-runs every permutation of them on the server.
+runs every permutation of them on the server. Those that end with `-plain` are Postgres's less what
+is refused here or has no order of its own, as their first line says.
 
 Not run, by the first thing the server refuses in each (`PSCALE_SPECS=<dir> cargo test -p
 pscale-gateway --test isolation sort -- --ignored --nocapture` tells it again):
@@ -19,8 +21,8 @@ pscale-gateway --test isolation sort -- --ignored --nocapture` tells it again):
   `vacuum-conflict`
 - PARTITION: `detach-partition-concurrently-1`, `detach-partition-concurrently-2`,
   `detach-partition-concurrently-3`, `detach-partition-concurrently-4`, `fk-partitioned-1`,
-  `fk-partitioned-2`, `fk-snapshot`, `insert-conflict-do-update-4`, `merge-delete`,
-  `merge-match-recheck`, `merge-update`, `partition-concurrent-attach`,
+  `fk-partitioned-2`, `fk-snapshot`, `insert-conflict-do-update-4`,
+  `partition-concurrent-attach`,
   `partition-drop-index-locking`, `partition-key-update-1`, `partition-key-update-2`,
   `partition-key-update-3`, `partition-key-update-4`, `tuplelock-partition`,
   `vacuum-concurrent-drop`, `vacuum-skip-locked`
@@ -36,7 +38,6 @@ pscale-gateway --test isolation sort -- --ignored --nocapture` tells it again):
   `vacuum-no-cleanup-lock`
 - INCLUDE: `insert-conflict-do-nothing-2`, `insert-conflict-do-update-2`,
   `lock-committed-keyupdate`, `lock-update-traversal`
-- MERGE: `merge-insert-update`, `merge-join`
 - two-phase commit: `prepared-transactions`, `prepared-transactions-cic`
 - CREATE VIEW: `eval-plan-qual-resjunk`
 - INHERITS: `alter-table-4`

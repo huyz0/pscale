@@ -1,0 +1,515 @@
+> create table t (k int primary key, v int default 7, w text default 'tw', x int not null default 0)
+done CREATE TABLE
+ready I
+> create table s (k int, d int)
+done CREATE TABLE
+ready I
+> insert into t values (1, 10, 'a', 1), (2, 20, 'b', 2), (3, 30, 'c', 3), (4, 40, 'd', 4)
+done INSERT 0 4
+ready I
+> insert into s values (2, 25), (3, 5), (4, 44), (5, 500), (6, 6)
+done INSERT 0 5
+ready I
+> create view plain as select k, w as word, v from t
+done CREATE VIEW
+ready I
+> create view some as select * from t where v > 15
+error | S ERROR | C 42601 | M syntax error at or near "some" | P 13
+ready I
+> create view local as select k as id, v from t where v > 15 with local check option
+done CREATE VIEW
+ready I
+> create view above as select id, v as val from local where v < 100 with cascaded check option
+done CREATE VIEW
+ready I
+> create view calc as select k, v * 2 as twice, v from t
+done CREATE VIEW
+ready I
+> create view none as select max(k) as m from t
+done CREATE VIEW
+ready I
+> create view joined as select t.k, s.d from t join s on t.k = s.k
+done CREATE VIEW
+ready I
+> create view fenced with (security_barrier) as select * from t where v > 15
+done CREATE VIEW
+ready I
+> begin
+done BEGIN
+ready T
+> merge into plain p using s on p.k = s.k when matched then update set v = s.d, word = p.word || '!' when not matched then insert values (s.k, 'new', s.d)
+done MERGE 5
+ready T
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0 x:23:4:-1:0
+row 1 | 10 | a | 1
+row 2 | 25 | b! | 2
+row 3 | 5 | c! | 3
+row 4 | 44 | d! | 4
+row 5 | 500 | new | 0
+row 6 | 6 | new | 0
+done SELECT 6
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into plain p using s on p.k = s.k when not matched then insert (k) values (s.k) when not matched by source then delete
+done MERGE 3
+ready T
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0 x:23:4:-1:0
+row 2 | 20 | b | 2
+row 3 | 30 | c | 3
+row 4 | 40 | d | 4
+row 5 | 7 | tw | 0
+row 6 | 7 | tw | 0
+done SELECT 5
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> with m as (merge into some using s on some.k = s.k when matched and v > d then update set v = d when matched then delete when not matched then insert values (s.k + 10, d) returning merge_action(), some.*, s.*, some as whole) select * from m order by k
+error | S ERROR | C 42601 | M syntax error at or near "some" | P 23
+ready E
+> select * from t order by k
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> with m as (merge into some using s on some.k = s.k when not matched by source then delete when matched then update set v = 1 returning merge_action(), *) select * from m order by 2
+error | S ERROR | C 42601 | M syntax error at or near "some" | P 23
+ready E
+> rollback
+done ROLLBACK
+ready I
+> insert into s values (1, 1)
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> merge into some using s on some.k = s.k when not matched and s.k = 1 then insert values (s.k, d)
+error | S ERROR | C 42601 | M syntax error at or near "some" | P 12
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into some using s on some.k = s.k when not matched and s.k = 1 then do nothing when not matched then insert values (s.k, d)
+error | S ERROR | C 42601 | M syntax error at or near "some" | P 12
+ready E
+> select * from t order by k
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> merge into local using s on id = k when matched and k = 2 then update set v = d
+done MERGE 1
+ready I
+> merge into local using s on id = k when matched and k = 3 then update set v = d
+error | S ERROR | C 44000 | M new row violates check option for view "local" | D Failing row contains (3, 5, c, 3).
+ready I
+> merge into local using s on id = k when not matched and k = 5 then insert values (k, d)
+done MERGE 1
+ready I
+> merge into local using s on id = k when not matched and k = 6 then insert values (k, d)
+error | S ERROR | C 44000 | M new row violates check option for view "local" | D Failing row contains (6, 6, tw, 0).
+ready I
+> merge into above using s on id = k when matched and k = 4 then update set val = d + 1
+done MERGE 1
+ready I
+> merge into above using s on id = k when matched and k = 4 then update set val = 1
+error | S ERROR | C 44000 | M new row violates check option for view "local" | D Failing row contains (4, 1, d, 4).
+ready I
+> merge into above using s on id = k when matched and k = 4 then update set val = 1000
+error | S ERROR | C 44000 | M new row violates check option for view "above" | D Failing row contains (4, 1000, d, 4).
+ready I
+> merge into above using s on id = k when not matched and k = 6 then insert values (k, 200)
+error | S ERROR | C 44000 | M new row violates check option for view "above" | D Failing row contains (6, 200, tw, 0).
+ready I
+> merge into above using s on id = k when matched and k = 4 then delete returning id, val, d
+columns id:23:4:-1:0 val:23:4:-1:0 d:23:4:-1:0
+row 4 | 45 | 44
+done MERGE 1
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0 x:23:4:-1:0
+row 1 | 10 | a | 1
+row 2 | 25 | b | 2
+row 3 | 30 | c | 3
+row 5 | 500 | tw | 0
+done SELECT 4
+ready I
+> merge into calc using s on calc.k = s.k when matched and s.k = 2 then update set v = twice
+done MERGE 1
+ready I
+> merge into calc using s on calc.k = s.k when matched and s.k = 2 then update set twice = 2
+error | S ERROR | C 0A000 | M cannot merge into column "twice" of view "calc" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> merge into calc using s on calc.k = s.k when not matched then insert values (1, 2, 3)
+error | S ERROR | C 0A000 | M cannot merge into column "twice" of view "calc" | D View columns that are not columns of their base relation are not updatable.
+ready I
+> merge into calc using s on calc.k = s.k when not matched and s.k = 6 then insert (k, v) values (s.k, 3) returning calc.*
+columns k:23:4:-1:0 twice:23:4:-1:0 v:23:4:-1:0
+row 6 | 6 | 3
+done MERGE 1
+ready I
+> merge into none using s on none.m = s.k when matched then delete
+error | S ERROR | C 55000 | M cannot delete from view "none" | D Views that return aggregate functions are not automatically updatable. | H To enable deleting from the view using MERGE, provide an INSTEAD OF DELETE trigger.
+ready I
+> merge into none using s on none.m = s.k when matched then update set m = 1
+error | S ERROR | C 55000 | M cannot update view "none" | D Views that return aggregate functions are not automatically updatable. | H To enable updating the view using MERGE, provide an INSTEAD OF UPDATE trigger.
+ready I
+> merge into none using s on none.m = s.k when not matched then insert values (1)
+error | S ERROR | C 55000 | M cannot insert into view "none" | D Views that return aggregate functions are not automatically updatable. | H To enable inserting into the view using MERGE, provide an INSTEAD OF INSERT trigger.
+ready I
+> merge into none using s on none.m = s.k when matched then do nothing
+done MERGE 0
+ready I
+> merge into joined using s on joined.k = s.k when matched then update set d = 1
+error | S ERROR | C 55000 | M cannot update view "joined" | D Views that do not select from a single table or view are not automatically updatable. | H To enable updating the view using MERGE, provide an INSTEAD OF UPDATE trigger.
+ready I
+> merge into joined using s on joined.k = s.k when not matched then insert values (1)
+error | S ERROR | C 55000 | M cannot insert into view "joined" | D Views that do not select from a single table or view are not automatically updatable. | H To enable inserting into the view using MERGE, provide an INSTEAD OF INSERT trigger.
+ready I
+> merge into fenced using s on fenced.k = s.k when matched and fenced.v / (fenced.v - 10) > 0 then update set x = 9
+done MERGE 3
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0 x:23:4:-1:0
+row 1 | 10 | a | 1
+row 2 | 50 | b | 9
+row 3 | 30 | c | 9
+row 5 | 500 | tw | 9
+row 6 | 3 | tw | 0
+done SELECT 5
+ready I
+> alter view plain alter column v set default 70
+done ALTER VIEW
+ready I
+> begin
+done BEGIN
+ready T
+> merge into plain using s on plain.k = s.k when not matched then insert (k) values (s.k + 20) when matched then update set v = default
+done MERGE 6
+ready T
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0 x:23:4:-1:0
+row 1 | 70 | a | 1
+row 2 | 70 | b | 9
+row 3 | 70 | c | 9
+row 5 | 70 | tw | 9
+row 6 | 70 | tw | 0
+row 24 | 70 | tw | 0
+done SELECT 6
+ready T
+> rollback
+done ROLLBACK
+ready I
+> create table free (a int, b text)
+done CREATE TABLE
+ready I
+> insert into free values (1, 'x'), (1, 'x'), (2, 'y'), (null, 'z')
+done INSERT 0 4
+ready I
+> begin
+done BEGIN
+ready T
+> merge into free using s on a = k when matched then update set b = b || d when not matched and k < 5 then insert values (k, 'new') when not matched by source then delete
+done MERGE 6
+ready T
+> select * from free order by a, b
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | x1
+row 1 | x1
+row 2 | y25
+row 3 | new
+row 4 | new
+done SELECT 5
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into free using s on a = k when matched then delete when not matched then insert (b) values (d)
+done MERGE 7
+ready T
+> select * from free order by a, b
+columns a:23:4:-1:0 b:25:-1:-1:0
+row null | 44
+row null | 5
+row null | 500
+row null | 6
+row null | z
+done SELECT 5
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into free f using free g on f.a = g.a and f.b = 'y' when matched then update set a = null when not matched then insert values (g.a, 'copied')
+done MERGE 4
+ready T
+> select * from free order by a, b
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | copied
+row 1 | copied
+row 1 | x
+row 1 | x
+row null | copied
+row null | y
+row null | z
+done SELECT 7
+ready T
+> rollback
+done ROLLBACK
+ready I
+> merge into free f using free g on f.a = g.a when matched then delete
+error | S ERROR | C 21000 | M MERGE command cannot affect row a second time | H Ensure that not more than one source row matches any one target row.
+ready I
+> begin
+done BEGIN
+ready T
+> merge into t using (values (1, 11), (2, 12), (3, 13)) as n (o, m) on t.k = n.o when matched then update set k = n.m
+done MERGE 3
+ready T
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0 x:23:4:-1:0
+row 5 | 500 | tw | 9
+row 6 | 3 | tw | 0
+row 11 | 10 | a | 1
+row 12 | 50 | b | 9
+row 13 | 30 | c | 9
+done SELECT 5
+ready T
+> rollback
+done ROLLBACK
+ready I
+> create table un (k int primary key, u int unique)
+done CREATE TABLE
+ready I
+> insert into un values (1, 1), (2, 2), (3, 3)
+done INSERT 0 3
+ready I
+> begin
+done BEGIN
+ready T
+> merge into un using (values (1, 'd'), (9, 'i')) as n (k, what) on un.k = n.k when matched then delete when not matched then insert values (n.k, 1)
+done MERGE 2
+ready T
+> select * from un order by k
+columns k:23:4:-1:0 u:23:4:-1:0
+row 2 | 2
+row 3 | 3
+row 9 | 1
+done SELECT 3
+ready T
+> rollback
+done ROLLBACK
+ready I
+> merge into un using (values (1, 5), (2, 5)) as n (k, u) on un.k = n.k when matched then update set u = n.u
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "un_u_key" | D Key (u)=(5) already exists. | s public | t un | n un_u_key
+ready I
+> merge into un using (values (8, 8), (8, 9)) as n (k, u) on un.k = n.k when not matched then insert values (n.k, n.u)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "un_pkey" | D Key (k)=(8) already exists. | s public | t un | n un_pkey
+ready I
+> merge into un using (values (8, 8), (9, 8)) as n (k, u) on un.k = n.k when not matched then insert values (n.k, n.u)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "un_u_key" | D Key (u)=(8) already exists. | s public | t un | n un_u_key
+ready I
+> select * from un order by k
+columns k:23:4:-1:0 u:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+done SELECT 3
+ready I
+> create table p (id int primary key, n text)
+done CREATE TABLE
+ready I
+> create table c (id int primary key, p int references p on delete cascade on update cascade, d int references p on delete set null)
+done CREATE TABLE
+ready I
+> insert into p values (1, 'a'), (2, 'b'), (3, 'c')
+done INSERT 0 3
+ready I
+> insert into c values (1, 1, 2), (2, 2, 3), (3, 3, 3)
+done INSERT 0 3
+ready I
+> merge into c using (values (1, 9)) as n (k, p) on c.id = n.k when matched then update set p = n.p
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(9) is not present in table "p". | s public | t c | n c_p_fkey
+ready I
+> merge into c using (values (7, 9)) as n (k, p) on c.id = n.k when not matched then insert values (n.k, n.p)
+error | S ERROR | C 23503 | M insert or update on table "c" violates foreign key constraint "c_p_fkey" | D Key (p)=(9) is not present in table "p". | s public | t c | n c_p_fkey
+ready I
+> begin
+done BEGIN
+ready T
+> merge into p using (values (1, 10), (2, null), (4, 4)) as n (o, m) on p.id = n.o when matched and m is null then delete when matched then update set id = m when not matched then insert values (n.o, 'new')
+done MERGE 3
+ready T
+> select * from p order by id
+columns id:23:4:-1:0 n:25:-1:-1:0
+row 3 | c
+row 4 | new
+row 10 | a
+done SELECT 3
+ready T
+> select * from c order by id
+columns id:23:4:-1:0 p:23:4:-1:0 d:23:4:-1:0
+row 1 | 10 | null
+row 3 | 3 | 3
+done SELECT 2
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into p using (values (3, 30)) as n (o, m) on p.id = n.o when matched then update set id = m
+error | S ERROR | C 23503 | M update or delete on table "p" violates foreign key constraint "c_d_fkey" on table "c" | D Key (id)=(3) is still referenced from table "c". | s public | t c | n c_d_fkey
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into p using (values (3, 'd'), (3, 'i')) as n (o, m) on p.id = n.o and m = 'd' when matched then delete when not matched then insert values (n.o, 'again')
+done MERGE 2
+ready T
+> select * from p order by id
+columns id:23:4:-1:0 n:25:-1:-1:0
+row 1 | a
+row 2 | b
+row 3 | again
+done SELECT 3
+ready T
+> select * from c order by id
+columns id:23:4:-1:0 p:23:4:-1:0 d:23:4:-1:0
+row 1 | 1 | 2
+row 2 | 2 | null
+done SELECT 2
+ready T
+> rollback
+done ROLLBACK
+ready I
+> create table self (id int primary key, up int references self)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> merge into self using (values (2, 1), (1, null), (3, 2)) as n (i, u) on id = i when not matched then insert values (i, u)
+done MERGE 3
+ready T
+> select * from self order by id
+columns id:23:4:-1:0 up:23:4:-1:0
+row 1 | null
+row 2 | 1
+row 3 | 2
+done SELECT 3
+ready T
+> merge into self using (values (1), (2), (3)) as n (i) on id = i when matched then delete
+done MERGE 3
+ready T
+> select count(*) from self
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> create table g (k serial primary key, id int generated by default as identity, v text default 'none')
+done CREATE TABLE
+ready I
+> insert into g (v) values ('one')
+done INSERT 0 1
+ready I
+> merge into g using generate_series(1, 3) x on g.k = x when matched then update set v = 'was', id = default when not matched then insert (v) values ('n' || x)
+done MERGE 3
+ready I
+> select k, id, v from g order by k
+columns k:23:4:-1:0 id:23:4:-1:0 v:25:-1:-1:0
+row 1 | 2 | was
+row 2 | 3 | n2
+row 3 | 4 | n3
+done SELECT 3
+ready I
+> merge into g using generate_series(1, 3) x on false when not matched then insert default values
+done MERGE 3
+ready I
+> select count(*), count(distinct k), count(distinct id) from g
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0
+row 6 | 6 | 6
+done SELECT 1
+ready I
+> merge into g using (values (100, 100)) as x (a, b) on g.k = a when not matched then insert values (a, b, default) returning g.*
+columns k:23:4:-1:0 id:23:4:-1:0 v:25:-1:-1:0
+row 100 | 100 | none
+done MERGE 1
+ready I
+> create materialized view stored as select 1 as k, 2 as v
+done SELECT 1
+ready I
+> create table goal (k int primary key, v int)
+done CREATE TABLE
+ready I
+> merge into stored m using goal g on m.k = g.k when matched then delete
+error | S ERROR | C 0A000 | M cannot execute MERGE on relation "stored" | D This operation is not supported for materialized views.
+ready I
+> merge into stored using goal g on stored.k = g.k when not matched then insert values (1, 2)
+error | S ERROR | C 0A000 | M cannot execute MERGE on relation "stored" | D This operation is not supported for materialized views.
+ready I
+> merge into stored m using goal g on m.k = g.k when not matched by source then do nothing
+error | S ERROR | C 0A000 | M cannot execute MERGE on relation "stored" | D This operation is not supported for materialized views.
+ready I
+> merge into stored m using goal g on m.k = nothing when matched then delete
+error | S ERROR | C 0A000 | M cannot execute MERGE on relation "stored" | D This operation is not supported for materialized views.
+ready I
+> merge into stored m using missing g on m.k = g.k when matched then delete
+error | S ERROR | C 0A000 | M cannot execute MERGE on relation "stored" | D This operation is not supported for materialized views.
+ready I
+> merge into stored m using goal g on m.k = g.k when matched then update set nothing = 1
+error | S ERROR | C 0A000 | M cannot execute MERGE on relation "stored" | D This operation is not supported for materialized views.
+ready I
+> explain merge into stored m using goal g on m.k = g.k when matched then delete
+error | S ERROR | C 0A000 | M cannot execute MERGE on relation "stored" | D This operation is not supported for materialized views.
+ready I
+> create view over_it as select * from stored
+done CREATE VIEW
+ready I
+> merge into over_it m using goal g on m.k = g.k when matched then delete
+error | S ERROR | C 55000 | M cannot delete from view "over_it" | D Views that do not select from a single table or view are not automatically updatable. | H To enable deleting from the view using MERGE, provide an INSTEAD OF DELETE trigger.
+ready I
+> merge into over_it m using goal g on m.k = g.k when not matched then insert values (1, 2)
+error | S ERROR | C 55000 | M cannot insert into view "over_it" | D Views that do not select from a single table or view are not automatically updatable. | H To enable inserting into the view using MERGE, provide an INSTEAD OF INSERT trigger.
+ready I
+> merge into goal g using stored m on m.k = g.k when not matched then insert values (m.k, m.v) returning merge_action(), g.*
+columns merge_action:25:-1:-1:0 k:23:4:-1:0 v:23:4:-1:0
+row INSERT | 1 | 2
+done MERGE 1
+ready I
+> merge into goal g using over_it m on m.k = g.k when matched then update set v = m.v + 1 returning merge_action(), g.*
+columns merge_action:25:-1:-1:0 k:23:4:-1:0 v:23:4:-1:0
+row UPDATE | 1 | 3
+done MERGE 1
+ready I

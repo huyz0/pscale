@@ -191,15 +191,6 @@ ready I
 why = '''not supported yet, and refused as such'''
 
 [[difference]]
-file = '''statements'''
-line = '''merge into w using w w2 on true when matched then delete'''
-ours = '''
-error | S ERROR | C 0A000 | M MERGE is not supported
-ready I
-'''
-why = '''not supported yet, and refused as such'''
-
-[[difference]]
 file = '''transactions'''
 line = '''prepare transaction 'x''''
 ours = '''
@@ -1365,3 +1356,112 @@ error | S ERROR | C 55000 | M materialized view "unready" has not been populated
 ready I
 '''
 why = '''as above'''
+
+[[difference]]
+file = '''merge_errors'''
+line = '''merge into t using s on t.k when matched then delete'''
+ours = '''
+error | S ERROR | C 42804 | M argument of JOIN/ON must be type boolean, not type integer | P 25
+ready I
+'''
+why = '''Postgres takes a condition of any type and reads it as a boolean, whatever its bits; it is refused as that of a join is (OQ-106)'''
+
+[[difference]]
+file = '''merge_views'''
+line = '''merge into none using s on none.m = s.k when matched then do nothing'''
+ours = '''
+error | S ERROR | C 0A000 | M MERGE that does nothing to such a view is not supported
+ready I
+'''
+why = '''a view that cannot be written is no target at all, though Postgres takes one of which nothing is asked (OQ-106)'''
+
+[[difference]]
+file = '''merge_others'''
+line = '''@B ?'''
+step = 21
+ours = '''
+columns merge_action:25:-1:-1:0 k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0 k:23:4:-1:0 d:23:4:-1:0
+row UPDATE | 2 | -1 | alone | null | null
+row INSERT | 102 | 200 | other | 2 | 200
+row UPDATE | 3 | 30 | m | 3 | 300
+done MERGE 3
+ready I
+'''
+why = '''a row that has lost its partner meanwhile returns none, as one that never had one; Postgres still shows the row that it was joined to at first (OQ-106)'''
+
+[[difference]]
+file = '''merge_others'''
+line = '''@B ?'''
+step = 140
+ours = '''
+done MERGE 0
+ready I
+'''
+why = '''a row that left the view meanwhile is passed over, as an UPDATE of the view does; Postgres still runs what is for rows without a partner (OQ-106)'''
+
+[[difference]]
+file = '''merge_others'''
+line = '''select * from ws order by k'''
+step = 141
+ours = '''
+columns k:23:4:-1:0 v:23:4:-1:0
+row 1 | 1
+row 2 | -1
+done SELECT 2
+ready I
+'''
+why = '''a row that left the view meanwhile is passed over, as an UPDATE of the view does; Postgres still runs what is for rows without a partner (OQ-106)'''
+
+[[difference]]
+file = '''merge_others'''
+line = '''@B ?'''
+step = 148
+ours = '''
+done MERGE 1
+ready I
+'''
+why = '''a row that left the view meanwhile is passed over, as an UPDATE of the view does; Postgres still runs what is for rows without a partner (OQ-106)'''
+
+[[difference]]
+file = '''merge_others'''
+line = '''select * from ws order by k'''
+step = 149
+ours = '''
+columns k:23:4:-1:0 v:23:4:-1:0
+row 1 | 1
+row 2 | -1
+row 12 | 0
+done SELECT 3
+ready I
+'''
+why = '''a row that left the view meanwhile is passed over, as an UPDATE of the view does; Postgres still runs what is for rows without a partner (OQ-106)'''
+
+[[difference]]
+file = '''full_edges'''
+line = '''prepare seven (bool, bool) as select * from p full join q on (a = b or $1) = $2 order by 1, 2, 3, 4'''
+ours = '''
+error | S ERROR | C 0A000 | M FULL JOIN is only supported with merge-joinable or hash-joinable join conditions
+ready I
+'''
+why = '''an equality that only some values of the parameters leave is not looked for (OQ-106)'''
+
+[[difference]]
+file = '''full_edges'''
+line = '''prepare eleven (bool) as select * from p full join q on (a = b) = (u or $1) order by 1, 2, 3, 4'''
+ours = '''
+error | S ERROR | C 0A000 | M FULL JOIN is only supported with merge-joinable or hash-joinable join conditions
+ready I
+'''
+why = '''an equality that only some values of the parameters leave is not looked for (OQ-106)'''
+
+[[difference]]
+file = '''full_edges'''
+line = '''select * from same full join q on a = b and a = c where coalesce(a, b) = 1 order by 1, 2, 3, 4, 5'''
+ours = '''
+columns a:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0 b:23:4:-1:0 u:16:1:-1:0
+row 1 | 1 | 1 | 1 | f
+row 1 | 2 | 2 | null | null
+done SELECT 2
+ready I
+'''
+why = '''a filter above holds the key to a constant, which leaves Postgres a condition that its hash join cannot take; it runs here (OQ-106)'''

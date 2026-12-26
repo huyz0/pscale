@@ -1,0 +1,1089 @@
+# Statements made at random (tables, conditions and actions), of which none fails by the order of its rows.
+create table t (k int primary key, a int, b text default 'dflt', c numeric(6,2))
+create table s (k int, a int, d text)
+create table r (x int, y int)
+insert into t values (12, 3, 'long one', 4)
+insert into t values (7, 5, null, null)
+insert into t values (8, -1, 'long one', 1)
+insert into s values (2, 5, null)
+insert into r values (1, 1)
+insert into r values (7, 2)
+insert into r values (-1, 8)
+insert into r values (5, 3)
+insert into r values (1, 8)
+begin
+with m as (merge into t using s on t.k = s.k when matched and ((length(t.b) < -1) and (t.c::int is distinct from t.a)) then delete returning merge_action() as w, t.*, (length(s.d) - -1) as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and (coalesce(s.a, t.a) < (select count(*)::int from r where x < s.k)) then delete returning merge_action() as w, t.*, (s.a + t.c::int) as e) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k and (-1 <= t.c::int) when matched and ((t.k - t.k) <> t.a) then update set c = case when (s.a < length(s.d)) then 3 else length(t.b) end, b = null, a = (2 + length(t.b)) when matched then update set c = length(s.d), b = null
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and (s.k < length(s.d)) then update set b = default when matched then delete when not matched by source then update set c = (select min(x) from r where x > -1), b = null, a = (length(t.b) * 7) when not matched then insert (k) values (s.k + 200) returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched by source and (t.k = coalesce(t.a, 2)) then update set a = (select min(x) from r where x < t.c::int), b = t.b || 1 when not matched and ((select count(*)::int from r where x > s.k) < (length(s.d) * s.a)) then insert (k, b) values (s.k, s.d) when matched and (exists (select from r where x = t.k) and ((7 is distinct from t.c::int) and (t.a > 4))) then update set a = length(t.b), b = null when not matched and (6 in (select x from r)) then insert values (s.k, 4, '', (s.a - length(s.d)))
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and (6 > (select max(y) from r where x = t.c::int)) then update set c = s.a, a = coalesce(length(s.d), s.a), b = default when not matched by source and exists (select from r where x = length(t.b)) then update set b = null when not matched by source then update set b = t.b || 1, c = 4 when matched and (s.k < s.k) then update set b = t.b || 1 when matched and (8 in (select y from r)) then update set a = t.c::int, b = default returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when not matched by target then insert (k, b) values (s.k + 100, s.d) when matched then update set c = t.k when not matched by source and (length(t.b) <> (select count(*)::int from r where x = t.c::int)) then update set c = t.c::int
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by source then delete
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched then insert values (s.k + 200, s.a, 'a', s.a) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when matched then delete when not matched by target and (length(s.d) <> (length(s.d) * 0)) then insert (k, b) values (case when (7 = 6) then s.k else -1 end, s.d) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k and (length(s.d) < length(t.b)) when not matched by source and exists (select from r where x = t.a) then delete when not matched then insert (k, b) values ((s.a * s.k), s.d) when not matched by source and (t.a is null) then update set b = default returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source then update set a = t.c::int, b = t.b || 1 when not matched then insert (c, k) values (default, s.k + 100) when matched then update set c = (s.a + length(s.d)), a = t.a returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when matched then update set b = null, c = case when (length(t.b) is distinct from t.k) then t.a else t.a end, a = (5 + t.a) when not matched by target and ((s.a + length(s.d)) <= -1) then insert (c, k) values (default, s.k)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched by target and (length(s.d) in (select x from r)) then insert (k) values (s.k + 200) when not matched by target then insert values (s.k + 100, coalesce(6, length(s.d)), 'long one', (length(s.d) - 8)) when not matched by source then delete when matched and (length(t.b) in (select x from r)) then delete when matched then update set b = default, a = s.k returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k and (t.a in (select y from r)) when matched then delete returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source and ((t.k - t.k) is distinct from (length(t.b) - 6)) then update set b = t.b || 1, c = t.a returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source and (t.a <= (t.c::int * 5)) then update set a = t.a, c = (t.a - t.a) when not matched and (((s.k <> s.k) or (s.a <> 0)) or (length(s.d) = s.a)) then do nothing when not matched by source and (0 is not null) then update set c = (select count(*)::int from r where x > t.c::int), a = (length(t.b) + t.a), b = null when not matched by source then update set c = (length(t.b) + t.a), b = null returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on ((t.c::int < -1) or (length(t.b) is distinct from s.k)) when not matched by target and (s.a > (s.a * 6)) then insert (k) values ((s.k * s.k)) when not matched and exists (select from r where x = s.k) then insert values (s.k + 100, length(s.d), s.d, s.a) when not matched by source and ((length(t.b) is distinct from t.a) and false) then do nothing when matched then update set a = t.c::int, b = t.b || 1, c = (s.k * t.c::int) returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when matched and (coalesce(length(s.d), t.c::int) = (select min(x) from r where x < t.k)) then delete
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when matched and (length(s.d) <= length(s.d)) then update set c = (select count(*)::int from r where x = s.a), a = case when (5 <> t.k) then t.c::int else length(t.b) end returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.a = s.a when not matched by source and exists (select from r where x = length(t.b)) then delete when not matched by source and (t.a <> (select count(*)::int from r where x > length(t.b))) then update set b = t.b || 1 returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k and (s.k < length(s.d)) when not matched by source then update set b = null when matched and (((t.a <= t.a) and (7 = -1)) and (5 < length(t.b))) then delete when matched and true then update set c = t.c::int, b = t.b || 1, a = (12 / t.a) when matched and ((s.k * s.k) > case when (s.k > t.k) then t.k else length(s.d) end) then update set a = s.k, k = t.k + 50 when not matched by target then insert (k, b) values ((1 - s.a), s.d)
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k + 1 when not matched by source then update set a = t.c::int, c = (t.a + t.c::int) when matched and (t.c::int in (select x from r)) then update set b = default, c = t.k, a = (12 / 7)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by target then insert values (s.k, case when (s.k > s.a) then length(s.d) else s.k end, null, case when (7 <> s.k) then s.k else 3 end) when not matched by source and ((1 <> t.c::int) and (6 in (select y from r))) then do nothing when not matched by source and (t.a = 2) then update set b = null when not matched by source then update set c = length(t.b), k = (t.a + 0) when matched and true then update set a = s.k, c = t.c::int, b = t.b || 1 returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when not matched by target and (s.a <> s.k) then insert (c, k) values (default, (s.a * s.k))
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k + 1 when not matched by target and (s.k < s.a) then insert (k) values (s.k + 200) when not matched by target and ((select max(y) from r where x < s.k) <> (select max(y) from r where x > s.a)) then insert (c, k) values (default, s.k) when not matched by source and exists (select from r where x = 2) then update set b = t.b || 1, a = (length(t.b) + 2), c = (select max(y) from r where x > t.a) when not matched by target and exists (select from r where x = s.a) then insert (c, k) values (default, s.k)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by target then insert (c, k) values (default, s.k) returning merge_action() as w, t.*, t.a as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched by source and (length(t.b) <> 3) then update set c = 7, k = t.k + 50 when not matched and ((7 <> s.a) and (1 is null)) then insert values (s.k + 100, s.a, 'a', (7 * s.k)) when not matched by source then update set b = t.b || 1 returning merge_action() as w, t.*, (select min(x) from r where x = t.c::int) as e) select m::text from m order by 1
+rollback
+begin
+merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k and (t.a is distinct from t.a) when not matched by source and (length(t.b) = t.a) then delete when not matched then insert (c, k) values (default, s.k) when not matched by source and (length(t.b) > coalesce(1, t.c::int)) then update set a = 2
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.a = s.a when matched and exists (select from r where x = t.k) then delete when not matched by target then insert values (s.k, (-1 * null), 'long one', (s.a * s.k)) returning merge_action() as w, t.*, (length(t.b) - t.a) as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.a = s.a when matched and (t.c::int <= (length(s.d) - t.c::int)) then update set b = null when matched then update set c = (t.c::int - t.c::int), b = null, a = (length(t.b) + t.a) when not matched by source then update set b = default returning merge_action() as w, t.*, t.c::int as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when matched and false then delete when not matched by source and (t.a <> coalesce(7, t.k)) then update set a = 5, b = t.b || 1, c = (12 / t.c::int) when not matched by source and ((length(t.b) - t.c::int) <= (length(t.b) - t.a)) then update set a = length(t.b), b = null returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k + 1 when not matched by target and ((select min(x) from r where x = length(s.d)) <= coalesce(length(s.d), 7)) then do nothing when matched and exists (select from r where x = t.a) then update set a = (t.k - 6), c = t.k returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched then insert (k, b) values (s.k, s.d) when matched and (6 is null) then delete when matched and (length(s.d) is distinct from (t.k - t.c::int)) then update set c = null, a = t.a, b = default when matched and (1 = (select max(y) from r where x < 0)) then update set b = null returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on ((length(t.b) > s.k) and (length(t.b) > length(t.b))) when matched and (s.k in (select y from r)) then do nothing when not matched by source and (t.k in (select x from r)) then update set c = coalesce(t.a, 6), a = t.a, b = null when matched and (case when (t.k = 0) then t.k else t.k end < s.k) then delete returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k and (t.k is not null) when matched then update set a = (select min(x) from r where x = s.a) when not matched by source and (t.c::int is distinct from (t.c::int + t.k)) then delete when not matched by target and exists (select from r where x = s.k) then insert (c, k) values (default, s.k + 200) when not matched by target and exists (select from r where x = length(s.d)) then insert (k, b) values (null, s.d) when not matched by source and (not ((t.c::int <= t.a) and (t.k = t.c::int))) then delete returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when not matched by source and (coalesce(t.c::int, t.k) <= t.a) then delete returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on (s.k in (select x from r)) when matched then delete when not matched then insert (c, k) values (default, s.k + 100) when not matched by source and (length(t.b) <> (-1 + -1)) then update set b = default, c = 7 when not matched by source then delete returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when not matched by source then delete when matched then do nothing when not matched by target and ((select max(y) from r where x > s.k) <> length(s.d)) then insert values (s.k + 100, (length(s.d) * 0), s.d, length(s.d)) returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when matched and (t.c::int <> (5 - t.c::int)) then update set a = (t.a - s.k), c = coalesce(t.a, length(s.d)), b = null
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched by target and false then insert values (s.k + 200, length(s.d), null, (7 - 5)) when not matched by target then insert (k) values (s.k) when matched and ((s.a + t.k) < (t.k * t.k)) then update set b = null when not matched by source and (t.k is not null) then update set c = t.c::int, a = t.k, b = null when matched then update set a = coalesce(s.a, length(t.b))
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k and (s.k in (select y from r)) when not matched by source and (length(t.b) is distinct from coalesce(-1, t.c::int)) then update set c = length(t.b), a = case when (length(t.b) is distinct from t.c::int) then t.k else t.c::int end when not matched and ((8 is distinct from length(s.d)) or (1 is distinct from s.a)) then insert (k, b) values (s.k, s.d) returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched by source and ((t.c::int - 1) <> (length(t.b) + length(t.b))) then update set c = length(t.b), a = (t.c::int * length(t.b)), b = null when matched then update set c = t.a when not matched by source and ((t.a is null) and (t.a = t.c::int)) then update set c = t.k, a = length(t.b) when not matched by target then do nothing returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source then update set c = t.c::int when not matched by target and ((s.a <= s.k) or (s.k <= s.k)) then insert values (s.k, (s.k * s.k), s.d, s.a) when not matched and (((length(s.d) < s.k) and (8 is distinct from s.k)) and (length(s.d) <= length(s.d))) then insert (c, k) values (default, (length(s.d) * s.a)) returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k and (length(s.d) < length(s.d)) when not matched by target and ((length(s.d) in (select y from r)) or (s.a in (select x from r))) then do nothing when not matched by target then do nothing when matched then do nothing returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on exists (select from r where x = -1) when not matched by target then insert (k, b) values (s.k, s.d) when matched and ((select min(x) from r where x = t.a) < t.a) then update set b = default when matched and (t.k is not null) then update set c = s.a when matched then update set c = case when (s.a is distinct from 7) then s.a else s.a end, b = null when not matched by source and (case when (t.c::int <> t.k) then 0 else t.a end <> case when (length(t.b) = length(t.b)) then length(t.b) else t.c::int end) then do nothing
+select t::text from t order by 1
+rollback
+begin
+merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.a = s.a when matched then delete when not matched and (s.k in (select y from r)) then insert (k) values (s.k + 200)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when not matched by target then insert (k, b) values (s.k + 100, s.d) when not matched by source then update set c = (t.c::int + t.c::int), b = t.b || 1, a = t.c::int returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when not matched and ((7 in (select y from r)) or exists (select from r where x = s.a)) then insert (k, b) values (s.k + 200, s.d) when matched and ((select count(*)::int from r where x > length(t.b)) <= 2) then update set a = (s.a * length(s.d)), c = (length(t.b) + s.a), b = t.b || 1 returning merge_action() as w, t.*, null as e) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on false when not matched by source and (null::boolean and false) then do nothing when not matched by source and (t.k is not null) then update set a = (12 / length(t.b)), b = null when not matched by source and ((length(t.b) > 7) and (2 <= 6)) then update set c = (12 / t.a), a = (t.k + length(t.b)), k = t.k + 50 returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and (length(t.b) > t.k) then delete when not matched and (length(s.d) is null) then insert (k) values (null) when not matched by source then update set a = 4, c = length(t.b) when not matched and (exists (select from r where x = 3) or (length(s.d) > length(s.d))) then insert (c, k) values (default, s.k) returning merge_action() as w, t.*, (length(s.d) - length(t.b)) as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source and exists (select from r where x = length(t.b)) then update set a = (2 + t.a), b = t.b || 1 when matched then update set c = (s.k + t.k), a = coalesce(t.k, t.k) when not matched by source then update set a = (t.k * length(t.b)) returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k and (t.k = t.a) when not matched by target then insert values (s.k, s.a, s.d, (s.k + 0)) when matched and (s.k > (select min(x) from r where x = s.k)) then update set b = null, c = t.k, a = (s.a * t.c::int) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source then update set b = t.b || 1, c = (t.a * t.k), a = (select count(*)::int from r where x > length(t.b)) when matched and (length(s.d) is null) then delete when matched and exists (select from r where x = t.k) then update set b = null when not matched and (s.k <> length(s.d)) then insert (k) values (s.k + 100) when not matched and (coalesce(7, 8) <= length(s.d)) then do nothing returning merge_action() as w, t.*, t.c::int as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched then update set a = (12 / length(t.b)), c = length(t.b) when not matched by source and (6 <> t.c::int) then delete returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by target then insert (c, k) values (default, s.k + 100) when not matched by source and ((select count(*)::int from r where x < t.k) < coalesce(0, length(t.b))) then update set b = null, c = t.k, a = t.k, k = t.k + 50 when not matched by source and (t.k <= (t.k * t.a)) then delete when not matched by source then do nothing when matched and ((select count(*)::int from r where x < t.c::int) is distinct from t.c::int) then delete returning merge_action() as w, t.*, s.a as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and true then update set a = (3 - t.c::int), c = (s.a - t.c::int), k = t.k when matched and ((length(s.d) * t.k) > length(t.b)) then update set b = null, a = (s.k - length(t.b)) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when matched then do nothing when not matched then insert (k) values (s.k + 100) when not matched by source and true then delete when not matched by source and (t.c::int > case when (t.c::int <> -1) then t.k else 1 end) then do nothing when not matched by source and ((t.a > t.c::int) or ((t.a <> t.a) and (length(t.b) is distinct from t.a))) then do nothing
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched and (4 is distinct from coalesce(s.k, length(s.d))) then insert (k, b) values (s.k, s.d) returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by source and (3 = (length(t.b) + length(t.b))) then update set a = t.a, k = t.k when matched then update set a = coalesce(s.k, t.c::int) when not matched by source then update set b = default, c = (t.c::int - t.a) when not matched and exists (select from r where x = length(s.d)) then insert (c, k) values (default, s.k)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on ((length(s.d) < t.k) and (t.k <> s.k)) when not matched and ((select max(y) from r where x = length(s.d)) = s.k) then insert (k, b) values (s.k + 200, s.d) when not matched by source and true then update set b = default, a = length(t.b), c = (length(t.b) + t.k) when matched then delete when not matched by target then insert (k, b) values (s.k, s.d) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when matched then update set b = null, c = length(t.b)
+select t::text from t order by 1
+rollback
+begin
+merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when matched then update set b = null, c = (length(s.d) * -1) when not matched by source and false then update set c = t.c::int
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on (length(t.b) is distinct from s.a) when not matched then do nothing when not matched by source and exists (select from r where x = 7) then update set a = case when (t.k > length(t.b)) then t.k else t.k end, c = (length(t.b) + length(t.b)) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k and ((6 > t.k) or (length(s.d) = length(s.d))) when not matched by target then insert values (s.k, case when (s.k <= s.k) then length(s.d) else 6 end, s.d, length(s.d))
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when not matched by source and ((t.k < t.c::int) or (t.a is distinct from t.k)) then update set b = default, c = coalesce(t.k, t.c::int), a = t.c::int
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched then do nothing
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when matched and ((t.a <= s.k) and (t.c::int in (select y from r))) then update set c = (select max(y) from r where x < t.c::int), b = null, a = (length(t.b) + t.c::int) returning merge_action() as w, t.*, (t.k * t.a) as e) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and (((4 = s.k) or (t.c::int > length(s.d))) or (t.k = s.a)) then delete when not matched by source and (t.a is null) then update set b = default when matched and null::boolean then update set b = default, c = (select max(y) from r where x < s.k) when matched and ((length(s.d) - t.k) <> t.a) then do nothing returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched and (8 in (select y from r)) then insert values (s.k, coalesce(s.k, length(s.d)), s.d, (select count(*)::int from r where x < s.k)) when not matched by target then insert (c, k) values (default, s.k + 200) when matched and (s.k is null) then update set a = (3 + s.k) when matched and (t.a in (select x from r)) then update set c = coalesce(length(s.d), t.a), b = null, a = (t.k - 0) when matched and ((select min(x) from r where x > t.a) > length(t.b)) then update set b = default, a = (12 / length(s.d))
+select t::text from t order by 1
+rollback
+drop table t, s, r
+create table t (k int, a int unique, b text default 'dflt', c numeric(6,2) check (c < 50))
+create table s (k int, a int, d text)
+create table r (x int, y int)
+insert into t values (11, 33, 'b', 0)
+insert into t values (1, 3, 'a', 6)
+insert into r values (8, 7)
+insert into r values (3, 5)
+insert into r values (1, -1)
+insert into r values (6, null)
+insert into r values (6, 6)
+begin
+with m as (merge into t using s on t.a = s.a when not matched then insert (c, k) values (default, length(s.d)) when not matched by source and null::boolean then update set b = t.b || 1, k = t.k when not matched by source and (t.a is distinct from (t.k + t.c::int)) then do nothing when matched then delete when not matched by source and (t.k <= t.k) then delete returning merge_action() as w, t.*, length(t.b) as e) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by source then update set c = t.k, a = (length(t.b) + t.c::int), b = null when matched and (case when (s.k < t.a) then t.a else length(t.b) end < (select max(y) from r where x = length(t.b))) then update set b = t.b || 1, a = t.k, c = (8 * 5)
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when not matched and (length(s.d) in (select y from r)) then insert (k, b) values (s.k + 200, s.d) when not matched and true then insert (c, k) values (default, (s.k * s.k)) when not matched by source then update set a = (t.k + t.k), c = (length(t.b) + t.c::int) when not matched by target and (s.a in (select x from r)) then insert (c, k) values (default, s.k)
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when matched and (length(s.d) is null) then update set a = t.c::int when matched and (length(t.b) in (select x from r)) then update set b = null, c = length(t.b), a = t.c::int when not matched by target and (s.a in (select x from r)) then insert (c, k) values (default, (select min(x) from r where x = s.a))
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.a = s.a when not matched and (case when (3 > 3) then s.a else length(s.d) end > s.a) then insert values (s.k + 100, (select max(y) from r where x = s.k), default, (4 * 8)) when matched and (((length(s.d) <= t.k) or (3 = length(s.d))) or (t.k <> t.c::int)) then delete when not matched then insert (c, k) values (default, s.k + 100) when not matched by source and (null::boolean and (2 in (select y from r))) then delete when matched then do nothing returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by target then do nothing when not matched by source and (length(t.b) > (length(t.b) * 0)) then update set a = t.a, c = t.k, b = default returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when not matched by source then update set a = t.k, b = t.b || 1 when matched and (t.a is null) then do nothing when not matched by target and ((1 * -1) < s.k) then insert (k, b) values (s.k + 100, s.d) when matched and (-1 is distinct from coalesce(t.a, -1)) then do nothing returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched by source and ((length(t.b) * t.k) > case when (t.c::int is distinct from t.c::int) then t.a else length(t.b) end) then update set b = t.b || 1, k = 1 when not matched and (s.k in (select x from r)) then insert (c, k) values (default, s.k) when not matched by source and ((length(t.b) is null) and (t.a is distinct from t.a)) then update set b = null, k = t.k when not matched by source and null::boolean then update set c = (6 - length(t.b)), b = t.b || 1, a = (length(t.b) * t.c::int) returning merge_action() as w, t.*, t.c::int as e) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source then delete when matched then update set c = t.a, b = t.b || 1, a = coalesce(s.k, t.c::int) when not matched by target then insert (c, k) values (default, s.k + 100) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by source and (t.a <= 4) then delete when not matched by source then update set c = (t.c::int + 4), a = t.k, k = t.k when matched and (t.k is null) then update set a = (length(s.d) + s.k), c = t.a, b = default when matched then update set a = case when (t.a <= t.k) then t.k else s.k end, b = default
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k and (t.c::int = 1) when not matched by source and (t.a > t.a) then update set b = null when matched and (length(s.d) <= t.k) then update set c = coalesce(t.k, s.a), b = t.b || 1 when matched then update set c = s.k when not matched by source and ((select min(x) from r where x > t.k) <= 0) then update set b = null when not matched then insert default values
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and (t.k is null) then update set a = (t.c::int - 8), c = (length(s.d) + t.a), b = default when not matched by source then delete when matched and (t.k in (select x from r)) then update set c = (12 / t.c::int) when matched then delete returning merge_action() as w, t.*, (select count(*)::int from r where x < null) as e) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when not matched by source and exists (select from r where x = t.k) then update set a = t.c::int, b = default, c = t.a returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.a = s.a when not matched by target and (s.k <= s.k) then insert default values when not matched by target then insert (k, b) values (s.k + 200, s.d)
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by source then update set a = length(t.b), c = coalesce(8, t.c::int) when matched then update set b = null when not matched then insert (k, b) values (s.k, s.d)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on false when not matched by target and exists (select from r where x = s.k) then insert (k, b) values (s.k + 100, s.d) returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k and (not (t.k = -1)) when matched and (t.k in (select y from r)) then update set a = (select max(y) from r where x > length(t.b)) returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when matched and (null::boolean or (s.k is distinct from length(s.d))) then delete
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched by source and (length(t.b) is not null) then delete when not matched by target then insert (k, b) values (s.k + 100, s.d) when matched and (coalesce(7, -1) <= s.a) then update set b = t.b || 1, a = s.k, c = s.a when matched and (case when (8 = s.a) then length(s.d) else s.a end is distinct from (s.k - 5)) then update set b = t.b || 1, c = (s.k * 7)
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.a = s.a when matched then update set a = (select min(x) from r where x = t.c::int), b = null, k = t.k + 50
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k and (6 = length(t.b)) when not matched by source and (4 is distinct from coalesce(t.c::int, t.a)) then delete returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k and (t.a < s.a) when not matched then insert values ((12 / 1), (s.k * s.k), null, (7 * s.k)) when matched and exists (select from r where x = t.a) then update set a = t.a when not matched by source and (not (t.k < t.k)) then delete when not matched by source and ((t.k is distinct from t.a) or (-1 <= t.c::int)) then delete
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched then insert (k, b) values ((s.a - s.k), s.d) returning merge_action() as w, t.*, (12 / t.c::int) as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k and (t.k > t.a) when not matched by target and ((select min(x) from r where x = 5) = (12 / 2)) then insert (c, k) values (default, s.k) when not matched and (case when (length(s.d) = 2) then 4 else s.k end is distinct from (length(s.d) + length(s.d))) then insert (c, k) values (default, s.k + 100)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source and null::boolean then delete when matched then do nothing when not matched then insert (k, b) values (s.k, s.d) when not matched by source and (t.k is distinct from length(t.b)) then delete when not matched by source and ((length(t.b) < t.k) or ((length(t.b) = t.c::int) or (1 <> t.c::int))) then update set a = (select max(y) from r where x > t.k), b = null, c = length(t.b) returning merge_action() as w, t.*, length(s.d) as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when not matched by target and (((8 < length(s.d)) or (length(s.d) > length(s.d))) and exists (select from r where x = s.a)) then insert default values when matched and (case when (s.a <= 5) then 3 else s.k end > t.k) then update set b = default when not matched by source and (t.k = (select count(*)::int from r where x < t.k)) then update set a = (8 + t.a) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by source then update set a = t.c::int, b = t.b || 1, c = 0 when matched and (t.c::int in (select y from r)) then update set b = t.b || 1 when not matched then insert values (s.k + 100, coalesce(s.a, length(s.d)), s.d, coalesce(s.k, 0)) when matched and (length(s.d) in (select y from r)) then update set a = length(t.b)
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k and ((s.a <> s.k) and (3 <> t.c::int)) when matched then delete when not matched by source then update set b = default, c = t.c::int, a = t.c::int when not matched by target and (s.k in (select x from r)) then insert (k, b) values (s.k + 200, s.d)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source then do nothing when not matched by target then insert default values returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source and (t.k < (length(t.b) * t.c::int)) then update set a = t.a when not matched by target and (length(s.d) in (select y from r)) then do nothing when not matched by source then update set a = (t.a * t.k), c = coalesce(length(t.b), t.c::int), k = length(t.b) when not matched by target then insert (c, k) values (default, s.k) when matched and (t.a <> (12 / s.k)) then delete returning merge_action() as w, t.*, (length(s.d) - s.k) as e) select m::text from m order by 1
+rollback
+begin
+merge into t using s on (t.c::int <> -1) when not matched by source then update set c = t.k
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched then delete when not matched then do nothing when not matched by source and (t.a in (select x from r)) then delete when not matched by source then update set b = default returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and (s.k is not null) then delete returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when not matched by source and (t.k < coalesce(t.k, 0)) then update set a = 7 when matched and (s.a <= case when (t.a = s.k) then -1 else s.a end) then update set a = length(s.d) when matched then update set b = default, a = s.k, c = (t.a + length(s.d)) when not matched by source and (length(t.b) is not null) then delete returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k and (length(s.d) <> s.k) when not matched by target and (s.k is not null) then insert (c, k) values (default, s.k + 100) when not matched by source then update set b = null when not matched and (s.k is null) then insert default values
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k and (not (length(s.d) <> length(s.d))) when not matched by target and (s.a is distinct from coalesce(length(s.d), 0)) then insert (c, k) values (default, s.k) when matched then update set b = t.b || 1, c = coalesce(t.a, s.k)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when not matched by source then update set b = null returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select distinct on (k) * from s order by k, a, d) s on t.a = s.a when not matched by source and ((select min(x) from r where x > length(t.b)) > coalesce(3, 5)) then update set a = t.c::int, k = t.k + 50
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when not matched by source and exists (select from r where x = length(t.b)) then delete when not matched by target and (s.a in (select y from r)) then insert (c, k) values (default, s.k) when not matched then do nothing when matched and (t.k <> 3) then delete returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched by source and null::boolean then update set c = (select count(*)::int from r where x < t.a) when not matched by source and (t.a in (select x from r)) then update set a = coalesce(t.k, length(t.b)), c = 3, b = null
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k + 1 when matched and (length(s.d) is null) then update set c = t.a, a = coalesce(length(s.d), s.k) when not matched then insert (k, b) values (s.k, s.d) when not matched by source and ((t.c::int + t.k) > t.c::int) then update set b = null, c = (length(t.b) - t.k), a = t.a when matched and (case when (s.k <= s.a) then 0 else s.k end <= t.c::int) then delete
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by source then delete when not matched and ((length(s.d) is distinct from s.a) and (4 <> s.a)) then insert default values when not matched by target and (length(s.d) = s.a) then insert values (s.k + 200, length(s.d), 'a', length(s.d)) when matched and (s.k <= coalesce(length(t.b), length(t.b))) then do nothing when matched then update set b = default
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k and (t.k <> length(t.b)) when not matched by target and ((s.k > length(s.d)) or exists (select from r where x = s.a)) then insert default values returning merge_action() as w, t.*, (8 - length(s.d)) as e) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k + 1 when not matched by target then insert default values when not matched by source and ((select count(*)::int from r where x > t.a) = (select max(y) from r where x > length(t.b))) then delete when matched then delete when not matched by source and (t.a > length(t.b)) then delete when not matched by source then update set b = null, a = t.k, c = (t.c::int + length(t.b)) returning merge_action() as w, t.*, coalesce(7, null) as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by target and (coalesce(s.a, length(s.d)) is distinct from s.k) then insert values (s.k, length(s.d), '', length(s.d)) when not matched by source and exists (select from r where x = t.a) then do nothing when not matched by source and (t.a is null) then update set b = t.b || 1, c = (t.k * t.k) when not matched by target then insert default values
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k + 1 when not matched by target and ((s.a * 3) is distinct from case when (length(s.d) < s.a) then 6 else length(s.d) end) then insert (c, k) values (default, length(s.d)) when not matched then do nothing
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched by source then update set b = t.b || 1 when matched and (length(s.d) <= (0 * length(s.d))) then delete when not matched and (7 in (select x from r)) then do nothing when not matched then insert (c, k) values (default, s.k + 100) when matched then update set b = t.b || 1, c = (s.a * t.a), a = t.a returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k and (length(s.d) is distinct from t.k) when not matched by source then update set a = coalesce(t.c::int, length(t.b)) when not matched then insert (c, k) values (default, s.k + 100) when matched and ((8 * s.a) > s.k) then update set b = default, a = s.a, c = (select min(x) from r where x < s.a) when matched then update set c = (s.k + s.a)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and (t.c::int is null) then update set c = coalesce(4, -1) when not matched and (s.a = s.k) then insert default values when not matched by source then delete when not matched by target then insert default values when matched and ((t.a - 0) is distinct from t.c::int) then update set b = default returning merge_action() as w, t.*, t.a as e) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by target then insert (k, b) values (s.k, s.d) when matched then update set b = default when not matched by source then update set a = length(t.b)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on exists (select from r where x = t.a) when matched and ((6 - t.c::int) <= coalesce(s.k, s.k)) then delete when not matched by source and ((t.k * t.a) is distinct from coalesce(t.k, length(t.b))) then update set b = default, a = t.k when not matched then insert (c, k) values (default, s.k) when matched and false then do nothing returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by target and (s.a in (select y from r)) then do nothing when not matched by source and exists (select from r where x = t.a) then do nothing when not matched by target then insert (k, b) values (s.k, s.d) when matched and ((t.a <> 4) and ((t.a < s.a) and (t.a <> t.c::int))) then update set b = default when matched and (coalesce(t.a, length(t.b)) is distinct from s.k) then update set b = t.b || 1, a = (s.a + t.a), c = t.a returning merge_action() as w, t.*, length(s.d) as e) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on false when not matched by target then insert values ((select min(x) from r where x = length(s.d)), (s.k * length(s.d)), 'a', coalesce(6, 8)) when not matched by source and ((t.a <= t.c::int) or ((length(t.b) = length(t.b)) and (t.a is distinct from 8))) then update set c = (select min(x) from r where x = t.a) when not matched by source then update set b = t.b || 1 when matched and (t.c::int is null) then do nothing returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched then insert default values when matched then update set b = default, c = (length(t.b) * length(t.b)) when not matched by source and ((12 / t.k) is distinct from t.k) then update set c = t.a, a = t.a, b = t.b || 1 when not matched by source and ((5 in (select y from r)) and ((t.k = length(t.b)) or (7 < t.k))) then update set a = length(t.b), c = (t.a * t.c::int)
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by target and (s.a < length(s.d)) then do nothing when matched and ((t.c::int is null) and (s.k <> length(s.d))) then update set b = null, c = coalesce(t.c::int, t.a), a = t.a when matched and (4 is null) then update set c = (3 - s.k), a = (s.a * t.c::int), b = t.b || 1, k = t.k when not matched by source then delete
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when matched then update set b = t.b || 1, c = (select max(y) from r where x = t.k) when not matched then insert (c, k) values (default, s.k + 100)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and (length(s.d) is not null) then update set b = t.b || 1, a = (s.a * t.a), c = (length(t.b) + s.k) returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and (s.k = t.c::int) then update set a = (length(t.b) + length(t.b)), c = (t.k + s.k), k = t.k + 50 when not matched then do nothing when not matched by source then update set a = (length(t.b) - length(t.b)), c = t.k, b = default when matched then do nothing returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source and ((12 / t.c::int) is distinct from case when (7 is distinct from length(t.b)) then t.c::int else 1 end) then update set b = null, a = (select count(*)::int from r where x = t.k) when matched then update set c = s.k, b = t.b || 1 returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when not matched by source and (case when (length(t.b) <> t.c::int) then length(t.b) else t.c::int end = (select max(y) from r where x < t.c::int)) then update set b = default, c = (select max(y) from r where x > 8) when matched then do nothing when not matched and exists (select from r where x = s.a) then do nothing when not matched by source and (t.k is null) then delete returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on (t.c::int <> 0) when not matched then insert values (s.k + 200, length(s.d), 'long one', length(s.d)) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when not matched by target and (7 < coalesce(s.k, s.a)) then insert (c, k) values (default, s.k + 200)
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k and (length(s.d) = t.c::int) when matched then update set a = coalesce(t.k, t.c::int)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when matched and (t.k in (select x from r)) then update set c = (t.c::int - s.a), a = case when (t.a <= t.k) then t.c::int else 3 end, b = default returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when matched then update set a = t.a, b = t.b || 1 when not matched then insert default values returning merge_action() as w, t.*, t.k as e) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when not matched by source and (3 < coalesce(t.c::int, t.k)) then delete when not matched by source then update set b = null when matched and (length(s.d) = (t.k * length(t.b))) then delete when matched and ((select max(y) from r where x > length(t.b)) is distinct from s.a) then update set b = null, a = length(t.b) when matched and (not (t.k <= t.c::int)) then update set b = t.b || 1 returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when matched and false then delete
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k and (length(t.b) in (select x from r)) when matched and ((length(s.d) + length(t.b)) > (s.k + length(t.b))) then update set a = 0, b = default returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by source and ((select count(*)::int from r where x > t.k) > (t.k + length(t.b))) then delete when not matched by source then update set a = length(t.b), b = t.b || 1, c = 1 when matched then update set a = coalesce(t.a, t.k), b = null when not matched by target and exists (select from r where x = s.a) then insert (k, b) values (s.k + 100, s.d)
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k and (length(s.d) is null) when matched then update set a = (select max(y) from r where x > t.k)
+select t::text from t order by 1
+rollback
+drop table t, s, r
+create table t (k int, a int, b text default 'dflt', c numeric(6,2) check (c < 50))
+create table s (k int, a int, d text)
+create table r (x int, y int)
+insert into t values (2, 0, 'a', 7)
+insert into t values (10, null, '', 2)
+insert into t values (12, 8, null, null)
+insert into s values (30, 2, 'b')
+insert into s values (3, 6, 'long one')
+insert into s values (21, 7, null)
+insert into s values (20, -1, 'a')
+insert into s values (8, 7, null)
+insert into s values (5, 3, 'b')
+insert into s values (17, 4, null)
+insert into s values (6, 8, 'a')
+insert into r values (8, 3)
+insert into r values (4, 7)
+insert into r values (2, 3)
+insert into r values (4, 6)
+insert into r values (4, 5)
+begin
+merge into t using s on t.k = s.k and (t.c::int <> s.k) when matched and (case when (t.c::int > t.k) then s.a else 2 end = length(s.d)) then update set c = (t.k - t.k), b = t.b || 1, a = (select count(*)::int from r where x < s.k) when not matched by source and (length(t.b) is null) then update set b = default when matched then do nothing when not matched by source and exists (select from r where x = t.k) then update set c = coalesce(length(t.b), t.c::int), b = null
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.a = s.a when matched and ((length(t.b) + s.k) is distinct from (select max(y) from r where x < t.a)) then delete when not matched by source and false then do nothing when not matched by source and (((t.a > 3) or (length(t.b) is distinct from 7)) or true) then update set b = default returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k and ((s.a < 6) or (s.k <= length(s.d))) when matched and exists (select from r where x = 5) then update set a = (t.c::int * t.a), b = null, c = (length(t.b) * t.c::int) when matched then update set a = coalesce(s.k, 4), c = case when (t.k > t.a) then t.c::int else s.a end, b = null when not matched and (coalesce(s.k, 5) <= 4) then insert default values when not matched then insert values (s.k + 100, s.k, s.d, (12 / 7)) when not matched by source then update set b = t.b || 1 returning merge_action() as w, t.*, (12 / t.k) as e) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by target then insert default values when not matched by source and (t.a <> t.a) then delete
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when matched then update set c = -1 when not matched by source then delete when not matched by target then do nothing returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when not matched by source and (2 <> case when (2 < t.k) then t.k else t.c::int end) then update set a = t.k, c = t.k, b = t.b || 1 when matched and (s.a is distinct from coalesce(s.k, s.k)) then update set c = t.c::int, a = length(t.b) when matched and (length(t.b) <= length(t.b)) then update set c = (12 / t.a) when matched then do nothing
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched and (case when (null > s.k) then s.a else s.k end = coalesce(length(s.d), length(s.d))) then insert (k, b) values (s.k, s.d) when not matched by source and (not ((t.c::int is distinct from t.k) or (t.c::int > t.a))) then do nothing when not matched by target and (case when (s.a > 0) then length(s.d) else s.k end > length(s.d)) then insert values (s.k, (length(s.d) - s.a), default, (length(s.d) * s.a))
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by target and true then insert (k, b) values (s.k + 100, s.d) when not matched then insert (c, k) values (default, s.k)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched and ((select count(*)::int from r where x > length(s.d)) > (s.k + s.a)) then insert (k, b) values (s.k + 200, s.d) when not matched then insert (c, k) values (default, s.k) when matched and (coalesce(s.k, 7) > s.k) then update set c = s.a, b = null, a = (length(s.d) + t.c::int) when not matched by source and (t.c::int < coalesce(t.k, t.c::int)) then update set c = length(t.b), a = -1 returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.a = s.a when not matched by target and (coalesce(5, s.a) < 3) then insert default values returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when matched and (null::boolean or (3 > s.a)) then update set a = (s.k - t.k) when not matched by target then insert (c, k) values (default, 3) when matched and ((t.k + length(t.b)) > (s.a * s.a)) then update set a = (s.k * t.c::int), b = null when not matched by source then update set c = (2 + 2) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k + 1 when matched and exists (select from r where x = s.k) then delete when not matched and false then insert default values when not matched by source and (not (t.k <= t.k)) then update set b = t.b || 1 when not matched and (s.k is not null) then insert (c, k) values (default, s.k) when not matched and ((s.a - 8) <> s.a) then insert (c, k) values (default, s.k) returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source and ((t.a - t.c::int) <> t.k) then delete returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k and (s.a = 0) when not matched by target then insert (c, k) values (default, (s.a * -1)) when matched and (((s.a is distinct from t.k) or (t.k = s.a)) or (t.k < t.k)) then update set c = t.a
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k and (length(t.b) <> s.k) when matched and true then update set b = default when not matched by target and (s.k = (select min(x) from r where x < length(s.d))) then insert values (s.k, (s.k + 6), 'long one', coalesce(s.a, 2)) when not matched by source then update set a = case when (t.k = t.c::int) then t.c::int else t.k end, c = length(t.b)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source then delete when matched then delete when not matched by target then insert (c, k) values (default, s.k + 200) returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on exists (select from r where x = 2) when not matched and (length(s.d) is null) then insert values (s.k + 200, coalesce(s.k, 3), null, 6) returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when not matched by source and (t.c::int <= t.a) then update set b = default, a = (select count(*)::int from r where x = t.c::int), c = case when (2 > 2) then t.k else 0 end returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when matched then update set b = default, a = (4 - t.k), c = t.a when not matched by target and (s.a is not null) then insert (k, b) values (s.k + 200, s.d) when not matched by source then do nothing
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when not matched and exists (select from r where x = s.k) then insert default values when not matched by source then delete when not matched then insert values (s.k + 200, (3 - s.k), s.d, (s.a + length(s.d)))
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when not matched and exists (select from r where x = length(s.d)) then insert values (s.k + 100, case when (0 <> s.a) then 8 else length(s.d) end, default, s.k) when not matched by source then update set c = t.a, a = (select min(x) from r where x < t.k), b = null when not matched and (0 is null) then insert values (s.k, (0 + 7), 'long one', coalesce(s.k, length(s.d))) when not matched by target and ((select min(x) from r where x < 6) <= (length(s.d) + s.k)) then insert (k, b) values (s.k + 200, s.d) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and (exists (select from r where x = t.a) and (t.a <> s.k)) then update set b = default when not matched by source and (t.a <= (select min(x) from r where x = t.c::int)) then delete returning merge_action() as w, t.*, (t.k * length(s.d)) as e) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by source and ((5 - t.c::int) < (t.c::int + length(t.b))) then do nothing when matched then update set b = t.b || 1 when not matched by target and (s.k <> s.a) then insert values (coalesce(length(s.d), s.a), (length(s.d) + length(s.d)), s.d, 3) when not matched by target then insert default values
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on ((length(t.b) <= t.k) and (s.a < length(t.b))) when not matched and (3 < s.a) then insert values (s.k, length(s.d), 'b', length(s.d)) when not matched by source and false then update set b = null, c = t.k
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when not matched and (not (2 < s.a)) then insert (c, k) values (default, s.k + 200)
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when matched then delete when not matched by target then insert (k, b) values ((select min(x) from r where x > length(s.d)), s.d) when not matched by source then update set c = length(t.b), b = t.b || 1, a = (t.c::int + t.k)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and (length(t.b) is null) then delete when matched and true then update set a = s.k when matched and exists (select from r where x = s.k) then update set a = (4 * length(t.b)), b = null when not matched by source and (4 is distinct from 3) then update set a = 2, b = default when not matched by target then insert default values returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched and (s.a > (s.a * s.k)) then insert values (s.k + 200, case when (s.a = 8) then s.a else s.a end, '', 2) when not matched by source then update set c = (t.k * 7) returning merge_action() as w, t.*, (length(t.b) + length(t.b)) as e) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when not matched by target and true then insert default values when not matched then insert (c, k) values (default, s.k + 200) when matched and (length(s.d) in (select x from r)) then update set b = default, c = coalesce(length(s.d), 7) returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k and (t.a < 5) when matched and exists (select from r where x = length(s.d)) then update set a = (length(t.b) + t.a), c = (s.k * s.a) when matched and (2 is null) then update set b = t.b || 1, a = t.c::int, c = s.a when not matched by target and (0 is not null) then insert (c, k) values (default, s.k + 100) when matched then delete when not matched by target then insert default values
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when matched then update set b = null, c = 2, a = 2, k = t.k + 50 returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and exists (select from r where x = length(t.b)) then update set c = s.k when not matched by source and (length(t.b) = (6 * t.c::int)) then update set c = coalesce(length(t.b), t.k) returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when matched then update set c = t.k when not matched by target then insert default values when not matched by source then do nothing returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by target then insert values (s.k, coalesce(length(s.d), s.k), s.d, coalesce(length(s.d), 6)) returning merge_action() as w, t.*, (select min(x) from r where x = length(s.d)) as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched by target then insert values (s.k, s.k, null, case when (length(s.d) < -1) then s.k else length(s.d) end) when not matched by source and ((5 < t.c::int) or null::boolean) then update set c = 3, b = null, a = t.k when matched and (length(s.d) = coalesce(t.c::int, length(t.b))) then delete when not matched by source then update set b = null when matched and (t.k is distinct from t.c::int) then do nothing
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source and ((t.a - t.c::int) > t.k) then delete returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by source then update set c = t.k, k = t.k when not matched then insert (c, k) values (default, s.k + 200) when matched then update set b = t.b || 1, c = (select min(x) from r where x > t.c::int), a = s.k
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k and (s.a <= length(s.d)) when matched and (length(t.b) in (select y from r)) then delete when matched and (t.a in (select y from r)) then do nothing when not matched by source and (t.k in (select y from r)) then update set a = coalesce(t.k, t.a), b = default when matched and (t.k in (select x from r)) then update set c = length(t.b), a = length(t.b)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when matched and ((s.k in (select y from r)) or (s.a is distinct from length(t.b))) then update set a = (t.k - t.c::int) when not matched by source and (case when (length(t.b) = t.a) then t.c::int else t.k end <> length(t.b)) then update set c = (t.k + t.c::int) when matched and ((length(s.d) * length(s.d)) is distinct from s.a) then update set a = s.a, c = (select min(x) from r where x = s.a), b = t.b || 1 returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.a = s.a when not matched by target then insert default values when not matched by source and ((select max(y) from r where x > t.c::int) <> (8 + 8)) then do nothing when not matched by source and exists (select from r where x = length(t.b)) then update set b = t.b || 1 when matched and (s.k in (select y from r)) then do nothing
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when matched and ((t.a <= s.a) and ((t.c::int is distinct from t.k) and (s.k <> length(t.b)))) then update set a = (12 / length(s.d)) when matched then update set c = coalesce(length(t.b), 3) when not matched then insert (k, b) values (s.k + 100, s.d) when not matched by source and (t.k in (select x from r)) then update set b = null, c = (8 * -1), a = length(t.b), k = t.k + 50 returning merge_action() as w, t.*, length(t.b) as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k + 1 when matched and (s.a is null) then delete returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when matched and ((select min(x) from r where x = length(t.b)) = (t.c::int * s.k)) then update set c = s.a, b = t.b || 1, a = (select min(x) from r where x > s.a) when not matched by target and (length(s.d) <= (select min(x) from r where x < 5)) then insert default values when not matched by target and ((s.a - length(s.d)) <> coalesce(s.a, s.a)) then insert (c, k) values (default, s.k + 200) when not matched by target and (length(s.d) <= s.k) then insert default values
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k and (2 <= t.k) when not matched by source then do nothing when matched and ((length(s.d) is distinct from 1) and (t.c::int > t.a)) then delete when not matched then insert values ((7 * length(s.d)), (length(s.d) - length(s.d)), s.d, length(s.d)) when matched and ((5 * t.k) = (t.c::int + length(t.b))) then delete
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched and (0 > s.a) then insert (c, k) values (default, s.k) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k and (t.a in (select y from r)) when matched and (t.k > coalesce(t.a, length(t.b))) then update set c = (s.a + 2), b = null when not matched by source then update set b = default, a = (t.k - 0), c = (t.a * t.a) when matched and (t.k in (select x from r)) then delete when matched then update set a = length(s.d), b = t.b || 1, c = t.c::int when not matched and (0 is not null) then insert (k, b) values (s.k + 200, s.d) returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on (length(s.d) < t.a) when not matched and (s.k <> s.k) then insert (k, b) values (s.k, s.d) when matched and exists (select from r where x = length(s.d)) then delete when matched and (1 <> coalesce(length(s.d), length(s.d))) then update set c = t.c::int when not matched by target and (coalesce(length(s.d), s.a) > 5) then do nothing when not matched by source and ((t.c::int + t.k) is distinct from (4 - 6)) then update set b = default returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source then update set c = 0, a = (12 / t.c::int), b = t.b || 1 when matched and ((12 / 6) <= (length(t.b) * length(s.d))) then update set a = (select count(*)::int from r where x = length(t.b)) when matched then update set c = t.k, b = null when not matched by target then do nothing returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by target and ((s.k <> length(s.d)) and (s.k = length(s.d))) then insert default values when not matched by source and (t.c::int is distinct from (t.c::int + length(t.b))) then update set c = case when (t.c::int is distinct from t.c::int) then 5 else t.k end, b = null, a = (length(t.b) + length(t.b)) when not matched by target and (6 <> 0) then insert (k, b) values (s.a, s.d) when not matched by source and (t.a in (select x from r)) then update set c = (t.c::int * t.a)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when matched then update set a = (s.a + length(s.d)) when not matched and (exists (select from r where x = 1) and (s.k <> s.a)) then insert values (s.k + 100, (s.k + null), default, (select max(y) from r where x = s.a)) when not matched by target then insert (c, k) values (default, s.k) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k and ((length(s.d) <> length(t.b)) or (length(s.d) <= s.k)) when not matched by target then insert values ((s.a - length(s.d)), 1, default, (select min(x) from r where x < length(s.d))) when not matched by source and (length(t.b) is not null) then update set a = coalesce(6, 2)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when matched then delete when not matched and (s.k in (select x from r)) then insert values (s.k, length(s.d), '', s.k) when not matched by target and (5 is null) then do nothing when not matched by source then update set b = default returning merge_action() as w, t.*, s.k as e) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k and false when not matched by target and (6 <> s.a) then insert values ((s.k - 7), (5 - length(s.d)), s.d, (7 - 1)) when not matched by source and null::boolean then delete when not matched then insert (k, b) values (length(s.d), s.d) when matched and (s.k in (select x from r)) then update set b = default, c = (t.c::int - length(s.d)), a = coalesce(t.k, length(t.b)) when matched and (t.c::int is distinct from t.a) then delete returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source and null::boolean then delete when not matched by target then insert default values when not matched by source and (7 = (t.k * t.a)) then delete when matched and (s.k in (select x from r)) then update set a = (length(s.d) + s.a), c = s.a returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by target then insert (k, b) values (s.k + 100, s.d) returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when matched and ((select count(*)::int from r where x = s.a) is distinct from s.k) then update set a = t.c::int
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when matched then update set c = (s.k - length(s.d)), b = default, a = (s.k - s.a) when not matched by source and (length(t.b) is not null) then update set a = t.k when not matched by target and (5 > (s.k - s.a)) then insert (k, b) values (s.k + 100, s.d) returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by source then update set a = (select min(x) from r where x > t.k), c = case when (t.k is distinct from length(t.b)) then t.a else length(t.b) end when not matched by target and (s.k is distinct from (s.a - length(s.d))) then insert values (s.k + 100, (1 * s.a), s.d, (12 / length(s.d))) when not matched and (s.k > s.a) then insert (c, k) values (default, length(s.d)) when not matched then do nothing
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k + 1 when matched and (s.a <> s.a) then update set b = t.b || 1, a = (length(t.b) * length(t.b)) when not matched by target and (7 in (select y from r)) then insert values (s.k + 200, 2, s.d, (s.k + length(s.d))) when matched and (s.k is distinct from (t.k + s.k)) then update set a = coalesce(t.c::int, t.a) when matched and (case when (s.k <> s.k) then s.a else length(s.d) end < t.a) then update set c = (t.k - t.k), k = t.k + 50 returning merge_action() as w, t.*, t.c::int as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and ((s.k is not null) and (s.a in (select y from r))) then update set b = default, a = (t.k + t.k) when matched and ((t.k * 3) = s.a) then update set a = t.k, c = (12 / t.k), b = default when not matched and (coalesce(s.k, s.k) < case when (length(s.d) <= s.k) then 5 else -1 end) then insert default values when not matched by source then update set a = (t.k * t.c::int), b = t.b || 1 returning merge_action() as w, t.*, t.a as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when matched and (2 is null) then delete when not matched by target and (s.k > s.k) then insert default values when not matched by source and ((length(t.b) is distinct from 5) and (length(t.b) is not null)) then do nothing when not matched and (exists (select from r where x = s.k) and ((s.k <> length(s.d)) or (length(s.d) > s.k))) then do nothing returning merge_action() as w, t.*, (select count(*)::int from r where x > t.c::int) as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched then update set a = (length(s.d) + length(s.d)) when not matched by source then do nothing when not matched then insert values (s.k + 100, (0 + s.k), '', s.k) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when not matched by source and (coalesce(t.k, t.k) = t.c::int) then update set a = coalesce(t.c::int, t.a), c = (7 - t.c::int), b = t.b || 1 when not matched by source then do nothing when not matched by target then insert values (s.k + 100, -1, 'b', (select min(x) from r where x > 4)) when matched then delete returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when not matched by source then update set b = default when matched and (0 in (select x from r)) then delete when matched then update set a = coalesce(length(s.d), length(s.d)), b = null, c = case when (4 <= t.c::int) then t.a else length(s.d) end
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched and (s.a in (select x from r)) then insert values (s.k + 200, (s.k * length(s.d)), s.d, s.k) when matched then update set c = -1, b = t.b || 1 when not matched and exists (select from r where x = length(s.d)) then insert values (s.k, s.a, s.d, length(s.d)) when not matched by source and (length(t.b) is null) then delete when not matched by source and ((t.a - 3) <= (length(t.b) - 1)) then delete
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.a = s.a when not matched by source then update set a = coalesce(t.a, t.k), c = t.c::int, b = t.b || 1 when matched and ((t.a - s.k) <> coalesce(length(t.b), length(t.b))) then update set b = null, a = (select min(x) from r where x > s.a) returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k and ((t.k <> t.k) and (t.c::int <> length(t.b))) when not matched by source and (case when (t.a <= t.k) then t.k else t.c::int end = (t.k * t.a)) then do nothing when matched and ((length(s.d) is distinct from length(t.b)) and exists (select from r where x = length(t.b))) then update set b = null, c = (length(t.b) - s.a), a = length(t.b) when matched then update set a = (12 / t.a), c = t.k, b = default returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k + 1 when matched and (coalesce(t.c::int, t.a) > (t.k - t.c::int)) then update set c = t.k when not matched by source then update set c = length(t.b) when not matched and ((s.k * 8) > s.a) then insert values (s.k + 200, (2 - 2), s.d, length(s.d)) when not matched by target then insert default values returning merge_action() as w, t.*, t.k as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on (s.a = s.k) when matched and (case when (s.k = t.c::int) then t.c::int else length(s.d) end is distinct from s.k) then update set a = t.c::int when not matched then insert (c, k) values (default, s.k + 200) when not matched by source and (length(t.b) is null) then update set b = null when matched and (true or (t.k > s.k)) then update set a = null
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source and ((select min(x) from r where x > 8) is distinct from 5) then update set b = t.b || 1 when matched and ((length(s.d) * length(t.b)) < (t.k - length(t.b))) then delete when not matched then insert (k, b) values (s.k, s.d) when not matched by source and false then update set b = null returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+drop table t, s, r
+create table t (k int, a int unique, b text default 'dflt', c numeric(6,2) check (c < 50))
+create table s (k int, a int, d text)
+create table r (x int, y int)
+insert into s values (3, 8, '')
+insert into s values (23, 4, null)
+insert into r values (5, 2)
+insert into r values (2, 4)
+insert into r values (7, 3)
+insert into r values (0, -1)
+insert into r values (5, 6)
+analyze t
+analyze s
+begin
+merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when not matched and ((length(s.d) > 1) and (s.a <= 0)) then insert values (s.k, case when (s.a > s.k) then length(s.d) else 1 end, s.d, (select max(y) from r where x < s.a)) when matched and exists (select from r where x = length(s.d)) then delete when not matched by source then update set c = (select min(x) from r where x < -1), k = t.k when not matched and (s.k = length(s.d)) then do nothing when not matched by target then insert (k, b) values (s.k + 200, s.d)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and (length(t.b) in (select x from r)) then update set b = t.b || 1, c = t.k returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when matched and ((t.k <= t.c::int) or (t.a = t.a)) then delete when not matched then insert (c, k) values (default, s.k) when matched then update set c = s.k
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when matched then update set a = t.a, c = coalesce(t.c::int, t.c::int), b = t.b || 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on false when matched and (true or null::boolean) then delete when matched then update set b = null, c = (select count(*)::int from r where x = t.a), k = t.k when not matched and ((length(s.d) * length(s.d)) <= (length(s.d) - 8)) then insert default values when not matched by target then insert (c, k) values (default, (length(s.d) * s.a)) when not matched by source and ((select max(y) from r where x < t.k) <= length(t.b)) then delete returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched then update set b = t.b || 1, c = length(t.b) when not matched then insert values ((-1 + s.k), s.k, 'long one', (7 + s.a)) when not matched by source and exists (select from r where x = t.a) then update set c = length(t.b), b = default, a = t.k returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source and (t.k in (select y from r)) then update set a = length(t.b) when not matched by target then insert (k, b) values (s.k + 100, s.d) when not matched by source then update set b = default, a = case when (4 > t.c::int) then 6 else t.k end, c = coalesce(4, t.k) when matched then update set b = default, c = (s.k * t.a) returning merge_action() as w, t.*, (t.k * length(t.b)) as e) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by source and (t.a is null) then delete when matched then update set b = null, c = t.c::int
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched and ((s.a + 3) <= (4 + s.a)) then insert (c, k) values (default, s.k) when not matched by source and ((select max(y) from r where x = t.k) <= t.a) then update set c = coalesce(t.c::int, t.k) when not matched and ((s.a - s.k) is distinct from length(s.d)) then insert (c, k) values (default, s.k + 100) when not matched by source and (t.a is not null) then update set b = t.b || 1, a = case when (t.c::int <= null) then t.c::int else t.c::int end when not matched by source and ((select max(y) from r where x < t.c::int) <= length(t.b)) then do nothing returning merge_action() as w, t.*, (12 / t.k) as e) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by target then insert values ((3 * length(s.d)), (s.k * 1), 'long one', (7 * s.a))
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when not matched by target and ((select min(x) from r where x = s.k) = 2) then insert (c, k) values (default, s.k) when not matched and (coalesce(s.a, length(s.d)) is distinct from s.a) then insert default values returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source then delete when not matched then do nothing when matched and null::boolean then update set b = t.b || 1, a = t.k, c = (length(t.b) * length(t.b)) when matched and false then update set c = s.k, b = null when matched then update set c = (s.a - length(s.d)) returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched by source then update set c = 6 when matched and (s.a in (select x from r)) then update set b = null, c = (select max(y) from r where x = length(t.b)), a = 5 when not matched and (length(s.d) <> s.k) then insert (c, k) values (default, s.k + 200) when matched and (6 is distinct from s.k) then update set c = (select count(*)::int from r where x > t.a), a = -1, b = t.b || 1 returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k + 1 when not matched by target and ((select count(*)::int from r where x = -1) = case when (null is distinct from s.k) then 6 else 8 end) then insert values (s.k, s.a, s.d, (length(s.d) - s.a))
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k and ((length(t.b) = t.c::int) and (s.a <= t.k)) when matched and (length(s.d) <= s.a) then delete returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by target and ((s.a - length(s.d)) = case when (1 < s.a) then -1 else length(s.d) end) then insert (k, b) values ((s.a - length(s.d)), s.d) when not matched by source and (t.a in (select y from r)) then do nothing when not matched and ((length(s.d) <> length(s.d)) or (s.a > length(s.d))) then insert (k, b) values ((2 + 1), s.d) when not matched by source then delete when not matched and ((s.a > 4) or ((s.a < 7) and (length(s.d) <= length(s.d)))) then insert (c, k) values (default, coalesce(length(s.d), 7)) returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched by target and (exists (select from r where x = length(s.d)) or (s.k = length(s.d))) then insert (c, k) values (default, s.k + 100) when not matched by target and (6 in (select y from r)) then insert (c, k) values (default, s.k) when matched then update set a = (s.k * t.c::int) when not matched by source and ((t.c::int + t.c::int) is distinct from 0) then delete returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched then update set b = null, c = t.a when not matched then insert (c, k) values (default, s.k) returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on (t.c::int in (select x from r)) when not matched and ((select count(*)::int from r where x = length(s.d)) <> (select max(y) from r where x > -1)) then insert (k, b) values (s.k + 200, s.d) when not matched then do nothing when not matched by source and (case when (4 <= t.k) then 4 else null end is distinct from case when (t.a <> t.a) then 5 else t.c::int end) then update set c = (t.k * t.a) returning merge_action() as w, t.*, s.k as e) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k and (length(t.b) in (select x from r)) when not matched by target and ((5 + length(s.d)) is distinct from s.k) then do nothing
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and (((6 <> length(s.d)) and (s.a is distinct from 2)) and (t.k is distinct from t.a)) then update set a = (t.c::int * 6), k = t.k returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by target then insert (c, k) values (default, s.k) when not matched by source and (length(t.b) = case when (t.c::int <> length(t.b)) then t.k else 7 end) then update set c = (0 - t.c::int) when matched then delete when not matched by source and (coalesce(t.a, length(t.b)) is distinct from case when (t.c::int > t.a) then length(t.b) else t.k end) then do nothing when not matched by source then do nothing returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k and (s.a = length(s.d)) when not matched by target and (s.k <= (s.a + s.k)) then insert values (s.a, (s.k + s.k), 'long one', case when (s.k < s.k) then length(s.d) else s.k end)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k and (5 is null) when not matched and (exists (select from r where x = length(s.d)) and (s.k in (select y from r))) then insert (c, k) values (default, s.k + 200) when not matched by target and (coalesce(s.a, s.k) is distinct from (s.k - s.a)) then insert (c, k) values (default, s.k + 100) when not matched by target then insert values (s.k + 100, (12 / s.a), 'a', s.k) returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when matched and (s.k is distinct from t.c::int) then update set a = (select max(y) from r where x = t.a), b = null when matched and (t.c::int in (select x from r)) then delete when not matched by source and (coalesce(t.c::int, t.k) > (t.a - t.a)) then delete
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k and (s.k in (select y from r)) when not matched by source and (t.k < t.a) then delete when matched then update set a = (select count(*)::int from r where x = length(t.b)) when not matched then insert (c, k) values (default, s.k + 100) when not matched by source then delete returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k and ((t.c::int <= t.c::int) and (length(t.b) <= s.k)) when not matched by source and exists (select from r where x = t.a) then update set c = t.k, a = (t.a - 0), b = null when matched and (s.k is not null) then update set b = default, c = t.k, a = coalesce(t.k, length(s.d)) when matched and (length(t.b) = s.a) then delete when matched and ((s.a * 3) <= length(s.d)) then update set a = (select min(x) from r where x < t.k), c = (12 / s.k) when not matched and ((s.a - 2) is distinct from s.k) then insert (k, b) values (length(s.d), s.d) returning merge_action() as w, t.*, t.k as e) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on (7 <= s.k) when not matched by source then update set a = 5 when not matched by target then insert default values when matched then update set a = (12 / length(s.d)) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched then insert values (s.k, (12 / s.a), null, (s.a + s.a)) when matched then update set c = (length(t.b) - t.a), b = t.b || 1 returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k and (length(s.d) in (select y from r)) when not matched then insert default values when not matched by source then delete returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k and (length(t.b) <> s.k) when matched and ((length(t.b) * length(s.d)) is distinct from (length(s.d) * t.c::int)) then update set b = t.b || 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k and (t.a > t.c::int) when not matched by target then do nothing when not matched by source and null::boolean then delete when matched then update set a = (select max(y) from r where x > t.a), b = null returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k + 1 when not matched by source then update set b = t.b || 1 when not matched and (length(s.d) is not null) then insert (c, k) values (default, case when (5 = s.k) then s.a else s.a end) when not matched by target and ((length(s.d) - s.a) > (length(s.d) - s.k)) then insert default values
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by source and exists (select from r where x = t.c::int) then update set c = t.k, b = t.b || 1 when not matched by source then delete returning merge_action() as w, t.*, (t.a * t.a) as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and (t.a <= coalesce(t.a, s.a)) then update set b = null returning merge_action() as w, t.*, s.k as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when not matched by source then do nothing when not matched then insert default values when matched then update set a = s.a, b = null
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k and ((t.k = length(s.d)) or (length(t.b) > t.a)) when matched and ((12 / t.a) <= (length(t.b) + length(t.b))) then update set c = length(t.b), a = case when (t.c::int > s.k) then t.a else s.a end, b = t.b || 1, k = t.k + 50 returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.a = s.a when not matched then insert values ((s.k - length(s.d)), (select max(y) from r where x > length(s.d)), default, (s.a + s.k)) when matched and ((8 * t.c::int) <> t.a) then update set a = t.c::int, b = default when matched and (coalesce(length(s.d), length(s.d)) = s.a) then update set c = t.c::int, b = default
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by source and (not (t.c::int is not null)) then do nothing when not matched by source then update set a = t.c::int, c = t.a, b = null, k = t.k + 50 when not matched by target and ((s.a + s.a) <> (length(s.d) + s.a)) then insert values (s.k + 100, (12 / s.a), s.d, coalesce(s.a, s.k)) when matched then do nothing when not matched by target and (s.k is not null) then insert (k, b) values (s.k, s.d)
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k and exists (select from r where x = s.a) when not matched by source and ((t.c::int * t.c::int) = t.k) then update set c = coalesce(t.c::int, 4) when not matched by source then update set c = t.k, b = default when not matched and ((length(s.d) * s.a) <> s.a) then do nothing returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.a = s.a when not matched by source and (t.a > coalesce(t.c::int, t.a)) then delete returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when not matched and exists (select from r where x = length(s.d)) then insert (c, k) values (default, s.k) when not matched and null::boolean then insert (c, k) values (default, s.k) when not matched by source and (length(t.b) in (select y from r)) then update set c = 2, a = length(t.b) when not matched by source and exists (select from r where x = t.c::int) then delete
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on (length(t.b) in (select y from r)) when not matched by source then update set a = coalesce(t.k, t.k), b = default, c = (7 - length(t.b)) when not matched then insert values (s.k, coalesce(7, length(s.d)), s.d, s.k) when matched and ((3 is null) and (t.c::int in (select y from r))) then update set b = default when matched and (case when (t.k > s.a) then t.k else length(s.d) end <= t.a) then update set b = t.b || 1 when matched then update set b = default, a = 2 returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by source and (t.a in (select y from r)) then delete when matched and (case when (t.k < s.a) then length(s.d) else length(s.d) end is distinct from t.k) then update set a = (select min(x) from r where x > t.k), b = t.b || 1, k = case when (t.c::int > 1) then t.k else s.a end when matched and (not (t.k <> t.c::int)) then update set a = s.k, c = (select min(x) from r where x < s.k), b = t.b || 1 when matched and (not exists (select from r where x = t.k)) then update set b = t.b || 1, c = (t.a - s.k), a = (t.a - 2)
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k + 1 when not matched by target and ((s.a < length(s.d)) or (s.k > length(s.d))) then insert default values when not matched by target then insert (c, k) values (default, s.k) when not matched by source and (length(t.b) is null) then delete when not matched by source then update set a = case when (6 > -1) then t.c::int else t.a end, b = default, c = (select count(*)::int from r where x > t.a) when matched then update set b = null
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and (t.a = (s.k * t.k)) then do nothing when matched then delete when not matched by source and (case when (t.c::int > 8) then t.c::int else length(t.b) end < (t.a + length(t.b))) then delete when not matched by source and (length(t.b) <> (t.k + null)) then delete when not matched by target then insert default values returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when not matched by source and (t.a < t.a) then update set c = t.k when matched then do nothing when not matched by target then insert default values when not matched by source and (t.k > t.a) then update set b = null when not matched by source then delete returning merge_action() as w, t.*, s) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on false when not matched and ((select max(y) from r where x > s.k) is distinct from s.a) then insert (k, b) values (s.k, s.d) when not matched by target and (2 > (s.k + s.a)) then insert (k, b) values (s.k, s.d) when not matched by source and exists (select from r where x = length(t.b)) then update set b = null, c = t.k, a = t.c::int, k = (t.c::int * 5) when matched and ((t.k - 4) < t.c::int) then do nothing
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched then update set c = (t.a * length(t.b)), b = t.b || 1 when not matched and (-1 in (select y from r)) then insert (k, b) values ((select min(x) from r where x > length(s.d)), s.d) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k + 1 when matched then delete when not matched and ((s.k < length(s.d)) or (not (s.a <= s.k))) then insert (c, k) values (default, s.k + 200) when not matched then do nothing when not matched by source and (not (t.a <= t.k)) then delete returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched and ((s.a - t.a) < coalesce(t.k, s.a)) then update set b = null, a = length(t.b), c = case when (length(s.d) <> t.c::int) then t.a else 4 end, k = t.a when not matched by target and exists (select from r where x = s.a) then insert (c, k) values (default, s.k) when not matched and (s.k <= (s.k - s.a)) then insert values (s.k, (s.k * s.a), default, (select min(x) from r where x = s.a)) returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when not matched by source and exists (select from r where x = length(t.b)) then delete when not matched by target and (length(s.d) is distinct from (s.k * s.k)) then insert values (s.k, (s.a - s.a), default, (select count(*)::int from r where x < s.k)) when not matched by target then insert (c, k) values (default, s.k + 100) when matched and (s.a in (select y from r)) then update set c = (select max(y) from r where x < t.a) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on exists (select from r where x = 2) when not matched by source then delete when matched and (t.c::int is distinct from (t.c::int + 7)) then delete returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on t.k = s.k when matched and (s.k is distinct from (length(s.d) + s.a)) then delete when not matched and exists (select from r where x = s.k) then insert default values when not matched by source and ((select min(x) from r where x = t.a) <= (t.c::int - 0)) then do nothing returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+merge into t using (select s.k, r.y as a, s.d from s left join r on r.x = s.a) s on (t.c::int = length(t.b)) when not matched by source and ((7 + t.a) <= length(t.b)) then delete when not matched by target and (5 in (select y from r)) then insert values (s.k + 200, s.a, s.d, 1) when matched and (((s.k is distinct from 6) and (t.k <= s.k)) or (t.k is distinct from t.c::int)) then update set a = (select max(y) from r where x < length(s.d)), b = null when matched and ((t.k + t.a) <= s.k) then do nothing when not matched by source then update set a = (select max(y) from r where x = length(t.b)), b = t.b || 1, c = 5
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (values (1, 2, 'v'), (3, null, 'w'), (20, 5, null)) as s (k, a, d) on t.k = s.k when not matched by source and ((select max(y) from r where x < 7) = coalesce(length(t.b), t.a)) then update set c = (length(t.b) * length(t.b)), a = t.k when not matched by source and (exists (select from r where x = length(t.b)) and (t.c::int in (select y from r))) then update set b = null, c = length(t.b), a = t.a returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.a = s.a when matched and ((s.a - 6) <= (t.a + s.a)) then delete when matched then do nothing returning merge_action() as w, t.*, (select count(*)::int from r where x > s.a) as e) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k and (t.c::int is null) when not matched by source then update set c = t.c::int, b = t.b || 1, a = (length(t.b) * 8) when matched and (t.k < -1) then update set b = null, a = coalesce(t.k, length(s.d)), c = length(t.b) when matched then update set c = case when (8 <= t.c::int) then t.k else length(t.b) end when not matched then insert (c, k) values (default, s.k) returning merge_action() as w, t.*, t as tt, s.a as sa) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by source and exists (select from r where x = length(t.b)) then do nothing
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using (select distinct on (k) * from s order by k, a, d) s on t.k = s.k when not matched by source then update set b = t.b || 1, a = (12 / 2) returning merge_action() as w, t.*, s.*) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by target and (((s.k <> 0) and (4 <> null)) or (s.k is distinct from null)) then insert (k, b) values (s.k + 100, s.d) when matched and ((2 is distinct from t.k) and (t.c::int = s.a)) then delete when matched then delete when not matched by source and (8 = (t.k - 8)) then update set c = length(t.b), b = default when not matched then insert values (s.k + 100, (3 + 0), default, (length(s.d) * length(s.d))) returning merge_action() as w, t.*, t.k as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when not matched by source then update set a = t.a when not matched and ((length(s.d) + length(s.d)) is distinct from case when (8 = length(s.d)) then s.a else s.a end) then insert default values when not matched and (2 <> (length(s.d) * s.a)) then insert default values when not matched then do nothing when matched then delete
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by target and ((s.k is distinct from s.k) and (length(s.d) is null)) then insert default values when not matched and (s.a <= s.k) then insert values (s.k, 8, default, (s.k + length(s.d))) when not matched by source and ((length(t.b) - t.c::int) < (select count(*)::int from r where x < t.c::int)) then delete when matched and ((null < t.c::int) and ((length(t.b) <> length(s.d)) or (length(t.b) > length(s.d)))) then update set b = null, k = coalesce(s.a, length(s.d)) returning merge_action() as w, t.*, (t.c::int - 2) as e) select m::text from m order by 1
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when matched and (length(t.b) is distinct from (5 * t.c::int)) then update set a = (t.c::int * s.k), c = (1 + s.k) when not matched by source and ((select count(*)::int from r where x < null) <> coalesce(length(t.b), t.a)) then delete when matched and (t.c::int > case when (s.k is distinct from length(t.b)) then length(s.d) else 8 end) then update set b = default when not matched by source then update set b = null when not matched by target then insert default values
+select t::text from t order by 1
+rollback
+begin
+merge into t using (select k, max(a) as a, min(d) as d from s group by k) s on t.k = s.k when not matched and exists (select from r where x = length(s.d)) then insert (c, k) values (default, s.k) when matched then update set c = (t.c::int - s.a), k = t.k when not matched then insert (c, k) values (default, s.k + 100) when not matched by source and (coalesce(8, length(t.b)) <= case when (t.k = length(t.b)) then length(t.b) else t.c::int end) then update set a = t.a when not matched by source and (t.c::int = (t.k - t.k)) then update set b = t.b || 1, c = coalesce(t.c::int, t.k), a = (select min(x) from r where x > length(t.b))
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.k = s.k when matched and ((t.k - t.a) > s.k) then update set c = (s.k * s.a), b = default, k = t.k when not matched by target and exists (select from r where x = 4) then insert default values
+select t::text from t order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched then update set c = t.c::int, a = (t.a + length(t.b)) when not matched then insert values (s.k, case when (s.a < 7) then 1 else length(s.d) end, default, s.a) when not matched by source and ((length(t.b) = length(t.b)) and (t.a <= t.k)) then delete when not matched by source then update set c = (t.k - t.c::int), b = t.b || 1 returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when not matched by target then insert (k, b) values (s.k + 100, s.d) returning merge_action() as w, t.*, s) select m::text from m order by 1
+rollback
+begin
+merge into t using s on t.k = s.k and (not (s.a < s.k)) when matched and ((s.a - s.k) < (s.k - s.k)) then delete when matched and ((length(s.d) < length(s.d)) or (s.k > s.a)) then update set b = null when not matched and (s.a <= coalesce(2, s.a)) then insert default values when not matched by target and (coalesce(8, s.a) <> s.k) then insert values (s.k, length(s.d), default, 7)
+select t::text from t order by 1
+rollback
+begin
+merge into t using s on t.a = s.a when not matched by source then update set b = t.b || 1 when not matched by target and (coalesce(8, s.k) > s.k) then insert default values when matched then update set c = (t.a - 0), a = s.a, b = default
+select t::text from t order by 1
+rollback

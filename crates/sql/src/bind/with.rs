@@ -95,7 +95,8 @@ impl Binder<'_> {
                 Some(N::InsertStmt(s)) => b.insert(s).and_then(|w| b.with_write(c, w)),
                 Some(N::UpdateStmt(s)) => b.update(s).and_then(|w| b.with_write(c, w)),
                 Some(N::DeleteStmt(s)) => b.delete(s).and_then(|w| b.with_write(c, w)),
-                _ => Err(SqlError::unsupported("MERGE in WITH")),
+                Some(N::MergeStmt(s)) => b.merge(s).and_then(|w| b.with_write(c, w)),
+                _ => Err(SqlError::unsupported("this query in WITH")),
             });
             let scope = self.scopes.pop().unwrap_or_default();
             self.set_calls.truncate(sets);

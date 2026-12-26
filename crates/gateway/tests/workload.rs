@@ -65,7 +65,7 @@ fn transaction(c: &mut Client, id: u32, level: &str, rng: &mut Rng) -> Txn {
     assert!(rows(&c.query(&format!("begin isolation level {level}"))).is_some());
     for _ in 0..1 + rng.below(4) {
         let k = rng.below(KEYS) as u32;
-        let done = match rng.below(5) {
+        let done = match rng.below(6) {
             0 | 1 => {
                 let r = rows(&c.query(&format!("select v from t where k = {k}")));
                 r.map(|r| t.reads.push((k, r.first().map_or(vec![], |v| list(v)))))
@@ -79,6 +79,15 @@ fn transaction(c: &mut Client, id: u32, level: &str, rng: &mut Rng) -> Txn {
                         t.reads.push((k.parse().unwrap(), list(v)));
                     }
                 })
+            }
+            3 => {
+                let sql = format!(
+                    "merge into t using (select {k} as k) s on t.k = s.k \
+                     when matched and v = '' then delete \
+                     when matched then update set v = v || ',{id}' \
+                     when not matched then insert values (s.k, s.k % 2, '{id}')"
+                );
+                rows(&c.query(&sql)).map(|_| t.appends.push(k))
             }
             _ => {
                 let sql = format!("update t set v = v || ',{id}' where k = {k} returning k");
@@ -317,6 +326,79 @@ fn upserts_lose_nothing() {
         let twice = format!("select a from {table} group by a having count(*) > 1");
         assert_eq!(rows(&admin.query(&twice)).unwrap(), [""; 0]);
     }
+}
+
+/// One statement of [`merges_lose_nothing`]: what it adds to the sum of all counts.
+fn merge(c: &mut Client, table: &str, rng: &mut Rng) -> i64 {
+    let a = rng.below(4);
+    let (b, other) = ((a + 1 + rng.below(3)) % 4, rng.below(4));
+    let alone = match rng.below(4) {
+        0 => format!("when not matched by source and t.a = {other} then delete"),
+        1 => format!("when not matched by source and t.a = {other} then update set n = t.n + 1"),
+        _ => String::new(),
+    };
+    let absent = match rng.below(4) {
+        0 => "when not matched then do nothing",
+        _ => "when not matched then insert values (s.a, s.d)",
+    };
+    let sql = format!(
+        "with m as (merge into {table} t using (values ({a}, 1), ({b}, 10)) s (a, d) on t.a = s.a \
+         when matched and t.n > 40 then delete when matched and t.n % 7 = 0 then do nothing \
+         when matched then update set n = t.n + s.d {alone} {absent} \
+         returning merge_action() as did, t.n, coalesce(s.d, 1) as d) \
+         select coalesce(sum(case did when 'DELETE' then -n else d end), 0) from m"
+    );
+    let answer = c.query(&sql);
+    if let Some(e) = answer.iter().find(|l| l.starts_with("error")) {
+        // Another inserts the same key, or has rows in another order.
+        assert!(
+            ["23505", "40P01"].iter().any(|c| e.contains(c)),
+            "{sql}: {e}"
+        );
+        return 0;
+    }
+    let row = answer.iter().find_map(|l| l.strip_prefix("row "));
+    row.map_or(0, |n| n.parse().unwrap())
+}
+
+/// At READ COMMITTED each merge counts once in the rows that it says it changed, whoever changes or
+/// deletes them meanwhile.
+#[test]
+fn merges_lose_nothing() {
+    let server = server::start(pscale_gateway::Settings::default());
+    let login = || Client::login(&server.addr, &[("database", "o")]).unwrap();
+    let mut admin = login();
+    admin.query("create table keyed (a int primary key, n int)");
+    admin.query("create table entries (a int unique, n int)");
+    let mut sessions: Vec<Client> = (0..4).map(|_| login()).collect();
+    for c in &mut sessions {
+        c.query("set deadlock_timeout = '5ms'");
+    }
+    let mut counted = 0;
+    for seed in 0..200_u64 {
+        let table = ["keyed", "entries"][seed as usize % 2];
+        assert!(rows(&admin.query(&format!("delete from {table}"))).is_some());
+        let sums: Vec<i64> = std::thread::scope(|all| {
+            let mut running = Vec::new();
+            for (i, c) in (0..).zip(&mut sessions) {
+                let mut rng = Rng(seed * 100 + i);
+                running.push(all.spawn(move || {
+                    let one = |_| merge(c, table, &mut rng);
+                    (0..12).map(one).collect::<Vec<i64>>()
+                }));
+            }
+            let all = running.into_iter().flat_map(|r| r.join().unwrap());
+            all.collect()
+        });
+        counted += sums.iter().filter(|n| **n != 0).count();
+        let left = rows(&admin.query(&format!("select coalesce(sum(n), 0) from {table}")));
+        let sum = sums.iter().sum::<i64>().to_string();
+        assert_eq!(left.unwrap(), [sum], "{table}, {seed}");
+    }
+    assert!(
+        counted > 4_000,
+        "only {counted} of 9,600 merges did anything"
+    );
 }
 
 /// Rows that are not inserted leave no lock, so statements that meet the same ones in another order

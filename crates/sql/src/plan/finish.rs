@@ -273,6 +273,7 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
             returning,
             check,
             joined,
+            merge: _,
         } => {
             finish_in(source, gated, folding)?;
             let columns = finish_joined(joined, table, folding)?;
@@ -281,7 +282,7 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
                 .iter_mut()
                 .try_for_each(|(_, e)| fold(e, &s, folding))?;
             fold_named(returning, &columns, folding)?;
-            fold_check(check, &table.columns, folding);
+            fold_check(check, &columns, folding);
             Ok(())
         }
         P::Ranking { input, query, .. } => {

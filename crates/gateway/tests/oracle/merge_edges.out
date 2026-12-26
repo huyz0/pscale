@@ -1,0 +1,357 @@
+> create table t (k int primary key, v int default 7, a int[])
+done CREATE TABLE
+ready I
+> create table s (k int, d int)
+done CREATE TABLE
+ready I
+> insert into t values (1, 10, '{1,2}'), (2, 20, '{3}'), (3, 30, null)
+done INSERT 0 3
+ready I
+> insert into s values (2, 25), (4, 44)
+done INSERT 0 2
+ready I
+> create view twice as select k, v, v as again, a, a as other from t
+done CREATE VIEW
+ready I
+> begin
+done BEGIN
+ready T
+> merge into twice t using s on t.k = s.k when not matched then insert (k, v, again) values (s.k, d, d)
+error | S ERROR | C 42601 | M multiple assignments to same column "v"
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into twice t using s on t.k = s.k when not matched then insert (k, v, again) values (s.k, d, default)
+done MERGE 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into twice t using s on t.k = s.k when not matched then insert (k, v, again) values (s.k, default, default)
+done MERGE 1
+ready T
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 a:1007:-1:-1:0
+row 1 | 10 | {1,2}
+row 2 | 20 | {3}
+row 3 | 30 | null
+row 4 | 7 | null
+done SELECT 4
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into twice t using s on t.k = s.k when not matched then insert (k, a[1], other[2]) values (s.k, d, d + 1)
+done MERGE 1
+ready T
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 a:1007:-1:-1:0
+row 1 | 10 | {1,2}
+row 2 | 20 | {3}
+row 3 | 30 | null
+row 4 | 7 | {44,45}
+done SELECT 4
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into twice t using s on t.k = s.k when not matched then insert (k, a, other[2]) values (s.k, '{1}', d + 1)
+error | S ERROR | C 42601 | M multiple assignments to same column "a"
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into twice t using s on t.k = s.k when not matched then insert (k, a[1], a[3]) values (s.k, d, d + 1) when matched then update set a[1] = 5, other[2] = 6
+done MERGE 2
+ready T
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 a:1007:-1:-1:0
+row 1 | 10 | {1,2}
+row 2 | 20 | {5,6}
+row 3 | 30 | null
+row 4 | 7 | {44,NULL,45}
+done SELECT 4
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into twice t using s on t.k = s.k when matched then update set v = 1, again = 2
+error | S ERROR | C 42601 | M multiple assignments to same column "v"
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into twice t using s on t.k = s.k when matched then update set v = default, again = default
+error | S ERROR | C 42601 | M multiple assignments to same column "v"
+ready E
+> rollback
+done ROLLBACK
+ready I
+> create view bare as select k + 0 as kk, v * 2 as vv from t
+done CREATE VIEW
+ready I
+> begin
+done BEGIN
+ready T
+> merge into bare using s on kk = s.k when matched then delete
+done MERGE 1
+ready T
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 a:1007:-1:-1:0
+row 1 | 10 | {1,2}
+row 3 | 30 | null
+done SELECT 2
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into bare using s on kk = s.k when matched then update set vv = 1
+error | S ERROR | C 55000 | M cannot update view "bare" | D Views that have no updatable columns are not automatically updatable. | H To enable updating the view using MERGE, provide an INSTEAD OF UPDATE trigger.
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into bare using s on kk = s.k when not matched then insert default values
+error | S ERROR | C 55000 | M cannot insert into view "bare" | D Views that have no updatable columns are not automatically updatable. | H To enable inserting into the view using MERGE, provide an INSTEAD OF INSERT trigger.
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into bare using s on kk = s.k when matched and vv = 40 then delete when matched then update set vv = default
+error | S ERROR | C 55000 | M cannot delete from view "bare" | D Views that have no updatable columns are not automatically updatable. | H To enable deleting from the view using MERGE, provide an INSTEAD OF DELETE trigger.
+ready E
+> rollback
+done ROLLBACK
+ready I
+> delete from bare where kk = 9
+done DELETE 0
+ready I
+> insert into bare default values
+error | S ERROR | C 55000 | M cannot insert into view "bare" | D Views that have no updatable columns are not automatically updatable. | H To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+ready I
+> update bare set vv = 1
+error | S ERROR | C 55000 | M cannot update view "bare" | D Views that have no updatable columns are not automatically updatable. | H To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+ready I
+> begin
+done BEGIN
+ready T
+> with m as (merge into t using s on t.k = s.k when matched then update set v = d when not matched then insert values (s.k, d) returning (select merge_action()) as did, (select max(merge_action() || x) from generate_series(1, 2) x) as most, t.k, (select merge_action() || (select t.k || merge_action())) as deep) select * from m order by k
+columns did:25:-1:-1:0 most:25:-1:-1:0 k:23:4:-1:0 deep:25:-1:-1:0
+row UPDATE | UPDATE2 | 2 | UPDATE2UPDATE
+row INSERT | INSERT2 | 4 | INSERT4INSERT
+done SELECT 2
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> with n as (select 1), m as (merge into t using s on t.k = s.k when matched then delete returning (select merge_action() from n), t.k) select * from m
+columns merge_action:25:-1:-1:0 k:23:4:-1:0
+row DELETE | 2
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select (select merge_action())
+error | S ERROR | C 42601 | M MERGE_ACTION() can only be used in the RETURNING list of a MERGE command | P 16
+ready I
+> merge into t using s on t.k = s.k when not matched by source and s.d = 1 then delete
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "s" | D There is an entry for table "s", but it cannot be referenced from this part of the query. | P 66
+ready I
+> merge into t using s on t.k = s.k when not matched by source then update set v = s.d
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "s" | D There is an entry for table "s", but it cannot be referenced from this part of the query. | P 82
+ready I
+> merge into t using s on t.k = s.k when not matched and t.v = 1 then do nothing
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "t" | D There is an entry for table "t", but it cannot be referenced from this part of the query. | P 56
+ready I
+> merge into t using s on t.k = s.k when not matched then insert values (t.k)
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "t" | D There is an entry for table "t", but it cannot be referenced from this part of the query. | P 72
+ready I
+> merge into t using s cross join s as z on t.k = s.k and z.k = 2 when not matched by source and z.d = 1 then delete
+done MERGE 0
+ready I
+> merge into t using (s join s as z on s.k = z.k) as j (jk, jd) on t.k = jk when not matched by source and jd = 1 then delete
+error | S ERROR | C 42703 | M column "jd" does not exist | H Perhaps you meant to reference the column "s.d" or the column "z.d". | P 106
+ready I
+> merge into t using (s join s as z using (k)) on t.k = s.k when not matched by source and z.d = 1 then delete
+done MERGE 0
+ready I
+> merge into t using s on t.k = s.k when not matched then insert values (generate_series(1, 2))
+error | S ERROR | C 0A000 | M set-valued function called in context that cannot accept a set | P 72
+ready I
+> merge into t using s on t.k = s.k when not matched then insert values (1, 2), (3, 4)
+error | S ERROR | C 42601 | M syntax error at or near "," | P 77
+ready I
+> merge into t using s on t.k = s.k when not matched then insert (k) values (1, 2)
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 79
+ready I
+> merge into t using s on t.k = s.k when not matched then insert (k, v) values (1)
+error | S ERROR | C 42601 | M INSERT has more target columns than expressions | P 68
+ready I
+> merge into t using s on t.k = s.k when not matched then insert values (1, 2, '{}', 4)
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 84
+ready I
+> create table many (k int primary key, v int)
+done CREATE TABLE
+ready I
+> insert into many select g, g from generate_series(1, 5000) g
+done INSERT 0 5000
+ready I
+> begin
+done BEGIN
+ready T
+> merge into many using generate_series(2501, 7500) g on k = g when matched and g % 3 = 0 then delete when matched then update set v = -g when not matched and g % 2 = 0 then insert values (g, g) when not matched by source and k % 5 = 0 then update set v = 0
+done MERGE 4250
+ready T
+> select count(*), sum(k), sum(v), min(v), max(k) from many
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+row 5417 | 17192500 | 4061250 | -5000 | 7500
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into many using (select nullif(g, 7) as g from generate_series(1, 3000) g) g on k = g.g when not matched then insert values (coalesce(g.g, 9999), 1) when not matched by source then delete
+done MERGE 2002
+ready T
+> select count(*), sum(k), sum(v), min(v), max(k) from many
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+row 3000 | 4511492 | 4501494 | 1 | 9999
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into many using (select 1 as x where false) z on k = x when not matched then insert values (x, x) when not matched by source and k > 2 then delete
+done MERGE 4998
+ready T
+> select * from many order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> merge into t using t z on t.k = z.k when matched then delete returning (select max(merge_action()) from s), (select count(merge_action()) from s), (select string_agg(merge_action(), ',') from s group by k limit 1)
+columns max:25:-1:-1:0 count:20:8:-1:0 string_agg:25:-1:-1:0
+row DELETE | 2 | DELETE
+row DELETE | 2 | DELETE
+row DELETE | 2 | DELETE
+done MERGE 3
+ready T
+> rollback
+done ROLLBACK
+ready I
+> merge into t using t z on t.k = z.k when matched then delete returning max(merge_action())
+error | S ERROR | C 42803 | M aggregate functions are not allowed in RETURNING | P 72
+ready I
+> create table one (a int primary key, c numeric check (c = 1.0))
+done CREATE TABLE
+ready I
+> create table other (a int primary key, c numeric, check (not (c = 1.0)))
+done CREATE TABLE
+ready I
+> create table word (a int primary key, c text, check (c = 'a'::char(3)))
+done CREATE TABLE
+ready I
+> insert into one select k, case when a is null then 1.0 else 1.00 end from t
+done INSERT 0 3
+ready I
+> insert into other select k, case when a is null then 1.0 else 1.00 end from t where a is not null
+error | S ERROR | C 23514 | M new row for relation "other" violates check constraint "other_c_check" | D Failing row contains (1, 1.00). | s public | t other | n other_c_check
+ready I
+> insert into word select k, case when a is null then 'a' else 'a ' end from t
+error | S ERROR | C 23514 | M new row for relation "word" violates check constraint "word_c_check" | D Failing row contains (1, a ). | s public | t word | n word_c_check
+ready I
+> select * from one order by a
+columns a:23:4:-1:0 c:1700:-1:-1:0
+row 1 | 1.00
+row 2 | 1.00
+row 3 | 1.0
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> with m as (merge into t using s on t.k = s.k when matched then update set v = d when not matched then insert values (s.k, d) when not matched by source then delete returning (with w as materialized (select merge_action() as x) select x || count(*) from w group by x) as did, (with w as materialized (select merge_action() as x) select max(x) from w, s) as most, t.k) select * from m order by k
+columns did:25:-1:-1:0 most:25:-1:-1:0 k:23:4:-1:0
+row DELETE1 | DELETE | 1
+row UPDATE1 | UPDATE | 2
+row DELETE1 | DELETE | 3
+row INSERT1 | INSERT | 4
+done SELECT 4
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> with outside as (select 1 as one), m as (merge into t using s on t.k = s.k when matched then update set v = d when not matched then insert values (s.k, d) returning (with w as materialized (select merge_action() as x) select x from w) as did, t.k) select * from m, outside order by k
+columns did:25:-1:-1:0 k:23:4:-1:0 one:23:4:-1:0
+row UPDATE | 2 | 1
+row INSERT | 4 | 1
+done SELECT 2
+ready T
+> rollback
+done ROLLBACK
+ready I
+> merge into t using s on t.k = s.k when matched then delete returning case when merge_action() then 1 end
+error | S ERROR | C 42804 | M argument of CASE/WHEN must be type boolean, not type text | P 80
+ready I
+> merge into t using s on t.k = s.k when matched then delete returning array[1, merge_action()]
+error | S ERROR | C 42804 | M ARRAY types integer and text cannot be matched | P 79
+ready I
+> merge into t using s on t.k = s.k when not matched then insert values (s.k, merge_action())
+error | S ERROR | C 42601 | M MERGE_ACTION() can only be used in the RETURNING list of a MERGE command | P 77
+ready I
+> explain declare c cursor for select 1
+columns QUERY PLAN:25:-1:-1:0
+row Result  (cost=0.00..0.01 rows=1 width=4)
+done EXPLAIN
+ready I

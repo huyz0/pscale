@@ -114,6 +114,7 @@ pub(crate) fn figure_colname(n: &Node) -> (&str, u8) {
             if d.1 <= 1 { ("case", 1) } else { d }
         }
         Some(N::CoalesceExpr(_)) => ("coalesce", 2),
+        Some(N::MergeSupportFunc(_)) => ("merge_action", 2),
         Some(N::MinMaxExpr(m)) => (if m.op == 1 { "greatest" } else { "least" }, 2),
         Some(N::AArrayExpr(_)) => ("array", 2),
         Some(N::CollateClause(c)) => c.arg.as_deref().map_or(unnamed, figure_colname),

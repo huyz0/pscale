@@ -38,7 +38,7 @@ fn rows(n: u64, key: u64, len: usize) -> String {
     format!("insert into one (id, a, b) values {}", list(n, row))
 }
 
-pub const SHAPES: [Shape; 55] = [
+pub const SHAPES: [Shape; 59] = [
     shape("text_one", How::Text, |_, _| "select 1".into()),
     shape("text_pk", How::Text, |aid, _| {
         format!("select abalance from accounts where aid = {aid}")
@@ -169,6 +169,39 @@ pub const SHAPES: [Shape; 55] = [
          on conflict do nothing"
             .into()
     }),
+    // The same rows by `MERGE`: one, a hundred that are there, a hundred that are not, and a load
+    // of a thousand of which half is.
+    shape("merge_1", How::Piped(1), |_, _| {
+        "merge into checked c using (select $1::int as id) s on c.id = s.id \
+         when matched then update set a = c.a + 1, b = c.b + 1 \
+         when not matched then insert values (s.id, s.id, 'new', s.id + 1)"
+            .into()
+    }),
+    shape("merge_100", How::Piped(1), |_, _| {
+        "merge into checked c using generate_series($1::int, $1 + 99) g on c.id = g \
+         when matched then update set a = c.a + 1, b = c.b + 1 \
+         when not matched then insert values (g, g, 'new', g + 1)"
+            .into()
+    }),
+    shape("merge_new_100", How::Piped(1), |_, _| {
+        "merge into checked c using generate_series($2::int + 1, $2 + 100) g on c.id = g \
+         when matched then update set a = c.a + 1, b = c.b + 1 \
+         when not matched then insert values (g, 1, 'new', 2)"
+            .into()
+    }),
+    // Rows of its own for each client, as for `update_from_1000`.
+    shape("merge_1000", How::Piped(1), |_, _| {
+        "merge into checked c \
+         using (select case when c.i < 5 then $2 / 10000000 % 8 * 12000 + $2 / 100 % 11 * 1000 \
+                                               + a.i * 100 + b.i * 10 + c.i + 1 \
+                            else $2 / 10000000 * 10000000 + $2 % 10000000 * 5 \
+                                               + a.i * 50 + b.i * 5 + c.i end as id, 1 as d \
+                from ten a, ten b, ten c) s on c.id = s.id \
+         when matched and s.d = 0 then delete \
+         when matched then update set a = c.a + s.d, b = c.b + s.d \
+         when not matched then insert values (s.id, 1, 'new', 2)"
+            .into()
+    }),
     // A row, some rows, and the first that nobody has, as a queue of jobs asks for it.
     shape("lock_1", How::Piped(1), |_, _| {
         "select a from checked where id = $1 for update".into()
@@ -288,12 +321,12 @@ impl Shape {
                 "delete from indexed",
                 "insert into indexed select aid, aid, aid % 1000, 'a text of some length' from accounts",
             ],
-            "checked_insert_1" | "checked_insert_100" | "upsert_new_100" => {
+            "checked_insert_1" | "checked_insert_100" | "upsert_new_100" | "merge_new_100" => {
                 &["drop table if exists checked", CHECKED]
             }
             "checked_update_1" | "checked_update_100" | "update_from_1000"
-            | "update_from_again" | "upsert_1" | "upsert_100" | "upsert_nothing_100" | "lock_1"
-            | "lock_100" | "lock_next" => &[
+            | "update_from_again" | "merge_1" | "merge_100" | "merge_1000" | "upsert_1"
+            | "upsert_100" | "upsert_nothing_100" | "lock_1" | "lock_100" | "lock_next" => &[
                 "drop table if exists checked",
                 CHECKED,
                 "insert into checked select aid, aid, 'new', aid + 1 from accounts",

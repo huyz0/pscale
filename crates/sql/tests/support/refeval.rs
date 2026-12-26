@@ -401,7 +401,14 @@ impl Eval<'_, '_> {
                 returning,
                 check: None,
                 joined,
-            } => self.update((table, joined.is_some()), assignments, source, returning)?,
+                merge,
+            } => match (merge, joined) {
+                (Some(m), Some(j)) => {
+                    let said = table.columns.len() + j.columns.len() - 1;
+                    self.merge(table, (&m.actions, said), assignments, source, returning)?
+                }
+                _ => self.update((table, joined.is_some()), assignments, source, returning)?,
+            },
             P::Delete {
                 table,
                 source,

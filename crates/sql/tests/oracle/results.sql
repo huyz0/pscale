@@ -5744,3 +5744,55 @@ select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as 
 select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on current_user is not null
 --# rows
 select p.k, q.k from (select a as k, b as n, c from t) p full join (select x as k, z as n, y from u) q on random() < 2
+--# rows after=t
+merge into t using u on a = x when matched and z > 10 then update set b = z, c = y when not matched then insert (a, b, c) values (x + 100, z, y)
+--# rows after=t
+merge into t using (select distinct on (x) * from u where x is not null order by x, y) u on a = x when matched and z >= 20 then update set b = t.b + z, c = y when matched then delete when not matched then insert (a, b, c) values (x, z, y) when not matched by source and b is null then delete when not matched by source and b > 1000 then update set b = -1 returning merge_action(), t.*, u.*
+--# rows after=t
+merge into t using (select distinct on (x) * from u where x is not null order by x, y) u on a = x when not matched then insert values (x, z, y, 1.005, 2, true, '2020-01-01', x * 2) returning *
+--# rows after=t
+merge into t using (select distinct on (x) * from u where x is not null order by x, y) u on a = x when not matched by source and exists (select from s where k = a) then delete when not matched by source then update set d = 1.239, f = not f returning a, d, f, x
+--# rows after=t
+merge into t using (values (1, 'one'), (4, 'four'), (44, 'more')) as v (p, q) on a = p and b is not null when matched then update set c = q, a = p + 200 when not matched then insert (c, a) values (q, p + 300) returning merge_action(), a, c, p
+--# rows after=t
+merge into t using (values (1, 'one'), (4, 'four'), (44, 'more')) as v (p, q) on a = p when matched and c = 'apple' then do nothing when matched and c = 'Apple' then update set c = q when matched then delete when not matched and q = 'none' then insert values (p) returning t.a, v.q, merge_action() || q
+--# rows after=t
+merge into t using generate_series(1, 3) g on a = g and g < 3 when matched then update set b = (select sum(z) from u where x = a) when not matched then insert (a, b) values (g + 50, (select count(*) from u)) when not matched by source and a > 8 then delete returning merge_action(), a, b, g
+--# rows after=t
+merge into t using (select max(x) as m from u) u on a = m when matched then delete when not matched then insert (a) values (m) returning a, m
+--# rows after=t
+merge into t using t o on t.a = o.b / 10 and o.a < 3 when matched then update set b = o.a when not matched by source and t.a > 9 then delete
+--# rows after=t
+merge into t using (select * from u where false) u on a = x when matched then delete when not matched then insert values (x) when not matched by source and a in (1, 2) then update set b = coalesce(b, 0) + 1 returning a, b, x, y
+--# rows after=t
+merge into t using (select 1) one on true when matched and a % 2 = 0 then delete when matched and a < 4 then update set b = null when not matched then insert values (1) returning t.a, t.b
+--# rows after=t
+merge into t using (select 1) one on false when matched then delete when not matched then insert values (77) returning t
+--# rows after=t
+merge into t using u on a = x when matched then delete
+--# rows after=t
+merge into t using u on a = x and x = 6 when matched then update set b = 1
+--# rows after=t
+merge into t using u on a = x when not matched then insert values (x)
+--# rows after=t
+merge into t using u on a = x when not matched and x = 11 then insert values (1)
+--# rows after=t
+merge into t using u on a = x when matched and x = 1 then update set b = 1 / (z - 10)
+--# rows after=t
+merge into t using u on a = x when matched and x = 1 and 1 / (z - 10) = 1 then delete
+--# rows after=t
+merge into t using u on a = x when matched and x = 1 then update set a = 3
+--# rows after=t
+merge into t using u on a = x when matched and x = 1 then update set b = z when matched then do nothing returning t.a, u
+--# rows after=s
+merge into s using t on k = a when matched then update set w = '2000-01-01', v = c when not matched and a < 9 then insert values (a, 'n' || a) when not matched by source then delete returning merge_action(), s, t.a
+--# rows after=s
+merge into s using t on k = a when not matched then insert (v) values (c)
+--# rows after=s
+merge into s using t on k = a when not matched and a = 9 then insert values (a, 'far too long a text')
+--# rows after=t
+with v as (select a, count(*) as n from t join u on x = a group by a) merge into t using v on t.a = v.a when matched and n > 1 then delete when matched then update set h = n returning t.a, t.h, n
+--# rows after=t
+merge into t using u on a = x and z = 10 and b = 10 when matched then update set c = 'pushed' when not matched by source and b = 20 then update set c = 'left' returning a, c, y
+--# rows after=t
+merge into t using (s join u on k = x) on a = k when matched and v = 'a' then update set c = v || y when not matched by source and a = 10 then delete returning a, c, k, v, x

@@ -360,6 +360,7 @@ fn writes_check_their_source_and_returning() {
     };
     assert_eq!(state(&count), SqlState::DatatypeMismatch);
     let update = PhysicalPlan::Update {
+        merge: None,
         table: t(),
         assignments: vec![(
             1,
@@ -372,6 +373,7 @@ fn writes_check_their_source_and_returning() {
     };
     assert_eq!(types_of(&update), [SqlType::INT4]);
     let bad_set = PhysicalPlan::Update {
+        merge: None,
         table: t(),
         assignments: vec![(1, Expr::col(3))],
         source: Box::new(scan()),

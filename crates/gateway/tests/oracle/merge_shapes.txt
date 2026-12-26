@@ -1,0 +1,109 @@
+# What MERGE may be made of: its source, its conditions, its values, RETURNING, and where it may
+# stand itself.
+create table t (k int primary key, v int, w text default 'dw')
+create table s (k int, d int)
+create table u (a int, b int, c text)
+create table log (what text, k int)
+insert into t values (1, 10, 'a'), (2, 20, 'b'), (3, 30, 'c')
+insert into s values (2, 200), (3, 300), (4, 400), (5, null)
+insert into u values (1, 1, 'one'), (1, 1, 'one'), (2, 5, 'two'), (null, 7, null)
+# Sources.
+begin
+merge into t using (values (1, 'x'), (9, 'y')) as x (a, b) on k = a when matched then update set w = b when not matched then insert (k, w) values (a, b)
+select * from t order by k
+rollback
+begin
+merge into t using (select k, sum(d) as d, count(*) as n from s group by k having k < 5 order by k) x on t.k = x.k when matched then update set v = x.d, w = x.n || w when not matched then insert values (x.k, x.d, x.n)
+select * from t order by k
+rollback
+begin
+merge into t using s join u on s.k = u.a on t.k = s.k when matched then update set (v, w) = (s.d + u.b, u.c)
+select * from t order by k
+rollback
+begin
+merge into t using generate_series(2, 5) g on g = t.k when matched and g > 2 then delete when not matched then insert values (g, g * g, default)
+select * from t order by k
+rollback
+begin
+merge into t using (select 1) one on t.k > 1 when matched then delete when not matched then insert values (99)
+select * from t order by k
+rollback
+begin
+merge into t using (select 1) one on t.k > 100 when matched then delete when not matched then insert values (99)
+select * from t order by k
+rollback
+begin
+merge into t using t o on t.k = o.k + 1 when matched then update set v = o.v when not matched by source then update set v = -1 when not matched then insert values (o.k + 100, o.v, o.w)
+select * from t order by k
+rollback
+begin
+with x as (select k, d from s where d is not null), y as (select max(k) as m from x) merge into t using x on t.k = x.k when matched and x.k < (select m from y) then update set v = x.d when not matched then insert values (x.k, (select m from y))
+select * from t order by k
+rollback
+# Conditions, in order, and those that are null.
+begin
+merge into t using s on t.k = s.k when matched and s.d > 1000 then delete when matched and null then delete when matched and t.v = 20 then update set v = 21 when matched then update set v = 0 when not matched and s.d is null then insert (k) values (s.k) when not matched and s.k = 0 then do nothing when not matched by source and w = 'zz' then delete when not matched by source and w <> 'zz' then update set w = default
+select * from t order by k
+rollback
+begin
+merge into t using s on t.k = s.k when matched and exists (select from u where u.a = t.k and u.b < s.d) then update set w = (select max(c) from u where a = t.k) when not matched and s.k in (select b from u) then insert values (s.k, (select count(*) from u where b = s.k))
+select * from t order by k
+rollback
+begin
+merge into t using s on t.k = s.k and t.v in (select b * 4 from u) when matched then delete when not matched then do nothing
+select * from t order by k
+rollback
+merge into t using s on t.k = s.k when matched then do nothing
+merge into t using s on t.k = s.k when not matched then do nothing when not matched by source then do nothing when matched then do nothing
+merge into t using s on false when matched then delete
+merge into t using s on null when matched then delete
+# Errors of conditions and values stop only where they are reached.
+merge into t using s on t.k = s.k when matched and s.k < 100 then do nothing when matched and 1 / (s.k - s.k) = 1 then delete
+merge into t using s on t.k = s.k when matched and 1 / (s.k - 3) < 5 then do nothing
+merge into t using s on t.k = s.k when matched and s.k = 3 then do nothing when matched then update set v = 1 / (s.k - 2)
+# What it returns.
+begin
+with m as (merge into t using s on t.k = s.k when matched and t.k = 2 then update set k = 22 when matched then delete when not matched then insert values (s.k, s.d) when not matched by source then update set v = v + 1 returning merge_action() as did, t.*, s.k as sk, s.d, t as whole, s as other, lower(merge_action()) || t.k as x, (select count(*) from u where a = t.k) as n) select * from m order by k
+select * from t order by k
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched then delete when not matched then insert values (s.k, s.d) returning *) select * from m order by 1
+rollback
+begin
+with m as (merge into t using s on t.k = s.k when matched then delete when not matched then insert values (s.k, s.d) returning merge_action() a, t.k) insert into log select a, k from m
+with m as (merge into t using s on t.k = s.k when matched then delete when not matched then insert values (s.k, s.d)) insert into log values ('one', 1)
+select * from log order by k
+select * from t order by k
+rollback
+begin
+with d as (delete from s where k > 3 returning *) merge into t using d on t.k = d.k when not matched then insert values (d.k, d.d) returning t.k > 3
+select count(*) from s
+rollback
+with m as (merge into t using s on t.k = s.k when matched then delete) select * from m
+begin
+with m as (merge into t using s on t.k = s.k when matched then delete returning merge_action() a), n as (merge into log using m on false when not matched then insert values (m.a) returning merge_action(), what) select * from n
+rollback
+begin
+copy (merge into t using s on t.k = s.k when matched and t.k = 3 then delete returning merge_action(), t.*, s.d) to stdout
+rollback
+copy (merge into t using s on t.k = s.k when matched and t.k = 3 then delete) to stdout
+create view mv as with m as (merge into t using s on t.k = s.k when matched then delete returning t.k) select * from m
+select * from (merge into t using s on t.k = s.k when matched then delete returning t.k) x
+declare c cursor for merge into t using s on t.k = s.k when matched then delete returning t.k
+# Prepared, with parameters of any place.
+begin
+prepare p (int, text, int) as merge into t using s on t.k = s.k and s.k < $1 when matched and t.v < $3 then update set w = $2 when matched then delete when not matched and s.k > $1 then insert values (s.k, $3, $2)
+execute p (4, 'par', 25)
+select * from t order by k
+execute p (100, 'para', null)
+select * from t order by k
+rollback
+\parse - merge into t using (values ($1::int, $2)) x (a, b) on t.k = a when matched then update set w = b, v = $3 when not matched then insert values (a, $3, b) returning merge_action(), t.*
+\describe s -
+\bind - - '2' 'two' '5'
+\describe p -
+\execute - 0
+\bind - - '7' 'seven' null
+\execute - 0
+\sync
+select * from t order by k

@@ -134,6 +134,7 @@ impl Tree<'_> {
             WriteKind::Insert => "Insert",
             WriteKind::Update(_) => "Update",
             WriteKind::Delete => "Delete",
+            WriteKind::Merge(..) => "Merge",
         };
         n.of = vec![("Operation", n.title)];
         n.target = Some(self.target(table));

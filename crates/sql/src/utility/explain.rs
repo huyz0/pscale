@@ -81,9 +81,13 @@ pub(super) fn explain(sql: &str, text: &str, e: &ExplainStmt) -> SqlResult<Expla
                 ..part
             })
         }
-        Some(N::SelectStmt(_) | N::InsertStmt(_) | N::UpdateStmt(_) | N::DeleteStmt(_)) => {
-            Explained::Query(part)
-        }
+        Some(
+            N::SelectStmt(_)
+            | N::InsertStmt(_)
+            | N::UpdateStmt(_)
+            | N::DeleteStmt(_)
+            | N::MergeStmt(_),
+        ) => Explained::Query(part),
         Some(N::CreateTableAsStmt(c))
             if !options.analyze
                 && matches!(c.query.as_deref().and_then(inner), Some(N::SelectStmt(_))) =>

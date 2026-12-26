@@ -51,49 +51,7 @@ impl Binder<'_> {
         let item = to.item(&to.ids);
         self.scope().hidden.push((item, false));
         let table = &to.shown;
-        // The column list.
-        let mut columns: Vec<Target<'_>> = Vec::new();
-        for n in &s.cols {
-            let Some(N::ResTarget(r)) = inner(n) else {
-                continue;
-            };
-            let Some(i) = table.columns.iter().position(|c| *c.name == *r.name) else {
-                return Err(self.err_at(
-                    SqlState::UNDEFINED_COLUMN,
-                    format!(
-                        "column \"{}\" of relation \"{}\" does not exist",
-                        r.name, table.name
-                    ),
-                    r.location,
-                ));
-            };
-            // A column is given once, or in parts.
-            let part = &r.indirection[..];
-            if (columns.iter()).any(|c| c.col == i && (part.is_empty() || c.part.is_empty())) {
-                return Err(self.err_at(
-                    SqlState::DUPLICATE_COLUMN,
-                    format!("column \"{}\" specified more than once", r.name),
-                    r.location,
-                ));
-            }
-            columns.push(Target {
-                col: i,
-                at: r.location,
-                part,
-            });
-        }
-        let explicit = !columns.is_empty();
-        if !explicit {
-            let shown = |i: &usize| !table.columns[*i].is_hidden();
-            columns = (0..table.columns.len())
-                .filter(shown)
-                .map(|col| Target {
-                    col,
-                    at: -1,
-                    part: &[],
-                })
-                .collect();
-        }
+        let (columns, explicit) = self.insert_columns(table, &s.cols)?;
         // The source rows, each a list of expressions (with DEFAULT markers) or a query.
         let source_node = s.select_stmt.as_deref().and_then(inner);
         let rows: Option<Vec<Vec<Option<Expr>>>>;
@@ -120,51 +78,8 @@ impl Binder<'_> {
                     let Some(N::List(items)) = inner(l) else {
                         continue;
                     };
-                    let mut bound = Vec::with_capacity(items.items.len());
-                    let mut at = Vec::with_capacity(items.items.len());
-                    for i in &items.items {
-                        if let Some(N::SetToDefault(_)) = inner(i) {
-                            bound.push(None);
-                        } else if let Some(all) = self.star(Some(i), 0)? {
-                            bound.extend(all.into_iter().map(|t| Some(t.expr)));
-                        } else {
-                            bound.push(Some(self.expr(i)?));
-                        }
-                        at.resize(bound.len(), location(i));
-                    }
-                    let items = at;
-                    if *width.get_or_insert(items.len()) != items.len() {
-                        return Err(self.err_at(
-                            SqlState::SYNTAX_ERROR,
-                            "VALUES lists must all be the same length",
-                            items.first().copied().unwrap_or(-1),
-                        ));
-                    }
-                    if items.len() > columns.len() {
-                        return Err(self.err_at(
-                            SqlState::SYNTAX_ERROR,
-                            "INSERT has more expressions than target columns",
-                            items[columns.len()],
-                        ));
-                    }
-                    if explicit && items.len() < columns.len() {
-                        return Err(self.err_at(
-                            SqlState::SYNTAX_ERROR,
-                            "INSERT has more target columns than expressions",
-                            columns[items.len()].at,
-                        ));
-                    }
-                    let mut row = Vec::with_capacity(items.len());
-                    for ((e, at), to) in bound.into_iter().zip(items).zip(&columns) {
-                        row.push(match e {
-                            Some(e) => Some(self.inserted(table, *to, e, at)?),
-                            None => {
-                                self.default_of_part(*to)?;
-                                None
-                            }
-                        });
-                    }
-                    out.push(row);
+                    let to = (&**table, &columns[..], explicit);
+                    out.push(self.value_row(&items.items, to, &mut width)?);
                 }
                 self.clause = Clause::Other;
                 rows = Some(out);
@@ -239,7 +154,7 @@ impl Binder<'_> {
                 part: !to.part.is_empty(),
                 only_default: one.is_some_and(|row| row[k].is_none()),
             });
-            if let Some(e) = route.refuses(sets.collect()) {
+            if let Some(e) = route.refuses(vec![(true, sets.collect())]) {
                 return Ok(self.refused(e));
             }
         }
@@ -274,19 +189,7 @@ impl Binder<'_> {
         let mut defaults: Vec<Option<Expr>> = vec![None; table.columns.len()];
         let mut full_rows = Vec::with_capacity(full.len());
         for given in full {
-            let mut vals = Vec::with_capacity(given.len());
-            for (i, v) in given.into_iter().enumerate() {
-                let v = v.filter(|_| taken || table.columns[i].identity.is_none());
-                vals.push(match (v, &defaults[i]) {
-                    (Some(e), _) => e,
-                    (None, Some(e)) => e.clone(),
-                    (None, None) => {
-                        let e = self.default_value(table, i)?;
-                        defaults[i].insert(e).clone()
-                    }
-                });
-            }
-            full_rows.push(vals);
+            full_rows.push(self.filled_row(table, given, taken, &mut defaults)?);
         }
         let project = |input, rows: Vec<Vec<Expr>>| Rel::Project {
             input: Box::new(input),
@@ -337,6 +240,133 @@ impl Binder<'_> {
             conflict,
             options,
         })
+    }
+
+    /// The columns that `list` names, or all that are shown; and whether it names some
+    /// (`checkInsertTargets`).
+    pub(super) fn insert_columns<'n>(
+        &self,
+        table: &TableDef,
+        list: &'n [Node],
+    ) -> SqlResult<(Vec<Target<'n>>, bool)> {
+        let mut columns: Vec<Target<'n>> = Vec::new();
+        for n in list {
+            let Some(N::ResTarget(r)) = inner(n) else {
+                continue;
+            };
+            let Some(i) = table.columns.iter().position(|c| *c.name == *r.name) else {
+                return Err(self.err_at(
+                    SqlState::UNDEFINED_COLUMN,
+                    format!(
+                        "column \"{}\" of relation \"{}\" does not exist",
+                        r.name, table.name
+                    ),
+                    r.location,
+                ));
+            };
+            // A column is given once, or in parts.
+            let part = &r.indirection[..];
+            if (columns.iter()).any(|c| c.col == i && (part.is_empty() || c.part.is_empty())) {
+                return Err(self.err_at(
+                    SqlState::DUPLICATE_COLUMN,
+                    format!("column \"{}\" specified more than once", r.name),
+                    r.location,
+                ));
+            }
+            columns.push(Target {
+                col: i,
+                at: r.location,
+                part,
+            });
+        }
+        if !columns.is_empty() {
+            return Ok((columns, true));
+        }
+        let shown = (0..table.columns.len()).filter(|i| !table.columns[*i].is_hidden());
+        let all = shown.map(|col| Target {
+            col,
+            at: -1,
+            part: &[],
+        });
+        Ok((all.collect(), false))
+    }
+
+    /// One row of `VALUES` for the `columns` of a table, which are `explicit` if they were named: its
+    /// expressions, `None` for a `DEFAULT`. `width` is that of the rows before it.
+    pub(super) fn value_row(
+        &mut self,
+        items: &[Node],
+        (table, columns, explicit): (&TableDef, &[Target<'_>], bool),
+        width: &mut Option<usize>,
+    ) -> SqlResult<Vec<Option<Expr>>> {
+        let mut bound = Vec::with_capacity(items.len());
+        let mut at = Vec::with_capacity(items.len());
+        for i in items {
+            if let Some(N::SetToDefault(_)) = inner(i) {
+                bound.push(None);
+            } else if let Some(all) = self.star(Some(i), 0)? {
+                bound.extend(all.into_iter().map(|t| Some(t.expr)));
+            } else {
+                bound.push(Some(self.expr(i)?));
+            }
+            at.resize(bound.len(), location(i));
+        }
+        if *width.get_or_insert(at.len()) != at.len() {
+            return Err(self.err_at(
+                SqlState::SYNTAX_ERROR,
+                "VALUES lists must all be the same length",
+                at.first().copied().unwrap_or(-1),
+            ));
+        }
+        if at.len() > columns.len() {
+            return Err(self.err_at(
+                SqlState::SYNTAX_ERROR,
+                "INSERT has more expressions than target columns",
+                at[columns.len()],
+            ));
+        }
+        if explicit && at.len() < columns.len() {
+            return Err(self.err_at(
+                SqlState::SYNTAX_ERROR,
+                "INSERT has more target columns than expressions",
+                columns[at.len()].at,
+            ));
+        }
+        let mut row = Vec::with_capacity(at.len());
+        for ((e, at), to) in bound.into_iter().zip(at).zip(columns) {
+            row.push(match e {
+                Some(e) => Some(self.inserted(table, *to, e, at)?),
+                None => {
+                    self.default_of_part(*to)?;
+                    None
+                }
+            });
+        }
+        Ok(row)
+    }
+
+    /// `given`, by the columns of `table`, with their defaults where nothing is, or where an identity
+    /// column has not `taken` it. `defaults` are those read so far.
+    pub(super) fn filled_row(
+        &mut self,
+        table: &TableDef,
+        given: Vec<Option<Expr>>,
+        taken: bool,
+        defaults: &mut [Option<Expr>],
+    ) -> SqlResult<Vec<Expr>> {
+        let mut row = Vec::with_capacity(given.len());
+        for (i, v) in given.into_iter().enumerate() {
+            let v = v.filter(|_| taken || table.columns[i].identity.is_none());
+            row.push(match (v, &defaults[i]) {
+                (Some(e), _) => e,
+                (None, Some(e)) => e.clone(),
+                (None, None) => {
+                    let e = self.default_value(table, i)?;
+                    defaults[i].insert(e).clone()
+                }
+            });
+        }
+        Ok(row)
     }
 
     /// `e` as a new row's column, or as a part of it, the rest being null.
@@ -396,7 +426,12 @@ impl Binder<'_> {
 }
 
 /// Makes `e` the value of column `col` in `row`, over the parts it was given.
-fn put(row: &mut [Option<Expr>], table: &TableDef, col: usize, e: Expr) -> SqlResult<()> {
+pub(super) fn put(
+    row: &mut [Option<Expr>],
+    table: &TableDef,
+    col: usize,
+    e: Expr,
+) -> SqlResult<()> {
     row[col] = Some(match row[col].take() {
         Some(prior) => after(prior, e, &table.columns[col].name)?,
         None => e,

@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use pscale_exec::expr::Expr as X;
-use pscale_exec::plan::{OnConflict, PhysicalPlan as P};
+use pscale_exec::plan::{Merge, OnConflict, PhysicalPlan as P};
 
 use super::joined::{self, Beside};
 use super::{build, compose, lower, prune, reorder};
@@ -35,6 +35,7 @@ fn plan_update(b: &mut build::Builder, update: Statement, beside: Option<&Beside
         row,
         check,
         options: _,
+        merge,
     } = update
     else {
         unreachable!("an update");
@@ -53,8 +54,17 @@ fn plan_update(b: &mut build::Builder, update: Statement, beside: Option<&Beside
             None => reorder(built, &all)?,
         }),
         returning: returning(&ret, &joined::layout(&row, beside))?,
-        check: over(check.as_ref(), &row)?,
+        // That of a `MERGE` reads the number too.
+        check: over(check.as_ref(), &joined::layout(&row, beside))?,
         joined: beside.map(|j| j.build(b, &cols)).transpose()?,
+        merge: merge.map(|m| {
+            let beside = beside.into_iter().flat_map(|j| &j.cols);
+            Box::new(Merge {
+                actions: m.actions,
+                updates: m.updates,
+                from: beside.map(|(id, _)| *id).position(|id| Some(id) == m.from),
+            })
+        }),
     })
 }
 

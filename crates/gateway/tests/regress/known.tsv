@@ -49,6 +49,12 @@ limit:53	the temporary sequence was refused
 limit:54	the temporary sequence was refused
 limit:56	the temporary sequence was refused
 limit:57	the temporary sequence was refused
+merge:11	the user, who was refused (CREATE USER), does not exist
+merge:12	the user, who was refused (CREATE USER), does not exist
+merge:15	the user, who was refused (CREATE USER), does not exist
+merge:16	the user, who was refused (CREATE USER), does not exist
+merge:267	the triggers that say what was done were refused
+merge:272	the triggers that say what was done were refused
 numeric:540	a numeric has at most 38 digits (OQ-53)
 numeric:640	a numeric has at most 38 digits (OQ-53)
 numeric:641	a numeric has at most 38 digits (OQ-53)

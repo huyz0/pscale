@@ -12,9 +12,9 @@ The server refused both with `0A000`. This part adds, in a PR each:
 
 - `FULL JOIN`, with `ON`, `USING` and `NATURAL`: every row of both sides, by the hash join and the nested loop that exist. Conditions that Postgres can neither hash nor merge are refused with its own error.
 - `MERGE INTO .. USING .. ON ..` as Postgres 17 has it: `WHEN MATCHED`, `WHEN NOT MATCHED [BY TARGET]` and `WHEN NOT MATCHED BY SOURCE`, each with `AND` conditions, doing `INSERT` (with `OVERRIDING`, `DEFAULT VALUES`), `UPDATE`, `DELETE` or `DO NOTHING`; `RETURNING` with `merge_action()`; into tables and into views that can be written, with their `CHECK OPTION`; under `WITH`, in a `WITH`, in `COPY (..) TO`, prepared, and in `EXPLAIN`.
-- What each row meets on its way: defaults, identity and generated columns, `CHECK` and `NOT NULL`, unique keys, foreign keys with their actions, indexes of every kind.
+- What each row meets on its way: defaults and identity columns, `CHECK` and `NOT NULL`, unique keys, foreign keys with their actions, indexes of every kind.
 
-Not here: triggers, rules, partitions and inheritance, which the server does not have; privileges on columns; a full join whose unmatched rows several threads give.
+Not here: triggers, rules, partitions, inheritance and generated columns, which the server does not have; privileges on columns; a full join whose unmatched rows several threads give.
 
 ## Acceptance criteria
 
@@ -25,7 +25,7 @@ Not here: triggers, rules, partitions and inheritance, which the server does not
 - AC-534: A second change of one row is `21000` with Postgres's hint, wherever the two come in the input; a failed `MERGE` leaves nothing behind.
 - AC-535: A row changed or deleted meanwhile is looked at again as Postgres's five isolation specs `merge-*` record, at READ COMMITTED and at REPEATABLE READ, and at SERIALIZABLE.
 - AC-536: Over 200 random schedules of concurrent merges that count, none is lost at READ COMMITTED, and all are as one after the other at SERIALIZABLE.
-- AC-537: `MERGE` into views, with foreign keys, identity and generated columns, in `WITH`, in `COPY`, prepared and in `EXPLAIN` answers as Postgres does.
+- AC-537: `MERGE` into views, with foreign keys, identity columns, in `WITH`, in `COPY`, prepared and in `EXPLAIN` answers as Postgres does.
 - AC-538: Of Postgres's `merge.sql`, and of the `MERGE` statements of its other files, the counts in `floors.tsv` rise, and each statement that answers otherwise has its reason in `known.tsv`.
 - AC-539: The paths below take at most Postgres's CPU, for one core.
 - AC-540: Of the mutants of what this part adds at least 90 % are caught, and the others have their reasons.
@@ -34,9 +34,9 @@ Not here: triggers, rules, partitions and inheritance, which the server does not
 
 - AC-530: `crates/exec/tests/join_vs_pg.rs` with recorded answers; `crates/sql/tests/oracle` on the reference evaluator and the executor; `crates/gateway/tests/oracle/full_joins.txt`.
 - AC-531, AC-538: `crates/gateway/tests/regress`.
-- AC-532: `crates/sql/tests/oracle/errors.sql` and `describe.sql`.
-- AC-533, AC-534, AC-537: `crates/gateway/tests/oracle/merges.txt` and `merges_random.txt`, once more with the rows in files.
-- AC-535: `crates/gateway/tests/isolation`, on one group and with the database spread over several.
+- AC-532: `crates/gateway/tests/oracle/merge_errors.txt` and `merge_shapes.txt`.
+- AC-533, AC-534, AC-537: `crates/gateway/tests/oracle/merge*.txt`, once more on several groups; `crates/sql/tests/oracle/results.sql` on the reference evaluator and the executor; `crates/sql/tests/plans/merges.txt`.
+- AC-535: `crates/gateway/tests/isolation` and `oracle/merge_others.txt`, on one group and with the database spread over several.
 - AC-536: `crates/gateway/tests/workload.rs`.
 - AC-539: `scripts/shapes-vs-pg.sh` and `scripts/server-vs-pg.sh`, with profiles.
 - AC-540: `cargo mutants` over the files that the part adds.

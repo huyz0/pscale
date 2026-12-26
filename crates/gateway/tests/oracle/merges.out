@@ -1,0 +1,67 @@
+> create table t (k int primary key, v int, w text default 'dw')
+done CREATE TABLE
+ready I
+> create table s (k int, d int)
+done CREATE TABLE
+ready I
+> insert into t values (1, 10, 'a'), (2, 20, 'b'), (3, 30, 'c')
+done INSERT 0 3
+ready I
+> insert into s values (2, 200), (3, 300), (4, 400), (5, null)
+done INSERT 0 4
+ready I
+> merge into t using s on t.k = s.k when matched then update set v = t.v + s.d when not matched then insert values (s.k, s.d)
+done MERGE 4
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 1 | 10 | a
+row 2 | 220 | b
+row 3 | 330 | c
+row 4 | 400 | dw
+row 5 | null | dw
+done SELECT 5
+ready I
+> merge into t using s on t.k = s.k when matched and s.d > 250 then delete when matched then do nothing when not matched by source then update set w = t.w || '!' returning merge_action(), t.*, s.*
+columns merge_action:25:-1:-1:0 k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0 k:23:4:-1:0 d:23:4:-1:0
+row DELETE | 3 | 330 | c | 3 | 300
+row DELETE | 4 | 400 | dw | 4 | 400
+row UPDATE | 1 | 10 | a! | null | null
+done MERGE 3
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 1 | 10 | a!
+row 2 | 220 | b
+row 5 | null | dw
+done SELECT 3
+ready I
+> with m as (merge into t using s on t.k = s.k and s.k < 4 when matched then delete when not matched by source and t.k > 2 then delete when not matched by target then insert (v, k) values (s.d, s.k + 100) returning merge_action(), t, s) select * from m order by 1, 2
+columns merge_action:25:-1:-1:0 t:16384:-1:-1:0 s:16384:-1:-1:0
+row DELETE | (2,220,b) | (2,200)
+row DELETE | (5,,dw) | null
+row INSERT | (103,300,dw) | (3,300)
+row INSERT | (104,400,dw) | (4,400)
+row INSERT | (105,,dw) | (5,)
+done SELECT 5
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 1 | 10 | a!
+row 103 | 300 | dw
+row 104 | 400 | dw
+row 105 | null | dw
+done SELECT 4
+ready I
+> insert into s values (2, 1)
+done INSERT 0 1
+ready I
+> insert into t values (2, 1)
+done INSERT 0 1
+ready I
+> merge into t using s on t.k = s.k when matched then delete
+error | S ERROR | C 21000 | M MERGE command cannot affect row a second time | H Ensure that not more than one source row matches any one target row.
+ready I
+> merge into t using s on t.k = s.k when matched then update set v = 0
+error | S ERROR | C 21000 | M MERGE command cannot affect row a second time | H Ensure that not more than one source row matches any one target row.
+ready I
