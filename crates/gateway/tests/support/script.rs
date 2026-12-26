@@ -93,7 +93,8 @@ fn values(mut s: &str) -> Vec<(i16, Option<Vec<u8>>)> {
     }
 }
 
-fn extended(c: &mut Client, verb: &str, args: &str) -> Vec<String> {
+/// Sends one message of the extended protocol; `\sync` gives the answers.
+pub fn extended(c: &mut Client, verb: &str, args: &str) -> Vec<String> {
     let (first, rest) = args.split_once(' ').unwrap_or((args, ""));
     match verb {
         "parse" => {

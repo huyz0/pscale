@@ -1,0 +1,2837 @@
+--# 0
+columns id:23:4:-1:0 email:1043:-1:259:0 name:25:-1:-1:0 balance:1700:-1:786438:0 active:16:1:-1:0 tags:1009:-1:-1:0 meta:3802:-1:-1:0 created_at:1184:8:-1:0
+done SELECT 0
+ready I
+--# 1
+parsed
+bound
+columns text:1009:-1:-1:0
+done SELECT 1
+ready I
+row {a}
+--# 2
+columns id:23:4:-1:0 email:1043:-1:259:0 name:25:-1:-1:0 balance:1700:-1:786438:0 active:16:1:-1:0 tags:1009:-1:-1:0 meta:3802:-1:-1:0 created_at:1184:8:-1:0
+done SELECT 2
+ready I
+row 1 | a@x | A | 0.00 | t | null | null | 2026-01-02 03:04:05+00
+row 2 | b@x | B | 0.00 | t | null | null | 2026-01-02 03:04:06+00
+--# 3
+columns generate_series:23:4:-1:0
+done SELECT 100
+ready I
+100 rows b1a635cc663ac7f8
+--# 4
+columns cur:25:-1:-1:0 new:25:-1:-1:0
+done SELECT 1
+ready I
+row on | off
+--# 5
+parsed
+bound
+columns set_config:25:-1:-1:0
+done SELECT 1
+ready I
+row on
+--# 6
+columns set_config:25:-1:-1:0
+done SELECT 1
+ready I
+row UTC
+--# 7
+columns relname:19:64:-1:0 case:25:-1:-1:0 obj_description:25:-1:-1:0
+done SELECT 14
+ready I
+row auth_group | t | null
+row auth_group_permissions | t | null
+row customers | t | null
+row django_content_type | t | null
+row django_migrations | t | null
+row gus | t | null
+row k1 | t | null
+row order_lines | t | null
+row orders | t | null
+row sus | t | null
+row t1 | t | null
+row t2 | t | null
+row t3 | t | null
+row tu | t | null
+--# 8
+columns id:20:8:-1:0 app:1043:-1:259:0 name:1043:-1:259:0 applied:1184:8:-1:0
+done SELECT 0
+ready I
+--# 9
+columns model:1043:-1:104:0
+done SELECT 0
+ready I
+--# 10
+columns id:23:4:-1:0 app_label:1043:-1:104:0 model:1043:-1:104:0
+done SELECT 0
+ready I
+--# 11
+columns model:1043:-1:104:0
+done SELECT 0
+ready I
+--# 12
+columns id:23:4:-1:0 app_label:1043:-1:104:0 model:1043:-1:104:0
+done SELECT 0
+ready I
+--# 13
+columns model:1043:-1:104:0
+done SELECT 0
+ready I
+--# 14
+columns id:23:4:-1:0 app_label:1043:-1:104:0 model:1043:-1:104:0
+done SELECT 0
+ready I
+--# 15
+columns id:23:4:-1:0 app_label:1043:-1:104:0 model:1043:-1:104:0
+done SELECT 0
+ready I
+--# 16
+columns attname:19:64:-1:0 relname:19:64:-1:0 attname:19:64:-1:0 confdeltype:18:1:-1:0
+done SELECT 0
+ready I
+--# 17
+columns conname:19:64:-1:0 array:1003:-1:-1:0 contype:18:1:-1:0 ?column?:25:-1:-1:0 reloptions:1009:-1:-1:0
+done SELECT 2
+ready I
+row auth_group_name_key | {name} | u | null | null
+row auth_group_pkey | {id} | p | null | null
+--# 18
+columns indexname:19:64:-1:0 array_agg:1003:-1:-1:0 indisunique:16:1:-1:0 indisprimary:16:1:-1:0 array_agg:1009:-1:-1:0 amname:19:64:-1:0 exprdef:25:-1:-1:0 attoptions:1009:-1:-1:0
+done SELECT 2
+ready I
+row auth_group_name_key | {name} | t | f | {ASC} | btree | null | null
+row auth_group_pkey | {id} | t | t | {ASC} | btree | null | null
+--# 19
+columns column_name:19:64:-1:0 is_nullable:16:1:-1:0 column_default:25:-1:-1:0 collation:19:64:-1:0 is_autofield:16:1:-1:0 column_comment:25:-1:-1:0
+done SELECT 8
+ready I
+row cmax | f | null | null | f | null
+row cmin | f | null | null | f | null
+row ctid | f | null | null | f | null
+row id | f | null | null | t | null
+row name | f | null | null | f | null
+row tableoid | f | null | null | f | null
+row xmax | f | null | null | f | null
+row xmin | f | null | null | f | null
+--# 20
+columns id:23:4:-1:0 name:1043:-1:154:0
+done SELECT 0
+ready I
+--# 21
+columns attname:19:64:-1:0 relname:19:64:-1:0 attname:19:64:-1:0 confdeltype:18:1:-1:0
+done SELECT 0
+ready I
+--# 22
+columns conname:19:64:-1:0 array:1003:-1:-1:0 contype:18:1:-1:0 ?column?:25:-1:-1:0 reloptions:1009:-1:-1:0
+done SELECT 2
+ready I
+row auth_group_permissions_group_id_permission_id_0cd325b0_uniq | {group_id,permission_id} | u | null | null
+row auth_group_permissions_pkey | {id} | p | null | null
+--# 23
+columns indexname:19:64:-1:0 array_agg:1003:-1:-1:0 indisunique:16:1:-1:0 indisprimary:16:1:-1:0 array_agg:1009:-1:-1:0 amname:19:64:-1:0 exprdef:25:-1:-1:0 attoptions:1009:-1:-1:0
+done SELECT 3
+ready I
+row auth_group_permissions_group_id_b120cbf9 | {group_id} | f | f | {ASC} | btree | null | null
+row auth_group_permissions_group_id_permission_id_0cd325b0_uniq | {group_id,permission_id} | t | f | {ASC,ASC} | btree | null | null
+row auth_group_permissions_pkey | {id} | t | t | {ASC} | btree | null | null
+--# 24
+columns column_name:19:64:-1:0 is_nullable:16:1:-1:0 column_default:25:-1:-1:0 collation:19:64:-1:0 is_autofield:16:1:-1:0 column_comment:25:-1:-1:0
+done SELECT 9
+ready I
+row cmax | f | null | null | f | null
+row cmin | f | null | null | f | null
+row ctid | f | null | null | f | null
+row group_id | f | null | null | f | null
+row id | f | null | null | t | null
+row permission_id | f | null | null | f | null
+row tableoid | f | null | null | f | null
+row xmax | f | null | null | f | null
+row xmin | f | null | null | f | null
+--# 25
+columns id:20:8:-1:0 group_id:23:4:-1:0 permission_id:23:4:-1:0
+done SELECT 0
+ready I
+--# 26
+columns conname:19:64:-1:0 array:1003:-1:-1:0 contype:18:1:-1:0 ?column?:25:-1:-1:0 reloptions:1009:-1:-1:0
+done SELECT 0
+ready I
+--# 27
+columns indexname:19:64:-1:0 array_agg:1003:-1:-1:0 indisunique:16:1:-1:0 indisprimary:16:1:-1:0 array_agg:1009:-1:-1:0 amname:19:64:-1:0 exprdef:25:-1:-1:0 attoptions:1009:-1:-1:0
+done SELECT 0
+ready I
+--# 28
+columns attname:19:64:-1:0 relname:19:64:-1:0 attname:19:64:-1:0 confdeltype:18:1:-1:0
+done SELECT 0
+ready I
+--# 29
+columns column_name:19:64:-1:0 is_nullable:16:1:-1:0 column_default:25:-1:-1:0 collation:19:64:-1:0 is_autofield:16:1:-1:0 column_comment:25:-1:-1:0
+done SELECT 0
+ready I
+--# 30
+columns id:23:4:-1:0 email:1043:-1:259:0 name:25:-1:-1:0 balance:1700:-1:786438:0 active:16:1:-1:0 tags:1009:-1:-1:0 meta:3802:-1:-1:0 created_at:1184:8:-1:0
+done SELECT 1
+ready I
+row 1 | a@x | A | 0.00 | t | null | null | 2026-01-02 03:04:05+00
+--# 31
+columns id:23:4:-1:0 app_label:1043:-1:104:0 model:1043:-1:104:0
+done SELECT 0
+ready I
+--# 32
+columns id:20:8:-1:0 app:1043:-1:259:0 name:1043:-1:259:0 applied:1184:8:-1:0
+done SELECT 0
+ready I
+--# 33
+columns order_id:20:8:-1:0 line:23:4:-1:0 sku:25:-1:-1:0 qty:21:2:-1:0 price:701:8:-1:0
+done SELECT 0
+ready I
+--# 34
+columns id:20:8:-1:0 customer_id:23:4:-1:0 total:1700:-1:655366:0 status:1043:-1:24:0 placed:1082:4:-1:0 note:1042:-1:7:0
+done SELECT 0
+ready I
+--# 35
+columns id:23:4:-1:0 email:1043:-1:259:0 name:25:-1:-1:0 balance:1700:-1:786438:0 active:16:1:-1:0 tags:1009:-1:-1:0 meta:3802:-1:-1:0 created_at:1184:8:-1:0
+done SELECT 0
+ready I
+--# 36
+columns id:20:8:-1:0 t1_id:23:4:-1:0 total:1700:-1:655366:0 placed:1082:4:-1:0 note:1042:-1:7:0
+done SELECT 0
+ready I
+--# 37
+columns a:23:4:-1:0 b:25:-1:-1:0
+done SELECT 0
+ready I
+--# 38
+columns table_schema:19:64:-1:0 table_name:19:64:-1:0 type:25:-1:-1:0 rls_enabled:16:1:-1:0
+done SELECT 14
+ready I
+row public | auth_group | table | f
+row public | auth_group_permissions | table | f
+row public | customers | table | f
+row public | django_content_type | table | f
+row public | django_migrations | table | f
+row public | gus | table | f
+row public | k1 | table | f
+row public | order_lines | table | f
+row public | orders | table | f
+row public | sus | table | f
+row public | t1 | table | f
+row public | t2 | table | f
+row public | t3 | table | f
+row public | tu | table | f
+--# 39
+columns table_schema:19:64:-1:0
+done SELECT 0
+ready I
+--# 40
+columns schemaname:19:64:-1:0 sequencename:19:64:-1:0 start_value:20:8:-1:0 min_value:20:8:-1:0 max_value:20:8:-1:0 increment_by:20:8:-1:0 cycle:16:1:-1:0 cache_size:20:8:-1:0
+done SELECT 10
+ready I
+row public | auth_group_id_seq | 1 | 1 | 2147483647 | 1 | f | 1
+row public | auth_group_permissions_id_seq | 1 | 1 | 9223372036854775807 | 1 | f | 1
+row public | customers_id_seq | 1 | 1 | 2147483647 | 1 | f | 1
+row public | django_content_type_id_seq | 1 | 1 | 2147483647 | 1 | f | 1
+row public | django_migrations_id_seq | 1 | 1 | 9223372036854775807 | 1 | f | 1
+row public | gus_id_seq | 1 | 1 | 9223372036854775807 | 1 | f | 1
+row public | k1_id_seq | 1 | 1 | 2147483647 | 1 | f | 1
+row public | orders_id_seq | 1 | 1 | 9223372036854775807 | 1 | f | 1
+row public | sus_id_seq | 1 | 1 | 2147483647 | 1 | f | 1
+row public | tu_id_seq | 1 | 1 | 2147483647 | 1 | f | 1
+--# 41
+columns enum_schema:19:64:-1:0 enum_name:19:64:-1:0 enum_value:19:64:-1:0 sort_order:700:4:-1:0
+done SELECT 0
+ready I
+--# 42
+columns rolname:19:64:-1:0 rolinherit:16:1:-1:0 rolcreatedb:16:1:-1:0 rolcreaterole:16:1:-1:0
+done SELECT 16
+ready I
+row pg_checkpoint | t | f | f
+row pg_create_subscription | t | f | f
+row pg_database_owner | t | f | f
+row pg_execute_server_program | t | f | f
+row pg_maintain | t | f | f
+row pg_monitor | t | f | f
+row pg_read_all_data | t | f | f
+row pg_read_all_settings | t | f | f
+row pg_read_all_stats | t | f | f
+row pg_read_server_files | t | f | f
+row pg_signal_backend | t | f | f
+row pg_stat_scan_tables | t | f | f
+row pg_use_reserved_connections | t | f | f
+row pg_write_all_data | t | f | f
+row pg_write_server_files | t | f | f
+row postgres | t | t | t
+--# 43
+columns schemaname:19:64:-1:0 tablename:19:64:-1:0 name:19:64:-1:0 as:25:-1:-1:0 to:1003:-1:-1:0 for:25:-1:-1:0 using:25:-1:-1:0 withCheck:25:-1:-1:0
+done SELECT 0
+ready I
+--# 44
+columns table_name:25:-1:-1:0 column_name:19:64:-1:0 is_nullable:25:-1:-1:0 array_dimensions:21:2:-1:0 data_type:25:-1:-1:0 seq_name:2205:4:-1:0 column_default:1043:-1:-1:0 additional_dt:1043:-1:-1:0 enum_name:19:64:-1:0 is_generated:1043:-1:-1:0 generation_expression:1043:-1:-1:0 is_identity:1043:-1:7:0 identity_generation:1043:-1:-1:0 identity_start:1043:-1:-1:0 identity_increment:1043:-1:-1:0 identity_maximum:1043:-1:-1:0 identity_minimum:1043:-1:-1:0 identity_cycle:1043:-1:7:0 type_schema:19:64:-1:0
+done SELECT 8
+ready I
+row customers | id | NO | 0 | serial | customers_id_seq | nextval('customers_id_seq'::regclass) | integer | int4 | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+row customers | email | NO | 0 | character varying(255) | null | null | character varying | varchar | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+row customers | name | YES | 0 | text | null | null | text | text | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+row customers | balance | NO | 0 | numeric(12,2) | null | 0 | numeric | numeric | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+row customers | active | YES | 0 | boolean | null | true | boolean | bool | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+row customers | tags | YES | 1 | text[] | null | null | ARRAY | _text | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+row customers | meta | YES | 0 | jsonb | null | null | jsonb | jsonb | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+row customers | created_at | NO | 0 | timestamp with time zone | null | now() | timestamp with time zone | timestamptz | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+--# 45
+columns table_name:25:-1:-1:0 column_name:19:64:-1:0 is_nullable:25:-1:-1:0 array_dimensions:21:2:-1:0 data_type:25:-1:-1:0 seq_name:2205:4:-1:0 column_default:1043:-1:-1:0 additional_dt:1043:-1:-1:0 enum_name:19:64:-1:0 is_generated:1043:-1:-1:0 generation_expression:1043:-1:-1:0 is_identity:1043:-1:7:0 identity_generation:1043:-1:-1:0 identity_start:1043:-1:-1:0 identity_increment:1043:-1:-1:0 identity_maximum:1043:-1:-1:0 identity_minimum:1043:-1:-1:0 identity_cycle:1043:-1:7:0 type_schema:19:64:-1:0
+done SELECT 6
+ready I
+row orders | id | NO | 0 | bigserial | orders_id_seq | nextval('orders_id_seq'::regclass) | bigint | int8 | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+row orders | customer_id | NO | 0 | integer | null | null | integer | int4 | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+row orders | total | YES | 0 | numeric(10,2) | null | null | numeric | numeric | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+row orders | status | NO | 0 | character varying(20) | null | 'new'::character varying | character varying | varchar | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+row orders | placed | YES | 0 | date | null | null | date | date | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+row orders | note | YES | 0 | character(3) | null | null | character | bpchar | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+--# 46
+columns table_name:25:-1:-1:0 column_name:19:64:-1:0 is_nullable:25:-1:-1:0 array_dimensions:21:2:-1:0 data_type:25:-1:-1:0 seq_name:2205:4:-1:0 column_default:1043:-1:-1:0 additional_dt:1043:-1:-1:0 enum_name:19:64:-1:0 is_generated:1043:-1:-1:0 generation_expression:1043:-1:-1:0 is_identity:1043:-1:7:0 identity_generation:1043:-1:-1:0 identity_start:1043:-1:-1:0 identity_increment:1043:-1:-1:0 identity_maximum:1043:-1:-1:0 identity_minimum:1043:-1:-1:0 identity_cycle:1043:-1:7:0 type_schema:19:64:-1:0
+done SELECT 5
+ready I
+row order_lines | order_id | NO | 0 | bigint | null | null | bigint | int8 | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+row order_lines | line | NO | 0 | integer | null | null | integer | int4 | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+row order_lines | sku | YES | 0 | text | null | null | text | text | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+row order_lines | qty | YES | 0 | smallint | null | null | smallint | int2 | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+row order_lines | price | YES | 0 | double precision | null | null | double precision | float8 | NEVER | null | NO | null | null | null | null | null | NO | pg_catalog
+--# 47
+columns column_name:19:64:-1:0 data_type:1043:-1:-1:0 constraint_type:1043:-1:-1:0 constraint_name:19:64:-1:0 constraint_schema:19:64:-1:0
+done SELECT 2
+ready I
+row email | character varying | UNIQUE | customers_email_key | public
+row id | integer | PRIMARY KEY | customers_pkey | public
+--# 48
+columns column_name:19:64:-1:0 data_type:1043:-1:-1:0 constraint_type:1043:-1:-1:0 constraint_name:19:64:-1:0 constraint_schema:19:64:-1:0
+done SELECT 2
+ready I
+row id | bigint | PRIMARY KEY | orders_pkey | public
+row total | numeric | CHECK | orders_total_check | public
+--# 49
+columns column_name:19:64:-1:0 data_type:1043:-1:-1:0 constraint_type:1043:-1:-1:0 constraint_name:19:64:-1:0 constraint_schema:19:64:-1:0
+done SELECT 2
+ready I
+row line | integer | PRIMARY KEY | order_lines_pkey | public
+row order_id | bigint | PRIMARY KEY | order_lines_pkey | public
+--# 50
+columns constraint_name:19:64:-1:0 constraint_type:1043:-1:-1:0 constraint_definition:25:-1:-1:0
+done SELECT 0
+ready I
+--# 51
+columns constraint_name:19:64:-1:0 constraint_type:1043:-1:-1:0 constraint_definition:25:-1:-1:0
+done SELECT 1
+ready I
+row orders_total_check | CHECK | CHECK ((total >= (0)::numeric))
+--# 52
+columns constraint_name:19:64:-1:0 constraint_type:1043:-1:-1:0 constraint_definition:25:-1:-1:0
+done SELECT 0
+ready I
+--# 53
+columns constraint_type:18:1:-1:0 constraint_schema:19:64:-1:0 constraint_name:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0 foreign_table_schema:19:64:-1:0 foreign_table_name:19:64:-1:0 foreign_column_name:19:64:-1:0 update_rule:25:-1:-1:0 delete_rule:25:-1:-1:0
+done SELECT 0
+ready I
+--# 54
+columns constraint_type:18:1:-1:0 constraint_schema:19:64:-1:0 constraint_name:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0 foreign_table_schema:19:64:-1:0 foreign_table_name:19:64:-1:0 foreign_column_name:19:64:-1:0 update_rule:25:-1:-1:0 delete_rule:25:-1:-1:0
+done SELECT 0
+ready I
+--# 55
+columns constraint_type:18:1:-1:0 constraint_schema:19:64:-1:0 constraint_name:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0 foreign_table_schema:19:64:-1:0 foreign_table_name:19:64:-1:0 foreign_column_name:19:64:-1:0 update_rule:25:-1:-1:0 delete_rule:25:-1:-1:0
+done SELECT 0
+ready I
+--# 56
+columns table_name:19:64:-1:0 indexname:19:64:-1:0 index_order:23:4:-1:0 is_unique:16:1:-1:0 method:19:64:-1:0 with:1009:-1:-1:0 column_name:19:64:-1:0 is_expression:23:4:-1:0 descending:16:1:-1:0 nulls_first:16:1:-1:0 where:25:-1:-1:0 opcname:19:64:-1:0
+done SELECT 2
+ready I
+row customers | customers_email_key | 1 | t | btree | null | email | 0 | f | f | null | text_ops
+row customers | customers_pkey | 1 | t | btree | null | id | 0 | f | f | null | int4_ops
+--# 57
+columns table_name:19:64:-1:0 indexname:19:64:-1:0 index_order:23:4:-1:0 is_unique:16:1:-1:0 method:19:64:-1:0 with:1009:-1:-1:0 column_name:19:64:-1:0 is_expression:23:4:-1:0 descending:16:1:-1:0 nulls_first:16:1:-1:0 where:25:-1:-1:0 opcname:19:64:-1:0
+done SELECT 3
+ready I
+row orders | orders_customer_status | 1 | f | btree | null | customer_id | 0 | f | f | null | int4_ops
+row orders | orders_customer_status | 2 | f | btree | null | status | 0 | f | f | null | int4_ops
+row orders | orders_pkey | 1 | t | btree | null | id | 0 | f | f | null | int8_ops
+--# 58
+parsed
+bound
+columns primary_key:19:64:-1:0
+done SELECT 1
+ready I
+row order_lines_pkey
+--# 59
+columns table_name:19:64:-1:0 indexname:19:64:-1:0 index_order:23:4:-1:0 is_unique:16:1:-1:0 method:19:64:-1:0 with:1009:-1:-1:0 column_name:19:64:-1:0 is_expression:23:4:-1:0 descending:16:1:-1:0 nulls_first:16:1:-1:0 where:25:-1:-1:0 opcname:19:64:-1:0
+done SELECT 2
+ready I
+row t1 | t1_email_key | 1 | t | btree | null | email | 0 | f | f | null | text_ops
+row t1 | t1_pkey | 1 | t | btree | null | id | 0 | f | f | null | int4_ops
+--# 60
+columns index_name:19:64:-1:0 table_name:19:64:-1:0 schemaname:19:64:-1:0 generated_by_constraint:23:4:-1:0
+done SELECT 2
+ready I
+row customers_email_key | customers | public | 1
+row customers_pkey | customers | public | 1
+--# 61
+columns index_name:19:64:-1:0 table_name:19:64:-1:0 schemaname:19:64:-1:0 generated_by_constraint:23:4:-1:0
+done SELECT 2
+ready I
+row orders_customer_status | orders | public | 0
+row orders_pkey | orders | public | 1
+--# 62
+columns index_name:19:64:-1:0 table_name:19:64:-1:0 schemaname:19:64:-1:0 generated_by_constraint:23:4:-1:0
+done SELECT 2
+ready I
+row t1_email_key | t1 | public | 1
+row t1_pkey | t1 | public | 1
+--# 63
+columns view_name:19:64:-1:0 schema_name:19:64:-1:0 definition:25:-1:-1:0 tablespace_name:19:64:-1:0 options:1009:-1:-1:0 location:25:-1:-1:0
+done SELECT 0
+ready I
+--# 64
+columns set_config:25:-1:-1:0
+done SELECT 1
+ready I
+row 
+--# 65
+columns pg_is_in_recovery:16:1:-1:0
+done SELECT 1
+ready I
+row f
+--# 66
+columns set_config:25:-1:-1:0
+done SELECT 1
+ready I
+row view, foreign-table
+--# 67
+columns oid:26:4:-1:0 rolname:19:64:-1:0
+done SELECT 16
+ready I
+row 10 | postgres
+row 3373 | pg_monitor
+row 3374 | pg_read_all_settings
+row 3375 | pg_read_all_stats
+row 3377 | pg_stat_scan_tables
+row 4200 | pg_signal_backend
+row 4544 | pg_checkpoint
+row 4550 | pg_use_reserved_connections
+row 4569 | pg_read_server_files
+row 4570 | pg_write_server_files
+row 4571 | pg_execute_server_program
+row 6171 | pg_database_owner
+row 6181 | pg_read_all_data
+row 6182 | pg_write_all_data
+row 6304 | pg_create_subscription
+row 6337 | pg_maintain
+--# 68
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 extname:19:64:-1:0 nspname:19:64:-1:0 extrelocatable:16:1:-1:0 extversion:25:-1:-1:0 extconfig:1028:-1:-1:0 extcondition:1009:-1:-1:0
+done SELECT 1
+ready I
+row 3079 | 12761 | plpgsql | pg_catalog | f | 1.0 | null | null
+--# 69
+columns classid:26:4:-1:0 objid:26:4:-1:0 refobjid:26:4:-1:0
+done SELECT 4
+ready I
+row 1255 | 12762 | 12761
+row 1255 | 12763 | 12761
+row 1255 | 12764 | 12761
+row 2612 | 12765 | 12761
+--# 70
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 nspname:19:64:-1:0 nspowner:26:4:-1:0 nspacl:1034:-1:-1:0 acldefault:1034:-1:-1:0
+done SELECT 4
+ready I
+row 2615 | 11 | pg_catalog | 10 | {postgres=UC/postgres,=U/postgres} | {postgres=UC/postgres}
+row 2615 | 12411 | information_schema | 10 | {postgres=UC/postgres,=U/postgres} | {postgres=UC/postgres}
+row 2615 | 2200 | public | 6171 | {pg_database_owner=UC/pg_database_owner,=U/pg_database_owner} | {pg_database_owner=UC/pg_database_owner}
+row 2615 | 99 | pg_toast | 10 | null | {postgres=UC/postgres}
+--# 71
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 relname:19:64:-1:0 relnamespace:26:4:-1:0 relkind:18:1:-1:0 reltype:26:4:-1:0 relowner:26:4:-1:0 relchecks:21:2:-1:0 relhasindex:16:1:-1:0 relhasrules:16:1:-1:0 relpages:23:4:-1:0 relhastriggers:16:1:-1:0 relpersistence:18:1:-1:0 reloftype:26:4:-1:0 relacl:1034:-1:-1:0 acldefault:1034:-1:-1:0 foreignserver:26:4:-1:0 relfrozenxid:28:4:-1:0 tfrozenxid:28:4:-1:0 toid:26:4:-1:0 toastpages:23:4:-1:0 toast_reloptions:1009:-1:-1:0 owning_tab:26:4:-1:0 owning_col:23:4:-1:0 reltablespace:19:64:-1:0 relhasoids:16:1:-1:0 relispopulated:16:1:-1:0 relreplident:18:1:-1:0 relrowsecurity:16:1:-1:0 relforcerowsecurity:16:1:-1:0 relminmxid:28:4:-1:0 tminmxid:28:4:-1:0 reloptions:1009:-1:-1:0 checkoption:25:-1:-1:0 amname:19:64:-1:0 is_identity_sequence:16:1:-1:0 ispartition:16:1:-1:0
+done SELECT 235
+ready I
+235 rows 4ecdc1e76302cee9
+--# 72
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 proname:19:64:-1:0 prolang:26:4:-1:0 pronargs:21:2:-1:0 proargtypes:30:-1:-1:0 prorettype:26:4:-1:0 proacl:1034:-1:-1:0 acldefault:1034:-1:-1:0 pronamespace:26:4:-1:0 proowner:26:4:-1:0
+done SELECT 11
+ready I
+row 1255 | 12412 | _pg_expandarray | 14 | 1 | 2277 | 2249 | null | {=X/postgres,postgres=X/postgres} | 12411 | 10
+row 1255 | 12413 | _pg_index_position | 14 | 2 | 26 21 | 23 | null | {=X/postgres,postgres=X/postgres} | 12411 | 10
+row 1255 | 12414 | _pg_truetypid | 14 | 2 | 75 71 | 26 | null | {=X/postgres,postgres=X/postgres} | 12411 | 10
+row 1255 | 12415 | _pg_truetypmod | 14 | 2 | 75 71 | 23 | null | {=X/postgres,postgres=X/postgres} | 12411 | 10
+row 1255 | 12416 | _pg_char_max_length | 14 | 2 | 26 23 | 23 | null | {=X/postgres,postgres=X/postgres} | 12411 | 10
+row 1255 | 12417 | _pg_char_octet_length | 14 | 2 | 26 23 | 23 | null | {=X/postgres,postgres=X/postgres} | 12411 | 10
+row 1255 | 12419 | _pg_numeric_precision | 14 | 2 | 26 23 | 23 | null | {=X/postgres,postgres=X/postgres} | 12411 | 10
+row 1255 | 12420 | _pg_numeric_precision_radix | 14 | 2 | 26 23 | 23 | null | {=X/postgres,postgres=X/postgres} | 12411 | 10
+row 1255 | 12421 | _pg_numeric_scale | 14 | 2 | 26 23 | 23 | null | {=X/postgres,postgres=X/postgres} | 12411 | 10
+row 1255 | 12422 | _pg_datetime_precision | 14 | 2 | 26 23 | 23 | null | {=X/postgres,postgres=X/postgres} | 12411 | 10
+row 1255 | 12423 | _pg_interval_type | 14 | 2 | 26 23 | 25 | null | {=X/postgres,postgres=X/postgres} | 12411 | 10
+--# 73
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 typname:19:64:-1:0 typnamespace:26:4:-1:0 typacl:1034:-1:-1:0 acldefault:1034:-1:-1:0 typowner:26:4:-1:0 typelem:26:4:-1:0 typrelid:26:4:-1:0 typrelkind:18:1:-1:0 typtype:18:1:-1:0 typisdefined:16:1:-1:0 isarray:16:1:-1:0
+done SELECT 645
+ready I
+645 rows 22c89626bc302065
+--# 74
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 lanname:19:64:-1:0 lanpltrusted:16:1:-1:0 lanplcallfoid:26:4:-1:0 laninline:26:4:-1:0 lanvalidator:26:4:-1:0 lanacl:1034:-1:-1:0 acldefault:1034:-1:-1:0 lanowner:26:4:-1:0
+done SELECT 1
+ready I
+row 2612 | 12765 | plpgsql | t | 12762 | 12763 | 12764 | null | {=U/postgres,postgres=U/postgres} | 10
+--# 75
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 aggname:19:64:-1:0 aggnamespace:26:4:-1:0 pronargs:21:2:-1:0 proargtypes:30:-1:-1:0 proowner:26:4:-1:0 aggacl:1034:-1:-1:0 acldefault:1034:-1:-1:0
+done SELECT 0
+ready I
+--# 76
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 oprname:19:64:-1:0 oprnamespace:26:4:-1:0 oprowner:26:4:-1:0 oprkind:18:1:-1:0 oprleft:26:4:-1:0 oprright:26:4:-1:0 oprcode:26:4:-1:0
+done SELECT 799
+ready I
+799 rows a7b5861e7aa34454
+--# 77
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 amname:19:64:-1:0 amtype:18:1:-1:0 amhandler:24:4:-1:0
+done SELECT 7
+ready I
+row 2601 | 2 | heap | t | heap_tableam_handler
+row 2601 | 2742 | gin | i | ginhandler
+row 2601 | 3580 | brin | i | brinhandler
+row 2601 | 4000 | spgist | i | spghandler
+row 2601 | 403 | btree | i | bthandler
+row 2601 | 405 | hash | i | hashhandler
+row 2601 | 783 | gist | i | gisthandler
+--# 78
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 opcmethod:26:4:-1:0 opcname:19:64:-1:0 opcnamespace:26:4:-1:0 opcowner:26:4:-1:0
+done SELECT 177
+ready I
+177 rows d039133260a97b9c
+--# 79
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 opfmethod:26:4:-1:0 opfname:19:64:-1:0 opfnamespace:26:4:-1:0 opfowner:26:4:-1:0
+done SELECT 146
+ready I
+146 rows d751d64004db2ca7
+--# 80
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 prsname:19:64:-1:0 prsnamespace:26:4:-1:0 prsstart:26:4:-1:0 prstoken:26:4:-1:0 prsend:26:4:-1:0 prsheadline:26:4:-1:0 prslextype:26:4:-1:0
+done SELECT 1
+ready I
+row 3601 | 3722 | default | 11 | 3717 | 3718 | 3719 | 3720 | 3721
+--# 81
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 tmplname:19:64:-1:0 tmplnamespace:26:4:-1:0 tmplinit:26:4:-1:0 tmpllexize:26:4:-1:0
+done SELECT 5
+ready I
+row 3764 | 12354 | snowball | 11 | 12352 | 12353
+row 3764 | 3727 | simple | 11 | 3725 | 3726
+row 3764 | 3730 | synonym | 11 | 3728 | 3729
+row 3764 | 3733 | ispell | 11 | 3731 | 3732
+row 3764 | 3742 | thesaurus | 11 | 3740 | 3741
+--# 82
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 dictname:19:64:-1:0 dictnamespace:26:4:-1:0 dictowner:26:4:-1:0 dicttemplate:26:4:-1:0 dictinitoption:25:-1:-1:0
+done SELECT 29
+ready I
+row 3600 | 12355 | arabic_stem | 11 | 10 | 12354 | language = 'arabic'
+row 3600 | 12357 | armenian_stem | 11 | 10 | 12354 | language = 'armenian'
+row 3600 | 12359 | basque_stem | 11 | 10 | 12354 | language = 'basque'
+row 3600 | 12361 | catalan_stem | 11 | 10 | 12354 | language = 'catalan'
+row 3600 | 12363 | danish_stem | 11 | 10 | 12354 | language = 'danish', stopwords = 'danish'
+row 3600 | 12365 | dutch_stem | 11 | 10 | 12354 | language = 'dutch', stopwords = 'dutch'
+row 3600 | 12367 | english_stem | 11 | 10 | 12354 | language = 'english', stopwords = 'english'
+row 3600 | 12369 | finnish_stem | 11 | 10 | 12354 | language = 'finnish', stopwords = 'finnish'
+row 3600 | 12371 | french_stem | 11 | 10 | 12354 | language = 'french', stopwords = 'french'
+row 3600 | 12373 | german_stem | 11 | 10 | 12354 | language = 'german', stopwords = 'german'
+row 3600 | 12375 | greek_stem | 11 | 10 | 12354 | language = 'greek'
+row 3600 | 12377 | hindi_stem | 11 | 10 | 12354 | language = 'hindi'
+row 3600 | 12379 | hungarian_stem | 11 | 10 | 12354 | language = 'hungarian', stopwords = 'hungarian'
+row 3600 | 12381 | indonesian_stem | 11 | 10 | 12354 | language = 'indonesian'
+row 3600 | 12383 | irish_stem | 11 | 10 | 12354 | language = 'irish'
+row 3600 | 12385 | italian_stem | 11 | 10 | 12354 | language = 'italian', stopwords = 'italian'
+row 3600 | 12387 | lithuanian_stem | 11 | 10 | 12354 | language = 'lithuanian'
+row 3600 | 12389 | nepali_stem | 11 | 10 | 12354 | language = 'nepali', stopwords = 'nepali'
+row 3600 | 12391 | norwegian_stem | 11 | 10 | 12354 | language = 'norwegian', stopwords = 'norwegian'
+row 3600 | 12393 | portuguese_stem | 11 | 10 | 12354 | language = 'portuguese', stopwords = 'portuguese'
+row 3600 | 12395 | romanian_stem | 11 | 10 | 12354 | language = 'romanian'
+row 3600 | 12397 | russian_stem | 11 | 10 | 12354 | language = 'russian', stopwords = 'russian'
+row 3600 | 12399 | serbian_stem | 11 | 10 | 12354 | language = 'serbian'
+row 3600 | 12401 | spanish_stem | 11 | 10 | 12354 | language = 'spanish', stopwords = 'spanish'
+row 3600 | 12403 | swedish_stem | 11 | 10 | 12354 | language = 'swedish', stopwords = 'swedish'
+row 3600 | 12405 | tamil_stem | 11 | 10 | 12354 | language = 'tamil'
+row 3600 | 12407 | turkish_stem | 11 | 10 | 12354 | language = 'turkish', stopwords = 'turkish'
+row 3600 | 12409 | yiddish_stem | 11 | 10 | 12354 | language = 'yiddish'
+row 3600 | 3765 | simple | 11 | 10 | 3727 | null
+--# 83
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 cfgname:19:64:-1:0 cfgnamespace:26:4:-1:0 cfgowner:26:4:-1:0 cfgparser:26:4:-1:0
+done SELECT 29
+ready I
+row 3602 | 12356 | arabic | 11 | 10 | 3722
+row 3602 | 12358 | armenian | 11 | 10 | 3722
+row 3602 | 12360 | basque | 11 | 10 | 3722
+row 3602 | 12362 | catalan | 11 | 10 | 3722
+row 3602 | 12364 | danish | 11 | 10 | 3722
+row 3602 | 12366 | dutch | 11 | 10 | 3722
+row 3602 | 12368 | english | 11 | 10 | 3722
+row 3602 | 12370 | finnish | 11 | 10 | 3722
+row 3602 | 12372 | french | 11 | 10 | 3722
+row 3602 | 12374 | german | 11 | 10 | 3722
+row 3602 | 12376 | greek | 11 | 10 | 3722
+row 3602 | 12378 | hindi | 11 | 10 | 3722
+row 3602 | 12380 | hungarian | 11 | 10 | 3722
+row 3602 | 12382 | indonesian | 11 | 10 | 3722
+row 3602 | 12384 | irish | 11 | 10 | 3722
+row 3602 | 12386 | italian | 11 | 10 | 3722
+row 3602 | 12388 | lithuanian | 11 | 10 | 3722
+row 3602 | 12390 | nepali | 11 | 10 | 3722
+row 3602 | 12392 | norwegian | 11 | 10 | 3722
+row 3602 | 12394 | portuguese | 11 | 10 | 3722
+row 3602 | 12396 | romanian | 11 | 10 | 3722
+row 3602 | 12398 | russian | 11 | 10 | 3722
+row 3602 | 12400 | serbian | 11 | 10 | 3722
+row 3602 | 12402 | spanish | 11 | 10 | 3722
+row 3602 | 12404 | swedish | 11 | 10 | 3722
+row 3602 | 12406 | tamil | 11 | 10 | 3722
+row 3602 | 12408 | turkish | 11 | 10 | 3722
+row 3602 | 12410 | yiddish | 11 | 10 | 3722
+row 3602 | 3748 | simple | 11 | 10 | 3722
+--# 84
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 fdwname:19:64:-1:0 fdwowner:26:4:-1:0 fdwhandler:24:4:-1:0 fdwvalidator:24:4:-1:0 fdwacl:1034:-1:-1:0 acldefault:1034:-1:-1:0 fdwoptions:25:-1:-1:0
+done SELECT 0
+ready I
+--# 85
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 srvname:19:64:-1:0 srvowner:26:4:-1:0 srvfdw:26:4:-1:0 srvtype:25:-1:-1:0 srvversion:25:-1:-1:0 srvacl:1034:-1:-1:0 acldefault:1034:-1:-1:0 srvoptions:25:-1:-1:0
+done SELECT 0
+ready I
+--# 86
+columns oid:26:4:-1:0 tableoid:26:4:-1:0 defaclrole:26:4:-1:0 defaclnamespace:26:4:-1:0 defaclobjtype:18:1:-1:0 defaclacl:1034:-1:-1:0 acldefault:1034:-1:-1:0
+done SELECT 0
+ready I
+--# 87
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 collname:19:64:-1:0 collnamespace:26:4:-1:0 collowner:26:4:-1:0 collencoding:23:4:-1:0
+done SELECT 7
+ready I
+row 3456 | 100 | default | 11 | 10 | -1
+row 3456 | 12351 | C.utf8 | 11 | 10 | 6
+row 3456 | 811 | pg_c_utf8 | 11 | 10 | 6
+row 3456 | 950 | C | 11 | 10 | -1
+row 3456 | 951 | POSIX | 11 | 10 | -1
+row 3456 | 962 | ucs_basic | 11 | 10 | 6
+row 3456 | 963 | unicode | 11 | 10 | -1
+--# 88
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 conname:19:64:-1:0 connamespace:26:4:-1:0 conowner:26:4:-1:0
+done SELECT 128
+ready I
+128 rows c52c0bbabef73ba7
+--# 89
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 castsource:26:4:-1:0 casttarget:26:4:-1:0 castfunc:26:4:-1:0 castcontext:18:1:-1:0 castmethod:18:1:-1:0
+done SELECT 223
+ready I
+223 rows 7b33662364809bf2
+--# 90
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 trftype:26:4:-1:0 trflang:26:4:-1:0 trffromsql:26:4:-1:0 trftosql:26:4:-1:0
+done SELECT 0
+ready I
+--# 91
+columns inhrelid:26:4:-1:0 inhparent:26:4:-1:0
+done SELECT 0
+ready I
+--# 92
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 evtname:19:64:-1:0 evtenabled:18:1:-1:0 evtevent:19:64:-1:0 evtowner:26:4:-1:0 evttags:25:-1:-1:0 evtfname:24:4:-1:0
+done SELECT 0
+ready I
+--# 93
+columns conrelid:26:4:-1:0 confrelid:26:4:-1:0
+done SELECT 0
+ready I
+--# 94
+columns attrelid:26:4:-1:0 attnum:21:2:-1:0 attname:19:64:-1:0 attstattarget:21:2:-1:0 attstorage:18:1:-1:0 typstorage:18:1:-1:0 attnotnull:16:1:-1:0 atthasdef:16:1:-1:0 attisdropped:16:1:-1:0 attlen:21:2:-1:0 attalign:18:1:-1:0 attislocal:16:1:-1:0 atttypname:25:-1:-1:0 attoptions:25:-1:-1:0 attversion:25:-1:-1:0 attcollation:26:4:-1:0 attfdwoptions:25:-1:-1:0 attcompression:18:1:-1:0 attidentity:18:1:-1:0 attmissingval:2277:-1:-1:0 attgenerated:18:1:-1:0
+done SELECT 34
+ready I
+row customers | 1 | id | null | p | p | t | t | f | 4 | i | t | integer |  | volatile | 0 |  |  |  | null | 
+row customers | 2 | email | null | x | x | t | f | f | -1 | i | t | character varying(255) |  | volatile | 0 |  |  |  | null | 
+row customers | 3 | name | null | x | x | f | f | f | -1 | i | t | text |  | volatile | 0 |  |  |  | null | 
+row customers | 4 | balance | null | m | m | t | t | f | -1 | i | t | numeric(12,2) |  | volatile | 0 |  |  |  | null | 
+row customers | 5 | active | null | p | p | f | t | f | 1 | c | t | boolean |  | volatile | 0 |  |  |  | null | 
+row customers | 6 | tags | null | x | x | f | f | f | -1 | i | t | text[] |  | volatile | 0 |  |  |  | null | 
+row customers | 7 | meta | null | x | x | f | f | f | -1 | i | t | jsonb |  | volatile | 0 |  |  |  | null | 
+row customers | 8 | created_at | null | p | p | t | t | f | 8 | d | t | timestamp with time zone |  | volatile | 0 |  |  |  | null | 
+row orders | 1 | id | null | p | p | t | t | f | 8 | d | t | bigint |  | volatile | 0 |  |  |  | null | 
+row orders | 2 | customer_id | null | p | p | t | f | f | 4 | i | t | integer |  | volatile | 0 |  |  |  | null | 
+row orders | 3 | total | null | m | m | f | f | f | -1 | i | t | numeric(10,2) |  | volatile | 0 |  |  |  | null | 
+row orders | 4 | status | null | x | x | t | t | f | -1 | i | t | character varying(20) |  | volatile | 0 |  |  |  | null | 
+row orders | 5 | placed | null | p | p | f | f | f | 4 | i | t | date |  | volatile | 0 |  |  |  | null | 
+row orders | 6 | note | null | x | x | f | f | f | -1 | i | t | character(3) |  | volatile | 0 |  |  |  | null | 
+row order_lines | 1 | order_id | null | p | p | t | f | f | 8 | d | t | bigint |  | volatile | 0 |  |  |  | null | 
+row order_lines | 2 | line | null | p | p | t | f | f | 4 | i | t | integer |  | volatile | 0 |  |  |  | null | 
+row order_lines | 3 | sku | null | x | x | f | f | f | -1 | i | t | text |  | volatile | 0 |  |  |  | null | 
+row order_lines | 4 | qty | null | p | p | f | f | f | 2 | s | t | smallint |  | volatile | 0 |  |  |  | null | 
+row order_lines | 5 | price | null | p | p | f | f | f | 8 | d | t | double precision |  | volatile | 0 |  |  |  | null | 
+row t1 | 1 | id | null | p | p | t | f | f | 4 | i | t | integer |  | volatile | 0 |  |  |  | null | 
+row t1 | 2 | email | null | x | x | t | f | f | -1 | i | t | character varying(255) |  | volatile | 0 |  |  |  | null | 
+row t1 | 3 | name | null | x | x | f | t | f | -1 | i | t | text |  | volatile | 0 |  |  |  | null | 
+row t1 | 4 | balance | null | m | m | t | t | f | -1 | i | t | numeric(12,2) |  | volatile | 0 |  |  |  | null | 
+row t1 | 5 | active | null | p | p | f | f | f | 1 | c | t | boolean |  | volatile | 0 |  |  |  | null | 
+row t1 | 6 | tags | null | x | x | f | f | f | -1 | i | t | text[] |  | volatile | 0 |  |  |  | null | 
+row t1 | 7 | meta | null | x | x | f | f | f | -1 | i | t | jsonb |  | volatile | 0 |  |  |  | null | 
+row t1 | 8 | created_at | null | p | p | t | t | f | 8 | d | t | timestamp with time zone |  | volatile | 0 |  |  |  | null | 
+row t2 | 1 | id | null | p | p | t | f | f | 8 | d | t | bigint |  | volatile | 0 |  |  |  | null | 
+row t2 | 2 | t1_id | null | p | p | t | f | f | 4 | i | t | integer |  | volatile | 0 |  |  |  | null | 
+row t2 | 3 | total | null | m | m | f | f | f | -1 | i | t | numeric(10,2) |  | volatile | 0 |  |  |  | null | 
+row t2 | 4 | placed | null | p | p | f | f | f | 4 | i | t | date |  | volatile | 0 |  |  |  | null | 
+row t2 | 5 | note | null | x | x | f | f | f | -1 | i | t | character(3) |  | volatile | 0 |  |  |  | null | 
+row t3 | 1 | a | null | p | p | f | f | f | 4 | i | t | integer |  | volatile | 0 |  |  |  | null | 
+row t3 | 2 | b | null | x | x | f | f | f | -1 | i | t | text |  | volatile | 0 |  |  |  | null | 
+--# 95
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 adrelid:26:4:-1:0 adnum:21:2:-1:0 adsrc:25:-1:-1:0
+done SELECT 9
+ready I
+row 2604 | default customers1 | customers | 1 | nextval('public.customers_id_seq'::regclass)
+row 2604 | default customers4 | customers | 4 | 0
+row 2604 | default customers5 | customers | 5 | true
+row 2604 | default customers8 | customers | 8 | now()
+row 2604 | default orders1 | orders | 1 | nextval('public.orders_id_seq'::regclass)
+row 2604 | default orders4 | orders | 4 | 'new'::character varying
+row 2604 | default t13 | t1 | 3 | 'x'::text
+row 2604 | default t14 | t1 | 4 | 0
+row 2604 | default t18 | t1 | 8 | now()
+--# 96
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 conrelid:26:4:-1:0 conname:19:64:-1:0 consrc:25:-1:-1:0 conislocal:16:1:-1:0 convalidated:16:1:-1:0
+done SELECT 1
+ready I
+row 2606 | orders_total_check | orders | orders_total_check | CHECK ((total >= (0)::numeric)) | t | t
+--# 97
+columns partrelid:26:4:-1:0
+done SELECT 0
+ready I
+--# 98
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 indrelid:26:4:-1:0 indexname:19:64:-1:0 indexdef:25:-1:-1:0 indkey:22:-1:-1:0 indisclustered:16:1:-1:0 contype:18:1:-1:0 conname:19:64:-1:0 condeferrable:16:1:-1:0 condeferred:16:1:-1:0 contableoid:26:4:-1:0 conoid:26:4:-1:0 condef:25:-1:-1:0 tablespace:19:64:-1:0 indreloptions:1009:-1:-1:0 indisreplident:16:1:-1:0 parentidx:26:4:-1:0 indnkeyatts:21:2:-1:0 indnatts:21:2:-1:0 indstatcols:1005:-1:-1:0 indstatvals:1005:-1:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 9
+ready I
+row 1259 | customers_email_key | customers | customers_email_key | CREATE UNIQUE INDEX customers_email_key ON public.customers USING btree (email) | 2 | f | u | customers_email_key | f | f | 2606 | customers_email_key | UNIQUE (email) | null | null | f | null | 1 | 1 | null | null | f
+row 1259 | customers_pkey | customers | customers_pkey | CREATE UNIQUE INDEX customers_pkey ON public.customers USING btree (id) | 1 | f | p | customers_pkey | f | f | 2606 | customers_pkey | PRIMARY KEY (id) | null | null | f | null | 1 | 1 | null | null | f
+row 1259 | orders_customer_status | orders | orders_customer_status | CREATE INDEX orders_customer_status ON public.orders USING btree (customer_id, status) | 2 4 | f | null | null | null | null | null | null | null | null | null | f | null | 2 | 2 | null | null | f
+row 1259 | orders_pkey | orders | orders_pkey | CREATE UNIQUE INDEX orders_pkey ON public.orders USING btree (id) | 1 | f | p | orders_pkey | f | f | 2606 | orders_pkey | PRIMARY KEY (id) | null | null | f | null | 1 | 1 | null | null | f
+row 1259 | order_lines_pkey | order_lines | order_lines_pkey | CREATE UNIQUE INDEX order_lines_pkey ON public.order_lines USING btree (order_id, line) | 1 2 | f | p | order_lines_pkey | f | f | 2606 | order_lines_pkey | PRIMARY KEY (order_id, line) | null | null | f | null | 2 | 2 | null | null | f
+row 1259 | t1_email_key | t1 | t1_email_key | CREATE UNIQUE INDEX t1_email_key ON public.t1 USING btree (email) | 2 | f | u | t1_email_key | f | f | 2606 | t1_email_key | UNIQUE (email) | null | null | f | null | 1 | 1 | null | null | f
+row 1259 | t1_pkey | t1 | t1_pkey | CREATE UNIQUE INDEX t1_pkey ON public.t1 USING btree (id) | 1 | f | p | t1_pkey | f | f | 2606 | t1_pkey | PRIMARY KEY (id) | null | null | f | null | 1 | 1 | null | null | f
+row 1259 | t2_i | t2 | t2_i | CREATE INDEX t2_i ON public.t2 USING btree (t1_id, placed) | 2 4 | f | null | null | null | null | null | null | null | null | null | f | null | 2 | 2 | null | null | f
+row 1259 | t2_pkey | t2 | t2_pkey | CREATE UNIQUE INDEX t2_pkey ON public.t2 USING btree (id) | 1 | f | p | t2_pkey | f | f | 2606 | t2_pkey | PRIMARY KEY (id) | null | null | f | null | 1 | 1 | null | null | f
+--# 99
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 stxname:19:64:-1:0 stxnamespace:26:4:-1:0 stxowner:26:4:-1:0 stxrelid:26:4:-1:0 stxstattarget:21:2:-1:0
+done SELECT 0
+ready I
+--# 100
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 conrelid:26:4:-1:0 conname:19:64:-1:0 confrelid:26:4:-1:0 conindid:26:4:-1:0 condef:25:-1:-1:0
+done SELECT 0
+ready I
+--# 101
+columns tgrelid:26:4:-1:0 tgname:19:64:-1:0 tgdef:25:-1:-1:0 tgenabled:18:1:-1:0 tableoid:26:4:-1:0 oid:26:4:-1:0 tgispartition:16:1:-1:0
+done SELECT 0
+ready I
+--# 102
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 rulename:19:64:-1:0 ruletable:26:4:-1:0 ev_type:18:1:-1:0 is_instead:16:1:-1:0 ev_enabled:18:1:-1:0
+done SELECT 145
+ready I
+145 rows 310c6af919816380
+--# 103
+columns oid:26:4:-1:0 tableoid:26:4:-1:0 polrelid:26:4:-1:0 polname:19:64:-1:0 polcmd:18:1:-1:0 polpermissive:16:1:-1:0 polroles:25:-1:-1:0 polqual:25:-1:-1:0 polwithcheck:25:-1:-1:0
+done SELECT 0
+ready I
+--# 104
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 pubname:19:64:-1:0 pubowner:26:4:-1:0 puballtables:16:1:-1:0 pubinsert:16:1:-1:0 pubupdate:16:1:-1:0 pubdelete:16:1:-1:0 pubtruncate:16:1:-1:0 pubviaroot:16:1:-1:0
+done SELECT 0
+ready I
+--# 105
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 prpubid:26:4:-1:0 prrelid:26:4:-1:0 prrelqual:25:-1:-1:0 prattrs:1003:-1:-1:0
+done SELECT 0
+ready I
+--# 106
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 pnpubid:26:4:-1:0 pnnspid:26:4:-1:0
+done SELECT 0
+ready I
+--# 107
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 subname:19:64:-1:0 subowner:26:4:-1:0 subconninfo:25:-1:-1:0 subslotname:19:64:-1:0 subsynccommit:25:-1:-1:0 subpublications:1009:-1:-1:0 subbinary:16:1:-1:0 substream:18:1:-1:0 subtwophasestate:18:1:-1:0 subdisableonerr:16:1:-1:0 subpasswordrequired:16:1:-1:0 subrunasowner:16:1:-1:0 suborigin:25:-1:-1:0 suboriginremotelsn:25:-1:-1:0 subenabled:16:1:-1:0 subfailover:16:1:-1:0
+done SELECT 0
+ready I
+--# 108
+columns classid:26:4:-1:0 objid:26:4:-1:0 refobjid:26:4:-1:0
+done SELECT 0
+ready I
+--# 109
+columns oid:26:4:-1:0 lomowner:26:4:-1:0 lomacl:1034:-1:-1:0 acldefault:1034:-1:-1:0
+done SELECT 0
+ready I
+--# 110
+columns classid:26:4:-1:0 objid:26:4:-1:0 refclassid:26:4:-1:0 refobjid:26:4:-1:0 deptype:18:1:-1:0
+done SELECT 1854
+ready I
+1854 rows 2572b16f80e32ce6
+--# 111
+columns attrelid:26:4:-1:0
+done SELECT 1
+ready I
+row 6100
+--# 112
+columns objoid:26:4:-1:0 classoid:26:4:-1:0 objsubid:23:4:-1:0 privtype:18:1:-1:0 initprivs:1034:-1:-1:0
+done SELECT 223
+ready I
+223 rows af4a928a201f4fbd
+--# 113
+columns description:25:-1:-1:0 classoid:26:4:-1:0 objoid:26:4:-1:0 objsubid:23:4:-1:0
+done SELECT 4434
+ready I
+4434 rows 06b324416081c6a1
+--# 114
+columns label:25:-1:-1:0 provider:25:-1:-1:0 classoid:26:4:-1:0 objoid:26:4:-1:0 objsubid:23:4:-1:0
+done SELECT 0
+ready I
+--# 115
+columns current_schemas:1003:-1:-1:0
+done SELECT 1
+ready I
+row {}
+--# 116
+columns format_type:25:-1:-1:0 seqstart:20:8:-1:0 seqincrement:20:8:-1:0 seqmax:20:8:-1:0 seqmin:20:8:-1:0 seqcache:20:8:-1:0 seqcycle:16:1:-1:0
+done SELECT 1
+ready I
+row integer | 1 | 1 | 2147483647 | 1 | 1 | f
+--# 117
+columns format_type:25:-1:-1:0 seqstart:20:8:-1:0 seqincrement:20:8:-1:0 seqmax:20:8:-1:0 seqmin:20:8:-1:0 seqcache:20:8:-1:0 seqcycle:16:1:-1:0
+done SELECT 1
+ready I
+row bigint | 1 | 1 | 9223372036854775807 | 1 | 1 | f
+--# 118
+columns last_value:20:8:-1:0 is_called:16:1:-1:0
+done SELECT 1
+ready I
+row 2 | t
+--# 119
+columns last_value:20:8:-1:0 is_called:16:1:-1:0
+done SELECT 1
+ready I
+row 1 | f
+--# 120
+columns tableoid:26:4:-1:0 oid:26:4:-1:0 datname:19:64:-1:0 datdba:26:4:-1:0 encoding:19:64:-1:0 datcollate:25:-1:-1:0 datctype:25:-1:-1:0 datfrozenxid:28:4:-1:0 datacl:1034:-1:-1:0 acldefault:1034:-1:-1:0 datistemplate:16:1:-1:0 datconnlimit:23:4:-1:0 datminmxid:28:4:-1:0 datlocprovider:18:1:-1:0 datlocale:25:-1:-1:0 datcollversion:25:-1:-1:0 daticurules:25:-1:-1:0 tablespace:19:64:-1:0 description:25:-1:-1:0
+done SELECT 1
+ready I
+row 1262 | 2 | o | 10 | UTF8 | C | C | volatile | null | {=Tc/postgres,postgres=CTc/postgres} | f | -1 | volatile | c | null | null | null | pg_default | null
+--# 121
+columns provider:25:-1:-1:0 label:25:-1:-1:0
+done SELECT 0
+ready I
+--# 122
+columns unnest:25:-1:-1:0
+done SELECT 0
+ready I
+--# 123
+columns rolname:19:64:-1:0 unnest:25:-1:-1:0
+done SELECT 0
+ready I
+--# 124
+parsed
+bound
+columns count:20:8:-1:0
+done SELECT 1
+ready I
+row 1
+--# 125
+columns current_database:19:64:-1:0
+done SELECT 1
+ready I
+row o
+--# 126
+parsed
+bound
+columns column_name:19:64:-1:0 ?column?:16:1:-1:0 udt_name:19:64:-1:0 character_maximum_length:23:4:-1:0 numeric_precision:23:4:-1:0 numeric_precision_radix:23:4:-1:0 numeric_scale:23:4:-1:0 datetime_precision:23:4:-1:0 ?column?:23:4:-1:0 column_default:1043:-1:-1:0 description:25:-1:-1:0 identity_increment:1043:-1:-1:0
+done SELECT 6
+ready I
+row age | t | int8 | null | 64 | 2 | 0 | null | 64 | null | null | null
+row created_at | t | timestamptz | null | null | null | null | 6 | 64 | null | null | null
+row deleted_at | t | timestamptz | null | null | null | null | 6 | 64 | null | null | null
+row id | f | int8 | null | 64 | 2 | 0 | null | 64 | nextval('gus_id_seq'::regclass) | null | null
+row name | t | varchar | 40 | null | null | null | null | -8 | null | null | null
+row updated_at | t | timestamptz | null | null | null | null | 6 | 64 | null | null | null
+--# 127
+columns id:20:8:-1:0 created_at:1184:8:-1:0 updated_at:1184:8:-1:0 deleted_at:1184:8:-1:0 name:1043:-1:44:0 age:20:8:-1:0
+done SELECT 0
+ready I
+--# 128
+parsed
+bound
+columns constraint_name:19:64:-1:0
+done SELECT 0
+ready I
+--# 129
+parsed
+bound
+columns column_name:19:64:-1:0 constraint_name:19:64:-1:0 constraint_type:1043:-1:-1:0
+done SELECT 1
+ready I
+row id | gus_pkey | PRIMARY KEY
+--# 130
+parsed
+bound
+columns column_name:19:64:-1:0 data_type:25:-1:-1:0
+done SELECT 6
+ready I
+row age | bigint
+row created_at | timestamp with time zone
+row deleted_at | timestamp with time zone
+row id | bigint
+row name | character varying(40)
+row updated_at | timestamp with time zone
+--# 131
+parsed
+bound
+columns description:25:-1:-1:0
+done SELECT 0
+ready I
+--# 132
+parsed
+bound
+columns count:20:8:-1:0
+done SELECT 1
+ready I
+row 1
+--# 133
+columns count:20:8:-1:0
+done SELECT 1
+ready I
+row 0
+--# 134
+parsed
+bound
+columns table_name:19:64:-1:0
+done SELECT 14
+ready I
+row auth_group
+row auth_group_permissions
+row customers
+row django_content_type
+row django_migrations
+row gus
+row k1
+row order_lines
+row orders
+row sus
+row t1
+row t2
+row t3
+row tu
+--# 135
+columns id:23:4:-1:0 email:1043:-1:259:0 name:25:-1:-1:0 balance:1700:-1:786438:0 active:16:1:-1:0 tags:1009:-1:-1:0 meta:3802:-1:-1:0 created_at:1184:8:-1:0
+done SELECT 0
+ready I
+--# 136
+parsed
+bound
+columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 table_type:1043:-1:-1:0 self_referencing_column_name:19:64:-1:0 reference_generation:1043:-1:-1:0 user_defined_type_catalog:19:64:-1:0 user_defined_type_schema:19:64:-1:0 user_defined_type_name:19:64:-1:0 is_insertable_into:1043:-1:7:0 is_typed:1043:-1:7:0 commit_action:1043:-1:-1:0
+done SELECT 1
+ready I
+row o | public | t1 | BASE TABLE | null | null | null | null | null | YES | NO | null
+--# 137
+parsed
+bound
+columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0 ordinal_position:23:4:-1:0 column_default:1043:-1:-1:0 is_nullable:1043:-1:7:0 data_type:1043:-1:-1:0 character_maximum_length:23:4:-1:0 character_octet_length:23:4:-1:0 numeric_precision:23:4:-1:0 numeric_precision_radix:23:4:-1:0 numeric_scale:23:4:-1:0 datetime_precision:23:4:-1:0 interval_type:1043:-1:-1:0 interval_precision:23:4:-1:0 character_set_catalog:19:64:-1:0 character_set_schema:19:64:-1:0 character_set_name:19:64:-1:0 collation_catalog:19:64:-1:0 collation_schema:19:64:-1:0 collation_name:19:64:-1:0 domain_catalog:19:64:-1:0 domain_schema:19:64:-1:0 domain_name:19:64:-1:0 udt_catalog:19:64:-1:0 udt_schema:19:64:-1:0 udt_name:19:64:-1:0 scope_catalog:19:64:-1:0 scope_schema:19:64:-1:0 scope_name:19:64:-1:0 maximum_cardinality:23:4:-1:0 dtd_identifier:19:64:-1:0 is_self_referencing:1043:-1:7:0 is_identity:1043:-1:7:0 identity_generation:1043:-1:-1:0 identity_start:1043:-1:-1:0 identity_increment:1043:-1:-1:0 identity_maximum:1043:-1:-1:0 identity_minimum:1043:-1:-1:0 identity_cycle:1043:-1:7:0 is_generated:1043:-1:-1:0 generation_expression:1043:-1:-1:0 is_updatable:1043:-1:7:0
+done SELECT 8
+ready I
+row o | public | t1 | active | 5 | null | YES | boolean | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | bool | null | null | null | null | 5 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES
+row o | public | t1 | balance | 4 | 0 | NO | numeric | null | null | 12 | 10 | 2 | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | numeric | null | null | null | null | 4 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES
+row o | public | t1 | created_at | 8 | now() | NO | timestamp with time zone | null | null | null | null | null | 6 | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | timestamptz | null | null | null | null | 8 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES
+row o | public | t1 | email | 2 | null | NO | character varying | 255 | 1020 | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | varchar | null | null | null | null | 2 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES
+row o | public | t1 | id | 1 | null | NO | integer | null | null | 32 | 2 | 0 | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | int4 | null | null | null | null | 1 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES
+row o | public | t1 | meta | 7 | null | YES | jsonb | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | jsonb | null | null | null | null | 7 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES
+row o | public | t1 | name | 3 | 'x'::text | YES | text | null | 1073741824 | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | text | null | null | null | null | 3 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES
+row o | public | t1 | tags | 6 | null | YES | ARRAY | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | _text | null | null | null | null | 6 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES
+--# 138
+columns id:23:4:-1:0 a:1043:-1:259:0 created_at:1184:8:-1:0 updated_at:1184:8:-1:0
+done SELECT 0
+ready I
+--# 139
+parsed
+bound
+columns namespace_name:19:64:-1:0
+done SELECT 1
+ready I
+row public
+--# 140
+parsed
+bound
+columns table_name:19:64:-1:0 namespace:19:64:-1:0 is_partition:16:1:-1:0 has_subclass:16:1:-1:0 has_row_level_security:16:1:-1:0 reloptions:1009:-1:-1:0 description:25:-1:-1:0
+done SELECT 14
+ready I
+row auth_group | public | f | f | f | null | null
+row auth_group_permissions | public | f | f | f | null | null
+row customers | public | f | f | f | null | null
+row django_content_type | public | f | f | f | null | null
+row django_migrations | public | f | f | f | null | null
+row gus | public | f | f | f | null | null
+row k1 | public | f | f | f | null | null
+row order_lines | public | f | f | f | null | null
+row orders | public | f | f | f | null | null
+row sus | public | f | f | f | null | null
+row t1 | public | f | f | f | null | null
+row t2 | public | f | f | f | null | null
+row t3 | public | f | f | f | null | null
+row tu | public | f | f | f | null | null
+--# 141
+parsed
+bound
+columns namespace:19:64:-1:0 table_name:19:64:-1:0 constraint_name:19:64:-1:0 constraint_type:18:1:-1:0 constraint_definition:25:-1:-1:0 is_deferrable:16:1:-1:0 is_deferred:16:1:-1:0
+done SELECT 1
+ready I
+row public | orders | orders_total_check | c | CHECK ((total >= (0)::numeric)) | f | f
+--# 142
+parsed
+bound
+columns view_name:19:64:-1:0 view_sql:25:-1:-1:0 namespace:19:64:-1:0 description:25:-1:-1:0
+done SELECT 0
+ready I
+--# 143
+parsed
+bound
+columns name:19:64:-1:0 value:19:64:-1:0 namespace:19:64:-1:0 description:25:-1:-1:0
+done SELECT 0
+ready I
+--# 144
+parsed
+bound
+columns name:19:64:-1:0 namespace:19:64:-1:0
+done SELECT 0
+ready I
+--# 145
+parsed
+bound
+columns namespace:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0 formatted_type:25:-1:-1:0 numeric_precision:23:4:-1:0 numeric_scale:23:4:-1:0 numeric_precision_radix:23:4:-1:0 datetime_precision:23:4:-1:0 data_type:1043:-1:-1:0 type_schema_name:19:64:-1:0 full_data_type:19:64:-1:0 column_default:25:-1:-1:0 is_nullable:1043:-1:7:0 is_identity:1043:-1:7:0 character_maximum_length:23:4:-1:0 description:25:-1:-1:0
+done SELECT 62
+ready I
+62 rows 70198865dd0ea992
+--# 146
+parsed
+bound
+columns con_id:26:4:-1:0 child_column:19:64:-1:0 parent_table:19:64:-1:0 parent_column:19:64:-1:0 confdeltype:18:1:-1:0 confupdtype:18:1:-1:0 referenced_schema_name:19:64:-1:0 constraint_name:19:64:-1:0 child:21:2:-1:0 parent:21:2:-1:0 table_name:19:64:-1:0 namespace:19:64:-1:0 condeferrable:16:1:-1:0 condeferred:16:1:-1:0
+done SELECT 0
+ready I
+--# 147
+parsed
+bound
+columns namespace:19:64:-1:0 index_name:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0 is_unique:16:1:-1:0 is_primary_key:16:1:-1:0 column_index:23:4:-1:0 opclass:19:64:-1:0 opcdefault:16:1:-1:0 index_algo:19:64:-1:0 column_order:25:-1:-1:0 nulls_first:16:1:-1:0 condeferrable:16:1:-1:0 condeferred:16:1:-1:0
+done SELECT 27
+ready I
+row public | auth_group_name_key | auth_group | name | t | f | 0 | text_ops | t | btree | ASC | f | f | f
+row public | auth_group_pkey | auth_group | id | t | t | 0 | int4_ops | t | btree | ASC | f | f | f
+row public | auth_group_permissions_group_id_b120cbf9 | auth_group_permissions | group_id | f | f | 0 | int4_ops | t | btree | ASC | f | null | null
+row public | auth_group_permissions_group_id_permission_id_0cd325b0_uniq | auth_group_permissions | group_id | t | f | 0 | int4_ops | t | btree | ASC | f | f | f
+row public | auth_group_permissions_group_id_permission_id_0cd325b0_uniq | auth_group_permissions | permission_id | t | f | 1 | int4_ops | t | btree | ASC | f | f | f
+row public | auth_group_permissions_pkey | auth_group_permissions | id | t | t | 0 | int8_ops | t | btree | ASC | f | f | f
+row public | customers_email_key | customers | email | t | f | 0 | text_ops | t | btree | ASC | f | f | f
+row public | customers_pkey | customers | id | t | t | 0 | int4_ops | t | btree | ASC | f | f | f
+row public | django_content_type_pkey | django_content_type | id | t | t | 0 | int4_ops | t | btree | ASC | f | f | f
+row public | django_migrations_pkey | django_migrations | id | t | t | 0 | int8_ops | t | btree | ASC | f | f | f
+row public | gus_pkey | gus | id | t | t | 0 | int8_ops | t | btree | ASC | f | f | f
+row public | idx_gus_deleted_at | gus | deleted_at | f | f | 0 | timestamptz_ops | t | btree | ASC | f | null | null
+row public | k1_pkey | k1 | id | t | t | 0 | int4_ops | t | btree | ASC | f | f | f
+row public | order_lines_pkey | order_lines | order_id | t | t | 0 | int8_ops | t | btree | ASC | f | f | f
+row public | order_lines_pkey | order_lines | line | t | t | 1 | int4_ops | t | btree | ASC | f | f | f
+row public | orders_customer_status | orders | customer_id | f | f | 0 | int4_ops | t | btree | ASC | f | null | null
+row public | orders_customer_status | orders | status | f | f | 1 | text_ops | t | btree | ASC | f | null | null
+row public | orders_pkey | orders | id | t | t | 0 | int8_ops | t | btree | ASC | f | f | f
+row public | sus_n_key | sus | n | t | f | 0 | text_ops | t | btree | ASC | f | f | f
+row public | sus_pkey | sus | id | t | t | 0 | int4_ops | t | btree | ASC | f | f | f
+row public | t1_email_key | t1 | email | t | f | 0 | text_ops | t | btree | ASC | f | f | f
+row public | t1_pkey | t1 | id | t | t | 0 | int4_ops | t | btree | ASC | f | f | f
+row public | t2_i | t2 | t1_id | f | f | 0 | int4_ops | t | btree | ASC | f | null | null
+row public | t2_i | t2 | placed | f | f | 1 | date_ops | t | btree | ASC | f | null | null
+row public | t2_pkey | t2 | id | t | t | 0 | int8_ops | t | btree | ASC | f | f | f
+row public | PK_c6296306870ae051f12e5c08f98 | tu | id | t | t | 0 | int4_ops | t | btree | ASC | f | f | f
+row public | UQ_fd86d820f21c4e9e951c2fcc797 | tu | n | t | f | 0 | text_ops | t | btree | ASC | f | f | f
+--# 148
+parsed
+bound
+columns name:19:64:-1:0 namespace:19:64:-1:0 definition:25:-1:-1:0
+done SELECT 0
+ready I
+--# 149
+columns extension_name:19:64:-1:0 extension_version:25:-1:-1:0 extension_relocatable:16:1:-1:0 extension_schema:19:64:-1:0
+done SELECT 1
+ready I
+row plpgsql | 1.0 | f | pg_catalog
+--# 150
+parsed
+bound
+columns sequence_name:19:64:-1:0 namespace:19:64:-1:0 start_value:20:8:-1:0 min_value:20:8:-1:0 max_value:20:8:-1:0 increment_by:20:8:-1:0 cycle:16:1:-1:0 cache_size:20:8:-1:0
+done SELECT 6
+ready I
+row customers_id_seq | public | 1 | 1 | 2147483647 | 1 | f | 0
+row gus_id_seq | public | 1 | 1 | 9223372036854775807 | 1 | f | 0
+row k1_id_seq | public | 1 | 1 | 2147483647 | 1 | f | 0
+row orders_id_seq | public | 1 | 1 | 9223372036854775807 | 1 | f | 0
+row sus_id_seq | public | 1 | 1 | 2147483647 | 1 | f | 0
+row tu_id_seq | public | 1 | 1 | 2147483647 | 1 | f | 0
+--# 151
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Type:25:-1:-1:0 Owner:19:64:-1:0
+done SELECT 24
+ready I
+row public | auth_group | table | postgres
+row public | auth_group_id_seq | sequence | postgres
+row public | auth_group_permissions | table | postgres
+row public | auth_group_permissions_id_seq | sequence | postgres
+row public | customers | table | postgres
+row public | customers_id_seq | sequence | postgres
+row public | django_content_type | table | postgres
+row public | django_content_type_id_seq | sequence | postgres
+row public | django_migrations | table | postgres
+row public | django_migrations_id_seq | sequence | postgres
+row public | gus | table | postgres
+row public | gus_id_seq | sequence | postgres
+row public | k1 | table | postgres
+row public | k1_id_seq | sequence | postgres
+row public | order_lines | table | postgres
+row public | orders | table | postgres
+row public | orders_id_seq | sequence | postgres
+row public | sus | table | postgres
+row public | sus_id_seq | sequence | postgres
+row public | t1 | table | postgres
+row public | t2 | table | postgres
+row public | t3 | table | postgres
+row public | tu | table | postgres
+row public | tu_id_seq | sequence | postgres
+--# 152
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Type:25:-1:-1:0 Owner:19:64:-1:0 Persistence:25:-1:-1:0 Access method:19:64:-1:0 Size:25:-1:-1:0 Description:25:-1:-1:0
+done SELECT 24
+ready I
+row public | auth_group | table | postgres | permanent | heap | 0 bytes | null
+row public | auth_group_id_seq | sequence | postgres | permanent | null | 8192 bytes | null
+row public | auth_group_permissions | table | postgres | permanent | heap | 0 bytes | null
+row public | auth_group_permissions_id_seq | sequence | postgres | permanent | null | 8192 bytes | null
+row public | customers | table | postgres | permanent | heap | 16 kB | null
+row public | customers_id_seq | sequence | postgres | permanent | null | 8192 bytes | null
+row public | django_content_type | table | postgres | permanent | heap | 0 bytes | null
+row public | django_content_type_id_seq | sequence | postgres | permanent | null | 8192 bytes | null
+row public | django_migrations | table | postgres | permanent | heap | 8192 bytes | null
+row public | django_migrations_id_seq | sequence | postgres | permanent | null | 8192 bytes | null
+row public | gus | table | postgres | permanent | heap | 0 bytes | null
+row public | gus_id_seq | sequence | postgres | permanent | null | 8192 bytes | null
+row public | k1 | table | postgres | permanent | heap | 0 bytes | null
+row public | k1_id_seq | sequence | postgres | permanent | null | 8192 bytes | null
+row public | order_lines | table | postgres | permanent | heap | 8192 bytes | null
+row public | orders | table | postgres | permanent | heap | 0 bytes | null
+row public | orders_id_seq | sequence | postgres | permanent | null | 8192 bytes | null
+row public | sus | table | postgres | permanent | heap | 0 bytes | null
+row public | sus_id_seq | sequence | postgres | permanent | null | 8192 bytes | null
+row public | t1 | table | postgres | permanent | heap | 8192 bytes | null
+row public | t2 | table | postgres | permanent | heap | 0 bytes | null
+row public | t3 | table | postgres | permanent | heap | 8192 bytes | null
+row public | tu | table | postgres | permanent | heap | 8192 bytes | null
+row public | tu_id_seq | sequence | postgres | permanent | null | 8192 bytes | null
+--# 153
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Type:25:-1:-1:0 Owner:19:64:-1:0
+done SELECT 14
+ready I
+row public | auth_group | table | postgres
+row public | auth_group_permissions | table | postgres
+row public | customers | table | postgres
+row public | django_content_type | table | postgres
+row public | django_migrations | table | postgres
+row public | gus | table | postgres
+row public | k1 | table | postgres
+row public | order_lines | table | postgres
+row public | orders | table | postgres
+row public | sus | table | postgres
+row public | t1 | table | postgres
+row public | t2 | table | postgres
+row public | t3 | table | postgres
+row public | tu | table | postgres
+--# 154
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Type:25:-1:-1:0 Owner:19:64:-1:0 Persistence:25:-1:-1:0 Access method:19:64:-1:0 Size:25:-1:-1:0 Description:25:-1:-1:0
+done SELECT 14
+ready I
+row public | auth_group | table | postgres | permanent | heap | 0 bytes | null
+row public | auth_group_permissions | table | postgres | permanent | heap | 0 bytes | null
+row public | customers | table | postgres | permanent | heap | 16 kB | null
+row public | django_content_type | table | postgres | permanent | heap | 0 bytes | null
+row public | django_migrations | table | postgres | permanent | heap | 8192 bytes | null
+row public | gus | table | postgres | permanent | heap | 0 bytes | null
+row public | k1 | table | postgres | permanent | heap | 0 bytes | null
+row public | order_lines | table | postgres | permanent | heap | 8192 bytes | null
+row public | orders | table | postgres | permanent | heap | 0 bytes | null
+row public | sus | table | postgres | permanent | heap | 0 bytes | null
+row public | t1 | table | postgres | permanent | heap | 8192 bytes | null
+row public | t2 | table | postgres | permanent | heap | 0 bytes | null
+row public | t3 | table | postgres | permanent | heap | 8192 bytes | null
+row public | tu | table | postgres | permanent | heap | 8192 bytes | null
+--# 155
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Type:25:-1:-1:0 Owner:19:64:-1:0 Table:19:64:-1:0
+done SELECT 23
+ready I
+row public | PK_c6296306870ae051f12e5c08f98 | index | postgres | tu
+row public | UQ_fd86d820f21c4e9e951c2fcc797 | index | postgres | tu
+row public | auth_group_name_key | index | postgres | auth_group
+row public | auth_group_permissions_group_id_b120cbf9 | index | postgres | auth_group_permissions
+row public | auth_group_permissions_group_id_permission_id_0cd325b0_uniq | index | postgres | auth_group_permissions
+row public | auth_group_permissions_pkey | index | postgres | auth_group_permissions
+row public | auth_group_pkey | index | postgres | auth_group
+row public | customers_email_key | index | postgres | customers
+row public | customers_pkey | index | postgres | customers
+row public | django_content_type_pkey | index | postgres | django_content_type
+row public | django_migrations_pkey | index | postgres | django_migrations
+row public | gus_pkey | index | postgres | gus
+row public | idx_gus_deleted_at | index | postgres | gus
+row public | k1_pkey | index | postgres | k1
+row public | order_lines_pkey | index | postgres | order_lines
+row public | orders_customer_status | index | postgres | orders
+row public | orders_pkey | index | postgres | orders
+row public | sus_n_key | index | postgres | sus
+row public | sus_pkey | index | postgres | sus
+row public | t1_email_key | index | postgres | t1
+row public | t1_pkey | index | postgres | t1
+row public | t2_i | index | postgres | t2
+row public | t2_pkey | index | postgres | t2
+--# 156
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Type:25:-1:-1:0 Owner:19:64:-1:0 Table:19:64:-1:0 Persistence:25:-1:-1:0 Access method:19:64:-1:0 Size:25:-1:-1:0 Description:25:-1:-1:0
+done SELECT 23
+ready I
+row public | PK_c6296306870ae051f12e5c08f98 | index | postgres | tu | permanent | btree | 8192 bytes | null
+row public | UQ_fd86d820f21c4e9e951c2fcc797 | index | postgres | tu | permanent | btree | 8192 bytes | null
+row public | auth_group_name_key | index | postgres | auth_group | permanent | btree | 8192 bytes | null
+row public | auth_group_permissions_group_id_b120cbf9 | index | postgres | auth_group_permissions | permanent | btree | 8192 bytes | null
+row public | auth_group_permissions_group_id_permission_id_0cd325b0_uniq | index | postgres | auth_group_permissions | permanent | btree | 8192 bytes | null
+row public | auth_group_permissions_pkey | index | postgres | auth_group_permissions | permanent | btree | 8192 bytes | null
+row public | auth_group_pkey | index | postgres | auth_group | permanent | btree | 8192 bytes | null
+row public | customers_email_key | index | postgres | customers | permanent | btree | 16 kB | null
+row public | customers_pkey | index | postgres | customers | permanent | btree | 16 kB | null
+row public | django_content_type_pkey | index | postgres | django_content_type | permanent | btree | 8192 bytes | null
+row public | django_migrations_pkey | index | postgres | django_migrations | permanent | btree | 8192 bytes | null
+row public | gus_pkey | index | postgres | gus | permanent | btree | 8192 bytes | null
+row public | idx_gus_deleted_at | index | postgres | gus | permanent | btree | 8192 bytes | null
+row public | k1_pkey | index | postgres | k1 | permanent | btree | 8192 bytes | null
+row public | order_lines_pkey | index | postgres | order_lines | permanent | btree | 8192 bytes | null
+row public | orders_customer_status | index | postgres | orders | permanent | btree | 8192 bytes | null
+row public | orders_pkey | index | postgres | orders | permanent | btree | 8192 bytes | null
+row public | sus_n_key | index | postgres | sus | permanent | btree | 8192 bytes | null
+row public | sus_pkey | index | postgres | sus | permanent | btree | 8192 bytes | null
+row public | t1_email_key | index | postgres | t1 | permanent | btree | 8192 bytes | null
+row public | t1_pkey | index | postgres | t1 | permanent | btree | 8192 bytes | null
+row public | t2_i | index | postgres | t2 | permanent | btree | 8192 bytes | null
+row public | t2_pkey | index | postgres | t2 | permanent | btree | 8192 bytes | null
+--# 157
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Type:25:-1:-1:0 Owner:19:64:-1:0
+done SELECT 0
+ready I
+--# 158
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Type:25:-1:-1:0 Owner:19:64:-1:0
+done SELECT 10
+ready I
+row public | auth_group_id_seq | sequence | postgres
+row public | auth_group_permissions_id_seq | sequence | postgres
+row public | customers_id_seq | sequence | postgres
+row public | django_content_type_id_seq | sequence | postgres
+row public | django_migrations_id_seq | sequence | postgres
+row public | gus_id_seq | sequence | postgres
+row public | k1_id_seq | sequence | postgres
+row public | orders_id_seq | sequence | postgres
+row public | sus_id_seq | sequence | postgres
+row public | tu_id_seq | sequence | postgres
+--# 159
+columns Name:19:64:-1:0 Owner:19:64:-1:0
+done SELECT 1
+ready I
+row public | pg_database_owner
+--# 160
+columns Name:19:64:-1:0 Owner:19:64:-1:0 Access privileges:25:-1:-1:0 Description:25:-1:-1:0
+done SELECT 1
+ready I
+row public | pg_database_owner | pg_database_owner=UC/pg_database_owner\n=U/pg_database_owner | standard public schema
+--# 161
+columns rolname:19:64:-1:0 rolsuper:16:1:-1:0 rolinherit:16:1:-1:0 rolcreaterole:16:1:-1:0 rolcreatedb:16:1:-1:0 rolcanlogin:16:1:-1:0 rolconnlimit:23:4:-1:0 rolvaliduntil:1184:8:-1:0 rolreplication:16:1:-1:0 rolbypassrls:16:1:-1:0
+done SELECT 1
+ready I
+row postgres | t | t | t | t | t | -1 | null | t | t
+--# 162
+columns Schema:19:64:-1:0 Name:25:-1:-1:0 Description:25:-1:-1:0
+done SELECT 0
+ready I
+--# 163
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Result data type:25:-1:-1:0 Argument data types:25:-1:-1:0 Type:25:-1:-1:0
+done SELECT 0
+ready I
+--# 164
+columns Name:19:64:-1:0 Version:25:-1:-1:0 Schema:19:64:-1:0 Description:25:-1:-1:0
+done SELECT 1
+ready I
+row plpgsql | 1.0 | pg_catalog | PL/pgSQL procedural language
+--# 165
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Type:25:-1:-1:0 Access privileges:25:-1:-1:0 Column privileges:25:-1:-1:0 Policies:25:-1:-1:0
+done SELECT 24
+ready I
+row public | auth_group | table | null |  | 
+row public | auth_group_id_seq | sequence | null |  | 
+row public | auth_group_permissions | table | null |  | 
+row public | auth_group_permissions_id_seq | sequence | null |  | 
+row public | customers | table | null |  | 
+row public | customers_id_seq | sequence | null |  | 
+row public | django_content_type | table | null |  | 
+row public | django_content_type_id_seq | sequence | null |  | 
+row public | django_migrations | table | null |  | 
+row public | django_migrations_id_seq | sequence | null |  | 
+row public | gus | table | null |  | 
+row public | gus_id_seq | sequence | null |  | 
+row public | k1 | table | null |  | 
+row public | k1_id_seq | sequence | null |  | 
+row public | order_lines | table | null |  | 
+row public | orders | table | null |  | 
+row public | orders_id_seq | sequence | null |  | 
+row public | sus | table | null |  | 
+row public | sus_id_seq | sequence | null |  | 
+row public | t1 | table | null |  | 
+row public | t2 | table | null |  | 
+row public | t3 | table | null |  | 
+row public | tu | table | null |  | 
+row public | tu_id_seq | sequence | null |  | 
+--# 166
+columns Name:19:64:-1:0 Owner:19:64:-1:0 Location:25:-1:-1:0
+done SELECT 2
+ready I
+row pg_default | postgres | 
+row pg_global | postgres | 
+--# 167
+columns Schema:19:64:-1:0 Name:25:-1:-1:0 Object:25:-1:-1:0 Description:25:-1:-1:0
+done SELECT 0
+ready I
+--# 168
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Type:25:-1:-1:0 Collation:19:64:-1:0 Nullable:25:-1:-1:0 Default:25:-1:-1:0 Check:25:-1:-1:0
+done SELECT 0
+ready I
+--# 169
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Left arg type:25:-1:-1:0 Right arg type:25:-1:-1:0 Result type:25:-1:-1:0 Description:25:-1:-1:0
+done SELECT 0
+ready I
+--# 170
+columns Name:19:64:-1:0 Event:19:64:-1:0 Owner:19:64:-1:0 Enabled:25:-1:-1:0 Function:24:4:-1:0 Tags:25:-1:-1:0
+done SELECT 0
+ready I
+--# 171
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Source:19:64:-1:0 Destination:19:64:-1:0 Default?:25:-1:-1:0
+done SELECT 0
+ready I
+--# 172
+columns Source type:25:-1:-1:0 Target type:25:-1:-1:0 Function:19:64:-1:0 Implicit?:25:-1:-1:0
+done SELECT 229
+ready I
+229 rows d7238ad995876ad8
+--# 173
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Description:25:-1:-1:0
+done SELECT 29
+ready I
+row pg_catalog | arabic | configuration for arabic language
+row pg_catalog | armenian | configuration for armenian language
+row pg_catalog | basque | configuration for basque language
+row pg_catalog | catalan | configuration for catalan language
+row pg_catalog | danish | configuration for danish language
+row pg_catalog | dutch | configuration for dutch language
+row pg_catalog | english | configuration for english language
+row pg_catalog | finnish | configuration for finnish language
+row pg_catalog | french | configuration for french language
+row pg_catalog | german | configuration for german language
+row pg_catalog | greek | configuration for greek language
+row pg_catalog | hindi | configuration for hindi language
+row pg_catalog | hungarian | configuration for hungarian language
+row pg_catalog | indonesian | configuration for indonesian language
+row pg_catalog | irish | configuration for irish language
+row pg_catalog | italian | configuration for italian language
+row pg_catalog | lithuanian | configuration for lithuanian language
+row pg_catalog | nepali | configuration for nepali language
+row pg_catalog | norwegian | configuration for norwegian language
+row pg_catalog | portuguese | configuration for portuguese language
+row pg_catalog | romanian | configuration for romanian language
+row pg_catalog | russian | configuration for russian language
+row pg_catalog | serbian | configuration for serbian language
+row pg_catalog | simple | simple configuration
+row pg_catalog | spanish | configuration for spanish language
+row pg_catalog | swedish | configuration for swedish language
+row pg_catalog | tamil | configuration for tamil language
+row pg_catalog | turkish | configuration for turkish language
+row pg_catalog | yiddish | configuration for yiddish language
+--# 174
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Type:25:-1:-1:0 Owner:19:64:-1:0
+done SELECT 0
+ready I
+--# 175
+columns Role:19:64:-1:0 Database:19:64:-1:0 Settings:25:-1:-1:0
+done SELECT 0
+ready I
+--# 176
+columns Owner:19:64:-1:0 Schema:19:64:-1:0 Type:25:-1:-1:0 Access privileges:25:-1:-1:0
+done SELECT 0
+ready I
+--# 177
+columns Name:19:64:-1:0 Owner:19:64:-1:0 All tables:16:1:-1:0 Inserts:16:1:-1:0 Updates:16:1:-1:0 Deletes:16:1:-1:0 Truncates:16:1:-1:0 Via root:16:1:-1:0
+done SELECT 0
+ready I
+--# 178
+columns Name:19:64:-1:0 Owner:19:64:-1:0 Foreign-data wrapper:19:64:-1:0
+done SELECT 0
+ready I
+--# 179
+columns Name:19:64:-1:0 Owner:19:64:-1:0 Trusted:16:1:-1:0 Description:25:-1:-1:0
+done SELECT 1
+ready I
+row plpgsql | postgres | t | PL/pgSQL procedural language
+--# 180
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Provider:25:-1:-1:0 Collate:25:-1:-1:0 Ctype:25:-1:-1:0 Locale:25:-1:-1:0 ICU Rules:25:-1:-1:0 Deterministic?:25:-1:-1:0
+done SELECT 0
+ready I
+--# 181
+columns Name:19:64:-1:0 Type:25:-1:-1:0
+done SELECT 7
+ready I
+row brin | Index
+row btree | Index
+row gin | Index
+row gist | Index
+row hash | Index
+row heap | Table
+row spgist | Index
+--# 182
+columns AM:19:64:-1:0 Input type:25:-1:-1:0 Storage type:25:-1:-1:0 Operator class:25:-1:-1:0 Default?:25:-1:-1:0
+done SELECT 177
+ready I
+177 rows 2088a1113e3662bf
+--# 183
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Owner:19:64:-1:0 Type:25:-1:-1:0 Table:2205:4:-1:0
+done SELECT 0
+ready I
+--# 184
+columns oid:26:4:-1:0 nspname:19:64:-1:0 relname:19:64:-1:0
+done SELECT 1
+ready I
+row customers | public | customers
+--# 185
+columns relchecks:21:2:-1:0 relkind:18:1:-1:0 relhasindex:16:1:-1:0 relhasrules:16:1:-1:0 relhastriggers:16:1:-1:0 relrowsecurity:16:1:-1:0 relforcerowsecurity:16:1:-1:0 relhasoids:16:1:-1:0 relispartition:16:1:-1:0 ?column?:25:-1:-1:0 reltablespace:26:4:-1:0 reloftype:25:-1:-1:0 relpersistence:18:1:-1:0 relreplident:18:1:-1:0 amname:19:64:-1:0
+done SELECT 1
+ready I
+row 0 | r | t | f | f | f | f | f | f |  | 0 |  | p | d | heap
+--# 186
+columns attname:19:64:-1:0 format_type:25:-1:-1:0 pg_get_expr:25:-1:-1:0 attnotnull:16:1:-1:0 attcollation:19:64:-1:0 attidentity:18:1:-1:0 attgenerated:18:1:-1:0
+done SELECT 8
+ready I
+row id | integer | nextval('customers_id_seq'::regclass) | t | null |  | 
+row email | character varying(255) | null | t | null |  | 
+row name | text | null | f | null |  | 
+row balance | numeric(12,2) | 0 | t | null |  | 
+row active | boolean | true | f | null |  | 
+row tags | text[] | null | f | null |  | 
+row meta | jsonb | null | f | null |  | 
+row created_at | timestamp with time zone | now() | t | null |  | 
+--# 187
+columns relname:19:64:-1:0 indisprimary:16:1:-1:0 indisunique:16:1:-1:0 indisclustered:16:1:-1:0 indisvalid:16:1:-1:0 pg_get_indexdef:25:-1:-1:0 pg_get_constraintdef:25:-1:-1:0 contype:18:1:-1:0 condeferrable:16:1:-1:0 condeferred:16:1:-1:0 indisreplident:16:1:-1:0 reltablespace:26:4:-1:0
+done SELECT 2
+ready I
+row customers_pkey | t | t | f | t | CREATE UNIQUE INDEX customers_pkey ON customers USING btree (id) | PRIMARY KEY (id) | p | f | f | f | 0
+row customers_email_key | f | t | f | t | CREATE UNIQUE INDEX customers_email_key ON customers USING btree (email) | UNIQUE (email) | u | f | f | f | 0
+--# 188
+columns sametable:16:1:-1:0 conname:19:64:-1:0 condef:25:-1:-1:0 ontable:2205:4:-1:0
+done SELECT 0
+ready I
+--# 189
+columns conname:19:64:-1:0 ontable:2205:4:-1:0 condef:25:-1:-1:0
+done SELECT 0
+ready I
+--# 190
+columns polname:19:64:-1:0 polpermissive:16:1:-1:0 array_to_string:25:-1:-1:0 pg_get_expr:25:-1:-1:0 pg_get_expr:25:-1:-1:0 cmd:25:-1:-1:0
+done SELECT 0
+ready I
+--# 191
+columns oid:26:4:-1:0 stxrelid:2205:4:-1:0 nsp:25:-1:-1:0 stxname:19:64:-1:0 columns:25:-1:-1:0 ndist_enabled:16:1:-1:0 deps_enabled:16:1:-1:0 mcv_enabled:16:1:-1:0 stxstattarget:21:2:-1:0
+done SELECT 0
+ready I
+--# 192
+columns pubname:19:64:-1:0 ?column?:25:-1:-1:0 ?column?:25:-1:-1:0
+done SELECT 0
+ready I
+--# 193
+columns tgname:19:64:-1:0 pg_get_triggerdef:25:-1:-1:0 tgenabled:18:1:-1:0 tgisinternal:16:1:-1:0 parent:2205:4:-1:0
+done SELECT 0
+ready I
+--# 194
+columns oid:2205:4:-1:0
+done SELECT 0
+ready I
+--# 195
+columns oid:2205:4:-1:0 relkind:18:1:-1:0 inhdetachpending:16:1:-1:0 pg_get_expr:25:-1:-1:0
+done SELECT 0
+ready I
+--# 196
+columns relchecks:21:2:-1:0 relkind:18:1:-1:0 relhasindex:16:1:-1:0 relhasrules:16:1:-1:0 relhastriggers:16:1:-1:0 relrowsecurity:16:1:-1:0 relforcerowsecurity:16:1:-1:0 relhasoids:16:1:-1:0 relispartition:16:1:-1:0 array_to_string:25:-1:-1:0 reltablespace:26:4:-1:0 reloftype:25:-1:-1:0 relpersistence:18:1:-1:0 relreplident:18:1:-1:0 amname:19:64:-1:0
+done SELECT 1
+ready I
+row 0 | r | t | f | f | f | f | f | f |  | 0 |  | p | d | heap
+--# 197
+columns attname:19:64:-1:0 format_type:25:-1:-1:0 pg_get_expr:25:-1:-1:0 attnotnull:16:1:-1:0 attcollation:19:64:-1:0 attidentity:18:1:-1:0 attgenerated:18:1:-1:0 attstorage:18:1:-1:0 attcompression:18:1:-1:0 attstattarget:21:2:-1:0 col_description:25:-1:-1:0
+done SELECT 8
+ready I
+row id | integer | nextval('customers_id_seq'::regclass) | t | null |  |  | p |  | null | null
+row email | character varying(255) | null | t | null |  |  | x |  | null | null
+row name | text | null | f | null |  |  | x |  | null | null
+row balance | numeric(12,2) | 0 | t | null |  |  | m |  | null | null
+row active | boolean | true | f | null |  |  | p |  | null | null
+row tags | text[] | null | f | null |  |  | x |  | null | null
+row meta | jsonb | null | f | null |  |  | x |  | null | null
+row created_at | timestamp with time zone | now() | t | null |  |  | p |  | null | null
+--# 198
+columns oid:26:4:-1:0 nspname:19:64:-1:0 relname:19:64:-1:0
+done SELECT 1
+ready I
+row orders | public | orders
+--# 199
+columns relchecks:21:2:-1:0 relkind:18:1:-1:0 relhasindex:16:1:-1:0 relhasrules:16:1:-1:0 relhastriggers:16:1:-1:0 relrowsecurity:16:1:-1:0 relforcerowsecurity:16:1:-1:0 relhasoids:16:1:-1:0 relispartition:16:1:-1:0 ?column?:25:-1:-1:0 reltablespace:26:4:-1:0 reloftype:25:-1:-1:0 relpersistence:18:1:-1:0 relreplident:18:1:-1:0 amname:19:64:-1:0
+done SELECT 1
+ready I
+row 1 | r | t | f | f | f | f | f | f |  | 0 |  | p | d | heap
+--# 200
+columns attname:19:64:-1:0 format_type:25:-1:-1:0 pg_get_expr:25:-1:-1:0 attnotnull:16:1:-1:0 attcollation:19:64:-1:0 attidentity:18:1:-1:0 attgenerated:18:1:-1:0
+done SELECT 6
+ready I
+row id | bigint | nextval('orders_id_seq'::regclass) | t | null |  | 
+row customer_id | integer | null | t | null |  | 
+row total | numeric(10,2) | null | f | null |  | 
+row status | character varying(20) | 'new'::character varying | t | null |  | 
+row placed | date | null | f | null |  | 
+row note | character(3) | null | f | null |  | 
+--# 201
+columns relname:19:64:-1:0 indisprimary:16:1:-1:0 indisunique:16:1:-1:0 indisclustered:16:1:-1:0 indisvalid:16:1:-1:0 pg_get_indexdef:25:-1:-1:0 pg_get_constraintdef:25:-1:-1:0 contype:18:1:-1:0 condeferrable:16:1:-1:0 condeferred:16:1:-1:0 indisreplident:16:1:-1:0 reltablespace:26:4:-1:0
+done SELECT 2
+ready I
+row orders_pkey | t | t | f | t | CREATE UNIQUE INDEX orders_pkey ON orders USING btree (id) | PRIMARY KEY (id) | p | f | f | f | 0
+row orders_customer_status | f | f | f | t | CREATE INDEX orders_customer_status ON orders USING btree (customer_id, status) | null | null | null | null | f | 0
+--# 202
+columns conname:19:64:-1:0 pg_get_constraintdef:25:-1:-1:0
+done SELECT 1
+ready I
+row orders_total_check | CHECK (total >= 0::numeric)
+--# 203
+columns sametable:16:1:-1:0 conname:19:64:-1:0 condef:25:-1:-1:0 ontable:2205:4:-1:0
+done SELECT 0
+ready I
+--# 204
+columns conname:19:64:-1:0 ontable:2205:4:-1:0 condef:25:-1:-1:0
+done SELECT 0
+ready I
+--# 205
+columns polname:19:64:-1:0 polpermissive:16:1:-1:0 array_to_string:25:-1:-1:0 pg_get_expr:25:-1:-1:0 pg_get_expr:25:-1:-1:0 cmd:25:-1:-1:0
+done SELECT 0
+ready I
+--# 206
+columns oid:26:4:-1:0 stxrelid:2205:4:-1:0 nsp:25:-1:-1:0 stxname:19:64:-1:0 columns:25:-1:-1:0 ndist_enabled:16:1:-1:0 deps_enabled:16:1:-1:0 mcv_enabled:16:1:-1:0 stxstattarget:21:2:-1:0
+done SELECT 0
+ready I
+--# 207
+columns pubname:19:64:-1:0 ?column?:25:-1:-1:0 ?column?:25:-1:-1:0
+done SELECT 0
+ready I
+--# 208
+columns tgname:19:64:-1:0 pg_get_triggerdef:25:-1:-1:0 tgenabled:18:1:-1:0 tgisinternal:16:1:-1:0 parent:2205:4:-1:0
+done SELECT 0
+ready I
+--# 209
+columns oid:2205:4:-1:0
+done SELECT 0
+ready I
+--# 210
+columns oid:2205:4:-1:0 relkind:18:1:-1:0 inhdetachpending:16:1:-1:0 pg_get_expr:25:-1:-1:0
+done SELECT 0
+ready I
+--# 211
+columns relchecks:21:2:-1:0 relkind:18:1:-1:0 relhasindex:16:1:-1:0 relhasrules:16:1:-1:0 relhastriggers:16:1:-1:0 relrowsecurity:16:1:-1:0 relforcerowsecurity:16:1:-1:0 relhasoids:16:1:-1:0 relispartition:16:1:-1:0 array_to_string:25:-1:-1:0 reltablespace:26:4:-1:0 reloftype:25:-1:-1:0 relpersistence:18:1:-1:0 relreplident:18:1:-1:0 amname:19:64:-1:0
+done SELECT 1
+ready I
+row 1 | r | t | f | f | f | f | f | f |  | 0 |  | p | d | heap
+--# 212
+columns attname:19:64:-1:0 format_type:25:-1:-1:0 pg_get_expr:25:-1:-1:0 attnotnull:16:1:-1:0 attcollation:19:64:-1:0 attidentity:18:1:-1:0 attgenerated:18:1:-1:0 attstorage:18:1:-1:0 attcompression:18:1:-1:0 attstattarget:21:2:-1:0 col_description:25:-1:-1:0
+done SELECT 6
+ready I
+row id | bigint | nextval('orders_id_seq'::regclass) | t | null |  |  | p |  | null | null
+row customer_id | integer | null | t | null |  |  | p |  | null | null
+row total | numeric(10,2) | null | f | null |  |  | m |  | null | null
+row status | character varying(20) | 'new'::character varying | t | null |  |  | x |  | null | null
+row placed | date | null | f | null |  |  | p |  | null | null
+row note | character(3) | null | f | null |  |  | x |  | null | null
+--# 213
+columns oid:26:4:-1:0 nspname:19:64:-1:0 relname:19:64:-1:0
+done SELECT 1
+ready I
+row order_lines | public | order_lines
+--# 214
+columns relchecks:21:2:-1:0 relkind:18:1:-1:0 relhasindex:16:1:-1:0 relhasrules:16:1:-1:0 relhastriggers:16:1:-1:0 relrowsecurity:16:1:-1:0 relforcerowsecurity:16:1:-1:0 relhasoids:16:1:-1:0 relispartition:16:1:-1:0 ?column?:25:-1:-1:0 reltablespace:26:4:-1:0 reloftype:25:-1:-1:0 relpersistence:18:1:-1:0 relreplident:18:1:-1:0 amname:19:64:-1:0
+done SELECT 1
+ready I
+row 0 | r | t | f | f | f | f | f | f |  | 0 |  | p | d | heap
+--# 215
+columns attname:19:64:-1:0 format_type:25:-1:-1:0 pg_get_expr:25:-1:-1:0 attnotnull:16:1:-1:0 attcollation:19:64:-1:0 attidentity:18:1:-1:0 attgenerated:18:1:-1:0
+done SELECT 5
+ready I
+row order_id | bigint | null | t | null |  | 
+row line | integer | null | t | null |  | 
+row sku | text | null | f | null |  | 
+row qty | smallint | null | f | null |  | 
+row price | double precision | null | f | null |  | 
+--# 216
+columns relname:19:64:-1:0 indisprimary:16:1:-1:0 indisunique:16:1:-1:0 indisclustered:16:1:-1:0 indisvalid:16:1:-1:0 pg_get_indexdef:25:-1:-1:0 pg_get_constraintdef:25:-1:-1:0 contype:18:1:-1:0 condeferrable:16:1:-1:0 condeferred:16:1:-1:0 indisreplident:16:1:-1:0 reltablespace:26:4:-1:0
+done SELECT 1
+ready I
+row order_lines_pkey | t | t | f | t | CREATE UNIQUE INDEX order_lines_pkey ON order_lines USING btree (order_id, line) | PRIMARY KEY (order_id, line) | p | f | f | f | 0
+--# 217
+columns sametable:16:1:-1:0 conname:19:64:-1:0 condef:25:-1:-1:0 ontable:2205:4:-1:0
+done SELECT 0
+ready I
+--# 218
+columns conname:19:64:-1:0 ontable:2205:4:-1:0 condef:25:-1:-1:0
+done SELECT 0
+ready I
+--# 219
+columns polname:19:64:-1:0 polpermissive:16:1:-1:0 array_to_string:25:-1:-1:0 pg_get_expr:25:-1:-1:0 pg_get_expr:25:-1:-1:0 cmd:25:-1:-1:0
+done SELECT 0
+ready I
+--# 220
+columns oid:26:4:-1:0 stxrelid:2205:4:-1:0 nsp:25:-1:-1:0 stxname:19:64:-1:0 columns:25:-1:-1:0 ndist_enabled:16:1:-1:0 deps_enabled:16:1:-1:0 mcv_enabled:16:1:-1:0 stxstattarget:21:2:-1:0
+done SELECT 0
+ready I
+--# 221
+columns pubname:19:64:-1:0 ?column?:25:-1:-1:0 ?column?:25:-1:-1:0
+done SELECT 0
+ready I
+--# 222
+columns tgname:19:64:-1:0 pg_get_triggerdef:25:-1:-1:0 tgenabled:18:1:-1:0 tgisinternal:16:1:-1:0 parent:2205:4:-1:0
+done SELECT 0
+ready I
+--# 223
+columns oid:2205:4:-1:0
+done SELECT 0
+ready I
+--# 224
+columns oid:2205:4:-1:0 relkind:18:1:-1:0 inhdetachpending:16:1:-1:0 pg_get_expr:25:-1:-1:0
+done SELECT 0
+ready I
+--# 225
+columns Type:25:-1:-1:0 Start:20:8:-1:0 Minimum:20:8:-1:0 Maximum:20:8:-1:0 Increment:20:8:-1:0 Cycles?:25:-1:-1:0 Cache:20:8:-1:0
+done SELECT 1
+ready I
+row integer | 1 | 1 | 2147483647 | 1 | no | 1
+--# 226
+columns ?column?:25:-1:-1:0 deptype:18:1:-1:0
+done SELECT 1
+ready I
+row public.customers.id | a
+--# 227
+columns attname:19:64:-1:0 format_type:25:-1:-1:0 is_key:25:-1:-1:0 indexdef:25:-1:-1:0
+done SELECT 2
+ready I
+row customer_id | integer | yes | customer_id
+row status | character varying(20) | yes | status
+--# 228
+columns indisunique:16:1:-1:0 indisprimary:16:1:-1:0 indisclustered:16:1:-1:0 indisvalid:16:1:-1:0 condeferrable:16:1:-1:0 condeferred:16:1:-1:0 indisreplident:16:1:-1:0 indnullsnotdistinct:16:1:-1:0 amname:19:64:-1:0 relname:19:64:-1:0 pg_get_expr:25:-1:-1:0
+done SELECT 1
+ready I
+row f | f | f | t | f | f | f | f | btree | orders | null
+--# 229
+columns attname:19:64:-1:0 format_type:25:-1:-1:0 is_key:25:-1:-1:0 indexdef:25:-1:-1:0
+done SELECT 1
+ready I
+row id | integer | yes | id
+--# 230
+columns indisunique:16:1:-1:0 indisprimary:16:1:-1:0 indisclustered:16:1:-1:0 indisvalid:16:1:-1:0 condeferrable:16:1:-1:0 condeferred:16:1:-1:0 indisreplident:16:1:-1:0 indnullsnotdistinct:16:1:-1:0 amname:19:64:-1:0 relname:19:64:-1:0 pg_get_expr:25:-1:-1:0
+done SELECT 1
+ready I
+row t | t | f | t | f | f | f | f | btree | t1 | null
+--# 231
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Type:25:-1:-1:0 Owner:19:64:-1:0
+done SELECT 4
+ready I
+row public | t1 | table | postgres
+row public | t2 | table | postgres
+row public | t3 | table | postgres
+row public | tu | table | postgres
+--# 232
+columns oid:26:4:-1:0 nspname:19:64:-1:0 relname:19:64:-1:0
+done SELECT 1
+ready I
+row t1 | public | t1
+--# 233
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Type:25:-1:-1:0 Owner:19:64:-1:0
+done SELECT 14
+ready I
+row public | auth_group | table | postgres
+row public | auth_group_permissions | table | postgres
+row public | customers | table | postgres
+row public | django_content_type | table | postgres
+row public | django_migrations | table | postgres
+row public | gus | table | postgres
+row public | k1 | table | postgres
+row public | order_lines | table | postgres
+row public | orders | table | postgres
+row public | sus | table | postgres
+row public | t1 | table | postgres
+row public | t2 | table | postgres
+row public | t3 | table | postgres
+row public | tu | table | postgres
+--# 234
+columns Schema:19:64:-1:0 Name:19:64:-1:0 Result data type:25:-1:-1:0 Argument data types:25:-1:-1:0 Type:25:-1:-1:0 Volatility:25:-1:-1:0 Parallel:25:-1:-1:0 Owner:19:64:-1:0 Security:25:-1:-1:0 Access privileges:25:-1:-1:0 Language:19:64:-1:0 Internal name:25:-1:-1:0 Description:25:-1:-1:0
+done SELECT 1
+ready I
+row pg_catalog | now | timestamp with time zone |  | func | stable | safe | postgres | invoker | null | internal | now | current transaction time
+--# 235
+columns oid:26:4:-1:0 typname:19:64:-1:0
+done SELECT 10
+ready I
+row 1114 | timestamp
+row 1184 | timestamptz
+row 16 | bool
+row 1700 | numeric
+row 20 | int8
+row 21 | int2
+row 23 | int4
+row 26 | oid
+row 700 | float4
+row 701 | float8
+--# 236
+columns search_path:25:-1:-1:0
+done SHOW
+ready I
+row "$user", public
+--# 237
+columns oid:26:4:-1:0 typname:19:64:-1:0 typelem:26:4:-1:0 typdelim:18:1:-1:0 typinput:24:4:-1:0 rngsubtype:26:4:-1:0 typtype:18:1:-1:0 typbasetype:26:4:-1:0
+done SELECT 37
+ready I
+row 1042 | bpchar | 0 | , | bpcharin | null | b | 0
+row 1043 | varchar | 0 | , | varcharin | null | b | 0
+row 1082 | date | 0 | , | date_in | null | b | 0
+row 1083 | time | 0 | , | time_in | null | b | 0
+row 1114 | timestamp | 0 | , | timestamp_in | null | b | 0
+row 114 | json | 0 | , | json_in | null | b | 0
+row 1184 | timestamptz | 0 | , | timestamptz_in | null | b | 0
+row 1186 | interval | 0 | , | interval_in | null | b | 0
+row 142 | xml | 0 | , | xml_in | null | b | 0
+row 1560 | bit | 0 | , | bit_in | null | b | 0
+row 1562 | varbit | 0 | , | varbit_in | null | b | 0
+row 16 | bool | 0 | , | boolin | null | b | 0
+row 17 | bytea | 0 | , | byteain | null | b | 0
+row 1700 | numeric | 0 | , | numeric_in | null | b | 0
+row 18 | char | 0 | , | charin | null | b | 0
+row 19 | name | 18 | , | namein | null | b | 0
+row 20 | int8 | 0 | , | int8in | null | b | 0
+row 21 | int2 | 0 | , | int2in | null | b | 0
+row 23 | int4 | 0 | , | int4in | null | b | 0
+row 25 | text | 0 | , | textin | null | b | 0
+row 26 | oid | 0 | , | oidin | null | b | 0
+row 2950 | uuid | 0 | , | uuid_in | null | b | 0
+row 3614 | tsvector | 0 | , | tsvectorin | null | b | 0
+row 3802 | jsonb | 0 | , | jsonb_in | null | b | 0
+row 600 | point | 701 | , | point_in | null | b | 0
+row 601 | lseg | 600 | , | lseg_in | null | b | 0
+row 602 | path | 0 | , | path_in | null | b | 0
+row 603 | box | 600 | ; | box_in | null | b | 0
+row 604 | polygon | 0 | , | poly_in | null | b | 0
+row 628 | line | 701 | , | line_in | null | b | 0
+row 650 | cidr | 0 | , | cidr_in | null | b | 0
+row 700 | float4 | 0 | , | float4in | null | b | 0
+row 701 | float8 | 0 | , | float8in | null | b | 0
+row 718 | circle | 0 | , | circle_in | null | b | 0
+row 790 | money | 0 | , | cash_in | null | b | 0
+row 829 | macaddr | 0 | , | macaddr_in | null | b | 0
+row 869 | inet | 0 | , | inet_in | null | b | 0
+--# 238
+columns oid:26:4:-1:0 typname:19:64:-1:0 typelem:26:4:-1:0 typdelim:18:1:-1:0 typinput:24:4:-1:0 rngsubtype:26:4:-1:0 typtype:18:1:-1:0 typbasetype:26:4:-1:0
+done SELECT 11
+ready I
+row 12425 | cardinal_number | 0 | , | domain_in | null | d | 23
+row 12428 | character_data | 0 | , | domain_in | null | d | 1043
+row 12430 | sql_identifier | 0 | , | domain_in | null | d | 19
+row 12436 | time_stamp | 0 | , | domain_in | null | d | 1184
+row 12438 | yes_or_no | 0 | , | domain_in | null | d | 1043
+row 3904 | int4range | 0 | , | range_in | 23 | r | 0
+row 3906 | numrange | 0 | , | range_in | 1700 | r | 0
+row 3908 | tsrange | 0 | , | range_in | 1114 | r | 0
+row 3910 | tstzrange | 0 | , | range_in | 1184 | r | 0
+row 3912 | daterange | 0 | , | range_in | 1082 | r | 0
+row 3926 | int8range | 0 | , | range_in | 20 | r | 0
+--# 239
+columns oid:26:4:-1:0 typname:19:64:-1:0 typelem:26:4:-1:0 typdelim:18:1:-1:0 typinput:24:4:-1:0 rngsubtype:26:4:-1:0 typtype:18:1:-1:0 typbasetype:26:4:-1:0
+done SELECT 55
+ready I
+row 1000 | _bool | 16 | , | array_in | null | b | 0
+row 1001 | _bytea | 17 | , | array_in | null | b | 0
+row 1002 | _char | 18 | , | array_in | null | b | 0
+row 1003 | _name | 19 | , | array_in | null | b | 0
+row 1005 | _int2 | 21 | , | array_in | null | b | 0
+row 1007 | _int4 | 23 | , | array_in | null | b | 0
+row 1009 | _text | 25 | , | array_in | null | b | 0
+row 1014 | _bpchar | 1042 | , | array_in | null | b | 0
+row 1015 | _varchar | 1043 | , | array_in | null | b | 0
+row 1016 | _int8 | 20 | , | array_in | null | b | 0
+row 1017 | _point | 600 | , | array_in | null | b | 0
+row 1018 | _lseg | 601 | , | array_in | null | b | 0
+row 1019 | _path | 602 | , | array_in | null | b | 0
+row 1020 | _box | 603 | ; | array_in | null | b | 0
+row 1021 | _float4 | 700 | , | array_in | null | b | 0
+row 1022 | _float8 | 701 | , | array_in | null | b | 0
+row 1027 | _polygon | 604 | , | array_in | null | b | 0
+row 1028 | _oid | 26 | , | array_in | null | b | 0
+row 1040 | _macaddr | 829 | , | array_in | null | b | 0
+row 1041 | _inet | 869 | , | array_in | null | b | 0
+row 1115 | _timestamp | 1114 | , | array_in | null | b | 0
+row 1182 | _date | 1082 | , | array_in | null | b | 0
+row 1183 | _time | 1083 | , | array_in | null | b | 0
+row 1185 | _timestamptz | 1184 | , | array_in | null | b | 0
+row 1187 | _interval | 1186 | , | array_in | null | b | 0
+row 1231 | _numeric | 1700 | , | array_in | null | b | 0
+row 12424 | _cardinal_number | 12425 | , | array_in | null | b | 0
+row 12427 | _character_data | 12428 | , | array_in | null | b | 0
+row 12429 | _sql_identifier | 12430 | , | array_in | null | b | 0
+row 12435 | _time_stamp | 12436 | , | array_in | null | b | 0
+row 12437 | _yes_or_no | 12438 | , | array_in | null | b | 0
+row 143 | _xml | 142 | , | array_in | null | b | 0
+row 1561 | _bit | 1560 | , | array_in | null | b | 0
+row 1563 | _varbit | 1562 | , | array_in | null | b | 0
+row 19 | name | 18 | , | namein | null | b | 0
+row 199 | _json | 114 | , | array_in | null | b | 0
+row 22 | int2vector | 21 | , | int2vectorin | null | b | 0
+row 2951 | _uuid | 2950 | , | array_in | null | b | 0
+row 30 | oidvector | 26 | , | oidvectorin | null | b | 0
+row 3643 | _tsvector | 3614 | , | array_in | null | b | 0
+row 3807 | _jsonb | 3802 | , | array_in | null | b | 0
+row 3905 | _int4range | 3904 | , | array_in | null | b | 0
+row 3907 | _numrange | 3906 | , | array_in | null | b | 0
+row 3909 | _tsrange | 3908 | , | array_in | null | b | 0
+row 3911 | _tstzrange | 3910 | , | array_in | null | b | 0
+row 3913 | _daterange | 3912 | , | array_in | null | b | 0
+row 3927 | _int8range | 3926 | , | array_in | null | b | 0
+row 600 | point | 701 | , | point_in | null | b | 0
+row 601 | lseg | 600 | , | lseg_in | null | b | 0
+row 603 | box | 600 | ; | box_in | null | b | 0
+row 628 | line | 701 | , | line_in | null | b | 0
+row 629 | _line | 628 | , | array_in | null | b | 0
+row 651 | _cidr | 650 | , | array_in | null | b | 0
+row 719 | _circle | 718 | , | array_in | null | b | 0
+row 791 | _money | 790 | , | array_in | null | b | 0
+--# 240
+columns relname:19:64:-1:0
+done SELECT 14
+ready I
+row auth_group
+row auth_group_permissions
+row customers
+row django_content_type
+row django_migrations
+row gus
+row k1
+row order_lines
+row orders
+row sus
+row t1
+row t2
+row t3
+row tu
+--# 241
+columns relname:19:64:-1:0
+done SELECT 0
+ready I
+--# 242
+columns attname:19:64:-1:0 format_type:25:-1:-1:0 pg_get_expr:25:-1:-1:0 attnotnull:16:1:-1:0 atttypid:26:4:-1:0 atttypmod:23:4:-1:0 collname:19:64:-1:0 comment:25:-1:-1:0 identity:18:1:-1:0 attgenerated:18:1:-1:0
+done SELECT 8
+ready I
+row id | integer | nextval('customers_id_seq'::regclass) | t | 23 | -1 | null | null |  | 
+row email | character varying(255) | null | t | 1043 | 259 | null | null |  | 
+row name | text | null | f | 25 | -1 | null | null |  | 
+row balance | numeric(12,2) | 0 | t | 1700 | 786438 | null | null |  | 
+row active | boolean | true | f | 16 | -1 | null | null |  | 
+row tags | text[] | null | f | 1009 | -1 | null | null |  | 
+row meta | jsonb | null | f | 3802 | -1 | null | null |  | 
+row created_at | timestamp with time zone | now() | t | 1184 | -1 | null | null |  | 
+--# 243
+columns max_identifier_length:25:-1:-1:0
+done SHOW
+ready I
+row 63
+--# 244
+columns relname:19:64:-1:0 indisunique:16:1:-1:0 indkey:22:-1:-1:0 pg_get_indexdef:25:-1:-1:0 comment:25:-1:-1:0 indisvalid:16:1:-1:0 columns:1009:-1:-1:0
+done SELECT 1
+ready I
+row customers_email_key | t | 2 | CREATE UNIQUE INDEX customers_email_key ON public.customers USING btree (email) | null | t | {email}
+--# 245
+columns attname:19:64:-1:0
+done SELECT 1
+ready I
+row id
+--# 246
+columns to_table:25:-1:-1:0 name:19:64:-1:0 on_update:18:1:-1:0 on_delete:18:1:-1:0 valid:16:1:-1:0 deferrable:16:1:-1:0 deferred:16:1:-1:0 conrelid:26:4:-1:0 confrelid:26:4:-1:0 conkey_names:1003:-1:-1:0 confkey_names:1003:-1:-1:0
+done SELECT 0
+ready I
+--# 247
+columns conname:19:64:-1:0 constraintdef:25:-1:-1:0 valid:16:1:-1:0
+done SELECT 0
+ready I
+--# 248
+columns attname:19:64:-1:0 format_type:25:-1:-1:0 pg_get_expr:25:-1:-1:0 attnotnull:16:1:-1:0 atttypid:26:4:-1:0 atttypmod:23:4:-1:0 collname:19:64:-1:0 comment:25:-1:-1:0 identity:18:1:-1:0 attgenerated:18:1:-1:0
+done SELECT 6
+ready I
+row id | bigint | nextval('orders_id_seq'::regclass) | t | 20 | -1 | null | null |  | 
+row customer_id | integer | null | t | 23 | -1 | null | null |  | 
+row total | numeric(10,2) | null | f | 1700 | 655366 | null | null |  | 
+row status | character varying(20) | 'new'::character varying | t | 1043 | 24 | null | null |  | 
+row placed | date | null | f | 1082 | -1 | null | null |  | 
+row note | character(3) | null | f | 1042 | 7 | null | null |  | 
+--# 249
+columns relname:19:64:-1:0 indisunique:16:1:-1:0 indkey:22:-1:-1:0 pg_get_indexdef:25:-1:-1:0 comment:25:-1:-1:0 indisvalid:16:1:-1:0 columns:1009:-1:-1:0
+done SELECT 1
+ready I
+row orders_customer_status | f | 2 4 | CREATE INDEX orders_customer_status ON public.orders USING btree (customer_id, status) | null | t | {customer_id,status}
+--# 250
+columns attname:19:64:-1:0
+done SELECT 1
+ready I
+row id
+--# 251
+columns to_table:25:-1:-1:0 name:19:64:-1:0 on_update:18:1:-1:0 on_delete:18:1:-1:0 valid:16:1:-1:0 deferrable:16:1:-1:0 deferred:16:1:-1:0 conrelid:26:4:-1:0 confrelid:26:4:-1:0 conkey_names:1003:-1:-1:0 confkey_names:1003:-1:-1:0
+done SELECT 0
+ready I
+--# 252
+columns conname:19:64:-1:0 constraintdef:25:-1:-1:0 valid:16:1:-1:0
+done SELECT 1
+ready I
+row orders_total_check | CHECK (total >= 0::numeric) | t
+--# 253
+columns attname:19:64:-1:0 format_type:25:-1:-1:0 pg_get_expr:25:-1:-1:0 attnotnull:16:1:-1:0 atttypid:26:4:-1:0 atttypmod:23:4:-1:0 collname:19:64:-1:0 comment:25:-1:-1:0 identity:18:1:-1:0 attgenerated:18:1:-1:0
+done SELECT 5
+ready I
+row order_id | bigint | null | t | 20 | -1 | null | null |  | 
+row line | integer | null | t | 23 | -1 | null | null |  | 
+row sku | text | null | f | 25 | -1 | null | null |  | 
+row qty | smallint | null | f | 21 | -1 | null | null |  | 
+row price | double precision | null | f | 701 | -1 | null | null |  | 
+--# 254
+columns relname:19:64:-1:0 indisunique:16:1:-1:0 indkey:22:-1:-1:0 pg_get_indexdef:25:-1:-1:0 comment:25:-1:-1:0 indisvalid:16:1:-1:0 columns:1009:-1:-1:0
+done SELECT 0
+ready I
+--# 255
+columns attname:19:64:-1:0
+done SELECT 2
+ready I
+row order_id
+row line
+--# 256
+columns to_table:25:-1:-1:0 name:19:64:-1:0 on_update:18:1:-1:0 on_delete:18:1:-1:0 valid:16:1:-1:0 deferrable:16:1:-1:0 deferred:16:1:-1:0 conrelid:26:4:-1:0 confrelid:26:4:-1:0 conkey_names:1003:-1:-1:0 confkey_names:1003:-1:-1:0
+done SELECT 0
+ready I
+--# 257
+columns conname:19:64:-1:0 constraintdef:25:-1:-1:0 valid:16:1:-1:0
+done SELECT 0
+ready I
+--# 258
+columns relname:19:64:-1:0
+done SELECT 0
+ready I
+--# 259
+columns relname:19:64:-1:0
+done SELECT 0
+ready I
+--# 260
+columns relname:19:64:-1:0
+done SELECT 14
+ready I
+row auth_group
+row auth_group_permissions
+row customers
+row django_content_type
+row django_migrations
+row gus
+row k1
+row order_lines
+row orders
+row sus
+row t1
+row t2
+row t3
+row tu
+--# 261
+columns relname:19:64:-1:0
+done SELECT 0
+ready I
+--# 262
+columns current_schemas:1003:-1:-1:0
+done SELECT 1
+ready I
+row {public}
+--# 263
+columns extname:19:64:-1:0 schema:19:64:-1:0
+done SELECT 1
+ready I
+row plpgsql | pg_catalog
+--# 264
+columns current_schema:19:64:-1:0
+done SELECT 1
+ready I
+row public
+--# 265
+columns name:19:64:-1:0 oid:26:4:-1:0 schema:19:64:-1:0 value:1003:-1:-1:0
+done SELECT 0
+ready I
+--# 266
+columns obj_description:25:-1:-1:0
+done SELECT 1
+ready I
+row null
+--# 267
+columns relname:19:64:-1:0
+done SELECT 0
+ready I
+--# 268
+columns pg_get_partkeydef:25:-1:-1:0
+done SELECT 1
+ready I
+row null
+--# 269
+columns conname:19:64:-1:0 constraintdef:25:-1:-1:0 condeferrable:16:1:-1:0 condeferred:16:1:-1:0
+done SELECT 0
+ready I
+--# 270
+columns conname:19:64:-1:0 conrelid:26:4:-1:0 condeferrable:16:1:-1:0 condeferred:16:1:-1:0 constraintdef:25:-1:-1:0 conkey_names:1003:-1:-1:0
+done SELECT 1
+ready I
+row customers_email_key | customers | f | f | UNIQUE (email) | {email}
+--# 271
+columns obj_description:25:-1:-1:0
+done SELECT 1
+ready I
+row null
+--# 272
+columns relname:19:64:-1:0
+done SELECT 0
+ready I
+--# 273
+columns pg_get_partkeydef:25:-1:-1:0
+done SELECT 1
+ready I
+row null
+--# 274
+columns conname:19:64:-1:0 constraintdef:25:-1:-1:0 condeferrable:16:1:-1:0 condeferred:16:1:-1:0
+done SELECT 0
+ready I
+--# 275
+columns conname:19:64:-1:0 conrelid:26:4:-1:0 condeferrable:16:1:-1:0 condeferred:16:1:-1:0 constraintdef:25:-1:-1:0 conkey_names:1003:-1:-1:0
+done SELECT 0
+ready I
+--# 276
+columns obj_description:25:-1:-1:0
+done SELECT 1
+ready I
+row null
+--# 277
+columns relname:19:64:-1:0
+done SELECT 0
+ready I
+--# 278
+columns pg_get_partkeydef:25:-1:-1:0
+done SELECT 1
+ready I
+row null
+--# 279
+columns conname:19:64:-1:0 constraintdef:25:-1:-1:0 condeferrable:16:1:-1:0 condeferred:16:1:-1:0
+done SELECT 0
+ready I
+--# 280
+columns conname:19:64:-1:0 conrelid:26:4:-1:0 condeferrable:16:1:-1:0 condeferred:16:1:-1:0 constraintdef:25:-1:-1:0 conkey_names:1003:-1:-1:0
+done SELECT 0
+ready I
+--# 281
+columns current_schema:19:64:-1:0
+done SELECT 1
+ready I
+row public
+--# 282
+columns transaction_isolation:25:-1:-1:0
+done SHOW
+ready I
+row read committed
+--# 283
+columns standard_conforming_strings:25:-1:-1:0
+done SHOW
+ready I
+row on
+--# 284
+parsed
+bound
+columns name:19:64:-1:0 oid:26:4:-1:0 array_oid:26:4:-1:0 regtype:25:-1:-1:0 delimiter:18:1:-1:0
+done SELECT 0
+ready I
+--# 285
+parsed
+bound
+columns nspname:19:64:-1:0
+done SELECT 2
+ready I
+row information_schema
+row public
+--# 286
+parsed
+bound
+columns relname:19:64:-1:0
+done SELECT 14
+ready I
+row auth_group
+row auth_group_permissions
+row customers
+row django_content_type
+row django_migrations
+row gus
+row k1
+row order_lines
+row orders
+row sus
+row t1
+row t2
+row t3
+row tu
+--# 287
+parsed
+bound
+columns relname:19:64:-1:0
+done SELECT 0
+ready I
+--# 288
+parsed
+bound
+columns name:19:64:-1:0 format_type:25:-1:-1:0 default:25:-1:-1:0 not_null:16:1:-1:0 table_name:19:64:-1:0 comment:25:-1:-1:0 generated:18:1:-1:0 identity_options:114:-1:-1:0 collation:114:-1:-1:0
+done SELECT 8
+ready I
+row id | integer | nextval('customers_id_seq'::regclass) | t | customers | null |  | null | null
+row email | character varying(255) | null | t | customers | null |  | null | null
+row name | text | null | f | customers | null |  | null | null
+row balance | numeric(12,2) | 0 | t | customers | null |  | null | null
+row active | boolean | true | f | customers | null |  | null | null
+row tags | text[] | null | f | customers | null |  | null | null
+row meta | jsonb | null | f | customers | null |  | null | null
+row created_at | timestamp with time zone | now() | t | customers | null |  | null | null
+--# 289
+parsed
+bound
+columns oid:26:4:-1:0 relname:19:64:-1:0
+done SELECT 1
+ready I
+row customers | customers
+--# 290
+parsed
+bound
+columns conrelid:26:4:-1:0 cols:1009:-1:-1:0 conname:19:64:-1:0 description:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 1
+ready I
+row customers | {id} | customers_pkey | null | 1 | f
+--# 291
+parsed
+bound
+columns relname:19:64:-1:0 conname:19:64:-1:0 anon_1:25:-1:-1:0 nspname:19:64:-1:0 description:25:-1:-1:0
+done SELECT 1
+ready I
+row customers | null | null | null | null
+--# 292
+parsed
+bound
+columns oid:26:4:-1:0 amname:19:64:-1:0
+done SELECT 1
+ready I
+row 403 | btree
+--# 293
+columns oid:26:4:-1:0 opcname:19:64:-1:0
+done SELECT 58
+ready I
+row 10009 | cidr_ops
+row 10010 | cidr_ops
+row 10017 | inet_ops
+row 10036 | record_image_ops
+row 10044 | varchar_ops
+row 10045 | varchar_ops
+row 10056 | text_pattern_ops
+row 10057 | varchar_pattern_ops
+row 10058 | bpchar_pattern_ops
+row 10085 | kd_point_ops
+row 10091 | jsonb_path_ops
+row 10093 | bytea_bloom_ops
+row 10095 | char_bloom_ops
+row 10097 | name_bloom_ops
+row 10099 | int8_minmax_multi_ops
+row 10100 | int8_bloom_ops
+row 10102 | int2_minmax_multi_ops
+row 10103 | int2_bloom_ops
+row 10105 | int4_minmax_multi_ops
+row 10106 | int4_bloom_ops
+row 10108 | text_bloom_ops
+row 10110 | oid_minmax_multi_ops
+row 10111 | oid_bloom_ops
+row 10113 | tid_bloom_ops
+row 10114 | tid_minmax_multi_ops
+row 10116 | float4_minmax_multi_ops
+row 10117 | float4_bloom_ops
+row 10119 | float8_minmax_multi_ops
+row 10120 | float8_bloom_ops
+row 10122 | macaddr_minmax_multi_ops
+row 10123 | macaddr_bloom_ops
+row 10125 | macaddr8_minmax_multi_ops
+row 10126 | macaddr8_bloom_ops
+row 10127 | inet_minmax_ops
+row 10128 | inet_minmax_multi_ops
+row 10129 | inet_bloom_ops
+row 10132 | bpchar_bloom_ops
+row 10134 | time_minmax_multi_ops
+row 10135 | time_bloom_ops
+row 10137 | date_minmax_multi_ops
+row 10138 | date_bloom_ops
+row 10140 | timestamp_minmax_multi_ops
+row 10141 | timestamp_bloom_ops
+row 10143 | timestamptz_minmax_multi_ops
+row 10144 | timestamptz_bloom_ops
+row 10146 | interval_minmax_multi_ops
+row 10147 | interval_bloom_ops
+row 10149 | timetz_minmax_multi_ops
+row 10150 | timetz_bloom_ops
+row 10154 | numeric_minmax_multi_ops
+row 10155 | numeric_bloom_ops
+row 10157 | uuid_minmax_multi_ops
+row 10158 | uuid_bloom_ops
+row 10161 | pg_lsn_minmax_multi_ops
+row 10162 | pg_lsn_bloom_ops
+row 4217 | text_pattern_ops
+row 4218 | varchar_pattern_ops
+row 4219 | bpchar_pattern_ops
+--# 294
+parsed
+bound
+columns indrelid:26:4:-1:0 relname:19:64:-1:0 indisunique:16:1:-1:0 indisvalid:16:1:-1:0 has_constraint:16:1:-1:0 indoption:22:-1:-1:0 reloptions:1009:-1:-1:0 relam:26:4:-1:0 filter_definition:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0 elements:1009:-1:-1:0 elements_is_expr:1000:-1:-1:0 elements_opclass:1016:-1:-1:0
+done SELECT 1
+ready I
+row customers | customers_email_key | t | t | t | 0 | null | 403 | null | 1 | f | {email} | {f} | {3126}
+--# 295
+parsed
+bound
+columns relname:19:64:-1:0 conname:19:64:-1:0 anon_1:25:-1:-1:0 description:25:-1:-1:0
+done SELECT 1
+ready I
+row customers | null | null | null
+--# 296
+parsed
+bound
+columns relname:19:64:-1:0 description:25:-1:-1:0
+done SELECT 1
+ready I
+row customers | null
+--# 297
+parsed
+bound
+columns name:19:64:-1:0 format_type:25:-1:-1:0 default:25:-1:-1:0 not_null:16:1:-1:0 table_name:19:64:-1:0 comment:25:-1:-1:0 generated:18:1:-1:0 identity_options:114:-1:-1:0 collation:114:-1:-1:0
+done SELECT 34
+ready I
+row id | integer | nextval('customers_id_seq'::regclass) | t | customers | null |  | null | null
+row email | character varying(255) | null | t | customers | null |  | null | null
+row name | text | null | f | customers | null |  | null | null
+row balance | numeric(12,2) | 0 | t | customers | null |  | null | null
+row active | boolean | true | f | customers | null |  | null | null
+row tags | text[] | null | f | customers | null |  | null | null
+row meta | jsonb | null | f | customers | null |  | null | null
+row created_at | timestamp with time zone | now() | t | customers | null |  | null | null
+row order_id | bigint | null | t | order_lines | null |  | null | null
+row line | integer | null | t | order_lines | null |  | null | null
+row sku | text | null | f | order_lines | null |  | null | null
+row qty | smallint | null | f | order_lines | null |  | null | null
+row price | double precision | null | f | order_lines | null |  | null | null
+row id | bigint | nextval('orders_id_seq'::regclass) | t | orders | null |  | null | null
+row customer_id | integer | null | t | orders | null |  | null | null
+row total | numeric(10,2) | null | f | orders | null |  | null | null
+row status | character varying(20) | 'new'::character varying | t | orders | null |  | null | null
+row placed | date | null | f | orders | null |  | null | null
+row note | character(3) | null | f | orders | null |  | null | null
+row id | integer | null | t | t1 | null |  | null | null
+row email | character varying(255) | null | t | t1 | null |  | null | null
+row name | text | 'x'::text | f | t1 | null |  | null | null
+row balance | numeric(12,2) | 0 | t | t1 | null |  | null | null
+row active | boolean | null | f | t1 | null |  | null | null
+row tags | text[] | null | f | t1 | null |  | null | null
+row meta | jsonb | null | f | t1 | null |  | null | null
+row created_at | timestamp with time zone | now() | t | t1 | null |  | null | null
+row id | bigint | null | t | t2 | null |  | null | null
+row t1_id | integer | null | t | t2 | null |  | null | null
+row total | numeric(10,2) | null | f | t2 | null |  | null | null
+row placed | date | null | f | t2 | null |  | null | null
+row note | character(3) | null | f | t2 | null |  | null | null
+row a | integer | null | f | t3 | null |  | null | null
+row b | text | null | f | t3 | null |  | null | null
+--# 298
+parsed
+bound
+columns oid:26:4:-1:0 relname:19:64:-1:0
+done SELECT 6
+ready I
+row customers | customers
+row order_lines | order_lines
+row orders | orders
+row t1 | t1
+row t2 | t2
+row t3 | t3
+--# 299
+parsed
+bound
+columns conrelid:26:4:-1:0 cols:1009:-1:-1:0 conname:19:64:-1:0 description:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 5
+ready I
+row customers | {id} | customers_pkey | null | 1 | f
+row orders | {id} | orders_pkey | null | 1 | f
+row order_lines | {order_id,line} | order_lines_pkey | null | 2 | f
+row t1 | {id} | t1_pkey | null | 1 | f
+row t2 | {id} | t2_pkey | null | 1 | f
+--# 300
+parsed
+bound
+columns relname:19:64:-1:0 conname:19:64:-1:0 anon_1:25:-1:-1:0 nspname:19:64:-1:0 description:25:-1:-1:0
+done SELECT 6
+ready I
+row customers | null | null | null | null
+row order_lines | null | null | null | null
+row orders | null | null | null | null
+row t1 | null | null | null | null
+row t2 | null | null | null | null
+row t3 | null | null | null | null
+--# 301
+parsed
+bound
+columns indrelid:26:4:-1:0 relname:19:64:-1:0 indisunique:16:1:-1:0 indisvalid:16:1:-1:0 has_constraint:16:1:-1:0 indoption:22:-1:-1:0 reloptions:1009:-1:-1:0 relam:26:4:-1:0 filter_definition:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0 elements:1009:-1:-1:0 elements_is_expr:1000:-1:-1:0 elements_opclass:1016:-1:-1:0
+done SELECT 4
+ready I
+row customers | customers_email_key | t | t | t | 0 | null | 403 | null | 1 | f | {email} | {f} | {3126}
+row orders | orders_customer_status | f | t | f | 0 0 | null | 403 | null | 2 | f | {customer_id,status} | {f,f} | {1978,3126}
+row t1 | t1_email_key | t | t | t | 0 | null | 403 | null | 1 | f | {email} | {f} | {3126}
+row t2 | t2_i | f | t | f | 0 0 | null | 403 | null | 2 | f | {t1_id,placed} | {f,f} | {1978,3122}
+--# 302
+parsed
+bound
+columns relname:19:64:-1:0 description:25:-1:-1:0
+done SELECT 6
+ready I
+row customers | null
+row order_lines | null
+row orders | null
+row t1 | null
+row t2 | null
+row t3 | null
+--# 303
+parsed
+bound
+columns relname:19:64:-1:0 conname:19:64:-1:0 anon_1:25:-1:-1:0 description:25:-1:-1:0
+done SELECT 6
+ready I
+row customers | null | null | null
+row order_lines | null | null | null
+row orders | orders_total_check | CHECK (total >= 0::numeric) | null
+row t1 | null | null | null
+row t2 | null | null | null
+row t3 | null | null | null
+--# 304
+parsed
+bound
+columns oid:26:4:-1:0 relname:19:64:-1:0 reloptions:1009:-1:-1:0 relhasoids:25:-1:-1:0 access_method_name:19:64:-1:0 tablespace_name:19:64:-1:0 parent_table_names:1003:-1:-1:0
+done SELECT 6
+ready I
+row customers | customers | null | null | null | null | null
+row order_lines | order_lines | null | null | null | null | null
+row orders | orders | null | null | null | null | null
+row t1 | t1 | null | null | null | null | null
+row t2 | t2 | null | null | null | null | null
+row t3 | t3 | null | null | null | null | null
+--# 305
+parsed
+bound
+columns relname:19:64:-1:0
+done SELECT 0
+ready I
+--# 306
+columns oid:26:4:-1:0 typarray:26:4:-1:0
+done SELECT 0
+ready I
+--# 307
+columns nspname:19:64:-1:0
+done SELECT 2
+ready I
+row information_schema
+row public
+--# 308
+columns relname:19:64:-1:0
+done SELECT 14
+ready I
+row auth_group
+row auth_group_permissions
+row customers
+row django_content_type
+row django_migrations
+row gus
+row k1
+row order_lines
+row orders
+row sus
+row t1
+row t2
+row t3
+row tu
+--# 309
+columns relname:19:64:-1:0
+done SELECT 0
+ready I
+--# 310
+columns name:19:64:-1:0 format_type:25:-1:-1:0 default:25:-1:-1:0 not_null:16:1:-1:0 table_name:19:64:-1:0 comment:25:-1:-1:0 generated:18:1:-1:0 identity_options:114:-1:-1:0 collation:114:-1:-1:0
+done SELECT 8
+ready I
+row id | integer | nextval('customers_id_seq'::regclass) | t | customers | null |  | null | null
+row email | character varying(255) | null | t | customers | null |  | null | null
+row name | text | null | f | customers | null |  | null | null
+row balance | numeric(12,2) | 0 | t | customers | null |  | null | null
+row active | boolean | true | f | customers | null |  | null | null
+row tags | text[] | null | f | customers | null |  | null | null
+row meta | jsonb | null | f | customers | null |  | null | null
+row created_at | timestamp with time zone | now() | t | customers | null |  | null | null
+--# 311
+columns oid:26:4:-1:0 relname:19:64:-1:0
+done SELECT 1
+ready I
+row customers | customers
+--# 312
+columns conrelid:26:4:-1:0 cols:1009:-1:-1:0 conname:19:64:-1:0 description:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 1
+ready I
+row customers | {id} | customers_pkey | null | 1 | f
+--# 313
+columns relname:19:64:-1:0 conname:19:64:-1:0 anon_1:25:-1:-1:0 nspname:19:64:-1:0 description:25:-1:-1:0
+done SELECT 1
+ready I
+row customers | null | null | null | null
+--# 314
+columns oid:26:4:-1:0 amname:19:64:-1:0
+done SELECT 1
+ready I
+row 403 | btree
+--# 315
+columns indrelid:26:4:-1:0 relname:19:64:-1:0 indisunique:16:1:-1:0 indisvalid:16:1:-1:0 has_constraint:16:1:-1:0 indoption:22:-1:-1:0 reloptions:1009:-1:-1:0 relam:26:4:-1:0 filter_definition:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0 elements:1009:-1:-1:0 elements_is_expr:1000:-1:-1:0 elements_opclass:1016:-1:-1:0
+done SELECT 1
+ready I
+row customers | customers_email_key | t | t | t | 0 | null | 403 | null | 1 | f | {email} | {f} | {3126}
+--# 316
+columns conrelid:26:4:-1:0 cols:1009:-1:-1:0 conname:19:64:-1:0 description:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 1
+ready I
+row customers | {email} | customers_email_key | null | 1 | f
+--# 317
+columns relname:19:64:-1:0 conname:19:64:-1:0 anon_1:25:-1:-1:0 description:25:-1:-1:0
+done SELECT 1
+ready I
+row customers | null | null | null
+--# 318
+columns relname:19:64:-1:0 description:25:-1:-1:0
+done SELECT 1
+ready I
+row customers | null
+--# 319
+columns name:19:64:-1:0 format_type:25:-1:-1:0 default:25:-1:-1:0 not_null:16:1:-1:0 table_name:19:64:-1:0 comment:25:-1:-1:0 generated:18:1:-1:0 identity_options:114:-1:-1:0 collation:114:-1:-1:0
+done SELECT 6
+ready I
+row id | bigint | nextval('orders_id_seq'::regclass) | t | orders | null |  | null | null
+row customer_id | integer | null | t | orders | null |  | null | null
+row total | numeric(10,2) | null | f | orders | null |  | null | null
+row status | character varying(20) | 'new'::character varying | t | orders | null |  | null | null
+row placed | date | null | f | orders | null |  | null | null
+row note | character(3) | null | f | orders | null |  | null | null
+--# 320
+columns oid:26:4:-1:0 relname:19:64:-1:0
+done SELECT 1
+ready I
+row orders | orders
+--# 321
+columns conrelid:26:4:-1:0 cols:1009:-1:-1:0 conname:19:64:-1:0 description:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 1
+ready I
+row orders | {id} | orders_pkey | null | 1 | f
+--# 322
+columns relname:19:64:-1:0 conname:19:64:-1:0 anon_1:25:-1:-1:0 nspname:19:64:-1:0 description:25:-1:-1:0
+done SELECT 1
+ready I
+row orders | null | null | null | null
+--# 323
+columns indrelid:26:4:-1:0 relname:19:64:-1:0 indisunique:16:1:-1:0 indisvalid:16:1:-1:0 has_constraint:16:1:-1:0 indoption:22:-1:-1:0 reloptions:1009:-1:-1:0 relam:26:4:-1:0 filter_definition:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0 elements:1009:-1:-1:0 elements_is_expr:1000:-1:-1:0 elements_opclass:1016:-1:-1:0
+done SELECT 1
+ready I
+row orders | orders_customer_status | f | t | f | 0 0 | null | 403 | null | 2 | f | {customer_id,status} | {f,f} | {1978,3126}
+--# 324
+columns conrelid:26:4:-1:0 cols:1009:-1:-1:0 conname:19:64:-1:0 description:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 0
+ready I
+--# 325
+columns relname:19:64:-1:0 conname:19:64:-1:0 anon_1:25:-1:-1:0 description:25:-1:-1:0
+done SELECT 1
+ready I
+row orders | orders_total_check | CHECK (total >= 0::numeric) | null
+--# 326
+columns relname:19:64:-1:0 description:25:-1:-1:0
+done SELECT 1
+ready I
+row orders | null
+--# 327
+columns name:19:64:-1:0 format_type:25:-1:-1:0 default:25:-1:-1:0 not_null:16:1:-1:0 table_name:19:64:-1:0 comment:25:-1:-1:0 generated:18:1:-1:0 identity_options:114:-1:-1:0 collation:114:-1:-1:0
+done SELECT 5
+ready I
+row order_id | bigint | null | t | order_lines | null |  | null | null
+row line | integer | null | t | order_lines | null |  | null | null
+row sku | text | null | f | order_lines | null |  | null | null
+row qty | smallint | null | f | order_lines | null |  | null | null
+row price | double precision | null | f | order_lines | null |  | null | null
+--# 328
+columns oid:26:4:-1:0 relname:19:64:-1:0
+done SELECT 1
+ready I
+row order_lines | order_lines
+--# 329
+columns conrelid:26:4:-1:0 cols:1009:-1:-1:0 conname:19:64:-1:0 description:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 1
+ready I
+row order_lines | {order_id,line} | order_lines_pkey | null | 2 | f
+--# 330
+columns relname:19:64:-1:0 conname:19:64:-1:0 anon_1:25:-1:-1:0 nspname:19:64:-1:0 description:25:-1:-1:0
+done SELECT 1
+ready I
+row order_lines | null | null | null | null
+--# 331
+columns indrelid:26:4:-1:0 relname:19:64:-1:0 indisunique:16:1:-1:0 indisvalid:16:1:-1:0 has_constraint:16:1:-1:0 indoption:22:-1:-1:0 reloptions:1009:-1:-1:0 relam:26:4:-1:0 filter_definition:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0 elements:1009:-1:-1:0 elements_is_expr:1000:-1:-1:0 elements_opclass:1016:-1:-1:0
+done SELECT 0
+ready I
+--# 332
+columns conrelid:26:4:-1:0 cols:1009:-1:-1:0 conname:19:64:-1:0 description:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 0
+ready I
+--# 333
+columns relname:19:64:-1:0 conname:19:64:-1:0 anon_1:25:-1:-1:0 description:25:-1:-1:0
+done SELECT 1
+ready I
+row order_lines | null | null | null
+--# 334
+columns relname:19:64:-1:0 description:25:-1:-1:0
+done SELECT 1
+ready I
+row order_lines | null
+--# 335
+columns conrelid:26:4:-1:0 cols:1009:-1:-1:0 conname:19:64:-1:0 description:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 1
+ready I
+row t1 | {id} | t1_pkey | null | 1 | f
+--# 336
+columns indrelid:26:4:-1:0 relname:19:64:-1:0 indisunique:16:1:-1:0 indisvalid:16:1:-1:0 has_constraint:16:1:-1:0 indoption:22:-1:-1:0 reloptions:1009:-1:-1:0 relam:26:4:-1:0 filter_definition:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0 elements:1009:-1:-1:0 elements_is_expr:1000:-1:-1:0 elements_opclass:1016:-1:-1:0
+done SELECT 1
+ready I
+row t1 | t1_email_key | t | t | t | 0 | null | 403 | null | 1 | f | {email} | {f} | {3126}
+--# 337
+columns conrelid:26:4:-1:0 cols:1009:-1:-1:0 conname:19:64:-1:0 description:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 1
+ready I
+row t1 | {email} | t1_email_key | null | 1 | f
+--# 338
+columns conrelid:26:4:-1:0 cols:1009:-1:-1:0 conname:19:64:-1:0 description:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 1
+ready I
+row t2 | {id} | t2_pkey | null | 1 | f
+--# 339
+columns indrelid:26:4:-1:0 relname:19:64:-1:0 indisunique:16:1:-1:0 indisvalid:16:1:-1:0 has_constraint:16:1:-1:0 indoption:22:-1:-1:0 reloptions:1009:-1:-1:0 relam:26:4:-1:0 filter_definition:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0 elements:1009:-1:-1:0 elements_is_expr:1000:-1:-1:0 elements_opclass:1016:-1:-1:0
+done SELECT 1
+ready I
+row t2 | t2_i | f | t | f | 0 0 | null | 403 | null | 2 | f | {t1_id,placed} | {f,f} | {1978,3122}
+--# 340
+columns conrelid:26:4:-1:0 cols:1009:-1:-1:0 conname:19:64:-1:0 description:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 0
+ready I
+--# 341
+columns conrelid:26:4:-1:0 cols:1009:-1:-1:0 conname:19:64:-1:0 description:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 0
+ready I
+--# 342
+columns indrelid:26:4:-1:0 relname:19:64:-1:0 indisunique:16:1:-1:0 indisvalid:16:1:-1:0 has_constraint:16:1:-1:0 indoption:22:-1:-1:0 reloptions:1009:-1:-1:0 relam:26:4:-1:0 filter_definition:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0 elements:1009:-1:-1:0 elements_is_expr:1000:-1:-1:0 elements_opclass:1016:-1:-1:0
+done SELECT 0
+ready I
+--# 343
+columns conrelid:26:4:-1:0 cols:1009:-1:-1:0 conname:19:64:-1:0 description:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 0
+ready I
+--# 344
+columns name:19:64:-1:0 format_type:25:-1:-1:0 default:25:-1:-1:0 not_null:16:1:-1:0 table_name:19:64:-1:0 comment:25:-1:-1:0 generated:18:1:-1:0 identity_options:114:-1:-1:0 collation:114:-1:-1:0
+done SELECT 34
+ready I
+row id | integer | nextval('customers_id_seq'::regclass) | t | customers | null |  | null | null
+row email | character varying(255) | null | t | customers | null |  | null | null
+row name | text | null | f | customers | null |  | null | null
+row balance | numeric(12,2) | 0 | t | customers | null |  | null | null
+row active | boolean | true | f | customers | null |  | null | null
+row tags | text[] | null | f | customers | null |  | null | null
+row meta | jsonb | null | f | customers | null |  | null | null
+row created_at | timestamp with time zone | now() | t | customers | null |  | null | null
+row order_id | bigint | null | t | order_lines | null |  | null | null
+row line | integer | null | t | order_lines | null |  | null | null
+row sku | text | null | f | order_lines | null |  | null | null
+row qty | smallint | null | f | order_lines | null |  | null | null
+row price | double precision | null | f | order_lines | null |  | null | null
+row id | bigint | nextval('orders_id_seq'::regclass) | t | orders | null |  | null | null
+row customer_id | integer | null | t | orders | null |  | null | null
+row total | numeric(10,2) | null | f | orders | null |  | null | null
+row status | character varying(20) | 'new'::character varying | t | orders | null |  | null | null
+row placed | date | null | f | orders | null |  | null | null
+row note | character(3) | null | f | orders | null |  | null | null
+row id | integer | null | t | t1 | null |  | null | null
+row email | character varying(255) | null | t | t1 | null |  | null | null
+row name | text | 'x'::text | f | t1 | null |  | null | null
+row balance | numeric(12,2) | 0 | t | t1 | null |  | null | null
+row active | boolean | null | f | t1 | null |  | null | null
+row tags | text[] | null | f | t1 | null |  | null | null
+row meta | jsonb | null | f | t1 | null |  | null | null
+row created_at | timestamp with time zone | now() | t | t1 | null |  | null | null
+row id | bigint | null | t | t2 | null |  | null | null
+row t1_id | integer | null | t | t2 | null |  | null | null
+row total | numeric(10,2) | null | f | t2 | null |  | null | null
+row placed | date | null | f | t2 | null |  | null | null
+row note | character(3) | null | f | t2 | null |  | null | null
+row a | integer | null | f | t3 | null |  | null | null
+row b | text | null | f | t3 | null |  | null | null
+--# 345
+columns oid:26:4:-1:0 relname:19:64:-1:0
+done SELECT 6
+ready I
+row customers | customers
+row order_lines | order_lines
+row orders | orders
+row t1 | t1
+row t2 | t2
+row t3 | t3
+--# 346
+columns conrelid:26:4:-1:0 cols:1009:-1:-1:0 conname:19:64:-1:0 description:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 5
+ready I
+row customers | {id} | customers_pkey | null | 1 | f
+row orders | {id} | orders_pkey | null | 1 | f
+row order_lines | {order_id,line} | order_lines_pkey | null | 2 | f
+row t1 | {id} | t1_pkey | null | 1 | f
+row t2 | {id} | t2_pkey | null | 1 | f
+--# 347
+columns relname:19:64:-1:0 conname:19:64:-1:0 anon_1:25:-1:-1:0 nspname:19:64:-1:0 description:25:-1:-1:0
+done SELECT 6
+ready I
+row customers | null | null | null | null
+row order_lines | null | null | null | null
+row orders | null | null | null | null
+row t1 | null | null | null | null
+row t2 | null | null | null | null
+row t3 | null | null | null | null
+--# 348
+columns indrelid:26:4:-1:0 relname:19:64:-1:0 indisunique:16:1:-1:0 indisvalid:16:1:-1:0 has_constraint:16:1:-1:0 indoption:22:-1:-1:0 reloptions:1009:-1:-1:0 relam:26:4:-1:0 filter_definition:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0 elements:1009:-1:-1:0 elements_is_expr:1000:-1:-1:0 elements_opclass:1016:-1:-1:0
+done SELECT 4
+ready I
+row customers | customers_email_key | t | t | t | 0 | null | 403 | null | 1 | f | {email} | {f} | {3126}
+row orders | orders_customer_status | f | t | f | 0 0 | null | 403 | null | 2 | f | {customer_id,status} | {f,f} | {1978,3126}
+row t1 | t1_email_key | t | t | t | 0 | null | 403 | null | 1 | f | {email} | {f} | {3126}
+row t2 | t2_i | f | t | f | 0 0 | null | 403 | null | 2 | f | {t1_id,placed} | {f,f} | {1978,3122}
+--# 349
+columns conrelid:26:4:-1:0 cols:1009:-1:-1:0 conname:19:64:-1:0 description:25:-1:-1:0 indnkeyatts:21:2:-1:0 indnullsnotdistinct:16:1:-1:0
+done SELECT 2
+ready I
+row customers | {email} | customers_email_key | null | 1 | f
+row t1 | {email} | t1_email_key | null | 1 | f
+--# 350
+columns relname:19:64:-1:0 description:25:-1:-1:0
+done SELECT 6
+ready I
+row customers | null
+row order_lines | null
+row orders | null
+row t1 | null
+row t2 | null
+row t3 | null
+--# 351
+columns relname:19:64:-1:0 conname:19:64:-1:0 anon_1:25:-1:-1:0 description:25:-1:-1:0
+done SELECT 6
+ready I
+row customers | null | null | null
+row order_lines | null | null | null
+row orders | orders_total_check | CHECK (total >= 0::numeric) | null
+row t1 | null | null | null
+row t2 | null | null | null
+row t3 | null | null | null
+--# 352
+columns oid:26:4:-1:0 relname:19:64:-1:0 reloptions:1009:-1:-1:0 relhasoids:25:-1:-1:0 access_method_name:19:64:-1:0 tablespace_name:19:64:-1:0 parent_table_names:1003:-1:-1:0
+done SELECT 6
+ready I
+row customers | customers | null | null | null | null | null
+row order_lines | order_lines | null | null | null | null | null
+row orders | orders | null | null | null | null | null
+row t1 | t1 | null | null | null | null | null
+row t2 | t2 | null | null | null | null | null
+row t3 | t3 | null | null | null | null | null
+--# 353
+columns relname:19:64:-1:0
+done SELECT 0
+ready I
+--# 354
+columns typname:19:64:-1:0 typtype:18:1:-1:0 oid:26:4:-1:0 typarray:26:4:-1:0 rngtypname:19:64:-1:0 rngtypid:26:4:-1:0 rngtyparray:26:4:-1:0
+done SELECT 377
+ready I
+377 rows a63ac5163dfb63bc
+--# 355
+columns result:23:4:-1:0
+done SELECT 1
+ready I
+row 2
+--# 356
+columns table_name:19:64:-1:0
+done SELECT 1
+ready I
+row sus
+--# 357
+columns name:19:64:-1:0 primary:16:1:-1:0 unique:16:1:-1:0 indkey:22:-1:-1:0 column_indexes:1005:-1:-1:0 column_names:1003:-1:-1:0 definition:25:-1:-1:0
+done SELECT 2
+ready I
+row sus_n_key | f | t | 2 | {4,-6,-5,-4,-3,-2,-1,1,2,3} | {updatedAt,tableoid,cmax,xmax,cmin,xmin,ctid,id,n,createdAt} | CREATE UNIQUE INDEX sus_n_key ON public.sus USING btree (n)
+row sus_pkey | t | t | 1 | {-6,-5,-4,-3,-2,-1,1,2,3,4} | {tableoid,cmax,xmax,cmin,xmin,ctid,id,n,createdAt,updatedAt} | CREATE UNIQUE INDEX sus_pkey ON public.sus USING btree (id)
+--# 358
+columns Constraint:1043:-1:-1:0 Field:19:64:-1:0 Default:1043:-1:-1:0 Null:1043:-1:7:0 Type:25:-1:-1:0 special:1003:-1:-1:0 Comment:25:-1:-1:0
+done SELECT 4
+ready I
+row PRIMARY KEY | id | nextval('sus_id_seq'::regclass) | NO | integer | null | null
+row null | createdAt | null | NO | timestamp with time zone | null | null
+row null | n | null | YES | character varying(255) | null | null
+row null | updatedAt | null | NO | timestamp with time zone | null | null
+--# 359
+columns constraint_name:19:64:-1:0 constraint_schema:19:64:-1:0 constraint_catalog:19:64:-1:0 table_name:19:64:-1:0 table_schema:19:64:-1:0 table_catalog:19:64:-1:0 initially_deferred:1043:-1:7:0 is_deferrable:1043:-1:7:0 column_name:19:64:-1:0 referenced_table_schema:19:64:-1:0 referenced_table_catalog:19:64:-1:0 referenced_table_name:19:64:-1:0 referenced_column_name:19:64:-1:0
+done SELECT 0
+ready I
+--# 360
+columns table_name:19:64:-1:0
+done SELECT 14
+ready I
+row auth_group
+row auth_group_permissions
+row customers
+row django_content_type
+row django_migrations
+row gus
+row k1
+row order_lines
+row orders
+row sus
+row t1
+row t2
+row t3
+row tu
+--# 361
+columns Constraint:1043:-1:-1:0 Field:19:64:-1:0 Default:1043:-1:-1:0 Null:1043:-1:7:0 Type:25:-1:-1:0 special:1003:-1:-1:0 Comment:25:-1:-1:0
+done SELECT 8
+ready I
+row PRIMARY KEY | id | null | NO | integer | null | null
+row null | active | null | YES | boolean | null | null
+row null | balance | 0 | NO | numeric | null | null
+row null | created_at | now() | NO | timestamp with time zone | null | null
+row null | email | null | NO | character varying(255) | null | null
+row null | meta | null | YES | jsonb | null | null
+row null | name | 'x'::text | YES | text | null | null
+row null | tags | null | YES | ARRAY | null | null
+--# 362
+columns name:19:64:-1:0 primary:16:1:-1:0 unique:16:1:-1:0 indkey:22:-1:-1:0 column_indexes:1005:-1:-1:0 column_names:1003:-1:-1:0 definition:25:-1:-1:0
+done SELECT 2
+ready I
+row t1_email_key | f | t | 2 | {8,-6,-5,-4,-3,-2,-1,1,2,3,4,5,6,7} | {created_at,tableoid,cmax,xmax,cmin,xmin,ctid,id,email,name,balance,active,tags,meta} | CREATE UNIQUE INDEX t1_email_key ON public.t1 USING btree (email)
+row t1_pkey | t | t | 1 | {-6,-5,-4,-3,-2,-1,1,2,3,4,5,6,7,8} | {tableoid,cmax,xmax,cmin,xmin,ctid,id,email,name,balance,active,tags,meta,created_at} | CREATE UNIQUE INDEX t1_pkey ON public.t1 USING btree (id)
+--# 363
+columns current_schema:19:64:-1:0
+done SELECT 1
+ready I
+row public
+--# 364
+columns current_database:19:64:-1:0
+done SELECT 1
+ready I
+row o
+--# 365
+columns table_schema:19:64:-1:0 table_name:19:64:-1:0 table_comment:25:-1:-1:0
+done SELECT 1
+ready I
+row public | tu | null
+--# 366
+parsed
+bound
+columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 table_type:1043:-1:-1:0 self_referencing_column_name:19:64:-1:0 reference_generation:1043:-1:-1:0 user_defined_type_catalog:19:64:-1:0 user_defined_type_schema:19:64:-1:0 user_defined_type_name:19:64:-1:0 is_insertable_into:1043:-1:7:0 is_typed:1043:-1:7:0 commit_action:1043:-1:-1:0
+done SELECT 0
+ready I
+--# 367
+columns ?column?:16:1:-1:0
+done SELECT 1
+ready I
+row t
+--# 368
+columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0 ordinal_position:23:4:-1:0 column_default:1043:-1:-1:0 is_nullable:1043:-1:7:0 data_type:1043:-1:-1:0 character_maximum_length:23:4:-1:0 character_octet_length:23:4:-1:0 numeric_precision:23:4:-1:0 numeric_precision_radix:23:4:-1:0 numeric_scale:23:4:-1:0 datetime_precision:23:4:-1:0 interval_type:1043:-1:-1:0 interval_precision:23:4:-1:0 character_set_catalog:19:64:-1:0 character_set_schema:19:64:-1:0 character_set_name:19:64:-1:0 collation_catalog:19:64:-1:0 collation_schema:19:64:-1:0 collation_name:19:64:-1:0 domain_catalog:19:64:-1:0 domain_schema:19:64:-1:0 domain_name:19:64:-1:0 udt_catalog:19:64:-1:0 udt_schema:19:64:-1:0 udt_name:19:64:-1:0 scope_catalog:19:64:-1:0 scope_schema:19:64:-1:0 scope_name:19:64:-1:0 maximum_cardinality:23:4:-1:0 dtd_identifier:19:64:-1:0 is_self_referencing:1043:-1:7:0 is_identity:1043:-1:7:0 identity_generation:1043:-1:-1:0 identity_start:1043:-1:-1:0 identity_increment:1043:-1:-1:0 identity_maximum:1043:-1:-1:0 identity_minimum:1043:-1:-1:0 identity_cycle:1043:-1:7:0 is_generated:1043:-1:-1:0 generation_expression:1043:-1:-1:0 is_updatable:1043:-1:7:0 description:25:-1:-1:0 regtype:25:-1:-1:0 format_type:25:-1:-1:0
+done SELECT 2
+ready I
+row o | public | tu | id | 1 | nextval('tu_id_seq'::regclass) | NO | integer | null | null | 32 | 2 | 0 | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | int4 | null | null | null | null | 1 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES | null | integer | integer
+row o | public | tu | n | 2 | null | NO | character varying | null | 1073741824 | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | varchar | null | null | null | null | 2 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES | null | character varying | character varying
+--# 369
+columns table_schema:19:64:-1:0 table_name:19:64:-1:0 constraint_name:19:64:-1:0 expression:25:-1:-1:0 constraint_type:25:-1:-1:0 column_name:19:64:-1:0
+done SELECT 2
+ready I
+row public | tu | PK_c6296306870ae051f12e5c08f98 | PRIMARY KEY (id) | PRIMARY | id
+row public | tu | UQ_fd86d820f21c4e9e951c2fcc797 | UNIQUE (n) | UNIQUE | n
+--# 370
+columns table_schema:19:64:-1:0 table_name:19:64:-1:0 constraint_name:19:64:-1:0 column_name:19:64:-1:0 is_unique:25:-1:-1:0 condition:25:-1:-1:0 type_name:19:64:-1:0 index_type:19:64:-1:0
+done SELECT 0
+ready I
+--# 371
+columns constraint_name:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0 referenced_table_schema:19:64:-1:0 referenced_table_name:19:64:-1:0 referenced_column_name:19:64:-1:0 on_delete:25:-1:-1:0 on_update:25:-1:-1:0 deferrable:16:1:-1:0 deferred:25:-1:-1:0
+done SELECT 0
+ready I
+--# 372
+columns tu_id:23:4:-1:0 tu_n:1043:-1:-1:0
+done SELECT 0
+ready I
+--# 373
+columns table_schema:19:64:-1:0 table_name:19:64:-1:0 table_comment:25:-1:-1:0
+done SELECT 2
+ready I
+row public | orders | null
+row public | t1 | null
+--# 374
+columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0 ordinal_position:23:4:-1:0 column_default:1043:-1:-1:0 is_nullable:1043:-1:7:0 data_type:1043:-1:-1:0 character_maximum_length:23:4:-1:0 character_octet_length:23:4:-1:0 numeric_precision:23:4:-1:0 numeric_precision_radix:23:4:-1:0 numeric_scale:23:4:-1:0 datetime_precision:23:4:-1:0 interval_type:1043:-1:-1:0 interval_precision:23:4:-1:0 character_set_catalog:19:64:-1:0 character_set_schema:19:64:-1:0 character_set_name:19:64:-1:0 collation_catalog:19:64:-1:0 collation_schema:19:64:-1:0 collation_name:19:64:-1:0 domain_catalog:19:64:-1:0 domain_schema:19:64:-1:0 domain_name:19:64:-1:0 udt_catalog:19:64:-1:0 udt_schema:19:64:-1:0 udt_name:19:64:-1:0 scope_catalog:19:64:-1:0 scope_schema:19:64:-1:0 scope_name:19:64:-1:0 maximum_cardinality:23:4:-1:0 dtd_identifier:19:64:-1:0 is_self_referencing:1043:-1:7:0 is_identity:1043:-1:7:0 identity_generation:1043:-1:-1:0 identity_start:1043:-1:-1:0 identity_increment:1043:-1:-1:0 identity_maximum:1043:-1:-1:0 identity_minimum:1043:-1:-1:0 identity_cycle:1043:-1:7:0 is_generated:1043:-1:-1:0 generation_expression:1043:-1:-1:0 is_updatable:1043:-1:7:0 description:25:-1:-1:0 regtype:25:-1:-1:0 format_type:25:-1:-1:0
+done SELECT 14
+ready I
+row o | public | orders | customer_id | 2 | null | NO | integer | null | null | 32 | 2 | 0 | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | int4 | null | null | null | null | 2 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES | null | integer | integer
+row o | public | orders | id | 1 | nextval('orders_id_seq'::regclass) | NO | bigint | null | null | 64 | 2 | 0 | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | int8 | null | null | null | null | 1 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES | null | bigint | bigint
+row o | public | orders | note | 6 | null | YES | character | 3 | 12 | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | bpchar | null | null | null | null | 6 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES | null | character | character(3)
+row o | public | orders | placed | 5 | null | YES | date | null | null | null | null | null | 0 | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | date | null | null | null | null | 5 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES | null | date | date
+row o | public | orders | status | 4 | 'new'::character varying | NO | character varying | 20 | 80 | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | varchar | null | null | null | null | 4 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES | null | character varying | character varying(20)
+row o | public | orders | total | 3 | null | YES | numeric | null | null | 10 | 10 | 2 | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | numeric | null | null | null | null | 3 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES | null | numeric | numeric(10,2)
+row o | public | t1 | active | 5 | null | YES | boolean | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | bool | null | null | null | null | 5 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES | null | boolean | boolean
+row o | public | t1 | balance | 4 | 0 | NO | numeric | null | null | 12 | 10 | 2 | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | numeric | null | null | null | null | 4 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES | null | numeric | numeric(12,2)
+row o | public | t1 | created_at | 8 | now() | NO | timestamp with time zone | null | null | null | null | null | 6 | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | timestamptz | null | null | null | null | 8 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES | null | timestamp with time zone | timestamp with time zone
+row o | public | t1 | email | 2 | null | NO | character varying | 255 | 1020 | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | varchar | null | null | null | null | 2 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES | null | character varying | character varying(255)
+row o | public | t1 | id | 1 | null | NO | integer | null | null | 32 | 2 | 0 | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | int4 | null | null | null | null | 1 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES | null | integer | integer
+row o | public | t1 | meta | 7 | null | YES | jsonb | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | jsonb | null | null | null | null | 7 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES | null | jsonb | jsonb
+row o | public | t1 | name | 3 | 'x'::text | YES | text | null | 1073741824 | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | text | null | null | null | null | 3 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES | null | text | text
+row o | public | t1 | tags | 6 | null | YES | ARRAY | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | _text | null | null | null | null | 6 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES | null | text[] | text[]
+--# 375
+columns table_schema:19:64:-1:0 table_name:19:64:-1:0 constraint_name:19:64:-1:0 expression:25:-1:-1:0 constraint_type:25:-1:-1:0 column_name:19:64:-1:0
+done SELECT 4
+ready I
+row public | orders | orders_pkey | PRIMARY KEY (id) | PRIMARY | id
+row public | orders | orders_total_check | CHECK ((total >= (0)::numeric)) | CHECK | total
+row public | t1 | t1_email_key | UNIQUE (email) | UNIQUE | email
+row public | t1 | t1_pkey | PRIMARY KEY (id) | PRIMARY | id
+--# 376
+columns table_schema:19:64:-1:0 table_name:19:64:-1:0 constraint_name:19:64:-1:0 column_name:19:64:-1:0 is_unique:25:-1:-1:0 condition:25:-1:-1:0 type_name:19:64:-1:0 index_type:19:64:-1:0
+done SELECT 2
+ready I
+row public | orders | orders_customer_status | customer_id | FALSE | null | int4 | btree
+row public | orders | orders_customer_status | status | FALSE | null | varchar | btree
+--# 377
+columns constraint_name:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0 referenced_table_schema:19:64:-1:0 referenced_table_name:19:64:-1:0 referenced_column_name:19:64:-1:0 on_delete:25:-1:-1:0 on_update:25:-1:-1:0 deferrable:16:1:-1:0 deferred:25:-1:-1:0
+done SELECT 0
+ready I
+--# 378
+columns udt_schema:19:64:-1:0 udt_name:19:64:-1:0
+done SELECT 1
+ready I
+row pg_catalog | _text
+--# 379
+columns value:19:64:-1:0
+done SELECT 0
+ready I

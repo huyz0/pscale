@@ -1,0 +1,31 @@
+# Queries of queries.sql that answer otherwise than Postgres 17, by their number, each with its reason. After a change
+# here: cargo test -p pscale-gateway --test tools -- --ignored record_ours, then read the difference in ours.txt.
+66	restrict_nonsystem_relation_kind is not known here
+68	the extension vector, its types, access methods and operator classes are always there
+69	the extension vector, its types, access methods and operator classes are always there
+70	no rights on schemas are listed that everybody has
+71	no rights are listed that everybody has, nor how often tables were frozen or how large their files are; no TOAST tables
+73	the extension vector, its types, access methods and operator classes are always there; no array types of tables
+77	the extension vector, its types, access methods and operator classes are always there
+78	the extension vector, its types, access methods and operator classes are always there
+79	the extension vector, its types, access methods and operator classes are always there
+87	C.utf8 comes from the system Postgres's cluster was made on
+94	no version of a column in its options; attmissingval, an anyarray, is text
+110	the extension vector, its types, access methods and operator classes are always there; no array types of tables and no TOAST tables, which depend on theirs
+111	no rights are listed that everybody has
+112	nothing is said about rights that were there from the beginning
+120	nothing is frozen, so no transaction or multixact is the oldest
+144	the extension vector, its types, access methods and operator classes are always there
+149	the extension vector, its types, access methods and operator classes are always there
+152	sizes are those of the bytes kept, not of pages of 8 KiB
+154	sizes are those of the bytes kept, not of pages of 8 KiB
+156	sizes are those of the bytes kept, not of pages of 8 KiB
+162	the extension vector, its types, access methods and operator classes are always there
+164	the extension vector, its types, access methods and operator classes are always there
+181	the extension vector, its types, access methods and operator classes are always there
+182	the extension vector, its types, access methods and operator classes are always there
+263	the extension vector, its types, access methods and operator classes are always there
+293	the extension vector, its types, access methods and operator classes are always there
+354	the extension vector, its types, access methods and operator classes are always there; no array types of tables
+357	the order of an array_agg that asks for none: Postgres's join gives the rows so
+362	the order of an array_agg that asks for none: Postgres's join gives the rows so
