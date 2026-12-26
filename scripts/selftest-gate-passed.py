@@ -35,7 +35,7 @@ def main() -> int:
         shutil.copy(HERE.parent / ".githooks/pre-push", root / ".githooks/pre-push")
         env = dict(ENV, ASIDE=aside.as_posix())
         scripts = {
-            "scripts/gate.sh": '#!/usr/bin/env bash\n. "$ASIDE/during"\necho the-gate\n',
+            "scripts/gate.sh": '#!/usr/bin/env bash\n. "$ASIDE/during"\necho "the-gate$*"\n',
             "scripts/tree-checks.sh": '#!/usr/bin/env bash\necho the-checks\nexit "$(cat "$ASIDE/checks")"\n',
             "scripts/affected.py": 'import os, sys\nassert sys.argv[1:3] == ["--base", "origin/main"]\nprint(open(os.environ["ASIDE"] + "/crates").read())\n',
         }
@@ -43,15 +43,18 @@ def main() -> int:
             (root / name).write_text(text, encoding="utf-8", newline="\n")
             (root / name).chmod(0o755)
 
+        said: list[str] = []
+
         def git(*a: str) -> str:
             return subprocess.run(["git", *a], cwd=root, env=env, check=True, capture_output=True, text=True).stdout.strip()
 
-        def push(crates: str, *, during: str = ":", checks: int = 0) -> tuple[bool, bool]:
+        def push(crates: str, *args: str, during: str = ":", checks: int = 0) -> tuple[bool, bool]:
             """Whether the gate ran, and whether the hook let the push go on."""
             (aside / "crates").write_text(crates, encoding="utf-8")
             (aside / "during").write_text(during + "\n", encoding="utf-8", newline="\n")
             (aside / "checks").write_text(f"{checks}\n", encoding="utf-8", newline="\n")
-            r = subprocess.run([bash, ".githooks/pre-push"], cwd=root, env=env, capture_output=True, text=True)
+            r = subprocess.run([bash, ".githooks/pre-push", *args], cwd=root, env=env, capture_output=True, text=True)
+            said.extend(r.stdout.splitlines())
             return "the-gate" in r.stdout, r.returncode == 0
 
         def expect(what: str, got: tuple[bool, bool], ran: bool, ok: bool) -> None:
@@ -75,6 +78,17 @@ def main() -> int:
         expect("the same files with a check of the tree that fails", push("-p a", checks=1), False, False)
         git("commit", "-q", "--allow-empty", "-m", "other commit")
         expect("the same files in another commit", push("-p a"), False, True)
+        # As git runs it: the name of a remote, and where it is.
+        expect("the same files, pushed by git", push("-p a", "origin", "url"), False, True)
+        expect("half of a run after a whole one", push("-p a", "--part", "default"), False, True)
+        file.write_text("half", encoding="utf-8")
+        git("commit", "-q", "-am", "half")
+        expect("half of a run", push("-p h", "--part", "coverage"), True, True)
+        expect("the same half", push("-p h", "--part", "coverage"), False, True)
+        expect("the other half", push("-p h", "--part", "default"), True, True)
+        expect("a whole run after its halves, which it does not add up", push("-p h"), True, True)
+        if "the-gate--part default" not in said:
+            failures.append(f"the gate is not told which half to run: {said}")
         file.write_text("2", encoding="utf-8")
         expect("a file changed and not committed", push("-p a"), True, True)
         expect("the same again, which has no hash", push("-p a"), True, True)
@@ -94,7 +108,7 @@ def main() -> int:
         print("\n".join(failures))
         print(f"selftest-gate-passed: {len(failures)} problem(s)")
         return 1
-    print("selftest-gate-passed: ok (17 pushes, each as expected)")
+    print("selftest-gate-passed: ok (23 pushes, each as expected)")
     return 0
 
 
