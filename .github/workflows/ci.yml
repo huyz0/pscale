@@ -80,11 +80,16 @@ jobs:
           fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
 
-  gate:
+  # The gate's two halves side by side: each runs the tests once, every crate's
+  # in 20 to 45 minutes, by the runner.
+  half:
     needs: changes
     runs-on: ubuntu-24.04
-    # Every crate's tests, twice: 35 to 50 minutes, by the runner.
-    timeout-minutes: 75
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [coverage, default]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -129,6 +134,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: hashFiles('Cargo.toml') != '' && needs.changes.outputs.rust != 'none'
         with:
+          key: ${{ matrix.part }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # What the image has for others: some 25 GB, in half a minute.
@@ -154,17 +160,18 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .git/gate-passed
-          key: gate-passed-${{ steps.files.outputs.tree }}
+          key: gate-passed-${{ matrix.part }}-${{ steps.files.outputs.tree }}
 
       - name: gate
         env:
           BASE: ${{ needs.changes.outputs.base }}
           EVENT: ${{ github.event_name }}
+          PART: ${{ matrix.part }}
         run: |
           if [ "$EVENT" = pull_request ] && [ -n "$BASE" ]; then
-            .githooks/pre-push
+            .githooks/pre-push --part "$PART"
           else
-            scripts/gate.sh --all
+            scripts/gate.sh --all --part "$PART"
           fi
 
       - name: keep that it passed
@@ -172,11 +179,26 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .git/gate-passed
-          key: gate-passed-${{ steps.files.outputs.tree }}
+          key: gate-passed-${{ matrix.part }}-${{ steps.files.outputs.tree }}
 
       - name: disk used
         if: always()
         run: df -h /
+
+  # What a merge waits for: green only when both halves are.
+  gate:
+    needs: [changes, half]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: both halves passed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          HALVES: ${{ needs.half.result }}
+        run: |
+          echo "changes: $CHANGES, halves: $HALVES"
+          [ "$CHANGES" = success ] && [ "$HALVES" = success ]
 
   # The TLA+ models: more than an hour of TLC, so jobs of their own, each with
   # its share of the runs, when model/ or its script changed and every night.

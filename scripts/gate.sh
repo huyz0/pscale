@@ -10,6 +10,9 @@
 #   scripts/gate.sh --all           every crate (CI on main and nightly)
 #   scripts/gate.sh --no-coverage   tests without coverage, for a machine
 #                                   without cargo-llvm-cov (CI measures it)
+#   scripts/gate.sh --part <half>   half of it, for two machines side by side: `coverage`
+#                                   is all but the tests with default features, `default`
+#                                   is those alone
 #
 # The Rust steps run when a root Cargo.toml exists, which is derived from the
 # tree rather than a flag: before the first crate there is nothing to build,
@@ -26,12 +29,19 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 coverage=1
 all=0
+part=
 base=origin/main
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-coverage) coverage=0 ;;
     --all) all=1 ;;
     --base) [ $# -ge 2 ] || { echo "gate.sh: --base needs a revision" >&2; exit 2; }; base=$2; shift ;;
+    --part)
+      case "${2:-}" in
+        coverage | default) part=$2 ;;
+        *) echo "gate.sh: --part needs coverage or default" >&2; exit 2 ;;
+      esac
+      shift ;;
     *) echo "gate.sh: unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -47,8 +57,10 @@ trap 'exit 143' TERM
 echo "gate: head=$(git rev-parse --short HEAD) (working tree status follows)"
 git status --short
 
-step "tree checks (scripts/tree-checks.sh; each one: docs/harness.md)"
-scripts/tree-checks.sh --quiet
+if [ "$part" != default ]; then
+  step "tree checks (scripts/tree-checks.sh; each one: docs/harness.md)"
+  scripts/tree-checks.sh --quiet
+fi
 
 if [ ! -f Cargo.toml ]; then
   step "no Cargo.toml yet: no Rust to build, test or cover"
@@ -56,8 +68,10 @@ if [ ! -f Cargo.toml ]; then
   exit 0
 fi
 
-step "cargo fmt --check (the whole workspace: seconds)"
-cargo fmt --all --check
+if [ "$part" != default ]; then
+  step "cargo fmt --check (the whole workspace: seconds)"
+  cargo fmt --all --check
+fi
 
 if [ "$all" = 1 ]; then
   packages=(--workspace)
@@ -77,14 +91,18 @@ fi
 nextest=0
 cargo nextest --version >/dev/null 2>&1 && nextest=1
 
-step "cargo clippy -D warnings"
-cargo clippy "${packages[@]}" --all-targets --all-features -- -D warnings
+if [ "$part" != default ]; then
+  step "cargo clippy -D warnings"
+  cargo clippy "${packages[@]}" --all-targets --all-features -- -D warnings
 
-step "cargo doc (rustdoc link lints)"
-RUSTDOCFLAGS="-D warnings" cargo doc "${packages[@]}" --all-features --no-deps --document-private-items
+  step "cargo doc (rustdoc link lints)"
+  RUSTDOCFLAGS="-D warnings" cargo doc "${packages[@]}" --all-features --no-deps --document-private-items
+fi
 
 # Coverage leaves doctests out either way; they run in the default-features step.
-if [ "$coverage" = 1 ] && [ "$nextest" = 1 ]; then
+if [ "$part" = default ]; then
+  :
+elif [ "$coverage" = 1 ] && [ "$nextest" = 1 ]; then
   step "tests + >=95% line coverage over the crates tested (nextest)"
   cargo llvm-cov nextest "${packages[@]}" --all-features --no-tests=warn --fail-under-lines 95
 elif [ "$coverage" = 1 ]; then
@@ -97,6 +115,10 @@ fi
 
 # --all-features builds the FIPS module (aws-lc-rs/fips wins over the default
 # module), so the default build, the one that ships until NFR-X4, is tested too.
+if [ "$part" = coverage ]; then
+  echo "gate: ok, but for the tests with default features (--part default)"
+  exit 0
+fi
 step "tests, default features"
 if [ "$nextest" = 1 ]; then
   # nextest runs no doctests, so they run beside it: seconds when there are none.

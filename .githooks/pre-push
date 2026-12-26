@@ -2,15 +2,18 @@
 # The gate before anything reaches GitHub, on what this branch changed since
 # origin/main (scripts/affected.py); CI runs this hook on the PR and the gate with
 # --all on main and nightly. Files that it passed on before are not built and
-# tested again (scripts/gate-passed.py): only the checks of the tree run.
+# tested again (scripts/gate-passed.py): only the checks of the tree run. CI runs it as
+# `pre-push --part <half>` on two machines; git gives it the name of a remote, which is none.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 . scripts/lib/py.sh
-if py scripts/gate-passed.py has; then
+part=()
+if [ "${1:-}" = --part ]; then part=(--part "$2"); fi
+if py scripts/gate-passed.py has ${part[@]+"${part[@]}"}; then
   scripts/tree-checks.sh --quiet
   echo "gate: passed before on these files and at least these crates (scripts/gate-passed.py)"
   exit 0
 fi
-state=$(py scripts/gate-passed.py state)
-scripts/gate.sh
-printf '%s\n' "$state" | py scripts/gate-passed.py add
+state=$(py scripts/gate-passed.py state ${part[@]+"${part[@]}"})
+scripts/gate.sh ${part[@]+"${part[@]}"}
+printf '%s\n' "$state" | py scripts/gate-passed.py add ${part[@]+"${part[@]}"}
