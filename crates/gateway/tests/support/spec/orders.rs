@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{Client, Due, Spec, login, run_steps};
+use super::{ANSWERS, Client, Due, Spec, login, run_steps};
 
 /// A permutation that ran, by its number: what it answered and the rows that it left.
 pub struct Ran<'a> {
@@ -71,7 +71,7 @@ fn orders<T: Copy>(all: &[T]) -> Vec<Vec<T>> {
 }
 
 /// Runs those sessions of a permutation of `spec` that did not fail, one after another in every order. An error says what is wrong: a failure that is not
-/// `40001`, that all failed, or that no order gives the same.
+/// `40001`, that all failed, that a step waits for nobody, or that no order gives the same.
 pub fn some_order_gives(addr: &str, spec: &Spec, ran: &Ran<'_>) -> Result<(), String> {
     let steps = &spec.permutations[ran.which];
     let ours = told(ran.lines, ran.rows.to_vec());
@@ -104,9 +104,14 @@ pub fn some_order_gives(addr: &str, spec: &Spec, ran: &Ran<'_>) -> Result<(), St
         let mut due = Due {
             lines: None,
             from: 0,
+            // Nobody waits for another here: one that is slow must not be overtaken by the next.
+            patience: ANSWERS,
             out: Vec::new(),
         };
         let rows = run_steps(addr, spec, &steps, &mut login(addr), &mut due, left);
+        if due.out.iter().any(|l| l == "waits") {
+            return Err(format!("a step waits, one after another: {:?}", due.out));
+        }
         let theirs = told(&due.out, rows);
         let same = theirs.left == ours.left
             && theirs

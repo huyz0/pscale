@@ -140,12 +140,17 @@ fn interleave(steps: &[Vec<String>], at: &mut Vec<usize>, now: &mut Vec<String>,
 /// How long a step is watched before it is said to wait.
 const WAITS: Duration = Duration::from_millis(150);
 
+/// How long one is watched that is to answer.
+const ANSWERS: Duration = Duration::from_secs(20);
+
 /// The recording being replayed: it says where an answer is due, so that a slow server is
 /// waited for, and one that answers too early is found out.
 struct Due<'a> {
     /// The recording of the permutation that runs, which began at line `from` of `out`.
     lines: Option<&'a [String]>,
     from: usize,
+    /// Without a recording: how long a step is watched before it is said to wait.
+    patience: Duration,
     out: Vec<String>,
 }
 
@@ -165,7 +170,7 @@ impl Due<'_> {
     /// next one must not overtake it there.
     fn answers(&mut self, c: &mut Client, step: &str, began: bool) -> bool {
         let Some(lines) = &self.lines else {
-            return c.answers(WAITS);
+            return c.answers(self.patience);
         };
         // The lines of both are the same so far, or the permutation is wrong already.
         let next = lines.get(self.out.len() - self.from);
@@ -173,7 +178,7 @@ impl Due<'_> {
         c.answers(match (waits, began) {
             (true, true) => WAITS,
             (true, false) => WAITS / 10,
-            (false, _) => Duration::from_secs(20),
+            (false, _) => ANSWERS,
         })
     }
 
@@ -204,6 +209,7 @@ pub fn run_and(
         let mut due = Due {
             lines: recorded.as_mut().map(|r| r.next().unwrap_or_default()),
             from: out.len(),
+            patience: WAITS,
             out,
         };
         found.push(run_steps(addr, spec, steps, &mut admin, &mut due, &then));
