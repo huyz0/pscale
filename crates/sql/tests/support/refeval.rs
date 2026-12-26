@@ -358,9 +358,9 @@ impl Eval<'_, '_> {
                 predicate,
             } => {
                 let r = self.node(right)?;
-                let width = right.schema()?.len();
+                let (lw, width) = (left.schema()?.len(), right.schema()?.len());
                 let l = self.node(left)?;
-                self.join(l, &r, width, *kind, |me, row| {
+                self.join(l, &r, (lw, width), *kind, |me, row| {
                     me.keep(predicate.as_ref(), row)
                 })?
             }
@@ -375,7 +375,7 @@ impl Eval<'_, '_> {
                 let width = right.schema()?.len();
                 let lw = left.schema()?.len();
                 let l = self.node(left)?;
-                self.join(l, &r, width, *kind, |me, row| {
+                self.join(l, &r, (lw, width), *kind, |me, row| {
                     for (lk, rk) in keys {
                         let a = me.eval(lk, &row[..lw])?;
                         let b = me.eval(rk, &row[lw..])?;
@@ -447,25 +447,26 @@ impl Eval<'_, '_> {
         &self,
         left: Vec<Vec<Datum>>,
         right: &[Vec<Datum>],
-        width: usize,
+        (wide, width): (usize, usize),
         kind: JoinKind,
         mut matches: impl FnMut(&Self, &[Datum]) -> Result<bool>,
     ) -> Result<Vec<Vec<Datum>>> {
         let mut out = Vec::new();
+        let mut met = vec![false; right.len()];
         for l in left {
             let mut hit = false;
-            for r in right {
+            for (n, r) in right.iter().enumerate() {
                 let row: Vec<Datum> = l.iter().chain(r).cloned().collect();
                 if matches(self, &row)? {
-                    hit = true;
+                    (hit, met[n]) = (true, true);
                     match kind {
-                        JoinKind::Inner | JoinKind::Left => out.push(row),
+                        JoinKind::Inner | JoinKind::Left | JoinKind::Full => out.push(row),
                         _ => break,
                     }
                 }
             }
             match kind {
-                JoinKind::Left if !hit => {
+                JoinKind::Left | JoinKind::Full if !hit => {
                     out.push(
                         l.into_iter()
                             .chain((0..width).map(|_| Datum::Null))
@@ -476,6 +477,11 @@ impl Eval<'_, '_> {
                 JoinKind::Anti | JoinKind::NotIn if !hit => out.push(l),
                 _ => {}
             }
+        }
+        if kind == JoinKind::Full {
+            let nulls = || (0..wide).map(|_| Datum::Null);
+            let alone = right.iter().zip(met).filter(|(_, met)| !met);
+            out.extend(alone.map(|(r, _)| nulls().chain(r.iter().cloned()).collect()));
         }
         Ok(out)
     }

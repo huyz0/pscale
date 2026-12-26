@@ -62,8 +62,9 @@ impl Join {
     /// and the left has few. Whether it is to give all its rows.
     pub(super) fn ask_right(&mut self, right: &mut BoxedOp, cx: &Context<'_>) -> Result<bool> {
         let columns = self.places(&self.right_keys, &self.left_keys, [right, &self.left]);
-        // `NOT IN` asks for more of its right side: whether it has a row, and a null.
-        let all = self.kind == JoinKind::NotIn;
+        // `NOT IN` asks for more of its right side: whether it has a row, and a null. A full join
+        // gives all of it.
+        let all = matches!(self.kind, JoinKind::NotIn | JoinKind::Full);
         if all || !right.finds(&columns) || !self.few_left(cx)? {
             return Ok(true);
         }

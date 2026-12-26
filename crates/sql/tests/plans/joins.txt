@@ -1,0 +1,239 @@
+# FULL JOIN: a constant that a filter holds the merged column to goes to both sides.
+select * from t p full join (select x as a, z from u) q using (a)
+  Hash Full Join  (cost=4.00..38.50 rows=1000 width=44)
+    Output: COALESCE(p.a, u.x), p.b, p.c, u.z
+    Hash Cond: (p.a = u.x)
+    ->  Seq Scan on public.t p  (cost=0.00..19.00 rows=1000 width=40)
+          Output: p.a, p.b, p.c
+    ->  Hash  (cost=0.00..4.00 rows=200 width=8)
+          Output: u.x, u.z
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=8)
+                Output: u.x, u.z
+select * from t p full join (select x as a, z from u) q using (a) where a = 5
+  Hash Full Join  (cost=8.32..16.36 rows=1 width=44)
+    Output: COALESCE(p.a, u.x), p.b, p.c, u.z
+    Hash Cond: (p.a = u.x)
+    Filter: (COALESCE(p.a, u.x) = 5)
+    ->  Index Scan using t_pkey on public.t p  (cost=0.15..8.17 rows=1 width=40)
+          Output: p.a, p.b, p.c
+          Index Cond: (p.a = 5)
+    ->  Hash  (cost=0.15..8.17 rows=1 width=8)
+          Output: u.x, u.z
+          ->  Index Scan using u_x on public.u  (cost=0.15..8.17 rows=1 width=8)
+                Output: u.x, u.z
+                Index Cond: (u.x = 5)
+select * from t p full join (select x as a, z from u) q using (a) where 5 = a and c is null
+  Hash Full Join  (cost=8.32..16.36 rows=1 width=44)
+    Output: COALESCE(p.a, u.x), p.b, p.c, u.z
+    Hash Cond: (p.a = u.x)
+    Filter: ((p.c IS NULL) AND (5 = COALESCE(p.a, u.x)))
+    ->  Index Scan using t_pkey on public.t p  (cost=0.15..8.17 rows=1 width=40)
+          Output: p.a, p.b, p.c
+          Index Cond: (p.a = 5)
+    ->  Hash  (cost=0.15..8.17 rows=1 width=8)
+          Output: u.x, u.z
+          ->  Index Scan using u_x on public.u  (cost=0.15..8.17 rows=1 width=8)
+                Output: u.x, u.z
+                Index Cond: (u.x = 5)
+select * from t p full join u q on q.x = p.a where coalesce(p.a, q.x) = 5
+  Hash Full Join  (cost=8.32..16.35 rows=1 width=80)
+    Output: p.a, p.b, p.c, q.x, q.y, q.z
+    Hash Cond: (p.a = q.x)
+    Filter: (COALESCE(p.a, q.x) = 5)
+    ->  Index Scan using t_pkey on public.t p  (cost=0.15..8.17 rows=1 width=40)
+          Output: p.a, p.b, p.c
+          Index Cond: (p.a = 5)
+    ->  Hash  (cost=0.15..8.17 rows=1 width=40)
+          Output: q.x, q.y, q.z
+          ->  Index Scan using u_x on public.u q  (cost=0.15..8.17 rows=1 width=40)
+                Output: q.x, q.y, q.z
+                Index Cond: (q.x = 5)
+select * from t p full join u q on q.x = p.a where coalesce(q.x, p.a) = 5
+  Hash Full Join  (cost=4.00..38.50 rows=500 width=80)
+    Output: p.a, p.b, p.c, q.x, q.y, q.z
+    Hash Cond: (p.a = q.x)
+    Filter: (COALESCE(q.x, p.a) = 5)
+    ->  Seq Scan on public.t p  (cost=0.00..19.00 rows=1000 width=40)
+          Output: p.a, p.b, p.c
+    ->  Hash  (cost=0.00..4.00 rows=200 width=40)
+          Output: q.x, q.y, q.z
+          ->  Seq Scan on public.u q  (cost=0.00..4.00 rows=200 width=40)
+                Output: q.x, q.y, q.z
+select * from t p full join u q on q.x = p.a where coalesce(p.a, q.z) = 5
+  Hash Full Join  (cost=4.00..38.50 rows=500 width=80)
+    Output: p.a, p.b, p.c, q.x, q.y, q.z
+    Hash Cond: (p.a = q.x)
+    Filter: (COALESCE(p.a, q.z) = 5)
+    ->  Seq Scan on public.t p  (cost=0.00..19.00 rows=1000 width=40)
+          Output: p.a, p.b, p.c
+    ->  Hash  (cost=0.00..4.00 rows=200 width=40)
+          Output: q.x, q.y, q.z
+          ->  Seq Scan on public.u q  (cost=0.00..4.00 rows=200 width=40)
+                Output: q.x, q.y, q.z
+select * from t p full join u q on q.x = p.a where coalesce(p.a, q.x) > 5
+  Hash Full Join  (cost=4.00..38.50 rows=500 width=80)
+    Output: p.a, p.b, p.c, q.x, q.y, q.z
+    Hash Cond: (p.a = q.x)
+    Filter: (COALESCE(p.a, q.x) > 5)
+    ->  Seq Scan on public.t p  (cost=0.00..19.00 rows=1000 width=40)
+          Output: p.a, p.b, p.c
+    ->  Hash  (cost=0.00..4.00 rows=200 width=40)
+          Output: q.x, q.y, q.z
+          ->  Seq Scan on public.u q  (cost=0.00..4.00 rows=200 width=40)
+                Output: q.x, q.y, q.z
+select * from t p full join u q on q.x = p.a + 1 where coalesce(p.a, q.x) = 5
+  Hash Full Join  (cost=4.00..38.50 rows=500 width=80)
+    Output: p.a, p.b, p.c, q.x, q.y, q.z
+    Hash Cond: ((p.a + 1) = q.x)
+    Filter: (COALESCE(p.a, q.x) = 5)
+    ->  Seq Scan on public.t p  (cost=0.00..19.00 rows=1000 width=40)
+          Output: p.a, p.b, p.c
+    ->  Hash  (cost=0.00..4.00 rows=200 width=40)
+          Output: q.x, q.y, q.z
+          ->  Seq Scan on public.u q  (cost=0.00..4.00 rows=200 width=40)
+                Output: q.x, q.y, q.z
+select * from t p full join u q on q.x = p.a where coalesce(p.a, q.x, 5) = 5
+  Hash Full Join  (cost=4.00..38.50 rows=500 width=80)
+    Output: p.a, p.b, p.c, q.x, q.y, q.z
+    Hash Cond: (p.a = q.x)
+    Filter: (COALESCE(p.a, q.x, 5) = 5)
+    ->  Seq Scan on public.t p  (cost=0.00..19.00 rows=1000 width=40)
+          Output: p.a, p.b, p.c
+    ->  Hash  (cost=0.00..4.00 rows=200 width=40)
+          Output: q.x, q.y, q.z
+          ->  Seq Scan on public.u q  (cost=0.00..4.00 rows=200 width=40)
+                Output: q.x, q.y, q.z
+select * from few full join many using (k) where k = 1
+  Hash Full Join  (cost=16908.00..16990.29 rows=2500 width=12)
+    Output: COALESCE(few.k, many.k), few.v, many.v
+    Hash Cond: (few.k = many.k)
+    Filter: (COALESCE(few.k, many.k) = 1)
+    ->  Seq Scan on public.few  (cost=0.00..1.04 rows=1 width=8)
+          Output: few.k, few.v
+          Filter: (few.k = 1)
+    ->  Hash  (cost=0.00..16908.00 rows=5000 width=8)
+          Output: many.k, many.v
+          ->  Seq Scan on public.many  (cost=0.00..16908.00 rows=5000 width=8)
+                Output: many.k, many.v
+                Filter: (many.k = 1)
+# What makes a full join less of one.
+select * from t full join u on a = x where b = 1
+  Hash Left Join  (cost=4.15..28.80 rows=5 width=80)
+    Output: t.a, t.b, t.c, u.x, u.y, u.z
+    Hash Cond: (t.a = u.x)
+    ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=40)
+          Output: t.a, t.b, t.c
+          Index Cond: (t.b = 1)
+    ->  Hash  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+          ->  Index Scan using u_x on public.u  (cost=0.00..4.00 rows=200 width=40)
+                Output: u.x, u.y, u.z
+                Index Cond: (u.x = t.a)
+select * from t full join u on a = x where z = 1
+  Hash Left Join  (cost=8.17..15.18 rows=1 width=80)
+    Output: t.a, t.b, t.c, u.x, u.y, u.z
+    Hash Cond: (u.x = t.a)
+    ->  Seq Scan on public.u  (cost=0.00..4.50 rows=1 width=40)
+          Output: u.x, u.y, u.z
+          Filter: (u.z = 1)
+    ->  Hash  (cost=0.00..8.17 rows=1000 width=40)
+          Output: t.a, t.b, t.c
+          ->  Index Scan using t_pkey on public.t  (cost=0.00..8.17 rows=1000 width=40)
+                Output: t.a, t.b, t.c
+                Index Cond: (t.a = u.x)
+select * from t full join u on a = x where z = 1 and b = 1
+  Hash Join  (cost=4.65..28.76 rows=1 width=80)
+    Output: t.a, t.b, t.c, u.x, u.y, u.z
+    Hash Cond: (t.a = u.x)
+    ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=40)
+          Output: t.a, t.b, t.c
+          Index Cond: (t.b = 1)
+    ->  Hash  (cost=0.00..4.50 rows=1 width=40)
+          Output: u.x, u.y, u.z
+          ->  Index Scan using u_x on public.u  (cost=0.00..4.50 rows=1 width=40)
+                Output: u.x, u.y, u.z
+                Index Cond: (u.x = t.a)
+                Filter: (u.z = 1)
+# Its condition once it is simplified.
+select * from t full join u on not (a <> x)
+  Hash Full Join  (cost=4.00..36.00 rows=1000 width=80)
+    Output: t.a, t.b, t.c, u.x, u.y, u.z
+    Hash Cond: (t.a = u.x)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+          Output: t.a, t.b, t.c
+    ->  Hash  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+                Output: u.x, u.y, u.z
+select * from t full join u on (a = x and b = 1) or (a = x and z = 2)
+  Hash Full Join  (cost=4.00..36.00 rows=1000 width=80)
+    Output: t.a, t.b, t.c, u.x, u.y, u.z
+    Hash Cond: (t.a = u.x)
+    Join Filter: ((t.b = 1) OR (u.z = 2))
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+          Output: t.a, t.b, t.c
+    ->  Hash  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+                Output: u.x, u.y, u.z
+select * from t full join u on (a = x and b = 1 and c = 'a') or (b = 1 and a = x)
+  Hash Full Join  (cost=4.00..36.00 rows=1000 width=80)
+    Output: t.a, t.b, t.c, u.x, u.y, u.z
+    Hash Cond: (t.a = u.x)
+    Join Filter: (t.b = 1)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+          Output: t.a, t.b, t.c
+    ->  Hash  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+                Output: u.x, u.y, u.z
+select * from t full join u on not (a <> x or b = 1)
+  Hash Full Join  (cost=4.00..36.00 rows=1000 width=80)
+    Output: t.a, t.b, t.c, u.x, u.y, u.z
+    Hash Cond: (t.a = u.x)
+    Join Filter: (t.b <> 1)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+          Output: t.a, t.b, t.c
+    ->  Hash  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+                Output: u.x, u.y, u.z
+select * from t full join u on (a = x) = true and (b = 1) <> true
+  Hash Full Join  (cost=4.00..36.00 rows=1000 width=80)
+    Output: t.a, t.b, t.c, u.x, u.y, u.z
+    Hash Cond: (t.a = u.x)
+    Join Filter: (t.b <> 1)
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+          Output: t.a, t.b, t.c
+    ->  Hash  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+                Output: u.x, u.y, u.z
+select * from t full join u on (a = x) or (b = z)
+  ERROR 0A000: FULL JOIN is only supported with merge-joinable or hash-joinable join conditions
+select * from t full join u on true
+  Nested Loop Full Join  (cost=0.00..1523.00 rows=100000 width=80)
+    Output: t.a, t.b, t.c, u.x, u.y, u.z
+    Join Filter: true
+    ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=40)
+          Output: t.a, t.b, t.c
+    ->  Materialize  (cost=0.00..4.00 rows=200 width=40)
+          Output: u.x, u.y, u.z
+          ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=40)
+                Output: u.x, u.y, u.z
+select * from t full join u on a < x where false
+  Result  (cost=0.00..0.00 rows=0 width=80)
+    Output: a, b, c, x, y, z
+    One-Time Filter: false
+select * from (select a from t where false) t full join (select x from u where false) u on a < x
+  Nested Loop Full Join  (cost=0.00..0.01 rows=1 width=8)
+    Output: a, x
+    Join Filter: (a < x)
+    ->  Result  (cost=0.00..0.00 rows=0 width=4)
+          Output: a
+          One-Time Filter: false
+    ->  Materialize  (cost=0.00..0.00 rows=0 width=4)
+          Output: x
+          ->  Result  (cost=0.00..0.00 rows=0 width=4)
+                Output: x
+                One-Time Filter: false

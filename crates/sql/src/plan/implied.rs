@@ -97,6 +97,15 @@ impl Implied<'_> {
     fn within(&mut self, rel: &mut Rel) -> Vec<Fixed> {
         match rel {
             Rel::Filter { input, pred } => {
+                if let Rel::Join {
+                    kind: JoinKind::Full,
+                    left,
+                    right,
+                    on: Some(on),
+                } = &mut **input
+                {
+                    self.either(conjuncts(pred), (left, right), conjuncts(on));
+                }
                 let mut all = self.within(input);
                 all.extend(conjuncts(pred).iter().filter_map(fixed));
                 all
@@ -166,6 +175,51 @@ impl Implied<'_> {
                     self.within(i);
                 });
                 Vec::new()
+            }
+        }
+    }
+
+    /// Filters both sides of a full join by the constants that `above`, which filters its rows, wants
+    /// of its merged columns: where `COALESCE(a, b)` of a condition `a = b` equals one, `a` does and
+    /// `b` does, or has no row (`reconsider_full_join_clause`).
+    fn either(
+        &mut self,
+        above: &[Expr],
+        (left, right): (&mut Box<Rel>, &mut Box<Rel>),
+        on: &[Expr],
+    ) {
+        let (mut to_left, mut to_right) = (Vec::new(), Vec::new());
+        let of = |e: &Expr, rel: &Rel| {
+            let (mut cols, its) = (Vec::new(), rel.output());
+            e.columns(&mut cols);
+            !cols.is_empty() && cols.iter().all(|c| its.iter().any(|(id, _)| id == c))
+        };
+        for f in above.iter().filter_map(fixed) {
+            let Expr::Coalesce { args, .. } = &f.what else {
+                continue;
+            };
+            let [a, b] = &args[..] else { continue };
+            if !of(a, left) || !of(b, right) {
+                continue;
+            }
+            let (x, y) = (bare(a), bare(b));
+            let same = |(_, l, r): (Oid, &Expr, &Expr)| {
+                let (l, r) = (bare(l), bare(r));
+                (l, r) == (x, y) || (r, l) == (x, y)
+            };
+            if of_one_type(f.op) && on.iter().filter_map(equality).any(same) {
+                let is = |e: &Expr| says(&f, f.op, e);
+                to_left.extend(is(a));
+                to_right.extend(is(b));
+            }
+        }
+        let none = || Rel::Values {
+            rows: Vec::new(),
+            cols: Vec::new(),
+        };
+        for (rel, to) in [(left, to_left), (right, to_right)] {
+            if !to.is_empty() {
+                **rel = push_filter(std::mem::replace(&mut **rel, none()), to, self.room);
             }
         }
     }

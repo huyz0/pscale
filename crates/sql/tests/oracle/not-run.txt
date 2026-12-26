@@ -77,7 +77,6 @@ insert into u select t.a, l.y, 7 from t left join lateral (select y from u where
 insert into u values (generate_series(200, 201), 'v', unnest(array[7, 8, 9])) returning x, z: DML
 insert into u values (null, null, null) returning *: DML
 select * from (select a, random() < 2 r from t union all select x, true from u) s where r and a < 3: a volatile function outside a session is not supported yet
-select a, x from t full join u on a = x: FULL JOIN in the executor is not supported
 select array_shuffle(array[7, 7]), array_sample(array[7, 7, 7], 2), cardinality(array_shuffle(array[1, 2, 3])): a volatile function outside a session is not supported yet
 update s set k = k + 1 where k = 32767: DML
 update s set k = null from t where t.a = s.k and t.a = 1: DML

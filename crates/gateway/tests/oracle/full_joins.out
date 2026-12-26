@@ -1,0 +1,489 @@
+> create table l (k int primary key, v text, n int)
+done CREATE TABLE
+ready I
+> create table r (k int, w text, n int)
+done CREATE TABLE
+ready I
+> insert into l select g, 'l' || g, nullif(g % 5, 0) from generate_series(1, 6000) g
+done INSERT 0 6000
+ready I
+> insert into r select nullif(g % 4000, 7) * 2, 'r' || g, g % 7 from generate_series(1, 9000) g
+done INSERT 0 9000
+ready I
+> analyze l
+done ANALYZE
+ready I
+> analyze r
+done ANALYZE
+ready I
+> select count(*), count(l.k), count(r.k), count(v), count(w), sum(l.k + r.k) from l full join r on l.k = r.k
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+row 12001 | 9998 | 8997 | 9998 | 9000 | 38013916
+done SELECT 1
+ready I
+> select count(*), count(l.k), count(r.k), count(v), count(w), sum(l.k + r.k) from l full join r on l.k = r.k and l.n < r.n
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+row 12886 | 6685 | 8997 | 6685 | 9000 | 15199980
+done SELECT 1
+ready I
+> select count(*), count(l.k), count(r.k), count(v), count(w) from l full join r on l.k = r.k and l.n = r.n
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0
+row 14200 | 6000 | 8997 | 6000 | 9000
+done SELECT 1
+ready I
+> select count(*), count(l.k), count(w) from l full join (select * from r where k < 5) r on true
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0
+row 48000 | 48000 | 48000
+done SELECT 1
+ready I
+> select count(*), count(l.k), count(w) from l full join r on false
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0
+row 15000 | 6000 | 9000
+done SELECT 1
+ready I
+> select count(*), count(l.k), count(w) from (select * from l where k < 0) l full join r on l.k = r.k
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0
+row 9000 | 0 | 9000
+done SELECT 1
+ready I
+> select count(*), count(l.k), count(w) from (select * from l where k < 0) l full join r on true
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0
+row 9000 | 0 | 9000
+done SELECT 1
+ready I
+> select count(*), count(l.k), count(w) from l full join (select * from r where k < 0) r on l.k = r.k
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0
+row 6000 | 6000 | 0
+done SELECT 1
+ready I
+> select k, v, w from l full join r using (k) where v is null or w is null order by k desc nulls last, w limit 5
+columns k:23:4:-1:0 v:25:-1:-1:0 w:25:-1:-1:0
+row 7998 | null | r3999
+row 7998 | null | r7999
+row 7996 | null | r3998
+row 7996 | null | r7998
+row 7994 | null | r3997
+done SELECT 5
+ready I
+> select k, v, w from l full join r using (k) where w is null order by k limit 3
+columns k:23:4:-1:0 v:25:-1:-1:0 w:25:-1:-1:0
+row 1 | l1 | null
+row 3 | l3 | null
+row 5 | l5 | null
+done SELECT 3
+ready I
+> select k, l.k, r.k, w from l full join r using (k) where k = 12000 or k = 11 or w = 'r7' order by k, w
+error | S ERROR | C 42702 | M ORDER BY "k" is ambiguous | P 99
+ready I
+> select k, l.k as lk, r.k as rk, w from l full join r using (k) where k = 6002 or k = 11 or w = 'r7' order by w
+columns k:23:4:-1:0 lk:23:4:-1:0 rk:23:4:-1:0 w:25:-1:-1:0
+row 6002 | null | 6002 | r3001
+row null | null | null | r7
+row 6002 | null | 6002 | r7001
+row 11 | 11 | null | null
+done SELECT 4
+ready I
+> select k, v, w from l full join r using (k) where k = 14 order by w
+columns k:23:4:-1:0 v:25:-1:-1:0 w:25:-1:-1:0
+row 14 | l14 | null
+done SELECT 1
+ready I
+> select k, count(*) from l full join r using (k) group by l.k, r.k having k in (3, 14, 7998) order by k
+columns k:23:4:-1:0 count:20:8:-1:0
+row 3 | 1
+row 14 | 1
+row 7998 | 2
+done SELECT 3
+ready I
+> select count(*), count(k), count(v), count(w) from l natural full join r
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0
+row 14200 | 14197 | 6000 | 9000
+done SELECT 1
+ready I
+> select x.k, x from l full join r using (k) as x where k in (1, 7998, 7994) order by 1
+columns k:23:4:-1:0 x:2249:-1:-1:0
+row 1 | (1)
+row 7994 | (7994)
+row 7994 | (7994)
+row 7998 | (7998)
+row 7998 | (7998)
+done SELECT 5
+ready I
+> select l, r from l full join r on l.k = r.k where l.k = 1 or r.k = 7998 order by 1
+columns l:16384:-1:-1:0 r:16384:-1:-1:0
+row (1,l1,1) | null
+row null | (7998,r3999,2)
+row null | (7998,r7999,5)
+done SELECT 3
+ready I
+> select l.k, r.k, o.k from l full join r on l.k = r.k full join (values (1), (7994), (-5)) o(k) on o.k = coalesce(l.k, r.k) where o.k is not null order by 3
+columns k:23:4:-1:0 k:23:4:-1:0 k:23:4:-1:0
+row null | null | -5
+row 1 | null | 1
+row null | 7994 | 7994
+row null | 7994 | 7994
+done SELECT 4
+ready I
+> select * from l full join r on l.k < r.k
+error | S ERROR | C 0A000 | M FULL JOIN is only supported with merge-joinable or hash-joinable join conditions
+ready I
+> select * from l full join r on l.k = 1
+error | S ERROR | C 0A000 | M FULL JOIN is only supported with merge-joinable or hash-joinable join conditions
+ready I
+> select * from l full join r on l.k = r.k or l.n = r.n
+error | S ERROR | C 0A000 | M FULL JOIN is only supported with merge-joinable or hash-joinable join conditions
+ready I
+> select * from l full join r on (l.k = r.k) is true
+error | S ERROR | C 0A000 | M FULL JOIN is only supported with merge-joinable or hash-joinable join conditions
+ready I
+> select * from l full join r on l.k = r.k for update
+error | S ERROR | C 0A000 | M FOR UPDATE cannot be applied to the nullable side of an outer join
+ready I
+> select count(*) from l full join r on l.k = r.k and random() < 2
+columns count:20:8:-1:0
+row 12001
+done SELECT 1
+ready I
+> select count(*) from l full join r on random() < 2
+error | S ERROR | C 0A000 | M FULL JOIN is only supported with merge-joinable or hash-joinable join conditions
+ready I
+> select count(*) from l full join r on not (l.k <> r.k) and now() > '2000-01-01'
+columns count:20:8:-1:0
+row 12001
+done SELECT 1
+ready I
+> select * from l full join r using (v)
+error | S ERROR | C 42703 | M column "v" specified in USING clause does not exist in right table
+ready I
+> select count(*) from (select 1 from l full join r on l.k = r.k limit 7000) x
+columns count:20:8:-1:0
+row 7000
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> declare c cursor for select l.k, r.k from (select * from l where k < 4) l full join (select * from r where k between 3 and 6) r on l.k = r.k order by 1, 2
+done DECLARE CURSOR
+ready T
+> fetch 2 from c
+columns k:23:4:-1:0 k:23:4:-1:0
+row 1 | null
+row 2 | null
+done FETCH 2
+ready T
+> fetch all from c
+columns k:23:4:-1:0 k:23:4:-1:0
+row 3 | null
+row null | 4
+row null | 4
+row null | 4
+row null | 6
+row null | 6
+row null | 6
+done FETCH 7
+ready T
+> rollback
+done ROLLBACK
+ready I
+> with recursive w(n) as (select 1 union all select w.n + 1 from (select * from l where k < 6) l full join (select * from r where k < 9) r on l.k = r.k join w on w.n = coalesce(l.k, r.k) where w.n < 7) select n, count(*) from w group by n order by n
+columns n:23:4:-1:0 count:20:8:-1:0
+row 1 | 1
+row 2 | 1
+row 3 | 3
+row 4 | 3
+row 5 | 9
+row 6 | 9
+row 7 | 27
+done SELECT 7
+ready I
+> select k, (select count(*) from (select * from r where r.k < 20) r full join (values (2), (3)) o(k) on r.k = o.k where o.k = l.k or r.k = l.k) from l where k < 6 order by k
+columns k:23:4:-1:0 count:20:8:-1:0
+row 1 | 0
+row 2 | 3
+row 3 | 1
+row 4 | 3
+row 5 | 0
+done SELECT 5
+ready I
+> select k from l where k < 9 and exists (select from r full join (values (3)) o(k) on r.k = o.k where l.k in (r.k, o.k)) order by k
+columns k:23:4:-1:0
+row 2
+row 3
+row 4
+row 6
+row 8
+done SELECT 5
+ready I
+> set enable_mergejoin = off
+done SET
+ready I
+> set enable_nestloop = off
+done SET
+ready I
+> set enable_indexscan = off
+done SET
+ready I
+> set enable_bitmapscan = off
+done SET
+ready I
+> create table big (k int, v text, n int)
+done CREATE TABLE
+ready I
+> create table small (k int, w text, n int)
+done CREATE TABLE
+ready I
+> insert into big select g, 'b' || g, g % 5 from generate_series(1, 5000) g
+done INSERT 0 5000
+ready I
+> insert into small select g, 's' || g, g % 7 from generate_series(4990, 5010) g
+done INSERT 0 21
+ready I
+> explain (costs off) select * from big full join small on big.k = small.k
+columns QUERY PLAN:25:-1:-1:0
+row Hash Full Join
+row   Hash Cond: (big.k = small.k)
+row   ->  Seq Scan on big
+row   ->  Hash
+row         ->  Seq Scan on small
+done EXPLAIN
+ready I
+> explain (costs off) select * from big full join small on big.k = small.k and big.n < small.n
+columns QUERY PLAN:25:-1:-1:0
+row Hash Full Join
+row   Hash Cond: (big.k = small.k)
+row   Join Filter: (big.n < small.n)
+row   ->  Seq Scan on big
+row   ->  Hash
+row         ->  Seq Scan on small
+done EXPLAIN
+ready I
+> explain (costs off, verbose) select * from big full join small on big.k = small.k
+columns QUERY PLAN:25:-1:-1:0
+row Hash Full Join
+row   Output: big.k, big.v, big.n, small.k, small.w, small.n
+row   Hash Cond: (big.k = small.k)
+row   ->  Seq Scan on public.big
+row         Output: big.k, big.v, big.n
+row   ->  Hash
+row         Output: small.k, small.w, small.n
+row         ->  Seq Scan on public.small
+row               Output: small.k, small.w, small.n
+done EXPLAIN
+ready I
+> explain (costs off) select * from big full join small on big.k = small.k where big.n > 1
+columns QUERY PLAN:25:-1:-1:0
+row Hash Left Join
+row   Hash Cond: (big.k = small.k)
+row   ->  Seq Scan on big
+row         Filter: (n > 1)
+row   ->  Hash
+row         ->  Seq Scan on small
+done EXPLAIN
+ready I
+> explain (costs off) select * from big full join small on big.k = small.k where big.n > 1 and small.n > 1
+columns QUERY PLAN:25:-1:-1:0
+row Hash Join
+row   Hash Cond: (big.k = small.k)
+row   ->  Seq Scan on big
+row         Filter: (n > 1)
+row   ->  Hash
+row         ->  Seq Scan on small
+row               Filter: (n > 1)
+done EXPLAIN
+ready I
+> explain (costs off, format json) select big.v from big full join small on big.k = small.k
+columns QUERY PLAN:114:-1:-1:0
+row \x5b0a20207b0a2020202022506c616e223a207b0a202020202020224e6f64652054797065223a202248617368204a6f696e222c0a20202020202022506172616c6c656c204177617265223a2066616c73652c0a202020202020224173796e632043617061626c65223a2066616c73652c0a202020202020224a6f696e2054797065223a202246756c6c222c0a20202020202022496e6e657220556e69717565223a2066616c73652c0a202020202020224861736820436f6e64223a2022286269672e6b203d20736d616c6c2e6b29222c0a20202020202022506c616e73223a205b0a20202020202020207b0a20202020202020202020224e6f64652054797065223a2022536571205363616e222c0a2020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a2020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a20202020202020202020224173796e632043617061626c65223a2066616c73652c0a202020202020202020202252656c6174696f6e204e616d65223a2022626967222c0a2020202020202020202022416c696173223a2022626967220a20202020202020207d2c0a20202020202020207b0a20202020202020202020224e6f64652054797065223a202248617368222c0a2020202020202020202022506172656e742052656c6174696f6e73686970223a2022496e6e6572222c0a2020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a20202020202020202020224173796e632043617061626c65223a2066616c73652c0a2020202020202020202022506c616e73223a205b0a2020202020202020202020207b0a2020202020202020202020202020224e6f64652054797065223a2022536571205363616e222c0a202020202020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a202020202020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a2020202020202020202020202020224173796e632043617061626c65223a2066616c73652c0a20202020202020202020202020202252656c6174696f6e204e616d65223a2022736d616c6c222c0a202020202020202020202020202022416c696173223a2022736d616c6c220a2020202020202020202020207d0a202020202020202020205d0a20202020202020207d0a2020202020205d0a202020207d0a20207d0a5d
+done EXPLAIN
+ready I
+> create view both_k as select k, v, w from l full join r using (k)
+done CREATE VIEW
+ready I
+> create view both_n as select l.k as lk, r.k as rk from l full join r on l.k = r.k and l.n > 0
+done CREATE VIEW
+ready I
+> create view both_a as select x.k, l.v from l full join r using (k) as x
+done CREATE VIEW
+ready I
+> select pg_get_viewdef('both_k')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206b2c0a202020206c2e762c0a20202020722e770a20202046524f4d20286c0a202020202046554c4c204a4f494e2072205553494e4720286b29293b
+done SELECT 1
+ready I
+> select pg_get_viewdef('both_n')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206c2e6b204153206c6b2c0a20202020722e6b20415320726b0a20202046524f4d20286c0a202020202046554c4c204a4f494e2072204f4e202828286c2e6b203d20722e6b2920414e4420286c2e6e203e2030292929293b
+done SELECT 1
+ready I
+> select pg_get_viewdef('both_a')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206b2c0a202020206c2e760a20202046524f4d20286c0a202020202046554c4c204a4f494e2072205553494e4720286b292041532078293b
+done SELECT 1
+ready I
+> select count(*), count(k), count(v) from both_k
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0
+row 12001 | 11998 | 9998
+done SELECT 1
+ready I
+> create table made (k int, v text, w text)
+done CREATE TABLE
+ready I
+> insert into made select k, v, w from l full join r using (k) where k > 5998
+done INSERT 0 2001
+ready I
+> select count(*), min(k), max(k), count(v) from made
+columns count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0 count:20:8:-1:0
+row 2001 | 5999 | 7998 | 3
+done SELECT 1
+ready I
+> update made set v = x.w from (select l.k, r.w from l full join r on l.k = r.k) x where x.k = made.k and made.k = 5999
+done UPDATE 1
+ready I
+> delete from made using (select r.k from l full join r on l.k = r.k where l.k is null) x where x.k = made.k
+done DELETE 1998
+ready I
+> select count(*) from made
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> insert into made select coalesce(l.k, r.k), v, w from l full join r on l.k = r.k where l.k is null and r.k > 7990
+done INSERT 0 8
+ready I
+> select count(*) from made
+columns count:20:8:-1:0
+row 11
+done SELECT 1
+ready I
+> create table few_l (k int, n int)
+done CREATE TABLE
+ready I
+> create table few_r (k int, n int)
+done CREATE TABLE
+ready I
+> insert into few_l values (1, 1), (2, 5), (null, 3)
+done INSERT 0 3
+ready I
+> insert into few_r values (1, 1), (3, 5), (null, 3)
+done INSERT 0 3
+ready I
+> select l.k, r.k from few_l l full join few_r r on l.k = r.k or null order by 1, 2
+columns k:23:4:-1:0 k:23:4:-1:0
+row 1 | 1
+row 2 | null
+row null | 3
+row null | null
+row null | null
+done SELECT 5
+ready I
+> select l.k, r.k from few_l l full join few_r r on null and l.k = 1 order by 1, 2
+columns k:23:4:-1:0 k:23:4:-1:0
+row 1 | null
+row 2 | null
+row null | 1
+row null | 3
+row null | null
+row null | null
+done SELECT 6
+ready I
+> select l.k, r.k from few_l l full join few_r r on (null and l.n = 1) or l.k = r.k order by 1, 2
+columns k:23:4:-1:0 k:23:4:-1:0
+row 1 | 1
+row 2 | null
+row null | 3
+row null | null
+row null | null
+done SELECT 5
+ready I
+> select l.k, r.k from few_l l full join few_r r on not (l.k <> r.k and null) order by 1, 2
+columns k:23:4:-1:0 k:23:4:-1:0
+row 1 | 1
+row 2 | null
+row null | 3
+row null | null
+row null | null
+done SELECT 5
+ready I
+> select l.k, r.k from few_l l full join few_r r on (l.k < r.k or null) order by 1, 2
+error | S ERROR | C 0A000 | M FULL JOIN is only supported with merge-joinable or hash-joinable join conditions
+ready I
+> select l.k, r.k from few_l l full join few_r r on (l.k = r.k) is null order by 1, 2
+error | S ERROR | C 0A000 | M FULL JOIN is only supported with merge-joinable or hash-joinable join conditions
+ready I
+> prepare fp1(int) as select l.k, r.k from few_l l full join few_r r on $1 = 1 or l.k = r.k order by 1, 2
+done PREPARE
+ready I
+> execute fp1(2)
+columns k:23:4:-1:0 k:23:4:-1:0
+row 1 | 1
+row 2 | null
+row null | 3
+row null | null
+row null | null
+done SELECT 5
+ready I
+> execute fp1(1)
+columns k:23:4:-1:0 k:23:4:-1:0
+row 1 | 1
+row 1 | 3
+row 1 | null
+row 2 | 1
+row 2 | 3
+row 2 | null
+row null | 1
+row null | 3
+row null | null
+done SELECT 9
+ready I
+> prepare fp2(bool) as select l.k, r.k from few_l l full join few_r r on (l.k = r.k) = $1 order by 1, 2
+done PREPARE
+ready I
+> execute fp2(true)
+columns k:23:4:-1:0 k:23:4:-1:0
+row 1 | 1
+row 2 | null
+row null | 3
+row null | null
+row null | null
+done SELECT 5
+ready I
+> prepare fp3(int) as select l.k, r.k from few_l l full join few_r r on $1 = 1 and l.k < r.k order by 1, 2
+done PREPARE
+ready I
+> execute fp3(2)
+columns k:23:4:-1:0 k:23:4:-1:0
+row 1 | null
+row 2 | null
+row null | 1
+row null | 3
+row null | null
+row null | null
+done SELECT 6
+ready I
+> select l.k + r.k + 1, count(*) from few_l l full join few_r r on l.k = r.k group by l.k + r.k + 1 order by 1
+columns ?column?:23:4:-1:0 count:20:8:-1:0
+row 3 | 1
+row null | 4
+done SELECT 2
+ready I
+> select coalesce(l.k, r.k) + 1 from few_l l full join few_r r using (k) group by k order by 1
+columns ?column?:23:4:-1:0
+row 2
+row 3
+row 4
+row null
+done SELECT 4
+ready I
+> select k + 1 + k from few_l l full join few_r r using (k) group by k + 1 order by 1
+error | S ERROR | C 42803 | M column "l.k" must appear in the GROUP BY clause or be used in an aggregate function
+ready I
+> select k + 1 + n from few_l l full join (select k from few_r) r using (k) group by coalesce(l.k, r.k) + 1, n order by 1
+columns ?column?:23:4:-1:0
+row 3
+row 8
+row null
+row null
+row null
+done SELECT 5
+ready I

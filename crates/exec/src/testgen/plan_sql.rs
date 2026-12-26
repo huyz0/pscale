@@ -257,7 +257,7 @@ fn join(
     };
     let (l, r) = (side(left, &ls, "l")?, side(right, &rs, "r")?);
     let out = match kind {
-        JoinKind::Inner | JoinKind::Left => &both[..],
+        JoinKind::Inner | JoinKind::Left | JoinKind::Full => &both[..],
         JoinKind::Semi | JoinKind::Anti | JoinKind::NotIn => &both[..ls.len()],
     };
     let cols: Vec<String> = out
@@ -269,6 +269,7 @@ fn join(
     Ok(match kind {
         JoinKind::Inner => format!("{select} FROM {l} l JOIN {r} r ON {cond}"),
         JoinKind::Left => format!("{select} FROM {l} l LEFT JOIN {r} r ON {cond}"),
+        JoinKind::Full => format!("{select} FROM {l} l FULL JOIN {r} r ON {cond}"),
         JoinKind::Semi => {
             format!("{select} FROM {l} l WHERE EXISTS (SELECT 1 FROM {r} r WHERE {cond})")
         }
