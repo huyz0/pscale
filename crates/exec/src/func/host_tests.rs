@@ -54,6 +54,11 @@ impl Host for Fake {
         Ok(name.join("/"))
     }
 
+    fn export_snapshot(&self) -> Result<String> {
+        self.note("export".into());
+        Ok(format!("{}", self.asked.lock().unwrap().len()))
+    }
+
     fn sleep(&self, time: Duration) -> Result<()> {
         self.slept.lock().unwrap().push(time);
         Ok(())
@@ -232,6 +237,22 @@ fn a_batch_reads_settings() {
     assert_eq!(read(Sel::All(3), yes()), Ok(want.clone()));
     assert_eq!(read(Sel::Some(&[0, 1]), vec![]).unwrap()[..2], want[..2]);
     assert_eq!(read(Sel::All(3), vec![]).unwrap_err().message, "other");
+}
+
+#[test]
+fn each_row_exports_a_snapshot() {
+    let s = session_at(|| NOW).with_host(Box::new(Fake::default()));
+    let e = call("pg_export_snapshot", &[], vec![]);
+    let batch = Batch::new(vec![], 3);
+    let sel = Sel::Some(&[0, 2]);
+    let v = eval(&e, &batch, sel, &env(&s)).unwrap();
+    let v = v.into_column(3, sel, &env(&s)).unwrap();
+    let t = |v: &str| Datum::Text(v.into());
+    assert_eq!([v.datum(0), v.datum(2)], [t("1"), t("2")]);
+    assert_eq!(eval_row(&e, &[], &env(&s)), Ok(t("3")));
+    let bare = session_at(|| NOW);
+    let e = eval_row(&e, &[], &env(&bare)).unwrap_err();
+    assert_eq!(e.state, SqlState::FeatureNotSupported);
 }
 
 #[test]

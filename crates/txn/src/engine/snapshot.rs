@@ -19,14 +19,41 @@ impl Engine {
         db: u64,
         ts: Timestamp,
     ) -> Result<Memory<()>, TxnError> {
+        self.active(id)?;
+        // Three times the largest error a serving node may have, 80% of `max_offset`.
+        if ts > self.ahead(24) && !self.is_ssi(id) {
+            return Err(self.fail(id, TxnError::ClockTooFar));
+        }
+        self.take_snapshot(id, db, ts)
+    }
+
+    /// [`snapshot_at`](Self::snapshot_at) for the snapshot of another transaction that began in this
+    /// group, whatever the clocks say meanwhile, if `id` has not [read](Self::has_read). False if none
+    /// here can have had one so late, and `id` is as it was.
+    pub fn snapshot_of(
+        &mut self,
+        id: TxnId,
+        db: u64,
+        ts: Timestamp,
+    ) -> Result<Memory<bool>, TxnError> {
+        self.active(id)?;
+        if ts > self.hlc.last() {
+            return Ok(Memory::Has(false));
+        }
+        Ok(self.take_snapshot(id, db, ts)?.map(|()| true))
+    }
+
+    /// Whether `id` has a snapshot or has written, which taking a lock alone does not do.
+    pub fn has_read(&mut self, id: TxnId) -> Result<bool, TxnError> {
+        let txn = self.active(id)?;
+        Ok(txn.snapshot.is_some() || !txn.writes.is_empty())
+    }
+
+    fn take_snapshot(&mut self, id: TxnId, db: u64, ts: Timestamp) -> Result<Memory<()>, TxnError> {
         let opts = self.active(id)?.opts;
         self.reached(db);
         if self.is_ssi(id) {
             return Err(self.fail(id, TxnError::SerializableAcrossGroups));
-        }
-        // Three times the largest error a serving node may have, 80% of `max_offset`.
-        if ts > self.ahead(24) {
-            return Err(self.fail(id, TxnError::ClockTooFar));
         }
         // A READ ONLY transaction has no conflicts to look for.
         let looks = !opts.read_only;

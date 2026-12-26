@@ -93,6 +93,11 @@ pub trait Host: Send + Sync {
         Err(ExecError::unsupported("a size outside a server"))
     }
 
+    /// `pg_export_snapshot`: the name of what the statement sees, for another transaction to see too.
+    fn export_snapshot(&self) -> Result<String> {
+        Err(ExecError::unsupported("pg_export_snapshot"))
+    }
+
     /// Waits for so long, unless the query is asked to stop.
     fn sleep(&self, time: Duration) -> Result<()>;
 }

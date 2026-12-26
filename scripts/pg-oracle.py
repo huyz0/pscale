@@ -115,6 +115,7 @@ FUNCTIONS = ["abbrev", "abs", "acldefault", "acos", "acosd", "acosh", "age", "an
              "overlay", "parse_ident", "percent_rank", "percentile_cont", "percentile_disc",
              "pg_char_to_encoding", "pg_collation_is_visible", "pg_column_is_updatable",
              "pg_conversion_is_visible", "pg_database_size", "pg_encoding_max_length", "pg_encoding_to_char",
+             "pg_export_snapshot",
              "pg_function_is_visible", "pg_get_constraintdef", "pg_get_expr",
              "pg_get_function_arg_default", "pg_get_function_arguments",
              "pg_get_function_identity_arguments", "pg_get_function_result", "pg_get_functiondef", "pg_get_indexdef",

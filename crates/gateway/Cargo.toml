@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 memchr = "=2.8.4"
 pscale-catalog = { path = "../catalog" }
+pscale-clock = { path = "../clock" }
 pscale-syscat = { path = "../syscat" }
 pscale-crypto = { path = "../crypto" }
 pscale-exec = { path = "../exec" }

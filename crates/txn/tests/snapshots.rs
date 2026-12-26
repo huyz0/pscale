@@ -145,3 +145,42 @@ fn later_commits_are_above_a_snapshot_from_a_clock_ahead() {
     let r = b.e.snapshot_at(t, 0, ahead);
     assert_eq!(r, Err(TxnError::SerializableAcrossGroups));
 }
+
+/// AC-443: one that has not read takes the snapshot of another, whatever the machine's clock says.
+#[test]
+fn a_transaction_takes_the_snapshot_of_another() {
+    let mut b = Bench::new();
+    b.put(b"a", b"1");
+    let (other, t) = (b.begin(RR), b.begin(RR));
+    let ts = b.e.view(other).unwrap().ts();
+    b.put(b"a", b"2");
+    assert_eq!(b.e.has_read(t), Ok(false));
+    // A lock alone is none.
+    assert_eq!(
+        b.e.lock_object(t, b"o", LockMode::KeyShare),
+        Ok(Step::Done(()))
+    );
+    assert_eq!(b.e.has_read(t), Ok(false));
+    let take = |b: &mut Bench, t, ts| b.e.snapshot_of(t, 0, ts).map(|m| m.has());
+    // No transaction can have had one so late, and `t` is as it was.
+    let late = Timestamp::from_parts(ts.micros() + 1_000_000, 0);
+    assert_eq!(take(&mut b, t, late), Ok(Some(false)));
+    assert_eq!(b.e.has_read(t), Ok(false));
+    assert_eq!(take(&mut b, t, ts), Ok(Some(true)));
+    assert_eq!(b.read(t, b"a"), one());
+    assert_eq!(b.e.has_read(t), Ok(true));
+    let t = b.begin(RC);
+    b.write(t, b"b", None);
+    b.e.statement(t).unwrap();
+    assert_eq!(b.e.has_read(t), Ok(true));
+    // Commits here are from a clock that was ahead, as after it was set back.
+    b.ms += 60_000;
+    b.put(b"a", b"3");
+    let mut f = Bench::new();
+    f.e.replay(b.log.0.last().unwrap()).unwrap();
+    let (other, t) = (f.begin(RR), f.begin(RR));
+    let ts = f.e.view(other).unwrap().ts();
+    assert_eq!(take(&mut f, t, ts), Ok(Some(true)));
+    let t = f.begin(RR);
+    assert_eq!(f.e.snapshot_at(t, 0, ts), Err(TxnError::ClockTooFar));
+}

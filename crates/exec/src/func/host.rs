@@ -168,6 +168,24 @@ pub(super) static TABLE: &[Entry] = &[
             Ok(Datum::Text(now.into()))
         }),
     ),
+    entry(
+        3809,
+        "pg_export_snapshot",
+        &[],
+        TypeKind::Text,
+        Run::Each(
+            |args, n, sel, env| {
+                let host = session(env)?.host()?;
+                bytes(TypeKind::Text, args, n, sel, env.budget, |_, out| {
+                    out.put(host.export_snapshot()?.as_bytes())
+                })
+            },
+            |_, env| {
+                let id = session(env)?.host()?.export_snapshot()?;
+                Ok(Datum::Text(id.into()))
+            },
+        ),
+    ),
     // pscale's own, under one of its OIDs.
     entry(
         9200,

@@ -23,6 +23,7 @@ pub mod key;
 mod lock;
 mod names;
 mod numbers;
+mod pinned;
 mod relations;
 mod remove;
 mod sequence;

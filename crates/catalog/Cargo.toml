@@ -15,6 +15,11 @@ pscale-txn = { path = "../txn" }
 tokio = { version = "1", default-features = false, features = ["sync"] }
 
 [dev-dependencies]
+pscale-blob = { path = "../blob" }
+pscale-bucket = { path = "../bucket" }
+pscale-cache = { path = "../cache" }
+pscale-fold = { path = "../fold" }
+pscale-sst = { path = "../sst" }
 bytes = "1.11"
 pscale-crypto = { path = "../crypto", features = ["sim"] }
 pscale-raft = { path = "../raft" }

@@ -72,6 +72,8 @@ pub enum Utility {
     RollbackTo(String),
     /// `SET [LOCAL] TRANSACTION modes`.
     SetTransaction(Vec<Mode>),
+    /// `SET TRANSACTION SNAPSHOT 'id'`.
+    SetSnapshot(String),
     /// `SET SESSION CHARACTERISTICS AS TRANSACTION modes`.
     SetCharacteristics(Vec<Mode>),
     /// `SET [LOCAL] name = values`.
@@ -162,9 +164,10 @@ impl Utility {
             Utility::Rollback { .. } | Utility::RollbackTo(_) => "ROLLBACK",
             Utility::Savepoint(_) => "SAVEPOINT",
             Utility::Release(_) => "RELEASE",
-            Utility::SetTransaction(_) | Utility::SetCharacteristics(_) | Utility::Set { .. } => {
-                "SET"
-            }
+            Utility::SetTransaction(_)
+            | Utility::SetSnapshot(_)
+            | Utility::SetCharacteristics(_)
+            | Utility::Set { .. } => "SET",
             Utility::SetConstraints(..) => "SET CONSTRAINTS",
             Utility::Reset(_) | Utility::ResetAll => "RESET",
             Utility::Show(_) => "SHOW",

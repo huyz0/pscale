@@ -58,6 +58,37 @@ fn a_table_lies_in_the_group_it_names() {
 }
 
 #[test]
+fn a_snapshot_is_the_same_through_every_node_and_in_every_group() {
+    let nodes = Nodes::spread("tables-exported");
+    let mut c = nodes.client_of(1, "o");
+    for g in 1..=3 {
+        let table = format!("create table t{g} (a int primary key, n int)");
+        done(&mut c, &format!("{table} with (pscale.group = {g})"));
+        done(&mut c, &format!("insert into t{g} values (1, 0)"));
+    }
+    let mut a = nodes.client_of(2, "o");
+    done(&mut a, "begin isolation level repeatable read, read only");
+    let said = a.query("select pg_export_snapshot()");
+    let id = said[1].strip_prefix("row ").unwrap();
+    let sum = "select t1.n, t2.n, t3.n from t1, t2, t3";
+    for n in 0..5 {
+        for modes in ["repeatable read", "repeatable read, read only"] {
+            let mut b = nodes.client_of(1 + n % 3, "o");
+            done(&mut b, &format!("begin isolation level {modes}"));
+            done(&mut b, &format!("set transaction snapshot '{id}'"));
+            // It need not have been read by the first one.
+            assert_eq!(b.query(sum)[1], "row 0 | 0 | 0", "{n}, {modes}");
+            done(&mut b, "commit");
+        }
+        let all = (1..=3).map(|g| format!("update t{g} set n = n + 1"));
+        done(&mut c, "begin");
+        all.for_each(|sql| done(&mut c, &sql));
+        done(&mut c, "commit");
+    }
+    assert_eq!(a.query(sum)[1], "row 0 | 0 | 0");
+}
+
+#[test]
 fn a_wait_in_another_group_ends_as_one_in_its_own_does() {
     let nodes = Nodes::spread("tables-waits");
     let mut a = nodes.client_of(1, "o");
