@@ -35,17 +35,7 @@ impl Ssi {
             // They are where they were.
             return Ok(());
         }
-        let from = (Bound::Included(index), Bound::Unbounded);
-        let points = self.points.range::<[u8], _>(from);
-        let points = points.take_while(|(k, _)| k.starts_with(index));
-        let mut readers: BTreeSet<TxnId> = points.flat_map(|(_, ids)| ids).copied().collect();
-        for r in &self.ranges {
-            // A scan is of one index.
-            if matches!(&r.start, Bound::Included(k) | Bound::Excluded(k) if k.starts_with(index)) {
-                readers.insert(r.id);
-            }
-        }
-        for id in readers {
+        for id in self.readers_under(index) {
             self.read_rows(id, rows)?;
         }
         self.dropped.push(Dropped {
@@ -56,6 +46,22 @@ impl Ssi {
             at: None,
         });
         Ok(())
+    }
+
+    /// Who has read of the keys that begin with `prefix`, those of an index or of a table's rows.
+    pub(crate) fn readers_under(&self, prefix: &[u8]) -> BTreeSet<TxnId> {
+        let from = (Bound::Included(prefix), Bound::Unbounded);
+        let points = self.points.range::<[u8], _>(from);
+        let points = points.take_while(|(k, _)| k.starts_with(prefix));
+        let mut readers: BTreeSet<TxnId> = points.flat_map(|(_, ids)| ids).copied().collect();
+        for r in &self.ranges {
+            // A scan is of one index.
+            if matches!(&r.start, Bound::Included(k) | Bound::Excluded(k) if k.starts_with(prefix))
+            {
+                readers.insert(r.id);
+            }
+        }
+        readers
     }
 
     /// The dropped index that `key` is of, if one is.

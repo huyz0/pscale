@@ -263,6 +263,23 @@ impl Database {
         self.put_sequence(txn, s, was)
     }
 
+    /// `ResetSequence`: `s`, which is locked, begins again.
+    pub(crate) async fn restart(
+        &self,
+        txn: &Txn,
+        mut s: SequenceDef,
+        own: &OwnNumbers,
+    ) -> Result<(), Error> {
+        self.halt(txn, &s, own).await?;
+        self.drop_state(txn, &s)?;
+        let state = SequenceState {
+            last: s.params.start,
+            called: false,
+        };
+        self.begin_state(txn, &mut s, state, own)?;
+        self.put_sequence(txn, &s, s.owner)
+    }
+
     /// Finds a sequence by name, locks it and reads it; or finds what is of another kind.
     async fn lock_sequence(
         &self,

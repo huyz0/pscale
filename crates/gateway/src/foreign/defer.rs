@@ -56,7 +56,7 @@ impl Waits {
     }
 
     /// Whether something is left to be done about rows of `table`.
-    fn is_about(&self, table: u32) -> bool {
+    pub(crate) fn is_about(&self, table: u32) -> bool {
         let mut next = &self.left.0;
         while let Some(node) = next {
             if node.after.table == table {

@@ -5,13 +5,14 @@ use std::sync::Arc;
 use pscale_sql::SqlState;
 use pscale_sql::foreign::ForeignKey;
 use pscale_sql::utility::Retyped;
+use pscale_store::Txn;
 
 use super::{Change, no_constraint};
-use crate::Error;
 use crate::define::error;
 use crate::foreign::comparable;
 use crate::snapshot::{Snapshot, Table};
 use crate::stored::corrupt;
+use crate::{Database, Error};
 
 impl Change<'_> {
     /// `VALIDATE CONSTRAINT` of a foreign key.
@@ -92,15 +93,18 @@ impl Change<'_> {
         }
         Ok(())
     }
+}
 
-    /// Index `old` of the table is `new` from now on, also to the foreign keys that refer by it.
-    pub(super) async fn refer_by(&self, old: u32, new: u32) -> Result<(), Error> {
-        for (k, ..) in self.foreign_keys(|k| k.index == old).await? {
+impl Database {
+    /// Index `old` of a table is `new` from now on, also to the foreign keys that refer by it.
+    pub(super) async fn refer_by(&self, txn: &Txn, old: u32, new: u32) -> Result<(), Error> {
+        let known = Box::pin(Snapshot::newest(txn, self)).await?;
+        for k in known.foreign().filter(|k| k.index == old) {
             let by = ForeignKey {
                 index: new,
-                ..(*k).clone()
+                ..(**k).clone()
             };
-            self.db.put_foreign(self.txn, &by, Some(&k))?;
+            self.put_foreign(txn, &by, Some(k))?;
         }
         Ok(())
     }

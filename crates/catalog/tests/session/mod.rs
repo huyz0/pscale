@@ -90,6 +90,12 @@ impl Session {
                 db.drop_table(t, &d, &p, &self.own, &mut all).await?;
                 all
             }
+            Utility::Truncate(c) => {
+                let mut all = Vec::new();
+                db.truncate(t, &c, &p, &self.own, &|_| false, &mut all)
+                    .await?;
+                all
+            }
             Utility::CreateSequence(c) => {
                 let n = db.create_sequence(t, &c, &p, &self.own).await?;
                 n.into_iter().collect()

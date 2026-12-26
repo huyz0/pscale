@@ -2,7 +2,7 @@
 
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{
-    DropBehavior, DropStmt, IndexStmt, Node, ObjectType, SortByDir, SortByNulls,
+    DropBehavior, DropStmt, IndexStmt, Node, ObjectType, SortByDir, SortByNulls, TruncateStmt,
 };
 
 use super::Utility;
@@ -56,6 +56,17 @@ pub struct Drop {
     pub cascade: bool,
     /// `CONCURRENTLY`.
     pub concurrently: bool,
+}
+
+/// `TRUNCATE`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Truncate {
+    /// The tables.
+    pub names: Vec<TableName>,
+    /// `RESTART IDENTITY`.
+    pub restart: bool,
+    /// `CASCADE`.
+    pub cascade: bool,
 }
 
 pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
@@ -227,6 +238,26 @@ pub fn key_type(ty: Oid) -> SqlResult<()> {
         return Ok(());
     }
     Err(no_default_class(ty, "btree"))
+}
+
+pub(super) fn truncate(t: &TruncateStmt, sql: &str) -> SqlResult<Truncate> {
+    let mut names = Vec::with_capacity(t.relations.len());
+    for r in &t.relations {
+        let r = match inner(r) {
+            Some(N::RangeVar(r)) => Some(r),
+            _ => None,
+        };
+        // Its errors do not say where it stands.
+        names.push(TableName {
+            position: None,
+            ..table_name(sql, r)?
+        });
+    }
+    Ok(Truncate {
+        names,
+        restart: t.restart_seqs,
+        cascade: t.behavior == DropBehavior::DropCascade as i32,
+    })
 }
 
 pub(super) fn drop(d: &DropStmt) -> SqlResult<Utility> {

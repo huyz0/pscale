@@ -1,0 +1,908 @@
+> create table t (id int primary key, u int unique, s text default 'x')
+done CREATE TABLE
+ready I
+> insert into t select i, -i from generate_series(1, 9) i
+done INSERT 0 9
+ready I
+> truncate t
+done TRUNCATE TABLE
+ready I
+> select count(*) from t
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> insert into t values (1, -1), (2, -2)
+done INSERT 0 2
+ready I
+> select * from t order by u
+columns id:23:4:-1:0 u:23:4:-1:0 s:25:-1:-1:0
+row 2 | -2 | x
+row 1 | -1 | x
+done SELECT 2
+ready I
+> create index t_s on t (s, id)
+done CREATE INDEX
+ready I
+> insert into t select i, -i, 's' || i from generate_series(3, 5000) i
+done INSERT 0 4998
+ready I
+> begin
+done BEGIN
+ready T
+> truncate table only t
+done TRUNCATE TABLE
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> insert into t values (3, -3, 's3')
+done INSERT 0 1
+ready T
+> select * from t where u = -3
+columns id:23:4:-1:0 u:23:4:-1:0 s:25:-1:-1:0
+row 3 | -3 | s3
+done SELECT 1
+ready T
+> select id from t where s = 's3'
+columns id:23:4:-1:0
+row 3
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select count(*), min(u) from t
+columns count:20:8:-1:0 min:23:4:-1:0
+row 5000 | -5000
+done SELECT 1
+ready I
+> select id from t where s = 's77'
+columns id:23:4:-1:0
+row 77
+done SELECT 1
+ready I
+> truncate public.t, t
+done TRUNCATE TABLE
+ready I
+> select count(*) from t
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> insert into t select i, -i, 's' || i from generate_series(1, 2000) i
+done INSERT 0 2000
+ready I
+> insert into t values (1, 1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (id)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> insert into t values (2001, -1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u_key" | D Key (u)=(-1) already exists. | s public | t t | n t_u_key
+ready I
+> select * from t where s = 's1999'
+columns id:23:4:-1:0 u:23:4:-1:0 s:25:-1:-1:0
+row 1999 | -1999 | s1999
+done SELECT 1
+ready I
+> select id from t where u = -1500
+columns id:23:4:-1:0
+row 1500
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> truncate t
+done TRUNCATE TABLE
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> insert into t values (1, 1)
+done INSERT 0 1
+ready T
+> truncate t
+done TRUNCATE TABLE
+ready T
+> insert into t values (1, 1), (2, 2)
+done INSERT 0 2
+ready T
+> rollback to a
+done ROLLBACK
+ready T
+> select * from t
+columns id:23:4:-1:0 u:23:4:-1:0 s:25:-1:-1:0
+done SELECT 0
+ready T
+> insert into t values (7, 7)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> select * from t
+columns id:23:4:-1:0 u:23:4:-1:0 s:25:-1:-1:0
+row 7 | 7 | x
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t select i, i from generate_series(10, 3000) i
+done INSERT 0 2991
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> truncate t
+done TRUNCATE TABLE
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> rollback to a
+done ROLLBACK
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 2992
+done SELECT 1
+ready T
+> truncate t
+done TRUNCATE TABLE
+ready T
+> insert into t values (5, 5)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> select * from t
+columns id:23:4:-1:0 u:23:4:-1:0 s:25:-1:-1:0
+row 5 | 5 | x
+done SELECT 1
+ready I
+> insert into t select i, i from generate_series(10, 3000) i
+done INSERT 0 2991
+ready I
+> alter table t add column n int default 5
+done ALTER TABLE
+ready I
+> truncate t
+done TRUNCATE TABLE
+ready I
+> insert into t values (1, 1)
+done INSERT 0 1
+ready I
+> insert into t (id, n) values (2, null)
+done INSERT 0 1
+ready I
+> select * from t order by id
+columns id:23:4:-1:0 u:23:4:-1:0 s:25:-1:-1:0 n:23:4:-1:0
+row 1 | 1 | x | 5
+row 2 | null | x | null
+done SELECT 2
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create view v as select 1 as a
+done CREATE VIEW
+ready I
+> create sequence q
+done CREATE SEQUENCE
+ready I
+> create table a (id int primary key)
+done CREATE TABLE
+ready I
+> create index a_i on a (id)
+done CREATE INDEX
+ready I
+> truncate v
+error | S ERROR | C 42809 | M "v" is not a table
+ready I
+> truncate q
+error | S ERROR | C 42809 | M "q" is not a table
+ready I
+> truncate a_i
+error | S ERROR | C 42809 | M "a_i" is not a table
+ready I
+> truncate nope
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready I
+> truncate a, nope
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready I
+> truncate other.nope
+error | S ERROR | C 3F000 | M schema "other" does not exist
+ready I
+> truncate pg_class
+error | S ERROR | C 42501 | M permission denied: "pg_class" is a system catalog
+ready I
+> truncate a, pg_catalog.pg_class
+error | S ERROR | C 42501 | M permission denied: "pg_class" is a system catalog
+ready I
+> truncate
+error | S ERROR | C 42601 | M syntax error at end of input | P 9
+ready I
+> truncate if exists nope
+error | S ERROR | C 42601 | M syntax error at or near "exists" | P 13
+ready I
+> begin read only
+done BEGIN
+ready T
+> truncate a
+error | S ERROR | C 25006 | M cannot execute TRUNCATE TABLE in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> create table b (id int primary key, a int references a)
+done CREATE TABLE
+ready I
+> create table c (id int primary key, a int references a, b int references b)
+done CREATE TABLE
+ready I
+> create table lone (id int references lone, primary key (id))
+done CREATE TABLE
+ready I
+> insert into a values (1), (2)
+done INSERT 0 2
+ready I
+> insert into b values (1, 1), (2, 2)
+done INSERT 0 2
+ready I
+> insert into c values (1, 1, 2)
+done INSERT 0 1
+ready I
+> insert into lone values (1)
+done INSERT 0 1
+ready I
+> truncate lone
+done TRUNCATE TABLE
+ready I
+> select * from lone
+columns id:23:4:-1:0
+done SELECT 0
+ready I
+> truncate a
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "b" references "a". | H Truncate table "b" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> truncate b
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "c" references "b". | H Truncate table "c" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> truncate b, a
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "c" references "b". | H Truncate table "c" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> truncate a, b
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "c" references "a". | H Truncate table "c" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> truncate a restrict
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "b" references "a". | H Truncate table "b" at the same time, or use TRUNCATE ... CASCADE.
+ready I
+> truncate c
+done TRUNCATE TABLE
+ready I
+> truncate a, b, c
+done TRUNCATE TABLE
+ready I
+> insert into a select generate_series(1, 1500)
+done INSERT 0 1500
+ready I
+> insert into b select i, i from generate_series(1, 1500) i
+done INSERT 0 1500
+ready I
+> insert into c values (1, 1, 2)
+done INSERT 0 1
+ready I
+> truncate b cascade
+notice | S NOTICE | C 00000 | M truncate cascades to table "c"
+done TRUNCATE TABLE
+ready I
+> select (select count(*) from a), (select count(*) from b), (select count(*) from c)
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0
+row 1500 | 0 | 0
+done SELECT 1
+ready I
+> insert into b values (1, 1501)
+error | S ERROR | C 23503 | M insert or update on table "b" violates foreign key constraint "b_a_fkey" | D Key (a)=(1501) is not present in table "a". | s public | t b | n b_a_fkey
+ready I
+> insert into b values (1, 1500)
+done INSERT 0 1
+ready I
+> truncate a cascade
+notice | S NOTICE | C 00000 | M truncate cascades to table "b"
+notice | S NOTICE | C 00000 | M truncate cascades to table "c"
+done TRUNCATE TABLE
+ready I
+> select (select count(*) from a), (select count(*) from b), (select count(*) from c)
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0
+row 0 | 0 | 0
+done SELECT 1
+ready I
+> insert into b values (1, 1500)
+error | S ERROR | C 23503 | M insert or update on table "b" violates foreign key constraint "b_a_fkey" | D Key (a)=(1500) is not present in table "a". | s public | t b | n b_a_fkey
+ready I
+> insert into a values (1500)
+done INSERT 0 1
+ready I
+> insert into b values (1, 1500)
+done INSERT 0 1
+ready I
+> delete from a
+error | S ERROR | C 23503 | M update or delete on table "a" violates foreign key constraint "b_a_fkey" on table "b" | D Key (id)=(1500) is still referenced from table "b". | s public | t b | n b_a_fkey
+ready I
+> begin
+done BEGIN
+ready T
+> truncate a, b, nope cascade
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I
+> create table d (id int primary key, a int references a deferrable initially deferred)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> insert into d values (1, 9)
+done INSERT 0 1
+ready T
+> truncate d
+error | S ERROR | C 55006 | M cannot TRUNCATE "d" because it has pending trigger events
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> insert into d values (1, 9)
+done INSERT 0 1
+ready T
+> truncate a cascade
+notice | S NOTICE | C 00000 | M truncate cascades to table "b"
+notice | S NOTICE | C 00000 | M truncate cascades to table "c"
+notice | S NOTICE | C 00000 | M truncate cascades to table "d"
+error | S ERROR | C 55006 | M cannot TRUNCATE "d" because it has pending trigger events
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> insert into d values (1, 9)
+done INSERT 0 1
+ready T
+> truncate d, a
+error | S ERROR | C 55006 | M cannot TRUNCATE "d" because it has pending trigger events
+ready E
+> rollback
+done ROLLBACK
+ready I
+> insert into a select generate_series(1, 1200)
+done INSERT 0 1200
+ready I
+> insert into d select i, i from generate_series(1, 1200) i
+done INSERT 0 1200
+ready I
+> begin
+done BEGIN
+ready T
+> insert into d values (5000, 9999)
+done INSERT 0 1
+ready T
+> truncate a cascade
+notice | S NOTICE | C 00000 | M truncate cascades to table "b"
+notice | S NOTICE | C 00000 | M truncate cascades to table "c"
+notice | S NOTICE | C 00000 | M truncate cascades to table "d"
+error | S ERROR | C 55006 | M cannot TRUNCATE "d" because it has pending trigger events
+ready E
+> commit
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> insert into d values (5000, 1)
+done INSERT 0 1
+ready T
+> set constraints all immediate
+done SET CONSTRAINTS
+ready T
+> truncate a cascade
+notice | S NOTICE | C 00000 | M truncate cascades to table "b"
+notice | S NOTICE | C 00000 | M truncate cascades to table "c"
+notice | S NOTICE | C 00000 | M truncate cascades to table "d"
+done TRUNCATE TABLE
+ready T
+> commit
+done COMMIT
+ready I
+> select (select count(*) from a), (select count(*) from d)
+columns count:20:8:-1:0 count:20:8:-1:0
+row 0 | 0
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> insert into d values (1, 9)
+done INSERT 0 1
+ready T
+> truncate a
+error | S ERROR | C 0A000 | M cannot truncate a table referenced in a foreign key constraint | D Table "b" references "a". | H Truncate table "b" at the same time, or use TRUNCATE ... CASCADE.
+ready E
+> rollback
+done ROLLBACK
+ready I
+> create table s (id serial, k int generated always as identity (start with 44 increment by 2), n int)
+done CREATE TABLE
+ready I
+> create sequence own start 5 owned by s.n
+done CREATE SEQUENCE
+ready I
+> create sequence free start 7
+done CREATE SEQUENCE
+ready I
+> alter table s alter n set default nextval('own') + 100 * nextval('free')
+done ALTER TABLE
+ready I
+> insert into s default values
+done INSERT 0 1
+ready I
+> insert into s default values
+done INSERT 0 1
+ready I
+> truncate s
+done TRUNCATE TABLE
+ready I
+> insert into s default values returning *
+columns id:23:4:-1:0 k:23:4:-1:0 n:23:4:-1:0
+row 3 | 48 | 907
+done INSERT 0 1
+ready I
+> truncate s continue identity
+done TRUNCATE TABLE
+ready I
+> insert into s default values returning *
+columns id:23:4:-1:0 k:23:4:-1:0 n:23:4:-1:0
+row 4 | 50 | 1008
+done INSERT 0 1
+ready I
+> truncate s restart identity
+done TRUNCATE TABLE
+ready I
+> insert into s default values returning *
+columns id:23:4:-1:0 k:23:4:-1:0 n:23:4:-1:0
+row 1 | 44 | 1105
+done INSERT 0 1
+ready I
+> insert into s default values returning *
+columns id:23:4:-1:0 k:23:4:-1:0 n:23:4:-1:0
+row 2 | 46 | 1206
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> truncate s restart identity
+done TRUNCATE TABLE
+ready T
+> insert into s default values returning *
+columns id:23:4:-1:0 k:23:4:-1:0 n:23:4:-1:0
+row 1 | 44 | 1305
+done INSERT 0 1
+ready T
+> select nextval('own')
+columns nextval:20:8:-1:0
+row 6
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> insert into s default values returning *
+columns id:23:4:-1:0 k:23:4:-1:0 n:23:4:-1:0
+row 3 | 48 | 1407
+done INSERT 0 1
+ready I
+> select currval('own')
+columns currval:20:8:-1:0
+row 7
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> truncate s restart identity
+done TRUNCATE TABLE
+ready T
+> rollback to a
+done ROLLBACK
+ready T
+> insert into s default values returning *
+columns id:23:4:-1:0 k:23:4:-1:0 n:23:4:-1:0
+row 4 | 50 | 1508
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> select last_value, is_called from own
+columns last_value:20:8:-1:0 is_called:16:1:-1:0
+row 8 | t
+done SELECT 1
+ready I
+> truncate s restart identity
+done TRUNCATE TABLE
+ready I
+> select last_value, is_called from own
+columns last_value:20:8:-1:0 is_called:16:1:-1:0
+row 5 | f
+done SELECT 1
+ready I
+> create table w (id int primary key)
+done CREATE TABLE
+ready I
+> insert into w values (1), (2)
+done INSERT 0 2
+ready I
+> begin
+done BEGIN
+ready T
+> select * from w for key share
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready T
+> @B & truncate w
+waits
+> insert into w values (3)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> @B ?
+done TRUNCATE TABLE
+ready I
+> select * from w
+columns id:23:4:-1:0
+done SELECT 0
+ready I
+> insert into w values (1)
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> truncate w
+done TRUNCATE TABLE
+ready T
+> @B & select count(*) from w
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> truncate w
+done TRUNCATE TABLE
+ready T
+> @B & insert into w values (1)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done INSERT 0 1
+ready I
+> select * from w
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from s
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> @B truncate w
+done TRUNCATE TABLE
+ready I
+> insert into w values (5)
+done INSERT 0 1
+ready T
+> select id from w order by id
+columns id:23:4:-1:0
+row 5
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> select * from w
+columns id:23:4:-1:0
+row 5
+done SELECT 1
+ready I
+> create table g (id int primary key, body tsvector)
+done CREATE TABLE
+ready I
+> create index on g using gin (body)
+done CREATE INDEX
+ready I
+> insert into g values (1, 'cat dog'), (2, 'dog')
+done INSERT 0 2
+ready I
+> truncate g
+done TRUNCATE TABLE
+ready I
+> select id from g where body @@ 'dog'
+columns id:23:4:-1:0
+done SELECT 0
+ready I
+> insert into g select i, 'dog n' || i from generate_series(3, 1500) i
+error | S ERROR | C 42804 | M column "body" is of type tsvector but expression is of type text | H You will need to rewrite or cast the expression. | P 25
+ready I
+> select id from g where body @@ 'n77'
+columns id:23:4:-1:0
+done SELECT 0
+ready I
+> begin
+done BEGIN
+ready T
+> truncate g
+done TRUNCATE TABLE
+ready T
+> select count(*) from g where body @@ 'dog'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> insert into g values (9, 'dog bird')
+done INSERT 0 1
+ready T
+> select id from g where body @@ 'dog'
+columns id:23:4:-1:0
+row 9
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select count(*) from g where body @@ 'dog'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> truncate g
+done TRUNCATE TABLE
+ready I
+> insert into g values (10, 'dog fox')
+done INSERT 0 1
+ready I
+> select id from g where body @@ 'dog'
+columns id:23:4:-1:0
+row 10
+done SELECT 1
+ready I
+> select id from g where body @@ 'n77'
+columns id:23:4:-1:0
+done SELECT 0
+ready I
+> insert into w select generate_series(10, 2000)
+done INSERT 0 1991
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from g
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready T
+> @B insert into w values (3000)
+done INSERT 0 1
+ready I
+> truncate w
+done TRUNCATE TABLE
+ready T
+> select count(*) from w
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> insert into w values (3000)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> select * from w
+columns id:23:4:-1:0
+row 3000
+done SELECT 1
+ready I
+> create table two (id int, n int)
+done CREATE TABLE
+ready I
+> insert into two select i, i from generate_series(1, 1200) i
+done INSERT 0 1200
+ready I
+> truncate two
+done TRUNCATE TABLE
+ready I
+> insert into two values (1, 1), (1, 1)
+done INSERT 0 2
+ready I
+> select * from two
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | 1
+row 1 | 1
+done SELECT 2
+ready I
+> truncate two, two, w
+done TRUNCATE TABLE
+ready I
+> select (select count(*) from two), (select count(*) from w)
+columns count:20:8:-1:0 count:20:8:-1:0
+row 0 | 0
+done SELECT 1
+ready I
+> create table small (id int primary key, u int unique)
+done CREATE TABLE
+ready I
+> create table big (id int primary key, u int unique)
+done CREATE TABLE
+ready I
+> create table other (id int primary key)
+done CREATE TABLE
+ready I
+> insert into small select i, i from generate_series(1, 9) i
+done INSERT 0 9
+ready I
+> insert into big select i, i from generate_series(1, 1500) i
+done INSERT 0 1500
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from small
+columns count:20:8:-1:0
+row 9
+done SELECT 1
+ready T
+> @B begin isolation level serializable
+done BEGIN
+ready T
+> @B select count(*) from other
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> insert into other values (1)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> @B truncate small
+error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+ready E
+> @B commit
+done ROLLBACK
+ready I
+> @B rollback
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> select count(*) from small
+columns count:20:8:-1:0
+row 9
+done SELECT 1
+ready I
+> delete from other
+done DELETE 1
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from big
+columns count:20:8:-1:0
+row 1500
+done SELECT 1
+ready T
+> @B begin isolation level serializable
+done BEGIN
+ready T
+> @B select count(*) from other
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> insert into other values (1)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> @B truncate big
+error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+ready E
+> @B commit
+done ROLLBACK
+ready I
+> @B rollback
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> select count(*) from big
+columns count:20:8:-1:0
+row 1500
+done SELECT 1
+ready I
+> delete from other
+done DELETE 1
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select id from big where u = 7
+columns id:23:4:-1:0
+row 7
+done SELECT 1
+ready T
+> @B begin isolation level serializable
+done BEGIN
+ready T
+> @B select count(*) from other
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> insert into other values (1)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> @B truncate big
+error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+ready E
+> @B commit
+done ROLLBACK
+ready I
+> @B rollback
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> select count(*) from big
+columns count:20:8:-1:0
+row 1500
+done SELECT 1
+ready I
+> delete from other
+done DELETE 1
+ready I

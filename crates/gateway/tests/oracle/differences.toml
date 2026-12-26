@@ -119,15 +119,6 @@ why = '''rows without an order come in the order of the key'''
 
 [[difference]]
 file = '''statements'''
-line = '''truncate w'''
-ours = '''
-error | S ERROR | C 0A000 | M TRUNCATE TABLE is not supported
-ready I
-'''
-why = '''not supported yet, and refused as such'''
-
-[[difference]]
-file = '''statements'''
 line = '''vacuum'''
 ours = '''
 notice | S NOTICE | C 00000 | M VACUUM does nothing here: the space of dead rows is reclaimed by itself
@@ -189,18 +180,6 @@ error | S ERROR | C 0A000 | M MERGE is not supported
 ready I
 '''
 why = '''not supported yet, and refused as such'''
-
-[[difference]]
-file = '''statements'''
-line = '''with x as (delete from w returning *) select * from x'''
-ours = '''
-columns a:23:4:-1:0 b:23:4:-1:0
-row 5 | null
-row 7 | null
-done SELECT 2
-ready I
-'''
-why = '''the statements refused above, among them a MERGE that deletes every row, left the table as it was'''
 
 [[difference]]
 file = '''transactions'''
@@ -1128,3 +1107,35 @@ error | S ERROR | C 2BP01 | M cannot drop view grows because other objects depen
 ready I
 '''
 why = '''a view that names only the type of a relation's rows is said to need the relation'''
+
+[[difference]]
+file = '''truncates'''
+line = '''@B & select count(*) from w'''
+ours = '''
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+'''
+why = '''OQ-99: who only reads does not wait for a TRUNCATE, and sees the rows until it commits'''
+
+[[difference]]
+file = '''truncates'''
+line = '''@B ?'''
+step = 175
+ours = '''
+no answer
+'''
+why = '''the same: the statement had its answer before'''
+
+[[difference]]
+file = '''truncates'''
+line = '''select id from w order by id'''
+ours = '''
+columns id:23:4:-1:0
+row 1
+row 5
+done SELECT 2
+ready T
+'''
+why = '''OQ-99: a snapshot from before a TRUNCATE sees the rows that there were, where Postgres shows it none'''

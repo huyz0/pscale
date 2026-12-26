@@ -4,8 +4,8 @@ Part of [M3](../SPEC.md); owns AC-400..449.
 
 ## Serves
 
-FR-O1 (`pg_catalog` and `information_schema`), FR-Q4 (`COPY`), FR-Q6 (cursors), FR-Q7 (`EXPLAIN`), FR-O4 (`VACUUM` and `ANALYZE` accepted), the first step to FR-D9 and FR-R1, NFR-L3 (first-contact traffic), NFR-E1 (an idle
-database holds nothing), NFR-L7, OQ-5, OQ-90, OQ-100; FR-Q1 (`LATERAL` and subqueries as values, which psql and every ORM send), OQ-97.
+FR-O1 (`pg_catalog` and `information_schema`), FR-Q4 (`COPY`), FR-Q6 (cursors), FR-Q7 (`EXPLAIN`), FR-Q5 (`TRUNCATE`), FR-O4 (`VACUUM` and `ANALYZE` accepted), the first step to FR-D9 and FR-R1, NFR-L3 (first-contact traffic), NFR-E1 (an idle
+database holds nothing), NFR-L7, OQ-5, OQ-90, OQ-99, OQ-100; FR-Q1 (`LATERAL` and subqueries as values, which psql and every ORM send), OQ-97.
 
 ## Delta
 
@@ -47,6 +47,7 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - AC-441: `pg_dump` of the common schema restores into Postgres 17.12 and into the server; the two dumps are equal.
 - AC-442: `VACUUM` and `ANALYZE` take the options and names that Postgres takes and refuse the others as it does; `VACUUM` says in a notice that it does nothing. `LOCK TABLE` keeps out what Postgres's would, waits, times out and is given back as there, but that plain reads and it do not see each other (OQ-90) and that `VACUUM` and `ANALYZE` do not wait; in a block at REPEATABLE READ it comes before the snapshot.
 - AC-443: a transaction that names another's exported snapshot sees what that one sees, through any node, in any group and for as long as the other is open, but that one which writes needs an exporter that is not `READ ONLY`; `pg_dump -j` under writes gives each table as of one moment. Names and moments that Postgres refuses are refused as there.
+- AC-447: `TRUNCATE` of one or several tables empties them and their indexes, whatever their size, refuses what Postgres refuses, follows foreign keys with `CASCADE`, begins owned sequences again with `RESTART IDENTITY`, and is undone by `ROLLBACK` (OQ-99). A small table's leaves the catalog as it was.
 - AC-445: performance, below. AC-446: at least 95% of lines of each new crate; `cargo mutants` leaves every survivor with its reason in VERIFIED.md.
 
 ## Test plan
@@ -65,6 +66,7 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - AC-441: `scripts/dump-vs-pg.sh`, by hand: one schema dumped from both, in every format and with the options that change its queries, is the same text. Restoring needs `ALTER TABLE` (OQ-91), a dump with `--quote-all-identifiers` the setting `quote_all_identifiers`: both are open.
 - AC-442: `crates/gateway/tests/oracle/upkeep.txt`, two sessions; `lock-table.spec` in `tests/isolation`, timeouts; Postgres's `vacuum.sql`.
 - AC-443: `crates/gateway/tests/oracle/exports.txt` and `tests/exports.rs`, files written and merged meanwhile; `crates/node/tests/cluster_tables.rs`, three nodes and groups; `crates/catalog/tests/pinned.rs`, a group that only the importer reads; `scripts/dump-vs-pg.sh` with `-j`.
+- AC-447: `crates/gateway/tests/oracle/truncates.txt`, two sessions; Postgres's `truncate.sql`; `crates/catalog/tests/truncate.rs`, what is left in the store, after a restart too.
 
 ## Request budget
 
@@ -78,6 +80,7 @@ A catalog read asks the object store for nothing beyond the database's own catal
 | drivers' and ORMs' introspection | the same | ≤ 1.0, and ≤ 1 ms each when warm (OQ-5) |
 | `COPY FROM`, 10⁶ rows of 5 columns | the same | ≤ 1.0 of its CPU, goal 0.5 |
 | joins within one tenant's rows | `PSCALE_SHAPES=tenants scripts/lookups-vs-pg.sh` | ≤ 1.0 of its CPU, goal 0.5 |
+| `TRUNCATE` of a small and a large table | `scripts/truncate-vs-pg.sh` | ≤ 1.0 of its time, goal 0.5 |
 | cursors, `PREPARE`, `EXECUTE` | `scripts/cursors-vs-pg.sh` | ≤ 1.0 of its CPU |
 | subqueries that run for each row, `LATERAL` | `PSCALE_SHAPES=subqueries scripts/lookups-vs-pg.sh`, `scripts/shapes-vs-pg.sh` | ≤ 1.0 of its CPU, goal 0.5 |
 | `COPY TO`, the same rows | the same | ≤ 1.0 of its CPU, goal 0.5 |
@@ -94,4 +97,4 @@ A catalog read asks the object store for nothing beyond the database's own catal
 - M3.140: this spec, OQ-90, the types (AC-401). M3.141: `pscale-syscat`, system tables and the functions for psql (AC-400, AC-402 to AC-405, AC-407).
 - M3.142: `COPY` (AC-410 to AC-412). M3.143: cursors and `PREPARE` (AC-420). M3.144: `EXPLAIN` (AC-430).
 - M3.145: `information_schema` and the other views (AC-406). M3.146: `pg_dump`, `VACUUM`, `ANALYZE` and `LOCK TABLE` (AC-441, AC-442) and the queries of the real tools. M3.147: a script that runs those (AC-440), speed, mutants, VERIFIED.md (AC-445, AC-446).
-- M3.148: subqueries as values and `LATERAL` (AC-435). M3.149: settings, statistics and extensions as rows (AC-408). M3.150: `DISTINCT ON` (AC-436). M3.151: sizes in bytes and the last functions tools ask for (AC-409). M3.152: the row types of tables in `pg_type` (AC-402). M3.153: whole rows as values (AC-437). M3.154: snapshots shared between transactions (AC-443). M3.155: joins within the rows that a constant leaves (AC-438).
+- M3.148: subqueries as values and `LATERAL` (AC-435). M3.149: settings, statistics and extensions as rows (AC-408). M3.150: `DISTINCT ON` (AC-436). M3.151: sizes in bytes and the last functions tools ask for (AC-409). M3.152: the row types of tables in `pg_type` (AC-402). M3.153: whole rows as values (AC-437). M3.154: snapshots shared between transactions (AC-443). M3.155: joins within the rows that a constant leaves (AC-438). M3.156: `TRUNCATE` (AC-447).

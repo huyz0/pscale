@@ -34,7 +34,7 @@ pub use define::{
 };
 pub use explain::{Explain, Explained};
 pub use foreign::NewForeign;
-pub use index::{CreateIndex, Drop, key_type};
+pub use index::{CreateIndex, Drop, Truncate, key_type};
 pub use maintain::{Lock, TableLock, Vacuum};
 pub use sequence::{AlterSequence, CreateSequence, OwnedBy, SequenceChange, SequenceOptions};
 pub use settings::{Level, Mode, SetValue};
@@ -109,6 +109,8 @@ pub enum Utility {
     CreateIndex(Box<CreateIndex>),
     /// `DROP TABLE`.
     DropTable(Drop),
+    /// `TRUNCATE`.
+    Truncate(Truncate),
     /// `DROP INDEX`.
     DropIndex(Drop),
     /// `CREATE VIEW`.
@@ -179,6 +181,7 @@ impl Utility {
             Utility::Rename(r) => r.of.tag(),
             Utility::CreateIndex(_) => "CREATE INDEX",
             Utility::DropTable(_) => "DROP TABLE",
+            Utility::Truncate(_) => "TRUNCATE TABLE",
             Utility::DropIndex(_) => "DROP INDEX",
             Utility::CreateView(_) => "CREATE VIEW",
             Utility::DropView(_) => "DROP VIEW",
@@ -270,6 +273,7 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
         N::RenameStmt(r) => Utility::Rename(Box::new(alter::rename::rename(r, sql)?)),
         N::IndexStmt(i) => Utility::CreateIndex(Box::new(index::create_index(sql, i)?)),
         N::DropStmt(d) => index::drop(d)?,
+        N::TruncateStmt(t) => Utility::Truncate(index::truncate(t, sql)?),
         N::CreateSeqStmt(c) => Utility::CreateSequence(Box::new(sequence::create(c, sql)?)),
         N::AlterSeqStmt(a) => Utility::AlterSequence(Box::new(sequence::alter(a, sql)?)),
         N::ViewStmt(v) => Utility::CreateView(Box::new(view::create(sql, text_of(sql, raw), v)?)),
