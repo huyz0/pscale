@@ -78,6 +78,12 @@ impl Portal {
             Run::Bound(p) => p.copy.as_deref(),
         }
     }
+
+    pub(crate) fn fail(&mut self) {
+        if let Run::Bound(p) = &mut self.0 {
+            p.fail();
+        }
+    }
 }
 
 pub(crate) enum Run {
@@ -112,10 +118,17 @@ pub(crate) struct Bound {
     pub(crate) rows: Option<Rows>,
     /// It reads rows from the client.
     pub(crate) copy: Option<Box<CopyIn>>,
-    /// What returns no rows ran to its end: it does not run again.
+    /// What returns no rows ran to its end, or it failed: it does not run again.
     pub(crate) done: bool,
     /// Its part of the session's memory.
     pub(crate) _held: Reservation,
+}
+
+impl Bound {
+    /// Lets go of what it runs, so that it cannot go on (`MarkPortalFailed`).
+    pub(crate) fn fail(&mut self) {
+        (self.rows, self.copy, self.done) = (None, None, true);
+    }
 }
 
 /// Whether `sql` is one planned statement and nothing else, seen without parsing it.

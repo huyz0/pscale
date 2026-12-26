@@ -57,9 +57,9 @@ impl<S: Service> Connection<S> {
         if matches!(tag, b'd' | b'c' | b'f' | b'H' | b'S') {
             return None;
         }
-        let copying = self.copying.take()?;
+        let mut copying = self.copying.take()?;
         let e = format!("unexpected message type 0x{tag:02X} during COPY from stdin");
-        let e = self.failed(&copying, PgError::error(code::PROTOCOL_VIOLATION, e));
+        let e = self.failed(&mut copying, PgError::error(code::PROTOCOL_VIOLATION, e));
         self.out.error(&e);
         let e = "terminating connection because protocol synchronization was lost";
         self.out.error(&PgError::fatal(code::PROTOCOL_VIOLATION, e));
@@ -86,9 +86,9 @@ impl<S: Service> Connection<S> {
             b'f' => Err(match frontend::copy_fail(body) {
                 Ok(why) => {
                     let e = format!("COPY from stdin failed: {why}");
-                    self.failed(&copying, PgError::error(code::QUERY_CANCELED, e))
+                    self.failed(&mut copying, PgError::error(code::QUERY_CANCELED, e))
                 }
-                Err(e) => self.failed(&copying, e),
+                Err(e) => self.failed(&mut copying, e),
             }),
             // A client that sends messages in advance ends them so, whatever they turn out to do.
             _ => {
@@ -96,12 +96,7 @@ impl<S: Service> Connection<S> {
                 Ok(())
             }
         };
-        if let Err(e) = r {
-            if let Copying::Execute(name, _) = copying {
-                self.drop_portal(&name);
-            }
-            return Err(e.into());
-        }
+        r?;
         if tag != b'c' {
             self.copying = Some(copying);
             return Ok(());
@@ -129,20 +124,10 @@ impl<S: Service> Connection<S> {
     }
 
     /// `e`, for which `copying` reads no more.
-    fn failed(&self, copying: &Copying<S>, e: PgError) -> PgError {
-        let portal = match copying {
-            Copying::Query(portal) => Some(portal),
-            Copying::Execute(name, _) => {
-                let slot = match &**name {
-                    "" => self.unnamed_portal.as_ref(),
-                    name => self.portals.get(name),
-                };
-                slot.map(|slot| &slot.portal)
-            }
-        };
-        match (&self.session, portal) {
-            (Some(session), Some(portal)) => session.copy_failed(portal, e),
-            _ => e,
+    fn failed(&mut self, copying: &mut Copying<S>, e: PgError) -> PgError {
+        match self.reads(copying) {
+            Some((session, portal, _)) => session.copy_failed(portal, e),
+            None => e,
         }
     }
 }

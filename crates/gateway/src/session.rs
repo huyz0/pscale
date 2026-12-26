@@ -294,21 +294,33 @@ impl Session {
         Ok(if last { Progress::Done } else { Progress::More })
     }
 
-    async fn next_bound(
-        &mut self,
-        p: &mut Bound,
-        max: u64,
-        out: &mut Output<'_>,
-    ) -> Result<Progress> {
+    /// Refuses `p` in a failed block, or as it begins with the time of its batch used up: both leave
+    /// it as it is.
+    fn may_run(&mut self, p: &Bound, begins: bool) -> Result<()> {
         let ends = matches!(p.statement.kind(), Kind::Command(u, _) if u.ends_failed_block())
             && !self.block.has_lost(p.mark);
         if !ends && !matches!(p.statement.kind(), Kind::Empty(_)) {
             self.block.check_failed()?;
         }
-        if out.rows() == 0 {
-            self.calls.begin();
+        match begins {
+            true => {
+                self.calls.begin();
+                self.enter()
+            }
+            false => Ok(()),
         }
-        self.enter()?;
+    }
+
+    async fn next_bound(
+        &mut self,
+        p: &mut Bound,
+        max: u64,
+        begins: bool,
+        out: &mut Output<'_>,
+    ) -> Result<Progress> {
+        if !begins {
+            self.enter()?;
+        }
         if p.rows.is_none() {
             if p.done {
                 let e = format!("portal \"{}\" cannot be run", p.name);

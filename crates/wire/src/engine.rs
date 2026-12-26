@@ -317,7 +317,8 @@ pub trait Session: Send {
         result_formats: &[Format],
     ) -> impl Future<Output = Result<Self::Portal, PgError>> + Send;
 
-    /// Runs a portal a step further, writing to `out`: at most one batch of
+    /// Runs a portal a step further. One that fails stays, and refuses to run again.
+    /// It writes to `out`: at most one batch of
     /// rows (at most `max_rows` of them) per call, so the wire can send it
     /// before the next. A simple query writes each statement's fields, rows
     /// and tag in turn and is done after the last; an `Execute` is done after
@@ -351,8 +352,8 @@ pub trait Session: Send {
         async { Ok(()) }
     }
 
-    /// `e`, for which `portal` reads no more rows, with where it was.
-    fn copy_failed(&self, portal: &Self::Portal, e: PgError) -> PgError {
+    /// `e`, for which `portal` reads no more rows and has failed, with where it was.
+    fn copy_failed(&self, portal: &mut Self::Portal, e: PgError) -> PgError {
         let _ = portal;
         e
     }

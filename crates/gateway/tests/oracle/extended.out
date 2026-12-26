@@ -1380,3 +1380,188 @@ ready T
 > rollback
 done ROLLBACK
 ready I
+> begin
+done BEGIN
+ready T
+> \parse failing select 1/(3-i) from generate_series(1,5) i
+> \bind failed failing [] []
+> \bind waits failing [] []
+> \sync
+parsed
+bound
+bound
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> \execute failed 1
+> \execute failed 1
+> \execute failed 1
+> \sync
+row 0
+suspended
+row 1
+suspended
+error | S ERROR | C 22012 | M division by zero
+ready E
+> \execute waits 1
+> \sync
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> \execute failed 1
+> \sync
+error | S ERROR | C 55000 | M portal "failed" cannot be run
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> \describe p failed
+> \sync
+columns ?column?:23:4:-1:0
+ready T
+> \execute waits 1
+> \sync
+row 0
+suspended
+ready T
+> \parse saves savepoint u
+> \parse undoes rollback to u
+> \bind save saves [] []
+> \bind undo undoes [] []
+> \bind - failing [] []
+> \execute save 0
+> \sync
+parsed
+parsed
+bound
+bound
+bound
+done SAVEPOINT
+ready T
+> \execute - 0
+> \sync
+row 0
+row 1
+error | S ERROR | C 22012 | M division by zero
+ready E
+> \execute undo 0
+> \sync
+done ROLLBACK
+ready T
+> \execute - 0
+> \sync
+error | S ERROR | C 55000 | M portal "" cannot be run
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> \bind late failing [] []
+> \sync
+bound
+ready T
+> savepoint u
+done SAVEPOINT
+ready T
+> set local statement_timeout = '200ms'
+done SET
+ready T
+> \parse - select 1
+> \flush
+> @B select pg_sleep(0.6)
+columns pg_sleep:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> \execute late 1
+> \sync
+parsed
+error | S ERROR | C 57014 | M canceling statement due to statement timeout
+ready E
+> rollback to u
+done ROLLBACK
+ready T
+> \execute late 1
+> \sync
+row 0
+suspended
+ready T
+> \close p failed
+> \execute failed 0
+> \sync
+closed statement or portal
+error | S ERROR | C 34000 | M portal "failed" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I
+> \execute failed 0
+> \sync
+error | S ERROR | C 34000 | M portal "failed" does not exist
+ready I
+> \bind failed failing [] []
+> \execute failed 0
+> \sync
+bound
+row 0
+row 1
+error | S ERROR | C 22012 | M division by zero
+ready I
+> \execute failed 0
+> \sync
+error | S ERROR | C 34000 | M portal "failed" does not exist
+ready I
+> create table taken (a int)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> \parse takes copy taken from stdin
+> \bind failed takes [] []
+> \bind stopped takes [] []
+> \sync
+parsed
+bound
+bound
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> \copying 'x\n' done sync
+> \execute failed 0
+> \sync
+copy in 0 0
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | W COPY taken, line 1, column a: "x"
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> \execute failed 0
+> \sync
+error | S ERROR | C 55000 | M portal "failed" cannot be run
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> \copying '1\n' fail sync
+> \execute stopped 0
+> \sync
+copy in 0 0
+error | S ERROR | C 57014 | M COPY from stdin failed: told to | W COPY taken, line 2
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> \execute stopped 0
+> \sync
+error | S ERROR | C 55000 | M portal "stopped" cannot be run
+ready E
+> rollback
+done ROLLBACK
+ready I
+> drop table taken
+done DROP TABLE
+ready I

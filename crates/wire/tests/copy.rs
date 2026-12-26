@@ -121,7 +121,7 @@ impl Session for Work {
         }
     }
 
-    fn copy_failed(&self, p: &Portal, e: PgError) -> PgError {
+    fn copy_failed(&self, p: &mut Portal, e: PgError) -> PgError {
         e.with_context(format!("after {}", p.read.as_ref().map_or(0, Vec::len)))
     }
 
