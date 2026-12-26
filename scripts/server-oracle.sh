@@ -48,7 +48,7 @@ if [ "$record" = 1 ]; then
   fi
 fi
 
-cargo test -q -p pscale-gateway --test oracle --test regress --test isolation
+cargo test -q -p pscale-gateway --test oracle --test regress --test isolation --test tools
 cargo test -q -p pscale-node --test psql
 # Again with the rows in files, folded at every 64 KiB.
 PSCALE_GATEWAY_FILES=65536 cargo test -q -p pscale-gateway --test oracle --test regress --test isolation
