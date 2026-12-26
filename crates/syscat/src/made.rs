@@ -28,7 +28,7 @@ pub(crate) mod relations;
 mod schemas;
 pub(crate) mod sequences;
 mod types;
-mod views;
+pub(crate) mod views;
 
 pub(crate) use relations::class;
 
@@ -300,6 +300,7 @@ pub(crate) fn make(
         ("pg_catalog", "pg_sequence") => sequences::sequences(of, wanted, to),
         ("pg_catalog", "pg_namespace") => schemas::schemas(of, wanted, to),
         ("pg_catalog", "pg_init_privs") => schemas::first_rights(of, to),
+        ("pg_catalog", "pg_rewrite") => views::rules(of, wanted, to),
         ("pg_catalog", "pg_type") => types::types(of, wanted, to),
         ("pg_catalog", "pg_depend") => depends::depends(of, to),
         ("pg_catalog", "pg_description") => comments::comments(of, wanted, to),
@@ -372,12 +373,13 @@ pub(crate) fn count(table: &Table, catalog: &Snapshot) -> usize {
     match &*table.def.name {
         "pg_class" => 3 * tables + sequences + views,
         "pg_index" | "pg_constraint" => 3 * tables,
-        "pg_depend" => 7 * tables + 3 * sequences + 2 * views,
+        "pg_depend" => 7 * tables + 3 * sequences + 6 * views,
         "pg_attribute" => 10 * (tables + views) + 9 * sequences,
         "pg_sequence" => sequences,
         "pg_namespace" => catalog.schemas().count(),
         "pg_description" => catalog.comments().count(),
         "pg_attrdef" => tables,
+        "pg_rewrite" => views,
         "pg_type" => tables + views,
         "pg_authid" | "pg_database" => 1,
         _ => 0,

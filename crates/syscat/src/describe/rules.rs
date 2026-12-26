@@ -5,18 +5,24 @@ use std::sync::OnceLock;
 
 use pscale_exec::error::{ExecError, Result, SqlState};
 use pscale_exec::func::quote_ident;
+use pscale_exec::scalar::Style;
+use pscale_exec::types::Datum;
 use pscale_sql::Layout;
 
 use super::functions::{Function, function};
 use super::views::known;
-use super::{Texts, recorded};
+use super::{Texts, recorded, text};
 use crate::files;
+use crate::made::views::view_of;
 use crate::names::Path;
 use crate::objects::{self, PG_CATALOG};
 use crate::tsv::{Row, unescape};
 
 /// `prolang` of the functions that cost 1 unless they say otherwise, those in C and built in.
 const IN_C: [u32; 2] = [12, 13];
+
+/// What the rule of a view begins with.
+const OF_VIEW: &str = "CREATE RULE \"_RETURN\" AS\n    ON SELECT TO ";
 
 /// The name of the row `oid` of a recorded table.
 fn name_in(file: &'static str, column: &str, oid: u32) -> Option<String> {
@@ -28,7 +34,27 @@ fn name_in(file: &'static str, column: &str, oid: u32) -> Option<String> {
 
 impl Path {
     /// `make_ruledef`. The rule of a view is its query.
-    pub(super) fn rule(&self, oid: u32, pretty: bool) -> Option<String> {
+    pub(super) fn rule(&self, oid: u32, pretty: bool, style: &Style) -> Result<Datum> {
+        let seen = self.directory.seen();
+        let own = seen
+            .zip(view_of(oid))
+            .and_then(|(s, id)| s.view_with(id).cloned());
+        if let Some(view) = own {
+            let schema = self.directory.schema(&view.schema).unwrap_or_default();
+            let is_visible = self.directory.relation(&self.schemas(), &view.name) == Some(view.id);
+            let mut out = String::from(OF_VIEW);
+            self.push_schema(pretty && is_visible, schema, &mut out);
+            out.push_str(&quote_ident(&view.name));
+            out.push_str(" DO INSTEAD ");
+            if let Datum::Text(query) = self.view(view.id, &[Datum::Bool(pretty)], style)? {
+                out.push_str(&query);
+            }
+            return Ok(text(out));
+        }
+        Ok(self.system_rule(oid, pretty).map_or(Datum::Null, text))
+    }
+
+    fn system_rule(&self, oid: u32, pretty: bool) -> Option<String> {
         static PLAIN: OnceLock<Texts> = OnceLock::new();
         static PRETTY: OnceLock<Texts> = OnceLock::new();
         let other = match pretty {
@@ -43,7 +69,7 @@ impl Path {
         let view = rows.find(|r| r.number(at) == oid)?.number(class);
         let relations = objects::relations();
         let of = relations.get(view)?;
-        let mut out = String::from("CREATE RULE \"_RETURN\" AS\n    ON SELECT TO ");
+        let mut out = String::from(OF_VIEW);
         self.push_schema(
             pretty && self.is_visible(relations, of, false),
             of.schema,

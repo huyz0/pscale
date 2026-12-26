@@ -4156,6 +4156,9 @@ catalog in memory, so that `pg_description` and the functions over it read nothi
 table's comments. `COMMENT ON` waits for no writer, and none for it. A comment on the schema `public`, an
 extension or the database itself takes the place of the one that every database has.
 
+**Rules of views** are made from what `CREATE VIEW` wrote down of the columns and relations that a query needs, which `DROP` goes by. It is read with the catalog as soon as the database has a view, not when `pg_depend` is: about 1 ms
+for each thousand needs, once after each definition (provisional). A rule has its view's number with the highest bit set, as those who ask `pg_depend` often do not say in which table a number is.
+
 **Schemas** (`CREATE SCHEMA`, FR-D2) are rows of a system table of ours, by name, with a number and an owner. A relation is still found by the name of its schema and its own, in one read, and not by the schema's number: that keeps every
 stored name as it is, and every statement that looks one up as fast. The price is that `ALTER SCHEMA .. RENAME` writes the names of all that is in the schema again, and waits for who uses a table of it, which Postgres does not; a rename is
 rare. `public` has no row until it is changed, so that a new database stores nothing for it. What extensions have is in the schema with its number, 2200, which it keeps when it is renamed; once that schema is

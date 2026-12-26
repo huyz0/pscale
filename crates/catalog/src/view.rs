@@ -30,6 +30,8 @@ const MAX_COLUMNS: usize = 1_600;
 pub(crate) struct Views {
     ids: BTreeMap<u32, Arc<ViewDef>>,
     names: BTreeMap<String, BTreeMap<String, u32>>,
+    /// What each needs of which relations; not there if one view alone was read.
+    needs: BTreeMap<u32, Vec<(u32, Needed)>>,
 }
 
 /// `all` as one text, from which [`apart`] gets each whatever is in it.
@@ -110,14 +112,28 @@ impl Views {
             };
             out.ids.insert(id, Arc::new(view));
         }
-        match names.is_empty() {
-            true => Ok(out),
-            false => Err(corrupt()),
+        if !names.is_empty() {
+            return Err(corrupt());
         }
+        if only.is_none() && !out.ids.is_empty() {
+            for row in USES.all(txn, db, at, None).await?.iter() {
+                let mut c = Cursor::new(row);
+                let (of, view, part) = (c.id()?, c.id()?, c.long()?);
+                if let Some(needed) = needed_as(part)? {
+                    out.needs.entry(view).or_default().push((of, needed));
+                }
+            }
+        }
+        Ok(out)
     }
 
     pub(crate) fn by_id(&self, id: u32) -> Option<&Arc<ViewDef>> {
         self.ids.get(&id)
+    }
+
+    /// What view `id` needs of which relations, in their order.
+    pub(crate) fn needs(&self, id: u32) -> &[(u32, Needed)] {
+        self.needs.get(&id).map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn find(&self, schema: &str, name: &str) -> Option<&Arc<ViewDef>> {
@@ -170,6 +186,18 @@ pub(crate) fn part_of(needed: Needed) -> Result<u64, Error> {
         Needed::Column(at) => u32::try_from(at + 1).map_err(|_| corrupt())?,
     };
     Ok(VIEW_USES + u64::from(part))
+}
+
+/// What a view needs by the last column of such a row; none in a row that is not a view's.
+fn needed_as(part: u64) -> Result<Option<Needed>, Error> {
+    let Some(part) = part.checked_sub(VIEW_USES) else {
+        return Ok(None);
+    };
+    Ok(Some(match u32::try_from(part).map_err(|_| corrupt())? {
+        0 => Needed::Whole,
+        u32::MAX => Needed::Key,
+        n => Needed::Column(n as usize - 1),
+    }))
 }
 
 impl Database {

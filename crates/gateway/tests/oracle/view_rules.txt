@@ -1,0 +1,33 @@
+# The rules of views, and what they need of which relations.
+create table a (id int primary key, x text, y int)
+create table b (id int, z text)
+alter table b drop column z
+alter table b add column z text
+create sequence sq
+create view v1 as select id, x from a
+create view v2 as select count(*) from b
+create view v3 as select v1.id, b.z from v1 join b using (id) where exists (select from a where y = 3)
+create view v5 as select 1 as one, nextval('sq')
+create view v6 as select nspname from pg_namespace
+create view v7 as select a.*, count(*) from a group by a.id
+create view v9 as select last_value from sq
+create view v10 as with w as (select * from b) select w.id from w
+create view v12 as select 'a'::regclass as r
+select r.ev_class::regclass, d.refclassid::regclass, case when d.refclassid = 'pg_constraint'::regclass then (select conname::text from pg_constraint where oid = refobjid) else refobjid::regclass::text end as on_, refobjsubid, deptype from pg_depend d join pg_rewrite r on r.oid = d.objid where classid = 'pg_rewrite'::regclass and refobjid >= 16384 order by r.ev_class::regclass::text, 2, 3, 4, 5
+select rulename, ev_class::regclass::text, ev_type, ev_enabled, is_instead, ev_qual from pg_rewrite where oid >= 16384 or ev_class >= 16384 order by 2
+select ev_class::regclass::text, pg_get_ruledef(oid), pg_get_ruledef(oid, true) from pg_rewrite where ev_class >= 16384 order by 1
+select * from pg_rules where schemaname = 'public'
+select r.oid = r.ev_class, exists (select from pg_class c where c.oid = r.oid), exists (select from pg_type t where t.oid = r.oid) from pg_rewrite r where ev_class = 'v1'::regclass
+select rulename from pg_rewrite where oid = (select oid from pg_rewrite where ev_class = 'v1'::regclass)
+select distinct v.oid::regclass::text as view, t.oid::regclass::text as source from pg_depend d join pg_rewrite r on r.oid = d.objid join pg_class v on v.oid = r.ev_class join pg_class t on t.oid = d.refobjid where d.classid = 'pg_rewrite'::regclass and d.refclassid = 'pg_class'::regclass and d.deptype = 'n' and t.relkind in ('r', 'v') and t.oid >= 16384 order by 1, 2
+select view_name, table_name from information_schema.view_table_usage where view_schema = 'public' order by 1, 2
+select view_name, table_name, column_name from information_schema.view_column_usage where view_schema = 'public' order by 1, 2, 3
+create or replace view v1 as select id, x from a where y > 0
+select refobjid::regclass::text, refobjsubid from pg_depend d join pg_rewrite r on r.oid = d.objid where ev_class = 'v1'::regclass and refobjid <> 'v1'::regclass order by 1, 2
+drop view v3, v1
+select count(*) from pg_rewrite where ev_class >= 16384
+begin
+create view later as select id from b
+select count(*) from pg_rewrite where ev_class = 'later'::regclass
+rollback
+select count(*) from pg_rewrite where ev_class >= 16384

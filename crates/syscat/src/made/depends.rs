@@ -4,11 +4,11 @@ use std::collections::BTreeSet;
 
 use pscale_exec::Result;
 use pscale_exec::types::Datum::{Int4, Oid};
-use pscale_sql::{TableDef, check_columns, uses};
+use pscale_sql::{Needed, TableDef, check_columns, uses};
 
 use super::defaults::default_numbers;
 use super::relations::{To, has_default};
-use super::{Index, Of, char, indexes};
+use super::{Index, Of, char, indexes, views};
 use crate::describe::inner;
 
 // The system tables that the objects are in.
@@ -17,9 +17,14 @@ const TYPE: u32 = 1247;
 const ATTRDEF: u32 = 2604;
 const CONSTRAINT: u32 = 2606;
 const NAMESPACE: u32 = 2615;
+const REWRITE: u32 = 2618;
 
 /// An object by its table, its number and its column's.
 type Address = (u32, u32, i32);
+
+fn is_column(needed: Needed) -> bool {
+    matches!(needed, Needed::Column(_))
+}
 
 /// The parts of `def` that name relations: it, the part and the relation.
 fn named_by(def: &TableDef) -> Result<Vec<(u32, u32, u32)>> {
@@ -29,8 +34,8 @@ fn named_by(def: &TableDef) -> Result<Vec<(u32, u32, u32)>> {
 
 /// Those of each table: on its schema, its row type on it, and of its indexes, keys, defaults and `CHECK`s on its
 /// columns, and of the last two on the relations that they name; those of each foreign key, on the
-/// columns of both tables and the index that it goes by; those of each view, on its schema, its row type on it, and of the
-/// defaults of its columns; and those of each sequence, on its schema and the column that it is of.
+/// columns of both tables and the index that it goes by; those of each view, on its schema, its row type and its rule on it, that on what its query needs, and
+/// of the defaults of its columns; and those of each sequence, on its schema and the column that it is of.
 pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
     let mut one = |(class, object, _): Address, on: Address, kind: u8| {
         to(&[
@@ -125,6 +130,26 @@ pub(super) fn depends(of: &Of<'_>, to: To<'_>) -> Result<()> {
         let namespace = of.schema(&v.schema).unwrap_or_default();
         one((CLASS, v.id, 0), (NAMESPACE, namespace, 0), b'n')?;
         one((TYPE, v.id, 0), (CLASS, v.id, 0), b'i')?;
+        let rule = (REWRITE, views::rule(v.id), 0);
+        one(rule, (CLASS, v.id, 0), b'i')?;
+        let needs = of.catalog.view_needs(v.id);
+        for (on, needed) in needs {
+            let table = of.catalog.by_id(*on);
+            let on = match needed {
+                // A column stands for its relation too.
+                Needed::Whole if needs.iter().any(|n| n.0 == *on && is_column(n.1)) => continue,
+                Needed::Whole => (CLASS, *on, 0),
+                Needed::Column(at) => {
+                    let number = table.map_or(*at as i32 + 1, |t| t.attnum(*at).into());
+                    (CLASS, *on, number)
+                }
+                Needed::Key => match table.and_then(|t| indexes(t).find(|i| i.primary)) {
+                    Some(key) => (CONSTRAINT, key.id, 0),
+                    None => continue,
+                },
+            };
+            one(rule, on, b'n')?;
+        }
     }
     for s in of.catalog.sequences() {
         let namespace = of.schema(&s.schema).unwrap_or_default();

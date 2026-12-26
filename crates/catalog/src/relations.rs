@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
-use pscale_sql::{Catalog, Constraint, TableDef, ViewDef};
+use pscale_sql::{Catalog, Constraint, Needed, TableDef, ViewDef};
 
 use crate::snapshot::{Snapshot, Table};
 
@@ -108,6 +108,11 @@ impl Snapshot {
     /// Its views, by id.
     pub fn views(&self) -> impl ExactSizeIterator<Item = &Arc<ViewDef>> {
         self.views.all()
+    }
+
+    /// What the query of view `id` needs of which relations of the database, in their order.
+    pub fn view_needs(&self, id: u32) -> &[(u32, Needed)] {
+        self.views.needs(id)
     }
 
     fn indexes(&self) -> &Made {

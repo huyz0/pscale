@@ -193,9 +193,10 @@ impl Database {
         &self.store
     }
 
-    /// An id for a new table or index.
+    /// An id for a new table or index. The upper half is left to numbers made of them, as those of
+    /// the rules of views are.
     pub(crate) fn take_id(&self) -> Result<u32, Error> {
-        let next = |id: u32| id.checked_add(1);
+        let next = |id: u32| (id < 1 << 31).then(|| id + 1);
         self.next_id
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, next)
             .map_err(|_| no_more_ids())

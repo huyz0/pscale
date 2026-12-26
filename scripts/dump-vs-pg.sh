@@ -21,9 +21,12 @@ run "${pg[@]}" -c 'drop database if exists dump_theirs' -c 'create database dump
 run "${pg[@]}" -d dump_theirs -f "$schema"
 there=$("$bin/psql" -X -At "${ours[@]}" -c "select count(*) from pg_class where oid >= 16384")
 [ "$there" = 0 ] || { echo "dump-vs-pg: the database of OURS is not empty" >&2; exit 2; }
-clean() {
+empty() {
     "$bin/psql" -X -q "${ours[@]}" -c 'drop schema if exists former, public, "Other", empty, renamed cascade' \
         -c 'create schema public authorization pg_database_owner' 2>/dev/null || true
+}
+clean() {
+    empty
     rm -rf "$work"
 }
 trap clean EXIT
@@ -47,6 +50,18 @@ for format in custom tar directory "directory -j 4"; do
     "$bin/pg_restore" -f - "$work/${format%% *}" | plain >"$work/ours"
     "$bin/pg_dump" "${pg[@]}" dump_theirs | plain | diff "$work/ours" - || bad=1
 done
+# What ours wrote makes the same database again, in Postgres and here. `public` stays, as every new
+# database has it.
+"$bin/pg_dump" "${ours[@]}" >"$work/dump"
+plain <"$work/dump" >"$work/ours"
+run "${pg[@]}" -c 'drop database if exists dump_restored' -c 'create database dump_restored'
+run "${pg[@]}" -d dump_restored -f "$work/dump"
+"$bin/pg_dump" "${pg[@]}" dump_restored | plain | diff "$work/ours" - || bad=1
+"$bin/psql" -X -q "${ours[@]}" -c 'drop view first_by_name, "Other".a_view, grouped' \
+    -c 'drop table child, parent, "Other".child cascade' -c 'drop schema "Other", empty, renamed cascade' \
+    -c 'drop sequence own' 2>/dev/null
+run "${ours[@]}" -f "$work/dump"
+"$bin/pg_dump" "${ours[@]}" | plain | diff "$work/ours" - || bad=1
 # The first schema, in which ours has its extensions, under another name and then gone.
 for change in 'alter schema public rename to former' 'drop schema former cascade'; do
     run "${ours[@]}" -c "$change" 2>/dev/null
