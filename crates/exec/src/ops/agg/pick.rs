@@ -63,6 +63,7 @@ impl Pick {
                 {
                     Kept::Bytes(Vec::new(), 0)
                 }
+                T::Record if any => Kept::Bytes(Vec::new(), 0),
                 T::Uuid if any => Kept::Wides(Vec::new()),
                 T::Bit if matches!(func, AggFunc::BitAnd | AggFunc::BitOr | AggFunc::BitXor) => {
                     Kept::Bytes(Vec::new(), 0)

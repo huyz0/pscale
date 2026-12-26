@@ -159,6 +159,12 @@ fn array(op: &ArrayOp, args: &[Expr], ty: SqlType, r: impl Fn(&Expr) -> String) 
             };
             format!("({} {by} {word} ({}))", r(&args[0]), r(&args[1]))
         }
+        ArrayOp::Row(_) => format!("ROW({})", list(args)),
+        ArrayOp::Field(f) => format!("({}).{}", r(&args[0]), f.1),
+        ArrayOp::AllNull(nulls) => {
+            let not = if *nulls { "" } else { "NOT " };
+            format!("({} IS {not}NULL)", r(&args[0]))
+        }
         ArrayOp::Call(f) => {
             let mut args: Vec<String> = args.iter().map(&r).collect();
             if let (true, Some(last)) = (f.is_variadic(), args.last_mut()) {

@@ -90,6 +90,7 @@ pub(super) fn reads(kind: TypeKind) -> bool {
         || matches!(kind, TypeKind::Json | TypeKind::Jsonb | TypeKind::JsonPath)
         || matches!(kind, TypeKind::Bit | TypeKind::Varbit)
         || kind.is_array()
+        || kind == TypeKind::Record
 }
 
 /// Whether [`from_text`] or [`to_text`] casts between these kinds of JSON.
@@ -313,7 +314,7 @@ pub(super) fn to_text(
     ) {
         return json_out(c, to, n, sel, env).map(Some);
     }
-    if c.ty.kind.is_array() {
+    if c.ty.kind.is_array() || c.ty.kind == TypeKind::Record {
         return arrays_out(c, n, sel, env).map(Some);
     }
     if matches!(c.ty.kind, TypeKind::Bit | TypeKind::Varbit) {

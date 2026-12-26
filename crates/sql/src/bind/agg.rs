@@ -23,8 +23,8 @@ impl Binder<'_> {
             if f.agg_within_group {
                 inputs.extend(self.keys_within(f)?);
             }
-            let (p, _) =
-                resolve::named_func(name, &inputs, &names).map_err(|e| self.lookup_error(f, e))?;
+            let (p, _) = resolve::named_func(name, &inputs, &names)
+                .map_err(|e| self.lookup_error(f, &args, e))?;
             if f.agg_within_group {
                 let split = (args.len(), inputs.len() - args.len());
                 self.check_split(f, p, split, &inputs)?;
@@ -57,8 +57,8 @@ impl Binder<'_> {
         // `agg(*)` is `agg()`: only count has a zero-argument form, so the lookup below fails
         // for the rest as Postgres's does.
         let inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
-        let (p, _) =
-            resolve::named_func(name, &inputs, &names).map_err(|e| self.lookup_error(f, e))?;
+        let (p, _) = resolve::named_func(name, &inputs, &names)
+            .map_err(|e| self.lookup_error(f, &args, e))?;
         if p.direct_args().is_some() {
             return Err(self.err_at(
                 SqlState::WRONG_OBJECT_TYPE,
@@ -106,7 +106,7 @@ impl Binder<'_> {
         )?;
         if f.agg_distinct {
             for (e, n) in args.iter().zip(&f.args) {
-                let (ty, loc) = (e.ty().oid, location(n));
+                let (ty, loc) = (e.ty(), location(n));
                 self.compared(ty, loc)?;
                 self.ordered(ty, loc).map_err(|mut e| {
                     let detail = "Aggregates with DISTINCT must be able to sort their inputs.";
@@ -116,9 +116,9 @@ impl Binder<'_> {
             }
         }
         self.no_windows_in(windows)?;
+        let ty = self.of_same_rows(result, &args);
         let mut args = args.into_iter();
         let (arg, second) = (args.next(), args.next());
-        let ty = SqlType::new(result);
         let call = AggCall {
             oid: p.oid,
             name: p.name,
@@ -253,7 +253,7 @@ impl Binder<'_> {
                     }
                     None => self.resolve_unknown_as_text(key),
                 };
-                let (descending, nulls_first) = self.sort_order(by, expr.ty().oid)?;
+                let (descending, nulls_first) = self.sort_order(by, expr.ty())?;
                 if !keys.iter().any(|k: &SortKey| self.same(&k.expr, &expr)) {
                     keys.push(SortKey {
                         expr,

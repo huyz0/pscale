@@ -185,11 +185,15 @@ impl Binder<'_> {
         b.within = std::mem::take(&mut self.within);
         b.within.push(view.id);
         b.stored = Some(Arc::clone(view));
+        b.rows = std::mem::take(&mut self.rows);
+        b.marks = self.marks;
         let bound = f(&mut b, query);
         self.next_col = b.next_col;
         self.ranks |= b.ranks;
         self.names = std::mem::take(&mut b.names);
         self.views = std::mem::take(&mut b.views);
+        self.rows = std::mem::take(&mut b.rows);
+        self.needs_marks |= b.needs_marks;
         self.views.push(Arc::clone(view));
         self.within = std::mem::take(&mut b.within);
         self.within.pop();

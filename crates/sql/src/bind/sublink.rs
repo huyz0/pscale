@@ -83,11 +83,16 @@ impl Binder<'_> {
     ) -> SqlResult<Expr> {
         let empty = Node::default();
         let left = s.testexpr.as_deref().unwrap_or(&empty);
-        let row = match inner(left) {
-            Some(N::RowExpr(r)) => Some(&r.args[..]),
-            _ => None,
+        let tests = match inner(left) {
+            Some(N::RowExpr(r)) => { r.args.iter() }
+                .map(|t| self.expr(t))
+                .collect::<SqlResult<Vec<_>>>()?,
+            _ => match self.expr(left)? {
+                e if !super::record::has_fields(&e) => vec![e],
+                Expr::Array { args, .. } => args,
+                e => vec![e],
+            },
         };
-        let tests = row.unwrap_or(std::slice::from_ref(left));
         if tests.len() != output.len() {
             let msg = match output.len() > tests.len() {
                 true => "subquery has too many columns",
@@ -100,10 +105,8 @@ impl Binder<'_> {
         } else {
             self.operator(&s.oper_name, s.location)?
         };
-        let bound = tests.iter().map(|t| self.expr(t));
-        let bound = bound.collect::<SqlResult<Vec<_>>>()?;
         let (mut args, mut ops, mut rights) = (Vec::new(), Vec::new(), Vec::new());
-        for (test, c) in bound.into_iter().zip(output) {
+        for (test, c) in tests.into_iter().zip(output) {
             let col = Expr::Col { id: c.id, ty: c.ty };
             let op = self.make_op(&name, Some(test), col, s.location)?;
             let Expr::Op {

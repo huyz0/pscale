@@ -3,9 +3,10 @@
 
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{
-    AIndirection, Node, ResTarget, SortBy, SortByDir, SortByNulls, SqlValueFunctionOp as Op,
-    a_const,
+    AIndirection, Node, SortBy, SortByDir, SortByNulls, SqlValueFunctionOp as Op, a_const,
 };
+
+use std::sync::Arc;
 
 use super::{Binder, inner, last_name, location, string};
 use crate::error::{SqlError, SqlResult, SqlState};
@@ -25,6 +26,20 @@ pub(crate) struct Target {
     pub agg: Option<i32>,
     /// The select-list entry it came from, a `*` giving several targets; `None` if added.
     pub source: Option<usize>,
+}
+
+impl Target {
+    /// A column that the select list's entry `source` gives.
+    fn plain(expr: Expr, name: &str, source: usize) -> Self {
+        Self {
+            expr,
+            name: name.to_string(),
+            junk: false,
+            window: None,
+            agg: None,
+            source: Some(source),
+        }
+    }
 }
 
 /// The name `FigureColname` gives a function without parentheses.
@@ -163,7 +178,7 @@ impl Binder<'_> {
             let Some(N::ResTarget(r)) = inner(n) else {
                 continue;
             };
-            if let Some(star) = self.star(r, source)? {
+            if let Some(star) = self.star(r.val.as_deref(), source)? {
                 out.extend(star);
                 continue;
             }
@@ -209,6 +224,10 @@ impl Binder<'_> {
             Some(arg) => self.expr(arg)?,
             None => return Ok(None),
         };
+        if let Some(all) = self.all_fields(&whole) {
+            let one = |(name, expr): (Arc<str>, _)| Target::plain(expr, &name, source);
+            return Ok(Some(all.into_iter().map(one).collect()));
+        }
         self.set_calls.truncate(calls);
         let fields = super::sets::fields(&whole);
         if fields.is_empty() {
@@ -216,24 +235,21 @@ impl Binder<'_> {
         }
         let one = |(name, _): &(&str, _)| {
             let expr = self.indirection(&field(name))?;
-            Ok(Target {
-                expr,
-                name: (*name).to_string(),
-                junk: false,
-                window: None,
-                agg: None,
-                source: Some(source),
-            })
+            Ok(Target::plain(expr, name, source))
         };
         fields.iter().map(one).collect::<SqlResult<_>>().map(Some)
     }
 
     /// `*`, `t.*` or `(f(..)).*`, expanded; `None` for anything else.
-    pub(crate) fn star(&mut self, r: &ResTarget, source: usize) -> SqlResult<Option<Vec<Target>>> {
-        if let Some(N::AIndirection(a)) = r.val.as_deref().and_then(inner) {
+    pub(crate) fn star(
+        &mut self,
+        val: Option<&Node>,
+        source: usize,
+    ) -> SqlResult<Option<Vec<Target>>> {
+        if let Some(N::AIndirection(a)) = val.and_then(inner) {
             return self.fields_star(a, source);
         }
-        let Some(N::ColumnRef(c)) = r.val.as_deref().and_then(inner) else {
+        let Some(N::ColumnRef(c)) = val.and_then(inner) else {
             return Ok(None);
         };
         if !matches!(c.fields.last().and_then(inner), Some(N::AStar(_))) {
@@ -267,14 +283,7 @@ impl Binder<'_> {
         cols.iter().for_each(|c| self.note_column(c.id));
         Ok(Some(
             cols.into_iter()
-                .map(|c| Target {
-                    expr: Expr::Col { id: c.id, ty: c.ty },
-                    name: c.name.to_string(),
-                    junk: false,
-                    window: None,
-                    agg: None,
-                    source: Some(source),
-                })
+                .map(|c| Target::plain(Expr::Col { id: c.id, ty: c.ty }, &c.name, source))
                 .collect(),
         ))
     }
@@ -378,7 +387,7 @@ impl Binder<'_> {
             let empty = Node::default();
             let key = s.node.as_deref().unwrap_or(&empty);
             let i = self.target_for(key, targets, "ORDER BY")?;
-            let (desc, nulls_first) = self.sort_order(s, targets[i].expr.ty().oid)?;
+            let (desc, nulls_first) = self.sort_order(s, targets[i].expr.ty())?;
             // A second key of one target sorts nothing (`targetIsInSortList`).
             if !out.iter().any(|k| k.0 == i) {
                 out.push((i, desc, nulls_first, location(key)));
@@ -387,20 +396,20 @@ impl Binder<'_> {
         Ok(out)
     }
 
-    /// How `s` sorts its key, of type `oid`: whether descending, and whether nulls come first.
-    pub(crate) fn sort_order(&mut self, s: &SortBy, oid: u32) -> SqlResult<(bool, bool)> {
+    /// How `s` sorts its key, of type `ty`: whether descending, and whether nulls come first.
+    pub(crate) fn sort_order(&mut self, s: &SortBy, ty: SqlType) -> SqlResult<(bool, bool)> {
         // By `<` or `>` it is as `ASC` or `DESC` where a type has these.
         let by: Vec<&str> = s.use_op.iter().filter_map(string).collect();
         let desc = match (s.sortby_dir == SortByDir::SortbyUsing as i32, &by[..]) {
             (false, _) => s.sortby_dir == SortByDir::SortbyDesc as i32,
             (true, [op @ ("<" | ">")] | ["pg_catalog", op @ ("<" | ">")])
-                if self.ordered(oid, -1).is_ok() =>
+                if self.ordered(ty, -1).is_ok() =>
             {
                 *op == ">"
             }
             _ => return Err(SqlError::unsupported("ORDER BY USING another operator")),
         };
-        self.ordered(oid, s.node.as_deref().map_or(-1, location))?;
+        self.ordered(ty, s.node.as_deref().map_or(-1, location))?;
         let nulls_first = match SortByNulls::try_from(s.sortby_nulls) {
             Ok(SortByNulls::SortbyNullsFirst) => true,
             Ok(SortByNulls::SortbyNullsLast) => false,
@@ -441,7 +450,7 @@ impl Binder<'_> {
                     at,
                 ));
             }
-            self.compared(targets[i].expr.ty().oid, location(n))?;
+            self.compared(targets[i].expr.ty(), location(n))?;
             if !out.contains(&i) {
                 out.push(i);
             }

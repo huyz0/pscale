@@ -2,7 +2,7 @@
 
 use crate::ir::Expr;
 use crate::resolve::{self, Ctx, Path};
-use crate::types::{UNKNOWN, element_type, is_supported};
+use crate::types::{RECORD, UNKNOWN, element_type, is_supported};
 
 /// The type a call of its name with one argument casts it to, as `inet('::1')` does: one with
 /// a cast that no function of just that argument comes before (`func_get_detail`).
@@ -10,6 +10,10 @@ pub(super) fn cast_by_name(name: &str, arg: &Expr) -> Option<u32> {
     let pg = crate::pgcat::pg();
     let ty = *pg.types_by_name.get(name)?;
     let from = arg.ty().oid;
+    // No call casts a row.
+    if from == RECORD {
+        return None;
+    }
     let functions = pg.procs_by_name.get(name);
     let exact = |&i: &usize| pg.procs[i].args == [from];
     if !is_supported(ty) || functions.is_some_and(|v| v.iter().any(exact)) {
@@ -42,5 +46,9 @@ pub(super) fn no_cast_by_name(name: &str, args: &[Expr]) -> bool {
                 Some(Path::Func(_))
             )
     };
-    from != UNKNOWN && is_supported(from) && is_supported(ty) && !pg.types.keys().any(|t| takes(*t))
+    from != UNKNOWN
+        && from != RECORD
+        && is_supported(from)
+        && is_supported(ty)
+        && !pg.types.keys().any(|t| takes(*t))
 }

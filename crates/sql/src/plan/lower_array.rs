@@ -1,7 +1,10 @@
 //! Lowering operations on arrays.
 
+use std::sync::Arc;
+
 use pscale_exec::arrays::{ArrayFunc, ArrayOp, Test};
-use pscale_exec::expr::Expr as X;
+use pscale_exec::expr::{Expr as X, UnaryOp};
+use pscale_exec::types::record::Shape;
 use pscale_exec::types::{SqlType as XType, TypeKind};
 
 use super::lower::{Lowerer, common_kind, ty, widen};
@@ -22,6 +25,9 @@ impl Lowerer<'_> {
     pub(super) fn array(&self, form: &ArrayForm, args: &[Expr], t: SqlType) -> SqlResult<X> {
         let op = match form {
             ArrayForm::Build { nested } => ArrayOp::Build { nested: *nested },
+            ArrayForm::Row { names, guarded, .. } => return self.row(names, *guarded, args, t),
+            ArrayForm::Field(at, name) => ArrayOp::Field(Arc::new((*at, (**name).into()))),
+            ArrayForm::AllNull(nulls) => ArrayOp::AllNull(*nulls),
             ArrayForm::Element => ArrayOp::Element,
             ArrayForm::Slice(bounds) => ArrayOp::Slice(bounds.as_slice().into()),
             ArrayForm::Set(bounds) => ArrayOp::Set(bounds.as_deref().map(Into::into)),
@@ -38,6 +44,26 @@ impl Lowerer<'_> {
             op,
             args: self.list(args)?,
             ty: ty(t)?,
+        })
+    }
+
+    /// A record of `args`, but for the first where that is what tells whether there is one.
+    fn row(&self, names: &[Arc<str>], guarded: bool, args: &[Expr], t: SqlType) -> SqlResult<X> {
+        let (guard, args) = args.split_at(guarded.into());
+        let kinds = args.iter().map(|a| Ok(ty(a.ty())?.kind));
+        let kinds = kinds.collect::<SqlResult<Vec<_>>>()?;
+        let record = X::Array {
+            op: ArrayOp::Row(Shape::new(names.iter().map(|n| &**n).zip(kinds))),
+            args: self.list(args)?,
+            ty: ty(t)?,
+        };
+        let [guard] = guard else {
+            return Ok(record);
+        };
+        Ok(X::Case {
+            operand: None,
+            whens: vec![(self.expr(guard)?.unary(UnaryOp::IsNotNull), record)],
+            otherwise: None,
         })
     }
 

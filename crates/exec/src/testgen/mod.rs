@@ -245,6 +245,7 @@ pub fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
         TypeKind::Json => Datum::Json(json(rng).into()),
         TypeKind::Jsonb => jsonb_in(&json(rng), None).expect("JSON"),
         TypeKind::JsonPath => jsonpath_in(rng.pick(&JSONPATHS), None).expect("a path"),
+        TypeKind::Record => small::record(rng),
         k if k.is_oid() || k.vector_element().is_some() => small::value(rng, kind),
         _ => unreachable!("no generator for {kind:?}"),
     }

@@ -85,6 +85,9 @@ impl Printer<'_> {
                     ));
                 }
             }
+            (ArrayForm::Row { .. } | ArrayForm::Field(..) | ArrayForm::AllNull(_), _) => {
+                self.record(form, args, ty)?;
+            }
             (ArrayForm::Element, [of, at @ ..]) => {
                 self.base(of)?;
                 for e in at {

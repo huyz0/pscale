@@ -143,3 +143,11 @@ pub(crate) fn differences() -> BTreeMap<String, usize> {
         .map(|f| (f.trim_end_matches('"').to_string(), 0))
         .collect()
 }
+
+/// `oid`, or `record` for the row type of a table, whose number says nothing.
+pub fn built_in(oid: u32) -> u32 {
+    match oid {
+        16384.. => 2249,
+        _ => oid,
+    }
+}

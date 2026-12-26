@@ -1,14 +1,18 @@
 //! The query of a view as Postgres writes it back (`get_query_def`): what `pg_get_viewdef` gives.
 
+use std::sync::Arc;
+
 use pg_query::protobuf::{CteMaterialize, SetOperation};
 use pscale_exec::func::quote_ident;
 use pscale_exec::scalar::Style;
 
 use super::clause::is_call;
 use super::names::Entries;
+use super::record::is_whole;
 use super::value::literal;
 use super::{Kind, Printer};
 use crate::bind::drawn::{self, Body, Query, Select, Side, Sublink};
+use crate::bind::record::RowType;
 use crate::catalog::{Catalog, ViewColumn, ViewDef};
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{ColId, Expr, Rel, SubqueryKind, Value};
@@ -35,6 +39,7 @@ pub(super) struct About<'a> {
     /// Where the reader looks names up.
     pub path: &'a [String],
     sublinks: &'a [Sublink],
+    pub rows: &'a [Arc<RowType>],
     width: Option<usize>,
 }
 
@@ -63,16 +68,17 @@ pub fn shown_view(
     style: &Style,
     layout: Layout,
 ) -> SqlResult<String> {
-    let (query, sublinks) = drawn::draw(catalog, view)?;
+    let drawn = drawn::draw(catalog, view)?;
     let mut p = Printer::new(&[], style, layout.pretty);
     p.about = Some(About {
         catalog,
         view,
         path,
-        sublinks: &sublinks,
+        sublinks: &drawn.sublinks,
+        rows: &drawn.rows,
         width: layout.width,
     });
-    p.query(&query, Some(&view.columns), true)?;
+    p.query(&drawn.query, Some(&view.columns), true)?;
     p.push(";");
     Ok(p.out)
 }
@@ -342,6 +348,7 @@ impl<'a> Printer<'a> {
                     e if column_of(e).is_some() => Some(p.column(e)?),
                     e => {
                         p.expr(e, true)?;
+                        p.row_type(e)?;
                         (!named).then(|| "?column?".to_string())
                     }
                 };
@@ -425,7 +432,7 @@ impl<'a> Printer<'a> {
             self.level()?.ordering = was;
             return Ok(());
         }
-        let parens = self.pretty || is_call(e);
+        let parens = (self.pretty && !is_whole(e)) || is_call(e);
         self.push(if parens { "(" } else { "" });
         self.expr(e, true)?;
         self.push(if parens { ")" } else { "" });

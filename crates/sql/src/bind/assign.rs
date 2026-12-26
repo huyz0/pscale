@@ -9,7 +9,7 @@ use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ArrayForm, Expr};
 use crate::resolve::Ctx;
-use crate::types::{JSONB, SqlType, type_name};
+use crate::types::{JSONB, SqlType};
 
 /// A column, or a part of it.
 #[derive(Clone, Copy)]
@@ -77,18 +77,18 @@ impl Binder<'_> {
                     "cannot assign to field \"{}\" of column \"{name}\" because its type {} is \
                      not a composite type",
                     field.sval,
-                    type_name(of.oid)
+                    self.shown(of)
                 ),
                 to.at,
             ));
         };
-        let from = e.ty().oid;
+        let from = e.ty();
         let value = self.coerce(e, of, Ctx::Assignment, loc)?;
         args.push(value.ok_or_else(|| {
             let message = format!(
                 "subscripted assignment to \"{name}\" requires type {} but expression is of type {}",
-                type_name(of.oid),
-                type_name(from)
+                self.shown(of),
+                self.shown(from)
             );
             self.err_at(SqlState::DATATYPE_MISMATCH, message, to.at)
                 .with_hint("You will need to rewrite or cast the expression.")

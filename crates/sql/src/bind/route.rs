@@ -5,10 +5,10 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 use super::assign::after;
-use super::dml::Written;
 use super::relation::Relation;
 use super::sets::unreachable_rows;
 use super::through::{Values, Why};
+use super::written::Written;
 use super::{Binder, Statement};
 use crate::catalog::{CheckOption, TableDef, ViewDef};
 use crate::error::{SqlError, SqlResult, SqlState};

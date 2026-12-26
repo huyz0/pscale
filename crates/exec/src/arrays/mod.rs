@@ -15,6 +15,7 @@ mod funcs;
 mod ident;
 mod json;
 mod make;
+mod record;
 mod slice;
 mod table;
 #[cfg(test)]
@@ -28,11 +29,14 @@ pub use funcs::ArrayFunc;
 pub(crate) use ident::each_part;
 pub(crate) use text::push_groups;
 
+use std::sync::Arc;
+
 use crate::batch::Sel;
 use crate::error::Result;
 use crate::eval::Val;
 use crate::expr::binary_type;
 use crate::scalar::eval::Env;
+use crate::types::record::Shape;
 use crate::types::{Datum, SqlType, TypeKind};
 
 /// An operation on arrays; its operands are an expression's arguments.
@@ -67,6 +71,13 @@ pub enum ArrayOp {
         /// Whether every element must pass.
         all: bool,
     },
+    /// `ROW(..)`, or a whole row: the values of its fields.
+    Row(Shape),
+    /// `(r).f`: the field of this number, counted from 0, of a record, and its name.
+    Field(Arc<(usize, Box<str>)>),
+    /// `r IS NULL`: whether every field of a record is null; if false, `r IS NOT NULL`: whether
+    /// none is.
+    AllNull(bool),
     /// A function.
     Call(ArrayFunc),
 }
@@ -123,6 +134,17 @@ impl ArrayOp {
                 .eq([json, text::TEXTS, json])
                 .then_some(TypeKind::Jsonb);
         }
+        if let ArrayOp::Row(shape) = self {
+            let kinds = args.iter().map(|t| t.kind);
+            return kinds.eq(shape.kinds()).then_some(TypeKind::Record);
+        }
+        if let ArrayOp::Field(_) | ArrayOp::AllNull(_) = self {
+            let of_record = matches!(args, [r] if r.kind == TypeKind::Record);
+            return of_record.then_some(match self {
+                ArrayOp::Field(_) => ty.kind,
+                _ => TypeKind::Bool,
+            });
+        }
         let (array, mut bounds) = args.split_first()?;
         let element = array.element()?;
         if let ArrayOp::Set(slice) = self {
@@ -155,8 +177,10 @@ impl ArrayOp {
             ArrayOp::Build { .. }
             | ArrayOp::Set(_)
             | ArrayOp::SetJson { .. }
+            | ArrayOp::Row(_)
+            | ArrayOp::AllNull(_)
             | ArrayOp::Any { .. } => false,
-            ArrayOp::Element | ArrayOp::Slice(_) => true,
+            ArrayOp::Field(_) | ArrayOp::Element | ArrayOp::Slice(_) => true,
             ArrayOp::Call(f) => f.is_strict(),
         }
     }
@@ -165,7 +189,12 @@ impl ArrayOp {
     pub fn may_be_null(&self) -> bool {
         !matches!(
             self,
-            ArrayOp::Build { .. } | ArrayOp::Slice(_) | ArrayOp::Set(_) | ArrayOp::SetJson { .. }
+            ArrayOp::Build { .. }
+                | ArrayOp::Slice(_)
+                | ArrayOp::Set(_)
+                | ArrayOp::SetJson { .. }
+                | ArrayOp::Row(_)
+                | ArrayOp::AllNull(_)
         )
     }
 
@@ -239,6 +268,9 @@ impl ArrayOp {
             ArrayOp::Set(bounds) => assign::set(bounds.as_deref(), args, out),
             ArrayOp::SetJson { numbered } => json::set_part(*numbered, args, out),
             ArrayOp::Any { test, all } => any::test(cx, test, *all, args, out),
+            ArrayOp::Row(shape) => record::build(shape, args, out),
+            ArrayOp::Field(f) => record::field(f.0, cx.ty.kind, args, out),
+            ArrayOp::AllNull(nulls) => record::all_are(*nulls, args, out),
             ArrayOp::Call(f) => f.run(cx, args, out),
         }
     }

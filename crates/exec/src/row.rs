@@ -34,6 +34,7 @@ use crate::scalar::vector::Vector;
 use crate::types::array::ArrayRef;
 use crate::types::jsonb::JsonbRef;
 use crate::types::packed;
+use crate::types::record::RecordRef;
 use crate::types::{Datum, Field, TypeKind};
 
 mod prefix;
@@ -178,6 +179,8 @@ fn valid_bytes(step: Step, v: &[u8]) -> Result<()> {
         }
         Step::Packed(TypeKind::Bit | TypeKind::Varbit) => (true, ""),
         Step::Packed(TypeKind::Vector) => (Vector::checked(v).is_some(), "a malformed vector"),
+        // No table has one, and what a query keeps is not read back by this.
+        Step::Packed(TypeKind::Record) => (RecordRef::new(v).is_some(), "a malformed record"),
         Step::Packed(kind) if search::is(kind) => {
             if !search::is_whole(kind, v) {
                 return Err(corrupt(format!("a malformed {}", kind.name())));

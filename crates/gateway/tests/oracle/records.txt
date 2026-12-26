@@ -1,0 +1,307 @@
+# Whole rows as values: ROW(..), a table's name, their fields, comparisons and json.
+set timezone = 'UTC'
+create table t(id int primary key, a text, b int)
+create table u(id int, x text)
+insert into t values (1,'x',2),(2,null,null)
+insert into u values (1,'q'),(3,'z')
+select t from t
+select t.* is null, t is not null from t
+select (t).a, (t.*).b, (t).* from t
+select (row(1,'a')).f1
+select (row(1,'a')).f3
+select (row(1,'a')).*
+select (s.r).f2 from (select row(1,'a') r) s
+select (case when true then row(1,2) end).f1
+select (s.r).a from (select case when true then t end r from t) s
+select t.id, t.zzz from t
+select (t).zzz from t
+select (s.r).zzz from (select row(1,2) r) s
+select t + 1 from t
+select abs(t) from t
+select row(1) + 1
+select row(1,2) < row(1,3), row(1,2)=row(1), row()=row()
+select row(1,2)=row(1)
+select row()=row()
+select row(1,2) ~ row(1,3)
+select row(1,2) + row(1,3)
+select row(1,2) = row(1,json '1')
+select t = u from t,u
+select t = t from t
+select t = row(1,'x',2) from t
+select (1,2) in ((1,2),(3,4)), (1,2) not in ((1,null),(2,3)), (1,2) in ((1,2,3))
+select (1,2) in ((1,2,3))
+select row(1,2) is distinct from row(1,null), row(1,2) is not distinct from row(1,2)
+select row(1,2) between row(1,1) and row(1,3)
+select row(1,2) is null, row(null,null) is null, row(null,1) is not null, row() is null, row() is not null, row(row(null)) is null
+select case when true then t else row(1,2) end from t
+select case when true then t else u end from t,u
+select coalesce(t, null) from t
+select t from t group by t order by t
+select a from t group by t
+select t from t group by b
+select t from t order by t desc
+select row(b,a) r from t order by r
+select distinct t from t order by t
+select count(t), count(distinct t), array_agg(t) from t
+select row_to_json(t), to_json(t), to_jsonb(t) from t
+select json_agg(t order by id), jsonb_agg(t) from t
+select t::text, t::varchar, cast(t as json) from t
+select t::text, t||'x' from t
+select row(1,'a')::t
+select row(1,'a',3)::t
+select '(1,a,2)'::t
+select u, t, row_to_json(t) from u left join t using(id)
+select row_to_json(j) from (u left join t using(id)) j
+select json_agg(s) from (select 1 a, 'x' b) s
+select row_to_json(row(1,'a',null,array[1,2],row(2,3)))
+select row_to_json(row(t.*,5)) from t
+select row(t.*,5) from t
+select row(1,'a b','q"r\s',null,'',true,1.50,array[1,2],row(1,2))
+select pg_typeof(t), pg_typeof(row(1,2)) , pg_typeof(array_agg(t)) from t group by t
+select a(t) from t
+select (t).id from u left join t using(id)
+select t.a from t where (t) = (select t from t limit 1)
+select row(1,2) = (select 1,2)
+select (select row(1,2))
+select (select t from t where id=1)
+select (select t from t where id=1).a
+select ((select t from t where id=1)).a
+select min(t) from t
+select t from (values (1,2)) t
+select x from generate_series(1,2) x
+select x from generate_series(1,2) with ordinality x
+select (x).n from (select information_schema._pg_expandarray(array[7,8]) x) s
+select information_schema._pg_expandarray(array[7,8])
+select (information_schema._pg_expandarray(array[7,8])).*
+select t from t union select t from t
+select t from t union all select u from u
+select row(1,2) union select row(1,'a'::text)
+create table zz(a record)
+select row(1,2)::record, null::record, '(1)'::record
+select row(1,2)::record, null::record
+with c as (select t from t) select (c.t).a, c from c
+select row($1)
+select concat(t), format('%s', t) from t
+select t[1] from t
+update t set b = t from u
+update t set a = t
+insert into t(b) select u from u
+select unnest(array_agg(t)) from t
+select (unnest(array_agg(t))).a from t
+select array[t,t] from t
+select array[row(1,2),row(3,4)]
+select row(1,2) = any(array[row(1,2)])
+select greatest(row(1,2),row(1,3)), nullif(row(1,2),row(1,2))
+select sum(t) from t
+select t is true from t
+select 1 where row(1,2)
+select lag(t) over (order by id) from t
+select s.t.a from (select t from t) s
+select exists(select 1), row(1, (select 2))
+select row(1,2) = row(a.id, a.b) from t a
+select row(1,'a') = row(1,'a')
+select row('a') = 'x'
+select row(1,2)='(1,2)'
+select b.* , row_to_json(b) from (select 1 "A b", 2 "A b") b
+select t.*::text from t
+delete from t where id=2 returning t, row_to_json(t)
+insert into t values (5,'n',6) returning t
+update t set b=7 where id=5 returning t, (t).b
+drop table t
+drop table u
+create table t(id int primary key, a text, b int)
+create table u(id int, x text)
+create table n(p int, q numeric(5,2), r varchar(3), s char(4), d date, j jsonb, arr int[])
+insert into t values (1,'x',2),(2,null,null),(3,'y',7)
+insert into u values (1,'q'),(3,'z'),(9,null)
+insert into n values (1,1.5,'ab','cd','2024-01-02','{"a":[1]}','{1,2}'),(null,null,null,null,null,null,null)
+select u, s from u left join (select id, a from t where b is not null) s on s.id=u.id order by u.id
+select u.id, json_agg(s) from u left join (select id, a from t) s on s.id=u.id group by u.id order by u.id
+select u.id, json_agg(t) filter (where t.id is not null), count(t), count(s) from u left join t on t.id=u.id left join (select 1 k) s on s.k=u.id group by u.id order by 1
+select t, u from u right join t on t.id=u.id order by t.id
+select x, y from (select 1 a) x left join (values (1,2),(3,4)) y on false
+select x, y from (select 1 a) x left join (values (1,2),(3,4)) y on y.column1 = x.a
+select g, x from generate_series(1,2) g left join generate_series(2,3) x on x=g order by 1
+select x from (select 1 a) q left join unnest(array[1],array[2]) x on true
+select x from (select 1 a) q left join unnest(array[1],array[2]) x on false
+select jj from ((select 1 a) q left join t on t.id=q.a) jj
+select jj from (select 1 z) o left join ((select 1 a) q left join t on t.id=q.a) jj on jj.a=2
+select t is null, u is null, t is not null, u is not null from t left join u on u.id=t.id order by t.id
+select (s.w).x from (select u w from u) s order by 1
+select (s.w).* from (select u w from u) s order by 1
+select * from (select u w, t v from u join t using(id)) s where (s.v).a='y'
+select row_to_json(n), n from n
+select to_jsonb(n) from n
+select row_to_json(s) from (select n.*, row(p,q) z, array[row(1,2)] y from n) s
+select row_to_json(n, true) from n where p=1
+select row_to_json(null), to_json(null::t), row_to_json(row(1,2),null)
+select json_build_object('t', t, 'r', row(1,2)) from t order by id
+select json_object_agg(id, t) from t
+select jsonb_agg(t order by t desc) from t
+select string_agg(t::text, ';' order by id) from t
+select array_agg(t order by id) from t
+select (array_agg(t order by id))[2] from t
+select ((array_agg(t order by id))[2]).a from t
+select (array_agg(row(1,2)))[1]
+select id, lag(t) over (order by id), first_value(t) over (order by id desc) from t order by id
+select (lag(t) over (order by id)).a from t order by id
+select max(id), t from t group by t order by t
+select t from t where t = (select t from t where id=3)
+select t from t where t in (select t from t where id<3) order by id
+select exists(select t from t)
+select (select t from t where t.id=u.id) from u order by id
+select (select row_to_json(t) from t where t.id=u.id) from u order by id
+select (select json_agg(q) from (select t.id, u.x from t where t.id<=u.id) q) from u order by id
+select (select u) from u order by id
+select (select row_to_json(u)) from u order by id
+select id from t where (id,b) > (1,2) order by id
+select id from t where (id,b) >= (1,2) order by id
+select id from t where (id,b) < (3,7) order by id
+select id from t where (id,b) <= (3,7) order by id
+select id from t where (id,b) = (1,2)
+select id from t where (id,b) <> (1,2) order by id
+select id from t where (id,b) in ((1,2),(3,7),(2,null)) order by id
+select id from t where (id,b) not in ((1,2),(3,8)) order by id
+select (null,1) < (2,3), (1,null) < (2,3), (1,null) < (1,3), (2,null)<(1,3), (1,2,null)<(1,3,4), (1,null) is distinct from (1,null)
+select (1,2) < (2,3)::text
+select row(1,2) operator(pg_catalog.<) row(1,3)
+select row(1,2) ~~ row(1,3)
+select row('a','b') ~~ row('a','c')
+select row(1,'x') = row(2,'x'), row(1,'x') <> row(1,'y'), row(1) = row(1), row(1) < row(2)
+select id::int, (t.id, t.a) from t order by 2
+select distinct on (t) t from t order by t
+select t from t except select t from t where id=1 order by 1
+select t, count(*) from (select * from t union all select * from t) t group by t order by t
+select t from t join t t2 on t=t2 order by t.id
+with r as (select 1 a, 'k' b) select r, row_to_json(r), (r).b from r
+with recursive r as (select 1 a, row(0,1) p union all select a+1, row(a, (r.p).f2) from r where a<3) select * from r
+select coalesce(t, null), case when id=1 then t end, greatest(t), nullif(t,t) from t order by id
+select t.t from t
+select t.id from t where t.nosuch is null
+select x.p, x, row_to_json(x) from t x(p,q) where p=1
+select (x).p, (x).id from t x(p,q)
+select (x).p from t x(p,q) order by 1
+select row_to_json(x) from (select 1, 2) x
+select row_to_json(x) from (select 1, 2) x(a)
+select concat_ws(',', t, 5), quote_literal(t), md5(t::text) from t where id=1
+select length(t::text), t::text like '(1%' from t order by id
+select t::varchar(3), t::char(4), t::name from t where id=1
+select t::int from t
+select 5::t
+select row(1,2)::int
+select null::t, null::t is null, (null::t).a
+select row(1,2,3)::t, row(1,2,'4')::t
+select row(1,2,3,4)::t
+select row(1,2,date '2020-01-01')::t
+select (row(1,'z',3)::t).a, row_to_json(row(1,'z',3)::t)
+select t = row(1,'x',2)::t from t order by id
+select information_schema._pg_expandarray(array['a','b'])
+select (r).x, r from (select information_schema._pg_expandarray(array['a','b']) r) s
+select jsonb_each('{"a":1,"b":[2]}'), 7
+select (jsonb_each('{"a":1,"b":[2]}')).key
+select x, (x).value from (select jsonb_each('{"a":1,"b":[2]}') x) s
+select id, jsonb_each(j) from (select 1 id, '{"a":1,"b":2}'::jsonb j) s
+select unnest(array[t]) from t
+select * from unnest(array[row(1,2)])
+select * from json_to_recordset('[{"a":1}]') as x(a int, b t)
+select * from json_to_recordset('[{"a":1}]') as x(a int, b record)
+select x, row_to_json(x) from json_to_recordset('[{"a":1},{"a":2}]') as x(a int, b text)
+select x from json_each('{"a":1}') x
+select x from json_each('{"a":1}') with ordinality x
+prepare p(int) as select t, row($1, t.a) from t where id=$1
+execute p(1)
+select row(1,2) from t limit 1
+select row(t) from t limit 1
+select row(t.*) from t limit 1
+select row(row(t.*)) from t limit 1
+insert into t(id,a) select 10+id, u::text from u
+select * from t order by id
+insert into t values (row(1,2))
+update t set a = (t).b::text || 'k' where id = 3 returning t.*, t, t is not null
+update t set a = u::text from u where u.id=t.id returning t, u
+delete from t using u where u.id=t.id and u.id=1 returning t, u, row_to_json(u)
+select sum((t).b), count(distinct t) from t
+select t.a from t order by t limit 1
+select t from (select * from t offset 0) t where (t).id = 2
+select c.relname, (c).relkind from pg_class c where c.relname='t'
+select row_to_json(x) from (select relname from pg_class where relname='u') x
+select n.nspname, row_to_json(n) is not null from pg_namespace n where nspname='public'
+select row(1.10::numeric, 1e10::float8, 'NaN'::float4, true, 'a'::"char", '\x01'::bytea, interval '1 day', '10.0.0.1'::inet, b'101', '{}'::int[], '2024-01-01 10:00'::timestamp, '12:00+02'::timetz, 'pg_class'::regclass)
+select row_to_json(row(1.10::numeric, 1e10::float8, 'NaN'::float4, true, 'a'::"char", '\x01'::bytea, interval '1 day', '10.0.0.1'::inet, b'101', '{}'::int[], '2024-01-01 10:00'::timestamp, '12:00+02'::timetz, 'pg_class'::regclass, null))
+# A list of a row's fields in VALUES.
+select * from t x, lateral (values (x.*, 1), (3, 'c', 4, 5)) v where x.id < 3 order by x.id, v.column1
+insert into u values ((row(77, 'm')).*) returning u
+insert into u (id, x) values ((row(77, 'm', 1)).*)
+insert into u values (1, 'a'), ((row(1)).*)
+select x from (values (row(1, 2)), (row(0, 3))) v(x) order by x
+# Counted without being made.
+select count(t), count(u) from t left join u on u.id = t.id
+select u.id, count(t) from u left join t on t.id = u.id group by u.id order by u.id
+create table rn (a int, b text)
+insert into rn values (1, 'one'), (null, null), (5, 'five')
+# A row and a constant one, whose fields have other names.
+select a from rn n where n = row(1, 'one'::text)
+select a from rn n where n <> row(1, 'one'::text) order by a
+select a from rn n where n in (row(1, 'one'::text), row(5, 'five'::text)) order by a
+select a from rn n where n > row(1, 'one'::text) order by a
+select nullif(n, row(1, 'one'::text)) from rn n order by a
+select case n when row(1, 'one'::text) then 'yes' else 'no' end from rn n order by a
+select greatest(n, row(3, 'x'::text)) from rn n order by a
+select r from (values (row(1, 2)), (row(2, -3)), (row(-1, 5))) v(r) where r > row(1, 2) order by r
+select r from (values (row(1.0)), (row(2.0))) v(r) where r = row(1.00)
+select x.a, y.p from rn x join (select a p, b q from rn) y on x = y order by 1
+select x.a from rn x where x in (select y from (select a p, b q from rn) y) order by 1
+select count(*) from (select n from rn n union select row(a, b) from rn) s
+select n = any(array[row(1, 'one'::text)]) from rn n order by a
+# A row of nulls is not null, though it is so to IS NULL.
+select n is distinct from null, n is not distinct from null, n is null from rn n where a is null
+select a from rn n where n is distinct from null order by a
+select m is distinct from null, null is not distinct from m from rn n left join rn m on m.a = n.a order by n.a
+select count(row(1 / 0))
+select count(row(a / 0)) from rn
+select upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(upper(row(1)))))))))))))))))))))))))))))))))))))))))
+select b(n), nosuch(n) from rn n
+select sum(n) from rn n
+select lag(n, 'x') over () from rn n
+create table sums (sum int, upper text)
+insert into sums values (3, 'u')
+select sum(s), upper(s) from sums s
+# A null beside rows.
+select r = row(1), r in (row(1), row(2)), nullif(r, row(1)), case r when row(1) then 1 end, r > row(1), greatest(r, row(1)) from (values (row(1)), (null), (row(2))) v(r) order by r
+select r from (values (row(1)), (null)) v(r) where r in (row(1), row(2))
+select r = q, r < q, r is distinct from q from (values (row(1), row(1)), (null, row(2)), (null, null)) v(r, q)
+select s.r = row(1, 'x'::text) from (select n r from (values (1)) v left join rn n on n.a = 99) s
+# What is no field for the way it is called.
+select a(distinct n) from rn n
+select a(n) over () from rn n
+select a(n) filter (where true) from rn n
+select a(n order by a) from rn n
+select a(variadic n) from rn n
+select a(x => n) from rn n
+select a(n) from rn n order by 1
+# In the binary format.
+\parse - select row(1, 'a'::text, null::int, 2.50, true, array[1, 2], row(3)), row()
+\describe s -
+\bind - - [] [1]
+\execute - 0
+\sync
+\parse - select w from u w order by id limit 2
+\bind - - [] [1]
+\execute - 0
+\sync
+\parse text select row($1::int, $2::text), ($1, $2) > (1, 'a')
+\bind - text ['5' 'b'] [0 0]
+\describe p -
+\execute - 0
+\sync
+
+# The row that was to be written, and the one in its place, as values
+create table upr (id int primary key, a text, b int)
+insert into upr values (1, 'x', 1), (2, null, null)
+insert into upr values (1, 'y', 5) on conflict (id) do update set a = excluded::text, b = (excluded).b + (upr).b returning upr, a
+insert into upr as u values (2, 'z', 7) on conflict (id) do update set a = row_to_json(excluded)::text || row_to_json(u)::text where excluded is distinct from u returning u
+insert into upr as u values (2, 'z', 7) on conflict (id) do update set a = 'never' where excluded is null returning u
+insert into upr values (1, 'q', 9) on conflict (id) do nothing returning upr
+insert into upr values (1, 'q', 9) on conflict (id) do update set b = 0 returning excluded
+select * from upr order by id
+drop table upr

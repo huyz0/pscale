@@ -2071,3 +2071,71 @@ select pg_typeof(a), count(*) from t
 select pg_typeof(a) from t group by b
 --# error
 select b from t group by b having pg_typeof(a) is not null
+--# error
+select (u).nosuch from u
+--# error
+select (row(1, 2)).f3
+--# error
+select (s.r).nosuch from (select row(1, 2) r) s
+--# error
+select u + 1 from u
+--# error
+select abs(u) from u
+--# error
+select sum(u) from u
+--# error
+select row(1, 2) = row(1)
+--# error
+select row() = row()
+--# error
+select row(1, 2) + row(1, 3)
+--# error
+select row(1, 2) || row(1, 3)
+--# error
+select row(1, 2) ~ row(1, 3)
+--# error
+select row(1, 2) is distinct from row(1)
+--# error
+select (1, 2) in ((1, 2, 3))
+--# error
+select row(1, json '1') = row(1, json '1')
+--# error
+select case when true then t else u end from t, u
+--# error
+select u from u group by x
+--# error
+select u from u union select x from u
+--# error
+select u[1] from u
+--# error
+select u::int from u
+--# error
+select row(1, 2)::int
+--# error
+select 5::u
+--# error
+select row(1)::u
+--# error
+select row(1, 2, 3, 4)::u
+--# error
+select row(1, 2, date '2020-01-01')::u
+--# error
+select 1 where row(1, 2)
+--# error
+select u is true from u
+--# error
+select nosuch(u) from u
+--# error
+select x.a from (select 1 a, 2 a) x
+--# error
+select row_to_json(1)
+--# error
+select * from u, lateral (values (u.*, 1), (3, 'c')) v
+--# error
+select min(u) + 1 from u
+--# error
+select json '1' = row(1)
+--# error
+select u.x.y from u
+--# error
+select unnest(row(1, 2))

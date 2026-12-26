@@ -4,17 +4,31 @@ use pscale_exec::expr::{AggExpr, AggFunc, Ordered};
 
 use super::lower::Lowerer;
 use crate::error::{SqlError, SqlResult};
-use crate::ir::{AggCall, Expr};
+use crate::ir::{AggCall, ArrayForm, Expr};
 use crate::types;
 
 impl Lowerer<'_> {
     /// `a` over the columns of the grouping's input, and the direct arguments over its `keys`.
     pub(super) fn aggregate(&self, a: &AggCall, keys: &Lowerer<'_>) -> SqlResult<AggExpr> {
-        let func = agg_func(a)?;
-        let arg = a.arg.as_ref().map(|e| self.expr(e)).transpose()?;
-        if func != AggFunc::CountStar && arg.is_none() {
-            return Err(SqlError::internal("an aggregate without its argument"));
-        }
+        let arg = match &a.arg {
+            // A whole row is counted without it: by what tells whether there is one.
+            Some(Expr::Array {
+                form: ArrayForm::Row { guarded, .. },
+                args,
+                ..
+            }) if a.name == "count"
+                && !a.distinct
+                && args.iter().all(|e| matches!(e, Expr::Col { .. })) =>
+            {
+                args.first().filter(|_| *guarded)
+            }
+            arg => arg.as_ref(),
+        };
+        let func = match arg {
+            None => AggFunc::CountStar,
+            Some(_) => agg_func(a)?,
+        };
+        let arg = arg.map(|e| self.expr(e)).transpose()?;
         let direct = a.direct.iter().map(|e| keys.expr(e));
         Ok(AggExpr {
             func,
@@ -30,9 +44,6 @@ impl Lowerer<'_> {
 
 /// The executor's aggregate for a `pg_proc` aggregate.
 fn agg_func(a: &AggCall) -> SqlResult<AggFunc> {
-    if a.arg.is_none() {
-        return Ok(AggFunc::CountStar);
-    }
     Ok(match AggFunc::named(a.name) {
         // `percentile_cont` and `percentile_disc` have two forms each.
         Some(AggFunc::Ordered(f)) if a.direct.iter().any(|e| takes_each(f, e)) => {

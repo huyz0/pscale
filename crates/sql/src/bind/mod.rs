@@ -25,6 +25,7 @@ mod expr;
 mod from;
 mod grouping;
 mod integer;
+mod join;
 mod lateral;
 pub(crate) mod locks;
 mod missing;
@@ -35,6 +36,7 @@ mod ops;
 mod params;
 mod parts;
 pub(crate) mod ranked;
+pub(crate) mod record;
 mod relation;
 mod route;
 mod scope;
@@ -44,6 +46,7 @@ mod setops;
 mod sets;
 mod sets_columns;
 mod slots;
+mod statement;
 mod stored;
 mod sublink;
 mod system;
@@ -56,9 +59,10 @@ mod window_call;
 mod window_rel;
 mod with;
 mod within;
+mod written;
 
+use pg_query::protobuf::Node;
 use pg_query::protobuf::node::Node as N;
-use pg_query::protobuf::{Node, RawStmt};
 
 use crate::catalog::{Catalog, ColumnDef, TableDef, ViewDef};
 use crate::error::{SqlError, SqlResult, SqlState};
@@ -70,10 +74,13 @@ pub(crate) use clause::Clause;
 pub use copy::CopyFrom;
 pub(crate) use from::keep_only;
 pub use names::Names;
+pub(crate) use record::{Of, Whole};
 pub use relation::{Relation, relation};
 pub(crate) use scope::{Item, Scope, ScopeCol};
 pub(crate) use setops::has_into;
 pub(crate) use sets::one_row;
+pub(crate) use statement::bind_named;
+pub use statement::{MAX_DEPTH, bind};
 use std::sync::Arc;
 use stored::Named;
 pub use stored::{Needed, NewQuery, view_query};
@@ -245,6 +252,14 @@ pub(crate) struct Binder<'a> {
     ranks: bool,
     /// The views that were read.
     pub views: Vec<Arc<ViewDef>>,
+    /// The fields of the records that the statement has, each once.
+    pub rows: Vec<Arc<record::RowType>>,
+    /// Where a call starts that no function was found for, and its arguments.
+    pub unmatched: Option<(i32, Vec<Expr>)>,
+    /// Whether what an outer join may give nulls for has a column to tell that by.
+    marks: bool,
+    /// Whether a whole row of such was met without one.
+    pub needs_marks: bool,
     /// The first collation that was written.
     pub collation: Option<String>,
     /// The views whose queries are being bound, the outermost first.
@@ -258,74 +273,6 @@ pub(crate) struct Binder<'a> {
     pub(super) calls: Option<through::Calls>,
     /// How the query is put together, if that is asked for.
     pub(super) drawing: Option<Box<drawn::Drawing>>,
-}
-
-/// The deepest expression nesting bound before `54001`. Postgres's analyser, on its default
-/// `max_stack_depth`, accepts a `+` chain of 8,164 terms and refuses one of 8,203
-/// (`tests/oracle/depth.sql`); this sits between, above the 3,300 nested subqueries and `abs`
-/// nested 4,900 deep that it also accepts, and inside [`crate::STACK_BYTES`].
-pub const MAX_DEPTH: u32 = 8_200;
-
-/// Binds one parsed statement. `param_types` declares `$1..` (zero for unknown), as a
-/// protocol `Parse` message does; the rest are inferred.
-pub fn bind(
-    catalog: &dyn Catalog,
-    settings: &Settings,
-    sql: &str,
-    raw: &RawStmt,
-    param_types: Option<&[SqlType]>,
-) -> SqlResult<Bound> {
-    bind_named(catalog, settings, sql, raw, param_types).map(|(bound, _)| bound)
-}
-
-/// [`bind`], and the names of the columns by their ids.
-pub(crate) fn bind_named(
-    catalog: &dyn Catalog,
-    settings: &Settings,
-    sql: &str,
-    raw: &RawStmt,
-    param_types: Option<&[SqlType]>,
-) -> SqlResult<(Bound, Names)> {
-    let mut b = Binder::new(catalog, settings, sql);
-    b.no_params = param_types.is_none();
-    b.params = (param_types.unwrap_or_default().iter())
-        .map(|t| (t.oid != 0).then_some(*t))
-        .collect();
-    let node = raw
-        .stmt
-        .as_deref()
-        .and_then(|n| n.node.as_ref())
-        .ok_or_else(|| SqlError::new(SqlState::SYNTAX_ERROR, "empty statement"))?;
-    let stmt = match node {
-        N::SelectStmt(s) => {
-            let (rel, output) = b.select_stmt(s, false)?;
-            Statement::Select { rel, output }
-        }
-        N::InsertStmt(s) => b.insert(s)?,
-        N::UpdateStmt(s) => b.update(s)?,
-        N::DeleteStmt(s) => b.delete(s)?,
-        other => return Err(SqlError::unsupported(names::statement(other))),
-    };
-    let params = b.finish_params()?;
-    if let Some(e) = b.pending {
-        return Err(e);
-    }
-    let mut stmt = stmt;
-    let mut pinned = b.pinned.into_inner();
-    if b.ranks {
-        ranked::rank(&mut stmt, (&mut b.next_col, &mut b.names), &mut pinned)?;
-    }
-    if !pinned.is_empty() {
-        crate::plan::generic::for_each_expr(&mut stmt, &mut |e| slots::unslot(e, &pinned));
-    }
-    let bound = Bound {
-        stmt,
-        params,
-        next_col: b.next_col,
-        sizes: Sizes::default(),
-        views: b.views,
-    };
-    Ok((bound, b.names))
 }
 
 /// Binds the `DEFAULT` that `CREATE TABLE` gives `column`, where `sql` holds it, as
@@ -385,6 +332,10 @@ impl<'a> Binder<'a> {
             pinned: std::cell::RefCell::default(),
             ranks: false,
             views: Vec::new(),
+            rows: Vec::new(),
+            unmatched: None,
+            marks: false,
+            needs_marks: false,
             collation: None,
             within: Vec::new(),
             stored: None,

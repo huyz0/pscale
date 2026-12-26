@@ -492,6 +492,6 @@ fn a_function_that_prints_elements_is_stable() {
     names.sort_unstable();
     names.dedup();
     let all = "array_to_json array_to_string concat concat_ws format json_build_array \
-               json_build_object jsonb_build_array jsonb_build_object to_json to_jsonb";
+               json_build_object jsonb_build_array jsonb_build_object row_to_json to_json to_jsonb";
     assert_eq!(names.join(" "), all);
 }

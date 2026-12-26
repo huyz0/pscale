@@ -46,6 +46,7 @@ pub mod ops;
 pub(crate) mod patterns;
 pub(crate) mod prng;
 pub mod ranked;
+pub(crate) mod record;
 pub mod regs;
 pub mod search;
 pub mod session;

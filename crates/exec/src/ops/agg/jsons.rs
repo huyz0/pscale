@@ -102,7 +102,7 @@ impl<'e> Jsons<'e> {
             (None, false) => {
                 out.byte(b'[')?;
                 let mut first = true;
-                let nested = matches!(values.ty.kind, TypeKind::Array(_));
+                let nested = matches!(values.ty.kind, TypeKind::Array(_) | TypeKind::Record);
                 for r in rows.filter(|r| !strict || values.is_valid(*r)) {
                     if !first {
                         let apart = nested && values.is_valid(r);

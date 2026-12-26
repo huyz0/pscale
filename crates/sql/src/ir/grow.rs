@@ -1,7 +1,7 @@
 //! Expressions put in place of columns. A column that stands twice in one doubles what it stands for,
 //! so a few nested queries or views could make one of any size, and as deep as all of them together.
 
-use super::{ColId, Expr, Rel};
+use super::{ArrayForm, ColId, Expr, Rel};
 use crate::plan::generic::for_each_rel_expr;
 
 /// How deep an expression gets at most by what is put in it, and how many nodes it gets more at once: a
@@ -75,6 +75,7 @@ impl Expr {
         if !(self.children_mut().into_iter()).all(|c| c.put(column, room)) {
             return false;
         }
+        self.read_field();
         let Expr::Subquery {
             rel, correlated, ..
         } = self
@@ -90,6 +91,25 @@ impl Expr {
             *correlated = !outer.is_empty();
         }
         all
+    }
+
+    /// A field of what is made of fields is that one.
+    fn read_field(&mut self) {
+        if let Expr::Array {
+            form: ArrayForm::Field(at, _),
+            args,
+            ..
+        } = self
+            && let [
+                Expr::Array {
+                    form: ArrayForm::Row { guarded, .. },
+                    args,
+                    ..
+                },
+            ] = &mut args[..]
+        {
+            *self = args.swap_remove(*at + usize::from(*guarded));
+        }
     }
 }
 

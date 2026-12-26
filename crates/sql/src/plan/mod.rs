@@ -4,6 +4,7 @@ mod beside;
 mod build;
 mod estimate;
 mod every;
+mod fields;
 mod finish;
 mod first;
 #[cfg(test)]
@@ -198,6 +199,7 @@ fn renumber(e: &mut X, f: &dyn Fn(usize) -> usize) {
 /// A relation rewritten for planning: filters pushed down, inner joins reordered.
 fn prepare(rel: Rel, (sizes, settings): (&Sizes, &PlanSettings)) -> SqlResult<Rel> {
     let mut rel = pushdown::push(rel);
+    fields::read(&mut rel);
     sizes.note(&mut rel);
     Ok(joinorder::order(rel, settings.join_order.as_deref()))
 }

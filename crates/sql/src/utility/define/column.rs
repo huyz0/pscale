@@ -49,8 +49,11 @@ impl<'a> Reader<'a> {
         let (table, name) = (self.table, &d.colname);
         let type_name = d.type_name.as_ref();
         let ty = column_type(type_name, self.sql)?;
-        if ty.is_some_and(|t| t.oid == types::VOID) {
-            let e = format!("column \"{name}\" has pseudo-type void");
+        if let Some(ty) =
+            ty.filter(|t| matches!(t.oid, types::VOID | types::RECORD | types::RECORDARRAY))
+        {
+            let of = types::type_name(ty.oid);
+            let e = format!("column \"{name}\" has pseudo-type {of}");
             return Err(SqlError::new(SqlState::INVALID_TABLE_DEFINITION, e));
         }
         if ty.is_none() {

@@ -276,10 +276,10 @@ impl Binder<'_> {
     }
 
     /// The number of the key that `n` is (`findTargetlistEntrySQL99`).
-    fn window_key(&mut self, n: &Node) -> SqlResult<(usize, u32)> {
+    fn window_key(&mut self, n: &Node) -> SqlResult<(usize, SqlType)> {
         let e = self.expr(n)?;
         let e = self.resolve_unknown_as_text(e);
-        let ty = e.ty().oid;
+        let ty = e.ty();
         let keys = std::mem::take(&mut self.scope().windows.keys);
         let found = keys.iter().position(|k| self.same(k, &e));
         let own = &mut self.scope().windows.keys;
@@ -314,7 +314,7 @@ impl Binder<'_> {
         for n in list {
             let (key, ty) = self.window_key(n)?;
             self.compared(ty, location(n))?;
-            if !types::is_ordered(types::element_type(ty).unwrap_or(ty)) {
+            if !self.every_field(ty, types::is_ordered) {
                 // The planner says so, once all else is right.
                 let m = "could not implement window PARTITION BY";
                 let e = SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, m)

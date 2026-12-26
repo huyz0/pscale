@@ -8,9 +8,7 @@ use super::{Kind, Printer};
 use crate::error::SqlResult;
 use crate::ir::{CastKind, Expr, Form, Value};
 use crate::plan::{Slot, interval_literal};
-use crate::types::{
-    BOOL, INT4, NUMERIC, REGCLASS, SqlType, UNKNOWN, element_type, type_name_with_typmod,
-};
+use crate::types::{BOOL, INT4, NUMERIC, REGCLASS, SqlType, UNKNOWN, element_type};
 
 impl Printer<'_> {
     /// A cast; a literal that its type reads is one constant.
@@ -70,7 +68,7 @@ impl Printer<'_> {
             })?,
         }
         self.push("::");
-        self.push(&type_name_with_typmod(ty));
+        self.type_name(ty);
         Ok(())
     }
 
@@ -102,7 +100,7 @@ impl Printer<'_> {
     pub(super) fn labelled(&mut self, value: &Value, ty: SqlType) -> SqlResult<()> {
         self.constant(value, ty, false, false)?;
         self.push("::");
-        self.push(&type_name_with_typmod(ty));
+        self.type_name(ty);
         Ok(())
     }
 
@@ -116,7 +114,7 @@ impl Printer<'_> {
     ) -> SqlResult<()> {
         let suffix = |p: &mut Self| {
             p.push("::");
-            p.push(&type_name_with_typmod(ty));
+            p.type_name(ty);
         };
         if *value == Value::Null {
             self.push("NULL");

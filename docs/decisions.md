@@ -2837,7 +2837,7 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   it in a tuplestore: over 10^6 documents of two members, 354 ms against 2,709 for `json_each_text` and 327
   against 1,442 for `jsonb_array_elements` (provisional, a shared machine). A function in `FROM` that gives one value is also what its alias alone stands for
   (`SELECT e FROM jsonb_array_elements(..) e`), under the name the function gives its column (`value`). In a
-  select list `json_each` would give a row, which waits for composite values (`0A000`).
+  select list `json_each` gives a row, as any function of several columns (OQ-90).
 - **Records with declared columns need no composite types:** `json_to_record`, `json_to_recordset` and their
   `jsonb` kin run in `FROM` with a column definition list, whose names go to the executor as one more
   argument, a constant array. An object is read once, its keys tried first against the column after the
@@ -2851,7 +2851,7 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   behind the rows it read: `json_to_recordset` of 5,000 good objects and a bad one answers `LIMIT 1` here, and
   is `22P02` there. A query that reads the set has the same error in both, and none has part of a batch
   whose set failed.
-- **Not built yet:** what takes a row (`row_to_json`, `json_populate_record`) waits for composite values,
+- **Not built yet:** what takes a row (`json_populate_record`) waits for a row to be read from json or text,
   and the SQL/JSON constructors and predicates (`JSON_OBJECT(...)`, `JSON_ARRAY`, `JSON_SCALAR`, `IS
   JSON`) are `0A000`: they are syntax over the functions that are here, new in Postgres 16 and 17, and
   little used by programs that also run on older servers.
@@ -4122,6 +4122,21 @@ clients that cannot list nodes.
 - **Statements of `PREPARE` are the protocol's statements** under one table of names, as in Postgres, kept as text by the node that holds the client: they outlive the node that ran them.
 - **A size in bytes is that of keys and values as stored,** asked of storage when the function is called, as Postgres asks its files: what the index of each file says, and of rows in memory a sample of a few thousand
   keys. A table's rows are its primary key's index, so that index takes nothing. Other databases' sizes are not told (null): this session has no catalog of theirs. A cold one reads, of each file that holds the beginning or the end, at most the database's section and two partitions of the index.
+- **A row is a value that carries its fields' names and types** (`ROW(..)`, a table's name, what `row_to_json` takes): the
+  fields as arrays keep them, then where each ends, which are null, and one block of types and names that is the same for
+  every row an expression makes. So printing, comparing and json need nothing but the value. Postgres's row has the
+  number of a type that a cache of the backend must know, and it fails where that does not ("record type has not been
+  registered").
+  - *Two rows written out are compared field by field*, as Postgres does, `(a, b) > (x, y)` with `a >= x` beside it, which an
+    index of `a` can search.
+  - *A field of a row made below is that field:* conditions move through it to the table, and a row that is only taken apart is
+    never made. `count(t)` counts without making any.
+  - *The row that an outer join did not find is null*, not a row of nulls: a column that cannot be null tells, one that is
+    made for it (a second binding of the statement) where there is none.
+  - *Refused:* rows whose fields' types differ, compared (Postgres fails at the first two that do), a row read from text or
+    json, one against a subquery's columns, a column of a row type. An array of a table's rows is described as `record[]`.
+  - *Otherwise than Postgres:* in the binary format a table's row within another row says `record`, and a constant without a
+    type says `text`; `SELECT t .. GROUP BY` of every column of `t`, one by one, gives rows where Postgres asks for the key.
 - **`EXPLAIN` prints the executor's nodes under the names of Postgres's that do the same work,** so that people and tools read them, and never a node that does not run: `NOT IN` is a hash join with `Null Aware`. Filters and
   projections are lines of the node below, as in Postgres. Which side a join looks up by key is found out as it runs: a plan shows the side expected, `ANALYZE` the side it was. Costs follow Postgres's formulas over the sizes that
   storage tells, for the reader only: the planner decides by rules (OQ-76) and does not read them.

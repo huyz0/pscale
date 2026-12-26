@@ -7,7 +7,7 @@ use std::sync::Arc;
 use pg_query::protobuf::{RawStmt, node::Node as N};
 
 use super::relation::{Relation, is_number};
-use super::{Binder, OutputColumn, Settings, inner};
+use super::{Binder, OutputColumn, ScopeCol, Settings, inner};
 use crate::catalog::{Catalog, StoodFor, TableDef, ViewColumn, ViewDef};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, Rel, Value};
@@ -68,6 +68,7 @@ pub fn view_query(
     };
     let mut b = Binder::new(catalog, settings, sql);
     b.no_params = true;
+    b.marks = true;
     b.named = Some(Box::default());
     let (mut rel, output) = b.select_stmt(query, false)?;
     if let Some(e) = b.pending.take() {
@@ -85,6 +86,9 @@ pub fn view_query(
     });
     if let Some(e) = wrong {
         return Err(e);
+    }
+    for c in &output {
+        b.may_be_stored(c)?;
     }
     let named = b.named.take().unwrap_or_default();
     let columns = output.into_iter().map(|c| ViewColumn {
@@ -177,6 +181,92 @@ impl Binder<'_> {
         let columns = was.columns.iter().zip(&table.columns).enumerate();
         let gone = columns.filter(|(_, (was, is))| !was.is_empty() && is.is_hidden());
         gone.map(|(i, _)| i).collect()
+    }
+
+    /// The columns of the stored query's `table` as they are now, `ids` being those of all.
+    pub(super) fn table_now(&self, table: &TableDef, ids: &[ColId]) -> Option<Vec<ScopeCol>> {
+        self.stored.as_ref()?;
+        let now = self.catalog.table_by_id(table.id)?;
+        let all = now.columns.iter().zip(ids).filter(|(c, _)| !c.is_hidden());
+        let of = |(c, &id): (&crate::catalog::ColumnDef, &ColId)| (c.name.clone(), id, c.ty);
+        let all = all.map(of);
+        Some(
+            all.map(|(name, id, ty)| ScopeCol { name, id, ty })
+                .collect(),
+        )
+    }
+
+    /// The same of a view, `output` being all that its query gives.
+    pub(super) fn view_now(
+        &self,
+        view: &ViewDef,
+        output: &[OutputColumn],
+    ) -> Option<Vec<ScopeCol>> {
+        self.stored.as_ref()?;
+        let now = self.catalog.view_by_id(view.id)?;
+        let all = now.columns.iter().zip(output);
+        Some(
+            all.map(|(c, o)| ScopeCol {
+                name: Arc::clone(&c.name),
+                id: o.id,
+                ty: o.ty,
+            })
+            .collect(),
+        )
+    }
+
+    /// What the columns of relation `of` are called now, by their places; one that is gone has no name.
+    fn columns_now(&self, of: u32) -> Vec<Arc<str>> {
+        if let Some(t) = self.catalog.table_by_id(of) {
+            return t.columns.iter().map(|c| c.name.clone()).collect();
+        }
+        let view = self.catalog.view_by_id(of);
+        let columns = view.iter().flat_map(|v| &v.columns);
+        columns.map(|c| c.name.clone()).collect()
+    }
+
+    /// Notes that a new view's query reads field `name` of a row of relation `of`.
+    pub(super) fn note_field(&mut self, of: u32, name: &str) {
+        if self.named.is_none() || of < FIRST_ID {
+            return;
+        }
+        let at = self.columns_now(of).iter().position(|n| **n == *name);
+        if let (Some(at), Some(named)) = (at, &mut self.named) {
+            named.needs.insert((of, Needed::Column(at)));
+        }
+    }
+
+    /// The fields that a row of relation `of` had when the stored query was made, and what each is
+    /// called now.
+    pub(super) fn fields_then(&self, of: u32) -> Option<Vec<(Arc<str>, Arc<str>)>> {
+        let was = self
+            .stored
+            .as_ref()?
+            .stood_for
+            .iter()
+            .find(|s| s.id == of)?;
+        let both = was.columns.iter().cloned().zip(self.columns_now(of));
+        Some(
+            both.filter(|(was, now)| !was.is_empty() && !now.is_empty())
+                .collect(),
+        )
+    }
+
+    /// Of each field that a row of relation `of` has now, its place among those that the stored query
+    /// knew, if it did; and how many those were.
+    pub(super) fn places_then(&self, of: u32) -> Option<(Vec<Option<usize>>, usize)> {
+        let was = self.stored.as_ref()?;
+        let was = &was.stood_for.iter().find(|s| s.id == of)?.columns;
+        let mut known = 0;
+        let mut places = Vec::new();
+        for (i, now) in self.columns_now(of).iter().enumerate() {
+            let at = was.get(i).is_some_and(|c| !c.is_empty()).then_some(known);
+            known += usize::from(at.is_some());
+            if !now.is_empty() {
+                places.push(at);
+            }
+        }
+        Some((places, known))
     }
 
     /// Notes what a name of a new view's query stands for.

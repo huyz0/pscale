@@ -19,6 +19,7 @@ use crate::expr::BinaryOp;
 use crate::func::kernel::LONGEST;
 use crate::scalar::search;
 use crate::types::array::{self, ArrayRef};
+use crate::types::record::{self, RecordRef};
 use crate::types::{Datum, Numeric, TypeKind, bpchar_trim, float8_cmp, jsonb, packed};
 
 /// `22003` with the message `int2pl` and friends raise.
@@ -172,6 +173,7 @@ pub fn cmp(a: &Datum, b: &Datum) -> Ordering {
         (Datum::Packed(TypeKind::Bit | TypeKind::Varbit, x), Datum::Packed(_, y)) => {
             Bits::of(x).cmp(&Bits::of(y))
         }
+        (Datum::Packed(TypeKind::Record, x), Datum::Packed(_, y)) => record::compare(x, y),
         (Datum::Packed(TypeKind::Vector, x), Datum::Packed(_, y)) => {
             Vector::of(x).cmp(&Vector::of(y))
         }
@@ -319,6 +321,10 @@ pub fn output(d: &Datum, style: &Style, out: &mut String) {
         Datum::Uuid(u) => bytes::format_uuid(*u, out),
         Datum::Oid(x) => write!(out, "{x}").unwrap_or(()),
         Datum::Word(kind, x) => word_out(*kind, *x, style, out),
+        // What does not fit is left out.
+        Datum::Packed(TypeKind::Record, b) => {
+            let _ = super::record::print(&RecordRef::of(b), style, None, out);
+        }
         Datum::Packed(kind, b) => packed_out(*kind, b, out),
         Datum::Date(x) => datetime::format_date(*x, style.date, out),
         Datum::Timestamp(x) => datetime::format_timestamp(*x, style.date, out),

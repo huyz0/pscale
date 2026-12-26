@@ -13,6 +13,7 @@ use pscale_exec::scalar::time::{format_time, format_timetz};
 use pscale_exec::scalar::timestamptz::format_timestamptz;
 use pscale_exec::scalar::{ByteaOutput, Style, format_interval};
 use pscale_exec::types::array::ArrayRef;
+use pscale_exec::types::record::RecordRef;
 use pscale_exec::types::{TimeTz, TypeKind};
 use pscale_sql::OutputColumn;
 use pscale_wire::{Field, Format, Output};
@@ -357,18 +358,29 @@ impl Scratch {
             Values::Bytes {
                 offsets: at,
                 data: b,
-            } if let Some(element) = c.ty.kind.element().or(c.ty.kind.vector_element()) => {
-                // A null holds no bytes, and no array is so.
+            } if let kind = c.ty.kind
+                && let element = kind.element().or(kind.vector_element())
+                && (element.is_some() || kind == TypeKind::Record) =>
+            {
+                // A null holds no bytes, and no array or record is so.
                 let each = at.windows(2).map(|w| &b[w[0] as usize..w[1] as usize]);
-                let each = each.map(ArrayRef::new);
                 let mut printer = printer();
                 offsets.push(0);
                 let mut done = Ok(());
-                for a in each {
-                    if let (Some(a), Ok(())) = (a, &done) {
-                        done = match shown {
-                            true => printer.print(&a, style, text).map_err(Into::into),
-                            false => arrays::send(a, element, &mut printer, data),
+                for b in each {
+                    if let (false, Ok(())) = (b.is_empty(), &done) {
+                        done = match (element.and_then(|of| Some((of, ArrayRef::new(b)?))), shown) {
+                            (Some((_, a)), true) => {
+                                printer.print(&a, style, text).map_err(Into::into)
+                            }
+                            (Some((of, a)), false) => arrays::send(a, of, &mut printer, data),
+                            (None, true) => {
+                                let r = RecordRef::of(b);
+                                printer.record(&r, style, text).map_err(Into::into)
+                            }
+                            (None, false) => {
+                                arrays::send_record(&RecordRef::of(b), &mut printer, data)
+                            }
                         };
                     }
                     let len = if shown { text.len() } else { data.len() };

@@ -342,7 +342,7 @@ impl Binder<'_> {
             to_left.push(cast(l, le)?);
             to_right.push(cast(r, re)?);
             if grouped {
-                self.compared(ty.oid, at)?;
+                self.compared(ty, at)?;
             }
             cols.push(Column {
                 name: l.name.clone(),
@@ -385,5 +385,6 @@ fn item(name: Option<String>, output: &[OutputColumn]) -> super::Item {
         scalar: false,
         cols_visible: true,
         join: false,
+        whole: super::Whole::default(),
     }
 }

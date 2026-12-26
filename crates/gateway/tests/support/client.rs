@@ -319,3 +319,19 @@ pub fn thousand(c: &mut Client, more: &str) {
     let sql = format!("insert into t (a, b) values {}", rows.join(","));
     assert_eq!(c.query(&sql)[0], "done INSERT 0 1000");
 }
+
+/// `text` with one number, 16384, for the row types of tables, or of arrays of those, that columns
+/// have: every server numbers its own.
+pub fn numbered(text: &str) -> String {
+    let line = |l: &str| {
+        let mut parts: Vec<&str> = l.split(':').collect();
+        for i in 1..parts.len() * usize::from(l.starts_with("columns ")) {
+            let own = parts[i].parse().is_ok_and(|oid: u32| oid >= 16384);
+            if own && parts.get(i + 1..i + 3) == Some(&["-1", "-1"]) {
+                parts[i] = "16384";
+            }
+        }
+        parts.join(":")
+    };
+    text.split('\n').map(line).collect::<Vec<_>>().join("\n")
+}

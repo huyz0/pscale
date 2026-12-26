@@ -6,7 +6,7 @@ use super::{Column, Values};
 use crate::scalar::bits::Bits;
 use crate::scalar::search;
 use crate::scalar::vector::Vector;
-use crate::types::{Datum, TimeTz, TypeKind, array, bpchar_trim, jsonb, packed};
+use crate::types::{Datum, TimeTz, TypeKind, array, bpchar_trim, jsonb, packed, record};
 
 impl Column {
     /// Drops all rows but those at `rows`, ascending, in place.
@@ -68,6 +68,7 @@ impl Column {
         let (a, b) = (self.values.bytes(i), other.values.bytes(j));
         match self.ty.kind {
             TypeKind::Array(_) => array::equal(a, b),
+            TypeKind::Record => record::compare(a, b).is_eq(),
             TypeKind::Jsonb => jsonb::equal(a, b),
             TypeKind::Bpchar => bpchar_trim(a) == bpchar_trim(b),
             TypeKind::Vector => Vector::of(a) == Vector::of(b),
@@ -82,6 +83,7 @@ impl Column {
         let (a, b) = (self.values.bytes(i), other.values.bytes(j));
         match self.ty.kind {
             TypeKind::Array(_) | TypeKind::Int2Vector => array::compare(a, b),
+            TypeKind::Record => record::compare(a, b),
             TypeKind::Jsonb => jsonb::compare(a, b),
             TypeKind::Bpchar => bpchar_trim(a).cmp(bpchar_trim(b)),
             TypeKind::Bit | TypeKind::Varbit => Bits::of(a).cmp(&Bits::of(b)),
@@ -152,7 +154,8 @@ impl Column {
                 | TypeKind::Tsvector
                 | TypeKind::Tsquery
                 | TypeKind::Int2Vector
-                | TypeKind::OidVector),
+                | TypeKind::OidVector
+                | TypeKind::Record),
             ) => Datum::Packed(k, self.values.bytes(i).into()),
             (Values::Bytes { .. }, TypeKind::Array(_)) => Datum::Array(self.values.bytes(i).into()),
             (Values::Bytes { .. }, TypeKind::Jsonb) => Datum::Jsonb(self.values.bytes(i).into()),

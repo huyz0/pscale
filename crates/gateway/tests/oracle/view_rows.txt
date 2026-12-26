@@ -1,0 +1,106 @@
+# Whole rows of tables in the queries of views.
+create table t (a int primary key, b text)
+create table u (a int, b int)
+insert into t values (1, 'x'), (2, null)
+insert into u values (1, 10), (3, 30)
+create view j as select a, row_to_json(t) as j from t
+select * from j order by a
+select pg_get_viewdef('j'), pg_get_viewdef('j', true)
+create view agg as select json_agg(x order by x.a) as all_of from t x
+select * from agg
+select pg_get_viewdef('agg'), pg_get_viewdef('agg', true)
+create view joined as select u.a, row_to_json(t) as j, t is null as none, (t).b from u left join t on t.a = u.a
+select * from joined order by a
+select pg_get_viewdef('joined'), pg_get_viewdef('joined', true)
+create view below as select s.a, (s.r).b, to_jsonb(s.r) as r from (select t.a, t as r from t) s
+select * from below order by a
+select pg_get_viewdef('below', true)
+create view kept as select a from t where row(a, b) = row(1, 'x'::text) or t.* is not null
+select * from kept order by a
+select pg_get_viewdef('kept'), pg_get_viewdef('kept', true)
+create view twice as select (select row_to_json(t) from u t where t.a = o.a) as j from t o
+select * from twice
+select pg_get_viewdef('twice', true)
+create view over as select row_to_json(j) as jj, count(*) over (order by j.a) from j
+select * from over
+select pg_get_viewdef('over', true)
+create view parts as select (s.r).* from (select t as r from t) s
+select * from parts order by a
+select pg_get_viewdef('parts', true)
+# The row is what the table's is now.
+alter table t add column c int default 7
+select * from j order by a
+select * from agg
+select * from joined order by a
+select pg_get_viewdef('j')
+alter table t rename column b to "B b"
+select * from j order by a
+select * from joined order by a
+select * from below order by a
+select * from parts order by a
+select pg_get_viewdef('parts', true), pg_get_viewdef('below', true)
+select pg_get_viewdef('joined', true)
+alter table t drop column c
+select * from j order by a
+select * from joined order by a
+create or replace view j as select a, row_to_json(t) as j, 5 as five from t
+select * from over
+alter table t rename to renamed
+select pg_get_viewdef('j'), pg_get_viewdef('agg')
+select * from j order by a
+alter table renamed rename to t
+# A view that got a column.
+create view parts_of_t as select a from t
+create view of_parts as select p.a, row_to_json(p) as j, (select row_to_json(x) from (select p as y) x) as deep from parts_of_t p
+create or replace view parts_of_t as select a, "B b" as more from t
+select * from of_parts order by a
+select pg_get_viewdef('of_parts', true)
+create view in_lists as select a from t where t in (values (t)) or t.a = 9
+select * from in_lists order by a
+select pg_get_viewdef('in_lists', true)
+create view in_row as select row_to_json(row(t, t.a)) as j from t
+select * from in_row
+select pg_get_viewdef('in_row', true)
+create view words as with k as materialized (select pg_get_keywords() w) select (w).word, (w).catcode from k
+select * from words where word = 'abort'
+select pg_get_viewdef('words', true)
+drop view words
+# A table without a key.
+alter table u add column c text
+create view rows_of_u as select row_to_json(u) as j from t left join u on t.a = u.a
+select * from rows_of_u
+alter table u drop column b
+select * from rows_of_u
+select row_to_json(u) from u order by a
+select a, u from u order by a
+select t.a, row_to_json(u), u is null from t left join u on t.a = u.a order by 1
+# Writes through a view give its rows.
+create view w as select a as id, "B b" as name from t
+insert into w values (5, 'five') returning row_to_json(w), w, a
+insert into w values (5, 'five') returning row_to_json(w), w
+update w set name = 'new' where id = 5 returning row_to_json(w), w.*
+update w set name = 'newer' from u where u.a = w.id returning row_to_json(w), row_to_json(u)
+delete from w where w = row(5, 'new'::text) returning w
+delete from w where row_to_json(w)->>'id' = '5' returning w
+select * from w order by id
+# A column that is a row.
+create view bad as select row(1, 2)
+create view bad as select row(1, 2) as r, 3 as x
+create view bad as select array[row(1, 2)] as r
+create view bad as select t from t
+drop view if exists bad
+create view bad as select array_agg(t) as r from t
+drop view if exists bad
+# What a view needs of a table that it reads whole.
+create table z (a int, b int)
+create view z_rows as select row_to_json(z) as j from z
+alter table z drop column a
+create view z_field as select (s.r).b from (select z as r from z) s
+create view z_fields as select (s.r).* from (select z as r from z) s
+alter table z drop column b
+insert into z values (3)
+select * from z_rows
+alter table z alter column b type text
+drop table z
+drop table z cascade
+drop table t, u cascade

@@ -14,8 +14,9 @@ use crate::scalar::json::jsonb_out;
 use crate::scalar::jsonpath::jsonpath_out;
 use crate::scalar::search;
 use crate::scalar::text::push_int;
-use crate::scalar::{Style, ops};
+use crate::scalar::{Style, ops, record};
 use crate::types::array::ArrayRef;
+use crate::types::record::RecordRef;
 use crate::types::{Datum, SqlType, TypeKind};
 
 /// One argument of a function that takes any type; its strings are
@@ -88,6 +89,11 @@ impl Out<'_> {
         if let Datum::Array(b) = d {
             let (mut text, mut printer) = (String::new(), Printer::new(self.room.budget()));
             printer.print(&ArrayRef::of(b), style, &mut text)?;
+            return f(self, text.as_bytes());
+        }
+        if let Datum::Packed(TypeKind::Record, b) = d {
+            let mut text = String::new();
+            record::print(&RecordRef::of(b), style, self.room.budget(), &mut text)?;
             return f(self, text.as_bytes());
         }
         if let Datum::Jsonb(b) = d {

@@ -24,10 +24,12 @@ pub(crate) fn ty(t: SqlType) -> SqlResult<XType> {
     };
     let kind = TypeKind::of_oid(oid)
         .ok_or_else(|| SqlError::unsupported(&format!("type {}", types::type_name(oid))))?;
-    Ok(XType {
-        kind,
-        typmod: t.typmod,
-    })
+    // A record's modifier is the binder's own.
+    let typmod = match oid {
+        types::RECORD | types::RECORDARRAY => -1,
+        _ => t.typmod,
+    };
+    Ok(XType { kind, typmod })
 }
 
 /// The executor's error as the statement's.

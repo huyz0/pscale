@@ -1,8 +1,8 @@
 //! The entries of the functions on arrays: OID, name, arguments, result, body.
 
 use super::funcs::Of::{self, Array, Element};
-use super::funcs::{BOOL, Entry, INT, JSON, JSONB, TEXT, nulls, stable, strict, volatile};
-use super::{change, find, ident, json, make, text};
+use super::funcs::{BOOL, Entry, INT, JSON, JSONB, RECORD, TEXT, nulls, stable, strict, volatile};
+use super::{change, find, ident, json, make, record, text};
 
 pub(super) static TABLE: &[Entry] = &[
     nulls(
@@ -284,6 +284,20 @@ pub(super) static TABLE: &[Entry] = &[
         &[Array, BOOL],
         JSON,
         make::array_to_json,
+    )),
+    stable(strict(
+        3155,
+        "row_to_json",
+        &[RECORD],
+        JSON,
+        record::to_json,
+    )),
+    stable(strict(
+        3156,
+        "row_to_json",
+        &[RECORD, BOOL],
+        JSON,
+        record::to_json,
     )),
     stable(strict(3176, "to_json", &[Element], JSON, make::to_json)),
     stable(nulls(

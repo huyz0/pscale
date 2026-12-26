@@ -15,6 +15,7 @@ use crate::scalar::search;
 use crate::scalar::vector::{self, Vector};
 use crate::types::array::ArrayRef;
 use crate::types::jsonb::{Builder, JsonbRef};
+use crate::types::record::RecordRef;
 use crate::types::{SqlType, TypeKind};
 
 /// Array literals read as the type `to`; `None` if it gives its elements a
@@ -40,7 +41,7 @@ pub(super) fn arrays_in(
     Ok(Some(out.column(to, offsets, c.validity.clone())))
 }
 
-/// Arrays written as `text`.
+/// Arrays or records written as `text`.
 pub(super) fn arrays_out(
     c: &Column,
     n: usize,
@@ -53,7 +54,11 @@ pub(super) fn arrays_out(
             return Ok(());
         }
         text.clear();
-        printer.print(&ArrayRef::of(c.values.bytes(i)), env.style, &mut text)?;
+        let b = c.values.bytes(i);
+        match c.ty.kind {
+            TypeKind::Record => printer.record(&RecordRef::of(b), env.style, &mut text)?,
+            _ => printer.print(&ArrayRef::of(b), env.style, &mut text)?,
+        }
         out.put(text.as_bytes())
     })?;
     Ok(out.column(SqlType::TEXT, offsets, c.validity.clone()))

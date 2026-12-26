@@ -18,8 +18,12 @@ impl Binder<'_> {
             ));
         }
         let names: Vec<&str> = c.fields.iter().filter_map(string).collect();
-        if names.len() != c.fields.len() {
-            return Err(SqlError::unsupported("whole-row references"));
+        if super::record::ends_in_star(&c.fields) {
+            let Some(name) = names.last() else {
+                return Err(SqlError::unsupported("a * in an expression"));
+            };
+            let whole = self.whole_named(name, c.location)?;
+            return whole.ok_or_else(|| self.unresolved(None, Some(name), "", c.location));
         }
         match names.as_slice() {
             [col] => self.lookup(None, col, c.location),
@@ -147,27 +151,10 @@ impl Binder<'_> {
             }
         }
         if rel.is_none()
-            && let Some(e) = self.scalar_item(col)
+            && let Some(e) = self.whole_named(col, loc)?
         {
             return Ok(e);
         }
         Err(self.unresolved(schema, rel, col, loc))
-    }
-
-    /// `makeWholeRowVar`, of a function in `FROM` that gives one value.
-    fn scalar_item(&mut self, name: &str) -> Option<Expr> {
-        let named = |i: &&super::Item| i.rel_visible && i.name.as_deref() == Some(name);
-        let levels = self.scopes.iter().enumerate().rev();
-        let (level, item) = levels
-            .filter_map(|(at, s)| Some((at, s.items.iter().find(named)?)))
-            .next()?;
-        let col = item.cols.first().filter(|_| item.scalar)?;
-        let e = Expr::Col {
-            id: col.id,
-            ty: col.ty,
-        };
-        let inner = self.scopes.iter_mut().skip(level + 1);
-        inner.for_each(|s| s.outer_ref = true);
-        Some(e)
     }
 }

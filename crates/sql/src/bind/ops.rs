@@ -1,8 +1,9 @@
 //! `transformAExpr`: operators, `IN`, `BETWEEN`, `LIKE`, `IS DISTINCT FROM` and `NULLIF`.
 
 use pg_query::protobuf::node::Node as N;
-use pg_query::protobuf::{AExpr, AExprKind, Node};
+use pg_query::protobuf::{AExpr, AExprKind, Node, SubLinkType};
 
+use super::record::has_fields;
 use super::{Binder, inner, last_name, location, qualifier};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::Expr;
@@ -11,13 +12,16 @@ use crate::types::{self, BOOL, SqlType, is_supported, type_name};
 
 impl Binder<'_> {
     /// `transformNullTest`.
-    pub(super) fn null_test(&mut self, of: &Node, negated: bool) -> SqlResult<Expr> {
+    pub(super) fn null_test(&mut self, of: &Node, negated: bool, fields: bool) -> SqlResult<Expr> {
         let arg = self.expr(of)?;
         // It does not coerce, so an unknown parameter stays undetermined.
         let arg = match self.leave_untyped(&arg) {
             true => arg,
             false => self.resolve_unknown_as_text(arg),
         };
+        if fields && arg.ty().oid == types::RECORD {
+            return Ok(self.row_null_test(arg, negated));
+        }
         Ok(Expr::IsNull {
             arg: Box::new(arg),
             negated,
@@ -33,12 +37,20 @@ impl Binder<'_> {
         let r = a.rexpr.as_deref().unwrap_or(&empty);
         match kind {
             AExprKind::AexprOp => {
+                if let (Some(N::RowExpr(_)), Some(N::SubLink(s))) = (l.and_then(inner), inner(r))
+                    && s.sub_link_type == SubLinkType::ExprSublink as i32
+                {
+                    return Err(SqlError::unsupported("comparing a row with a subquery's"));
+                }
                 let left = match l {
                     Some(l) => Some(self.expr(l)?),
                     None => None,
                 };
                 let right = self.expr(r)?;
-                self.make_op(&name, left, right, a.location)
+                match left {
+                    Some(left) => self.compare(&name, left, right, a.location),
+                    None => self.make_op(&name, None, right, a.location),
+                }
             }
             AExprKind::AexprDistinct | AExprKind::AexprNotDistinct => {
                 let negated = kind == AExprKind::AexprNotDistinct;
@@ -46,12 +58,18 @@ impl Binder<'_> {
                 // `transformAExprDistinct`: from a bare NULL it is a test for null of the other.
                 let null = |n: &Node| matches!(inner(n), Some(N::AConst(c)) if c.isnull);
                 if null(r) {
-                    return self.null_test(l, !negated);
+                    return self.null_test(l, !negated, false);
                 } else if null(l) {
-                    return self.null_test(r, !negated);
+                    return self.null_test(r, !negated, false);
                 }
                 let left = self.expr(l)?;
                 let right = self.expr(r)?;
+                if let (Expr::Array { args: l, .. }, Expr::Array { args: r, .. }) = (&left, &right)
+                    && has_fields(&left)
+                    && has_fields(&right)
+                {
+                    return self.distinct_rows(l, r, negated, a.location);
+                }
                 let Expr::Op { oid, args, .. } =
                     self.make_op("=", Some(left), right, a.location)?
                 else {
@@ -131,10 +149,10 @@ impl Binder<'_> {
             let (op1, op2) = if not { ("<", ">") } else { (">=", "<=") };
             let x1 = b.expr(x)?;
             let l = b.expr(lo)?;
-            let e1 = b.make_op(op1, Some(x1), l, a.location)?;
+            let e1 = b.compare(op1, x1, l, a.location)?;
             let x2 = b.expr(x)?;
             let h = b.expr(hi)?;
-            let e2 = b.make_op(op2, Some(x2), h, a.location)?;
+            let e2 = b.compare(op2, x2, h, a.location)?;
             for e in [&e1, &e2] {
                 b.no_set(e, if not { "OR" } else { "AND" }, super::location(x))?;
             }
@@ -191,7 +209,8 @@ impl Binder<'_> {
                 .map(|(e, _)| e.ty().oid),
         );
         let mut terms = Vec::with_capacity(list.len());
-        if let Some(common) = resolve::select_common(&types)
+        if left.ty().oid != types::RECORD
+            && let Some(common) = resolve::select_common(&types)
             && types.len() > 2
             // `verify_common_type`.
             && types.iter().all(|&t| resolve::can_coerce(&[t], &[common], resolve::Ctx::Implicit))
@@ -223,7 +242,7 @@ impl Binder<'_> {
             }
         }
         for e in list {
-            terms.push(self.make_op(name, Some(left.clone()), e, a.location)?);
+            terms.push(self.compare(name, left.clone(), e, a.location)?);
         }
         Ok(match terms.len() {
             1 => terms.remove(0),
@@ -234,30 +253,33 @@ impl Binder<'_> {
 
     /// `get_sort_group_operators` for a key that rows are grouped by or made distinct on: its
     /// type must have an equality.
-    pub(super) fn compared(&self, ty: u32, loc: i32) -> SqlResult<()> {
+    pub(super) fn compared(&self, ty: SqlType, loc: i32) -> SqlResult<()> {
         self.keyed(ty, "an equality", loc)
     }
 
     /// The same for a key that rows are sorted by: its type must have an order.
-    pub(super) fn ordered(&self, ty: u32, loc: i32) -> SqlResult<()> {
+    pub(super) fn ordered(&self, ty: SqlType, loc: i32) -> SqlResult<()> {
         self.keyed(ty, "an ordering", loc)
             .map_err(|e| e.with_hint("Use an explicit ordering operator or modify the query."))
     }
 
-    fn keyed(&self, ty: u32, what: &str, loc: i32) -> SqlResult<()> {
-        let one = types::element_type(ty).unwrap_or(ty);
+    fn keyed(&self, ty: SqlType, what: &str, loc: i32) -> SqlResult<()> {
         let has = match what {
-            "an ordering" => types::is_ordered(one),
-            _ => types::is_comparable(one),
+            "an ordering" => types::is_ordered,
+            _ => types::is_comparable,
         };
-        if has {
+        if self.every_field(ty, has) {
             return Ok(());
+        }
+        if matches!(ty.oid, types::RECORD | types::RECORDARRAY) {
+            // Postgres finds out when it comes to compare two.
+            return Err(SqlError::unsupported("rows of such fields as a key"));
         }
         Err(self.err_at(
             SqlState::UNDEFINED_FUNCTION,
             format!(
                 "could not identify {what} operator for type {}",
-                type_name(ty)
+                self.shown(ty)
             ),
             loc,
         ))
@@ -275,8 +297,13 @@ impl Binder<'_> {
         let rt = right.ty().oid;
         let op = resolve::oper(name, lt, rt).map_err(|mut e| {
             e.position = crate::error::char_position(self.sql, loc);
-            e
+            let left = left.as_ref().map(Expr::ty);
+            let both: Vec<_> = left.into_iter().chain([right.ty()]).collect();
+            self.naming(e, &both)
         })?;
+        if let Some(left) = &left {
+            self.alike(left.ty(), right.ty())?;
+        }
         let declared: Vec<u32> = match left {
             Some(_) => vec![op.left, op.right],
             None => vec![op.right],
@@ -312,10 +339,11 @@ impl Binder<'_> {
             )));
         }
         self.ranks |= super::ranked::RANKS.contains(&op.oid);
+        let ty = self.of_same_rows(result, &args);
         Ok(Expr::Op {
             oid: op.oid,
             args,
-            ty: SqlType::new(result),
+            ty,
         })
     }
 }

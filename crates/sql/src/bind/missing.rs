@@ -249,17 +249,7 @@ impl Binder<'_> {
                     ),
                 }
             }
-            None => {
-                let is_rel = self
-                    .scopes
-                    .iter()
-                    .flat_map(|s| &s.items)
-                    .any(|i| i.rel_visible && i.name.as_deref() == Some(col));
-                if is_rel {
-                    return SqlError::unsupported("whole-row references");
-                }
-                self.missing_column(None, col, loc)
-            }
+            None => self.missing_column(None, col, loc),
         }
     }
 }
@@ -290,6 +280,7 @@ mod tests {
             scalar: false,
             cols_visible: true,
             join: false,
+            whole: crate::bind::Whole::default(),
         }
     }
 

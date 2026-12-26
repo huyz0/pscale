@@ -26,7 +26,7 @@ impl Binder<'_> {
         // ParseFuncOrColumn resolves the direct and the ordering arguments together.
         let (mut args, filter) = bound?;
         let inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
-        let p = resolve::func(name, &inputs).map_err(|e| self.lookup_error(f, e))?;
+        let p = resolve::func(name, &inputs).map_err(|e| self.lookup_error(f, &args, e))?;
         let direct = args.len() - by.len();
         self.check_split(f, p, (direct, by.len()), &inputs)?;
         if p.variadic == ANY {
@@ -45,7 +45,7 @@ impl Binder<'_> {
         let mut direct_args = taken.collect::<SqlResult<Vec<Expr>>>()?;
         let mut order = Vec::with_capacity(by.len());
         for (expr, by) in direct_args.split_off(direct).into_iter().zip(&by) {
-            let (descending, nulls_first) = self.sort_order(by, expr.ty().oid)?;
+            let (descending, nulls_first) = self.sort_order(by, expr.ty())?;
             order.push(SortKey {
                 expr,
                 descending,

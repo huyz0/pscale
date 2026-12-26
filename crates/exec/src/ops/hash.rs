@@ -8,6 +8,7 @@ use crate::batch::{Column, Values};
 use crate::scalar::numeric;
 use crate::scalar::vector::Vector;
 use crate::types::array::ArrayRef;
+use crate::types::record::RecordRef;
 use crate::types::{Numeric, TypeKind, bpchar_trim, jsonb, packed};
 
 const K: u64 = 0x9E37_79B9_7F4A_7C15;
@@ -73,27 +74,46 @@ fn query(b: &[u8]) -> u64 {
     bytes(&key)
 }
 
+/// What hashes a packed value of `kind` whose bytes may differ from those of an equal one.
+fn unlike(kind: TypeKind) -> Option<fn(&[u8]) -> u64> {
+    Some(match kind {
+        TypeKind::Float4 => |b| float(f32::from_le_bytes(packed::le(b)).into()),
+        TypeKind::Float8 => |b| float(f64::from_le_bytes(packed::le(b))),
+        TypeKind::Numeric => |b| num(packed::numeric(b)),
+        TypeKind::Interval => |b| {
+            let span = packed::interval(b).span();
+            mix(span as u64, (span >> 64) as u64)
+        },
+        TypeKind::Bpchar => |b| bytes(bpchar_trim(b)),
+        TypeKind::Jsonb => document,
+        TypeKind::Vector => vector,
+        TypeKind::Tsquery => query,
+        TypeKind::Record => record,
+        TypeKind::Array(_) => array,
+        _ => return None,
+    })
+}
+
 /// An array's hash: of its bytes, where they are equal if it is.
 fn array(b: &[u8]) -> u64 {
     let a = ArrayRef::of(b);
-    let each = |f: fn(&[u8]) -> u64| {
-        let items = (0..a.len()).map(|i| a.item(i).map_or(NULL, f));
-        items.fold(a.len() as u64, mix)
-    };
-    match a.element() {
-        TypeKind::Float4 => each(|b| float(f32::from_le_bytes(packed::le(b)).into())),
-        TypeKind::Float8 => each(|b| float(f64::from_le_bytes(packed::le(b)))),
-        TypeKind::Numeric => each(|b| num(packed::numeric(b))),
-        TypeKind::Interval => each(|b| {
-            let span = packed::interval(b).span();
-            mix(span as u64, (span >> 64) as u64)
-        }),
-        TypeKind::Bpchar => each(|b| bytes(bpchar_trim(b))),
-        TypeKind::Jsonb => each(document),
-        TypeKind::Vector => each(vector),
-        TypeKind::Tsquery => each(query),
-        _ => bytes(b),
+    match unlike(a.element()) {
+        Some(f) => {
+            let items = (0..a.len()).map(|i| a.item(i).map_or(NULL, f));
+            items.fold(a.len() as u64, mix)
+        }
+        None => bytes(b),
     }
+}
+
+/// A record's hash, of its fields without their names.
+fn record(b: &[u8]) -> u64 {
+    let r = RecordRef::of(b);
+    let each = r.items().map(|(kind, v)| match v {
+        Some(v) => unlike(kind).unwrap_or(bytes)(v),
+        None => NULL,
+    });
+    each.fold(r.len() as u64, mix)
 }
 
 /// Spreads every input bit over the low bits the table indexes by
@@ -133,6 +153,9 @@ pub(super) fn hash_column(c: &Column, rows: &[u32], hashes: &mut [u64]) {
         Values::Bytes { .. } if c.ty.kind.is_array() => each!(|r: usize| array(c.values.bytes(r))),
         Values::Bytes { .. } if c.ty.kind == TypeKind::Jsonb => {
             each!(|r: usize| document(c.values.bytes(r)))
+        }
+        Values::Bytes { .. } if c.ty.kind == TypeKind::Record => {
+            each!(|r: usize| record(c.values.bytes(r)))
         }
         Values::Bytes { .. } if c.ty.kind == TypeKind::Vector => {
             each!(|r: usize| vector(c.values.bytes(r)))

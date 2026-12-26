@@ -15,7 +15,7 @@ pub(crate) use print::item_text;
 pub use print::{Printer, output};
 
 /// Whether the scanner takes `b` for space (`scanner_isspace`).
-pub(super) fn is_space(b: u8) -> bool {
+pub(super) const fn is_space(b: u8) -> bool {
     matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0x0B | 0x0C)
 }
 

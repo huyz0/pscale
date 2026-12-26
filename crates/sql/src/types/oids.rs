@@ -91,6 +91,10 @@ pub const CID: Oid = 29;
 pub const REGCLASS: Oid = 2205;
 /// `regtype`.
 pub const REGTYPE: Oid = 2206;
+/// `record`, a row whose fields the binder knows.
+pub const RECORD: Oid = 2249;
+/// `record[]`.
+pub const RECORDARRAY: Oid = 2287;
 /// `void`, what a function without a result returns.
 pub const VOID: Oid = 2278;
 /// The pseudo-type `anyarray`.

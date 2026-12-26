@@ -65,7 +65,7 @@ fn record() {
         let theirs = oids.iter().fold(text, |t, (oid, own)| t.replace(own, oid));
         let got = script::transcript(&script::run(&addr, &theirs, &[]));
         let got = oids.iter().fold(got, |t, (oid, own)| t.replace(oid, own));
-        std::fs::write(dir().join(format!("{name}.out")), got).unwrap();
+        std::fs::write(dir().join(format!("{name}.out")), client::numbered(&got)).unwrap();
     }
     admin.query("drop database if exists o with (force)");
 }

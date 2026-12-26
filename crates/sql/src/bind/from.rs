@@ -1,12 +1,13 @@
 //! `transformFromClause`: tables, joins and subqueries in `FROM`, and the names they bring.
 
+use std::sync::Arc;
+
 use pg_query::protobuf::node::Node as N;
-use pg_query::protobuf::{Alias, JoinExpr, JoinType, Node, RangeSubselect, RangeVar};
+use pg_query::protobuf::{Alias, Node, RangeSubselect, RangeVar};
 
 use super::locks::Kind;
 use super::relation::Relation;
-use super::scope::visible_cols;
-use super::{Binder, Clause, Item, OutputColumn, ScopeCol, inner, string};
+use super::{Binder, Clause, Item, OutputColumn, ScopeCol, inner};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, JoinKind, Rel};
 
@@ -53,7 +54,7 @@ impl Binder<'_> {
         Ok(rel)
     }
 
-    fn bind_from_item(&mut self, n: &Node) -> SqlResult<(Rel, Vec<Item>)> {
+    pub(super) fn bind_from_item(&mut self, n: &Node) -> SqlResult<(Rel, Vec<Item>)> {
         match inner(n) {
             Some(N::RangeVar(r)) => self.range_var(r),
             Some(N::JoinExpr(j)) => self.join(j),
@@ -90,17 +91,20 @@ impl Binder<'_> {
                 self.view_as_table(&view)?
             }
             Relation::View(view) => {
-                let (mut rel, mut output, level) = self.view(&view)?;
+                let (mut rel, output, level) = self.view(&view)?;
                 if level.locked && level.apart {
                     rel = super::lateral::kept_apart(rel);
                 }
-                // Those that a stored query does not know of.
-                output.retain(|c| !c.name.is_empty());
+                let now = self.view_now(&view, &output);
                 let named = Some(alias);
                 let kind = |ids| Kind::Subquery(ids, Box::new(level.of_view()));
                 let (rel, mut items) = self.derived(rel, &output, r.alias.as_ref(), named, kind)?;
                 for item in &mut items {
+                    // Those that a stored query does not know of.
+                    item.cols.retain(|c| !c.name.is_empty());
                     item.table = Some(view.name.clone());
+                    item.whole.of = super::Of::View(Arc::clone(&view));
+                    item.whole.now = now.clone();
                     item.schema = r.alias.is_none().then(|| view.schema.clone());
                     item.table_schema = Some(view.schema.clone());
                     self.draw_named(r, view.id, item);
@@ -142,6 +146,14 @@ impl Binder<'_> {
             scalar: false,
             cols_visible: true,
             join: false,
+            whole: super::Whole {
+                of: super::Of::Table(Arc::clone(&table)),
+                mark: { table.columns.iter() }
+                    .position(|c| c.is_row_id())
+                    .map(|i| ids[i]),
+                nullable: false,
+                now: self.table_now(&table, &ids),
+            },
         };
         Ok((Rel::Scan { table, cols: ids }, vec![item]))
     }
@@ -229,245 +241,9 @@ impl Binder<'_> {
             cols,
             cols_visible: true,
             join: false,
+            whole: super::Whole::default(),
         };
         Ok((rel, vec![item]))
-    }
-
-    fn join(&mut self, j: &JoinExpr) -> SqlResult<(Rel, Vec<Item>)> {
-        let empty = Node::default();
-        let (left, mut litems) = self.bind_from_item(j.larg.as_deref().unwrap_or(&empty))?;
-        let kind = match JoinType::try_from(j.jointype) {
-            Ok(JoinType::JoinInner) => JoinKind::Inner,
-            Ok(JoinType::JoinLeft) => JoinKind::Left,
-            Ok(JoinType::JoinRight) => JoinKind::Right,
-            Ok(JoinType::JoinFull) => JoinKind::Full,
-            _ => return Err(SqlError::unsupported("this join type")),
-        };
-        // The right side sees the left only as a function's LATERAL reference, and then only
-        // across an inner or left join (Postgres's lateral_ok).
-        let rarg = j.rarg.as_deref().unwrap_or(&empty);
-        let ok = matches!(kind, JoinKind::Inner | JoinKind::Left);
-        let hidden = self.scope().hidden.len();
-        let seen = litems.iter().map(|i| (i.clone(), ok));
-        self.scope().hidden.extend(seen);
-        let bound = self.bind_from_item(rarg);
-        self.scope().hidden.truncate(hidden);
-        let (right, mut ritems) = bound?;
-        for it in ritems.iter().filter(|i| i.rel_visible) {
-            if litems.iter().any(|o| o.rel_visible && o.name == it.name) {
-                let name = it.name.clone().unwrap_or_default();
-                return Err(SqlError::new(
-                    SqlState::DUPLICATE_ALIAS,
-                    format!("table name \"{name}\" specified more than once"),
-                ));
-            }
-        }
-        let lcols: Vec<ScopeCol> = visible_cols(&litems);
-        let rcols: Vec<ScopeCol> = visible_cols(&ritems);
-        let mut using: Vec<String> = j
-            .using_clause
-            .iter()
-            .filter_map(string)
-            .map(str::to_string)
-            .collect();
-        if j.is_natural {
-            using = lcols
-                .iter()
-                .filter(|l| !l.name.is_empty() && rcols.iter().any(|r| r.name == l.name))
-                .map(|l| l.name.to_string())
-                .collect();
-        }
-        let mut on: Option<Expr> = None;
-        let mut cols: Vec<ScopeCol> = Vec::new();
-        let mut merged: Vec<(ColId, Expr)> = Vec::new();
-        let mut drawn = Vec::new();
-        if j.is_natural || !j.using_clause.is_empty() {
-            if kind == JoinKind::Full && !using.is_empty() {
-                return Err(SqlError::unsupported("FULL JOIN with USING or NATURAL"));
-            }
-            let mut conds = Vec::new();
-            let mut pairs = Vec::with_capacity(using.len());
-            for (i, name) in using.iter().enumerate() {
-                if using[..i].contains(name) {
-                    return Err(SqlError::new(
-                        SqlState::DUPLICATE_COLUMN,
-                        format!("column name \"{name}\" appears more than once in USING clause"),
-                    ));
-                }
-                let find = |cs: &[ScopeCol], side: &str| -> SqlResult<ScopeCol> {
-                    let mut m = cs.iter().filter(|c| *c.name == **name);
-                    let first = m.next().cloned().ok_or_else(|| {
-                        SqlError::new(
-                            SqlState::UNDEFINED_COLUMN,
-                            format!("column \"{name}\" specified in USING clause does not exist in {side} table"),
-                        )
-                    })?;
-                    if m.next().is_some() {
-                        return Err(SqlError::new(
-                            SqlState::AMBIGUOUS_COLUMN,
-                            format!(
-                                "common column name \"{name}\" appears more than once in {side} table"
-                            ),
-                        ));
-                    }
-                    Ok(first)
-                };
-                pairs.push((find(&lcols, "left")?, find(&rcols, "right")?));
-            }
-            // transformJoinUsingClause finds every column, then builds every equality.
-            for (l, r) in &pairs {
-                self.note_column(l.id);
-                self.note_column(r.id);
-                let le = Expr::Col { id: l.id, ty: l.ty };
-                let re = Expr::Col { id: r.id, ty: r.ty };
-                conds.push(self.make_op("=", Some(le), re, -1)?);
-            }
-            // Then buildMergedJoinVar per column: the merged column has the common type and
-            // modifier, and the side it shows is coerced to it when either differs.
-            for (l, r) in pairs {
-                let le = Expr::Col { id: l.id, ty: l.ty };
-                let re = Expr::Col { id: r.id, ty: r.ty };
-                let ty = self.common_type(&[le, re], &[], "JOIN/USING")?;
-                // buildMergedJoinVar: a right join shows its right column; an inner join
-                // prefers whichever side needs no coercion, the left when both do or neither.
-                let (left, right) = (l.id, r.id);
-                let mut shown = match kind {
-                    JoinKind::Right => r,
-                    JoinKind::Inner if l.ty != ty && r.ty == ty => r,
-                    _ => l,
-                };
-                if let Some((id, e)) = self.merged_join_col(&shown, ty)? {
-                    merged.push((id, e));
-                    shown = ScopeCol {
-                        name: shown.name,
-                        id,
-                        ty,
-                    };
-                }
-                if self.drawing.is_some() {
-                    drawn.push(super::drawn::Merged {
-                        left,
-                        right,
-                        shown: shown.id,
-                        name: shown.name.to_string(),
-                    });
-                }
-                cols.push(shown);
-            }
-            on = match conds.len() {
-                0 => None,
-                1 => conds.pop(),
-                _ => Some(Expr::And(conds)),
-            };
-            cols.extend(
-                lcols
-                    .into_iter()
-                    .filter(|c| !using.iter().any(|u| **u == *c.name)),
-            );
-            cols.extend(
-                rcols
-                    .into_iter()
-                    .filter(|c| !using.iter().any(|u| **u == *c.name)),
-            );
-        } else {
-            if let Some(q) = j.quals.as_deref() {
-                // ON sees the two sides only (and outer query levels).
-                let mut scope_items: Vec<Item> = litems.clone();
-                scope_items.extend(ritems.iter().cloned());
-                let saved_items = std::mem::replace(&mut self.scope().items, scope_items);
-                // transformJoinOnClause swaps the namespace: earlier FROM items are out of it.
-                let saved_hidden = self.scope().hidden.clone();
-                for h in &mut self.scope().hidden {
-                    h.1 = false;
-                }
-                let saved = self.clause;
-                self.clause = Clause::JoinOn;
-                let r = self
-                    .expr(q)
-                    .and_then(|e| self.coerce_boolean(e, "JOIN/ON", super::location(q)));
-                self.clause = saved;
-                self.scope().items = saved_items;
-                self.scope().hidden = saved_hidden;
-                on = Some(r?);
-            } else if kind != JoinKind::Inner {
-                return Err(SqlError::new(
-                    SqlState::SYNTAX_ERROR,
-                    "join requires ON or USING",
-                ));
-            }
-            cols.extend(lcols);
-            cols.extend(rcols);
-        }
-        for it in litems.iter_mut().chain(ritems.iter_mut()) {
-            it.cols_visible = false;
-            if j.alias.is_some() {
-                it.rel_visible = false;
-            }
-        }
-        let alias = j.alias.as_ref().map(|a| a.aliasname.clone());
-        let names = self.alias_names(
-            cols.iter().map(|c| c.name.clone()).collect(),
-            j.alias.as_ref(),
-            "join expression",
-        )?;
-        for (c, n) in cols.iter_mut().zip(names) {
-            c.name = n;
-        }
-        let mut items = litems;
-        items.extend(ritems);
-        // `USING (..) AS x` names the merged columns alone (join_using_alias); an alias of
-        // the whole join hides it.
-        if let Some(a) = j.join_using_alias.as_ref().filter(|_| j.alias.is_none()) {
-            if items
-                .iter()
-                .any(|o| o.rel_visible && o.name.as_deref() == Some(a.aliasname.as_str()))
-            {
-                return Err(SqlError::new(
-                    SqlState::DUPLICATE_ALIAS,
-                    format!("table name \"{}\" specified more than once", a.aliasname),
-                ));
-            }
-            items.push(Item {
-                name: Some(a.aliasname.clone()),
-                table: None,
-                schema: None,
-                table_schema: None,
-                cols: cols[..using.len().min(cols.len())].to_vec(),
-                rel_visible: true,
-                scalar: false,
-                cols_visible: false,
-                join: true,
-            });
-        }
-        items.push(Item {
-            rel_visible: alias.is_some(),
-            scalar: false,
-            name: alias,
-            table: None,
-            schema: None,
-            table_schema: None,
-            cols,
-            cols_visible: true,
-            join: true,
-        });
-        let using = j.join_using_alias.as_ref();
-        let name = (j.alias.as_ref().or(using)).map(|a| a.aliasname.as_str());
-        self.entry(name, Kind::Join);
-        self.draw_join(j, kind, drawn, on.as_ref());
-        let mut rel = super::lateral::beside(kind, left, right, on)?;
-        if !merged.is_empty() {
-            let mut exprs: Vec<(ColId, Expr)> = rel
-                .output()
-                .into_iter()
-                .map(|(id, ty)| (id, Expr::Col { id, ty }))
-                .collect();
-            exprs.extend(merged);
-            rel = Rel::Project {
-                input: Box::new(rel),
-                exprs,
-            };
-        }
-        Ok((rel, items))
     }
 }
 

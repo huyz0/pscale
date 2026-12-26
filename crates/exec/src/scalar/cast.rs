@@ -14,8 +14,9 @@ use super::{
 };
 use crate::error::{ExecError, Result, SqlState};
 use crate::func::Func;
-use crate::scalar::search;
+use crate::scalar::{record, search};
 use crate::types::array::ArrayRef;
+use crate::types::record::RecordRef;
 use crate::types::{Datum, Numeric, SqlType, TypeKind};
 
 /// The assignment cast of a non-null value to a column of type `to`.
@@ -108,6 +109,9 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
                 Datum::JsonPath(p) => jsonpath_out(p.as_bytes(), env.budget, &mut s)?,
                 Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b) => {
                     Bits::of(b).print(env.budget, &mut s)?;
+                }
+                Datum::Packed(TypeKind::Record, b) => {
+                    record::print(&RecordRef::of(b), env.style, env.budget, &mut s)?;
                 }
                 // By way of its output, for want of a cast.
                 Datum::Bool(b) if k == TypeKind::Name => s.push(if *b { 't' } else { 'f' }),
@@ -453,6 +457,10 @@ pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         TypeKind::Bm25Query => super::ranked::read(s),
         TypeKind::PgNodeTree => {
             let e = "cannot accept a value of type pg_node_tree";
+            return Err(ExecError::new(SqlState::FeatureNotSupported, e));
+        }
+        TypeKind::Record => {
+            let e = "input of anonymous composite types is not implemented";
             return Err(ExecError::new(SqlState::FeatureNotSupported, e));
         }
         TypeKind::AclItem => return Err(ExecError::unsupported("a value of type aclitem")),

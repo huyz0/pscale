@@ -4,8 +4,4 @@ select abbrev, utc_offset, is_dst from pg_timezone_abbrevs() where abbrev in ('U
 select array_shuffle(array[7, 7]), array_sample(array[7, 7, 7], 2), cardinality(array_shuffle(array[1, 2, 3])): a volatile function outside a session is not supported yet
 select count(*) > 150, count(distinct abbrev) = count(*) from pg_timezone_abbrevs(): ZoneAbbrevs by reference is not supported yet
 select count(*) > 400, count(distinct name) = count(*) from pg_timezone_names(): ZoneNames by reference is not supported yet
-select json_each('{"a": 1}'): function json_each(json) is not supported
-select jsonb_each_text('{"a": 1}'): function jsonb_each_text(jsonb) is not supported
 select name, utc_offset, is_dst from pg_timezone_names() where name in ('UTC', 'Asia/Kolkata', 'Asia/Tokyo', 'Etc/GMT+5') order by name: ZoneNames by reference is not supported yet
-select v from jsonb_array_elements('[5, 6]') with ordinality v: whole-row references is not supported
-select v from jsonb_each('{"a": 1}') v: whole-row references is not supported

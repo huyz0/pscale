@@ -108,6 +108,7 @@ pub fn is_supported(oid: Oid) -> bool {
             | ACLITEM
             | XID
             | CID
+            | RECORD
     ) || TypeKind::of_oid(oid).is_some_and(TypeKind::is_reg)
         || element_type(oid).is_some_and(is_supported)
 }
@@ -116,7 +117,9 @@ pub fn is_supported(oid: Oid) -> bool {
 /// `int2vector` is not.
 pub fn element_type(oid: Oid) -> Option<Oid> {
     row(oid)
-        .filter(|t| t.elem != 0 && t.category == b'A' && t.name.starts_with('_'))
+        .filter(|t| {
+            t.elem != 0 && t.name.starts_with('_') && (t.category == b'A' || oid == RECORDARRAY)
+        })
         .map(|t| t.elem)
 }
 

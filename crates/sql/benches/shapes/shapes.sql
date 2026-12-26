@@ -141,6 +141,16 @@ array_agg_group|SELECT few, array_agg(many) FROM facts GROUP BY few
 string_agg_group|SELECT many % 1000, string_agg(d::text, ',') FROM facts GROUP BY 1
 unnest|SELECT count(*) FROM facts, unnest(ARRAY[few, many, skew]) x
 series|SELECT count(*) FROM generate_series(1, 200000) x WHERE x % 3 = 0
+row_make|SELECT x FROM facts x
+row_text|SELECT length(x::text) FROM facts x
+row_json|SELECT row_to_json(x) FROM facts x
+row_json_strings|SELECT row_to_json(s) FROM strings s
+row_json_agg|SELECT length(json_agg(x)::text) FROM facts x
+row_sort|SELECT id FROM facts ORDER BY row(few, many)
+row_pairs|SELECT count(*) FROM facts WHERE (few, many) > (3, 500)
+row_group|SELECT row(few, rare), count(*) FROM facts GROUP BY 1
+row_outer|SELECT count(length(m::text)) FROM facts f LEFT JOIN (SELECT id, few FROM facts) m ON m.id = f.many
+row_field|SELECT sum((s.r).many) FROM (SELECT x r FROM facts x) s WHERE (s.r).few = 3
 json_get_small|SELECT j ->> 'name' FROM small
 json_get_medium|SELECT j ->> 'field_7' FROM medium
 json_get_large|SELECT j ->> 'field_59' FROM large
