@@ -316,7 +316,8 @@ pub(crate) struct Txn {
     pub(crate) moves: Vec<Move>,
     /// What it read, at SERIALIZABLE in a spread database, unless it is READ ONLY.
     pub(crate) reads: Option<Box<Reads>>,
-    /// It dropped an index of a spread database, if not undone ([`INDEX_PREFIX`](crate::INDEX_PREFIX)).
+    /// It dropped an index, or stored rows anew, of a table that is there still, undone since or not
+    /// ([`INDEX_PREFIX`](crate::INDEX_PREFIX)).
     pub(crate) drops: bool,
 }
 

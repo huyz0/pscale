@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use pscale_exec::types::Datum;
 use pscale_sql::utility::{Drop, TableName};
 use pscale_sql::{SqlError, SqlState};
-use pscale_store::Txn;
-use pscale_txn::LockMode;
+use pscale_store::{Txn, over};
+use pscale_txn::{LockMode, RowOp, RowOps};
 
 use crate::define::{Notice, error};
 use crate::depend::{index_called, shown};
@@ -83,8 +83,8 @@ impl Database {
         })
     }
 
-    /// `DROP TABLE`: the names go and the ids stay marked. The rows are reclaimed by the storage
-    /// below; until then nothing reads them. `notices` are the client's even when it fails.
+    /// `DROP TABLE`: the names go and the ids stay marked. Nothing reads the rows any more, and the
+    /// storage below lets go of them. `notices` are the client's even when it fails.
     pub async fn drop_table(
         &self,
         txn: &Txn,
@@ -268,28 +268,61 @@ impl Database {
         let key = INDEXES.key(self.id(), &[id_datum(of), id_datum(id)])?;
         txn.write(&key, None)?;
         self.mark(txn, id)?;
-        self.read_as_rows(txn, (of, table.group), (id, heap)).await
+        self.replace(txn, (of, table.group), (id, heap)).await
     }
 
-    /// What SERIALIZABLE transactions read of index `id` of a table, or of its rows that were stored
-    /// under that number, counts from now on as read of the rows that are stored under `heap`. A spread
-    /// database tests what was read at `COMMIT`: there the key that is written has been read by all who
-    /// read of the index.
-    pub(crate) async fn read_as_rows(
+    /// Index `id` of a table, or its rows that were stored under that number, are over. What SERIALIZABLE
+    /// transactions read of them counts from now on as read of the rows that are stored under `heap`. A
+    /// spread database tests what was read at `COMMIT`: there the key that is written has been read by all
+    /// who read of the index.
+    pub(crate) async fn replace(
         &self,
         txn: &Txn,
         (table, group): (u32, u64),
         (id, heap): (u32, u32),
     ) -> Result<(), Error> {
-        let (mut index, mut rows) = (Vec::new(), Vec::new());
-        key::begin(&mut index, self.id(), table, id);
-        key::begin(&mut rows, self.id(), table, heap);
-        if self.is_spread() {
-            txn.at(group).await?.write(&index, Some(&[])).await?;
-        } else {
+        let of = (table, group);
+        let count = self.count(txn, of, id).await;
+        self.end(txn, of, [id], (count, false)).await?;
+        if !self.is_spread() {
+            let (mut index, mut rows) = (Vec::new(), Vec::new());
+            key::begin(&mut index, self.id(), table, id);
+            key::begin(&mut rows, self.id(), table, heap);
             txn.drop_index(&index, &rows)?;
         }
         Ok(())
+    }
+
+    /// About how many rows are stored under number `id` of a table in `group`; 0 if nobody can tell.
+    async fn count(&self, txn: &Txn, (table, group): (u32, u64), id: u32) -> u32 {
+        let mut prefix = Vec::with_capacity(key::PREFIX);
+        key::begin(&mut prefix, self.id(), table, id);
+        let (start, end) = key::all(&prefix);
+        let (start, end) = (start.as_ref().map(|k| &**k), end.as_ref().map(|k| &**k));
+        let weight = txn.weigh_at(group, start, end).await;
+        weight.map_or(0, |w| u32::try_from(w.keys).unwrap_or(u32::MAX))
+    }
+
+    /// Marks what is stored under each of the numbers `ids` of a table in `group`, about `count` rows, as
+    /// over (decision OQ-101): the files let go of it once no snapshot from before is open. No number is
+    /// given twice, so nothing is written there any more. `gone` if the table goes with them.
+    async fn end(
+        &self,
+        txn: &Txn,
+        (table, group): (u32, u64),
+        ids: impl IntoIterator<Item = u32>,
+        (count, gone): (u32, bool),
+    ) -> Result<(), Error> {
+        let (mut ops, mark) = (RowOps::default(), over::value(count, gone));
+        let mut prefix = Vec::with_capacity(key::PREFIX);
+        for id in ids {
+            prefix.clear();
+            key::begin(&mut prefix, self.id(), table, id);
+            ops.push(RowOp::Put(&prefix, &mark));
+        }
+        let at = txn.at(group).await?;
+        // None has to be waited for.
+        Ok(at.run_rows(txn.view()?, &ops, 0).await.1?)
     }
 
     /// Marks an id as one that a dropped table or index had.
@@ -301,6 +334,12 @@ impl Database {
 
     pub(crate) async fn drop_one(&self, txn: &Txn, table: &Table) -> Result<(), Error> {
         let (db, id) = (self.id(), table.def.id);
+        // An index has about as many entries as the table has rows.
+        let (heap, of) = (table.rows.stored_under()?, (id, table.group));
+        let count = self.count(txn, of, heap).await;
+        self.take_away(txn, table)?;
+        let ids = table.indexes.iter().map(|i| i.id).chain([heap]);
+        self.end(txn, of, ids, (count, true)).await?;
         self.note_uses(txn, &table.def, true)?;
         let schema = &table.def.schema;
         self.release(txn, schema, &table.def.name).await?;

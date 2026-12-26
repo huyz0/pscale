@@ -171,7 +171,9 @@ them, as do object-storage systems (pstore segments, Quickwit splits, ClickHouse
 **Deletes**
 - **Point tombstones** for deleted rows.
 - **Range tombstones** for `TRUNCATE` and `DELETE` without a filter.
-- **Manifest-level drops** for `DROP TABLE` and `DROP DATABASE`. The manifest records the
+- **Marks** for `DROP TABLE`, `DROP INDEX` and rows written anew by `ALTER TABLE` (OQ-101): an entry at the prefix of
+  the rows' keys. A merge drops the rows behind it, and the mark once none can be left. Reads don't look for it.
+- **Manifest-level drops** for `DROP DATABASE`. The manifest records the
   dropped key range and its readers skip it at once. Compaction removes the bytes later, so
   dropping one of 1,024 databases rewrites nothing.
 

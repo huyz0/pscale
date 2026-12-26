@@ -1,0 +1,61 @@
+# DROP TABLE beside SERIALIZABLE transactions that read of the table: it writes to all of it.
+create table t (id int primary key, u int unique)
+create table other (id int primary key)
+insert into t select i, i from generate_series(1, 9) i
+begin isolation level serializable
+select count(*) from t
+@B begin isolation level serializable
+@B select count(*) from other
+insert into other values (1)
+commit
+@B drop table t
+@B commit
+@B rollback
+select count(*) from t
+delete from other
+# The same of its index.
+begin isolation level serializable
+select id from t where u = 7
+@B begin isolation level serializable
+@B select count(*) from other
+insert into other values (1)
+commit
+@B drop table t
+@B commit
+@B rollback
+select count(*) from t
+delete from other
+# Below that level nobody minds, nor if there is no cycle.
+begin isolation level serializable
+select count(*) from t
+@B begin isolation level repeatable read
+@B select count(*) from other
+insert into other values (1)
+commit
+@B drop table t
+@B commit
+select count(*) from t
+create table t (id int primary key, u int unique)
+insert into t values (1, 1)
+begin isolation level serializable
+select count(*) from t
+insert into other values (2)
+@B begin isolation level serializable
+commit
+@B drop table t
+@B commit
+select count(*) from t
+# A schema's tables too.
+create schema s
+create table s.t (id int primary key)
+insert into s.t values (1), (2)
+begin isolation level serializable
+select count(*) from s.t
+@B begin isolation level serializable
+@B select count(*) from other
+insert into other values (3)
+commit
+@B drop schema s cascade
+@B commit
+@B rollback
+select count(*) from s.t

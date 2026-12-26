@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.49, 2026-12-25 (OQ-99 and OQ-100 added). v0.48, 2026-12-25 (OQ-98 added). v0.47, 2026-12-25 (OQ-92 extended: writes in a `WITH`). v0.46, 2026-12-25 (OQ-92 extended: row locks). v0.45, 2026-12-25 (OQ-92 extended: `ON CONFLICT`). v0.44, 2026-12-25 (OQ-97 added). v0.43, 2026-12-24 (OQ-92 extended: joined writes). v0.42, 2026-12-24 (OQ-92 extended: window functions). v0.41, 2026-12-24 (OQ-92 extended: `WITH`). v0.40, 2026-12-24 (OQ-91 added). v0.39, 2026-12-24 (OQ-90 added). v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.50, 2026-12-26 (OQ-101 added). v0.49, 2026-12-25 (OQ-99 and OQ-100 added). v0.48, 2026-12-25 (OQ-98 added). v0.47, 2026-12-25 (OQ-92 extended: writes in a `WITH`). v0.46, 2026-12-25 (OQ-92 extended: row locks). v0.45, 2026-12-25 (OQ-92 extended: `ON CONFLICT`). v0.44, 2026-12-25 (OQ-97 added). v0.43, 2026-12-24 (OQ-92 extended: joined writes). v0.42, 2026-12-24 (OQ-92 extended: window functions). v0.41, 2026-12-24 (OQ-92 extended: `WITH`). v0.40, 2026-12-24 (OQ-91 added). v0.39, 2026-12-24 (OQ-90 added). v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -106,6 +106,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-98 | **A search index carries other columns by `INCLUDE`:** conditions over them go into the search, and the index hands their values to the executor in place of rows, so counts, groups and sorts have one meaning. It does not aggregate itself |
 | OQ-99 | **`TRUNCATE` deletes few rows and leaves many behind:** up to 1,000 rows and index entries are deleted, and the catalog stays as it is; the rows of a larger table lie under a new number from then on |
 | OQ-100 | **A constant that one side of a join is held to holds for the other,** which is filtered by it before the join; and a join looks rows up by its keys also among those that a constant leaves of a table, such as one tenant's |
+| OQ-101 | **A drop leaves a mark in front of the rows:** one key in their own group, written by the transaction that drops them. Merges take what is behind it and at last the mark; reads never look for it. The same for indexes and for rows written anew |
 
 ## Detail
 
@@ -2053,8 +2054,8 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   the catalog the newest.
 - **Ids** come from an in-memory counter per database, advanced under the group's lock, never
   returned on rollback, and seeded after replay from the highest live or dropped id. `DROP TABLE`
-  replaces the table's row with a marker kept until the storage below has reclaimed its rows, and
-  the highest marker stays, so an id is never reused. `DROP INDEX` of an index that keeps an order minds
+  replaces the table's row with a marker that stays, so an id is never reused; the storage below lets go of
+  the rows by a mark of their own (OQ-101). `DROP INDEX` of an index that keeps an order minds
   what SERIALIZABLE transactions read of it (OQ-91). A search registers its read on the table, not on its index (OQ-82; M10's AC-87).
 - **DDL against writers:** a writing statement locks its table's key `SHARE`. A table gone reports
   `42P01`, indexes added are maintained; it never fails with `40001` for DDL. `CREATE INDEX` takes
@@ -4215,8 +4216,8 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
   who reads them goes on. A command does its steps in Postgres's order (`ATController`) on the catalog; then the newest rows, with the table locked against writers, are read once for all new `NOT NULL`s and `CHECK`s. They are tested by the
   query that tests an `UPDATE`'s rows, planned for a table that has the new conditions alone, so there is one evaluator.
 - **Rows that are written anew go under a new number, their heap,** where the table's own number would be in their keys. The table keeps its number, and with it all that the catalog says of it. A row of the catalog names the heap once there is one, so
-  a table that was never rewritten costs nothing. Whoever reads the old rows goes on; a transaction whose snapshot is older gets `40001`, where Postgres shows it an empty table. Nothing takes back the room of
-  the old rows yet, as with a dropped table's (M3 server); the row of the catalog says which are over.
+  a table that was never rewritten costs nothing. Whoever reads the old rows goes on; a transaction whose snapshot is older gets `40001`, where Postgres shows it an empty table. The old rows'
+  room is free again once nobody can read them (OQ-101).
 - **An index is made anew only if it holds a column whose stored values change, or a new key:** its entries have the columns of the table's key and not a place in a file, so another type of another column leaves them right. A search index is always made
   anew, since its manifest names the heap. An index that a default or `CHECK` names by its number is not (`0A000`).
 - **No row is written where the values are stored alike:** `text` and `varchar` without a shorter length, `numeric` with more digits before the point, times with more digits of a second and `varbit` with more bits, as in Postgres (`ATColumnChangeRequiresRewrite`).
@@ -4534,7 +4535,7 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 
 **Decision**
 - **A table with at most 1,000 rows and index entries together has them deleted,** each key one write. The catalog, its version and all plans stay. Compaction takes the rows away as any deleted ones. A scan that finds more, or has read 4 MB, stops there.
-- **The rows of a larger table lie under a new number from then on,** and so do its indexes, those of text and vectors too. One that a default, a `CHECK` or a view names by its number is in the way (`0A000`), as with `ALTER TABLE`. What lies under the old ones goes when that of dropped tables does (OQ-91).
+- **The rows of a larger table lie under a new number from then on,** and so do its indexes, those of text and vectors too. One that a default, a `CHECK` or a view names by its number is in the way (`0A000`), as with `ALTER TABLE`. What lies under the old ones goes as that of dropped tables does (OQ-101).
 - **Snapshots from before are not shown an empty table.** Postgres documents that they are ("not MVCC-safe"). Here they see the few rows that were deleted, as after a `DELETE`, and get `40001` for a table whose rows lie elsewhere, as after an `ALTER TABLE` that writes them anew.
 - **Who only reads does not wait** for a `TRUNCATE`, nor it for them, as with every definition here; writers and row locks do. So a cursor open on the table in the same session is no obstacle and goes on with the old rows, where Postgres refuses the definition (`55006`).
 - `RESTART IDENTITY` begins a new state of each owned sequence, which is undone with the transaction. Checks of foreign keys, `CASCADE` and its notices are Postgres's (`heap_truncate_find_FKs`).
@@ -4566,3 +4567,38 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - *Telling a whole condition (`a IN (1, 2)`) to the other side:* the same reasoning holds, and Postgres does not do it. It is worth it when such a query shows up.
 
 **Reopen if:** a join reads the larger side first because the estimates were wrong, and that shows in an application's latency: then both sides are begun in turn and the first to end is the one whose keys are asked for.
+
+### OQ-101: how the space of a dropped table comes free
+
+**Question.** `DROP TABLE` and `DROP INDEX` change the catalog, and an `ALTER TABLE` that writes rows anew, or a `TRUNCATE` of more than a few, puts them under another number. What tells the files that nobody will read the old ones, in a
+system where the catalog may lie in another group than the rows, any node may die at any step, and an old snapshot may still read them?
+
+**Decision**
+- **The transaction that ends a number writes one key there:** the prefix of all its rows, `db ‖ table ‖ index`, which no row has alone. It is an ordinary write to the group of the rows. So it commits with the definition or not at all, over groups by the two-phase commit there is, goes with a savepoint,
+  is replayed and followed like any row, and nobody has to remember or look for work that is left.
+- **Only merges read it.** It sorts before all it ends, so a merge that comes to it knows of the rows behind it that they are over: all up to its timestamp, once that is at or below the horizon. Rows of the
+  same commit are among them, since a transaction can fill a table and drop it. The horizon keeps what an old snapshot reads, as for deletes.
+- **It goes as a delete goes,** from a merge that has every file that may hold such rows. Files merged among themselves lose their rows and keep the mark for the older ones.
+- **Reads don't know of it.** Whoever sees the drop has no table to ask for, so point reads and scans pay nothing, and no list of drops grows with their number.
+- **It says about how many rows it ends,** by the estimate that plans use (OQ-76), so that the drop of a large table brings its merge forward as deletes of its rows would (OQ-95). A wrong or missing number costs only time, six days at most.
+- **At SERIALIZABLE a drop writes to the whole table,** as in Postgres (`heap_drop_with_catalog` calls `CheckTableForSerializableConflictIn`): who read any of it is in a conflict with who drops it. A spread
+  database tests what was read at `COMMIT`, and there the mark is what such a reader has read too (OQ-91). The mark says whether the table goes with its rows. If it stays, later writes of it no longer meet what was
+  read, so that the drop itself is refused with `40001` while such a reader is undecided, at any level; if the table goes there are none, and a drop below SERIALIZABLE is refused for nobody, unless its transaction dropped an index or stored rows anew as well.
+
+**Evidence**
+- A week after the drop the files are as large as those of a server that never had the rows (M2 dropped, AC-513) `[test]`.
+- `DROP TABLE` of 200,000 rows with two indexes takes 1.6 ms where Postgres 17 takes 4.2, and folds and merges as long as before (AC-516) `[code]`, provisional.
+- `Compaction.tla` has commits that are tombstones over a range, in any order of the log and with two merges at once, and finds each of the merge's rules needed. A mark follows the same rules. It differs in that reads don't mind it and that it ends rows of its own
+  timestamp; both concern only snapshots from the drop on, which ask for none of the rows.
+- `CheckTableForSerializableConflictIn` in `heap_drop_with_catalog` (`catalog/heap.c`, 17) `[src]`.
+
+**Not chosen**
+- *Drops in the manifest,* as [storage format](design/storage-format.md) §3 has them: somebody must bring them there after the commit, from the catalog's group to the rows', and again after each failure, and only once no older snapshot is
+  open, since they hide rows from everyone. The list is looked through by each read and nothing says when an entry may go. They stay for whole databases, where one entry ends all and no key is needed to write it.
+- *Range tombstones in the files* (SST format §5): a file has 1,024 at most and a test suite drops more tables than that between two folds; reads look at them for nothing.
+- *A delete for each row:* a write for each, in the log and in memory, where Postgres unlinks a file.
+- *Merges that read the catalog* to see which numbers are gone: they would need the catalogs of all databases of a bucket, some in other groups, at the right snapshot.
+
+**It rests on** two things. Whoever writes under a number holds the table's lock, so the rows are in the log before the mark, and no merge has a horizon above a commit that is not folded; and a bucket has whole databases, so a mark and its rows lie in one.
+
+**Reopen if:** a bucket is to be split inside a table, whose upper part would have no mark; or merges that drop large tables take more than a tenth of merging's time, in which case they skip the blocks behind a mark.

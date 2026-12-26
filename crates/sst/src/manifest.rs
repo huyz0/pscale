@@ -287,7 +287,7 @@ impl SstEntry {
     }
 }
 
-/// A manifest-level drop: `DROP TABLE` or `DROP DATABASE`.
+/// A manifest-level drop, `DROP DATABASE`: a table's is a mark ([`crate::over`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DropRange {
     /// The keys dropped.
@@ -310,7 +310,7 @@ pub struct HeatHint {
 pub struct SstSet {
     /// The SSTs, in any order.
     pub ssts: Vec<SstEntry>,
-    /// `DROP TABLE` and `DROP DATABASE`: hide versions older than `ts` in the range.
+    /// `DROP DATABASE`: hide versions older than `ts` in the range.
     pub drops: Vec<DropRange>,
     /// Hot ranges, at most [`MAX_HEAT_HINTS`].
     pub heat: Vec<HeatHint>,

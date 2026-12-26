@@ -2,10 +2,11 @@
 
 use crate::bound::Bound;
 use crate::codec::{Cursor, put_varint};
-use crate::entry::Kind;
+use crate::entry::{EntryRef, Kind};
 use crate::error::{Error, Result};
 use crate::index::Handle;
 use crate::meta::SMALL_REGION;
+use crate::over;
 
 /// The least bytes of one directory row: three fixed fields of 8, the flags, and seven varints.
 pub const ROW_LEN: usize = 3 * 8 + 1 + 7;
@@ -30,10 +31,18 @@ pub struct Counts {
     /// Every entry.
     pub entries: u32,
     /// Those that no read needs once every snapshot is above them and no older SST is left out:
-    /// deletes, and versions with a newer one of the same key in this SST.
+    /// deletes, versions with a newer one of the same key in this SST, marks and what is over by one here.
     pub dead: u32,
-    /// Keys whose oldest entry here is a delete: it was made for a row in an older SST.
+    /// Keys whose oldest entry here is a delete: it was made for a row in an older SST. And of the
+    /// rows that a mark says are over ([`crate::over`]), those that are not in this SST.
     pub hides: u32,
+}
+
+/// A mark that a writer passed, and how many of the rows it is for were not here yet.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Ended {
+    by: over::Last,
+    left: u32,
 }
 
 impl Counts {
@@ -47,6 +56,29 @@ impl Counts {
         }
         self.hides = self.hides.saturating_add(u32::from(deleted));
         self.dead = self.dead.saturating_add(u32::from(deleted || !new_key));
+    }
+
+    /// Counts `e` if it is a mark, or a row that is over by the `last` one. False if it is neither.
+    pub(crate) fn over(
+        &mut self,
+        last: &mut Option<Ended>,
+        e: &EntryRef<'_>,
+        new_key: bool,
+    ) -> bool {
+        if let Some(rows) = over::rows(e).filter(|_| new_key) {
+            self.hides = self.hides.saturating_add(rows);
+            let by = over::Last::of(e);
+            *last = Some(Ended { by, left: rows });
+        } else if let Some(m) = last.as_mut().filter(|m| m.by.ends(e)) {
+            if new_key && m.left > 0 {
+                m.left -= 1;
+                self.hides -= 1;
+            }
+        } else {
+            return false;
+        }
+        self.dead = self.dead.saturating_add(1);
+        true
     }
 }
 
@@ -144,7 +176,8 @@ impl DbRow {
             dead: short()?,
             hides: short()?,
         };
-        if counts.dead > counts.entries || counts.hides > counts.dead {
+        // One mark hides any number of rows, but nothing is hidden without a dead entry.
+        if counts.dead > counts.entries || (counts.dead == 0 && counts.hides > 0) {
             return Err(Error::Corrupt("a directory row's counts"));
         }
         Ok(DbRow {

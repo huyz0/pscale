@@ -359,8 +359,8 @@ pub fn all_into(prefix: &[u8], start: &mut Vec<u8>, end: &mut Vec<u8>) {
     end.push(AFTER);
 }
 
-/// The key of a prefix alone is a mark that its rows or entries are over, in a database that is
-/// spread over groups, and none of them.
+/// The key of a prefix alone is the mark that its rows or entries are over (decision OQ-101), and none
+/// of them.
 fn pass_mark(start: &mut Vec<u8>) {
     if start.len() == PREFIX {
         start.push(0);

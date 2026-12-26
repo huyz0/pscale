@@ -30,11 +30,11 @@ use std::time::Duration;
 use cluster::World;
 use pscale_catalog::{Database, Error, Groups, key};
 use pscale_exec::types::Datum;
-use pscale_store::{Chunk, Ended, Store, StoreError};
+use pscale_store::{Ended, Store, StoreError, over};
 use pscale_txn::Isolation::{self, ReadCommitted, RepeatableRead};
 use pscale_txn::{LockMode, TxnError};
 use session::common::{self, run};
-use session::{Session, through};
+use session::{Session, numbers_with_rows, through};
 use spanning::{DB, ERROR, apart, start};
 
 const TABLES: u64 = 2; // The catalog's group is the first.
@@ -79,29 +79,6 @@ async fn prepare(w: &mut World, db: &Arc<Database>) {
     w.until(made).await;
 }
 
-/// The keys of `table` in its group, by index.
-async fn indexes_with_rows(s: &Session, table: u32) -> BTreeSet<u32> {
-    let mut prefix = DB.to_be_bytes().to_vec();
-    prefix.extend(table.to_be_bytes());
-    let end = [&prefix[..], &[0xff; 5]].concat();
-    let (view, mut c) = (s.txn.view().unwrap(), Chunk::new());
-    let at = s.txn.at(TABLES).await.unwrap();
-    let mut all = BTreeSet::new();
-    loop {
-        let ends = (
-            std::ops::Bound::Included(&prefix[..]),
-            std::ops::Bound::Excluded(&end[..]),
-        );
-        at.scan(view, ends.0, ends.1, &mut c).await.unwrap();
-        for i in 0..c.len() {
-            all.insert(u32::from_be_bytes(c.row(i).0[12..16].try_into().unwrap()));
-        }
-        if !c.more() {
-            return all;
-        }
-    }
-}
-
 type Running = Pin<Box<dyn Future<Output = ()>>>;
 
 /// `sql` is committed while a transaction at `iso` that is older inserts a row, and
@@ -111,9 +88,13 @@ async fn dies(sql: &'static str, iso: Isolation, lost: u64, after: u64) -> bool 
     let home = w.store(leaders[0], 1);
     let db = w.until(open(home)).await;
     prepare(&mut w, &db).await;
+    let mut k = session(&db, ReadCommitted);
+    w.until(k.ddl("create index k on t (b)")).await.unwrap();
+    w.until(k.commit()).await;
     let mut old = session(&db, iso);
     let t = w.until(old.catalog()).await;
-    let t = t.find("public", "t").unwrap().def.id;
+    let t = t.find("public", "t").unwrap();
+    let (t, k) = (t.def.id, t.indexes[0].id);
     let mut d = session(&db, ReadCommitted);
     w.until(d.ddl(sql)).await.unwrap();
     if sql.contains("table u") {
@@ -173,6 +154,7 @@ async fn dies(sql: &'static str, iso: Isolation, lost: u64, after: u64) -> bool 
         let once: BTreeSet<u32> = ids.iter().copied().collect();
         assert_eq!(ids.len(), once.len(), "{what}");
         let made = match sql.split(' ').next() {
+            _ if sql == "drop index k" => c.by_id(t).unwrap().indexes.is_empty(),
             Some("drop") => c.find("public", "t").is_none(),
             _ if sql.contains("table") => {
                 let u = c.find("public", "u");
@@ -185,10 +167,21 @@ async fn dies(sql: &'static str, iso: Isolation, lost: u64, after: u64) -> bool 
                 }
                 u.is_some()
             }
-            _ => !c.by_id(t).unwrap().indexes.is_empty(),
+            _ => c.by_id(t).unwrap().indexes.len() == 2,
         };
         if let Some(heard) = *defined.borrow() {
             assert_eq!(made, heard, "{what}");
+        }
+        // Its group knows that the rows and entries are over if and only if the catalog does.
+        let there = s.txn.at(TABLES).await.unwrap();
+        for id in [0, k] {
+            let mut mark = Vec::new();
+            key::begin(&mut mark, DB, t, id);
+            let gone = there.read_latest(&mark, |v| v.map(over::is_gone));
+            let of = c.by_id(t);
+            let is_there = of.is_some_and(|t| id == 0 || t.indexes.iter().any(|i| i.id == id));
+            let expected = (!is_there).then_some(of.is_none());
+            assert_eq!(gone.await.unwrap(), expected, "{what}, {id}");
         }
         if let Some(t) = c.by_id(t) {
             let rows = through(&s, t.def.id, 0, t.group).await;
@@ -202,7 +195,12 @@ async fn dies(sql: &'static str, iso: Isolation, lost: u64, after: u64) -> bool 
                 led_to.sort();
                 assert_eq!(led_to, rows, "{what}");
             }
-            assert_eq!(indexes_with_rows(&s, t.def.id).await, there, "{what}");
+            let mut left = numbers_with_rows(&s, t.def.id, TABLES).await;
+            if made && sql == "drop index k" {
+                // Until they are merged.
+                assert!(left.remove(&k), "{what}");
+            }
+            assert_eq!(left, there, "{what}");
             // Nobody holds the table's lock.
             s.ddl("drop table t").await.unwrap();
         }
@@ -236,6 +234,12 @@ fn an_index_is_there_whole_or_not_at_all() {
 fn a_table_dropped_is_gone_or_as_it_was() {
     sweep("drop table t", 1);
     sweep("drop table t", 2);
+}
+
+#[test]
+fn so_is_an_index() {
+    sweep("drop index k", 1);
+    sweep("drop index k", 2);
 }
 
 #[test]

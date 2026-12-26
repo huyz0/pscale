@@ -2,6 +2,67 @@
 # the gateway's `tests/oracle/differences.toml`.
 
 [[difference]]
+file = '''dropped_serial'''
+line = '''@B drop table t'''
+step = 10
+ours = '''
+done DROP TABLE
+ready T
+'''
+why = '''a transaction over several groups learns at COMMIT that it cannot go on (OQ-79)'''
+
+[[difference]]
+file = '''dropped_serial'''
+line = '''@B commit'''
+step = 11
+ours = '''
+error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+ready I
+'''
+why = '''it learns it here (OQ-79)'''
+
+[[difference]]
+file = '''dropped_serial'''
+line = '''@B drop table t'''
+step = 21
+ours = '''
+done DROP TABLE
+ready T
+'''
+why = '''a transaction over several groups learns at COMMIT that it cannot go on (OQ-79)'''
+
+[[difference]]
+file = '''dropped_serial'''
+line = '''@B commit'''
+step = 22
+ours = '''
+error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+ready I
+'''
+why = '''it learns it here (OQ-79)'''
+
+[[difference]]
+file = '''dropped_serial'''
+line = '''@B drop schema s cascade'''
+step = 54
+ours = '''
+notice | S NOTICE | C 00000 | M drop cascades to table s.t
+done DROP SCHEMA
+ready T
+'''
+why = '''a transaction over several groups learns at COMMIT that it cannot go on (OQ-79)'''
+
+[[difference]]
+file = '''dropped_serial'''
+line = '''@B commit'''
+step = 55
+ours = '''
+error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+ready I
+'''
+why = '''it learns it here (OQ-79)'''
+
+[[difference]]
 file = '''constraints'''
 line = '''insert into t values (9, 91)'''
 step = 42

@@ -88,8 +88,7 @@ impl Database {
             self.mark(txn, old)?;
         }
         self.forget_added_before(txn, of, width).await?;
-        self.read_as_rows(txn, (of, table.group), (old, heap))
-            .await?;
+        self.replace(txn, (of, table.group), (old, heap)).await?;
         // What it says of the rows has their number in it.
         for i in &table.searches {
             let id = self.take_id()?;

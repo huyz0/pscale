@@ -66,6 +66,9 @@ pub fn over_files(store: pscale_store::Settings) -> Store {
 /// The same, with the process's cell.
 pub fn over_cell(store: pscale_store::Settings) -> (Store, cell::Cell) {
     let mut cell = cell::Cell::default();
+    // Tiny files are replaced by the thousand while the store's clock hardly moves, and with too many left to
+    // delete no merge begins.
+    cell.fold.retire_after = Duration::ZERO;
     if store.txn.fold_bytes > 4 << 10 {
         let policy = cell.fold.policy;
         cell.fold = pscale_fold::Settings::default();

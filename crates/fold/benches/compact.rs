@@ -4,7 +4,8 @@
 //! version and the deletes. Throughput is input versions. Allocation counts are asserted in
 //! `tests/alloc.rs`; `scripts/compaction-oracle.sh --baseline` times Postgres 17's `VACUUM FULL` of the
 //! same rows for the comparison. `compact/tiny` and `compact/wide` merge rows of 8 and of 1000
-//! bytes, as `flush/tiny` and `flush/wide` do. `flush/rows` builds the L0 SST of a frozen part of 100-byte rows
+//! bytes, as `flush/tiny` and `flush/wide` do. `compact/tiny_over` and `flush/tiny_over` have the mark of a
+//! dropped table before all rows, beside `compact/tiny_gc` and `flush/tiny` without (AC-516). `flush/rows` builds the L0 SST of a frozen part of 100-byte rows
 //! (AC-139; its measure is `COPY` into a table with a primary key). `plan/dead` asks a full bucket when its
 //! dead rows are due (AC-479).
 
@@ -20,7 +21,7 @@ use pscale_fold::flush::flush;
 use pscale_sst::manifest::SstSet;
 use pscale_sst::read::MemObject;
 use pscale_sst::zone::NoZones;
-use pscale_sst::{Uncached, WriterOptions};
+use pscale_sst::{Uncached, WriterOptions, over};
 use std::hint::black_box;
 
 /// Rows in the run; each of the eight L0 SSTs rewrites an eighth of them.
@@ -40,9 +41,16 @@ fn row_key(i: u32) -> Vec<u8> {
     key(u64::from(i) % DBS + 1, 0, i / DBS as u32)
 }
 
+/// The key of a mark that a table is over which had the first rows of all.
+fn mark() -> Vec<u8> {
+    key(0, 0, 0)[..over::PREFIX].to_vec()
+}
+
 /// The set: a zstd run of `rows` rows (itself compacted from L0), and eight L0 SSTs that
 /// each update a distinct eighth of the rows, one in 64 of them a delete. Values have `len` bytes.
-fn setup(rows: u32, len: usize) -> (Store, SstSet, TestKeys, u64) {
+///
+/// `over`: a mark that a dropped table's rows are over lies before all of them.
+fn setup(rows: u32, len: usize, over: bool) -> (Store, SstSet, TestKeys, u64) {
     let keys = TestKeys::new();
     let mut store = Store {
         block_size: pscale_sst::WriterOptions::default().block_size,
@@ -76,6 +84,7 @@ fn setup(rows: u32, len: usize) -> (Store, SstSet, TestKeys, u64) {
                 };
                 (ts, op)
             })
+            .chain(over.then(|| (ts, Op::Put(mark(), over::value(9, true).to_vec()))))
             .collect();
         store.fold(&mut set, &batch, u64::from(round) + 1, &keys);
     }
@@ -110,7 +119,7 @@ fn job_bench(c: &mut Criterion, name: &str, horizon: u64, s: &(Store, SstSet, Te
     g.finish();
 }
 
-fn flush_bench(c: &mut Criterion, name: &str, rows: u32, len: usize) {
+fn flush_bench(c: &mut Criterion, name: &str, rows: u32, len: usize, over: bool) {
     let keys = TestKeys::new();
     let mut table = Memtable::new();
     for i in 0..rows {
@@ -119,6 +128,12 @@ fn flush_bench(c: &mut Criterion, name: &str, rows: u32, len: usize) {
         let ts = Timestamp::from_u64(u64::from(i) + 1);
         table
             .apply(&key(1, 0, k), ts, Some(&value(k, 0, len)))
+            .unwrap();
+    }
+    if over {
+        let ts = Timestamp::from_u64(u64::from(rows) + 1);
+        table
+            .apply(&mark(), ts, Some(&over::value(9, true)))
             .unwrap();
     }
     let opts = WriterOptions {
@@ -168,15 +183,19 @@ fn due_bench(c: &mut Criterion) {
 /// Runs every benchmark of the crate.
 pub fn benches() {
     let mut c = Criterion::default().configure_from_args();
-    flush_bench(&mut c, "rows", 2 * ROWS, 100);
-    flush_bench(&mut c, "tiny", 2 * ROWS, 8);
-    flush_bench(&mut c, "wide", ROWS / 2, 1000);
-    let s = setup(ROWS, 170);
+    flush_bench(&mut c, "rows", 2 * ROWS, 100, false);
+    flush_bench(&mut c, "tiny", 2 * ROWS, 8, false);
+    flush_bench(&mut c, "tiny_over", 2 * ROWS, 8, true);
+    flush_bench(&mut c, "wide", ROWS / 2, 1000, false);
+    let s = setup(ROWS, 170, false);
     job_bench(&mut c, "merge", 0, &s);
     job_bench(&mut c, "gc", s.3, &s);
-    let s = setup(ROWS, 8);
+    let s = setup(ROWS, 8, false);
     job_bench(&mut c, "tiny", 0, &s);
-    let s = setup(ROWS / 4, 1000);
+    job_bench(&mut c, "tiny_gc", s.3, &s);
+    let s = setup(ROWS, 8, true);
+    job_bench(&mut c, "tiny_over", s.3, &s);
+    let s = setup(ROWS / 4, 1000, false);
     job_bench(&mut c, "wide", 0, &s);
     due_bench(&mut c);
 }

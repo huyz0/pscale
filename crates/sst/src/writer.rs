@@ -14,8 +14,10 @@ use crate::error::{Error, Result};
 use crate::heads::common_prefix;
 use crate::index::{BlockMeta, FLAG_CONTINUES, Handle, assemble};
 use crate::meta::{self, Counts, DB_LEN, MAX_PREFIXES, MAX_TOMBSTONE_BYTES, MAX_TOMBSTONES};
+use crate::over;
 use crate::reader::successor;
 use crate::ribbon;
+use crate::row::Ended;
 use crate::zone::{MAX_ZONE_COLUMNS, Zone, ZoneExtractor};
 use std::io::Write;
 use std::sync::Arc;
@@ -119,6 +121,7 @@ pub struct SstWriter<'k, W: Write, Z: ZoneExtractor> {
     tombstone_bytes: usize,
     entries: u64,
     last_kind: Kind,
+    ended: Option<Ended>,
     data_bytes: u64,
     min_ts: u64,
     max_ts: u64,
@@ -192,6 +195,7 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
             tombstone_bytes: 0,
             entries: 0,
             last_kind: Kind::Put,
+            ended: None,
             data_bytes: 0,
             min_ts: u64::MAX,
             max_ts: 0,
@@ -298,7 +302,9 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
         }
         d.entries += 1;
         // Most entries are the only one of their key, and are done with one look.
-        if !new_key || e.kind == Kind::Delete {
+        let ends = self.ended.is_some() || e.key.len() == over::PREFIX;
+        let over = ends && d.counts.over(&mut self.ended, &e, new_key);
+        if !over && (!new_key || e.kind == Kind::Delete) {
             d.counts.dead(e.kind, new_key, self.last_kind);
         }
         self.last_kind = e.kind;

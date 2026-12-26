@@ -143,7 +143,7 @@ impl Database {
     }
 
     /// To who has read of the rows of `table` or of its indexes, they are deleted.
-    fn take_away(&self, txn: &Txn, table: &Table) -> Result<(), Error> {
+    pub(crate) fn take_away(&self, txn: &Txn, table: &Table) -> Result<(), Error> {
         if self.is_spread() {
             // The keys that are written as their numbers go say so.
             return Ok(());

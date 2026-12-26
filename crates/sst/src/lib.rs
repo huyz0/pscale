@@ -32,6 +32,7 @@ pub mod manifest;
 mod many;
 pub mod merge;
 pub mod meta;
+pub mod over;
 pub mod read;
 pub mod reader;
 pub mod region;

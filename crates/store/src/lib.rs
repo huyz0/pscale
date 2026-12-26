@@ -61,7 +61,7 @@ pub use many::LOOKUPS;
 pub use member::{Cluster, Peers};
 pub use part::{At, Later, PART, Pipe};
 pub use pin::Pin;
-pub use pscale_sst::KeyRange;
+pub use pscale_sst::{KeyRange, over};
 pub use sight::{Sight, Start};
 pub use store::{GroupSettings, Settings, Store};
 pub use txn::{Ended, Limits, Txn, blocking};
