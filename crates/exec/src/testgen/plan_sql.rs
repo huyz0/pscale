@@ -58,6 +58,7 @@ pub fn plan(p: &PhysicalPlan) -> Result<String> {
             }
             q
         }
+        PhysicalPlan::Gather { input } => return plan(input),
         PhysicalPlan::Filter { input, predicate } => {
             let s = names(&input.schema()?, "c");
             format!(

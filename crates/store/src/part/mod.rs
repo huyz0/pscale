@@ -7,6 +7,7 @@
 
 mod at;
 pub(crate) mod behind;
+mod fragments;
 mod hosted;
 mod remote;
 mod rows;
@@ -24,6 +25,7 @@ use pscale_txn::{
 };
 
 pub use at::At;
+pub use fragments::{Elsewhere, Fragment, Fragments, Led, Over};
 use hosted::Hosted;
 pub(crate) use remote::Asked;
 pub(crate) use remote::Remote;
@@ -56,10 +58,17 @@ struct State {
     saves: Vec<u32>,
     pins: Vec<Point>,
     parts: BTreeMap<GroupId, Part>,
-    /// Scans over other nodes' rows so far.
+    /// Scans over other nodes' rows so far, and fragments there.
     scans: u64,
     /// The row that was locked along with its table for the statement of a view, if one was.
     locked: Option<Locked>,
+}
+
+impl State {
+    fn next_scan(&mut self) -> u64 {
+        self.scans += 1;
+        self.scans
+    }
 }
 
 /// A row on another node that a statement has locked already, and which is as its view shows it.
@@ -209,7 +218,7 @@ impl Across {
                 }
             }
             Tell::Limits(limits) => s.limits = limits,
-            Tell::Fail | Tell::Cancel(_) => {}
+            Tell::Fail | Tell::Cancel(_) | Tell::Leave(_) => {}
         }
         s.parts.values().for_each(|p| p.tell(what));
     }
@@ -265,6 +274,18 @@ impl Across {
 }
 
 impl Txn {
+    /// [`at`](Self::at) of a group whose rows are at hand; none if they have to be asked for.
+    #[inline]
+    pub fn at_hand(&self, group: GroupId) -> Option<At<'_>> {
+        let is = { self.across.as_ref() }.is_none_or(|a| a.home.group == group && self.is_open());
+        is.then(|| At {
+            txn: self,
+            part: None,
+            copies: Vec::new(),
+            beside: Vec::new(),
+        })
+    }
+
     /// The rows of `group`, one of those that the transaction's database is spread over: the
     /// operations of [`Txn`] on them. For the group the transaction began in too.
     pub async fn at(&self, group: GroupId) -> Result<At<'_>, StoreError> {

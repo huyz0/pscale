@@ -16,7 +16,11 @@ use oracle::{dir, scripts};
 #[test]
 fn sessions_answer_as_postgres_does() {
     // All at once: they mostly wait for sleeps and locks.
-    oracle::all_answer_as_recorded(64, &[], &[], || {
+    let of = oracle::Of {
+        at_once: 64,
+        ..Default::default()
+    };
+    oracle::all_answer_as_recorded(&of, || {
         let server = server::start(pscale_gateway::Settings::default());
         (server.addr.clone(), server)
     });
@@ -63,7 +67,7 @@ fn record() {
             );
         }
         let theirs = oids.iter().fold(text, |t, (oid, own)| t.replace(own, oid));
-        let got = script::transcript(&script::run(&addr, &theirs, &[]));
+        let got = script::transcript(&script::run(&addr, &[], &theirs, &[]));
         let got = oids.iter().fold(got, |t, (oid, own)| t.replace(oid, own));
         std::fs::write(dir().join(format!("{name}.out")), client::numbered(&got)).unwrap();
     }

@@ -9,6 +9,7 @@ use super::super::default::{self, check_text, default_text};
 use super::{CreateTable, NewCheck, NewTable, constraint};
 use crate::bind::inner;
 use crate::catalog::TableDef;
+use crate::division::Place;
 use crate::error::{SqlError, SqlResult, SqlState};
 
 /// Makes up a name for a `CHECK` that reads the column given alone, or several, unlike the names
@@ -108,6 +109,7 @@ impl NewTable<'_> {
             heap: 0,
             made: None,
             divided: None,
+            place: Place::Home,
         };
         for k in std::mem::take(&mut self.conditions) {
             let none = Node::default();

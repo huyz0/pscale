@@ -30,6 +30,7 @@ mod memo;
 mod nearest;
 mod operator;
 mod order;
+mod places;
 mod prefix;
 mod project;
 mod query;
@@ -56,7 +57,7 @@ use crate::plan::{IndexRef, JoinKind, PhysicalPlan, SetCall};
 use crate::scalar::eval::Env;
 use crate::types::{Field, Schema};
 
-pub use agg::HashAggregate;
+pub use agg::{HashAggregate, merges};
 pub use append::Append;
 pub use basic::{Filter, ValuesOp};
 pub(crate) use checked::{Again, Node, check};
@@ -70,12 +71,15 @@ pub use lock::LockRows;
 pub use matching::{Matching, reads};
 pub use nearest::Nearest;
 pub use operator::{BoxedOp, Operator};
+use places::Places;
 pub use project::Project;
 pub use query::{Ready, Run, Settings, collect, run_query};
 pub use ranking::Ranking;
 pub use scan::{Access, Scan, sole_row};
 pub use sort::Sort;
-pub use source::{Found, KeyEnd, Matched, Near, RowCursor, Sought, TableSource, ToLock};
+pub use source::{
+    Found, KeyEnd, Matched, Near, Pieces, RowCursor, Rows, Sought, TableSource, ToLock,
+};
 pub use wanted::{Wanted, WantedKeys};
 pub use watch::{Seen, Told, Watch};
 pub use window::Window;
@@ -404,6 +408,14 @@ fn build_op(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Boxe
         }
         PhysicalPlan::First { input, on } => {
             Box::new(first::First::new(whole(0, input)?, on.clone(), budget))
+        }
+        PhysicalPlan::Gather { input } => {
+            let of = &node.again[0];
+            if let Some(watch) = with.watch {
+                watch.copied(input, &of.plan);
+            }
+            let with = (with.shared.cloned(), with.watch.cloned());
+            Box::new(Places::new(Arc::clone(of), schema, budget, with))
         }
         PhysicalPlan::Nearest { .. } | PhysicalPlan::Matching { .. } => {
             few::build(plan, node, budget, (with.shared, with.watch))

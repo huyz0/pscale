@@ -23,6 +23,7 @@ impl PhysicalPlan {
             }
             PhysicalPlan::PkGet { key, filter, .. } => key.iter().chain(filter).collect(),
             PhysicalPlan::Keyed { .. }
+            | PhysicalPlan::Gather { .. }
             | PhysicalPlan::Append { .. }
             | PhysicalPlan::First { .. }
             | PhysicalPlan::Common { .. }
@@ -97,6 +98,7 @@ impl PhysicalPlan {
             | PhysicalPlan::IndexProbe { .. }
             | PhysicalPlan::PkGet { .. } => vec![],
             PhysicalPlan::Keyed { input, .. }
+            | PhysicalPlan::Gather { input }
             | PhysicalPlan::Filter { input, .. }
             | PhysicalPlan::Project { input, .. }
             | PhysicalPlan::Expand { input, .. }

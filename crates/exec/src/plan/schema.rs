@@ -61,6 +61,7 @@ impl PhysicalPlan {
                 self.check_keys(table)?;
                 project(&table.columns, projection)
             }
+            PhysicalPlan::Gather { input } => input.schema(),
             PhysicalPlan::Keyed { input, pins, .. } => parts::keyed(input, *pins),
             PhysicalPlan::Filter { input, predicate } => {
                 let s = input.schema()?;

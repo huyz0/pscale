@@ -7,21 +7,22 @@ use std::time::Duration;
 
 use pscale_catalog::{Database, Groups, Unnamed};
 use pscale_crypto::SecureRandom;
-use pscale_exec::memory::{Pool, Share};
 use pscale_exec::ops::Helpers;
 use pscale_exec::scalar::session::Session as Calls;
 use pscale_sim::{Clock, SimTime};
 use pscale_sql::cache::PlanCache;
-use pscale_store::{Store, StoreError};
+use pscale_store::{Fragments, Store, StoreError};
 use pscale_wire::scram::Verifier;
 use pscale_wire::startup::Startup;
 use pscale_wire::{CancelFlag, PgError, Service};
 
 use crate::databases::{DIRECTORY, Databases};
 use crate::error::{Result, elsewhere};
+use crate::fragments::{Ran, Runner};
 use crate::host::{Caller, Lent};
 use crate::search::{Keeper, Searches};
 use crate::session::Session;
+use crate::shares::{Own, Shares};
 use crate::source::sizes::Sizes;
 use crate::stop::{Deadlines, Stop};
 
@@ -68,8 +69,8 @@ pub(crate) struct Open {
     pub(crate) data: Arc<Database>,
     pub(crate) plans: Mutex<PlanCache>,
     pub(crate) sizes: Sizes,
-    /// Its part of the memory for all queries.
-    pub(crate) memory: Arc<Share>,
+    /// Its part of what the node has.
+    pub(crate) own: Arc<Own>,
     /// What keeps its search indexes, on a server that has any.
     pub(crate) keeper: Option<Arc<Keeper>>,
 }
@@ -92,8 +93,8 @@ pub(crate) struct Shared {
     pub(crate) deadlines: Arc<Deadlines>,
     pub(crate) databases: Databases,
     searches: Option<Searches>,
-    /// What all queries keep.
-    memory: Arc<Pool>,
+    /// What each database has of the node.
+    shares: Arc<Shares>,
     clock: Box<dyn Clock + Send + Sync>,
     /// Makes a session its source of random bytes.
     random: Randoms,
@@ -102,6 +103,8 @@ pub(crate) struct Shared {
     asleep: Arc<AtomicUsize>,
     /// How many were ever opened: the last one's number.
     opened: AtomicU64,
+    /// Of the fragments that other nodes sent.
+    ran: Arc<Ran>,
 }
 
 /// Makes sources of random bytes that nobody can foretell: one for each session.
@@ -201,7 +204,7 @@ impl Tenure {
             data,
             plans: Mutex::new(PlanCache::new(node.settings.plan_cache)),
             sizes: Sizes::default(),
-            memory: node.memory.share(),
+            own: node.shares.of(id),
             keeper,
         });
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
@@ -258,7 +261,7 @@ impl Gateway {
         };
         Gateway {
             shared: Arc::new(Shared {
-                memory: Pool::new(settings.all_query_memory),
+                shares: Arc::new(Shares::new(settings.all_query_memory)),
                 settings,
                 deadlines: Arc::default(),
                 databases,
@@ -268,6 +271,7 @@ impl Gateway {
                 sessions: AtomicUsize::new(0),
                 asleep: Arc::default(),
                 opened: AtomicU64::new(0),
+                ran: Arc::default(),
             }),
             groups: groups.into_iter().map(|(g, s)| (g, group(s))).collect(),
             users,
@@ -282,6 +286,22 @@ impl Gateway {
             shared.searches = Some(searches);
         }
         self
+    }
+
+    /// What runs the fragments of plans that other nodes send, for [`Store::run_fragments`].
+    pub fn fragments(&self) -> Arc<dyn Fragments> {
+        let settings = &self.shared.settings;
+        Arc::new(Runner::new(
+            settings.helpers.clone(),
+            settings.query_memory,
+            Arc::clone(&self.shared.shares),
+            Arc::clone(&self.shared.ran),
+        ))
+    }
+
+    /// What they did so far.
+    pub fn ran(&self) -> Arc<Ran> {
+        Arc::clone(&self.shared.ran)
     }
 
     /// The deadlines of its statements, which the node's clock ticks.

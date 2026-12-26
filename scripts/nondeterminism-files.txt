@@ -29,6 +29,7 @@ crates/node/benches/matching.rs  times searches for words through a running serv
 crates/node/benches/nearest.rs  times nearest rows through a running server: Instant and a server of its own
 crates/node/benches/transfer.rs  times transfers between running servers under several clients: Instant and threads
 crates/node/benches/contend.rs  times clients that are in each other's way at running servers: Instant and threads
+crates/node/benches/fragments.rs  times queries over three running servers: Instant and threads
 crates/node/benches/support/nodes.rs  waits for running servers by Instant
 crates/txn/benches/spread.rs  times two parts of one iteration apart by Instant, which Criterion does not do
 crates/exec/src/scalar/jsonpath/run/tests.rs  evaluates the deepest paths and documents on a thread with the stack that a server's have
@@ -64,6 +65,7 @@ crates/node/src/pipes.rs  a message to a full channel waits for its turn as a ta
 crates/node/tests/cluster.rs  real nodes over TCP, waited for by Instant
 crates/node/tests/cluster_copied.rs  clients on threads while nodes stop
 crates/node/tests/cluster_kill.rs  real processes killed under load, timed by Instant
+crates/node/tests/cluster_fragments.rs  waits until parts of real nodes are over
 crates/node/tests/cluster_sessions.rs  clients on threads while nodes stop
 crates/node/tests/cluster_tables.rs  clients on threads that wait for each other's locks
 crates/node/tests/cluster_groups.rs  clients on threads while nodes stop
@@ -100,6 +102,7 @@ crates/pager/src/tests/failing.rs  as reading.rs, and how long a search takes th
 crates/pager/src/tests/closing.rs  as reading.rs, and closing beside readers
 crates/pager/src/member.rs  Instant, for how long who reads a page has waited
 crates/pager/src/tests/refused.rs  the time of a failure that a test makes
+crates/gateway/src/fragments/run.rs  spawn_blocking: a fragment works on a thread of its own while the part of its transaction takes messages; what it gives does not depend on when
 crates/gateway/src/search.rs  Instant, for how long a statement waits for an index: it scans after, with the same rows
 crates/gateway/src/source/sizes.rs  Instant, for how long ago a table's size was asked for: a plan depends on it, no answer does
 crates/bucket/tests/tap_threads.rs  commits on one thread while another empties a tap: only a real one shows that neither waits

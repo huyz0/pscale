@@ -7,7 +7,7 @@ mod memory;
 
 use std::sync::Arc;
 
-use crate::division::Division;
+use crate::division::{Division, Place};
 use crate::search::SearchIndex;
 use crate::types::SqlType;
 
@@ -144,6 +144,8 @@ pub struct TableDef {
     pub divided: Option<Arc<Division>>,
     /// The query that gave it its rows, if it is a materialized view.
     pub made: Option<Arc<Materialized>>,
+    /// Where its rows are, if it is not divided.
+    pub place: Place,
 }
 
 impl TableDef {
@@ -210,6 +212,7 @@ impl ViewDef {
             heap: self.id,
             made: None,
             divided: None,
+            place: Place::Home,
         }
     }
 }

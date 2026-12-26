@@ -43,6 +43,12 @@ impl Numeric {
         }
     }
 
+    /// The value of these parts; none if no value has them.
+    pub(crate) fn of_parts(mantissa: i128, scale: u16) -> Option<Numeric> {
+        let special = scale == Numeric::SPECIAL && !(-1..=1).contains(&mantissa);
+        (mantissa != i128::MIN && !special).then_some(Numeric { mantissa, scale })
+    }
+
     /// Whether this is `NaN` or an infinity.
     pub fn is_special(self) -> bool {
         self.scale == Numeric::SPECIAL

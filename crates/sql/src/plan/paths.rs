@@ -193,7 +193,7 @@ fn no_whole(mut p: P) -> P {
 
 /// `p` with each input replaced by `f` of it; called before its inputs are rewritten, so no
 /// hash join is among them yet.
-fn map_children(p: P, f: &mut impl FnMut(P) -> P) -> P {
+pub(super) fn map_children(p: P, f: &mut impl FnMut(P) -> P) -> P {
     let mut g = |b: Box<P>| Box::new(f(*b));
     match p {
         P::Filter { input, predicate } => P::Filter {

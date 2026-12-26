@@ -26,7 +26,7 @@ use pscale_exec::types::Field;
 use pscale_sql::cache::{CacheKey, PlanCache};
 use pscale_sql::plan::{PlanSettings, program::Program};
 use pscale_sql::types::SqlType;
-use pscale_sql::{Catalog, ColumnDef, MemCatalog, Settings, TableDef};
+use pscale_sql::{Catalog, ColumnDef, MemCatalog, Place, Settings, TableDef};
 
 #[global_allocator]
 static JEMALLOC: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
@@ -62,6 +62,7 @@ fn define(id: u32, t: &tables::Table) -> (TableDef, TableRef) {
         heap: 0,
         made: None,
         divided: None,
+        place: Place::Home,
     };
     let fields = t.columns.iter().enumerate();
     let read = TableRef {

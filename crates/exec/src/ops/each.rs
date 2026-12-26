@@ -12,7 +12,7 @@ use super::{BoxedOp, Building, Node, check};
 use crate::batch::{Batch, Column, Sel, push_default};
 use crate::error::{ExecError, Result, SqlState};
 use crate::eval::{Val, room::Room};
-use crate::plan::{Gives, InitValue, PhysicalPlan, Subplan};
+use crate::plan::{Gives, InitValue, Subplan};
 use crate::types::{Datum, SqlType};
 
 /// What is kept of such a subquery from run to run.
@@ -58,13 +58,7 @@ fn changing(init: &[InitValue], index: usize, of: Vec<usize>) -> Vec<usize> {
 
 /// Whether a run of `init`, all that is of one subquery, may give another value for the same row.
 fn is_volatile(init: &[InitValue]) -> bool {
-    fn draws(p: &PhysicalPlan) -> bool {
-        p.exprs().into_iter().any(|e| e.is_volatile()) || p.children().into_iter().any(draws)
-    }
-    init.iter().any(|v| match v {
-        InitValue::Expr(e) => e.is_volatile(),
-        v => v.plans().any(draws),
-    })
+    init.iter().any(InitValue::is_volatile)
 }
 
 /// A subquery that runs for each row.

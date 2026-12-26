@@ -207,6 +207,25 @@ fn valid_bytes(step: Step, v: &[u8]) -> Result<()> {
     }
 }
 
+/// Whether each value that `is_there` is one of `kind`, a type whose values are bytes: those of the `i`th lie in
+/// `data` from `offsets[i]` to the next.
+pub(crate) fn are_whole(
+    kind: TypeKind,
+    (offsets, data): (&[u32], &[u8]),
+    is_there: impl Fn(usize) -> bool,
+) -> bool {
+    let step = Step::of(kind, true);
+    match step {
+        Step::Bytea => return true,
+        Step::Bytes if block::all_utf8(offsets, data) => return true,
+        _ => {}
+    }
+    let mut each = offsets.windows(2).enumerate();
+    each.all(|(i, w)| {
+        !is_there(i) || valid_bytes(step, &data[w[0] as usize..w[1] as usize]).is_ok()
+    })
+}
+
 #[cold]
 fn truncated() -> ExecError {
     corrupt("truncated".into())

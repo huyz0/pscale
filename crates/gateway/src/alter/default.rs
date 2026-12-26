@@ -14,7 +14,7 @@ use pscale_sql::cache::PlanCache;
 use pscale_sql::plan::Program;
 use pscale_sql::plan::program::Write;
 use pscale_sql::types::{INT8, SqlType, VECTOR};
-use pscale_sql::{Catalog, ColumnDef, MemCatalog, SqlError, TableDef};
+use pscale_sql::{Catalog, ColumnDef, MemCatalog, Place, SqlError, TableDef};
 
 use crate::guc::follow;
 use crate::session::Session;
@@ -121,6 +121,7 @@ impl Session {
             heap: 0,
             made: None,
             divided: None,
+            place: Place::Home,
         });
         let d = self.gucs.get();
         let mut key = self.key.clone();

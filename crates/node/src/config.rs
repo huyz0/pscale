@@ -66,6 +66,8 @@ pub struct Config {
     pub sql: pscale_gateway::Settings,
     /// How far this machine's clock is from true time at most, if that is known.
     pub clock_error: Option<Duration>,
+    /// Whether it runs fragments of the plans of other nodes; one of before there were any does not.
+    pub fragments: bool,
     /// The other nodes, if it has any.
     pub cluster: Option<Membership>,
 }
@@ -98,6 +100,7 @@ impl Default for Config {
             direct: true,
             sql: pscale_gateway::Settings::default(),
             clock_error: None,
+            fragments: true,
             cluster: None,
         }
     }

@@ -115,65 +115,92 @@ pub enum SqlState {
     Source(&'static str),
 }
 
-impl SqlState {
-    /// The five-character code.
-    pub fn code(self) -> &'static str {
-        match self {
-            SqlState::FeatureNotSupported => "0A000",
-            SqlState::CardinalityViolation => "21000",
-            SqlState::NumericValueOutOfRange => "22003",
-            SqlState::DivisionByZero => "22012",
-            SqlState::InvalidTextRepresentation => "22P02",
-            SqlState::InvalidDatetimeFormat => "22007",
-            SqlState::SubstringError => "22011",
-            SqlState::InvalidArgumentForPowerFunction => "2201F",
-            SqlState::InvalidRegularExpression => "2201B",
-            SqlState::InvalidUseOfEscapeCharacter => "2200C",
-            SqlState::InvalidArgumentForLog => "2201E",
-            SqlState::InvalidArgumentForWidthBucket => "2201G",
-            SqlState::DataException => "22000",
-            SqlState::ArraySubscriptError => "2202E",
-            SqlState::NullValueNotAllowed => "22004",
-            SqlState::DuplicateJsonKey => "22030",
-            SqlState::InvalidArgumentForSqlJsonDatetimeFunction => "22031",
-            SqlState::InvalidSqlJsonSubscript => "22033",
-            SqlState::NonNumericSqlJsonItem => "22036",
-            SqlState::SingletonSqlJsonItemRequired => "22038",
-            SqlState::SqlJsonArrayNotFound => "22039",
-            SqlState::SqlJsonMemberNotFound => "2203A",
-            SqlState::SqlJsonNumberNotFound => "2203B",
-            SqlState::SqlJsonObjectNotFound => "2203C",
-            SqlState::UndefinedObject => "42704",
-            SqlState::InvalidEscapeSequence => "22025",
-            SqlState::StringDataLengthMismatch => "22026",
-            SqlState::StringDataRightTruncation => "22001",
-            SqlState::DatetimeFieldOverflow => "22008",
-            SqlState::InvalidTimeZoneDisplacementValue => "22009",
-            SqlState::IntervalFieldOverflow => "22015",
-            SqlState::InternalError => "XX000",
-            SqlState::InvalidParameterValue => "22023",
-            SqlState::InvalidPrecedingOrFollowingSize => "22013",
-            SqlState::InvalidArgumentForNtile => "22014",
-            SqlState::InvalidArgumentForNthValue => "22016",
-            SqlState::InvalidRowCountInLimitClause => "2201W",
-            SqlState::InvalidRowCountInResultOffsetClause => "2201X",
-            SqlState::SyntaxError => "42601",
-            SqlState::DatatypeMismatch => "42804",
-            SqlState::UndefinedFunction => "42883",
-            SqlState::UndefinedColumn => "42703",
-            SqlState::UndefinedTable => "42P01",
-            SqlState::UndefinedParameter => "42P02",
-            SqlState::OutOfMemory => "53200",
-            SqlState::ProgramLimitExceeded => "54000",
-            SqlState::StatementTooComplex => "54001",
-            SqlState::CharacterNotInRepertoire => "22021",
-            SqlState::UntranslatableCharacter => "22P05",
-            SqlState::QueryCanceled => "57014",
-            SqlState::AdminShutdown => "57P01",
-            SqlState::DataCorrupted => "XX001",
-            SqlState::Source(code) => code,
+/// The codes, and the states back from them.
+macro_rules! codes {
+    ($($state:ident $code:literal)*) => {
+        impl SqlState {
+            /// The five-character code.
+            pub fn code(self) -> &'static str {
+                match self {
+                    $(SqlState::$state => $code,)*
+                    SqlState::Source(code) => code,
+                }
+            }
+
+            /// The state with this code, which another node's executor or tables raised: an internal error if no
+            /// other is known by it.
+            pub fn of_code(code: &str) -> SqlState {
+                match code {
+                    $($code => SqlState::$state,)*
+                    _ => {
+                        let known = SOURCES.iter().find(|c| **c == code);
+                        known.map_or(SqlState::InternalError, |c| SqlState::Source(c))
+                    }
+                }
+            }
         }
-    }
+    };
+}
+
+/// The codes that tables raise beside those that have a state here.
+const SOURCES: [&str; 14] = [
+    "08007", "25001", "25006", "25P01", "25P02", "40001", "40P01", "53000", "53400", "55P03",
+    "3B001", "57P03", "58000", "58030",
+];
+
+codes! {
+    FeatureNotSupported "0A000"
+    CardinalityViolation "21000"
+    NumericValueOutOfRange "22003"
+    DivisionByZero "22012"
+    InvalidTextRepresentation "22P02"
+    InvalidDatetimeFormat "22007"
+    SubstringError "22011"
+    InvalidArgumentForPowerFunction "2201F"
+    InvalidRegularExpression "2201B"
+    InvalidUseOfEscapeCharacter "2200C"
+    InvalidArgumentForLog "2201E"
+    InvalidArgumentForWidthBucket "2201G"
+    DataException "22000"
+    ArraySubscriptError "2202E"
+    NullValueNotAllowed "22004"
+    DuplicateJsonKey "22030"
+    InvalidArgumentForSqlJsonDatetimeFunction "22031"
+    InvalidSqlJsonSubscript "22033"
+    NonNumericSqlJsonItem "22036"
+    SingletonSqlJsonItemRequired "22038"
+    SqlJsonArrayNotFound "22039"
+    SqlJsonMemberNotFound "2203A"
+    SqlJsonNumberNotFound "2203B"
+    SqlJsonObjectNotFound "2203C"
+    UndefinedObject "42704"
+    InvalidEscapeSequence "22025"
+    StringDataLengthMismatch "22026"
+    StringDataRightTruncation "22001"
+    DatetimeFieldOverflow "22008"
+    InvalidTimeZoneDisplacementValue "22009"
+    IntervalFieldOverflow "22015"
+    InternalError "XX000"
+    InvalidParameterValue "22023"
+    InvalidPrecedingOrFollowingSize "22013"
+    InvalidArgumentForNtile "22014"
+    InvalidArgumentForNthValue "22016"
+    InvalidRowCountInLimitClause "2201W"
+    InvalidRowCountInResultOffsetClause "2201X"
+    SyntaxError "42601"
+    DatatypeMismatch "42804"
+    UndefinedFunction "42883"
+    UndefinedColumn "42703"
+    UndefinedTable "42P01"
+    UndefinedParameter "42P02"
+    OutOfMemory "53200"
+    ProgramLimitExceeded "54000"
+    StatementTooComplex "54001"
+    CharacterNotInRepertoire "22021"
+    UntranslatableCharacter "22P05"
+    QueryCanceled "57014"
+    AdminShutdown "57P01"
+    DataCorrupted "XX001"
 }
 
 /// An error with its SQLSTATE and Postgres's message text where there is one.
@@ -243,3 +270,23 @@ impl std::error::Error for ExecError {}
 
 /// The executor's result.
 pub type Result<T, E = ExecError> = std::result::Result<T, E>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_state_is_known_by_its_code() {
+        for state in [
+            SqlState::DivisionByZero,
+            SqlState::OutOfMemory,
+            SqlState::Source("40001"),
+            SqlState::Source("58030"),
+        ] {
+            assert_eq!(SqlState::of_code(state.code()), state);
+        }
+        for code in ["", "4000", "P0001"] {
+            assert_eq!(SqlState::of_code(code), SqlState::InternalError);
+        }
+    }
+}

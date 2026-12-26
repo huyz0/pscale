@@ -48,7 +48,7 @@ pub struct Derived {
 }
 
 /// What pgvector's settings ask of a search, at the least.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Look {
     /// `hnsw.ef_search`: how many vectors it looks at closely.
     pub depth: usize,
@@ -95,6 +95,7 @@ impl Derived {
                 seqscan: on("enable_seqscan"),
                 hashjoin: on("enable_hashjoin"),
                 nestloop: on("enable_nestloop"),
+                fragments: on("pscale.fragments"),
                 join_order: None,
             },
             style: Style {

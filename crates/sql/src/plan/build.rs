@@ -64,6 +64,8 @@ pub(crate) struct Builder<'a> {
     /// Those over their vectors, and over their words.
     pub near: super::nearest::Near,
     pub words: super::matching::Words,
+    /// Where the rows of every table are that are not here.
+    pub places: super::gather::Places,
     /// The columns the statement reads; a scan produces only these. Empty: all.
     pub needed: std::collections::BTreeSet<ColId>,
     /// Those read other than as arguments of calls that give rows.
@@ -388,13 +390,12 @@ impl Builder<'_> {
             columns: i.columns.clone(),
             unique: i.unique,
         });
-        self.indexes
-            .insert(u64::from(table.id), primary.chain(others).collect());
+        let id = u64::from(table.id);
+        self.indexes.insert(id, primary.chain(others).collect());
+        super::gather::note(&mut self.places, table);
         if !table.searches.is_empty() {
-            let near = super::nearest::of(table);
-            self.near.insert(u64::from(table.id), near);
-            let words = super::matching::of(table);
-            self.words.insert(u64::from(table.id), words);
+            self.near.insert(id, super::nearest::of(table));
+            self.words.insert(id, super::matching::of(table));
         }
         let filter = pred.map(|p| Lowerer { layout: cols }.expr(p)).transpose()?;
         let mut projection: Vec<usize> = (0..cols.len()).filter(|&i| self.reads(cols[i])).collect();

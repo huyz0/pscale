@@ -146,8 +146,36 @@ impl Peers for Links {
                 }
             };
             let line = Line::new(Links::open(self, to)?, Arc::clone(&self.asked));
+            let line = line.to(to, self.network.get()?);
             Some(Box::new(line) as Box<dyn Pipe>)
         })
+    }
+}
+
+/// The first byte of the question which fragments of plans a node runs ([`Store::fragments`]). A node of before
+/// there were any does not know it, and lets go of the channel.
+const FRAGMENTS: u8 = 0xfd;
+/// How long it has to say so.
+const SAY: Duration = Duration::from_secs(1);
+
+/// What the node at the other end of `c` says to [`FRAGMENTS`]: 0 if it does not know the question. None if
+/// it says nothing in time.
+pub(crate) async fn fragments(c: Channel) -> Option<u32> {
+    let said = async {
+        c.send(&[FRAGMENTS]).await.ok()?;
+        let said = c.recv(4).await.ok()??;
+        c.finish();
+        Some(u32::from_le_bytes((&said[..]).try_into().ok()?))
+    };
+    let said = tokio::time::timeout(SAY, said).await.ok()?;
+    Some(said.unwrap_or(0))
+}
+
+/// The answer to [`FRAGMENTS`].
+async fn tell_fragments(version: u32, c: Channel) {
+    if c.send(&version.to_le_bytes()).await.is_ok() {
+        c.finish();
+        c.gone().await;
     }
 }
 
@@ -183,6 +211,8 @@ impl Handler for Inbox {
             };
             if first.first() == Some(&PART) {
                 store.serve_part(first, Line::new(c, Arc::default())).await;
+            } else if first[..] == [FRAGMENTS] {
+                tell_fragments(store.fragments(), c).await;
             } else if first.first().is_some_and(|b| *b >= KINDS) {
                 let databases = to.gateway.databases();
                 to.guide.answer(databases, c, first).await;

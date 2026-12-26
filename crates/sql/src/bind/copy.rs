@@ -7,6 +7,7 @@ use pg_query::protobuf::node::Node as N;
 
 use super::{Binder, Bound, Clause, Settings, Statement, inner, location, slots};
 use crate::catalog::{Catalog, ColumnDef, TableDef};
+use crate::division::Place;
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{ColId, Expr, Form, Rel};
 use crate::plan::Sizes;
@@ -76,6 +77,7 @@ impl CopyFrom<'_> {
             heap: 0,
             made: None,
             divided: None,
+            place: Place::Home,
         }
     }
 }

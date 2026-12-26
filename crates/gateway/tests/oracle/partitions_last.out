@@ -1,0 +1,657 @@
+> create table p (a int, b int, c text) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table p0 partition of p for values with (modulus 4, remainder 0)
+done CREATE TABLE
+ready I
+> create table p1 partition of p for values with (modulus 4, remainder 1)
+done CREATE TABLE
+ready I
+> create table p2 partition of p for values with (modulus 4, remainder 2)
+done CREATE TABLE
+ready I
+> create table p3 partition of p for values with (modulus 4, remainder 3)
+done CREATE TABLE
+ready I
+> \copying '1\t1\tx\n' done
+> copy p2 from stdin
+copy in 0 0,0,0
+error | S ERROR | C 23514 | M new row for relation "p2" violates partition constraint | D Failing row contains (1, 1, x). | W COPY p2, line 1: "1	1	x" | s public | t p2
+ready I
+> \copying '2\t1\tx\n' done
+> copy p0 from stdin
+copy in 0 0,0,0
+error | S ERROR | C 23514 | M new row for relation "p0" violates partition constraint | D Failing row contains (2, 1, x). | W COPY p0, line 1: "2	1	x" | s public | t p0
+ready I
+> \copying '3\t1\tx\n4\t1\tx\n5\t1\tx\n' done
+> copy p1 from stdin
+copy in 0 0,0,0
+error | S ERROR | C 23514 | M new row for relation "p1" violates partition constraint | D Failing row contains (4, 1, x). | W COPY p1, line 2: "4	1	x" | s public | t p1
+ready I
+> \copying '6\t1\tx\n7\t1\tx\n8\t1\tx\n' done
+> copy p3 (b, a, c) from stdin
+copy in 0 0,0,0
+error | S ERROR | C 23514 | M new row for relation "p3" violates partition constraint | D Failing row contains (1, 6, x). | W COPY p3, line 1: "6	1	x" | s public | t p3
+ready I
+> select tableoid::regclass, * from p order by a, b
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+done SELECT 0
+ready I
+> truncate p
+done TRUNCATE TABLE
+ready I
+> insert into p select i, i % 10, 'x' || i from generate_series(1, 400) i
+done INSERT 0 400
+ready I
+> create table u (x int, y int)
+done CREATE TABLE
+ready I
+> insert into u select i, i * 2 from generate_series(1, 5) i
+done INSERT 0 5
+ready I
+> select u.x, p.tableoid::regclass, p.a from u, p where p.a = u.y order by 1
+columns x:23:4:-1:0 tableoid:2205:4:-1:0 a:23:4:-1:0
+row 1 | p2 | 2
+row 2 | p3 | 4
+row 3 | p3 | 6
+row 4 | p1 | 8
+row 5 | p3 | 10
+done SELECT 5
+ready I
+> select u.x, p.tableoid::regclass, u.tableoid::regclass, p.a from u join p on p.a = u.x join u v on v.x = p.a order by 1
+columns x:23:4:-1:0 tableoid:2205:4:-1:0 tableoid:2205:4:-1:0 a:23:4:-1:0
+row 1 | p0 | u | 1
+row 2 | p2 | u | 2
+row 3 | p1 | u | 3
+row 4 | p3 | u | 4
+row 5 | p1 | u | 5
+done SELECT 5
+ready I
+> select u.x, (select q.tableoid::regclass from p q where q.a = u.y) from u order by 1
+columns x:23:4:-1:0 tableoid:2205:4:-1:0
+row 1 | p2
+row 2 | p3
+row 3 | p3
+row 4 | p1
+row 5 | p3
+done SELECT 5
+ready I
+> select p.a, q.tableoid::regclass, p.tableoid::regclass from p join p q on q.a = p.a + 1 where p.a < 9 order by 1
+columns a:23:4:-1:0 tableoid:2205:4:-1:0 tableoid:2205:4:-1:0
+row 1 | p2 | p0
+row 2 | p1 | p2
+row 3 | p3 | p1
+row 4 | p1 | p3
+row 5 | p3 | p1
+row 6 | p3 | p3
+row 7 | p1 | p3
+row 8 | p1 | p1
+done SELECT 8
+ready I
+> select u.x, p.a from u left join p on p.a = u.x + 397 order by 1
+columns x:23:4:-1:0 a:23:4:-1:0
+row 1 | 398
+row 2 | 399
+row 3 | 400
+row 4 | null
+row 5 | null
+done SELECT 5
+ready I
+> select u.x, p.a from p right join u on p.a = u.x + 397 order by 1
+columns x:23:4:-1:0 a:23:4:-1:0
+row 1 | 398
+row 2 | 399
+row 3 | 400
+row 4 | null
+row 5 | null
+done SELECT 5
+ready I
+> select u.x, p.a from u full join p on p.a = u.x and p.a < 3 where p.a is null or p.a < 5 order by 1, 2
+columns x:23:4:-1:0 a:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | null
+row 4 | null
+row 5 | null
+row null | 3
+row null | 4
+done SELECT 7
+ready I
+> begin
+done BEGIN
+ready T
+> select a from p where b = 3 order by a limit 4 for update
+columns a:23:4:-1:0
+row 3
+row 13
+row 23
+row 33
+done SELECT 4
+ready T
+> @B select a from p where b = 3 order by a limit 3 for update skip locked
+columns a:23:4:-1:0
+row 43
+row 53
+row 63
+done SELECT 3
+ready I
+> @B select count(*) from p where b = 3 and a in (select a from p where b = 3 for update skip locked)
+columns count:20:8:-1:0
+row 36
+done SELECT 1
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> select count(*) from (select a from p limit 7 for update) x
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready T
+> @B select count(*) from (select a from p for update skip locked) x
+columns count:20:8:-1:0
+row 393
+done SELECT 1
+ready I
+> @B select count(*) from (select a from p order by a for no key update skip locked) x
+columns count:20:8:-1:0
+row 393
+done SELECT 1
+ready I
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B update p set b = 77 where a in (1, 2, 5, 9)
+done UPDATE 4
+ready T
+> select count(*) from (select a from p where a < 40 limit 12 for update skip locked) x
+columns count:20:8:-1:0
+row 12
+done SELECT 1
+ready T
+> @B select count(*) from (select a from p where a < 40 for update skip locked) x
+columns count:20:8:-1:0
+row 27
+done SELECT 1
+ready T
+> @B rollback
+done ROLLBACK
+ready I
+> rollback
+done ROLLBACK
+ready I
+> create index on p (b, a)
+done CREATE INDEX
+ready I
+> set enable_seqscan = off
+done SET
+ready I
+> begin
+done BEGIN
+ready T
+> select a from p where b = 3 order by a limit 4 for update
+columns a:23:4:-1:0
+row 3
+row 13
+row 23
+row 33
+done SELECT 4
+ready T
+> @B select a from p where b = 3 order by a limit 3 for update skip locked
+columns a:23:4:-1:0
+row 43
+row 53
+row 63
+done SELECT 3
+ready I
+> rollback
+done ROLLBACK
+ready I
+> select b, a from p where b in (3, 5) order by b, a limit 7
+columns b:23:4:-1:0 a:23:4:-1:0
+row 3 | 3
+row 3 | 13
+row 3 | 23
+row 3 | 33
+row 3 | 43
+row 3 | 53
+row 3 | 63
+done SELECT 7
+ready I
+> select b, a from p where b = 5 order by b desc, a desc limit 7
+columns b:23:4:-1:0 a:23:4:-1:0
+row 5 | 395
+row 5 | 385
+row 5 | 375
+row 5 | 365
+row 5 | 355
+row 5 | 345
+row 5 | 335
+done SELECT 7
+ready I
+> select b, a from p where b >= 8 order by b, a limit 7 offset 35
+columns b:23:4:-1:0 a:23:4:-1:0
+row 8 | 358
+row 8 | 368
+row 8 | 378
+row 8 | 388
+row 8 | 398
+row 9 | 9
+row 9 | 19
+done SELECT 7
+ready I
+> set enable_seqscan = on
+done SET
+ready I
+> prepare q (int) as select tableoid::regclass, a, b from p where a = $1 for update
+done PREPARE
+ready I
+> execute q (3)
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row p1 | 3 | 3
+done SELECT 1
+ready I
+> execute q (4)
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row p3 | 4 | 4
+done SELECT 1
+ready I
+> alter table p add column d int default 5
+done ALTER TABLE
+ready I
+> execute q (3)
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0
+row p1 | 3 | 3
+done SELECT 1
+ready I
+> prepare w (int, int) as update p set b = $2 where a = $1 returning tableoid::regclass, *
+done PREPARE
+ready I
+> execute w (3, 100)
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+row p1 | 3 | 100 | x3 | 5
+done UPDATE 1
+ready I
+> execute w (4, 101)
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+row p3 | 4 | 101 | x4 | 5
+done UPDATE 1
+ready I
+> prepare i (int, int) as insert into p (a, b) values ($1, $2) returning tableoid::regclass, *
+done PREPARE
+ready I
+> execute i (1000, 1)
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+row p0 | 1000 | 1 | null | 5
+done INSERT 0 1
+ready I
+> execute i (1001, 1)
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+row p0 | 1001 | 1 | null | 5
+done INSERT 0 1
+ready I
+> alter table p detach partition p1
+done ALTER TABLE
+ready I
+> execute i (1000, 1)
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+row p0 | 1000 | 1 | null | 5
+done INSERT 0 1
+ready I
+> execute i (1001, 1)
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+row p0 | 1001 | 1 | null | 5
+done INSERT 0 1
+ready I
+> execute i (1002, 1)
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+row p2 | 1002 | 1 | null | 5
+done INSERT 0 1
+ready I
+> execute i (1003, 1)
+error | S ERROR | C 23514 | M no partition of relation "p" found for row | D Partition key of the failing row contains (a) = (1003). | s public | t p
+ready I
+> execute w (5, 5)
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+done UPDATE 0
+ready I
+> execute w (6, 5)
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:23:4:-1:0
+row p3 | 6 | 5 | x6 | 5
+done UPDATE 1
+ready I
+> create table g (a int) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table g0 partition of g for values with (modulus 6, remainder 1)
+done CREATE TABLE
+ready I
+> create table g1 partition of g for values with (modulus 6, remainder 4)
+done CREATE TABLE
+ready I
+> create table g2 partition of g for values with (modulus 3, remainder 1)
+error | S ERROR | C 42P17 | M partition "g2" would overlap partition "g0" | P 43
+ready I
+> create table g2 partition of g for values with (modulus 3, remainder 0)
+done CREATE TABLE
+ready I
+> create table g3 partition of g for values with (modulus 6, remainder 0)
+error | S ERROR | C 42P17 | M partition "g3" would overlap partition "g2" | P 43
+ready I
+> create table g3 partition of g for values with (modulus 6, remainder 3)
+error | S ERROR | C 42P17 | M partition "g3" would overlap partition "g2" | P 43
+ready I
+> create table g3 partition of g for values with (modulus 12, remainder 9)
+error | S ERROR | C 42P17 | M partition "g3" would overlap partition "g2" | P 43
+ready I
+> create table g3 partition of g for values with (modulus 12, remainder 2)
+done CREATE TABLE
+ready I
+> create table g4 partition of g for values with (modulus 6, remainder 2)
+error | S ERROR | C 42P17 | M partition "g4" would overlap partition "g3" | P 43
+ready I
+> create table g4 partition of g for values with (modulus 3, remainder 2)
+error | S ERROR | C 42P17 | M partition "g4" would overlap partition "g3" | P 43
+ready I
+> drop table p, g, u, p1
+done DROP TABLE
+ready I
+> create table r (id int primary key)
+done CREATE TABLE
+ready I
+> insert into r select generate_series(1, 40)
+done INSERT 0 40
+ready I
+> create table f (a int, b int references r deferrable) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table f0 partition of f for values with (modulus 3, remainder 0)
+done CREATE TABLE
+ready I
+> create table f1 partition of f for values with (modulus 3, remainder 1)
+done CREATE TABLE
+ready I
+> create table f2 partition of f for values with (modulus 3, remainder 2)
+done CREATE TABLE
+ready I
+> insert into f select i, i from generate_series(1, 20) i
+done INSERT 0 20
+ready I
+> delete from r where id = 3
+error | S ERROR | C 23503 | M update or delete on table "r" violates foreign key constraint "f_b_fkey" on table "f" | D Key (id)=(3) is still referenced from table "f". | s public | t f | n f_b_fkey
+ready I
+> delete from r where id in (select id from r where id < 15 order by id desc)
+error | S ERROR | C 23503 | M update or delete on table "r" violates foreign key constraint "f_b_fkey" on table "f" | D Key (id)=(1) is still referenced from table "f". | s public | t f | n f_b_fkey
+ready I
+> delete from r where id in (4, 5, 6, 7, 8)
+error | S ERROR | C 23503 | M update or delete on table "r" violates foreign key constraint "f_b_fkey" on table "f" | D Key (id)=(4) is still referenced from table "f". | s public | t f | n f_b_fkey
+ready I
+> delete from r where id in (12, 11, 10, 9)
+error | S ERROR | C 23503 | M update or delete on table "r" violates foreign key constraint "f_b_fkey" on table "f" | D Key (id)=(9) is still referenced from table "f". | s public | t f | n f_b_fkey
+ready I
+> insert into f values (21, 41), (22, 42), (23, 43), (24, 44)
+error | S ERROR | C 23503 | M insert or update on table "f1" violates foreign key constraint "f_b_fkey" | D Key (b)=(41) is not present in table "r". | s public | t f1 | n f_b_fkey
+ready I
+> insert into f values (24, 44), (23, 43), (22, 42), (21, 41)
+error | S ERROR | C 23503 | M insert or update on table "f2" violates foreign key constraint "f_b_fkey" | D Key (b)=(44) is not present in table "r". | s public | t f2 | n f_b_fkey
+ready I
+> insert into f values (24, 24), (23, 43), (22, 22), (21, 41)
+error | S ERROR | C 23503 | M insert or update on table "f2" violates foreign key constraint "f_b_fkey" | D Key (b)=(43) is not present in table "r". | s public | t f2 | n f_b_fkey
+ready I
+> \copying '21\t41\n22\t42\n23\t43\n' done
+> copy f from stdin
+copy in 0 0,0
+error | S ERROR | C 23503 | M insert or update on table "f1" violates foreign key constraint "f_b_fkey" | D Key (b)=(41) is not present in table "r". | s public | t f1 | n f_b_fkey
+ready I
+> \copying '24\t24\n23\t23\n22\t42\n21\t41\n' done
+> copy f from stdin
+copy in 0 0,0
+error | S ERROR | C 23503 | M insert or update on table "f2" violates foreign key constraint "f_b_fkey" | D Key (b)=(42) is not present in table "r". | s public | t f2 | n f_b_fkey
+ready I
+> begin
+done BEGIN
+ready T
+> set constraints all deferred
+done SET CONSTRAINTS
+ready T
+> insert into f values (21, 41), (22, 42), (23, 43), (24, 44)
+done INSERT 0 4
+ready T
+> commit
+error | S ERROR | C 23503 | M insert or update on table "f1" violates foreign key constraint "f_b_fkey" | D Key (b)=(41) is not present in table "r". | s public | t f1 | n f_b_fkey
+ready I
+> begin
+done BEGIN
+ready T
+> set constraints all deferred
+done SET CONSTRAINTS
+ready T
+> insert into f values (24, 44)
+done INSERT 0 1
+ready T
+> insert into f values (23, 43)
+done INSERT 0 1
+ready T
+> insert into f values (22, 42), (21, 41)
+done INSERT 0 2
+ready T
+> set constraints all immediate
+error | S ERROR | C 23503 | M insert or update on table "f2" violates foreign key constraint "f_b_fkey" | D Key (b)=(44) is not present in table "r". | s public | t f2 | n f_b_fkey
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> set constraints all deferred
+done SET CONSTRAINTS
+ready T
+> insert into f select i, i from generate_series(30, 60) i
+done INSERT 0 31
+ready T
+> delete from f where a > 40 and a < 45
+done DELETE 4
+ready T
+> commit
+error | S ERROR | C 23503 | M insert or update on table "f0" violates foreign key constraint "f_b_fkey" | D Key (b)=(45) is not present in table "r". | s public | t f0 | n f_b_fkey
+ready I
+> begin
+done BEGIN
+ready T
+> set constraints all deferred
+done SET CONSTRAINTS
+ready T
+> insert into f select i, i from generate_series(30, 60) i
+done INSERT 0 31
+ready T
+> delete from r where id in (7, 8, 9)
+done DELETE 3
+ready T
+> commit
+error | S ERROR | C 23503 | M insert or update on table "f2" violates foreign key constraint "f_b_fkey" | D Key (b)=(41) is not present in table "r". | s public | t f2 | n f_b_fkey
+ready I
+> begin
+done BEGIN
+ready T
+> set constraints all deferred
+done SET CONSTRAINTS
+ready T
+> delete from r where id in (9, 8, 7)
+done DELETE 3
+ready T
+> update f set b = b + 1 where b < 9
+done UPDATE 8
+ready T
+> commit
+error | S ERROR | C 23503 | M update or delete on table "r" violates foreign key constraint "f_b_fkey" on table "f" | D Key (id)=(7) is still referenced from table "f". | s public | t f | n f_b_fkey
+ready I
+> begin
+done BEGIN
+ready T
+> set constraints all deferred
+done SET CONSTRAINTS
+ready T
+> delete from r where id < 21
+done DELETE 20
+ready T
+> delete from f where a in (1, 2, 3, 5, 8)
+done DELETE 5
+ready T
+> commit
+error | S ERROR | C 23503 | M update or delete on table "r" violates foreign key constraint "f_b_fkey" on table "f" | D Key (id)=(4) is still referenced from table "f". | s public | t f | n f_b_fkey
+ready I
+> update f set b = 100 - a where a in (4, 5, 6)
+error | S ERROR | C 23503 | M insert or update on table "f0" violates foreign key constraint "f_b_fkey" | D Key (b)=(96) is not present in table "r". | s public | t f0 | n f_b_fkey
+ready I
+> select * from f where a <> b
+columns a:23:4:-1:0 b:23:4:-1:0
+done SELECT 0
+ready I
+> drop table f, r
+done DROP TABLE
+ready I
+> create table g (a int, b int) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table ga partition of g for values with (modulus 4, remainder 3)
+done CREATE TABLE
+ready I
+> create table gb partition of g for values with (modulus 8, remainder 1)
+done CREATE TABLE
+ready I
+> create table gc partition of g for values with (modulus 2, remainder 1)
+error | S ERROR | C 42P17 | M partition "gc" would overlap partition "gb" | P 43
+ready I
+> create table gc partition of g for values with (modulus 2, remainder 0)
+done CREATE TABLE
+ready I
+> create table gd partition of g for values with (modulus 8, remainder 5)
+done CREATE TABLE
+ready I
+> insert into g select i, 1 from generate_series(1, 40) i
+done INSERT 0 40
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B delete from g where a in (11, 22, 38, 39, 40)
+done DELETE 5
+ready T
+> begin
+done BEGIN
+ready T
+> select count(*) from (select a from g limit 37 for update skip locked) x
+columns count:20:8:-1:0
+row 35
+done SELECT 1
+ready T
+> select count(*) from (select a from g order by a limit 38 for update skip locked) x
+columns count:20:8:-1:0
+row 35
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> @B rollback
+done ROLLBACK
+ready I
+> drop table g
+done DROP TABLE
+ready I
+> create table g (a int, b int) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table ga partition of g for values with (modulus 2, remainder 1)
+done CREATE TABLE
+ready I
+> create table gb partition of g for values with (modulus 2, remainder 0)
+done CREATE TABLE
+ready I
+> insert into g select i, 1 from generate_series(1, 40) i
+done INSERT 0 40
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B delete from g where a in (11, 22, 38, 39, 40)
+done DELETE 5
+ready T
+> & select count(*) from (select a from g limit 37 for update) x
+waits
+> @B commit
+done COMMIT
+ready I
+> ?
+columns count:20:8:-1:0
+row 35
+done SELECT 1
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B delete from g where a in (1, 2, 3, 4, 5)
+done DELETE 5
+ready T
+> & select a from g order by a limit 4 for update
+waits
+> @B commit
+done COMMIT
+ready I
+> ?
+columns a:23:4:-1:0
+row 6
+row 7
+row 8
+row 9
+done SELECT 4
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B delete from g where a < 36
+done DELETE 28
+ready T
+> & select a from g where a < 38 for update limit 1
+waits
+> @B commit
+done COMMIT
+ready I
+> ?
+columns a:23:4:-1:0
+row 36
+done SELECT 1
+ready I
+> insert into g select i, 1 from generate_series(1, 30) i
+done INSERT 0 30
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B update g set b = 2 where a < 30
+done UPDATE 29
+ready T
+> & select a, b from g where b = 1 and a < 37 limit 3 for update
+waits
+> @B commit
+done COMMIT
+ready I
+> ?
+columns a:23:4:-1:0 b:23:4:-1:0
+row 30 | 1
+row 36 | 1
+done SELECT 2
+ready I
+> drop table g
+done DROP TABLE
+ready I

@@ -35,9 +35,14 @@ pub struct End {
     left_later: Arc<AtomicU64>,
     served: Arc<AtomicU64>,
     sent: Arc<AtomicU64>,
+    knows: u32,
 }
 
 impl Pipe for End {
+    fn knows(&self) -> Later<'_, u32> {
+        Box::pin(std::future::ready(self.knows))
+    }
+
     fn leave_later(&self) {
         self.left_later.fetch_add(1, Relaxed);
     }
@@ -96,6 +101,8 @@ pub struct Pipes {
     pub served: Arc<AtomicU64>,
     /// How many messages went, both ways.
     pub sent: Arc<AtomicU64>,
+    /// Which fragments all nodes know.
+    pub knows: u32,
     /// How many milliseconds longer all of them take for now.
     pub slower: Arc<AtomicU64>,
 }
@@ -121,6 +128,7 @@ impl Pipes {
             left_later: Arc::clone(&self.left_later),
             served: Arc::clone(&self.served),
             sent: Arc::clone(&self.sent),
+            knows: self.knows,
         };
         self.new.push((to, end(1)));
         end(0)

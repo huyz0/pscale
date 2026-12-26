@@ -22,6 +22,8 @@ pub struct Nodes {
     pub clock_error: Option<Duration>,
     /// Where tables go that name no group.
     pub unnamed: Unnamed,
+    /// Those that run no fragments of plans, as nodes of before there were any.
+    pub old: Vec<u64>,
     /// What one statement may take, if not the default.
     pub query_memory: Option<usize>,
 }
@@ -34,6 +36,7 @@ impl Nodes {
             objects: None,
             clock_error: None,
             unnamed: Unnamed::Home,
+            old: Vec::new(),
             query_memory: None,
         }
     }
@@ -102,6 +105,7 @@ impl Nodes {
             panic!("help");
         };
         c.clock_error = self.clock_error;
+        c.fragments = !self.old.contains(&n);
         c.sql.unnamed_tables = self.unnamed;
         c.sql.query_memory = self.query_memory.unwrap_or(c.sql.query_memory);
         if let Some(o) = &self.objects {

@@ -1,12 +1,14 @@
 //! Pipes to the parts of transactions on other nodes: each is a channel.
 
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::task::{Context, Waker};
 
 use bytes::Bytes;
-use pscale_rpc::Channel;
+use pscale_rpc::{Channel, Network};
 use pscale_store::{Later, Pipe};
+
+use crate::links::fragments;
 
 /// The longest message: a chunk of a scan or some rows, with the largest row behind them.
 const MAX: usize = 4 << 20;
@@ -40,6 +42,8 @@ pub(crate) struct Line {
     waiting: Arc<Backlog>,
     /// How many this node sent to parts of transactions, on all its lines.
     sent: Arc<AtomicU64>,
+    /// The node at the other end, if this one opened it, and how to reach it otherwise.
+    to: Option<(u64, Weak<Network>)>,
 }
 
 impl Line {
@@ -48,11 +52,39 @@ impl Line {
             channel: Arc::new(channel),
             waiting: Arc::default(),
             sent,
+            to: None,
         }
+    }
+
+    /// The same to `node`, for whom others may be opened.
+    pub(crate) fn to(mut self, node: u64, network: &Weak<Network>) -> Self {
+        self.to = Some((node, Weak::clone(network)));
+        self
     }
 }
 
 impl Pipe for Line {
+    fn knows(&self) -> Later<'_, u32> {
+        Box::pin(async {
+            let note = self.channel.note();
+            if let Some(known) = note.get() {
+                return *known;
+            }
+            let another = || {
+                let (node, network) = self.to.as_ref()?;
+                network.upgrade()?.open(*node)
+            };
+            let Some(another) = another() else {
+                return 0;
+            };
+            // Silence is no answer for good: the node may only be slow.
+            match fragments(another).await {
+                Some(known) => *note.get_or_init(|| known),
+                None => 0,
+            }
+        })
+    }
+
     fn send(&self, message: Vec<u8>) {
         self.sent.fetch_add(1, Relaxed);
         let (channel, len) = (Arc::clone(&self.channel), message.len());

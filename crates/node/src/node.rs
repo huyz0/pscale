@@ -9,7 +9,7 @@ use std::time::Duration;
 use std::{io, thread};
 
 use pscale_exec::ops::{Helpers, Pool};
-use pscale_gateway::{DIRECTORY, Databases, Gateway};
+use pscale_gateway::{DIRECTORY, Databases, Gateway, Ran};
 use pscale_relay::{MAX_NODES, Relay};
 use pscale_rpc::{Network, Tls};
 use pscale_store::{Cluster, GroupSettings, Keys, Store, blocking};
@@ -115,6 +115,8 @@ pub struct Node {
     /// The groups it has a voter of.
     groups: BTreeMap<GroupId, Store>,
     asked: Arc<AtomicU64>,
+    /// The fragments that ran here for other nodes.
+    ran: Arc<Ran>,
     _network: Option<Arc<Network>>,
     _tasks: JoinSet<()>,
 }
@@ -139,6 +141,7 @@ impl Node {
             seats: seats(config.own_threads, &pool),
             groups: BTreeMap::new(),
             asked: Arc::default(),
+            ran: Arc::default(),
             _network: None,
             _tasks: JoinSet::new(),
         };
@@ -255,6 +258,11 @@ impl Node {
         );
         let gateway = secrets.gateway(self.groups.clone(), databases, searches, config.sql);
         let gateway = Arc::new(gateway);
+        self.ran = gateway.ran();
+        let fragments = gateway.fragments();
+        for store in self.groups.values().filter(|_| config.fragments) {
+            store.run_fragments(Arc::clone(&fragments));
+        }
         let ways = Ways {
             guide: Arc::clone(&guide),
             gateway: Arc::clone(&gateway),
@@ -351,6 +359,11 @@ impl Node {
     /// How many messages went from transactions here to their parts on other nodes, so far.
     pub fn asked(&self) -> u64 {
         self.asked.load(Ordering::Relaxed)
+    }
+
+    /// The fragments of plans that it ran for other nodes, so far.
+    pub fn ran(&self) -> &Ran {
+        &self.ran
     }
 
     /// Where it listens for clients.

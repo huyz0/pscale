@@ -17,7 +17,7 @@ use pscale_exec::divide::Share;
 use pscale_exec::types::Datum;
 use pscale_sql::foreign::ForeignKey;
 use pscale_sql::utility::{Bound, CreateTable, Lies, key_type};
-use pscale_sql::{CheckDef, ColumnDef, IndexDef, SqlError, SqlState, TableDef};
+use pscale_sql::{CheckDef, ColumnDef, IndexDef, Place, SqlError, SqlState, TableDef};
 use pscale_store::Txn;
 use pscale_txn::LockMode;
 
@@ -345,6 +345,7 @@ impl Database {
             short: None,
             heap: 0,
             divided: None,
+            place: Place::Home,
             ..of.clone()
         };
         self.note_uses(txn, &def, false)?;

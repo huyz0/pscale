@@ -15,7 +15,7 @@ use pscale_exec::batch::Column;
 use pscale_exec::divide::hash;
 use pscale_exec::memory::Reservation;
 use pscale_exec::ops::{Found, KeyEnd, RowCursor, TableSource, ToLock};
-use pscale_exec::plan::{IndexRef, Pin, RowLock, TableRef};
+use pscale_exec::plan::{IndexRef, RowLock, TableRef};
 use pscale_exec::row::Decoder;
 use pscale_exec::types::Datum;
 use pscale_sql::Division;
@@ -51,6 +51,11 @@ impl<'r> Of<'r> {
         let table = reader.catalog.by_id(u32::try_from(table.id).ok()?)?;
         let by = table.def.divided.as_deref()?;
         Some(Of { reader, table, by })
+    }
+
+    /// Whether the partition at `at` is for the reader to read.
+    fn is_here(&self, at: usize) -> bool {
+        !self.reader.is_elsewhere(self.by.parts[at].into())
     }
 
     /// The partition at `at`.
@@ -111,7 +116,10 @@ impl<'r> Of<'r> {
                 index: index.id,
             })
         };
-        let mut pieces = of.map(one).collect::<Result<Vec<_>>>()?;
+        let mut pieces = of
+            .filter(|at| self.is_here(*at))
+            .map(one)
+            .collect::<Result<Vec<_>>>()?;
         if pieces.len() == 1 {
             return Ok(pieces.remove(0).rows);
         }
@@ -128,21 +136,30 @@ impl<'r> Of<'r> {
 pub(super) fn part(
     reader: &Reader,
     table: &TableRef,
-    pins: &[Pin],
+    held: &dyn Fn(&[usize]) -> Option<Vec<Datum>>,
     indexes: &mut [&mut IndexRef],
 ) -> Result<Option<TableRef>> {
     // The rows that a write returns, say, are read as the table's too.
     let Some(of) = Of::find(reader, table) else {
         return Ok(None);
     };
-    let value = |c: &usize| pins.iter().find(|(p, _)| p == c).map(|(_, v)| v);
-    let Some(values) = of.by.columns.iter().map(value).collect::<Option<Vec<_>>>() else {
+    let Some(values) = held(&of.by.columns) else {
         return Ok(None);
     };
-    // Without a partition for them the table is read as if there were no pins, and has no such rows.
-    let Some(at) = of.by.shares.find(hash(values)?) else {
+    // Without a partition for them the table is read as if nothing were held, and has no such rows.
+    let Some(at) = of.by.shares.find(hash(&values)?) else {
         return Ok(None);
     };
+    let id = of.by.parts[at].into();
+    if reader.is_elsewhere(id) {
+        // Read as a partition, of which nothing is found.
+        let table = table.clone();
+        return Ok(Some(TableRef {
+            id,
+            heap: 0,
+            ..table
+        }));
+    }
     let part = of.part(at)?;
     for i in indexes {
         **i = of.index(i, part)?;
@@ -166,11 +183,11 @@ pub(super) fn get(
     let of = Of::new(reader, table)?;
     if let Some(places) = of.places(&table.primary_key) {
         return match of.holder(&places, values)? {
-            Some(at) => reader.get(&of.part(at)?.rows, values, row),
-            None => Ok(false),
+            Some(at) if of.is_here(at) => reader.get(&of.part(at)?.rows, values, row),
+            _ => Ok(false),
         };
     }
-    for at in 0..of.by.parts.len() {
+    for at in (0..of.by.parts.len()).filter(|at| of.is_here(*at)) {
         if reader.get(&of.part(at)?.rows, values, row)? {
             return Ok(true);
         }

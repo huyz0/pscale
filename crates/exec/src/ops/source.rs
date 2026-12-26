@@ -1,10 +1,13 @@
 //! What the storage layer gives an executor: rows of tables.
 
+use std::sync::Arc;
+
 use pscale_text::ranking::{Asked, Counts};
 
-use crate::batch::Column;
+use crate::batch::{Batch, Column};
 use crate::error::{ExecError, Result};
-use crate::plan::{Beside, IndexRef, NearRef, Pin, RowLock, TableRef, WordsRef};
+use crate::plan::code::Constants;
+use crate::plan::{Beside, IndexRef, NearRef, PhysicalPlan, RowLock, TableRef, WordsRef};
 use crate::scalar::search::Configuration;
 use crate::types::Datum;
 
@@ -148,6 +151,20 @@ pub enum Found {
     Gone,
 }
 
+/// Batches that come from another place.
+pub trait Rows: Send {
+    /// Fills `out` with the next batch and returns true, or returns false after the last.
+    fn next(&mut self, out: &mut Batch) -> Result<bool>;
+}
+
+/// The rows of a plan ([`PhysicalPlan::Gather`]) by the places where they are made.
+pub struct Pieces {
+    /// What has the rows that are at hand and no others, if some are.
+    pub here: Option<Arc<dyn TableSource + Send + Sync>>,
+    /// Those that others make, who have all begun.
+    pub there: Vec<Box<dyn Rows>>,
+}
+
 /// Where scans read rows: the storage layer's view of each table at the
 /// query's snapshot. A cursor owns what it reads, so a query suspended
 /// between batches borrows nothing.
@@ -159,15 +176,22 @@ pub trait TableSource {
     /// written over `row`; false if there is none.
     fn get(&self, table: &TableRef, key: &[Datum], row: &mut Vec<u8>) -> Result<bool>;
 
-    /// The partition of the [divided](TableRef::is_divided) `table` that has every row with the values of
-    /// `pins`, if they tell; `indexes` are its own then. It is read as any table is.
+    /// The partition of the [divided](TableRef::is_divided) `table` that has every row that the reader
+    /// wants, if `held` tells: the one value that each of these columns has in all of them, computed only when it is asked for and if each has one. `indexes` are its own then. It is read as any table is.
     fn part(
         &self,
         table: &TableRef,
-        pins: &[Pin],
+        held: &dyn Fn(&[usize]) -> Option<Vec<Datum>>,
         indexes: &mut [&mut IndexRef],
     ) -> Result<Option<TableRef>> {
-        let _ = (table, pins, indexes);
+        let _ = (table, held, indexes);
+        Ok(None)
+    }
+
+    /// The places that make the rows of `plan`, each of its own; `with` gives what the plan has instead of
+    /// constants. None if all is read here.
+    fn pieces(&self, plan: &PhysicalPlan, with: &dyn Constants) -> Result<Option<Pieces>> {
+        let _ = (plan, with);
         Ok(None)
     }
 

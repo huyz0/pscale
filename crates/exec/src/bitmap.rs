@@ -27,6 +27,18 @@ impl Bitmap {
         }
     }
 
+    /// The first `len` bits of `words`.
+    pub fn of_words(words: impl Iterator<Item = u64>, len: usize) -> Bitmap {
+        let mut words: Vec<u64> = words.take(len.div_ceil(64)).collect();
+        words.resize(len.div_ceil(64), 0);
+        if !len.is_multiple_of(64)
+            && let Some(last) = words.last_mut()
+        {
+            *last &= (1u64 << (len % 64)) - 1;
+        }
+        Bitmap { words, len }
+    }
+
     /// The number of bits.
     pub fn len(&self) -> usize {
         self.len

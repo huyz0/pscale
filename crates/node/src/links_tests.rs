@@ -21,6 +21,8 @@ struct Told {
     asked: Vec<u64>,
     /// What came for the stores, and where.
     messages: VecDeque<(u64, Bytes)>,
+    /// Which fragments all of them run; none if they do not know the question.
+    runs: Option<u32>,
 }
 
 struct Other(u64, Arc<Mutex<Told>>);
@@ -34,6 +36,17 @@ impl Handler for Other {
         let (node, told) = (self.0, Arc::clone(&self.1));
         Box::pin(async move {
             let q = c.recv(MAX_FIRST).await.unwrap().unwrap();
+            if q[..] == [FRAGMENTS] {
+                let runs = {
+                    let mut told = told.lock().unwrap();
+                    told.asked.push(node);
+                    told.runs
+                };
+                if let Some(version) = runs {
+                    tell_fragments(version, c).await;
+                }
+                return;
+            }
             let said = if Question::decode(&q) != Some(Question::Serves(GROUP)) {
                 None
             } else {
@@ -255,4 +268,22 @@ fn clients_are_passed_on_by_all_lanes_in_turn() {
             assert!(links.open_in(lane, 2).is_some());
         }
     });
+}
+
+/// Which fragments a node runs is asked once a connection, also of one that does not know the question.
+#[test]
+fn a_node_says_once_which_fragments_it_runs() {
+    for runs in [Some(3), None] {
+        run(async {
+            let net = net().await;
+            net.told.lock().unwrap().runs = runs;
+            for _ in 0..3 {
+                let to_2 = Peers::open(&*net.links, Some(2), GROUP).await.unwrap();
+                assert_eq!(to_2.knows().await, runs.unwrap_or(0));
+            }
+            let to_3 = Peers::open(&*net.links, Some(3), GROUP).await.unwrap();
+            assert_eq!(to_3.knows().await, runs.unwrap_or(0));
+            assert_eq!(net.told.lock().unwrap().asked, [2, 3]);
+        });
+    }
 }

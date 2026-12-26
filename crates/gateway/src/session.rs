@@ -100,9 +100,9 @@ impl Session {
         }
         // Not of the pool: a session must be able to say COMMIT though queries use all of that.
         let memory = MemoryBudget::new(node.settings.session_memory);
-        let kept = db.memory.budget(node.settings.session_memory);
-        let reading = db.memory.budget(node.settings.query_memory);
-        let queries = db.memory.budget(node.settings.query_memory);
+        let kept = db.own.memory.budget(node.settings.session_memory);
+        let reading = db.own.memory.budget(node.settings.query_memory);
+        let queries = db.own.memory.budget(node.settings.query_memory);
         let stop = Arc::<Stop>::default();
         let asked = Arc::clone(&stop);
         cancel.on_cancel(move || asked.ask(Reason::Cancel));
