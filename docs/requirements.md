@@ -302,7 +302,7 @@ published in [nonfunctional-benchmarks.md](research/nonfunctional-benchmarks.md)
 | NFR-D4 | **Branch** a single-bucket database in ≤ 1 s p99 and a spread database in ≤ 5 s p99, whatever its size, at zero bytes until it diverges | v1 | matches Neon | M5 over ≥ 1,000 branches |
 | NFR-D5 | Restore of a 10 GiB database: first query within ≤ 60 s | v1 | Aurora and AlloyDB restores take minutes to hours `[mem]` | M7 |
 | NFR-D6 | End-to-end checksums on every block and log record. Corruption is detected before use and repaired from S3 or the quorum | v1 | — | fault injection |
-| NFR-D7 | **A file written wrong is found before what it replaces is gone:** a fold or merge whose file doesn't give back the entries that went in, less those a merge left out, is not installed (OQ-121) | v1 | Spanner checks compactions | in the simulator, over ≥ 10,000 folds and merges: one bit flipped in a decoded entry, in a tombstone, in a block before and after compression and sealing, or in a filter; every one refused. Not covered: a wrong judgement of which row may go. The check ≤ 10% of a merge's CPU |
+| NFR-D7 | **A file written wrong is found before what it replaces is gone:** a fold or merge whose file doesn't give back the entries that went in, less those a merge left out, is not installed (OQ-121) | v1 | Spanner checks compactions | in the simulator, over ≥ 10,000 folds and merges: one bit flipped in a decoded entry, in a tombstone, in a block before and after compression and sealing, or in a filter so that it loses a key; every one refused. Not covered: a wrong judgement of which row may go, and faults in decoding inputs that are read in part or carry no sum. The check ≤ 10% of a merge's CPU |
 
 ### 3.3 Latency (NFR-L)
 

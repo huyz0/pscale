@@ -4794,9 +4794,9 @@ sampled statistics, and what if a new plan is worse?
   already does for literals that decide a plan (`Role::Pinned`), and has its own plan. At most four such plans a statement; every other value takes the shared one. Values of protocol parameters are not told apart at first: they share one plan, made from the median of
   what was counted. That is the known gap, and NFR-O12 leaves it out.
 - **Kept in memory beside the shared plans of the database,** bounded, those not used for longest leave first. Not stored: after a restart each statement runs once by guesses. An idle database has nothing to keep or renew (NFR-E1).
-- **A plan is made again** when a count is off by four times or more from what the plan assumed, at the statement's next use. Each further change of the same statement needs an error twice as large, so plans come to rest.
+- **A plan is made again** when a count is off by four times or more from what the plan assumed, at the statement's next use. Each further change of the same plan needs an error twice as large, so plans come to rest. A constant that gets a plan of its own starts anew.
 - **No exploring.** Only plans that the planner believes best are run. Trying others for the sake of learning slows somebody's query.
-- **Taken back if dearer.** The plan before is kept for a while. Both are compared by counted work at OQ-76's costs: rows read, rows looked up. Requests are left out, since they depend on what is in the cache. If the new one costs more than 1.1 times as much over its first 8 runs, the old one returns, and the counts
+- **Taken back if dearer.** The plan before is kept for a while. Both are compared by counted work at OQ-76's costs: rows read, rows looked up, rows built into and given by each join. Requests are left out, since they depend on what is in the cache. If the new one costs more than 1.1 times as much over its first 8 runs, the old one returns, and the counts
   that led away from it aren't used for that statement until its tables have changed by four times. Runs of very different parameters make this rough; it is the last net, not the way to find plans.
 - **`EXPLAIN` says where an estimate comes from,** and `pscale.tuning_log` has a line for each plan changed or taken back.
 - **A setting,** `pscale.plan_feedback`, on by default only if NFR-O12's checks show no loss.
@@ -4812,7 +4812,7 @@ sampled statistics, and what if a new plan is worse?
 - *Reading small tables' filters before the order is settled:* it would help the first run too. 5,000 rows cost some 0.2 ms, which is much for a query that takes 0.3. It is the next step if first runs turn out to matter.
 - *Changing the order while a join runs:* rows already given would have to be known.
 
-**Reopen if:** the counts cost a short join more than 2% of its CPU; more than one in ten statements with a join gets over 10% dearer; fewer than half of the statements with a join, over the first 100 databases that are used for a week, come a second time; or parameters with very different shares show up in an application's latency: then the plan is chosen when they are bound.
+**Reopen if:** the counts cost a short join more than 2% of its CPU; more than one in ten statements with a join gets over 10% dearer; fewer than half of the statements with a join, over the first 100 databases that are used for a week, come a second time; or, over the same databases, more than 5% of the time spent in joins goes to statements whose parameters keep shares that differ by ten times: then the plan is chosen when they are bound.
 
 ### OQ-121: how the database checks and repairs its own files
 
@@ -4825,9 +4825,10 @@ sampled statistics, and what if a new plan is worse?
 - **A file carries its sum,** in its directory. A merge that reads a file whole compares it. So a fault while the inputs are decoded shows too. This is a field in a new SST format version; older files have none and are not compared.
 - **A fold is compared with its rows,** which are still in memory and in the log. If it fails, nothing is lost: it is built again. Replicas that build the same file ([zone replicas](design/zone-replicas.md) §3) compare digests as OQ-21 has it, and on a mismatch take the leader's file. New is only that a mismatch
   with equal versions is reported. It is a second net, not a proof: the digest is of the plaintext, and it may come after the rows are gone.
-- **If a check fails, nothing is installed** and the inputs stay. The job runs again after a pause that doubles. The same job failing on two nodes blames the job: that bucket's merge is set aside, with an alert. Two different jobs failing on one node blame the node: it hands its groups to others, with an alert, and
-  leads none until an operator clears it. It never leads and doesn't merge, since commits would then be refused at 30 new files (OQ-95). A node hands over only while enough others are left.
-- **What this can't see:** a core that judges wrongly which row may go. The sum of what was left out hides it. The models and the simulator check the rules, not the core. Doing the judging twice is the way, if it is ever needed.
+- **If a check fails, nothing is installed,** the inputs stay, an alert goes out at once, and the job runs again after a pause that doubles.
+- **Left open for the specification that builds this:** what happens when it goes on failing. Until then an operator decides. Whatever is chosen must meet three cases: a bucket that can't merge refuses commits at 30 new files (OQ-95), so waiting is no answer for long; a fault of ours fails on every node, so
+  it must not take one node after the other out; and the next leader has to know what failed before. It needs a simulator run with one job that always fails, and one with two on the same node.
+- **What this can't see:** a core that judges wrongly which row may go. The sum of what was left out hides it. The models and the simulator check the rules, not the core. Doing the judging twice is the way, if it is ever needed. Nor a fault while an input is decoded that the merge reads only in part, or that has no sum of its own.
 - **No scrubbing of files at rest on a store that verifies them itself.** S3 says that it does. To read it all again would cost requests for idle databases (NFR-E1). That corrects [AZ safety](design/az-safety-and-reliability.md) §7. For GCS and S3-compatible stores (OQ-47) it has to be looked up; one that
   doesn't promise it gets a scrub, as a setting of the cell, by bytes stored. A volume cell keeps its own (M9.3).
 - **An index is compared with its table by sample, both ways,** when a merge has rewritten a part of either: some entries are looked up in the table, and some rows in the index, at one timestamp not below the bucket's GC horizon. At most one GET for each 64 MiB rewritten, so an idle database costs nothing. A fault is
