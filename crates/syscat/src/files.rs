@@ -24,6 +24,11 @@ pub(crate) fn rows(name: &str) -> (Tsv, impl Iterator<Item = Row> + use<>) {
     (file, file.rows().chain(written(name).rows()))
 }
 
+/// Those of [`rows`] that extensions have, none in most tables.
+pub(crate) fn of_extensions(name: &str) -> impl Iterator<Item = Row> + use<> {
+    written(name).rows()
+}
+
 files! {
     /// What `COPY` wrote of a table.
     recorded "pg":

@@ -144,8 +144,11 @@ impl Session {
                 let e = format!("cannot copy {way} sequence \"{}\"", name.name);
                 return PgError::error(*b"42809", e).into();
             }
-            if e.code != SqlState::UNDEFINED_TABLE || !self.is_index(name, seen) {
+            if e.code != SqlState::UNDEFINED_TABLE {
                 return e.into();
+            }
+            if !self.is_index(name, seen) {
+                return seen.catalog.no_relation(name).into();
             }
             let e = format!("cannot open relation \"{}\"", name.name);
             PgError::error(*b"42809", e)

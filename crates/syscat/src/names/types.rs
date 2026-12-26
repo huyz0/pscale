@@ -5,7 +5,6 @@ use pscale_exec::func::quote_ident;
 use pscale_sql::types::{resolve_type_name, written};
 
 use super::{Path, no_schema, refused};
-use crate::directory::schema;
 use crate::objects;
 
 impl Path {
@@ -21,14 +20,14 @@ impl Path {
 
     /// `TypeIsVisible`; `None` if there is no type `oid`.
     pub(crate) fn type_is_visible(&self, oid: u32) -> Option<bool> {
-        let visible = |name: &str| self.type_named(&self.schemas, name) == Some(oid);
+        let visible = |name: &str| self.type_named(&self.schemas(), name) == Some(oid);
         if let Some(t) = objects::types().get(oid) {
             return Some(visible(t.name));
         }
         let mut name = None;
         if self.directory.has_rows(oid) {
             let keep = |_, of: &str, _| name = Some(of.to_string());
-            self.directory.named_relation(oid, &self.schemas, keep);
+            self.directory.named_relation(oid, &self.schemas(), keep);
         }
         name.map(|name| visible(&name))
     }
@@ -42,7 +41,7 @@ impl Path {
         }
         let w = self.wanted(&t.names)?;
         if let [.., s, _] = &t.names[..]
-            && schema(s).is_none()
+            && self.directory.schema(s).is_none()
         {
             return Err(no_schema(s));
         }
@@ -88,7 +87,7 @@ impl Path {
             };
             return self
                 .directory
-                .named_relation(oid, &self.schemas, |schema, name, _| {
+                .named_relation(oid, &self.schemas(), |schema, name, _| {
                     self.push_schema(visible, schema, out);
                     out.push_str(&quote_ident(name));
                 });

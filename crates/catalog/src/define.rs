@@ -69,36 +69,6 @@ pub(crate) fn skipped_existing(name: &str) -> Notice {
     }
 }
 
-/// Whether a name may stand in `schema`, though nothing is made in the system's.
-pub fn schema_known(schema: &str) -> bool {
-    schema_exists(schema) || matches!(schema, "pg_catalog" | "information_schema")
-}
-
-fn schema_exists(schema: &str) -> bool {
-    schema == "public"
-}
-
-/// `RangeVarGetCreationNamespace`: where a new relation goes.
-pub(crate) fn creation_schema(table: &TableName, path: &[String]) -> Result<String, Error> {
-    let missing = |message| {
-        let mut e = SqlError::new(SqlState::INVALID_SCHEMA_NAME, message);
-        e.position = table.position;
-        Error::from(e)
-    };
-    match &table.schema {
-        Some(s) if schema_exists(s) => Ok(s.clone()),
-        Some(s) if matches!(&**s, "pg_catalog" | "information_schema") => {
-            Err(SqlError::unsupported("a table in a system schema").into())
-        }
-        Some(s) => Err(missing(format!("schema \"{s}\" does not exist"))),
-        None => path
-            .iter()
-            .find(|s| schema_exists(s))
-            .cloned()
-            .ok_or_else(|| missing("no schema has been selected to create in".into())),
-    }
-}
-
 /// `Key (a, b)=(1, x)`: `BuildIndexValueDescription`, as a unique violation's detail begins.
 pub fn key_text(table: &TableRef, columns: &[usize], row: &[Datum], style: &Style) -> String {
     let mut out = String::from("Key (");
@@ -335,13 +305,14 @@ impl Database {
         own: &OwnNumbers,
         seen: Option<&Snapshot>,
     ) -> Result<Option<Notice>, Error> {
-        let (db, schema) = (self.id(), creation_schema(&t.table, path)?);
+        let (db, schema) = (self.id(), self.creation_schema(txn, &t.table, path).await?);
         let (schema, name) = (&*schema, &*t.table.name);
         let id = self.take_id()?;
         let free = self.claim(txn, schema, name, id, id).await?;
         if !free && t.if_not_exists {
             return Ok(Some(skipped_existing(name)));
         }
+        self.have_schemas(txn, t.type_schemas()).await?;
         let mut new = t.read()?;
         let mut sequences = Vec::with_capacity(new.sequences.len());
         for s in &new.sequences {
@@ -478,19 +449,5 @@ impl Database {
     pub(crate) async fn table(&self, txn: &Txn, id: u32) -> Result<Table, Error> {
         let one = Snapshot::load(txn, self, At::Latest, Some(id), 0).await?;
         one.into_table(id).ok_or_else(corrupt)
-    }
-}
-
-/// The error for `name` that no relation has: of its schema, if that is what is missing.
-pub(crate) fn undefined(kind: &str, name: &TableName) -> Error {
-    match &name.schema {
-        Some(s) if !schema_known(s) => error(
-            SqlState::INVALID_SCHEMA_NAME,
-            format!("schema \"{s}\" does not exist"),
-        ),
-        _ => error(
-            SqlState::UNDEFINED_TABLE,
-            format!("{kind} \"{name}\" does not exist"),
-        ),
     }
 }

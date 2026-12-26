@@ -148,6 +148,21 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// The schema that type `t` is said to be in, and the error if there is none.
+pub(in crate::utility) fn type_schema<'a>(
+    t: Option<&'a TypeName>,
+    sql: &str,
+) -> Option<(&'a str, SqlError)> {
+    let t = t?;
+    let [schema, _] = &t.names[..] else {
+        return None;
+    };
+    let schema = string(schema)?;
+    let e = format!("schema \"{schema}\" does not exist");
+    let e = SqlError::at(SqlState::INVALID_SCHEMA_NAME, e, sql, t.location);
+    Some((schema, e))
+}
+
 /// `typenameType`: the type a column names, `None` for one Postgres knows and pscale does not
 /// store.
 pub(in crate::utility) fn column_type(

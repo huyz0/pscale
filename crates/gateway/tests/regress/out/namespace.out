@@ -1,0 +1,168 @@
+> 0 SELECT pg_catalog.set_config('search_path', ' ', false)
+columns set_config:25:-1:-1:0
+row  
+done SELECT 1
+ready I
+> 1 CREATE SCHEMA test_ns_schema_1
+done CREATE SCHEMA
+ready I
+> 2 SET search_path to public
+done SET
+ready I
+> 3 BEGIN
+done BEGIN
+ready T
+> 4 SET search_path to public, test_ns_schema_1
+done SET
+ready T
+> 5 CREATE SCHEMA test_ns_schema_2
+error | S ERROR | C 42703 | M column "c" does not exist | P 70
+ready E
+> 6 COMMIT
+done ROLLBACK
+ready I
+> 7 SHOW search_path
+columns search_path:25:-1:-1:0
+row public
+done SHOW
+ready I
+> 8 BEGIN
+done BEGIN
+ready T
+> 9 SET search_path to public, test_ns_schema_1
+done SET
+ready T
+> 10 CREATE SCHEMA test_ns_schema_2
+done CREATE SCHEMA
+ready T
+> 11 SHOW search_path
+columns search_path:25:-1:-1:0
+row public, test_ns_schema_1
+done SHOW
+ready T
+> 12 COMMIT
+done COMMIT
+ready I
+> 13 SHOW search_path
+columns search_path:25:-1:-1:0
+row public, test_ns_schema_1
+done SHOW
+ready I
+> 14 DROP SCHEMA test_ns_schema_2 CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to view test_ns_schema_2.abc_view
+done DROP SCHEMA
+ready I
+> 15 SELECT COUNT(*) FROM pg_class WHERE relnamespace =
+columns count:20:8:-1:0
+row 5
+done SELECT 1
+ready I
+> 16 INSERT INTO test_ns_schema_1.abc DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 17 INSERT INTO test_ns_schema_1.abc DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 18 INSERT INTO test_ns_schema_1.abc DEFAULT VALUES
+done INSERT 0 1
+ready I
+> 19 SELECT * FROM test_ns_schema_1.abc
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | null
+row 2 | null
+row 3 | null
+done SELECT 3
+ready I
+> 20 SELECT * FROM test_ns_schema_1.abc_view
+columns a:23:4:-1:0 b:23:4:-1:0
+row 2 | null
+row 3 | null
+row 4 | null
+done SELECT 3
+ready I
+> 21 ALTER SCHEMA test_ns_schema_1 RENAME TO test_ns_schema_renamed
+done ALTER SCHEMA
+ready I
+> 22 SELECT COUNT(*) FROM pg_class WHERE relnamespace =
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 23 CREATE SCHEMA test_ns_schema_renamed
+error | S ERROR | C 42P06 | M schema "test_ns_schema_renamed" already exists
+ready I
+> 24 CREATE SCHEMA IF NOT EXISTS test_ns_schema_renamed
+notice | S NOTICE | C 42P06 | M schema "test_ns_schema_renamed" already exists, skipping
+done CREATE SCHEMA
+ready I
+> 25 CREATE SCHEMA IF NOT EXISTS test_ns_schema_renamed -- fail, disallowed
+error | S ERROR | C 0A000 | M CREATE SCHEMA IF NOT EXISTS cannot include schema elements | P 79
+ready I
+> 26 DROP SCHEMA test_ns_schema_renamed CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to table test_ns_schema_renamed.abc\ndrop cascades to view test_ns_schema_renamed.abc_view
+done DROP SCHEMA
+ready I
+> 27 SELECT COUNT(*) FROM pg_class WHERE relnamespace =
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 28 CREATE SCHEMA test_maint_search_path
+done CREATE SCHEMA
+ready I
+> 29 SET search_path = test_maint_search_path
+done SET
+ready I
+> 30 CREATE FUNCTION fn(INT) RETURNS INT IMMUTABLE LANGUAGE plpgsql AS $$
+done CREATE FUNCTION
+ready I
+> 31 CREATE TABLE test_maint(i INT)
+done CREATE TABLE
+ready I
+> 32 INSERT INTO test_maint VALUES (1), (2)
+done INSERT 0 2
+ready I
+> 33 CREATE MATERIALIZED VIEW test_maint_mv AS SELECT fn(i) FROM test_maint
+notice | S NOTICE | C 00000 | M current search_path: pg_catalog, pg_temp | W PL/pgSQL function fn(integer) line 3 at RAISE
+notice | S NOTICE | C 00000 | M current search_path: pg_catalog, pg_temp | W PL/pgSQL function fn(integer) line 3 at RAISE
+done SELECT 2
+ready I
+> 34 CREATE INDEX test_maint_idx ON test_maint_search_path.test_maint (fn(i))
+notice | S NOTICE | C 00000 | M current search_path: pg_catalog, pg_temp | W PL/pgSQL function fn(integer) line 3 at RAISE
+notice | S NOTICE | C 00000 | M current search_path: pg_catalog, pg_temp | W PL/pgSQL function fn(integer) line 3 at RAISE
+done CREATE INDEX
+ready I
+> 35 REINDEX TABLE test_maint_search_path.test_maint
+notice | S NOTICE | C 00000 | M current search_path: pg_catalog, pg_temp | W PL/pgSQL function fn(integer) line 3 at RAISE
+notice | S NOTICE | C 00000 | M current search_path: pg_catalog, pg_temp | W PL/pgSQL function fn(integer) line 3 at RAISE
+done REINDEX
+ready I
+> 36 ANALYZE test_maint_search_path.test_maint
+notice | S NOTICE | C 00000 | M current search_path: pg_catalog, pg_temp | W PL/pgSQL function fn(integer) line 3 at RAISE
+notice | S NOTICE | C 00000 | M current search_path: pg_catalog, pg_temp | W PL/pgSQL function fn(integer) line 3 at RAISE
+done ANALYZE
+ready I
+> 37 VACUUM FULL test_maint_search_path.test_maint
+notice | S NOTICE | C 00000 | M current search_path: pg_catalog, pg_temp | W PL/pgSQL function fn(integer) line 3 at RAISE
+notice | S NOTICE | C 00000 | M current search_path: pg_catalog, pg_temp | W PL/pgSQL function fn(integer) line 3 at RAISE
+done VACUUM
+ready I
+> 38 CLUSTER test_maint_search_path.test_maint USING test_maint_idx
+notice | S NOTICE | C 00000 | M current search_path: pg_catalog, pg_temp | W PL/pgSQL function fn(integer) line 3 at RAISE
+notice | S NOTICE | C 00000 | M current search_path: pg_catalog, pg_temp | W PL/pgSQL function fn(integer) line 3 at RAISE
+notice | S NOTICE | C 00000 | M current search_path: pg_catalog, pg_temp | W PL/pgSQL function fn(integer) line 3 at RAISE
+notice | S NOTICE | C 00000 | M current search_path: pg_catalog, pg_temp | W PL/pgSQL function fn(integer) line 3 at RAISE
+done CLUSTER
+ready I
+> 39 REFRESH MATERIALIZED VIEW test_maint_search_path.test_maint_mv
+notice | S NOTICE | C 00000 | M current search_path: pg_catalog, pg_temp | W PL/pgSQL function fn(integer) line 3 at RAISE
+notice | S NOTICE | C 00000 | M current search_path: pg_catalog, pg_temp | W PL/pgSQL function fn(integer) line 3 at RAISE
+done REFRESH MATERIALIZED VIEW
+ready I
+> 40 RESET search_path
+done RESET
+ready I
+> 41 DROP SCHEMA test_maint_search_path CASCADE
+notice | S NOTICE | C 00000 | M drop cascades to 3 other objects | D drop cascades to function test_maint_search_path.fn(integer)\ndrop cascades to table test_maint_search_path.test_maint\ndrop cascades to materialized view test_maint_search_path.test_maint_mv
+done DROP SCHEMA
+ready I

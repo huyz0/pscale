@@ -398,8 +398,8 @@ fn errors_are_postgres_errors() {
             ),
             (
                 "create table pg_catalog.t (a int)",
-                "0A000",
-                "a table in a system schema is not supported",
+                "42501",
+                "permission denied to create \"pg_catalog.t\"",
             ),
             (
                 "create index on x (a)",

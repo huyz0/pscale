@@ -9,7 +9,6 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
-use pscale_catalog::schema_known;
 use pscale_exec::scalar::session::{Host, Identity, SizeOf};
 use pscale_exec::sets::Row;
 use pscale_exec::{ExecError, Result, SqlState};
@@ -150,8 +149,9 @@ impl Host for Caller {
                 Identity::CurrentUser | Identity::SessionUser => Some(gucs.user().into()),
                 Identity::Database => Some(self.database.clone()),
                 Identity::Schema => {
-                    let mut path = gucs.get().bind.search_path.iter();
-                    path.find(|s| schema_known(s)).cloned()
+                    let (mut path, seen) = (gucs.get().bind.search_path.iter(), gucs.seen());
+                    let is_there = |s: &&String| seen.as_ref().is_some_and(|c| c.has_schema(s));
+                    path.find(is_there).cloned()
                 }
             })
         })

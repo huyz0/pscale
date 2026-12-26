@@ -117,6 +117,7 @@ impl Change<'_> {
             });
             return Ok(());
         }
+        db.have_schemas(txn, self.of.added_schema(written)).await?;
         let added = self.of.added_column(written, def)?;
         self.made.extend(added.constraints);
         let at = def.columns.len();

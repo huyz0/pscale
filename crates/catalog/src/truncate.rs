@@ -10,7 +10,7 @@ use pscale_sql::{SequenceDef, SqlError, SqlState};
 use pscale_store::{Chunk, Txn};
 use pscale_txn::{LockMode, RowOp, RowOps};
 
-use crate::define::{Notice, error, undefined};
+use crate::define::{Notice, error};
 use crate::key;
 use crate::numbers::OwnNumbers;
 use crate::relations::Relation;
@@ -39,7 +39,9 @@ impl Database {
         let mut all = Vec::with_capacity(t.names.len());
         for name in &t.names {
             let found = self.find_and_lock(txn, name, path, LockMode::Update);
-            let found = found.await?.ok_or_else(|| undefined("relation", name))?;
+            let Some(found) = found.await? else {
+                return Err(self.undefined(txn, "relation", name).await);
+            };
             is_table(&found, name)?;
             is_free(found.id, &name.name, in_use)?;
             if !all.contains(&found.id) {

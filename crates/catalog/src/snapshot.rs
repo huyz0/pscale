@@ -14,8 +14,8 @@ use pscale_store::Txn;
 
 use crate::comment::Comments;
 use crate::database::is_private;
-use crate::define::schema_known;
 use crate::relations::Indexes;
+use crate::schema::Schemas;
 use crate::sequence::read_sequence;
 use crate::stored::{
     ADDED, At, CHECKS, COLUMNS, Cursor, FOREIGN, HEAPS, INDEXES, PLACES, SEARCHES, SEQUENCES,
@@ -106,6 +106,7 @@ pub struct Snapshot {
     sequences: Arc<Sequences>,
     pub(crate) views: Arc<Views>,
     pub(crate) comments: Arc<Comments>,
+    pub(crate) schemas: Arc<Schemas>,
 }
 
 #[derive(Debug, Default)]
@@ -168,11 +169,6 @@ impl Snapshot {
         }
     }
 
-    /// Whether there is a schema `name`.
-    pub fn has_schema(&self, name: &str) -> bool {
-        schema_known(name)
-    }
-
     /// Whether a constraint of a table in `schema` is named `name`. Each has a name of its own in its
     /// table alone, so several may be.
     pub fn has_constraint(&self, schema: &str, name: &str) -> bool {
@@ -208,6 +204,7 @@ impl Snapshot {
             sequences: Arc::clone(&self.sequences),
             views: Arc::clone(&self.views),
             comments: Arc::clone(&self.comments),
+            schemas: Arc::clone(&self.schemas),
             ..Snapshot::default()
         };
         for t in self.tables() {
@@ -431,6 +428,7 @@ impl Snapshot {
             return Err(corrupt());
         }
         if only.is_none() {
+            out.schemas = Arc::new(Schemas::load(txn, db, at).await?);
             out.comments = Arc::new(Comments::load(txn, db, at, &out).await?);
         }
         Ok(out)

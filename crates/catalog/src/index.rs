@@ -10,7 +10,7 @@ use pscale_sql::{ColumnDef, IndexDef, SqlError, SqlState};
 use pscale_store::Txn;
 use pscale_txn::LockMode;
 
-use crate::define::{Notice, error, exists, skipped_existing, undefined};
+use crate::define::{Notice, error, exists, skipped_existing};
 use crate::relations::{Kind, Relation};
 use crate::snapshot::Table;
 use crate::stored::{SEARCHES, corrupt, id_datum, ordinals, text};
@@ -70,7 +70,7 @@ impl Database {
         };
         let found = self.find_and_lock(txn, &c.table, path, mode).await?;
         let Some(found) = found else {
-            return Err(undefined("relation", &c.table));
+            return Err(self.undefined(txn, "relation", &c.table).await);
         };
         if !found.is_table() {
             let refused = match found.kind() {
@@ -89,7 +89,7 @@ impl Database {
         let names: Vec<&str> = c.columns.iter().chain(included).map(|n| &**n).collect();
         if c.using.is_some() {
             return self
-                .create_search(txn, c, (path, style), (&found, &table, &names))
+                .create_search(txn, c, style, (&found, &table, &names))
                 .await;
         }
         let columns = columns_of(&table, &names)?;
@@ -140,7 +140,7 @@ impl Database {
         &self,
         txn: &Txn,
         c: &CreateIndex,
-        (path, style): (&[String], &Style),
+        style: &Style,
         (found, table, names): (&Relation, &Table, &[&str]),
     ) -> Result<Option<Notice>, Error> {
         let using = c.using.as_deref().ok_or_else(corrupt)?;
@@ -157,7 +157,8 @@ impl Database {
                 Key::of_column(column, table.def.columns[column].ty)
             }
         };
-        let holds = using.holds((method, &options), &key, path)?;
+        self.have_schemas(txn, using.class_schema()).await?;
+        let holds = using.holds((method, &options), &key)?;
         let included = c.included.iter().map(|i| (&*i.name, i.refused.as_ref()));
         let included = columns(table, included)?;
         let (id, name) = match self.name_index(txn, c, (found, table, names)).await? {

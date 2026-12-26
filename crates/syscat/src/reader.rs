@@ -91,7 +91,7 @@ impl Reader<'_> {
             merge(stored, &made, a, b, &mut order);
         }
         let mut hidden = Vec::new();
-        for k in made::in_place(table, &of) {
+        for k in made::in_place(table, &of)? {
             let mut key = Vec::new();
             key::find(&mut key, &k)?;
             hidden.push(key);

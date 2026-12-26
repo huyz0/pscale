@@ -7,7 +7,7 @@ use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::{ColumnDef, ViewColumn, ViewOptions};
 
 use super::relations::To;
-use super::{Of, Wanted, char, list, schema, text, xid};
+use super::{Of, Wanted, char, list, text, xid};
 use crate::objects::OWNER;
 
 use Datum::{Bool, Int2, Int4, Null, Oid};
@@ -47,7 +47,7 @@ pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
         to(&[
             Oid(v.id),
             text(&v.name),
-            Oid(schema(&v.schema).unwrap_or_default()),
+            Oid(of.schema(&v.schema).unwrap_or_default()),
             Oid(v.id),
             Oid(0),
             Oid(OWNER),

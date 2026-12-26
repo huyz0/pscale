@@ -54,6 +54,15 @@ const CLASSES: [(&str, Method, Oid); 9] = [
 ];
 
 impl Using {
+    /// The schema that the operator class is said to be in, and the error if there is none.
+    pub fn class_schema(&self) -> Option<(&str, SqlError)> {
+        let [schema, _] = &self.class[..] else {
+            return None;
+        };
+        let e = format!("schema \"{schema}\" does not exist");
+        Some((schema, SqlError::new(SqlState::INVALID_SCHEMA_NAME, e)))
+    }
+
     /// The method and the parameters, which `DefineIndex` checks before it looks for the `keys`
     /// columns.
     pub fn read(&self, unique: bool, keys: usize) -> SqlResult<(Method, Options)> {
@@ -89,13 +98,8 @@ impl Using {
         SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, e)
     }
 
-    /// What an index over `key` has of a row (`ComputeIndexAttrs`), its class looked up on `path`.
-    pub fn holds(
-        &self,
-        (method, options): (Method, &Options),
-        key: &Key,
-        path: &[String],
-    ) -> SqlResult<Holds> {
+    /// What an index over `key` has of a row (`ComputeIndexAttrs`).
+    pub fn holds(&self, (method, options): (Method, &Options), key: &Key) -> SqlResult<Holds> {
         if key.mutable {
             let e = "functions in index expression must be marked IMMUTABLE";
             return Err(SqlError::new(SqlState::INVALID_OBJECT_DEFINITION, e));
@@ -112,7 +116,7 @@ impl Using {
                 }
                 _ => return Err(no_default_class(ty, name)),
             },
-            [.., class] => self.class(method, class, ty, path)?,
+            [.., class] => self.class(method, class, ty)?,
         };
         if let Some(order) = self.order {
             return Err(self.lacks(&format!("{order} options")));
@@ -137,35 +141,23 @@ impl Using {
     }
 
     /// The class that the definition names, if it takes values of type `ty`.
-    fn class(
-        &self,
-        method: Method,
-        class: &str,
-        ty: Oid,
-        path: &[String],
-    ) -> SqlResult<&'static str> {
+    fn class(&self, method: Method, class: &str, ty: Oid) -> SqlResult<&'static str> {
         let schema = match self.class.as_slice() {
             [schema, _] => Some(&**schema),
             [_] => None,
             _ => return Err(SqlError::unsupported("a class name with its database")),
         };
-        if let Some(s) = schema
-            && !matches!(s, "public" | "pg_catalog" | "information_schema")
-        {
-            let e = format!("schema \"{s}\" does not exist");
-            return Err(SqlError::new(SqlState::INVALID_SCHEMA_NAME, e));
-        }
         // Of `hnsw` and `ivfflat` each has the other's too.
         let kin = |m| match m {
             Method::Ivfflat => Method::Hnsw,
             m => m,
         };
-        // An extension's are in `public`; `pg_catalog` is always looked in.
+        // An extension's are in a user's schema; `pg_catalog` is always looked in.
         let here = match (schema, method) {
             (Some(s), Method::Gin) => s == "pg_catalog",
-            (None, Method::Gin) => true,
-            (Some(s), _) => s == "public",
-            (None, _) => path.iter().any(|s| s == "public"),
+            (Some(s), _) => !matches!(s, "pg_catalog" | "information_schema"),
+            // On any path, as their types are.
+            (None, _) => true,
         };
         let is_named = |(n, methods): &(&str, &str)| *n == class && methods.contains(method.name());
         if here && MISSING.iter().any(is_named) {

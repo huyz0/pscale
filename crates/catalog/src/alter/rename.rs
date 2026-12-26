@@ -9,7 +9,7 @@ use pscale_store::Txn;
 use pscale_txn::LockMode;
 
 use super::{constraint_exists, find_column, not_a};
-use crate::define::{Notice, error, exists, undefined};
+use crate::define::{Notice, error, exists};
 use crate::relations::{Kind, Relation};
 use crate::remove::skipped;
 use crate::snapshot::{Snapshot, Table};
@@ -43,7 +43,7 @@ impl Database {
             if r.if_exists {
                 return Ok(Some(skipped(&r.relation)));
             }
-            return Err(undefined("relation", &r.relation));
+            return Err(self.undefined(txn, "relation", &r.relation).await);
         };
         match &r.part {
             Part::Whole => {

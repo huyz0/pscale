@@ -7,7 +7,6 @@ use pscale_exec::func::quote_ident;
 use pscale_sql::TableDef;
 use pscale_sql::foreign::ForeignKey;
 
-use crate::directory::schema;
 use crate::names::Path;
 
 impl Path {
@@ -29,8 +28,8 @@ impl Path {
             "FOREIGN KEY ({}) REFERENCES ",
             columns(&table.def, &k.columns)
         );
-        let visible = self.directory.relation(&self.schemas, &to.def.name) == Some(k.of);
-        self.push_schema(visible, schema(&to.def.schema)?, &mut out);
+        let visible = self.directory.relation(&self.schemas(), &to.def.name) == Some(k.of);
+        self.push_schema(visible, self.directory.schema(&to.def.schema)?, &mut out);
         out.push_str(&format!(
             "{}({})",
             quote_ident(&to.def.name),

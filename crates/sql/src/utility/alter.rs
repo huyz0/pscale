@@ -19,7 +19,7 @@ use constraint::constraint;
 use rename::{Kind, kind};
 use retype::WrittenType;
 
-use super::define::{NewSequence, TableName, table_name};
+use super::define::{NewSequence, TableName, table_name, type_schema};
 use super::foreign::NewForeign;
 use super::sequence::SequenceOptions;
 use super::{default, view};
@@ -395,6 +395,17 @@ fn nowhere(mut e: SqlError) -> SqlError {
 }
 
 impl AlterTable {
+    /// The schema in which the type of a new column is looked for, if that is written, and the error
+    /// if there is none.
+    pub fn added_schema<'a>(&self, c: &'a WrittenColumn) -> Option<(&'a str, SqlError)> {
+        type_schema(c.0.type_name.as_ref(), &self.sql)
+    }
+
+    /// The same of a type that a column is to have.
+    pub fn retyped_schema<'a>(&self, w: &'a WrittenType) -> Option<(&'a str, SqlError)> {
+        type_schema(w.type_name(), &self.sql).map(|(schema, e)| (schema, nowhere(e)))
+    }
+
     /// Whether its expressions may look for objects by their names, as
     /// [`CreateTable::may_name_objects`](super::CreateTable::may_name_objects) has it.
     pub fn may_name_objects(&self) -> bool {

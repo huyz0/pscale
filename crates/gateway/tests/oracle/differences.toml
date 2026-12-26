@@ -14,6 +14,15 @@ why = '''a write takes the numbers of a batch of rows together, so one that fail
 
 [[difference]]
 file = '''indexes'''
+line = '''create index on public.one using hnsw (v vector_l2_ops)'''
+ours = '''
+done CREATE INDEX
+ready I
+'''
+why = '''what an extension has is found on any path, as a dump of a database without the schema that it is in names it so (OQ-90)'''
+
+[[difference]]
+file = '''indexes'''
 line = '''create index "Odd name" on t using ivfflat (most vector_cosine_ops)'''
 ours = '''
 done CREATE INDEX
@@ -130,15 +139,6 @@ why = '''it is a no-op with a notice (FR-O4)'''
 [[difference]]
 file = '''statements'''
 line = '''listen x'''
-ours = '''
-error | S ERROR | C 0A000 | M this statement is not supported
-ready I
-'''
-why = '''not supported yet, and refused as such'''
-
-[[difference]]
-file = '''statements'''
-line = '''create schema q'''
 ours = '''
 error | S ERROR | C 0A000 | M this statement is not supported
 ready I
@@ -601,15 +601,6 @@ error | S ERROR | C 42704 | M index "pg_class" does not exist
 ready I
 '''
 why = '''as for views: the message knows no other kinds of relations'''
-
-[[difference]]
-file = '''catalogs'''
-line = '''create table pg_catalog.x (a int)'''
-ours = '''
-error | S ERROR | C 0A000 | M a table in a system schema is not supported
-ready I
-'''
-why = '''refused under another code'''
 
 [[difference]]
 file = '''viewdefs'''
@@ -1139,3 +1130,12 @@ done SELECT 2
 ready T
 '''
 why = '''OQ-99: a snapshot from before a TRUNCATE sees the rows that there were, where Postgres shows it none'''
+
+[[difference]]
+file = '''schemas'''
+line = '''create table apart.numbered (c bigint generated always as identity (sequence name public.numbered_seq))'''
+ours = '''
+error | S ERROR | C 0A000 | M a sequence outside its table's schema is not supported
+ready I
+'''
+why = '''Postgres looks for the column in the table of that name in the sequence's schema, and would give the sequence to it (OQ-90)'''

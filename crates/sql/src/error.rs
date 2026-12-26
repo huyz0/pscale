@@ -43,6 +43,9 @@ states! {
     INVALID_OBJECT_DEFINITION = b"42P17", "`invalid_object_definition`";
     DUPLICATE_TABLE = b"42P07", "`duplicate_table`";
     DEPENDENT_OBJECTS_STILL_EXIST = b"2BP01", "`dependent_objects_still_exist`";
+    INVALID_SCHEMA_DEFINITION = b"42P15", "`invalid_schema_definition`";
+    DUPLICATE_SCHEMA = b"42P06", "`duplicate_schema`";
+    RESERVED_NAME = b"42939", "`reserved_name`";
     DUPLICATE_OBJECT = b"42710", "`duplicate_object`";
     SEQUENCE_GENERATOR_LIMIT_EXCEEDED = b"2200H", "`sequence_generator_limit_exceeded`";
     WITH_CHECK_OPTION_VIOLATION = b"44000", "`with_check_option_violation`";

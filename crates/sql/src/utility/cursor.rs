@@ -7,7 +7,7 @@ use pg_query::protobuf::{
 };
 
 use super::copy::Part;
-use super::define::column_type;
+use super::define::{column_type, type_schema};
 use crate::bind::inner;
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ffi;
@@ -64,8 +64,11 @@ impl Fetch {
 pub struct Prepare {
     /// The statement's name.
     pub name: String,
-    /// Its parameters' types, as far as they are said.
-    pub types: Vec<SqlType>,
+    /// Its parameters' types, as far as they are said, or the error of one.
+    pub types: SqlResult<Vec<SqlType>>,
+    /// The schemas in which those are looked for, where that is written, each with the error if there
+    /// is none, which comes first.
+    pub schemas: Vec<(String, SqlError)>,
     /// What is prepared.
     pub statement: Part,
 }
@@ -282,9 +285,15 @@ pub(super) fn prepare(sql: &str, text: &str, p: &PrepareStmt) -> SqlResult<Prepa
         },
         _ => Err(SqlError::internal("a parameter without a type")),
     };
+    let schema = |n| match inner(n) {
+        Some(N::TypeName(t)) => type_schema(Some(t), sql),
+        _ => None,
+    };
+    let schemas = p.argtypes.iter().filter_map(schema);
     Ok(Prepare {
         name: statement(&p.name)?,
-        types: p.argtypes.iter().map(one).collect::<SqlResult<_>>()?,
+        schemas: schemas.map(|(s, e)| (s.to_string(), e)).collect(),
+        types: p.argtypes.iter().map(one).collect(),
         statement: after(text, before(sql, text), Token::As)?,
     })
 }

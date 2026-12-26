@@ -8,7 +8,7 @@ use pscale_exec::Result;
 use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::foreign::ForeignKey;
 
-use super::{BTREE, Of, Wanted, char, class, schema, shorts, text};
+use super::{BTREE, Of, Wanted, char, class, shorts, text};
 use crate::files;
 
 /// The operator of a family that says whether two values of these types are equal
@@ -79,7 +79,7 @@ fn row(of: &Of<'_>, t: &Table, k: &ForeignKey) -> Result<Vec<Datum>> {
     Ok(vec![
         Oid(k.id),
         text(&k.name),
-        Oid(schema(&t.def.schema).unwrap_or_default()),
+        Oid(of.schema(&t.def.schema).unwrap_or_default()),
         char(b'f'),
         Bool(k.deferrable),
         Bool(k.deferred),

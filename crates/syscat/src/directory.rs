@@ -23,9 +23,24 @@ impl fmt::Debug for Directory {
     }
 }
 
-/// The number of a schema.
-pub(crate) fn schema(name: &str) -> Option<u32> {
-    schemas().named(name).next().map(|s| s.oid)
+/// The number of the schema that every new database has first, which may be renamed and dropped.
+pub(crate) const PUBLIC: u32 = 2200;
+
+/// The number of schema `name` in `catalog`; without one, as a new database has it.
+pub(crate) fn schema_in(catalog: Option<&Snapshot>, name: &str) -> Option<u32> {
+    let fixed = schemas().named(name).next().map(|s| s.oid);
+    match catalog {
+        Some(c) if fixed.is_none_or(|id| id == PUBLIC) => c.schema(name).map(|s| s.id),
+        _ => fixed,
+    }
+}
+
+/// The name of schema `id`, likewise.
+fn schema_name(catalog: Option<&Snapshot>, id: u32) -> Option<&str> {
+    match catalog {
+        Some(c) if id == PUBLIC || schemas().get(id).is_none() => c.schema_name(id),
+        _ => schemas().get(id).map(|s| s.name),
+    }
 }
 
 impl Directory {
@@ -63,6 +78,16 @@ impl Directory {
         *seen = None;
     }
 
+    /// The number of schema `name`.
+    pub(crate) fn schema(&self, name: &str) -> Option<u32> {
+        schema_in(self.seen().as_deref(), name)
+    }
+
+    /// The name of schema `id`.
+    pub(crate) fn schema_name(&self, id: u32) -> Option<String> {
+        schema_name(self.seen().as_deref(), id).map(String::from)
+    }
+
     /// The first relation `name` in `schemas`.
     pub(crate) fn relation(&self, schemas: &[u32], name: &str) -> Option<u32> {
         let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
@@ -85,13 +110,14 @@ impl Directory {
         schemas: &[u32],
         print: impl FnOnce(u32, &str, bool),
     ) -> bool {
-        let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        // `print` may ask for more.
+        let seen = self.seen();
         let catalog = seen.as_deref();
         let place = match relations().get(oid) {
             Some(r) => Some((r.schema, r.name)),
             None => catalog
                 .and_then(|c| c.relation_name(oid))
-                .and_then(|(s, name)| Some((schema(s)?, name))),
+                .and_then(|(s, name)| Some((schema_in(catalog, s)?, name))),
         };
         if let Some((schema, name)) = place {
             print(schema, name, find(catalog, schemas, name) == Some(oid));
@@ -104,9 +130,8 @@ impl Directory {
 fn find(catalog: Option<&Snapshot>, wanted: &[u32], name: &str) -> Option<u32> {
     wanted.iter().find_map(|&s| {
         let fixed = relations().named(name).find(|r| r.schema == s);
-        fixed.map(|r| r.oid).or_else(|| {
-            let schema = schemas().get(s)?;
-            catalog?.relation(schema.name, name)
-        })
+        fixed
+            .map(|r| r.oid)
+            .or_else(|| catalog?.relation(schema_name(catalog, s)?, name))
     })
 }

@@ -50,7 +50,11 @@ is told by the binder what the query needs, and `hold_needed` locks it. `depend.
 a table, column or key, views that read views included, in the order in which Postgres tells of it. A view's columns can
 have defaults (`alter/view.rs`), kept as text like a table's; they stay when the view is replaced or a column renamed.
 
-Tests: `tests/define.rs` runs definitions in concurrent sessions over a store; `tests/spread.rs` loses a node
+A schema (`schema.rs`) is a row by its name; `public` has one only once it was changed. Who makes something in it holds
+its row `KEY SHARE` (`creation_schema`), who drops, renames or gives it away `UPDATE`, and then the lock of each relation in it.
+Relations are stored by their schema's name, so `schema/moved.rs` writes them again for a rename.
+
+Tests: `tests/schema.rs` looks for what is left in the store of schemas and of what is moved between them; `tests/define.rs` runs definitions in concurrent sessions over a store; `tests/spread.rs` loses a node
 at each step of a definition's commit over two groups;
 `tests/sequences.rs` takes numbers in sessions at once, while definitions change the sequence;
 `tests/views.rs` makes views while others drop and rename what they read;

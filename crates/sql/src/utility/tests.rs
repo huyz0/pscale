@@ -8,6 +8,7 @@ mod alter;
 mod checks;
 mod comment;
 mod foreign;
+mod schema;
 mod view;
 
 /// A name for a check, as the catalog makes one up where nothing else is named.

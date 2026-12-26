@@ -9,7 +9,6 @@ use pscale_sql::shown_constraint;
 
 use super::exprs::{check_of, inner};
 use super::{Texts, recorded};
-use crate::directory::schema;
 use crate::files;
 use crate::made::{self, class};
 use crate::names::Path;
@@ -134,7 +133,7 @@ impl Path {
         };
         Some(Index {
             name: i.name.to_string(),
-            schema: schema(&t.def.schema)?,
+            schema: self.directory.schema(&t.def.schema)?,
             table: t.def.name.clone(),
             of: t.def.id,
             unique: i.unique,
@@ -156,7 +155,7 @@ impl Path {
         }
         let unique = if i.unique { "UNIQUE " } else { "" };
         let mut out = format!("CREATE {unique}INDEX {} ON ", quote_ident(&i.name));
-        let visible = || self.directory.relation(&self.schemas, &i.table) == Some(i.of);
+        let visible = || self.directory.relation(&self.schemas(), &i.table) == Some(i.of);
         self.push_schema(pretty && visible(), i.schema, &mut out);
         out.push_str(&format!("{} USING {} (", quote_ident(&i.table), i.method));
         for (n, k) in i.keys.iter().enumerate() {

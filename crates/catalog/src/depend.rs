@@ -1,6 +1,8 @@
 //! What uses what: a relation that a default or a `CHECK` names by its number is not dropped
 //! without them (`dependency.c`).
 
+mod member;
+
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -18,6 +20,11 @@ use crate::stored::{
 };
 use crate::view::view_called;
 use crate::{Database, Error};
+
+pub(crate) use member::Member;
+
+/// How many dependents a message lists (`MAX_REPORTED_DEPS`).
+const MOST_TOLD: usize = 100;
 
 /// What has to go with a relation or a part of it.
 pub(crate) struct Target {
@@ -49,6 +56,8 @@ enum User {
     Expression,
     Foreign,
     View,
+    /// A table or a sequence that goes with its schema.
+    Member,
 }
 
 /// What a search for uses came to so far.
@@ -379,7 +388,8 @@ impl Database {
         Ok(users)
     }
 
-    /// `reportDependentObjects`: with `cascade`, removes the `dependents` of what is `dropped`;
+    /// `reportDependentObjects`: with `cascade`, removes the `dependents` of what is `dropped`, but for
+    /// the tables and sequences of a schema;
     /// without, refuses if there are any.
     pub(crate) async fn let_go(
         &self,
@@ -393,8 +403,12 @@ impl Database {
             return Ok(());
         }
         let lines = |f: fn(&Dependent) -> String| {
-            let all: Vec<String> = dependents.iter().map(f).collect();
-            all.join("\n")
+            let all = dependents.iter().take(MOST_TOLD).map(f);
+            let more = dependents.len().saturating_sub(MOST_TOLD);
+            let s = if more == 1 { "" } else { "s" };
+            let more =
+                (more > 0).then(|| format!("and {more} other object{s} (see server log for list)"));
+            all.chain(more).collect::<Vec<_>>().join("\n")
         };
         if !cascade {
             let e = match dropped {
@@ -417,6 +431,9 @@ impl Database {
             },
         });
         for d in dependents {
+            if d.kind == User::Member {
+                continue;
+            }
             if d.is_view() {
                 self.remove_view(txn, d.table).await?;
                 continue;

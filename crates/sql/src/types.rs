@@ -287,7 +287,7 @@ pub fn type_name_with_typmod(ty: SqlType) -> String {
 }
 
 /// Resolves a type name as the grammar leaves it (`pg_catalog.int4`, `varchar`, `text`) with
-/// its integer modifiers, to a type and typmod, raising Postgres's errors. `char` with no
+/// its integer modifiers, to a type and typmod, raising Postgres's errors but that there is no such schema. `char` with no
 /// length is `character(1)`, as Postgres's grammar makes it.
 pub fn resolve_type_name(
     schema: Option<&str>,
@@ -297,24 +297,16 @@ pub fn resolve_type_name(
 ) -> SqlResult<SqlType> {
     if let Some(s) = schema
         && s != "pg_catalog"
-        && !(s == "public" && pg().has_public_type(name))
+        // An extension may be in any schema, and which has it is not known here.
+        && (s == "information_schema" || !pg().has_public_type(name))
     {
         if s == "information_schema" && crate::pgcat::domain(name).is_some() {
             return Err(SqlError::unsupported(&format!(
                 "a column of type {s}.{name}"
             )));
         }
-        return Err(if matches!(s, "public" | "information_schema") {
-            SqlError::new(
-                SqlState::UNDEFINED_OBJECT,
-                format!("type \"{s}.{name}\" does not exist"),
-            )
-        } else {
-            SqlError::new(
-                SqlState::INVALID_SCHEMA_NAME,
-                format!("schema \"{s}\" does not exist"),
-            )
-        });
+        let e = format!("type \"{s}.{name}\" does not exist");
+        return Err(SqlError::new(SqlState::UNDEFINED_OBJECT, e));
     }
     // `TypeNameToString`.
     let written = || match schema {

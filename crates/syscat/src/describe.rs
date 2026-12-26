@@ -134,7 +134,7 @@ impl Path {
             2079 => {
                 let mut found = Datum::Null;
                 let directory = &self.directory;
-                directory.named_relation(of, &self.schemas, |_, _, is| found = Datum::Bool(is));
+                directory.named_relation(of, &self.schemas(), |_, _, is| found = Datum::Bool(is));
                 Ok(found)
             }
             2081 => visible(objects::functions(), true),
@@ -260,11 +260,12 @@ impl Path {
     /// `current_schemas`.
     fn current_schemas(&self, implicit: bool) -> Result<Datum> {
         let skipped = usize::from(self.implicit && !implicit);
-        let all = self.schemas.iter().skip(skipped);
-        let mut names = all
-            .filter_map(|&s| objects::schemas().get(s))
-            .map(|s| s.name);
-        let len = names.clone().count();
+        let schemas = self.schemas();
+        let all = schemas.iter().skip(skipped);
+        let names = all.filter_map(|&s| self.directory.schema_name(s));
+        let names: Vec<String> = names.collect();
+        let len = names.len();
+        let mut names = names.into_iter();
         let dims = [Dim {
             len: len as i32,
             lower: 1,

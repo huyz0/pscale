@@ -1,0 +1,1379 @@
+> create schema s
+done CREATE SCHEMA
+ready I
+> create schema if not exists s
+notice | S NOTICE | C 42P06 | M schema "s" already exists, skipping
+done CREATE SCHEMA
+ready I
+> create schema pg_x
+error | S ERROR | C 42939 | M unacceptable schema name "pg_x" | D The prefix "pg_" is reserved for system schemas.
+ready I
+> create schema "A b" create table t (id int primary key, v serial, w text unique) create view v as select id, w from t create index on t (v) create sequence q
+done CREATE SCHEMA
+ready I
+> select n.nspname, c.relname, c.relkind from pg_class c join pg_namespace n on n.oid = relnamespace where nspname in ('s','A b') order by 1, 2
+columns nspname:19:64:-1:0 relname:19:64:-1:0 relkind:18:1:-1:0
+row A b | q | S
+row A b | t | r
+row A b | t_pkey | i
+row A b | t_v_idx | i
+row A b | t_v_seq | S
+row A b | t_w_key | i
+row A b | v | v
+done SELECT 7
+ready I
+> insert into "A b".t (id, w) values (1, 'a'), (2, 'b')
+done INSERT 0 2
+ready I
+> select * from "A b".v order by id
+columns id:23:4:-1:0 w:25:-1:-1:0
+row 1 | a
+row 2 | b
+done SELECT 2
+ready I
+> select nspname, nspowner from pg_namespace where nspname !~ '^pg_temp' order by 1
+columns nspname:19:64:-1:0 nspowner:26:4:-1:0
+row A b | 10
+row information_schema | 10
+row pg_catalog | 10
+row pg_toast | 10
+row public | 6171
+row s | 10
+done SELECT 6
+ready I
+> select 's'::regnamespace, '"A b".t'::regclass, '"A b".v'::regclass::oid = 0
+columns regnamespace:4089:4:-1:0 regclass:2205:4:-1:0 ?column?:16:1:-1:0
+row s | "A b".t | f
+done SELECT 1
+ready I
+> create schema bad create table other.x (id int)
+error | S ERROR | C 42P15 | M CREATE specifies a schema (other) different from the one being created (bad)
+ready I
+> select count(*) from pg_namespace where nspname = 'bad'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> create schema bad create view v as select nope
+error | S ERROR | C 42703 | M column "nope" does not exist | P 43
+ready I
+> select count(*) from pg_namespace where nspname = 'bad'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> create schema authorization nobody_there
+error | S ERROR | C 42704 | M role "nobody_there" does not exist
+ready I
+> create schema authorization pg_database_owner
+error | S ERROR | C 42939 | M unacceptable schema name "pg_database_owner" | D The prefix "pg_" is reserved for system schemas.
+ready I
+> create schema q2 authorization pg_database_owner
+done CREATE SCHEMA
+ready I
+> create schema authorization current_user
+done CREATE SCHEMA
+ready I
+> select current_schema, current_schemas(true)
+columns current_schema:19:64:-1:0 current_schemas:1003:-1:-1:0
+row postgres | {pg_catalog,postgres,public}
+done SELECT 1
+ready I
+> drop schema q2, postgres, pg_database_owner
+error | S ERROR | C 3F000 | M schema "pg_database_owner" does not exist
+ready I
+> drop schema nope
+error | S ERROR | C 3F000 | M schema "nope" does not exist
+ready I
+> drop schema if exists nope
+notice | S NOTICE | C 00000 | M schema "nope" does not exist, skipping
+done DROP SCHEMA
+ready I
+> drop schema pg_catalog
+error | S ERROR | C 2BP01 | M cannot drop schema pg_catalog because it is required by the database system
+ready I
+> drop schema "A b"
+error | S ERROR | C 2BP01 | M cannot drop schema A b because other objects depend on it | D sequence "A b".q depends on schema A b\ntable "A b".t depends on schema A b\nview "A b".v depends on schema A b | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> create table s.a (id int primary key, x int default nextval('"A b".q'), t int references "A b".t)
+done CREATE TABLE
+ready I
+> create view s.v as select * from "A b".v
+done CREATE VIEW
+ready I
+> create view outside as select a.id from s.a
+done CREATE VIEW
+ready I
+> create table s.z (id int)
+done CREATE TABLE
+ready I
+> create view s.y as select * from s.z
+done CREATE VIEW
+ready I
+> create table s.c (id int primary key, a int references s.a)
+done CREATE TABLE
+ready I
+> drop schema "A b"
+error | S ERROR | C 2BP01 | M cannot drop schema A b because other objects depend on it | D sequence "A b".q depends on schema A b\ndefault value for column x of table s.a depends on sequence "A b".q\ntable "A b".t depends on schema A b\nconstraint a_t_fkey on table s.a depends on table "A b".t\nview "A b".v depends on schema A b\nview s.v depends on view "A b".v | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop schema s
+error | S ERROR | C 2BP01 | M cannot drop schema s because other objects depend on it | D table s.a depends on schema s\nview outside depends on table s.a\nview s.v depends on schema s\ntable s.z depends on schema s\nview s.y depends on schema s\ntable s.c depends on schema s | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop schema s, "A b"
+error | S ERROR | C 2BP01 | M cannot drop desired object(s) because other objects depend on them | D sequence "A b".q depends on schema A b\ntable "A b".t depends on schema A b\nview "A b".v depends on schema A b\ntable s.a depends on schema s\nview outside depends on table s.a\nview s.v depends on schema s\ntable s.z depends on schema s\nview s.y depends on schema s\ntable s.c depends on schema s | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter schema "A b" rename to ab
+done ALTER SCHEMA
+ready I
+> alter schema ab rename to s
+error | S ERROR | C 42P06 | M schema "s" already exists
+ready I
+> alter schema ab rename to pg_ab
+error | S ERROR | C 42939 | M unacceptable schema name "pg_ab" | D The prefix "pg_" is reserved for system schemas.
+ready I
+> alter schema ab rename to ab
+error | S ERROR | C 42P06 | M schema "ab" already exists
+ready I
+> select * from s.v order by 1
+columns id:23:4:-1:0 w:25:-1:-1:0
+row 1 | a
+row 2 | b
+done SELECT 2
+ready I
+> select pg_get_viewdef('s.v'::regclass)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c4543542069642c0a20202020770a20202046524f4d2061622e763b
+done SELECT 1
+ready I
+> select pg_get_serial_sequence('ab.t', 'v'), nextval('ab.q')
+columns pg_get_serial_sequence:25:-1:-1:0 nextval:20:8:-1:0
+row ab.t_v_seq | 1
+done SELECT 1
+ready I
+> insert into ab.t (id, w) values (3, 'c') returning *
+columns id:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 3 | 3 | c
+done INSERT 0 1
+ready I
+> insert into s.a (id, t) values (1, 1) returning *
+columns id:23:4:-1:0 x:23:4:-1:0 t:23:4:-1:0
+row 1 | 2 | 1
+done INSERT 0 1
+ready I
+> insert into s.a (id, t) values (2, 9)
+error | S ERROR | C 23503 | M insert or update on table "a" violates foreign key constraint "a_t_fkey" | D Key (t)=(9) is not present in table "t". | s s | t a | n a_t_fkey
+ready I
+> select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+columns relname:19:64:-1:0 relkind:18:1:-1:0 relnamespace:4089:4:-1:0 pg_get_viewdef:25:-1:-1:0
+row q | S | ab | null
+row t | r | ab | null
+row t_v_seq | S | ab | null
+row v | v | ab | \x2053454c4543542069642c0a20202020770a20202046524f4d2061622e743b
+row outside | v | postgres | \x2053454c4543542069640a20202046524f4d20732e613b
+row a | r | s | null
+row c | r | s | null
+row v | v | s | \x2053454c4543542069642c0a20202020770a20202046524f4d2061622e763b
+row y | v | s | \x2053454c4543542069640a20202046524f4d20732e7a3b
+row z | r | s | null
+done SELECT 10
+ready I
+> select current_schemas(false), 't'::regclass, 'outside'::regclass
+error | S ERROR | C 42P01 | M relation "t" does not exist | P 32
+ready I
+> select 'public.outside'::regclass
+error | S ERROR | C 42P01 | M relation "public.outside" does not exist | P 8
+ready I
+> create table new_one (id int)
+done CREATE TABLE
+ready I
+> select 'new_one'::regclass, relnamespace::regnamespace from pg_class where relname = 'new_one'
+columns regclass:2205:4:-1:0 relnamespace:4089:4:-1:0
+row new_one | postgres
+done SELECT 1
+ready I
+> reset search_path
+done RESET
+ready I
+> select 's.new_one'::regclass
+error | S ERROR | C 42P01 | M relation "s.new_one" does not exist | P 8
+ready I
+> alter table s.new_one set schema ab
+error | S ERROR | C 42P01 | M relation "s.new_one" does not exist
+ready I
+> alter table if exists s.new_one set schema ab
+notice | S NOTICE | C 00000 | M relation "new_one" does not exist, skipping
+done ALTER TABLE
+ready I
+> alter table ab.new_one set schema ab
+error | S ERROR | C 42P01 | M relation "ab.new_one" does not exist
+ready I
+> alter table ab.new_one set schema nope
+error | S ERROR | C 42P01 | M relation "ab.new_one" does not exist
+ready I
+> create table s.new_one (id int)
+done CREATE TABLE
+ready I
+> alter table ab.new_one set schema s
+error | S ERROR | C 42P01 | M relation "ab.new_one" does not exist
+ready I
+> alter table ab.t set schema s
+done ALTER TABLE
+ready I
+> select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+columns relname:19:64:-1:0 relkind:18:1:-1:0 relnamespace:4089:4:-1:0 pg_get_viewdef:25:-1:-1:0
+row q | S | ab | null
+row v | v | ab | \x2053454c4543542069642c0a20202020770a20202046524f4d20732e743b
+row new_one | r | postgres | null
+row outside | v | postgres | \x2053454c4543542069640a20202046524f4d20732e613b
+row a | r | s | null
+row c | r | s | null
+row new_one | r | s | null
+row t | r | s | null
+row t_v_seq | S | s | null
+row v | v | s | \x2053454c4543542069642c0a20202020770a20202046524f4d2061622e763b
+row y | v | s | \x2053454c4543542069640a20202046524f4d20732e7a3b
+row z | r | s | null
+done SELECT 12
+ready I
+> alter index s.t_pkey set schema ab
+error | S ERROR | C 42601 | M syntax error at or near "schema" | P 26
+ready I
+> alter table s.t_pkey set schema ab
+error | S ERROR | C 42809 | M cannot change schema of index "t_pkey" | H Change the schema of the table instead.
+ready I
+> alter sequence s.t set schema ab
+error | S ERROR | C 42809 | M "t" is not a sequence
+ready I
+> alter view s.t set schema ab
+error | S ERROR | C 42809 | M "t" is not a view
+ready I
+> alter view s.v set schema public
+done ALTER VIEW
+ready I
+> alter sequence ab.q set schema public
+done ALTER SEQUENCE
+ready I
+> select * from v order by 1
+columns id:23:4:-1:0 w:25:-1:-1:0
+row 1 | a
+row 2 | b
+row 3 | c
+done SELECT 3
+ready I
+> insert into s.a (id, t) values (5, 2) returning *
+columns id:23:4:-1:0 x:23:4:-1:0 t:23:4:-1:0
+row 5 | 4 | 2
+done INSERT 0 1
+ready I
+> insert into s.t (id, w) values (4, 'c')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_w_key" | D Key (w)=(c) already exists. | s s | t t | n t_w_key
+ready I
+> insert into s.t (id, w) values (4, 'd') returning *
+columns id:23:4:-1:0 v:23:4:-1:0 w:25:-1:-1:0
+row 4 | 5 | d
+done INSERT 0 1
+ready I
+> comment on schema s is 'mine'
+done COMMENT
+ready I
+> comment on schema nope is 'mine'
+error | S ERROR | C 3F000 | M schema "nope" does not exist
+ready I
+> comment on schema public is 'first'
+done COMMENT
+ready I
+> select obj_description('s'::regnamespace, 'pg_namespace'), obj_description('public'::regnamespace, 'pg_namespace')
+columns obj_description:25:-1:-1:0 obj_description:25:-1:-1:0
+row mine | first
+done SELECT 1
+ready I
+> alter schema s rename to s2
+done ALTER SCHEMA
+ready I
+> select obj_description('s2'::regnamespace, 'pg_namespace')
+columns obj_description:25:-1:-1:0
+row mine
+done SELECT 1
+ready I
+> select nspname, pg_get_userbyid(nspowner) = current_user, nspacl, obj_description(oid, 'pg_namespace') from pg_namespace where nspname !~ '^(pg_|information)' order by 1
+columns nspname:19:64:-1:0 ?column?:16:1:-1:0 nspacl:1034:-1:-1:0 obj_description:25:-1:-1:0
+row ab | t | null | null
+row postgres | t | null | null
+row public | f | {pg_database_owner=UC/pg_database_owner,=U/pg_database_owner} | first
+row q2 | f | null | null
+row s2 | t | null | mine
+done SELECT 5
+ready I
+> select current_schema
+columns current_schema:19:64:-1:0
+row postgres
+done SELECT 1
+ready I
+> create table t9 (id int)
+done CREATE TABLE
+ready I
+> create schema public
+error | S ERROR | C 42P06 | M schema "public" already exists
+ready I
+> select nspname, pg_get_userbyid(nspowner) = current_user, nspacl, obj_description(oid, 'pg_namespace') from pg_namespace where nspname !~ '^(pg_|information)' order by 1
+columns nspname:19:64:-1:0 ?column?:16:1:-1:0 nspacl:1034:-1:-1:0 obj_description:25:-1:-1:0
+row ab | t | null | null
+row postgres | t | null | null
+row public | f | {pg_database_owner=UC/pg_database_owner,=U/pg_database_owner} | first
+row q2 | f | null | null
+row s2 | t | null | mine
+done SELECT 5
+ready I
+> alter schema s2 owner to pg_database_owner
+done ALTER SCHEMA
+ready I
+> alter schema s2 owner to nobody_there
+error | S ERROR | C 42704 | M role "nobody_there" does not exist
+ready I
+> alter schema nope owner to current_user
+error | S ERROR | C 3F000 | M schema "nope" does not exist
+ready I
+> select nspname, pg_get_userbyid(nspowner) = current_user, nspacl, obj_description(oid, 'pg_namespace') from pg_namespace where nspname !~ '^(pg_|information)' order by 1
+columns nspname:19:64:-1:0 ?column?:16:1:-1:0 nspacl:1034:-1:-1:0 obj_description:25:-1:-1:0
+row ab | t | null | null
+row postgres | t | null | null
+row public | f | {pg_database_owner=UC/pg_database_owner,=U/pg_database_owner} | first
+row q2 | f | null | null
+row s2 | f | null | mine
+done SELECT 5
+ready I
+> drop schema pubic, ab cascade
+error | S ERROR | C 3F000 | M schema "pubic" does not exist
+ready I
+> drop schema public cascade
+notice | S NOTICE | C 00000 | M drop cascades to 3 other objects | D drop cascades to sequence q\ndrop cascades to default value for column x of table s2.a\ndrop cascades to view v
+done DROP SCHEMA
+ready I
+> create table t9 (id int)
+error | S ERROR | C 42P07 | M relation "t9" already exists
+ready I
+> create schema public
+done CREATE SCHEMA
+ready I
+> create table t9 (id int)
+error | S ERROR | C 42P07 | M relation "t9" already exists
+ready I
+> select count(*) from pg_description where classoid = 'pg_namespace'::regclass and objoid > 2000
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> select nspname, pg_get_userbyid(nspowner) = current_user, nspacl, obj_description(oid, 'pg_namespace') from pg_namespace where nspname !~ '^(pg_|information)' order by 1
+columns nspname:19:64:-1:0 ?column?:16:1:-1:0 nspacl:1034:-1:-1:0 obj_description:25:-1:-1:0
+row ab | t | null | null
+row postgres | t | null | null
+row public | t | null | null
+row q2 | f | null | null
+row s2 | f | null | mine
+done SELECT 5
+ready I
+> create schema tx
+done CREATE SCHEMA
+ready I
+> create table tx.t (id int)
+done CREATE TABLE
+ready I
+> savepoint a
+error | S ERROR | C 25P01 | M SAVEPOINT can only be used in transaction blocks
+ready I
+> drop schema tx cascade
+notice | S NOTICE | C 00000 | M drop cascades to table tx.t
+done DROP SCHEMA
+ready I
+> select count(*) from tx.t
+error | S ERROR | C 42P01 | M relation "tx.t" does not exist | P 22
+ready I
+> rollback to a
+error | S ERROR | C 25P01 | M ROLLBACK TO SAVEPOINT can only be used in transaction blocks
+ready I
+> select count(*) from tx.t
+error | S ERROR | C 42P01 | M relation "tx.t" does not exist | P 22
+ready I
+> rollback
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> select 'tx'::regnamespace
+error | S ERROR | C 3F000 | M schema "tx" does not exist | P 8
+ready I
+> create schema many
+done CREATE SCHEMA
+ready I
+> select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+columns relname:19:64:-1:0 relkind:18:1:-1:0 relnamespace:4089:4:-1:0 pg_get_viewdef:25:-1:-1:0
+row v | v | ab | \x2053454c4543542069642c0a20202020770a20202046524f4d2073322e743b
+row new_one | r | postgres | null
+row outside | v | postgres | \x2053454c4543542069640a20202046524f4d2073322e613b
+row t9 | r | postgres | null
+row a | r | s2 | null
+row c | r | s2 | null
+row new_one | r | s2 | null
+row t | r | s2 | null
+row t_v_seq | S | s2 | null
+row y | v | s2 | \x2053454c4543542069640a20202046524f4d2073322e7a3b
+row z | r | s2 | null
+done SELECT 11
+ready I
+> select schema_name, schema_owner from information_schema.schemata order by 1
+columns schema_name:19:64:-1:0 schema_owner:19:64:-1:0
+row ab | postgres
+row information_schema | postgres
+row many | postgres
+row pg_catalog | postgres
+row pg_toast | postgres
+row postgres | postgres
+row public | postgres
+row q2 | pg_database_owner
+row s2 | pg_database_owner
+done SELECT 9
+ready I
+> drop schema if exists many, public, postgres, pg_database_owner cascade
+notice | S NOTICE | C 00000 | M schema "pg_database_owner" does not exist, skipping
+notice | S NOTICE | C 00000 | M drop cascades to 3 other objects | D drop cascades to view outside\ndrop cascades to table new_one\ndrop cascades to table t9
+done DROP SCHEMA
+ready I
+> create schema public
+done CREATE SCHEMA
+ready I
+> create schema a
+done CREATE SCHEMA
+ready I
+> create schema b
+done CREATE SCHEMA
+ready I
+> create table a.p (id int primary key, x int)
+done CREATE TABLE
+ready I
+> create table b.c (id int primary key, p int references a.p, d int default 3)
+done CREATE TABLE
+ready I
+> create table a.d (id int, c int)
+done CREATE TABLE
+ready I
+> alter table a.p add constraint back foreign key (x) references b.c
+done ALTER TABLE
+ready I
+> create sequence b.s
+done CREATE SEQUENCE
+ready I
+> alter table a.d alter c set default nextval('b.s')
+done ALTER TABLE
+ready I
+> create view a.v1 as select * from b.c
+done CREATE VIEW
+ready I
+> create view b.v2 as select * from a.v1
+done CREATE VIEW
+ready I
+> create view a.v3 as select * from b.v2 join a.d on d.id = v2.id
+error | S ERROR | C 42701 | M column "id" specified more than once
+ready I
+> alter table a.d add constraint ck check (id > 0)
+done ALTER TABLE
+ready I
+> drop schema a
+error | S ERROR | C 2BP01 | M cannot drop schema a because other objects depend on it | D table a.p depends on schema a\nconstraint c_p_fkey on table b.c depends on table a.p\ntable a.d depends on schema a\nview a.v1 depends on schema a\nview b.v2 depends on view a.v1 | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop schema b
+error | S ERROR | C 2BP01 | M cannot drop schema b because other objects depend on it | D table b.c depends on schema b\nconstraint back on table a.p depends on table b.c\nview a.v1 depends on table b.c\nsequence b.s depends on schema b\ndefault value for column c of table a.d depends on sequence b.s\nview b.v2 depends on schema b | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop schema a, b
+error | S ERROR | C 2BP01 | M cannot drop desired object(s) because other objects depend on them | D table b.c depends on schema b\nsequence b.s depends on schema b\ntable a.p depends on schema a\ntable a.d depends on schema a\nview a.v1 depends on schema a\nview b.v2 depends on view a.v1 | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop schema b, a, b
+error | S ERROR | C 2BP01 | M cannot drop desired object(s) because other objects depend on them | D table a.p depends on schema a\ntable a.d depends on schema a\ntable b.c depends on schema b\nview a.v1 depends on table b.c\nsequence b.s depends on schema b\nview b.v2 depends on schema b | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> begin
+done BEGIN
+ready T
+> drop schema b cascade
+notice | S NOTICE | C 00000 | M drop cascades to 6 other objects | D drop cascades to table b.c\ndrop cascades to constraint back on table a.p\ndrop cascades to view a.v1\ndrop cascades to sequence b.s\ndrop cascades to default value for column c of table a.d\ndrop cascades to view b.v2
+done DROP SCHEMA
+ready T
+> select conname, conrelid::regclass from pg_constraint where conrelid in ('a.p'::regclass, 'a.d'::regclass) order by 1
+columns conname:19:64:-1:0 conrelid:2205:4:-1:0
+row ck | a.d
+row p_pkey | a.p
+done SELECT 2
+ready T
+> select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+columns relname:19:64:-1:0 relkind:18:1:-1:0 relnamespace:4089:4:-1:0 pg_get_viewdef:25:-1:-1:0
+row d | r | a | null
+row p | r | a | null
+row v | v | ab | \x2053454c4543542069642c0a20202020770a20202046524f4d2073322e743b
+row a | r | s2 | null
+row c | r | s2 | null
+row new_one | r | s2 | null
+row t | r | s2 | null
+row t_v_seq | S | s2 | null
+row y | v | s2 | \x2053454c4543542069640a20202046524f4d2073322e7a3b
+row z | r | s2 | null
+done SELECT 10
+ready T
+> begin
+notice | S WARNING | C 25001 | M there is already a transaction in progress
+done BEGIN
+ready T
+> drop schema a cascade
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to table a.p\ndrop cascades to table a.d
+done DROP SCHEMA
+ready T
+> select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+columns relname:19:64:-1:0 relkind:18:1:-1:0 relnamespace:4089:4:-1:0 pg_get_viewdef:25:-1:-1:0
+row v | v | ab | \x2053454c4543542069642c0a20202020770a20202046524f4d2073322e743b
+row a | r | s2 | null
+row c | r | s2 | null
+row new_one | r | s2 | null
+row t | r | s2 | null
+row t_v_seq | S | s2 | null
+row y | v | s2 | \x2053454c4543542069640a20202046524f4d2073322e7a3b
+row z | r | s2 | null
+done SELECT 8
+ready T
+> drop schema a, b cascade
+error | S ERROR | C 3F000 | M schema "a" does not exist
+ready E
+> select nspname, pg_get_userbyid(nspowner) = current_user, nspacl, obj_description(oid, 'pg_namespace') from pg_namespace where nspname !~ '^(pg_|information)' order by 1
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> drop schema many
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create table many.t102 (id int)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> drop schema many
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> drop schema many cascade
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create schema e create table a (id int) create view as_v as select id as create, 1 as "create" from a create table e.b (id int references a2) create table a2 (id int primary key)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create schema e /* create */ create table a (id int) create view as_v as select id as create from a
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> drop view e.as_v
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create view w as select * from e.a
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> alter schema e rename to "E x"
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> select pg_get_viewdef('w'::regclass)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> drop table e.a
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> drop table "E x".a
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> drop schema "E x"
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> drop schema "E x" restrict
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> alter table "E x".a rename to b
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> select pg_get_viewdef('w'::regclass)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> drop schema "E x" cascade
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create table f.t (id int primary key generated always as identity, u int, unique (u), check (u > 1))
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create index on f.t using btree (u, id)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> insert into f.t (u) values (2), (3)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> alter schema f rename to g
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> insert into g.t (u) values (4) returning *
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> insert into g.t (u) values (4)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> insert into g.t (u) values (1)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> alter index g.other rename to t_u_key
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> drop index g.t_u_id_idx
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> truncate g.t restart identity
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> insert into g.t (u) values (4) returning *
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create table t_id_seq (id int)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> alter table g.t set schema public
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> drop table t_id_seq
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create table t_u_key (id int)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> alter table g.t set schema public
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> drop table t_u_key
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> alter table g.t set schema public
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> select nspname from pg_namespace where nspname = 'g'
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> drop schema g
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create schema if not exists h create table t (id int)
+error | S ERROR | C 0A000 | M CREATE SCHEMA IF NOT EXISTS cannot include schema elements | P 31
+ready E
+> set search_path = nowhere
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create table t (id int)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> select current_schema, current_schemas(false), current_schemas(true)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> set search_path = nowhere, h, public
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> select current_schema, current_schemas(false)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create table t (id int)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create table h.t (id int, id2 int)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> select current_schema, current_schemas(false)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> execute q
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> alter table nowhere.t rename to t5
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> execute q
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create schema k
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> alter table t5 set schema k
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> execute q
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> drop schema nowhere
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> drop schema k restrict
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> drop schema k cascade
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> select has_schema_privilege('pg_monitor', 'public', 'usage'), has_schema_privilege('pg_monitor', 'public', 'create'), has_schema_privilege('pg_database_owner', 'public', 'create')
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> alter schema public owner to pg_monitor
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> select nspname, pg_get_userbyid(nspowner) = current_user, nspacl, obj_description(oid, 'pg_namespace') from pg_namespace where nspname !~ '^(pg_|information)' order by 1
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create schema l
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> select has_schema_privilege('pg_monitor', 'l', 'usage'), has_schema_privilege(99999, 'usage'), has_schema_privilege('zz', 'usage')
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create schema m
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create table m.t (id int primary key)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> begin
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> create table m.u (id int)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> @B & drop schema m cascade
+error | S ERROR | C 3F000 | M schema "m" does not exist
+ready I
+> commit
+done ROLLBACK
+ready I
+> @B ?
+no answer
+> select count(*) from pg_class where relname in ('t', 'u')
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> create schema m
+done CREATE SCHEMA
+ready I
+> begin
+done BEGIN
+ready T
+> drop schema m
+done DROP SCHEMA
+ready T
+> @B & create table m.t (id int)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 3F000 | M schema "m" does not exist | P 14
+ready I
+> create schema m
+done CREATE SCHEMA
+ready I
+> begin
+done BEGIN
+ready T
+> drop schema m
+done DROP SCHEMA
+ready T
+> @B & create table m.t (id int)
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> create schema o
+done CREATE SCHEMA
+ready T
+> @B & create schema if not exists o
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done CREATE SCHEMA
+ready I
+> begin
+done BEGIN
+ready T
+> insert into m.t values (1)
+done INSERT 0 1
+ready T
+> @B & drop schema m cascade
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+notice | S NOTICE | C 00000 | M drop cascades to table m.t
+done DROP SCHEMA
+ready I
+> create schema m
+done CREATE SCHEMA
+ready I
+> create table m.t (id int)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> alter schema m rename to m2
+done ALTER SCHEMA
+ready T
+> @B & create table m.u (id int)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 3F000 | M schema "m" does not exist | P 14
+ready I
+> set search_path = m2, m, public
+done SET
+ready I
+> @B set search_path = m2, m, public
+done SET
+ready I
+> begin
+done BEGIN
+ready T
+> drop schema m2 cascade
+notice | S NOTICE | C 00000 | M drop cascades to table t
+done DROP SCHEMA
+ready T
+> @B & create table w (id int)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done CREATE TABLE
+ready I
+> select relnamespace::regnamespace from pg_class where relname = 'w'
+columns relnamespace:4089:4:-1:0
+row public
+done SELECT 1
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready T
+> @B create schema late create table t (id int)
+done CREATE SCHEMA
+ready I
+> select * from late.t
+columns id:23:4:-1:0
+done SELECT 0
+ready T
+> create schema late
+error | S ERROR | C 42P06 | M schema "late" already exists
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> create schema x1
+done CREATE SCHEMA
+ready T
+> create table x1.t (id int)
+done CREATE TABLE
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select count(*) from pg_namespace where nspname = 'x1'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> create schema x1
+done CREATE SCHEMA
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> drop schema x1
+done DROP SCHEMA
+ready T
+> create schema x1
+done CREATE SCHEMA
+ready T
+> create table x1.t (id int)
+done CREATE TABLE
+ready T
+> rollback to a
+done ROLLBACK
+ready T
+> create table x1.t2 (id int)
+done CREATE TABLE
+ready T
+> commit
+done COMMIT
+ready I
+> select relname from pg_class where relnamespace = 'x1'::regnamespace
+columns relname:19:64:-1:0
+row t2
+done SELECT 1
+ready I
+> begin read only
+done BEGIN
+ready T
+> create schema x2
+error | S ERROR | C 25006 | M cannot execute CREATE SCHEMA in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> drop schema x1
+error | S ERROR | C 25006 | M cannot execute DROP SCHEMA in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> alter schema x1 rename to x2
+error | S ERROR | C 25006 | M cannot execute ALTER SCHEMA in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> alter table x1.t2 set schema public
+error | S ERROR | C 25006 | M cannot execute ALTER TABLE in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> create table plain (id int primary key, a text)
+done CREATE TABLE
+ready I
+> insert into plain values (1, 'in public')
+done INSERT 0 1
+ready I
+> create schema first
+done CREATE SCHEMA
+ready I
+> set search_path = first, public
+done SET
+ready I
+> prepare p as select * from plain
+done PREPARE
+ready I
+> prepare q (int) as select a from plain where id = $1
+done PREPARE
+ready I
+> prepare r as select 'later'::regnamespace
+error | S ERROR | C 3F000 | M schema "later" does not exist | P 21
+ready I
+> prepare o as select to_regnamespace('later') is null
+done PREPARE
+ready I
+> execute p
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1 | in public
+done SELECT 1
+ready I
+> execute q (1)
+columns a:25:-1:-1:0
+row in public
+done SELECT 1
+ready I
+> execute o
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> @B create table first.plain (id int primary key, a text)
+done CREATE TABLE
+ready I
+> @B insert into first.plain values (1, 'in first')
+done INSERT 0 1
+ready I
+> execute p
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1 | in public
+done SELECT 1
+ready I
+> execute q (1)
+columns a:25:-1:-1:0
+row in public
+done SELECT 1
+ready I
+> @B alter schema first rename to later
+done ALTER SCHEMA
+ready I
+> execute p
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1 | in public
+done SELECT 1
+ready I
+> execute q (1)
+columns a:25:-1:-1:0
+row in public
+done SELECT 1
+ready I
+> execute o
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> @B create schema first create table plain (id int, a int, c int)
+done CREATE SCHEMA
+ready I
+> execute p
+error | S ERROR | C 0A000 | M cached plan must not change result type
+ready I
+> execute q (1)
+error | S ERROR | C 0A000 | M cached plan must not change result type
+ready I
+> @B drop schema first cascade
+notice | S NOTICE | C 00000 | M drop cascades to table first.plain
+done DROP SCHEMA
+ready I
+> execute p
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1 | in public
+done SELECT 1
+ready I
+> execute q (1)
+columns a:25:-1:-1:0
+row in public
+done SELECT 1
+ready I
+> @B alter schema later rename to first
+done ALTER SCHEMA
+ready I
+> execute p
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1 | in first
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> drop schema first cascade
+notice | S NOTICE | C 00000 | M drop cascades to table plain
+done DROP SCHEMA
+ready T
+> execute q (1)
+columns a:25:-1:-1:0
+row in public
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> execute q (1)
+columns a:25:-1:-1:0
+row in first
+done SELECT 1
+ready I
+> reset search_path
+done RESET
+ready I
+> deallocate all
+done DEALLOCATE ALL
+ready I
+> create table first.typed (r first.plain, x no.int4)
+error | S ERROR | C 3F000 | M schema "no" does not exist | P 44
+ready I
+> create table first.typed (id int, x no.vector)
+error | S ERROR | C 3F000 | M schema "no" does not exist | P 37
+ready I
+> create table first.typed (id int, x first.nothing)
+error | S ERROR | C 42704 | M type "first.nothing" does not exist | P 37
+ready I
+> alter table first.plain add column x no.int4
+error | S ERROR | C 3F000 | M schema "no" does not exist | P 38
+ready I
+> alter table first.plain add column x first.nothing
+error | S ERROR | C 42704 | M type "first.nothing" does not exist | P 38
+ready I
+> alter table first.plain alter column a type no.text
+error | S ERROR | C 3F000 | M schema "no" does not exist
+ready I
+> alter table no_table add column x no.int4
+error | S ERROR | C 42P01 | M relation "no_table" does not exist
+ready I
+> select 1::no.int4
+error | S ERROR | C 3F000 | M schema "no" does not exist | P 11
+ready I
+> select 1::first.int4
+error | S ERROR | C 42704 | M type "first.int4" does not exist | P 11
+ready I
+> select null::first.plain
+columns plain:16384:-1:-1:0
+row null
+done SELECT 1
+ready I
+> select first.upper('x')
+error | S ERROR | C 42883 | M function first.upper(unknown) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select no.upper('x')
+error | S ERROR | C 3F000 | M schema "no" does not exist | P 8
+ready I
+> select 1 operator(first.+) 1
+error | S ERROR | C 42883 | M operator does not exist: integer first.+ integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 10
+ready I
+> select 1 operator(no.+) 1
+error | S ERROR | C 3F000 | M schema "no" does not exist | P 10
+ready I
+> analyze no.r
+error | S ERROR | C 3F000 | M schema "no" does not exist
+ready I
+> analyze first.r
+error | S ERROR | C 42P01 | M relation "first.r" does not exist
+ready I
+> vacuum no.r
+error | S ERROR | C 3F000 | M schema "no" does not exist
+ready I
+> alter view plain_pkey set schema first
+error | S ERROR | C 42809 | M "plain_pkey" is not a view
+ready I
+> alter sequence plain_pkey set schema first
+error | S ERROR | C 42809 | M "plain_pkey" is not a sequence
+ready I
+> alter table plain_pkey set schema first
+error | S ERROR | C 42809 | M cannot change schema of index "plain_pkey" | H Change the schema of the table instead.
+ready I
+> create view for_kind as select 1 as a
+done CREATE VIEW
+ready I
+> alter sequence for_kind set schema first
+error | S ERROR | C 42809 | M "for_kind" is not a sequence
+ready I
+> alter view plain set schema first
+error | S ERROR | C 42809 | M "plain" is not a view
+ready I
+> set search_path = pg_catalog, public
+done SET
+ready I
+> create table new_one (id int)
+error | S ERROR | C 42501 | M permission denied to create "pg_catalog.new_one" | D System catalog modifications are currently disallowed.
+ready I
+> create view new_view as select 1 as a
+error | S ERROR | C 42501 | M permission denied to create "pg_catalog.new_view" | D System catalog modifications are currently disallowed.
+ready I
+> create sequence new_sequence
+error | S ERROR | C 42501 | M permission denied to create "pg_catalog.new_sequence" | D System catalog modifications are currently disallowed.
+ready I
+> create table pg_catalog.new_one (id int)
+error | S ERROR | C 42501 | M permission denied to create "pg_catalog.new_one" | D System catalog modifications are currently disallowed.
+ready I
+> reset search_path
+done RESET
+ready I
+> drop schema first cascade
+notice | S NOTICE | C 00000 | M drop cascades to table first.plain
+done DROP SCHEMA
+ready I
+> drop view for_kind
+done DROP VIEW
+ready I
+> drop table plain
+done DROP TABLE
+ready I
+> alter schema public rename to former
+done ALTER SCHEMA
+ready I
+> create table former.x (id int)
+done CREATE TABLE
+ready I
+> select relnamespace::regnamespace from pg_class where relname = 'x'
+columns relnamespace:4089:4:-1:0
+row former
+done SELECT 1
+ready I
+> select obj_description('former'::regnamespace, 'pg_namespace')
+columns obj_description:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> create schema public
+done CREATE SCHEMA
+ready I
+> select obj_description('public'::regnamespace, 'pg_namespace')
+columns obj_description:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> drop schema public
+done DROP SCHEMA
+ready I
+> drop table former.x
+done DROP TABLE
+ready I
+> alter schema former rename to public
+done ALTER SCHEMA
+ready I
+> create schema kinds
+done CREATE SCHEMA
+ready I
+> prepare p (no.int4) as select 1
+error | S ERROR | C 3F000 | M schema "no" does not exist | P 12
+ready I
+> prepare p (kinds.int4) as select 1
+error | S ERROR | C 42704 | M type "kinds.int4" does not exist | P 12
+ready I
+> create sequence kinds.s as no.int4
+error | S ERROR | C 3F000 | M schema "no" does not exist | P 28
+ready I
+> create sequence kinds.s
+done CREATE SEQUENCE
+ready I
+> create sequence kinds.s as no.int4
+error | S ERROR | C 3F000 | M schema "no" does not exist | P 28
+ready I
+> create sequence if not exists kinds.s as no.int4
+notice | S NOTICE | C 42P07 | M relation "s" already exists, skipping
+done CREATE SEQUENCE
+ready I
+> alter sequence kinds.s as no.int4
+error | S ERROR | C 3F000 | M schema "no" does not exist | P 27
+ready I
+> create table kinds.t (id int primary key, b int)
+done CREATE TABLE
+ready I
+> alter table kinds.t add column if not exists b no.int4
+notice | S NOTICE | C 42701 | M column "b" of relation "t" already exists, skipping
+done ALTER TABLE
+ready I
+> alter table kinds.t add column b no.int4
+error | S ERROR | C 42701 | M column "b" of relation "t" already exists
+ready I
+> alter table kinds.t alter column nocol type no.int4
+error | S ERROR | C 42703 | M column "nocol" of relation "t" does not exist
+ready I
+> alter table kinds.t alter column b type no.int4
+error | S ERROR | C 3F000 | M schema "no" does not exist
+ready I
+> alter table kinds.t add column c no.int4, alter column b type no.int4
+error | S ERROR | C 3F000 | M schema "no" does not exist
+ready I
+> select no.row_number() over ()
+error | S ERROR | C 3F000 | M schema "no" does not exist | P 8
+ready I
+> select pg_catalog.row_number() over ()
+columns row_number:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> select kinds.row_number() over ()
+error | S ERROR | C 42883 | M function kinds.row_number() does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> copy no.t from stdin
+error | S ERROR | C 3F000 | M schema "no" does not exist
+ready I
+> copy kinds.none from stdin
+error | S ERROR | C 42P01 | M relation "kinds.none" does not exist
+ready I
+> copy no.t to stdout
+error | S ERROR | C 3F000 | M schema "no" does not exist
+ready I
+> begin
+done BEGIN
+ready T
+> create table kinds.open (id int)
+done CREATE TABLE
+ready T
+> @B alter schema kinds owner to pg_monitor
+done ALTER SCHEMA
+ready I
+> commit
+done COMMIT
+ready I
+> select nspowner::regrole from pg_namespace where nspname = 'kinds'
+columns nspowner:4096:4:-1:0
+row pg_monitor
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> alter schema kinds owner to current_user
+done ALTER SCHEMA
+ready T
+> @B create table kinds.other (id int)
+done CREATE TABLE
+ready I
+> commit
+done COMMIT
+ready I
+> drop schema kinds cascade
+notice | S NOTICE | C 00000 | M drop cascades to 4 other objects | D drop cascades to sequence kinds.s\ndrop cascades to table kinds.t\ndrop cascades to table kinds.open\ndrop cascades to table kinds.other
+done DROP SCHEMA
+ready I
+> create schema apart
+done CREATE SCHEMA
+ready I
+> create table apart.numbered (c int generated always as identity (sequence name public.numbered_seq))
+error | S ERROR | C 42P01 | M relation "public.numbered" does not exist
+ready I
+> create table numbered (d int)
+done CREATE TABLE
+ready I
+> create table apart.numbered (c bigint generated always as identity (sequence name public.numbered_seq))
+error | S ERROR | C 42703 | M column "c" of relation "numbered" does not exist
+ready I
+> drop table numbered
+done DROP TABLE
+ready I
+> create table apart.numbered (c int generated always as identity (sequence name apart.numbered_seq), d int not null)
+done CREATE TABLE
+ready I
+> alter table apart.numbered alter d add generated by default as identity (sequence name public.numbered_seq)
+error | S ERROR | C 42P01 | M relation "public.numbered" does not exist
+ready I
+> alter table apart.numbered add e int generated by default as identity (sequence name public.numbered_seq)
+error | S ERROR | C 42P01 | M relation "public.numbered" does not exist
+ready I
+> select relname, relnamespace::regnamespace from pg_class where relname like 'numbered%' order by 1
+columns relname:19:64:-1:0 relnamespace:4089:4:-1:0
+row numbered | apart
+row numbered_seq | apart
+done SELECT 2
+ready I
+> drop schema apart cascade
+notice | S NOTICE | C 00000 | M drop cascades to table apart.numbered
+done DROP SCHEMA
+ready I
+> select count(*) from pg_class where relname like 'numbered%'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I

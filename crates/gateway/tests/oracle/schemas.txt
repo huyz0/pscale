@@ -1,0 +1,392 @@
+# Schemas: what is made, moved and dropped with them.
+create schema s
+create schema if not exists s
+create schema pg_x
+create schema "A b" create table t (id int primary key, v serial, w text unique) create view v as select id, w from t create index on t (v) create sequence q
+select n.nspname, c.relname, c.relkind from pg_class c join pg_namespace n on n.oid = relnamespace where nspname in ('s','A b') order by 1, 2
+insert into "A b".t (id, w) values (1, 'a'), (2, 'b')
+select * from "A b".v order by id
+select nspname, nspowner from pg_namespace where nspname !~ '^pg_temp' order by 1
+select 's'::regnamespace, '"A b".t'::regclass, '"A b".v'::regclass::oid = 0
+create schema bad create table other.x (id int)
+select count(*) from pg_namespace where nspname = 'bad'
+create schema bad create view v as select nope
+select count(*) from pg_namespace where nspname = 'bad'
+create schema authorization nobody_there
+create schema authorization pg_database_owner
+create schema q2 authorization pg_database_owner
+create schema authorization current_user
+select current_schema, current_schemas(true)
+drop schema q2, postgres, pg_database_owner
+drop schema nope
+drop schema if exists nope
+drop schema pg_catalog
+drop schema "A b"
+create table s.a (id int primary key, x int default nextval('"A b".q'), t int references "A b".t)
+create view s.v as select * from "A b".v
+create view outside as select a.id from s.a
+create table s.z (id int)
+create view s.y as select * from s.z
+create table s.c (id int primary key, a int references s.a)
+drop schema "A b"
+drop schema s
+drop schema s, "A b"
+alter schema "A b" rename to ab
+alter schema ab rename to s
+alter schema ab rename to pg_ab
+alter schema ab rename to ab
+select * from s.v order by 1
+select pg_get_viewdef('s.v'::regclass)
+select pg_get_serial_sequence('ab.t', 'v'), nextval('ab.q')
+insert into ab.t (id, w) values (3, 'c') returning *
+insert into s.a (id, t) values (1, 1) returning *
+insert into s.a (id, t) values (2, 9)
+select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+select current_schemas(false), 't'::regclass, 'outside'::regclass
+select 'public.outside'::regclass
+create table new_one (id int)
+select 'new_one'::regclass, relnamespace::regnamespace from pg_class where relname = 'new_one'
+reset search_path
+select 's.new_one'::regclass
+alter table s.new_one set schema ab
+alter table if exists s.new_one set schema ab
+alter table ab.new_one set schema ab
+alter table ab.new_one set schema nope
+create table s.new_one (id int)
+alter table ab.new_one set schema s
+alter table ab.t set schema s
+select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+alter index s.t_pkey set schema ab
+alter table s.t_pkey set schema ab
+alter sequence s.t set schema ab
+alter view s.t set schema ab
+alter view s.v set schema public
+alter sequence ab.q set schema public
+select * from v order by 1
+insert into s.a (id, t) values (5, 2) returning *
+insert into s.t (id, w) values (4, 'c')
+insert into s.t (id, w) values (4, 'd') returning *
+comment on schema s is 'mine'
+comment on schema nope is 'mine'
+comment on schema public is 'first'
+select obj_description('s'::regnamespace, 'pg_namespace'), obj_description('public'::regnamespace, 'pg_namespace')
+alter schema s rename to s2
+select obj_description('s2'::regnamespace, 'pg_namespace')
+select nspname, pg_get_userbyid(nspowner) = current_user, nspacl, obj_description(oid, 'pg_namespace') from pg_namespace where nspname !~ '^(pg_|information)' order by 1
+select current_schema
+create table t9 (id int)
+create schema public
+select nspname, pg_get_userbyid(nspowner) = current_user, nspacl, obj_description(oid, 'pg_namespace') from pg_namespace where nspname !~ '^(pg_|information)' order by 1
+alter schema s2 owner to pg_database_owner
+alter schema s2 owner to nobody_there
+alter schema nope owner to current_user
+select nspname, pg_get_userbyid(nspowner) = current_user, nspacl, obj_description(oid, 'pg_namespace') from pg_namespace where nspname !~ '^(pg_|information)' order by 1
+drop schema pubic, ab cascade
+drop schema public cascade
+create table t9 (id int)
+create schema public
+create table t9 (id int)
+select count(*) from pg_description where classoid = 'pg_namespace'::regclass and objoid > 2000
+select nspname, pg_get_userbyid(nspowner) = current_user, nspacl, obj_description(oid, 'pg_namespace') from pg_namespace where nspname !~ '^(pg_|information)' order by 1
+create schema tx
+create table tx.t (id int)
+savepoint a
+drop schema tx cascade
+select count(*) from tx.t
+rollback to a
+select count(*) from tx.t
+rollback
+select 'tx'::regnamespace
+create schema many
+select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+select schema_name, schema_owner from information_schema.schemata order by 1
+# What depends on what is in them.
+drop schema if exists many, public, postgres, pg_database_owner cascade
+create schema public
+create schema a
+create schema b
+create table a.p (id int primary key, x int)
+create table b.c (id int primary key, p int references a.p, d int default 3)
+create table a.d (id int, c int)
+alter table a.p add constraint back foreign key (x) references b.c
+create sequence b.s
+alter table a.d alter c set default nextval('b.s')
+create view a.v1 as select * from b.c
+create view b.v2 as select * from a.v1
+create view a.v3 as select * from b.v2 join a.d on d.id = v2.id
+alter table a.d add constraint ck check (id > 0)
+drop schema a
+drop schema b
+drop schema a, b
+drop schema b, a, b
+begin
+drop schema b cascade
+select conname, conrelid::regclass from pg_constraint where conrelid in ('a.p'::regclass, 'a.d'::regclass) order by 1
+select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+begin
+drop schema a cascade
+select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+drop schema a, b cascade
+select nspname, pg_get_userbyid(nspowner) = current_user, nspacl, obj_description(oid, 'pg_namespace') from pg_namespace where nspname !~ '^(pg_|information)' order by 1
+drop schema many
+create table many.t102 (id int)
+drop schema many
+drop schema many cascade
+create schema e create table a (id int) create view as_v as select id as create, 1 as "create" from a create table e.b (id int references a2) create table a2 (id int primary key)
+create schema e /* create */ create table a (id int) create view as_v as select id as create from a
+select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+drop view e.as_v
+create view w as select * from e.a
+alter schema e rename to "E x"
+select pg_get_viewdef('w'::regclass)
+drop table e.a
+drop table "E x".a
+drop schema "E x"
+drop schema "E x" restrict
+alter table "E x".a rename to b
+select pg_get_viewdef('w'::regclass)
+drop schema "E x" cascade
+select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+create table f.t (id int primary key generated always as identity, u int, unique (u), check (u > 1))
+create index on f.t using btree (u, id)
+insert into f.t (u) values (2), (3)
+alter schema f rename to g
+insert into g.t (u) values (4) returning *
+insert into g.t (u) values (4)
+insert into g.t (u) values (1)
+select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+alter index g.other rename to t_u_key
+drop index g.t_u_id_idx
+truncate g.t restart identity
+insert into g.t (u) values (4) returning *
+create table t_id_seq (id int)
+alter table g.t set schema public
+drop table t_id_seq
+create table t_u_key (id int)
+alter table g.t set schema public
+drop table t_u_key
+alter table g.t set schema public
+select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+select nspname from pg_namespace where nspname = 'g'
+drop schema g
+create schema if not exists h create table t (id int)
+set search_path = nowhere
+create table t (id int)
+select current_schema, current_schemas(false), current_schemas(true)
+set search_path = nowhere, h, public
+select current_schema, current_schemas(false)
+create table t (id int)
+create table h.t (id int, id2 int)
+select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+select current_schema, current_schemas(false)
+select relname, relkind, relnamespace::regnamespace, pg_get_viewdef(oid) from pg_class where relnamespace >= 2200 and relnamespace <> 'information_schema'::regnamespace and relkind <> 'i' order by relnamespace::regnamespace::text, 1
+execute q
+alter table nowhere.t rename to t5
+execute q
+create schema k
+alter table t5 set schema k
+execute q
+drop schema nowhere
+drop schema k restrict
+drop schema k cascade
+select has_schema_privilege('pg_monitor', 'public', 'usage'), has_schema_privilege('pg_monitor', 'public', 'create'), has_schema_privilege('pg_database_owner', 'public', 'create')
+alter schema public owner to pg_monitor
+select nspname, pg_get_userbyid(nspowner) = current_user, nspacl, obj_description(oid, 'pg_namespace') from pg_namespace where nspname !~ '^(pg_|information)' order by 1
+create schema l
+select has_schema_privilege('pg_monitor', 'l', 'usage'), has_schema_privilege(99999, 'usage'), has_schema_privilege('zz', 'usage')
+# Two sessions: who makes something in a schema has it stay, and who drops or renames it is waited for.
+create schema m
+create table m.t (id int primary key)
+begin
+create table m.u (id int)
+@B & drop schema m cascade
+commit
+@B ?
+select count(*) from pg_class where relname in ('t', 'u')
+create schema m
+begin
+drop schema m
+@B & create table m.t (id int)
+commit
+@B ?
+create schema m
+begin
+drop schema m
+@B & create table m.t (id int)
+rollback
+@B ?
+begin
+create schema o
+@B & create schema if not exists o
+rollback
+@B ?
+begin
+insert into m.t values (1)
+@B & drop schema m cascade
+commit
+@B ?
+create schema m
+create table m.t (id int)
+begin
+alter schema m rename to m2
+@B & create table m.u (id int)
+commit
+@B ?
+set search_path = m2, m, public
+@B set search_path = m2, m, public
+begin
+drop schema m2 cascade
+@B & create table w (id int)
+commit
+@B ?
+select relnamespace::regnamespace from pg_class where relname = 'w'
+begin isolation level repeatable read
+select 1
+@B create schema late create table t (id int)
+select * from late.t
+create schema late
+rollback
+begin
+create schema x1
+create table x1.t (id int)
+rollback
+select count(*) from pg_namespace where nspname = 'x1'
+create schema x1
+begin
+savepoint a
+drop schema x1
+create schema x1
+create table x1.t (id int)
+rollback to a
+create table x1.t2 (id int)
+commit
+select relname from pg_class where relnamespace = 'x1'::regnamespace
+begin read only
+create schema x2
+rollback
+begin read only
+drop schema x1
+rollback
+begin read only
+alter schema x1 rename to x2
+rollback
+begin read only
+alter table x1.t2 set schema public
+rollback
+create table plain (id int primary key, a text)
+insert into plain values (1, 'in public')
+create schema first
+set search_path = first, public
+prepare p as select * from plain
+prepare q (int) as select a from plain where id = $1
+prepare r as select 'later'::regnamespace
+prepare o as select to_regnamespace('later') is null
+execute p
+execute q (1)
+execute o
+@B create table first.plain (id int primary key, a text)
+@B insert into first.plain values (1, 'in first')
+execute p
+execute q (1)
+@B alter schema first rename to later
+execute p
+execute q (1)
+execute o
+@B create schema first create table plain (id int, a int, c int)
+execute p
+execute q (1)
+@B drop schema first cascade
+execute p
+execute q (1)
+@B alter schema later rename to first
+execute p
+begin
+drop schema first cascade
+execute q (1)
+rollback
+execute q (1)
+reset search_path
+deallocate all
+create table first.typed (r first.plain, x no.int4)
+create table first.typed (id int, x no.vector)
+create table first.typed (id int, x first.nothing)
+alter table first.plain add column x no.int4
+alter table first.plain add column x first.nothing
+alter table first.plain alter column a type no.text
+alter table no_table add column x no.int4
+select 1::no.int4
+select 1::first.int4
+select null::first.plain
+select first.upper('x')
+select no.upper('x')
+select 1 operator(first.+) 1
+select 1 operator(no.+) 1
+analyze no.r
+analyze first.r
+vacuum no.r
+alter view plain_pkey set schema first
+alter sequence plain_pkey set schema first
+alter table plain_pkey set schema first
+create view for_kind as select 1 as a
+alter sequence for_kind set schema first
+alter view plain set schema first
+set search_path = pg_catalog, public
+create table new_one (id int)
+create view new_view as select 1 as a
+create sequence new_sequence
+create table pg_catalog.new_one (id int)
+reset search_path
+drop schema first cascade
+drop view for_kind
+drop table plain
+alter schema public rename to former
+create table former.x (id int)
+select relnamespace::regnamespace from pg_class where relname = 'x'
+select obj_description('former'::regnamespace, 'pg_namespace')
+create schema public
+select obj_description('public'::regnamespace, 'pg_namespace')
+drop schema public
+drop table former.x
+alter schema former rename to public
+create schema kinds
+prepare p (no.int4) as select 1
+prepare p (kinds.int4) as select 1
+create sequence kinds.s as no.int4
+create sequence kinds.s
+create sequence kinds.s as no.int4
+create sequence if not exists kinds.s as no.int4
+alter sequence kinds.s as no.int4
+create table kinds.t (id int primary key, b int)
+alter table kinds.t add column if not exists b no.int4
+alter table kinds.t add column b no.int4
+alter table kinds.t alter column nocol type no.int4
+alter table kinds.t alter column b type no.int4
+alter table kinds.t add column c no.int4, alter column b type no.int4
+select no.row_number() over ()
+select pg_catalog.row_number() over ()
+select kinds.row_number() over ()
+copy no.t from stdin
+copy kinds.none from stdin
+copy no.t to stdout
+begin
+create table kinds.open (id int)
+@B alter schema kinds owner to pg_monitor
+commit
+select nspowner::regrole from pg_namespace where nspname = 'kinds'
+begin
+alter schema kinds owner to current_user
+@B create table kinds.other (id int)
+commit
+drop schema kinds cascade
+# A column's sequence is in the schema of its table: Postgres looks for the table in that of the sequence.
+create schema apart
+create table apart.numbered (c int generated always as identity (sequence name public.numbered_seq))
+create table numbered (d int)
+create table apart.numbered (c bigint generated always as identity (sequence name public.numbered_seq))
+drop table numbered
+create table apart.numbered (c int generated always as identity (sequence name apart.numbered_seq), d int not null)
+alter table apart.numbered alter d add generated by default as identity (sequence name public.numbered_seq)
+alter table apart.numbered add e int generated by default as identity (sequence name public.numbered_seq)
+select relname, relnamespace::regnamespace from pg_class where relname like 'numbered%' order by 1
+drop schema apart cascade
+select count(*) from pg_class where relname like 'numbered%'

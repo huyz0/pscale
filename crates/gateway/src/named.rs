@@ -93,7 +93,14 @@ fn missing(name: &str) -> PgError {
 impl Session {
     /// `PrepareQuery`.
     pub(crate) async fn prepare_named(&mut self, p: &Prepare) -> Result<()> {
-        let types: Vec<u32> = p.types.iter().map(|t| t.oid).collect();
+        if !p.schemas.is_empty() {
+            let seen = self.see().await?;
+            let mut named = p.schemas.iter();
+            if let Some((_, missing)) = named.find(|(s, _)| !seen.catalog.has_schema(s)) {
+                return Err(missing.clone().into());
+            }
+        }
+        let types: Vec<u32> = p.types.clone()?.iter().map(|t| t.oid).collect();
         let made = self.prepare(&p.statement.text, &types).await;
         let (statement, desc) = made.map_err(|e| e.moved(p.statement.before))?;
         let all = &mut self.statements;

@@ -83,8 +83,10 @@ impl Path {
                 "pg_get_viewdef in lines of this length for this system view (it casts to domains)";
             return Err(ExecError::unsupported(e));
         }
-        let schemas = self.schemas.iter();
-        let path = schemas.filter_map(|&s| Some(objects::schemas().get(s)?.name.to_string()));
+        let schemas = self.schemas();
+        let path = schemas
+            .iter()
+            .filter_map(|&s| self.directory.schema_name(s));
         let path: Vec<_> = path.collect();
         let write = |view: &ViewDef| shown_view(&Whole(&seen), view, &path, style, layout);
         Ok(text(write(&view).map_err(|e| refused(e, is_system))?))

@@ -8,45 +8,18 @@ use pscale_sql::{SqlError, SqlState};
 use pscale_store::Txn;
 use pscale_txn::LockMode;
 
-use crate::define::{Notice, error, schema_known, undefined};
+use crate::define::{Notice, error};
 use crate::depend::{index_called, shown};
 use crate::key;
 use crate::numbers::OwnNumbers;
 use crate::relations::{Kind, Relation};
+use crate::schema::undefined_in;
 use crate::sequence::called;
 use crate::snapshot::{Snapshot, Table};
 use crate::stored::{
     At, CHECKS, COLUMNS, HEAPS, INDEXES, PLACES, SEARCHES, TABLES, corrupt, id_datum,
 };
 use crate::{Database, Error};
-
-/// What is said of a relation `name` that is not there: a notice or an error.
-pub(crate) fn missing(kind: &str, name: &TableName, if_exists: bool) -> Result<Notice, Error> {
-    let schema = name.schema.as_ref().filter(|s| !schema_known(s));
-    if if_exists {
-        return Ok(Notice::plain(match schema {
-            Some(s) => format!("schema \"{s}\" does not exist, skipping"),
-            None => format!("{kind} \"{}\" does not exist, skipping", name.name),
-        }));
-    }
-    Err(match (schema, kind) {
-        (None, "index") => {
-            let e = format!("index \"{}\" does not exist", name.name);
-            error(SqlState::UNDEFINED_OBJECT, e)
-        }
-        // The message has the name alone, unless its schema is what is missing.
-        _ => {
-            let schema = schema.cloned();
-            undefined(
-                kind,
-                &TableName {
-                    schema,
-                    ..name.clone()
-                },
-            )
-        }
-    })
-}
 
 /// What an `ALTER ... IF EXISTS` says of a relation that is not there, whatever is missing.
 pub(crate) fn skipped(name: &TableName) -> Notice {
@@ -62,7 +35,54 @@ pub(crate) fn unfit(found: &Relation, name: &TableName, a: &str) -> Error {
         .into()
 }
 
+impl Table {
+    /// The numbers of the table, its key and its indexes, with how messages call each.
+    pub(crate) fn called(&self, path: &[String]) -> impl Iterator<Item = (u32, String)> {
+        let def = &self.def;
+        let name = format!("table {}", shown(path, &def.schema, &def.name));
+        let key = (self.primary_key_id).zip(self.primary_key_name.as_deref());
+        let indexes = self.indexes.iter().map(|i| (i.id, &*i.name));
+        let searches = self.searches.iter().map(|i| (i.id, &*i.name));
+        let all = key.into_iter().chain(indexes).chain(searches);
+        let all = all.map(move |(id, name)| (id, index_called(path, &def.schema, name)));
+        std::iter::once((def.id, name)).chain(all)
+    }
+}
+
 impl Database {
+    /// What a `DROP` of a `kind` says of `name` that is not there: a notice, or the error.
+    pub(crate) async fn missing(
+        &self,
+        txn: &Txn,
+        kind: &str,
+        name: &TableName,
+        if_exists: bool,
+    ) -> Result<Notice, Error> {
+        let known = self.knows_schema(txn, name).await?;
+        let schema = name.schema.as_ref().filter(|_| !known);
+        if if_exists {
+            return Ok(Notice::plain(match schema {
+                Some(s) => format!("schema \"{s}\" does not exist, skipping"),
+                None => format!("{kind} \"{}\" does not exist, skipping", name.name),
+            }));
+        }
+        Err(match (schema, kind) {
+            (None, "index") => {
+                let e = format!("index \"{}\" does not exist", name.name);
+                error(SqlState::UNDEFINED_OBJECT, e)
+            }
+            // The message has the name alone, unless its schema is what is missing.
+            _ => {
+                let schema = schema.cloned();
+                let name = TableName {
+                    schema,
+                    ..name.clone()
+                };
+                undefined_in(kind, &name, known)
+            }
+        })
+    }
+
     /// `DROP TABLE`: the names go and the ids stay marked. The rows are reclaimed by the storage
     /// below; until then nothing reads them. `notices` are the client's even when it fails.
     pub async fn drop_table(
@@ -86,7 +106,7 @@ impl Database {
                     }
                 }
                 Some(other) => return Err(unfit(&other, t, "a table")),
-                None => notices.push(missing("table", t, d.if_exists)?),
+                None => notices.push(self.missing(txn, "table", t, d.if_exists).await?),
             }
         }
         let gone: Vec<u32> = drop.into_iter().collect();
@@ -107,12 +127,7 @@ impl Database {
             let table = one.into_table(*id).ok_or_else(corrupt)?;
             let name = shown(path, &table.def.schema, &table.def.name);
             dropped.push(format!("table {name}"));
-            of.push((*id, format!("table {name}")));
-            let index = |id, name| (id, index_called(path, &table.def.schema, name));
-            let key = (table.primary_key_id).zip(table.primary_key_name.as_deref());
-            of.extend(key.map(|(id, name)| index(id, name)));
-            of.extend(table.indexes.iter().map(|i| index(i.id, &i.name)));
-            of.extend(table.searches.iter().map(|i| index(i.id, &i.name)));
+            of.extend(table.called(path));
             all.push((table, sequences));
         }
         let uses = self.uses_of(txn, &of, &gone, path).await?;
@@ -160,7 +175,7 @@ impl Database {
                     }
                 }
                 Some(other) => return Err(unfit(&other, t, "an index")),
-                None => notices.push(missing("index", t, d.if_exists)?),
+                None => notices.push(self.missing(txn, "index", t, d.if_exists).await?),
             }
         }
         for one in &drop {
@@ -284,7 +299,7 @@ impl Database {
         TABLES.put(txn, self.id(), &row)
     }
 
-    async fn drop_one(&self, txn: &Txn, table: &Table) -> Result<(), Error> {
+    pub(crate) async fn drop_one(&self, txn: &Txn, table: &Table) -> Result<(), Error> {
         let (db, id) = (self.id(), table.def.id);
         self.note_uses(txn, &table.def, true)?;
         let schema = &table.def.schema;

@@ -6,13 +6,7 @@ use pscale_store::Txn;
 use pscale_txn::LockMode;
 
 use crate::database::Database;
-use crate::define::undefined;
 use crate::error::Error;
-
-/// That there is no relation `name`, or not even its schema.
-pub fn no_relation(name: &TableName) -> Error {
-    undefined("relation", name)
-}
 
 impl Database {
     /// Locks the table that `name` means on `path`, until `txn` ends, as [`Database::lock_table`] does.
@@ -24,7 +18,7 @@ impl Database {
         mode: LockMode,
     ) -> Result<(), Error> {
         let Some(found) = self.find_and_lock(txn, name, path, mode).await? else {
-            return Err(no_relation(name));
+            return Err(self.undefined(txn, "relation", name).await);
         };
         if found.is_table() {
             return Ok(());

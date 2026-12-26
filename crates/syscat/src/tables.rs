@@ -17,6 +17,7 @@ use pscale_sql::{ColumnDef, TableDef};
 use crate::files;
 use crate::objects::schemas;
 use crate::rows::Rows;
+use crate::tsv::Row;
 
 /// The first number of a user's object: below it are Postgres's own.
 pub const FIRST_OWN: u32 = 16_384;
@@ -144,7 +145,7 @@ pub(crate) fn by_id(id: u64) -> Option<&'static Table> {
 
 /// A list of `aclitem`, which no cast reads. One that names Postgres's first user is not shown, as
 /// each database has an owner of its own name instead.
-fn rights(list: &str) -> Result<Datum> {
+pub(crate) fn rights(list: &str) -> Result<Datum> {
     if list.contains("postgres") {
         return Ok(Datum::Null);
     }
@@ -173,6 +174,25 @@ pub(crate) fn value(text: Option<&str>, ty: ExecType) -> Result<Datum> {
 }
 
 impl Table {
+    /// The rows of what extensions have in a schema, and which column has its number; none in most
+    /// tables.
+    pub(crate) fn of_extensions(&self) -> Result<Vec<(usize, Vec<Datum>)>> {
+        let names = self
+            .def
+            .columns
+            .iter()
+            .position(|c| c.name.ends_with("namespace"));
+        let Some(at) = names else {
+            return Ok(Vec::new());
+        };
+        let of = |row: Row| {
+            let all = row.values().zip(&self.rows.columns);
+            let all: Result<_> = all.map(|(v, c)| value(v.as_deref(), c.ty)).collect();
+            Ok((at, all?))
+        };
+        files::of_extensions(&self.def.name).map(of).collect()
+    }
+
     /// The rows that every database has.
     pub(crate) fn stored(&self) -> Result<&Rows> {
         if let Some(rows) = self.stored.get() {

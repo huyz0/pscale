@@ -37,7 +37,7 @@ pub struct Retyped {
 }
 
 impl WrittenType {
-    fn type_name(&self) -> Option<&TypeName> {
+    pub(super) fn type_name(&self) -> Option<&TypeName> {
         self.0.type_name.as_ref()
     }
 

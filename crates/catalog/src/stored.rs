@@ -301,6 +301,19 @@ pub(crate) const COMMENTS: System = System {
     ],
 };
 
+/// Every schema that a user made; the first one only once it was changed.
+pub(crate) const SCHEMAS: System = System {
+    id: 20,
+    key: 1,
+    columns: &[
+        ("name", TypeKind::Text),
+        // 0 if there is none.
+        ("id", TypeKind::Int8),
+        ("owner", TypeKind::Int8),
+        ("open", TypeKind::Bool),
+    ],
+};
+
 /// Where a scan reads.
 #[derive(Clone, Copy)]
 pub(crate) enum At {
