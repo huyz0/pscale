@@ -128,6 +128,7 @@ pub(super) fn keyed(t: &TableRef) -> PhysicalPlan {
             columns: vec![0],
             unique: false,
         },
+        pins: 0,
         one: false,
         only: false,
     }

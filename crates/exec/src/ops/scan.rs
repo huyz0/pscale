@@ -21,6 +21,7 @@ use crate::types::Schema;
 use fields::Read;
 pub use keys::sole_row;
 use keys::{all_keys, before_nulls, end_values, key_end, key_values};
+use whole::By;
 
 /// Which rows of its table a scan reads.
 #[derive(Clone, Debug)]
@@ -115,9 +116,10 @@ pub struct Scan {
     pending: Option<ExecError>,
     /// What the keys it looks up take.
     held: Option<Reservation>,
-    /// How rows are found by keys, whether only so, and which are asked for.
-    index: Option<(IndexRef, bool)>,
-    keys: Option<(Arc<WantedKeys>, Vec<usize>)>,
+    /// How rows are found by keys, how many columns the range has values for, whether only by keys; and
+    /// which are asked for.
+    index: Option<(IndexRef, usize, bool)>,
+    keys: Option<(Arc<WantedKeys>, Vec<By>)>,
     /// The rows of its next batch at most: few first if few are expected.
     most: usize,
     /// It has its rows from [`Operator::feed`] only.
@@ -126,6 +128,8 @@ pub struct Scan {
     dropped: u64,
     /// It finds its rows by the keys that it is asked for.
     by_key: bool,
+    /// The filter tests what the range or the keys of the access stand for too.
+    all_tested: bool,
 }
 
 impl Scan {
@@ -166,47 +170,37 @@ impl Scan {
             read: Read::default(),
             dropped: 0,
             by_key: false,
+            all_tested: false,
         };
         scan.reads_of_filter();
         scan
     }
 }
 
-/// Keys that are looked up whatever the table's size: that costs less than to look at it.
-const SURE: usize = 8;
-
-/// Rows that are scanned in less time than one is found by its key.
-const SCANNED: usize = 8;
-
 /// With more keys than so many a scan by an index is never one of the whole table.
 const COMPARED: usize = 16;
 
 impl Scan {
-    /// The same, a scan of the whole table, for which `index` finds rows by their keys: many of them
-    /// too, or `only` else are many read from the table.
-    pub fn keyed(mut self, index: Option<(&IndexRef, bool)>) -> Scan {
-        self.index = index.map(|(i, only)| (i.clone(), only));
+    /// The same, for which `index` finds rows by their keys: many of them too, or `only` else are many
+    /// read from the table. The scan is of the whole table, or of the rows with some values, so many, in
+    /// the first columns of an index.
+    pub fn keyed(mut self, index: Option<(&IndexRef, usize, bool)>) -> Scan {
+        self.index = index.map(|(i, pins, only)| (i.clone(), pins, only));
         self
-    }
-
-    /// Which of the output columns the index's first ones are, as places in `columns`.
-    fn parts(&self, columns: &[Option<usize>]) -> Vec<usize> {
-        let index = self.index.iter().flat_map(|(i, _)| &i.columns);
-        let place = |c: &usize| {
-            let is = |o: &Option<usize>| o.is_some_and(|o| self.projection.get(o) == Some(c));
-            columns.iter().position(is)
-        };
-        index.map_while(place).collect()
     }
 
     /// Finds the rows and plans their decoding.
     fn open(&mut self, cx: &Context<'_>) -> Result<()> {
         let mut capacity = self.most;
+        if let Some(rows) = self.asked(cx)? {
+            self.rows = rows;
+            return self.plan(capacity, &cx.env);
+        }
         self.rows = match &self.access {
             Access::All => {
-                let (rows, by_key) = self.asked(cx)?;
-                self.by_key = by_key;
-                rows
+                let mut all = cx.source.scan(&self.table)?;
+                all.knows(&self.table, &self.wanted);
+                self.begun(all, false)?
             }
             Access::Range {
                 index,
@@ -472,6 +466,7 @@ impl Operator for Scan {
                 read: self.read.clone(),
                 dropped: 0,
                 by_key: false,
+                all_tested: false,
             }) as BoxedOp
         })
     }

@@ -252,6 +252,7 @@ mod tests {
             input: Box::new(PhysicalPlan::Keyed {
                 input: Box::new(all()),
                 index: index(vec![0], true),
+                pins: 0,
                 one,
                 only: false,
             }),

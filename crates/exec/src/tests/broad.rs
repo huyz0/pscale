@@ -281,6 +281,7 @@ fn a_join_by_key_reads_the_table_whole() {
     let keyed = PhysicalPlan::Keyed {
         input: Box::new(all(vec![1, 0])),
         index: by_a_b(),
+        pins: 0,
         one: false,
         only: false,
     };
@@ -315,6 +316,7 @@ fn an_index_that_has_all_that_is_read_is_never_too_broad() {
                 filter: None,
             }),
             index: by_a_b(),
+            pins: 0,
             one: false,
             only: false,
         }),

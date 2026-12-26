@@ -2,6 +2,7 @@
 
 use pscale_exec::sets::{Records, Search, SetFunc};
 
+use super::first::has_one_value;
 use crate::ir::{ArrayForm, ColId, Expr, JoinKind, Rel, SetCall, Value};
 use crate::pgcat::pg;
 
@@ -158,6 +159,14 @@ pub(super) fn join_selectivity(e: &Expr, l: &Rel, r: &Rel) -> f64 {
     match e {
         Expr::And(v) => v.iter().map(|e| join_selectivity(e, l, r)).product(),
         Expr::Op { oid, args, .. } if is_eq(*oid) => match args.as_slice() {
+            // Told of one side as of the other (`implied.rs`): it keeps all that they kept.
+            [Expr::Col { id: a, .. }, Expr::Col { id: b, .. }]
+                if [a, b]
+                    .iter()
+                    .all(|c| has_one_value(**c, l) || has_one_value(**c, r)) =>
+            {
+                1.0
+            }
             [Expr::Col { id: a, .. }, Expr::Col { id: b, .. }] => {
                 let nd = |id: ColId| {
                     let (dl, dr) = (distinct(id, l), distinct(id, r));

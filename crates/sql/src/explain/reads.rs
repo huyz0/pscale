@@ -48,7 +48,9 @@ impl<'a> Nodes<'a> {
 
     pub(super) fn scan(&self, p: &P, seen: Seen) -> Node {
         let (scan, by_key) = match p {
-            P::Keyed { input, index, .. } => (&**input, Some(index)),
+            P::Keyed {
+                input, pins, index, ..
+            } => (&**input, Some((index, *pins))),
             p => (p, None),
         };
         let (P::SeqScan {
@@ -140,12 +142,27 @@ impl<'a> Nodes<'a> {
         if !beside.is_empty() {
             n.set("Index Cond", print.all(&beside));
         }
-        if let Some(index) = by_key {
+        if let Some((index, pins)) = by_key {
+            let pins = pinned(scan, pins);
+            let pin = |c: &usize| {
+                pins.iter()
+                    .find(|(p, _)| p == c)
+                    .map(|(_, t)| print.show(t))
+            };
+            let columns = index.columns.iter().map(|c| (all[*c].clone(), pin(c)));
+            let mut rest = pins.clone();
+            rest.retain(|(c, _)| !index.columns.contains(c));
+            let mut left: Vec<X> = rest.into_iter().map(|(_, t)| t).collect();
+            left.extend(tests.iter().cloned());
             n.keyed = Some(Keyed {
                 index: index.name.clone(),
                 instead: None,
-                columns: index.columns.iter().map(|&c| all[c].clone()).collect(),
-                cost: Cost::index(tables, (table, true), &[], &tests),
+                columns: columns.collect(),
+                cost: Cost::index(tables, (table, true), &[], &left),
+                tests: match &left[..] {
+                    [] => String::new(),
+                    left => print.all(left),
+                },
             });
         }
         n.target = Some(target);
@@ -311,7 +328,22 @@ impl<'a> Nodes<'a> {
                 n.kind = "Index Scan";
                 n.title = n.kind;
                 n.index = Some((vec![by.index], false));
+                n.props.retain(|p| p.0 != "Index Cond");
                 n.props.insert(0, ("Index Cond", Value::One(found)));
+                if !by.tests.is_empty() {
+                    let has = n.props.iter_mut().find(|p| p.0 == "Filter");
+                    let tests = Value::One(by.tests);
+                    match has {
+                        Some(p) => p.1 = tests,
+                        None => {
+                            n.props.insert(1, ("Filter", tests));
+                            let dropped = Value::Count(n.seen.dropped);
+                            let analyze = self.tree.options.analyze;
+                            let dropped = analyze.then_some(("Rows Removed by Filter", dropped));
+                            n.props.extend(dropped);
+                        }
+                    }
+                }
                 n.cost = by.cost.asked(asked, n.cost);
             }
         }
@@ -377,9 +409,14 @@ fn found_by(
         let at = scan.out.iter().position(|o| o.full == c.full);
         !ran || at.is_some_and(|at| at >= 64 || scan.seen.keys >> at & 1 == 1)
     };
-    let of = |c: &Out| {
+    let mut any = false;
+    let of = |(c, pin): &(Out, Option<String>)| {
+        if pin.is_some() {
+            return pin.clone();
+        }
         let is = |(own, _): &&(&X, &X)| matches!(own, X::Column(i) if n.out.get(*i).is_some_and(|o| o.full == c.full));
         let (_, key) = keys.iter().find(is).filter(|_| asked(c))?;
+        any = true;
         let full = Printer {
             full: true,
             ..*other
@@ -392,8 +429,23 @@ fn found_by(
     };
     let all: Vec<String> = scan.keyed.as_ref()?.columns.iter().map_while(of).collect();
     match &all[..] {
-        [] => None,
+        _ if !any => None,
         [one] => Some(one.clone()),
         all => Some(format!("({})", all.join(" AND "))),
+    }
+}
+
+/// The first `pins` columns of the index that `scan` reads a range of, each with the test of its value.
+fn pinned(scan: &P, pins: usize) -> Vec<(usize, X)> {
+    match scan {
+        P::IndexScan {
+            table, index, lo, ..
+        } => {
+            let values = lo.iter().flat_map(|b| &b.values);
+            let test = |(c, v): (&usize, &X)| (*c, KeyPart::One(v.clone()).test(table, *c));
+            let all = index.columns.iter().zip(values).map(test);
+            all.take(pins).collect()
+        }
+        _ => Vec::new(),
     }
 }

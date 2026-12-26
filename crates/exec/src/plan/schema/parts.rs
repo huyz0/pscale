@@ -1,7 +1,10 @@
 //! What a plan node holds: its expressions and its inputs.
 
-use super::super::{KeyPart, PhysicalPlan};
+use super::super::{KeyBound, KeyPart, PhysicalPlan};
+use super::mismatch;
+use crate::error::Result;
 use crate::expr::Expr;
+use crate::types::Schema;
 
 impl PhysicalPlan {
     /// The expressions the node itself holds, not its inputs'.
@@ -129,4 +132,25 @@ impl PhysicalPlan {
 
 fn named_exprs(v: &[(Expr, String)]) -> Vec<&Expr> {
     v.iter().map(|(e, _)| e).collect()
+}
+
+/// The schema of rows looked up by key: a table's scan, or a range of an index in which `pins`
+/// columns have constants.
+pub(super) fn keyed(input: &PhysicalPlan, pins: usize) -> Result<Schema> {
+    let of = |b: &Option<KeyBound>| b.as_ref().map(|b| (b.values.len(), b.inclusive));
+    let fine = match input {
+        PhysicalPlan::SeqScan { .. } => pins == 0,
+        PhysicalPlan::IndexScan {
+            lo,
+            hi,
+            backward: false,
+            ordered: false,
+            ..
+        } => pins > 0 && [lo, hi].map(of) == [Some((pins, true)); 2],
+        _ => false,
+    };
+    match fine {
+        true => input.schema(),
+        false => Err(mismatch("rows by key of no table's scan".to_owned())),
+    }
 }

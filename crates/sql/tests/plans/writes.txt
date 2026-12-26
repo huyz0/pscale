@@ -307,11 +307,11 @@ with w as materialized (select k from few), d as (delete from t using w where w.
                 ->  CTE Scan on d  (cost=0.00..0.06 rows=3 width=4)
                       Output: d.a
 select a, b from t where b = 5 for update
-  LockRows  (cost=0.15..42.37 rows=111 width=8)
+  LockRows  (cost=0.15..24.24 rows=5 width=8)
     Output: a, b
-    ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=16)
+    ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=16)
           Output: a, b, a, b
-          Index Cond: ((t.b >= 5) AND (t.b <= 5))
+          Index Cond: (t.b = 5)
 select a from t order by a for update
   LockRows  (cost=0.00..19.00 rows=1000 width=4)
     Output: a
@@ -399,11 +399,11 @@ select a from t, u where u.x = t.b order by a limit 3 for update
                                   Output: u.x, u.z
                                   Index Cond: (u.x = t.b)
 select a from (select a, b, c from t where b = 5 for update) s
-  LockRows  (cost=0.15..42.37 rows=111 width=4)
+  LockRows  (cost=0.15..24.24 rows=5 width=4)
     Output: a
-    ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=44)
+    ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=44)
           Output: a, a, b, c
-          Index Cond: ((t.b >= 5) AND (t.b <= 5))
+          Index Cond: (t.b = 5)
 select a from (select a, b from t limit 5) s for update
   Limit  (cost=0.00..0.10 rows=5 width=4)
     Output: a
@@ -463,16 +463,16 @@ select a from (select a, b from t where b < 9) s, few where few.k = s.a for upda
                 ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=8)
                       Output: few.k, few.v
 with w as (select a from t where b = 5 for update) select a from w, few where few.k = w.a
-  Hash Join  (cost=1.03..3.56 rows=3 width=4)
+  Hash Join  (cost=1.03..1.18 rows=3 width=4)
     Output: w.a
     Hash Cond: (w.a = few.k)
     CTE w
-      ->  LockRows  (cost=0.15..42.37 rows=111 width=4)
+      ->  LockRows  (cost=0.15..24.24 rows=5 width=4)
             Output: t.a
-            ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=12)
+            ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=12)
                   Output: t.a, t.a, t.b
-                  Index Cond: ((t.b >= 5) AND (t.b <= 5))
-    ->  CTE Scan on w  (cost=0.00..2.22 rows=111 width=4)
+                  Index Cond: (t.b = 5)
+    ->  CTE Scan on w  (cost=0.00..0.10 rows=5 width=4)
           Output: w.a
     ->  Hash  (cost=0.00..1.03 rows=3 width=4)
           Output: few.k
@@ -560,7 +560,7 @@ insert into t (a) select k from few on conflict (a) do update set b = (select ma
     ->  Seq Scan on public.few  (cost=0.00..1.04 rows=3 width=40)
           Output: few.k, NULL::integer, NULL::text
 with d as (delete from t where b = (select max(v) from few) returning a) select * from d where a > (select min(x) from u)
-  CTE Scan on d  (cost=0.00..2.50 rows=56 width=4)
+  CTE Scan on d  (cost=0.00..0.11 rows=3 width=4)
     Output: d.a
     Filter: (d.a > (InitPlan 2).col1)
     InitPlan 1
@@ -569,11 +569,11 @@ with d as (delete from t where b = (select max(v) from few) returning a) select 
             ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
                   Output: few.v
     CTE d
-      ->  Delete on public.t  (cost=0.15..42.37 rows=0 width=0)
+      ->  Delete on public.t  (cost=0.15..24.24 rows=0 width=0)
             Output: t.a
-            ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=40)
+            ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=40)
                   Output: t.a, t.b, t.c
-                  Index Cond: ((t.b >= (InitPlan 1).col1) AND (t.b <= (InitPlan 1).col1))
+                  Index Cond: (t.b = (InitPlan 1).col1)
     InitPlan 2
       ->  Aggregate  (cost=0.23..0.24 rows=1 width=4)
             Output: min(u.x)
@@ -623,7 +623,7 @@ with d as (delete from t where b + 1 = (select max(v) from few) returning a), i 
           ->  CTE Scan on i  (cost=0.00..0.02 rows=1 width=4)
                 Output: i.k
 with d as (delete from t where a = (select max(v) from few) returning a, (select min(v) from few)) update u set z = (select max(k) from many) where x = (select min(k) from many)
-  Update on public.u  (cost=0.15..12.65 rows=0 width=0)
+  Update on public.u  (cost=0.15..8.17 rows=0 width=0)
     InitPlan 1
       ->  Aggregate  (cost=1.04..1.05 rows=1 width=4)
             Output: max(few.v)
@@ -650,9 +650,9 @@ with d as (delete from t where a = (select max(v) from few) returning a, (select
             Output: max(many_1.k)
             ->  Seq Scan on public.many many_1  (cost=0.00..14408.00 rows=1000000 width=4)
                   Output: many_1.k
-    ->  Index Scan using u_x on public.u  (cost=0.15..12.65 rows=22 width=44)
+    ->  Index Scan using u_x on public.u  (cost=0.15..8.17 rows=1 width=44)
           Output: u.x, u.y, u.z, (InitPlan 4).col1
-          Index Cond: ((u.x >= (InitPlan 3).col1) AND (u.x <= (InitPlan 3).col1))
+          Index Cond: (u.x = (InitPlan 3).col1)
 with d as (delete from t returning a, b) select g from d, generate_series(1, d.a) g where g = (select max(k) from few)
   Function Scan on pg_catalog.generate_series g  (cost=0.00..12520.00 rows=500000 width=4)
     Output: g.g

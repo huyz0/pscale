@@ -22,7 +22,7 @@ pub(super) fn first(input: Box<Rel>, on: Vec<Expr>) -> Rel {
 }
 
 /// Whether column `id` is the same in all rows of `rel`, by its conditions.
-fn has_one_value(id: ColId, rel: &Rel) -> bool {
+pub(super) fn has_one_value(id: ColId, rel: &Rel) -> bool {
     match rel {
         Rel::Filter { input, pred } => {
             let own = input.output();

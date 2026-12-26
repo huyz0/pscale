@@ -31,21 +31,21 @@ select 1 from (select a, b from t union all select x, z from u) s
     ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=0)
     ->  Seq Scan on public.u  (cost=0.00..4.00 rows=200 width=0)
 select a from (select a, b from t union all select x, z from u) s where b = 5
-  Append  (cost=0.15..46.87 rows=112 width=4)
-    ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=4)
+  Append  (cost=0.15..28.74 rows=6 width=4)
+    ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=4)
           Output: t.a
-          Index Cond: ((t.b >= 5) AND (t.b <= 5))
+          Index Cond: (t.b = 5)
     ->  Seq Scan on public.u  (cost=0.00..4.50 rows=1 width=4)
           Output: u.x
           Filter: (u.z = 5)
 select a from (select a, b from t union select x, z from u) s where b = 5
-  HashAggregate  (cost=47.43..48.55 rows=112 width=4)
+  HashAggregate  (cost=28.77..28.83 rows=6 width=4)
     Output: t.a
     Group Key: t.a, t.b
-    ->  Append  (cost=0.15..46.87 rows=112 width=8)
-          ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=8)
+    ->  Append  (cost=0.15..28.74 rows=6 width=8)
+          ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=8)
                 Output: t.a, t.b
-                Index Cond: ((t.b >= 5) AND (t.b <= 5))
+                Index Cond: (t.b = 5)
           ->  Seq Scan on public.u  (cost=0.00..4.50 rows=1 width=8)
                 Output: u.x, u.z
                 Filter: (u.z = 5)
@@ -71,18 +71,18 @@ select a from (select a, b from t except select x, z from u) s where b = 5
           ->  Seq Scan on public.u  (cost=0.00..4.50 rows=200 width=12)
                 Output: u.x, u.z, 1
 select a from (select a, b from t intersect all select x, z from u) s where a = 5
-  ProjectSet  (cost=21.05..251.28 rows=23000 width=4)
+  ProjectSet  (cost=16.36..36.38 rows=2000 width=4)
     Output: t.a
-    ->  HashAggregate  (cost=21.05..21.28 rows=23 width=24)
+    ->  HashAggregate  (cost=16.36..16.38 rows=2 width=24)
           Output: t.a, t.b, count(*) FILTER (WHERE ((0) = 0)), count(*) FILTER (WHERE ((0) = 1))
           Group Key: t.a, t.b
-          ->  Append  (cost=0.15..20.82 rows=23 width=12)
+          ->  Append  (cost=0.15..16.34 rows=2 width=12)
                 ->  Index Scan using t_pkey on public.t  (cost=0.15..8.17 rows=1 width=12)
                       Output: t.a, t.b, 0
                       Index Cond: (t.a = 5)
-                ->  Index Scan using u_x on public.u  (cost=0.15..12.65 rows=22 width=12)
+                ->  Index Scan using u_x on public.u  (cost=0.15..8.17 rows=1 width=12)
                       Output: u.x, u.z, 1
-                      Index Cond: ((u.x >= 5) AND (u.x <= 5))
+                      Index Cond: (u.x = 5)
 select a from t union all (select x from u union all select k from few)
   Append  (cost=0.00..24.03 rows=1203 width=4)
     ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=4)
@@ -178,13 +178,13 @@ select a from t where a in (select x from u union select k from few)
                       ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
                             Output: few.k
 select a from t where exists (select 1 from u where x = a union all select 1 from few where k = a)
-  Seq Scan on public.t  (cost=0.00..6835.30 rows=500 width=4)
+  Seq Scan on public.t  (cost=0.00..4624.05 rows=500 width=4)
     Output: t.a
     Filter: EXISTS(SubPlan 1)
     SubPlan 1
-      ->  Append  (cost=0.15..13.63 rows=23 width=0)
-            ->  Index Scan using u_x on public.u  (cost=0.15..12.59 rows=22 width=0)
-                  Index Cond: ((u.x >= t.a) AND (u.x <= t.a))
+      ->  Append  (cost=0.15..9.21 rows=2 width=0)
+            ->  Index Scan using u_x on public.u  (cost=0.15..8.17 rows=1 width=0)
+                  Index Cond: (u.x = t.a)
             ->  Seq Scan on public.few  (cost=0.00..1.04 rows=1 width=0)
                   Filter: (few.k = t.a)
 select s.a from (select a from t union all select x from u) s join few on few.k = s.a
@@ -353,26 +353,26 @@ select * from (select a from t union all select x from u) s where random() < 0.5
           Output: u.x
           Index Cond: (u.x < 3)
 select * from (select a, b from t union all select x, z from u) s where now() > '2000-01-01' and b = 2
-  Result  (cost=0.15..46.87 rows=112 width=8)
+  Result  (cost=0.15..28.74 rows=6 width=8)
     Output: t.a, t.b
     One-Time Filter: (now() > '2000-01-01 00:00:00+00'::timestamp with time zone)
-    ->  Append  (cost=0.15..46.87 rows=112 width=8)
-          ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=8)
+    ->  Append  (cost=0.15..28.74 rows=6 width=8)
+          ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=8)
                 Output: t.a, t.b
-                Index Cond: ((t.b >= 2) AND (t.b <= 2))
+                Index Cond: (t.b = 2)
           ->  Seq Scan on public.u  (cost=0.00..4.50 rows=1 width=8)
                 Output: u.x, u.z
                 Filter: (u.z = 2)
 select * from (select a, b from t union all select x, z from u) s where b = (select max(v) from few)
-  Append  (cost=0.15..46.87 rows=112 width=8)
+  Append  (cost=0.15..28.74 rows=6 width=8)
     InitPlan 1
       ->  Aggregate  (cost=1.04..1.05 rows=1 width=4)
             Output: max(few.v)
             ->  Seq Scan on public.few  (cost=0.00..1.03 rows=3 width=4)
                   Output: few.v
-    ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=8)
+    ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=8)
           Output: t.a, t.b
-          Index Cond: ((t.b >= (InitPlan 1).col1) AND (t.b <= (InitPlan 1).col1))
+          Index Cond: (t.b = (InitPlan 1).col1)
     ->  Seq Scan on public.u  (cost=0.00..4.50 rows=1 width=8)
           Output: u.x, u.z
           Filter: (u.z = (InitPlan 1).col1)

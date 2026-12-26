@@ -8,6 +8,7 @@
 #   PSCALE_SHAPES=shares scripts/lookups-vs-pg.sh      an index's values with ever more of the rows
 #   PSCALE_SHAPES=subqueries scripts/lookups-vs-pg.sh  subqueries that run for each row
 #   PSCALE_SHAPES=covered scripts/lookups-vs-pg.sh     queries that read no more than an index holds
+#   PSCALE_SHAPES=tenants scripts/lookups-vs-pg.sh     joins within one tenant's rows, by keys that begin with it
 #
 # With no binary it builds this tree's as shipped (some six minutes on four cores); two of them, of
 # before and after a change, are compared in one run. A million rows of 100 bytes lie in files of
@@ -113,6 +114,21 @@ if [[ "${PSCALE_SHAPES:-few}" == @(shares|covered) ]]; then
       -c "insert into ten select g, g from generate_series(0, 9) g"
   done
 fi
+if [[ "${PSCALE_SHAPES:-few}" == tenants ]]; then
+  for n in "${names[@]}"; do
+    q "$n" -c "create table cust (w int, id int, name text, primary key (w, id))" \
+      -c "create table ord (w int, id int, c int, d int, primary key (w, id))" \
+      -c "create table line (w int, o int, n int, v int, pad text, primary key (w, o, n))"
+    q "$n" -c "insert into cust select w, g, 'name ' || g from generate_series(1, 20) w, generate_series(1, 500) g"
+    q "$n" -c "insert into ord select w, g, (g * 7919) % 500 + 1, g % 365
+      from generate_series(1, 20) w, generate_series(1, 10000) g"
+    for i in $(seq 0 9); do
+      retry "$n" -c "insert into line select w, g, n, g + n, repeat('x', 40)
+        from generate_series($((i * 2 + 1)), $((i * 2 + 2))) w, generate_series(1, 10000) g, generate_series(1, 3) n"
+    done
+    retry "$n" -c "create index on ord (w, c)"
+  done
+fi
 q postgres -c "vacuum analyze"
 sleep 12
 
@@ -166,12 +182,30 @@ if [[ "${PSCALE_SHAPES:-few}" == covered ]]; then
     "exists_join 3000 select count(*) from ten where exists (select 1 from fact where s10000 = a)"
     "one_id 9000 select id from fact where s10000 = 5 limit 1")
 fi
+# W is a random tenant.
+if [[ "${PSCALE_SHAPES:-few}" == tenants ]]; then
+  of="from ord o join line l on l.o = o.id"
+  queries=(
+    "both 5000 select sum(l.v) $of and l.w = o.w where o.w = W and l.w = W and o.c = 9"
+    "one_told 5000 select sum(l.v) $of and l.w = o.w where o.w = W and o.c = 9"
+    "not_joined 5000 select sum(l.v) $of where o.w = W and l.w = W and o.c = 9"
+    "one_row 9000 select l.* $of and l.w = o.w where o.w = W and l.w = W and o.id = 77"
+    "three 5000 select c.name, sum(l.v) $of and l.w = o.w join cust c on c.w = o.w and c.id = o.c
+      where o.w = W and c.w = W and l.w = W and o.c = 9 group by 1"
+    "outer 5000 select o.id, l.v from ord o left join line l on l.w = o.w and l.o = o.id and l.n = 1
+      where o.w = W and o.c = 9"
+    "semi 5000 select count(*) from ord o where o.w = W and o.c = 9 and exists
+      (select 1 from line l where l.w = W and l.o = o.id and l.v > 5)"
+    "all 50 select count(*), sum(l.v) $of and l.w = o.w where o.w = W and l.w = W"
+    "half 100 select count(*), sum(l.v) $of and l.w = o.w where o.w = W and l.w = W and o.d < 100"
+  )
+fi
 for query in "${queries[@]}"; do
-  read -r name count sql <<<"$query"
+  read -r name count sql <<<"${query//$'\n'/ }"
   awk -v n="$count" -v sql="$sql" 'BEGIN {
     srand(5); print "\\o /dev/null"
     for (i = 0; i < n; i++) {
-      s = sql; gsub(/X/, int(rand() * 990000), s)
+      s = sql; gsub(/X/, int(rand() * 990000), s); gsub(/W/, int(rand() * 20) + 1, s)
       if (s ~ /\(L\)/) {
         l = int(rand() * 1000000)
         for (k = 1; k < 100; k++) l = l "," int(rand() * 1000000)

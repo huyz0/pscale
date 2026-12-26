@@ -60,7 +60,10 @@ pub(super) struct Keyed {
     pub index: String,
     /// What the scan is then instead, if it is shown by search indexes.
     pub instead: Option<Box<Node>>,
-    pub columns: Vec<Out>,
+    /// Its columns, each with the test of the value that the scan fixes it to.
+    pub columns: Vec<(Out, Option<String>)>,
+    /// What it does not stand for of the scan's tests.
+    pub tests: String,
     /// What one key costs.
     pub cost: Cost,
 }

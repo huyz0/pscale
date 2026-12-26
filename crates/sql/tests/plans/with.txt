@@ -1,8 +1,8 @@
 # A query read once stands where it is read; others are computed once, for all to read.
 with w as (select a, b from t) select a from w where b = 5
-  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=4)
+  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=4)
     Output: a
-    Index Cond: ((t.b >= 5) AND (t.b <= 5))
+    Index Cond: (t.b = 5)
 with w as (select a, b, c from t where b < 5) select x.a, y.b from w x join w y on x.a = y.b
   Hash Join  (cost=6.66..18.31 rows=333 width=8)
     Output: x.a, y.b
@@ -59,9 +59,9 @@ with w as (select a from t for update) select a from w
             ->  Seq Scan on public.t  (cost=0.00..19.00 rows=1000 width=8)
                   Output: t.a, t.a
 with v as (select a, b from t), w as (select a, b from v) select a from w where b = 5
-  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=4)
+  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=4)
     Output: a
-    Index Cond: ((t.b >= 5) AND (t.b <= 5))
+    Index Cond: (t.b = 5)
 with v as (select a, b from t), w as (select a, b from v) select w.a from w, v where w.b = v.a
   Hash Join  (cost=20.00..55.00 rows=1000 width=4)
     Output: v.a
@@ -150,21 +150,21 @@ select x from u where exists (with w as (select a from t where b = x) select 1 f
                 Output: t.b
                 Index Cond: (t.b = u.x)
 select x from u where exists (with w as (select a from t where b = x) select 1 from w p, w q where p.a = q.a)
-  Seq Scan on public.u  (cost=0.00..615.00 rows=100 width=4)
+  Seq Scan on public.u  (cost=0.00..32.00 rows=100 width=4)
     Output: u.x
     Filter: EXISTS(SubPlan 2)
     SubPlan 2
-      ->  Hash Join  (cost=2.22..6.11 rows=111 width=0)
+      ->  Hash Join  (cost=0.10..0.28 rows=5 width=0)
             Hash Cond: (p.a = q.a)
             CTE w
-              ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=4)
+              ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=4)
                     Output: t.a
-                    Index Cond: ((t.b >= u.x) AND (t.b <= u.x))
-            ->  CTE Scan on w p  (cost=0.00..2.22 rows=111 width=4)
+                    Index Cond: (t.b = u.x)
+            ->  CTE Scan on w p  (cost=0.00..0.10 rows=5 width=4)
                   Output: p.a
-            ->  Hash  (cost=0.00..2.22 rows=111 width=4)
+            ->  Hash  (cost=0.00..0.10 rows=5 width=4)
                   Output: q.a
-                  ->  CTE Scan on w q  (cost=0.00..2.22 rows=111 width=4)
+                  ->  CTE Scan on w q  (cost=0.00..0.10 rows=5 width=4)
                         Output: q.a
 with w as materialized (select a, b, c from t) select b from w union all select a from w
   Append  (cost=0.00..40.00 rows=2000 width=4)
@@ -515,17 +515,17 @@ with recursive r(n) as (select 1 union all select n + 1 from r where n < 5) sele
                 Output: b.n
 # Each copy of a query has columns of its own.
 with w as not materialized (select a, b, c from t) select x.a, y.c from w x join w y on x.a = y.a where x.b = 2
-  Hash Join  (cost=42.37..65.26 rows=111 width=36)
+  Hash Join  (cost=24.24..45.80 rows=5 width=36)
     Output: t_1.a, t.c
     Hash Cond: (t.a = t_1.a)
     ->  Index Scan using t_pkey on public.t  (cost=0.00..19.00 rows=1000 width=36)
           Output: t.a, t.c
           Index Cond: (t.a = t_1.a)
-    ->  Hash  (cost=0.15..42.37 rows=111 width=4)
+    ->  Hash  (cost=0.15..24.24 rows=5 width=4)
           Output: t_1.a
-          ->  Index Scan using t_b on public.t t_1  (cost=0.15..42.37 rows=111 width=4)
+          ->  Index Scan using t_b on public.t t_1  (cost=0.15..24.24 rows=5 width=4)
                 Output: t_1.a
-                Index Cond: ((t_1.b >= 2) AND (t_1.b <= 2))
+                Index Cond: (t_1.b = 2)
 with w as not materialized (select k, count(*) n, sum(v) s from many group by k) select x.n, y.s from w x join w y on x.k = y.k
   Hash Join  (cost=38818.00..38823.00 rows=200 width=16)
     Output: (count(*)), (sum(many_1.v))
@@ -768,17 +768,17 @@ with recursive r(n) as (select k from few union all select many.v from many join
     ->  CTE Scan on s  (cost=0.00..80.60 rows=4030 width=4)
           Output: s.m
 with recursive r(n, x) as (with w as (select a, b from t) select a, b from w where b = 1 union all select r.n, u.z from r join u on u.x = r.x) select n from r
-  CTE Scan on r  (cost=0.00..42.22 rows=2111 width=4)
+  CTE Scan on r  (cost=0.00..10.10 rows=505 width=4)
     Output: r.n
     CTE r
-      ->  Recursive Union  (cost=0.15..378.23 rows=2111 width=8)
-            ->  Index Scan using t_b on public.t  (cost=0.15..42.37 rows=111 width=8)
+      ->  Recursive Union  (cost=0.15..90.54 rows=505 width=8)
+            ->  Index Scan using t_b on public.t  (cost=0.15..24.24 rows=5 width=8)
                   Output: t.a, t.b
-                  Index Cond: ((t.b >= 1) AND (t.b <= 1))
-            ->  Hash Join  (cost=4.00..31.47 rows=200 width=8)
+                  Index Cond: (t.b = 1)
+            ->  Hash Join  (cost=4.00..6.12 rows=50 width=8)
                   Output: r_1.n, u.z
                   Hash Cond: (r_1.x = u.x)
-                  ->  WorkTable Scan on r r_1  (cost=0.00..22.20 rows=1110 width=8)
+                  ->  WorkTable Scan on r r_1  (cost=0.00..1.00 rows=50 width=8)
                         Output: r_1.n, r_1.x
                   ->  Hash  (cost=0.00..4.00 rows=200 width=8)
                         Output: u.x, u.z

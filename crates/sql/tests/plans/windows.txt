@@ -138,9 +138,9 @@ select a from (select a, b, sum(b) over (partition by b) s from t) s where a > 5
     Output: a
     Index Cond: (t.a > 5)
 select a from (select a, b, sum(b) over (partition by a, b) s, count(*) over (partition by b order by a) from t) s where a > 5 and b = 3
-  Index Scan using t_b on public.t  (cost=0.15..42.65 rows=56 width=4)
+  Index Scan using t_b on public.t  (cost=0.15..24.25 rows=3 width=4)
     Output: a
-    Index Cond: ((t.b >= 3) AND (t.b <= 3))
+    Index Cond: (t.b = 3)
     Filter: (t.a > 5)
 select b, sum(count(*)) over (order by b) from t group by b
   WindowAgg  (cost=33.64..37.14 rows=200 width=36)

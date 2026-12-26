@@ -212,7 +212,7 @@ fn scan(
     access: Access,
     projection: &[usize],
     filter: &Option<Expr>,
-    index: Option<(&IndexRef, bool)>,
+    index: Option<(&IndexRef, usize, bool)>,
 ) -> BoxedOp {
     let table = node.table.clone().expect("a scan's node has its table");
     let (gate, filter) = match filter.clone().map(gate::split) {
@@ -236,39 +236,13 @@ fn scan(
     }
 }
 
-/// Builds `plan`, checked as `node`.
-fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<BoxedOp> {
-    let op = build_op(plan, node, with)?;
-    Ok(match with.watch {
-        Some(w) => w.over(plan, op),
-        None => op,
-    })
-}
-
-fn build_op(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<BoxedOp> {
-    let schema = Arc::clone(&node.schema);
-    let budget = with.budget;
-    let child = |i: usize, p: &PhysicalPlan| build_node(p, &node.children[i], with);
-    let whole = |i: usize, p: &PhysicalPlan| with.whole(p, &node.children[i]);
-    Ok(match plan {
-        PhysicalPlan::Values { rows, .. } => Box::new(ValuesOp::new(schema, rows.clone())),
+/// The operator of `plan`, checked as `node`, a scan of a table or of a range of an index; the rows of
+/// some keys are found by the index, with so many values of the range ([`PhysicalPlan::Keyed`]).
+fn rows(plan: &PhysicalPlan, node: &Node, index: Option<(&IndexRef, usize, bool)>) -> BoxedOp {
+    let (access, projection, filter) = match plan {
         PhysicalPlan::SeqScan {
             projection, filter, ..
-        } => scan(node, Access::All, projection, filter, None),
-        PhysicalPlan::Keyed {
-            input, index, only, ..
-        } => match &**input {
-            PhysicalPlan::SeqScan {
-                projection, filter, ..
-            } => scan(
-                &node.children[0],
-                Access::All,
-                projection,
-                filter,
-                Some((index, *only)),
-            ),
-            _ => unreachable!("checked above"),
-        },
+        } => (Access::All, projection, filter),
         PhysicalPlan::IndexScan {
             index,
             lo,
@@ -288,8 +262,37 @@ fn build_op(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Boxe
                 backward: *backward,
                 ordered: *ordered,
             };
-            scan(node, access, projection, filter, None)
+            (access, projection, filter)
         }
+        _ => unreachable!("checked above"),
+    };
+    scan(node, access, projection, filter, index)
+}
+
+/// Builds `plan`, checked as `node`.
+fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<BoxedOp> {
+    let op = build_op(plan, node, with)?;
+    Ok(match with.watch {
+        Some(w) => w.over(plan, op),
+        None => op,
+    })
+}
+
+fn build_op(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<BoxedOp> {
+    let schema = Arc::clone(&node.schema);
+    let budget = with.budget;
+    let child = |i: usize, p: &PhysicalPlan| build_node(p, &node.children[i], with);
+    let whole = |i: usize, p: &PhysicalPlan| with.whole(p, &node.children[i]);
+    Ok(match plan {
+        PhysicalPlan::Values { rows, .. } => Box::new(ValuesOp::new(schema, rows.clone())),
+        PhysicalPlan::SeqScan { .. } | PhysicalPlan::IndexScan { .. } => rows(plan, node, None),
+        PhysicalPlan::Keyed {
+            input,
+            pins,
+            index,
+            only,
+            ..
+        } => rows(input, &node.children[0], Some((index, *pins, *only))),
         PhysicalPlan::IndexProbe {
             index,
             key,

@@ -9,7 +9,7 @@ use crate::expr::{BinaryOp, Expr, UnaryOp};
 use crate::func::Func;
 use crate::memory::MemoryBudget;
 use crate::ops::{Context, KeyEnd, RowCursor, TableSource, build, collect};
-use crate::plan::{IndexRef, JoinKind, PhysicalPlan, TableRef};
+use crate::plan::{IndexRef, JoinKind, KeyBound, PhysicalPlan, TableRef};
 use crate::scalar::eval::Env;
 use crate::testgen::source::MemSource;
 use crate::types::{Datum, Field, SqlType};
@@ -279,4 +279,81 @@ fn a_side_that_calls_a_volatile_function_finds_nothing_by_key() {
     };
     assert_eq!(with(&Expr::col(1)).each_ref().map(finds), [true, true]);
     assert_eq!(with(&random).each_ref().map(finds), [false, false]);
+}
+
+/// The rows of [`numbers`] with one `v`, by an index on it, which `by` finds by the join's keys.
+fn pinned(t: &TableRef, v: Expr, by: IndexRef) -> PhysicalPlan {
+    let end = Some(KeyBound {
+        values: vec![v],
+        inclusive: true,
+    });
+    PhysicalPlan::Keyed {
+        one: by.unique,
+        pins: 1,
+        input: Box::new(PhysicalPlan::IndexScan {
+            table: t.clone(),
+            index: index(2, vec![1, 0], false),
+            lo: end.clone(),
+            hi: end,
+            not_null: false,
+            backward: false,
+            ordered: false,
+            projection: vec![0, 1],
+            filter: None,
+        }),
+        index: by,
+        only: false,
+    }
+}
+
+fn index(id: u64, columns: Vec<usize>, unique: bool) -> IndexRef {
+    IndexRef {
+        id,
+        name: String::new(),
+        columns,
+        unique,
+    }
+}
+
+#[test]
+fn keys_are_looked_up_among_the_rows_with_a_value() {
+    // The index has the value before the key, or the key alone finds one row.
+    let ways = [index(2, vec![1, 0], false), index(3, vec![0], true)];
+    let seven = || Expr::lit(Datum::Int8(7));
+    for by in ways {
+        // Of these 107 alone has the value.
+        let few = [Some(107), None, Some(4_000), Some(9_999)].into_iter();
+        for (kind, rows) in [
+            (JoinKind::Inner, 1),
+            (JoinKind::Left, 4),
+            (JoinKind::Semi, 1),
+            (JoinKind::Anti, 3),
+        ] {
+            let mut source = MemSource::default();
+            let small = numbers(&mut source, 1, few.clone());
+            let large = numbers(&mut source, 2, (0..LARGE).map(Some));
+            let got = read(
+                source,
+                &join(scan(&small), pinned(&large, seven(), by.clone()), kind),
+            );
+            assert_eq!(got, (rows, vec![1], vec![(2, 3)]), "{kind:?} {by:?}");
+        }
+        // 50 rows have the value: they are read, and not 100 keys looked up.
+        let mut source = MemSource::default();
+        let some = numbers(&mut source, 1, (0..100).map(|k| Some(7 + k * 10)));
+        let large = numbers(&mut source, 2, (0..LARGE).map(Some));
+        let plan = join(
+            scan(&some),
+            pinned(&large, seven(), by.clone()),
+            JoinKind::Inner,
+        );
+        assert_eq!(read(source, &plan), (10, vec![1], vec![]), "{by:?}");
+        // No row has a null value.
+        let mut source = MemSource::default();
+        let small = numbers(&mut source, 1, few);
+        let large = numbers(&mut source, 2, (0..LARGE).map(Some));
+        let null = Expr::null(SqlType::INT8);
+        let plan = join(scan(&small), pinned(&large, null, by), JoinKind::Inner);
+        assert_eq!(read(source, &plan), (0, vec![1], vec![]));
+    }
 }

@@ -381,6 +381,7 @@ fn a_step_finds_its_few_rows_by_an_index() {
             columns: vec![0],
             unique: true,
         },
+        pins: 0,
         one: true,
         only: true,
     };

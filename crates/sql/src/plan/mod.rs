@@ -11,6 +11,7 @@ mod first;
 mod functions_tests;
 pub(crate) mod generic;
 mod hashkeys;
+mod implied;
 mod inits;
 mod interval;
 mod joined;
@@ -47,6 +48,8 @@ mod subquery;
 mod tests;
 #[cfg(test)]
 mod tests_beside;
+#[cfg(test)]
+mod tests_implied;
 #[cfg(test)]
 mod tests_joined;
 #[cfg(test)]

@@ -61,10 +61,7 @@ impl PhysicalPlan {
                 self.check_keys(table)?;
                 project(&table.columns, projection)
             }
-            PhysicalPlan::Keyed { input, .. } => match **input {
-                PhysicalPlan::SeqScan { .. } => input.schema(),
-                _ => Err(mismatch("rows by key of no table's scan".to_owned())),
-            },
+            PhysicalPlan::Keyed { input, pins, .. } => parts::keyed(input, *pins),
             PhysicalPlan::Filter { input, predicate } => {
                 let s = input.schema()?;
                 check_fits(predicate, &s, SqlType::BOOL)?;

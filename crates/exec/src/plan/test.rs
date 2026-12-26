@@ -79,18 +79,23 @@ pub fn range_tests(
     if let Some(c) = index.columns.get(depth(hi)).filter(|_| not_null) {
         all.push(Expr::Column(*c).unary(UnaryOp::IsNotNull));
     }
+    let one = matches!((lo, hi), (Some(l), Some(h)) if l == h && l.inclusive);
     for (bound, exact, open) in [
         (lo, BinaryOp::Ge, BinaryOp::Gt),
         (hi, BinaryOp::Le, BinaryOp::Lt),
     ] {
         let Some(b) = bound else { continue };
         for (i, (c, v)) in index.columns.iter().zip(&b.values).enumerate() {
-            let op = match (i == last, b.inclusive) {
+            let op = match (i == last && !one, b.inclusive) {
                 (false, _) => BinaryOp::Eq,
                 (true, true) => exact,
                 (true, false) => open,
             };
-            all.push(key_column(table, *c, v).binary(op, v.clone()));
+            let test = key_column(table, *c, v).binary(op, v.clone());
+            // Both ends say it of the columns that they fix.
+            if !all.contains(&test) {
+                all.push(test);
+            }
         }
     }
     all
