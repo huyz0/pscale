@@ -1,0 +1,62 @@
+# pg_export_snapshot and SET TRANSACTION SNAPSHOT; what an importer sees is in tests/exports.rs.
+select pg_export_snapshot() ~ '^[0-9A-F]{8,}-[0-9A-F]+-1$'
+select pg_typeof(pg_export_snapshot())
+set transaction snapshot 'FFF-FFF-F'
+set transaction snapshot 'x'; select 1
+begin
+set transaction snapshot 'FFF-FFF-F'
+rollback
+begin isolation level repeatable read
+set transaction snapshot 'Incorrect Identifier'
+rollback
+begin isolation level repeatable read
+set transaction snapshot 'FFF-FFF-F'
+select 1
+rollback
+begin isolation level serializable
+set transaction snapshot 'FFF-FFF-F'
+rollback
+begin isolation level repeatable read
+set local transaction snapshot 'abc'
+rollback
+begin isolation level repeatable read
+select 1
+set transaction snapshot 'FFF-FFF-F'
+rollback
+create table locked (a int)
+begin isolation level repeatable read
+lock table locked in access share mode
+set transaction snapshot 'FFF-FFF-F'
+rollback
+drop table locked
+begin isolation level repeatable read
+savepoint a
+set transaction snapshot 'FFF-FFF-F'
+rollback to a
+release a
+set transaction snapshot 'FFF-FFF-F'
+rollback
+begin
+savepoint a
+select pg_export_snapshot()
+rollback to a
+release a
+select pg_export_snapshot() is null
+commit
+begin read only
+select count(pg_export_snapshot()) from generate_series(1, 3)
+savepoint a
+select 1 where false and pg_export_snapshot() is null
+rollback
+begin
+set transaction snapshot 5
+rollback
+set transaction snapshot default
+\parse s set transaction snapshot 'FFF-FFF-F'
+\describe s s
+\bind - s
+\execute - 0
+\sync
+set default_transaction_isolation = 'repeatable read'
+set transaction snapshot 'FFF-FFF-F'
+reset default_transaction_isolation

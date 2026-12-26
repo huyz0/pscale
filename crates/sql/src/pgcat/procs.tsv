@@ -941,6 +941,7 @@
 3787	to_jsonb	2283	3802	f	s	t	0	f		
 3788	pg_stat_get_snapshot_timestamp		1184	f	s	t	0	f		
 3808	pg_get_function_arg_default	26,23	25	f	s	t	0	f		
+3809	pg_export_snapshot		25	f	v	t	0	f		
 3810	pg_is_in_recovery		16	f	v	t	0	f		
 3811	money	23	790	f	s	t	0	f		
 3812	money	20	790	f	s	t	0	f		

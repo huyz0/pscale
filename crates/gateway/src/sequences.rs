@@ -111,7 +111,7 @@ impl Caller {
     }
 
     /// Waits for `f`, unless the query is asked to stop.
-    fn wait<T>(&self, f: impl Future<Output = Result<T, Error>>) -> Result<T> {
+    pub(crate) fn wait<T>(&self, f: impl Future<Output = Result<T, Error>>) -> Result<T> {
         self.waits(async { f.await.map_err(failed) })
     }
 

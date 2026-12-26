@@ -19,6 +19,7 @@ use crate::host::Lent;
 use crate::search::Keeper;
 
 mod begin;
+pub(crate) mod export;
 mod modes;
 mod moved;
 
@@ -193,11 +194,6 @@ impl Block {
         }
     }
 
-    /// The store's transaction, if a statement needed it.
-    pub(crate) fn begun(&self) -> Option<&Arc<Txn>> {
-        self.txn.as_ref()
-    }
-
     /// Whether its statements all see one snapshot.
     pub(crate) fn one_snapshot(&self) -> bool {
         isolation(self.modes.level) != Isolation::ReadCommitted
@@ -288,6 +284,7 @@ impl Block {
         self.txn = None;
         self.catalog = TxnCatalog::default();
         self.lent.numbers.own.forget(kept);
+        self.lent.exported.forget();
         self.outdated = false;
         gucs.forget();
         self.savepoints.clear();
@@ -475,6 +472,9 @@ impl Block {
                 (self.state, self.untold) = (State::Failed, false);
                 let from = self.savepoints.last().map_or(self.first, |s| s.mark + 1);
                 self.lost = (from, self.clock);
+                if !self.is_nested() {
+                    self.lent.exported.forget();
+                }
                 let halted = self
                     .savepoints
                     .last()

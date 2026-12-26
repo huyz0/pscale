@@ -18,6 +18,7 @@ use pscale_store::{Txn, blocking};
 use tokio::runtime::Handle;
 
 use crate::block::Modes;
+use crate::block::export::Exported;
 use crate::command::{is_mode, shown};
 use crate::error::Failure;
 use crate::guc::Gucs;
@@ -39,6 +40,7 @@ pub(crate) struct Lent {
     /// Whether a query set one since.
     changed: AtomicBool,
     pub(crate) numbers: Numbers,
+    pub(crate) exported: Exported,
 }
 
 impl Lent {
@@ -91,6 +93,7 @@ impl Session {
     pub(crate) fn lend(&self) {
         self.block.lent.lend(&self.gucs, *self.block.modes());
         self.block.lent.lend_txn(self.block.begun());
+        self.block.lent.exported.lend(self.block.is_nested());
     }
 
     /// After a step went well: the settings are what it made of them. What one that failed set
@@ -214,6 +217,13 @@ impl Host for Caller {
         self.bytes(of)
     }
 
+    fn export_snapshot(&self) -> Result<String> {
+        let gone = || ExecError::unsupported("a snapshot outside a session");
+        let open = self.open.upgrade().ok_or_else(gone)?;
+        let txn = self.lent.txn().ok_or_else(gone)?;
+        self.wait(self.lent.exported.export(&txn, &open.data))
+    }
+
     fn sleep(&self, time: Duration) -> Result<()> {
         self.stop.interrupt.check()?;
         if time.is_zero() {
@@ -243,7 +253,9 @@ impl Caller {
 
 /// An error of the settings as the executor's.
 pub(crate) fn exec_error(e: SqlError) -> ExecError {
-    const OTHERS: [&str; 6] = ["42704", "55P02", "42602", "2200H", "42P01", "42703"];
+    const OTHERS: [&str; 8] = [
+        "42704", "55P02", "42602", "2200H", "42P01", "42703", "25001", "54000",
+    ];
     let other = { OTHERS.iter() }.find(|c| c.as_bytes() == e.code.0);
     let state = match &e.code.0 {
         _ if let Some(other) = other => SqlState::Source(other),

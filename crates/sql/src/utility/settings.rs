@@ -9,7 +9,7 @@ use pscale_exec::types::Datum;
 
 use super::Utility;
 use crate::bind::{inner, string};
-use crate::error::{SqlError, SqlResult};
+use crate::error::{SqlError, SqlResult, SqlState};
 use crate::plan::from_exec;
 use crate::types::INTERVAL;
 
@@ -155,7 +155,15 @@ pub(super) fn set(s: &VariableSetStmt) -> SqlResult<Utility> {
         Ok(K::VarSetMulti) => match name.as_str() {
             "TRANSACTION" => Utility::SetTransaction(modes(&s.args)?),
             "SESSION CHARACTERISTICS" => Utility::SetCharacteristics(modes(&s.args)?),
-            _ => return Err(SqlError::unsupported("SET TRANSACTION SNAPSHOT")),
+            _ if s.is_local => {
+                let e = "SET LOCAL TRANSACTION SNAPSHOT is not implemented";
+                return Err(SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, e));
+            }
+            // The grammar has no third, and gives this one a string.
+            _ => match s.args.first().and_then(constant) {
+                Some(SetValue::Text(id)) => Utility::SetSnapshot(id),
+                _ => return Err(SqlError::unsupported("SET TRANSACTION SNAPSHOT")),
+            },
         },
         Ok(K::VarReset) => Utility::Reset(name),
         Ok(K::VarResetAll) => Utility::ResetAll,

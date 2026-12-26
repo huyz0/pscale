@@ -73,7 +73,10 @@ fn transaction_commands() {
         Utility::RollbackTo("a".into())
     );
     assert_eq!(err("prepare transaction 'x'").0, "0A000");
-    assert_eq!(err("set transaction snapshot 'x'").0, "0A000");
+    assert_eq!(
+        ok("set transaction snapshot 'x-1'"),
+        Utility::SetSnapshot("x-1".into())
+    );
 }
 
 #[test]

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # pg_dump of one schema with its rows, from this server and from Postgres 17: the same text, in
-# every format that needs one connection. By hand, with both servers running (AC-441):
+# every format, and over several connections that share a snapshot. By hand, with both servers running (AC-441):
 #   PG17="-h /tmp/pg17 -p 5417 -U postgres" OURS="-h 127.0.0.1 -p 5499 -U postgres" \
 #     PGPASSWORD=... scripts/dump-vs-pg.sh
 # The database `dump_theirs` of Postgres is made anew; ours must be empty, and the script leaves it so.
@@ -40,9 +40,11 @@ for how in "" --inserts "--schema-only --clean --if-exists" "--data-only --colum
         bad=1
     fi
 done
-for format in custom tar directory; do
-    "$bin/pg_dump" "${ours[@]}" --format=$format -f "$work/$format"
-    "$bin/pg_restore" -f - "$work/$format" | plain >"$work/ours"
+for format in custom tar directory "directory -j 4"; do
+    rm -rf "$work/${format%% *}"
+    # shellcheck disable=SC2086 # several words
+    "$bin/pg_dump" "${ours[@]}" --format=$format -f "$work/${format%% *}"
+    "$bin/pg_restore" -f - "$work/${format%% *}" | plain >"$work/ours"
     "$bin/pg_dump" "${pg[@]}" dump_theirs | plain | diff "$work/ours" - || bad=1
 done
 [ $bad = 0 ] && echo "dump-vs-pg: equal"

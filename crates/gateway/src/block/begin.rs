@@ -11,6 +11,11 @@ use super::{Block, State, isolation, no_transaction};
 use crate::error::Result;
 
 impl Block {
+    /// The store's transaction, if a statement needed it.
+    pub(crate) fn begun(&self) -> Option<&Arc<Txn>> {
+        self.txn.as_ref()
+    }
+
     /// The store's transaction, begun now if no statement needed it yet.
     pub(crate) fn txn(&mut self, db: &Database, limits: Limits) -> Result<Arc<Txn>> {
         if let Some(t) = &self.txn {

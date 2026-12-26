@@ -77,6 +77,22 @@ impl Txn {
         Ok(self.sees(sight))
     }
 
+    /// Whether it has a snapshot or has written.
+    pub fn has_read(&self) -> Result<bool, StoreError> {
+        self.now(Engine::has_read)
+    }
+
+    /// Has this transaction, which has not read yet, see what one that began in the same group sees at
+    /// its snapshot `ts`; false if none did. [`TxnError::SnapshotTooOld`] if that cannot be read any more.
+    pub async fn see_as(&self, ts: Timestamp, db: u64) -> Result<bool, StoreError> {
+        let see = |e: &mut Engine, id| Ok(Step::Done(e.snapshot_of(id, db, ts)?));
+        match self.ask(Waits::Commit, see).await? {
+            Memory::Has(seen) => Ok(seen),
+            // Asked until the files are known.
+            Memory::Below(_) => Err(TxnError::SnapshotTooOld.into()),
+        }
+    }
+
     fn sees(&self, s: Sight) -> Sight {
         Sight {
             view: self.numbered(s.view),

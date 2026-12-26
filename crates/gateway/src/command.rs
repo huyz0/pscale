@@ -161,6 +161,12 @@ impl Session {
                 self.needs_block("SET CONSTRAINTS", notices);
                 self.set_constraints(names, *wait).await?;
             }
+            Utility::SetSnapshot(id) => {
+                self.needs_block("SET TRANSACTION", notices);
+                let limits = self.gucs.get().limits;
+                let see = self.block.import(id, &self.db.data, limits);
+                Box::pin(see).await?;
+            }
             Utility::SetCharacteristics(modes) => self.set_defaults(modes)?,
             Utility::Set {
                 name,

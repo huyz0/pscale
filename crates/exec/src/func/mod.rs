@@ -307,7 +307,13 @@ impl Func {
         let name = self.0.name;
         matches!(
             name,
-            "set_config" | "nextval" | "setval" | "currval" | "lastval" | "pg_sequence_last_value"
+            "set_config"
+                | "pg_export_snapshot"
+                | "nextval"
+                | "setval"
+                | "currval"
+                | "lastval"
+                | "pg_sequence_last_value"
         ) || name.starts_with("pg_sleep")
             || name.starts_with("pscale_")
     }
