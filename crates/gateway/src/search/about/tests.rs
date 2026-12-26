@@ -117,7 +117,7 @@ fn it_is_over_the_rows_of_its_table() {
         let about = write(&table(2, heap), &index(Metric::L2)).unwrap();
         let meaning = Definitions.of((5, 12), &about).unwrap();
         let range = meaning.range;
-        // The key of the prefix alone is a mark in a spread database, and no row.
+        // The key of the prefix alone is a mark, and no row.
         assert!(range.start > key(9, heap));
         assert_eq!(key::all(&key(9, heap)).0, Bound::Included(range.start));
         assert_eq!(range.end, Some(key(9, heap + 1)));

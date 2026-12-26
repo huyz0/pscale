@@ -1,0 +1,199 @@
+> create table t (id int primary key, u int unique)
+done CREATE TABLE
+ready I
+> create table other (id int primary key)
+done CREATE TABLE
+ready I
+> insert into t select i, i from generate_series(1, 9) i
+done INSERT 0 9
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 9
+done SELECT 1
+ready T
+> @B begin isolation level serializable
+done BEGIN
+ready T
+> @B select count(*) from other
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> insert into other values (1)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> @B drop table t
+error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+ready E
+> @B commit
+done ROLLBACK
+ready I
+> @B rollback
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> select count(*) from t
+columns count:20:8:-1:0
+row 9
+done SELECT 1
+ready I
+> delete from other
+done DELETE 1
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select id from t where u = 7
+columns id:23:4:-1:0
+row 7
+done SELECT 1
+ready T
+> @B begin isolation level serializable
+done BEGIN
+ready T
+> @B select count(*) from other
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> insert into other values (1)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> @B drop table t
+error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+ready E
+> @B commit
+done ROLLBACK
+ready I
+> @B rollback
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> select count(*) from t
+columns count:20:8:-1:0
+row 9
+done SELECT 1
+ready I
+> delete from other
+done DELETE 1
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 9
+done SELECT 1
+ready T
+> @B begin isolation level repeatable read
+done BEGIN
+ready T
+> @B select count(*) from other
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> insert into other values (1)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> @B drop table t
+done DROP TABLE
+ready T
+> @B commit
+done COMMIT
+ready I
+> select count(*) from t
+error | S ERROR | C 42P01 | M relation "t" does not exist | P 22
+ready I
+> create table t (id int primary key, u int unique)
+done CREATE TABLE
+ready I
+> insert into t values (1, 1)
+done INSERT 0 1
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready T
+> insert into other values (2)
+done INSERT 0 1
+ready T
+> @B begin isolation level serializable
+done BEGIN
+ready T
+> commit
+done COMMIT
+ready I
+> @B drop table t
+done DROP TABLE
+ready T
+> @B commit
+done COMMIT
+ready I
+> select count(*) from t
+error | S ERROR | C 42P01 | M relation "t" does not exist | P 22
+ready I
+> create schema s
+done CREATE SCHEMA
+ready I
+> create table s.t (id int primary key)
+done CREATE TABLE
+ready I
+> insert into s.t values (1), (2)
+done INSERT 0 2
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from s.t
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready T
+> @B begin isolation level serializable
+done BEGIN
+ready T
+> @B select count(*) from other
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready T
+> insert into other values (3)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> @B drop schema s cascade
+notice | S NOTICE | C 00000 | M drop cascades to table s.t
+error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+ready E
+> @B commit
+done ROLLBACK
+ready I
+> @B rollback
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> select count(*) from s.t
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I

@@ -28,7 +28,7 @@ any more stayed in the store for good, and so did what an open snapshot had kept
 
 Not changed: what a merge may drop (OQ-54, `Compaction.tla`, where a merge takes any files) and the order of steps (`Flush.tla`):
 one bucket's folds and merges still follow each other.
-Not covered: rows of dropped tables, which nothing deletes yet (OQ-91), rows that PITR will keep (M7), dead rows that are in the way
+Not covered: rows of dropped tables ([dropped](../dropped/SPEC.md) does them), rows that PITR will keep (M7), dead rows that are in the way
 of reads (OQ-95's other two reasons, M11), and a bucket whose log says nothing of it any more when a new leader starts: it is
 looked at when next used (OQ-58).
 

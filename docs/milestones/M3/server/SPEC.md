@@ -35,7 +35,7 @@ One process, `pscale`, that psql connects to and runs SQL on. It joins the merge
   parts refuse, `COPY` (M3.4), `EXPLAIN` (FR-Q7), sequences and `serial`, foreign keys,
   `ALTER TABLE`, views, SQL cursors, roles, `pg_catalog` queries (so psql's `\d` fails).
 - Differences with no error, listed there too: `DROP TABLE` does not wait for readers; a REPEATABLE READ transaction that inserts a key deleted since its snapshot sees
-  one row under it, not two; a dropped table's rows stay in memory until the storage-path part reclaims them.
+  one row under it, not two.
 - Not here: TLS (M3.3), several nodes, SSTs and S3 (the storage-path part, below `pscale-store`'s
   reads), two-phase commit, statistics.
 

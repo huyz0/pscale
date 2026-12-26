@@ -5,6 +5,8 @@
 #[path = "../../../store/tests/common/mod.rs"]
 pub mod common;
 
+use std::collections::BTreeSet;
+use std::ops::Bound;
 use std::sync::Arc;
 
 use common::{Disk, begin, open};
@@ -268,6 +270,29 @@ pub async fn through(s: &Session, table: u32, index: u32, group: u64) -> Vec<Vec
         out.push(k);
     }
     out
+}
+
+/// The numbers that a table in `group` has rows or entries under, whatever the catalog says; marks are none.
+pub async fn numbers_with_rows(s: &Session, table: u32, group: u64) -> BTreeSet<u32> {
+    let mut prefix = s.db.id().to_be_bytes().to_vec();
+    prefix.extend(table.to_be_bytes());
+    let end = [&prefix[..], &[0xff; 5]].concat();
+    let (view, mut c) = (s.txn.view().unwrap(), Chunk::new());
+    let at = s.txn.at(group).await.unwrap();
+    let mut all = BTreeSet::new();
+    loop {
+        let ends = (Bound::Included(&prefix[..]), Bound::Excluded(&end[..]));
+        at.scan(view, ends.0, ends.1, &mut c).await.unwrap();
+        for i in 0..c.len() {
+            let (key, _) = c.row(i);
+            if key.len() > key::PREFIX {
+                all.insert(u32::from_be_bytes(key[12..16].try_into().unwrap()));
+            }
+        }
+        if !c.more() {
+            return all;
+        }
+    }
 }
 
 pub fn code(r: Result<Vec<Notice>, Error>) -> (String, String) {

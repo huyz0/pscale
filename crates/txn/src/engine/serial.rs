@@ -20,9 +20,10 @@ pub enum Stake {
 /// How many bytes the keys of one index begin with alike, and those of one table's rows: the database's
 /// number, the table's in four bytes, and four of the index's or of what the rows are stored under.
 ///
-/// In a spread database the write of a key of just these bytes, which nothing else has, says that the
-/// index is dropped, or the rows are stored anew elsewhere: later writes of the table no longer meet what
-/// was read of it, so who read any of it has read that key too.
+/// The write of a key of just these bytes, which nothing else has, is the mark that they are over
+/// ([`pscale_sst::over`]). In a spread database who read any of them has read that key too. And if only the
+/// index is dropped, or the rows are stored anew elsewhere, later writes of the table no longer meet what
+/// was read.
 pub const INDEX_PREFIX: usize = 16;
 
 /// Adds to `reads` that `key` was read of its index or of its table's rows.

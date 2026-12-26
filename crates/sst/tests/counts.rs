@@ -7,7 +7,8 @@ use common::*;
 use proptest::prelude::*;
 use pscale_sst::Kind;
 use pscale_sst::meta::Counts;
-use std::collections::BTreeMap;
+use pscale_sst::over;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What the counts of `rows` are, by their definition.
 fn expected(rows: &[Row]) -> BTreeMap<u64, Counts> {
@@ -27,6 +28,20 @@ fn expected(rows: &[Row]) -> BTreeMap<u64, Counts> {
         c.dead += versions.len() as u32 - live;
         c.hides += u32::from(versions[0].1 == Kind::Delete);
     }
+    out
+}
+
+/// The same with `mark`, at a prefix of `rows`' and above all their timestamps, for `most` rows.
+fn expected_with(rows: &[Row], mark: &Row, most: u32) -> BTreeMap<u64, Counts> {
+    let (over, left): (Vec<Row>, Vec<Row>) =
+        rows.iter().cloned().partition(|r| r.0.starts_with(&mark.0));
+    let mut out = expected(&left);
+    let here: BTreeSet<_> = over.iter().map(|r| &r.0).collect();
+    let db = u64::from_be_bytes(mark.0[..8].try_into().unwrap());
+    let c = out.entry(db).or_default();
+    c.entries += over.len() as u32 + 1;
+    c.dead += over.len() as u32 + 1;
+    c.hides += most.saturating_sub(here.len() as u32);
     out
 }
 
@@ -99,5 +114,29 @@ proptest! {
             .collect();
         rows.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
         prop_assert_eq!(counted(&rows), expected(&rows));
+    }
+
+    /// AC-511: a mark counts the rows it is for but those that are in the file, which are dead there.
+    #[test]
+    fn marks_are_counted(
+        ops in prop::collection::btree_map((1u64..4, 0u8..3, 0u8..6, 1u64..12), any::<bool>(), 1..80),
+        (db, index, most) in (1u64..4, 0u8..3, 0u32..9),
+    ) {
+        let prefix = |index: u8| [0, 0, 0, 5, 0, 0, 0, index];
+        let mut rows: Vec<Row> = ops
+            .iter()
+            .map(|(&(db, i, k, ts), put)| {
+                let mut r = row(db, "", ts, put.then_some("value"));
+                r.0.extend(prefix(i));
+                r.0.push(k);
+                r
+            })
+            .collect();
+        let value = over::value(most, false).to_vec();
+        let mark = (key(db, &prefix(index)), 12, Kind::Put, value);
+        let expected = expected_with(&rows, &mark, most);
+        rows.push(mark);
+        rows.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+        prop_assert_eq!(counted(&rows), expected);
     }
 }

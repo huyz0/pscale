@@ -88,7 +88,7 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
         self.edit(claims, now, |_| Ok(())).await
     }
 
-    /// Hides every version in `range` older than `ts` (`DROP TABLE`, `DROP DATABASE`). No snapshot
+    /// Hides every version in `range` older than `ts` (`DROP DATABASE`). No snapshot
     /// below `ts` may be open or opened again; one manifest write.
     pub async fn drop_range(
         &mut self,

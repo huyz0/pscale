@@ -370,7 +370,7 @@ mod tests {
             |m| m.dbs[1].meta_len = 2000,
             |m| m.dbs[1].section_len = 0,
             |m| m.dbs[0].counts.dead = 201,
-            |m| m.dbs[0].counts.hides = 131,
+            |m| (m.dbs[0].counts.dead, m.dbs[0].counts.hides) = (0, 1),
         ];
         for (i, f) in cases.iter().enumerate() {
             let mut m = base.clone();
@@ -379,6 +379,12 @@ mod tests {
             m.encode_directory(&mut p);
             assert!(SstMeta::decode_directory(&p, m.mac).is_err(), "case {i}");
         }
+        // One mark hides more rows than there are dead entries.
+        let mut m = base.clone();
+        m.dbs[0].counts.hides = 100_000;
+        let mut p = Vec::new();
+        m.encode_directory(&mut p);
+        assert!(SstMeta::decode_directory(&p, m.mac).is_ok());
         let mut m = base.clone();
         m.db_len = 4;
         let mut p = Vec::new();
