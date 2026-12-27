@@ -1,7 +1,7 @@
 //! How stretches of keys, and index entries alone, are read, over a store.
 
 #[path = "../../../store/tests/common/mod.rs"]
-mod common;
+pub(crate) mod common;
 
 use std::ops::Bound;
 use std::sync::Arc;

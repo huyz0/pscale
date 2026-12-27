@@ -20,6 +20,7 @@ use crate::databases::{DIRECTORY, Databases};
 use crate::error::{Result, elsewhere};
 use crate::fragments::{Ran, Runner};
 use crate::host::{Caller, Lent};
+use crate::opened::Opened;
 use crate::search::{Keeper, Searches};
 use crate::session::Session;
 use crate::shares::{Own, Shares};
@@ -47,6 +48,8 @@ pub struct Settings {
     /// How long a statement waits for a search index that is being opened or takes many commits, if a
     /// scan of the table takes less. After that it scans, and the index goes on.
     pub search_wait: Duration,
+    /// A database that nobody has used for so long is closed; zero for never.
+    pub close_idle: Duration,
 }
 
 impl Default for Settings {
@@ -60,6 +63,7 @@ impl Default for Settings {
             helpers: None,
             unnamed_tables: Unnamed::Home,
             search_wait: Duration::from_millis(20),
+            close_idle: Duration::from_secs(60),
         }
     }
 }
@@ -81,9 +85,7 @@ pub(crate) struct Tenure {
     term: u64,
     /// The group in this term alone.
     pub(crate) store: Store,
-    open: Mutex<BTreeMap<u64, Arc<Open>>>,
-    /// Held while a database is read for the first time.
-    opening: tokio::sync::Mutex<()>,
+    pub(crate) open: Opened<Open>,
     next_row: AtomicI64,
 }
 
@@ -181,35 +183,24 @@ impl Tenure {
         id: u64,
         node: &Shared,
     ) -> std::result::Result<Arc<Open>, pscale_catalog::Error> {
-        let opened = || {
-            let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
-            open.get(&id).cloned()
+        let open = async || {
+            let groups = Groups {
+                all: node.databases.groups().to_vec(),
+                unnamed: node.settings.unnamed_tables,
+            };
+            let data = Database::open_among(self.store.clone(), id, groups).await?;
+            let data = Arc::new(data);
+            let searches = node.searches.as_ref();
+            let keeper = searches.and_then(|s| Keeper::new(s, &data, self.term));
+            Ok(Open {
+                data,
+                plans: Mutex::new(PlanCache::new(node.settings.plan_cache)),
+                sizes: Sizes::default(),
+                own: node.shares.of(id),
+                keeper,
+            })
         };
-        if let Some(open) = opened() {
-            return Ok(open);
-        }
-        let _one = self.opening.lock().await;
-        if let Some(open) = opened() {
-            return Ok(open);
-        }
-        let groups = Groups {
-            all: node.databases.groups().to_vec(),
-            unnamed: node.settings.unnamed_tables,
-        };
-        let data = Database::open_among(self.store.clone(), id, groups).await?;
-        let data = Arc::new(data);
-        let searches = node.searches.as_ref();
-        let keeper = searches.and_then(|s| Keeper::new(s, &data, self.term));
-        let new = Arc::new(Open {
-            data,
-            plans: Mutex::new(PlanCache::new(node.settings.plan_cache)),
-            sizes: Sizes::default(),
-            own: node.shares.of(id),
-            keeper,
-        });
-        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
-        open.insert(id, Arc::clone(&new));
-        Ok(new)
+        self.open.get(id, open).await
     }
 }
 
@@ -309,9 +300,23 @@ impl Gateway {
         Arc::clone(&self.shared.deadlines)
     }
 
+    /// How its sessions run.
+    pub fn settings(&self) -> &Settings {
+        &self.shared.settings
+    }
+
     /// The server's databases.
     pub fn databases(&self) -> &Databases {
         &self.shared.databases
+    }
+
+    /// What this node keeps of each group, in the last term that it served it in.
+    pub(crate) fn tenures(&self) -> impl Iterator<Item = Arc<Tenure>> {
+        let last = |g: &Group| {
+            let last = g.tenure.lock().unwrap_or_else(PoisonError::into_inner);
+            last.clone()
+        };
+        self.groups.values().filter_map(last)
     }
 
     /// What this node keeps of `group` in the term it serves it in.
@@ -325,8 +330,7 @@ impl Gateway {
         let new = Arc::new(Tenure {
             term,
             store,
-            open: Mutex::default(),
-            opening: tokio::sync::Mutex::default(),
+            open: Opened::default(),
             next_row: AtomicI64::new(since_epoch(self.shared.clock.now()).max(1)),
         });
         *last = Some(Arc::clone(&new));
