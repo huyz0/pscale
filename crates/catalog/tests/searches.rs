@@ -121,6 +121,22 @@ fn nobody_plans_with_an_index_before_its_commit_or_from_an_older_snapshot() {
             assert_eq!(seen(&mut later).await, (s(), s()), "{iso:?}");
         }
         assert_eq!(seen(&mut old).await, (vec![], s()));
+        // Nor with one that is written anew, for the first time or again.
+        for ty in ["bigint", "int"] {
+            let anew = format!("alter table t alter id type {ty}");
+            for iso in [ReadCommitted, RepeatableRead] {
+                let mut own = Session::new(&db, iso);
+                for _ in 0..2 {
+                    own.ddl(&anew).await.unwrap();
+                    assert_eq!(seen(&mut own).await, (vec![], s()), "{iso:?} {ty}");
+                }
+                assert_eq!(seen(&mut Session::new(&db, iso)).await, (s(), s()));
+            }
+            define(&db, &[&anew]).await;
+            let mut later = Session::new(&db, ReadCommitted);
+            later.ddl("create table u (a int)").await.unwrap();
+            assert_eq!(seen(&mut later).await, (s(), s()), "{ty}");
+        }
     });
 }
 

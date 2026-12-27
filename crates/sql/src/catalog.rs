@@ -99,6 +99,16 @@ pub struct IndexDef {
     pub classes: Vec<Option<&'static str>>,
     /// `UNIQUE` (the primary key is unique and listed separately).
     pub unique: bool,
+    /// Under which number its entries are stored if that is not its id: 0 until they are all written anew.
+    pub moved: u32,
+}
+
+impl IndexDef {
+    /// The number that its entries are stored under.
+    #[inline]
+    pub fn stored_under(&self) -> u32 {
+        if self.moved == 0 { self.id } else { self.moved }
+    }
 }
 
 /// A `CHECK` constraint.

@@ -7,6 +7,7 @@
 //! - `same`: all ran the same migrations.
 //! - `failed`: likewise, but one of them failed first and was run again.
 //! - `column`: one table has a column of the tenant's own.
+//! - `anew`: the same migrations as each other, one of which added a column with `DEFAULT now()`, and each has emptied a large table.
 //! - `table`: the tenant has tables of its own, up to 17, made before half of the others.
 //!
 //! Run it with `_RJEM_MALLOC_CONF=dirty_decay_ms:0,muzzy_decay_ms:0`, so that the server gives memory back at once.
@@ -40,7 +41,7 @@ const CLIENTS: usize = 4;
 const FIRST: usize = 10;
 /// So often each join runs where memory is measured: plans that are off for a database have been made anew by then.
 const RUNS: usize = 3;
-const KINDS: [&str; 4] = ["same", "failed", "column", "table"];
+const KINDS: [&str; 5] = ["same", "failed", "column", "anew", "table"];
 
 fn run(c: &mut Client, sql: &str) {
     let end = c.query(sql);
@@ -112,6 +113,16 @@ fn migrate(c: &mut Client, kind: &str, n: usize) {
             run(c, "rollback");
         }
         "column" => run(c, "alter table t3 add column own text"),
+        "anew" => {
+            // Some did it more often.
+            for _ in 0..=n % 3 {
+                run(
+                    c,
+                    "insert into t3 (id, tenant) select i, i from generate_series(100, 1099) i; truncate t3",
+                );
+            }
+            run(c, "alter table t5 add column at timestamptz default now()");
+        }
         "table" => {
             for t in 0..=n % 17 {
                 run(

@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use pscale_exec::types::Datum;
 use pscale_sql::utility::{Drop, TableName};
-use pscale_sql::{SqlError, SqlState};
+use pscale_sql::{IndexDef, SqlError, SqlState};
 use pscale_store::{Txn, over};
 use pscale_txn::{LockMode, RowOp, RowOps};
 
@@ -17,7 +17,8 @@ use crate::schema::undefined_in;
 use crate::sequence::called;
 use crate::snapshot::Snapshot;
 use crate::stored::{
-    At, CHECKS, COLUMNS, HEAPS, INDEXES, MATVIEWS, PLACES, SEARCHES, TABLES, corrupt, id_datum,
+    At, CHECKS, COLUMNS, HEAPS, INDEXES, MATVIEWS, PLACES, SEARCHES, TABLES, UNREADY, corrupt,
+    id_datum,
 };
 use crate::table::Table;
 use crate::view::made_called;
@@ -263,6 +264,7 @@ impl Database {
         self.release(txn, schema, name).await?;
         let key = [id_datum(table), id_datum(id)];
         txn.write(&SEARCHES.key(self.id(), &key)?, None)?;
+        self.forget_moved(txn, table, id).await?;
         self.mark(txn, id)
     }
 
@@ -276,16 +278,20 @@ impl Database {
         (id, name): (u32, &str),
     ) -> Result<(), Error> {
         let of = table.def.id;
-        self.link_again(txn, of, id, None).await?;
+        self.unlink(txn, of, id).await?;
         self.release(txn, &table.def.schema, name).await?;
-        let key = INDEXES.key(self.id(), &[id_datum(of), id_datum(id)])?;
-        txn.write(&key, None)?;
+        let key = [id_datum(of), id_datum(id)];
+        txn.write(&INDEXES.key(self.id(), &key)?, None)?;
+        if table.unready.contains(&id) {
+            txn.write(&UNREADY.key(self.id(), &key)?, None)?;
+        }
         self.mark(txn, id)?;
+        let entries = self.forget_moved(txn, of, id).await?;
         if table.is_divided() {
             return Ok(());
         }
         let heap = table.rows.stored_under()?;
-        self.replace(txn, (of, table.group), (id, heap)).await
+        self.replace(txn, (of, table.group), (entries, heap)).await
     }
 
     /// Index `id` of a table, or its rows that were stored under that number, are over. What SERIALIZABLE
@@ -360,7 +366,8 @@ impl Database {
             let (heap, of) = (table.rows.stored_under()?, (id, table.group));
             let count = self.count(txn, of, heap).await;
             self.take_away(txn, table)?;
-            let ids = table.indexes.iter().map(|i| i.id).chain([heap]);
+            let ids = { table.indexes.iter() }.map(IndexDef::stored_under);
+            let ids = ids.chain([heap]);
             self.end(txn, of, ids, (count, true)).await?;
         }
         self.note_uses(txn, &table.def, true)?;
@@ -374,12 +381,18 @@ impl Database {
         }
         for i in &table.indexes {
             self.release(txn, schema, &i.name).await?;
-            txn.write(&INDEXES.key(db, &[id_datum(id), id_datum(i.id)])?, None)?;
+            let key = [id_datum(id), id_datum(i.id)];
+            txn.write(&INDEXES.key(db, &key)?, None)?;
+            if table.unready.contains(&i.id) {
+                txn.write(&UNREADY.key(db, &key)?, None)?;
+            }
+            self.forget_moved(txn, id, i.id).await?;
             self.mark(txn, i.id)?;
         }
         for i in &table.searches {
             self.release(txn, schema, &i.name).await?;
             txn.write(&SEARCHES.key(db, &[id_datum(id), id_datum(i.id)])?, None)?;
+            self.forget_moved(txn, id, i.id).await?;
             self.mark(txn, i.id)?;
         }
         if let Some(m) = &table.def.made {

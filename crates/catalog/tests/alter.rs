@@ -162,7 +162,8 @@ fn no_number_of_rows_is_given_again() {
     run(async {
         let (store, mut db) = fresh().await;
         define(&db, &["create table t (a int primary key, b int)"]).await;
-        let mut last = 0;
+        // Rows that are written anew have numbers apart from the ids of what is made.
+        let mut last = [0; 2];
         for (i, change) in [
             "alter table t alter b type text",
             "alter table t drop constraint t_pkey",
@@ -183,9 +184,11 @@ fn no_number_of_rows_is_given_again() {
             // One place for all row ids that it had or has.
             assert_eq!(t.def.columns.len(), if i == 0 { 2 } else { 3 }, "{change}");
             let ids = t.indexes.iter().map(|i| i.id).chain(t.primary_key_id);
-            let top = ids.chain(u).chain([t.def.heap]).max().unwrap();
-            assert!(top > last, "{change}");
-            last = top;
+            let top = [ids.chain(u).max().unwrap_or(0), t.def.heap];
+            assert!(top[0] < 1 << 30 && top[1] >= 1 << 30, "{change}");
+            assert!(top[0] > last[0] || top[1] > last[1], "{change}");
+            assert!(top[1] >= last[1], "{change}");
+            last = [top[0].max(last[0]), top[1]];
             if i % 2 == 0 || i > 2 {
                 db = Arc::new(Database::open(store.clone(), db.id()).await.unwrap());
             }

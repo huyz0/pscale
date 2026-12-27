@@ -94,6 +94,7 @@ fn planned(sql: &str, more: &[usize]) -> (P, P, TableDef) {
         holds,
         columns: [key].into_iter().chain(4..10).collect(),
         options: Options::default(),
+        moved: 0,
     };
     t.searches = [
         (100, Method::Gin, Holds::Lexemes(None), 1),

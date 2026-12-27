@@ -25,6 +25,7 @@ fn bound(sql: &str) -> crate::Bound {
         holds: Holds::Vector(metric),
         columns: vec![column],
         options: Options::default(),
+        moved: 0,
     };
     t.searches = [
         (103, "v_l2_later", Metric::L2, 2),

@@ -107,6 +107,7 @@ fn entries_give_the_rows_they_cover_whichever_way_they_are_read() {
         columns: vec![1],
         classes: Vec::new(),
         unique: false,
+        moved: 0,
     };
     let store = common::open(&common::Disk::default());
     common::run(async {

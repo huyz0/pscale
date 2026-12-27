@@ -72,6 +72,7 @@ states! {
     NOT_NULL_VIOLATION = b"23502", "`not_null_violation`";
     FEATURE_NOT_SUPPORTED = b"0A000", "`feature_not_supported`";
     STATEMENT_TOO_COMPLEX = b"54001", "`statement_too_complex`";
+    OUT_OF_MEMORY = b"53200", "`out_of_memory`";
     PROGRAM_LIMIT_EXCEEDED = b"54000", "`program_limit_exceeded`";
     TOO_MANY_COLUMNS = b"54011", "`too_many_columns`";
     INTERNAL_ERROR = b"XX000", "`internal_error`";

@@ -67,10 +67,9 @@ fn sessions(of: &oracle::Of) {
     static ONE: Mutex<()> = Mutex::new(());
     let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spread");
-    let more = ["differences.toml", "elsewhere.toml"].map(|f| dir.join(f));
     let of = oracle::Of {
         at_once: 4,
-        more: &more.each_ref().map(|p| &**p),
+        more: &[&dir.join("differences.toml")],
         without: NOT,
         ..*of
     };
@@ -115,7 +114,7 @@ fn the_files_answer_as_postgres_does() {
         ("union", "130\t15"),
         ("window", "266\t28"),
     ];
-    files::all_answer_as_recorded(&fewer, start);
+    files::all_answer_as_recorded(&[], &fewer, start);
 }
 
 /// The plans that show which part of a query runs elsewhere are Postgres's where none does.

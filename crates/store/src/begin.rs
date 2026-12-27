@@ -9,9 +9,10 @@ use pscale_txn::{BeginOptions, Branch, Engine, Isolation, Stake, TxnError, TxnId
 use tokio::time::sleep;
 
 use crate::StoreError;
+use crate::limits::Limits;
 use crate::part::{Across, Pipe};
 use crate::store::Store;
-use crate::txn::{Limits, Txn};
+use crate::txn::Txn;
 use crate::waiter::Waiter;
 
 /// How long a transaction waits for a node that serves a group it is to begin in. A lost leader is

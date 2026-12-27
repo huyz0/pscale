@@ -32,7 +32,7 @@ impl Target<'_> {
     pub(super) fn key_taken(&self, key: &[u8], row: &[Datum]) -> Failure {
         let id = super::index_of(key);
         let table = self.table_of(key);
-        let (name, columns) = match table.indexes.iter().find(|i| i.id == id) {
+        let (name, columns) = match table.indexes.iter().find(|i| i.stored_under() == id) {
             Some(i) => (&*i.name, &i.columns),
             None => {
                 let name = table.primary_key_name.as_deref().unwrap_or_default();

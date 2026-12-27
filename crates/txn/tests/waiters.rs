@@ -6,7 +6,7 @@ use common::{H, LEVELS};
 use pscale_txn::Isolation::ReadCommitted;
 use pscale_txn::LockMode::{NoKeyUpdate, Share, Update};
 use pscale_txn::WaitPolicy::Block;
-use pscale_txn::{Current, Insert, Memory, RowLock, Step, TxnError};
+use pscale_txn::{Branch, Current, Insert, Memory, RowLock, Step, TxnError, TxnParts};
 
 const INSERTED: Result<Step<Memory<Insert>>, TxnError> =
     Ok(Step::Done(Memory::Has(Insert::Inserted)));
@@ -167,4 +167,40 @@ fn who_gets_another_row_wakes_those_behind_it_at_the_first() {
     assert_eq!(h.lock(moves, b"2", Update, Block), got);
     assert_eq!(h.woken(), vec![next]);
     assert_eq!(h.lock(next, b"1", Share, Block), got);
+}
+
+/// One that commits or prepares without what it waited for is in nobody's way there.
+#[test]
+fn who_ends_leaves_the_queue_it_stood_in() {
+    for prepares in [false, true] {
+        for writes in [false, true] {
+            let mut h = H::hermitage();
+            let [a, ends, next] = [(); 3].map(|()| h.begin(ReadCommitted));
+            let got = Ok(Step::Done(RowLock::Locked));
+            assert_eq!(h.lock(a, b"1", Update, Block), got);
+            if writes {
+                h.write(ends, b"2", b"2");
+            }
+            assert_eq!(h.lock(ends, b"1", Update, Block), Ok(Step::Wait(a)));
+            assert_eq!(h.lock(next, b"1", Update, Block), Ok(Step::Wait(a)));
+            if prepares {
+                let own = Branch {
+                    group: 1,
+                    term: 1,
+                    id: ends,
+                };
+                let parts = TxnParts {
+                    branch: own,
+                    decider: own,
+                    others: Vec::new(),
+                };
+                h.e.prepare(ends, parts, |_| {}).unwrap();
+            } else {
+                h.commit(ends);
+            }
+            h.e.rollback(a).unwrap();
+            assert_eq!(h.woken(), vec![next], "{prepares} {writes}");
+            assert_eq!(h.lock(next, b"1", Update, Block), got);
+        }
+    }
 }

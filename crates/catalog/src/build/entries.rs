@@ -19,7 +19,7 @@ const BLOCKS: (usize, usize) = (8 << 10, 1 << 20);
 const MANY: usize = 256;
 
 /// Entries that are not written yet.
-pub(super) struct Entries {
+pub(crate) struct Entries {
     blocks: Vec<Vec<u8>>,
     /// The block that is written now; those behind it are empty.
     block: usize,
@@ -93,7 +93,7 @@ fn sort_equal(all: &mut [Entry], blocks: &[Vec<u8>]) {
 }
 
 impl Entries {
-    pub(super) fn new(held: Reservation) -> Self {
+    pub(crate) fn new(held: Reservation) -> Self {
         Self {
             blocks: Vec::new(),
             block: 0,
@@ -105,7 +105,7 @@ impl Entries {
 
     /// Adds one, unless they take as much memory as they may. An only one needs it.
     #[inline]
-    pub(super) fn push(&mut self, key: &[u8], value: &[u8]) -> Result<bool> {
+    pub(crate) fn push(&mut self, key: &[u8], value: &[u8]) -> Result<bool> {
         let bytes = key.len() + value.len();
         let block = self.blocks.get(self.block);
         let fits = block.is_some_and(|b| bytes <= b.capacity() - b.len());
@@ -186,7 +186,7 @@ impl Entries {
     }
 
     /// Puts them in order of the keys, and equal ones as they came.
-    pub(super) fn sort(&mut self) {
+    pub(crate) fn sort(&mut self) {
         let Self { all, blocks, .. } = self;
         let scratch = all.len() * size_of::<Entry>();
         let blocks = &blocks[..];
@@ -203,7 +203,7 @@ impl Entries {
     }
 
     /// The key and the value of each, and whether the key is for certain above the one before.
-    pub(super) fn iter(&self) -> impl Iterator<Item = (&[u8], &[u8], bool)> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&[u8], &[u8], bool)> {
         let mut before = None;
         self.all.iter().map(move |e| {
             let entry = &self.blocks[e.block as usize][e.at as usize..];
@@ -214,7 +214,7 @@ impl Entries {
     }
 
     /// Forgets them, and keeps the room.
-    pub(super) fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.blocks.iter_mut().for_each(Vec::clear);
         self.block = 0;
         self.all.clear();

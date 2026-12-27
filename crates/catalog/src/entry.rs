@@ -35,7 +35,7 @@ pub fn index_entry(
     row: &[Datum],
     row_key: &[u8],
 ) -> Result<bool> {
-    begin(out, db, table, index.id);
+    begin(out, db, table, index.stored_under());
     push_all(out, &index.columns, row)?;
     let own = &row_key[key::PREFIX..];
     let alone = index.unique && index.columns.iter().all(|c| !row[*c].is_null());

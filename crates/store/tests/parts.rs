@@ -154,6 +154,7 @@ fn waits(deadlock: Duration, lock: Option<Duration>) -> Limits {
         deadlock,
         lock,
         session: None,
+        prompt: false,
     }
 }
 
@@ -378,5 +379,53 @@ fn a_commit_waits_for_one_in_doubt_that_wrote_the_same_key() {
         let ended = async { tokio::join!(a.commit(), b.commit(), c.commit()) };
         let whole = Ok(Ended::Committed);
         assert_eq!(w.until(ended).await, (whole, whole, whole));
+    });
+}
+
+/// One that is to be prompt gives up before long, and nothing of it is left.
+#[test]
+fn a_prompt_commit_does_not_wait_for_long_for_one_in_doubt() {
+    run(async {
+        let mut refused = 0;
+        for steps in 0..5 {
+            let (mut w, leaders) = apart(3);
+            let first = begin(&w, leaders[0], ReadCommitted);
+            let limits = Limits {
+                prompt: true,
+                ..Limits::default()
+            };
+            let prompt = begin_with(&w, leaders[0], ReadCommitted, limits);
+            let version = key(1, "version");
+            first.write(&version, Some(b"1")).unwrap();
+            let there = async { first.at(2).await?.write(&key(2, "x"), Some(b"1")).await };
+            w.until(there).await.unwrap();
+            prompt.write(&version, Some(b"2")).unwrap();
+            let mut whole = std::pin::pin!(first.commit());
+            for _ in 0..steps {
+                assert_eq!(common::poll_pinned(whole.as_mut()), None);
+                w.step();
+                tokio::task::yield_now().await;
+            }
+            let mut commit = std::pin::pin!(prompt.commit());
+            let mut ended = common::poll_pinned(commit.as_mut());
+            if ended.is_none() {
+                tokio::time::sleep(Duration::from_millis(150)).await;
+                ended = common::poll_pinned(commit.as_mut());
+            }
+            // Else it was before the other, and its own record is on its way.
+            if ended == Some(Err(StoreError::LockTimeout)) {
+                refused += 1;
+                assert_eq!(w.until(whole).await, Ok(Ended::Committed));
+                let after = begin(&w, leaders[0], ReadCommitted);
+                let newest = after.read_latest(&version, |v| v.map(<[u8]>::to_vec));
+                assert_eq!(w.until(newest).await, Ok(Some(b"1".to_vec())));
+            } else {
+                assert_eq!(ended, None, "{steps}");
+                let both = async { tokio::join!(whole, commit) };
+                let one = Ok(Ended::Committed);
+                assert_eq!(w.until(both).await, (one, one), "{steps}");
+            }
+        }
+        assert!(refused > 0);
     });
 }

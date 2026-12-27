@@ -1,0 +1,252 @@
+> create table t (a int primary key, b int, c text)
+done CREATE TABLE
+ready I
+> insert into t select g, g * 10, 'c' || g from generate_series(1, 2000) g
+done INSERT 0 2000
+ready I
+> create index concurrently tb on t (b)
+done CREATE INDEX
+ready I
+> select indisvalid, indisready, indislive, indisunique from pg_index where indexrelid = 'tb'::regclass
+columns indisvalid:16:1:-1:0 indisready:16:1:-1:0 indislive:16:1:-1:0 indisunique:16:1:-1:0
+row t | t | t | f
+done SELECT 1
+ready I
+> select a from t where b = 500
+columns a:23:4:-1:0
+row 50
+done SELECT 1
+ready I
+> create index concurrently tb on t (c)
+error | S ERROR | C 42P07 | M relation "tb" already exists
+ready I
+> create index concurrently if not exists tb on t (c)
+notice | S NOTICE | C 42P07 | M relation "tb" already exists, skipping
+done CREATE INDEX
+ready I
+> create index concurrently on t (c, b)
+done CREATE INDEX
+ready I
+> create unique index concurrently on t (c)
+done CREATE INDEX
+ready I
+> insert into t values (3000, 1, 'c1')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_c_idx" | D Key (c)=(c1) already exists. | s public | t t | n t_c_idx
+ready I
+> select indexdef from pg_indexes where tablename = 't' order by 1
+columns indexdef:25:-1:-1:0
+row CREATE INDEX t_c_b_idx ON public.t USING btree (c, b)
+row CREATE INDEX tb ON public.t USING btree (b)
+row CREATE UNIQUE INDEX t_c_idx ON public.t USING btree (c)
+row CREATE UNIQUE INDEX t_pkey ON public.t USING btree (a)
+done SELECT 4
+ready I
+> create index concurrently on nope (a)
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready I
+> create index concurrently on t (nope)
+error | S ERROR | C 42703 | M column "nope" does not exist
+ready I
+> create view v as select 1 as a
+done CREATE VIEW
+ready I
+> create index concurrently on v (a)
+error | S ERROR | C 42809 | M cannot create index on relation "v" | D This operation is not supported for views.
+ready I
+> create table p (a int, b int) partition by hash (a)
+done CREATE TABLE
+ready I
+> create index concurrently on p (a)
+error | S ERROR | C 0A000 | M cannot create index on partitioned table "p" concurrently
+ready I
+> create table p0 partition of p for values with (modulus 1, remainder 0)
+done CREATE TABLE
+ready I
+> insert into p select g, g from generate_series(1, 10) g
+done INSERT 0 10
+ready I
+> create index concurrently p0b on p0 (b)
+done CREATE INDEX
+ready I
+> select indisvalid from pg_index where indexrelid = 'p0b'::regclass
+columns indisvalid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> create index concurrently on t (a, b)
+error | S ERROR | C 25001 | M CREATE INDEX CONCURRENTLY cannot run inside a transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin; create index concurrently on t (a, b); commit
+done BEGIN
+error | S ERROR | C 25001 | M CREATE INDEX CONCURRENTLY cannot run inside a transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> create table d (a int primary key, b int)
+done CREATE TABLE
+ready I
+> insert into d values (1, 1), (2, 2), (3, 2), (4, null), (5, null)
+done INSERT 0 5
+ready I
+> create unique index concurrently db on d (b)
+error | S ERROR | C 23505 | M could not create unique index "db" | D Key (b)=(2) is duplicated. | s public | t d | n db
+ready I
+> select indisvalid, indisunique from pg_index where indexrelid = 'db'::regclass
+columns indisvalid:16:1:-1:0 indisunique:16:1:-1:0
+row f | t
+done SELECT 1
+ready I
+> create unique index concurrently db on d (b)
+error | S ERROR | C 42P07 | M relation "db" already exists
+ready I
+> create table r (b int references d (b))
+error | S ERROR | C 42830 | M there is no unique constraint matching given keys for referenced table "d"
+ready I
+> insert into d values (7, 7)
+done INSERT 0 1
+ready I
+> update d set b = 8 where a = 4
+done UPDATE 1
+ready I
+> select * from d order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 2
+row 4 | 8
+row 5 | null
+row 7 | 7
+done SELECT 6
+ready I
+> drop index concurrently db
+done DROP INDEX
+ready I
+> delete from d where a = 3
+done DELETE 1
+ready I
+> create unique index concurrently db on d (b)
+done CREATE INDEX
+ready I
+> select indisvalid, indisunique from pg_index where indexrelid = 'db'::regclass
+columns indisvalid:16:1:-1:0 indisunique:16:1:-1:0
+row t | t
+done SELECT 1
+ready I
+> insert into d values (6, 2)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "db" | D Key (b)=(2) already exists. | s public | t d | n db
+ready I
+> insert into d values (6, null)
+done INSERT 0 1
+ready I
+> create table r (b int references d (b))
+done CREATE TABLE
+ready I
+> insert into r values (1), (7)
+done INSERT 0 2
+ready I
+> insert into r values (6)
+error | S ERROR | C 23503 | M insert or update on table "r" violates foreign key constraint "r_b_fkey" | D Key (b)=(6) is not present in table "d". | s public | t r | n r_b_fkey
+ready I
+> begin
+done BEGIN
+ready T
+> update t set b = -1 where a = 1
+done UPDATE 1
+ready T
+> @B & create index concurrently tb2 on t (b, a)
+waits
+> @C update t set b = -2 where a = 2
+done UPDATE 1
+ready I
+> @C insert into t values (4000, -3, 'x')
+done INSERT 0 1
+ready I
+> @C delete from t where a = 3
+done DELETE 1
+ready I
+> insert into t values (4001, -4, 'y')
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> @B ?
+done CREATE INDEX
+ready I
+> select a, b from t where b < 0 order by b
+columns a:23:4:-1:0 b:23:4:-1:0
+row 4001 | -4
+row 4000 | -3
+row 2 | -2
+row 1 | -1
+done SELECT 4
+ready I
+> select indisvalid from pg_index where indexrelid = 'tb2'::regclass
+columns indisvalid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> create table u (a int primary key, b int)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> insert into u values (20, 20)
+done INSERT 0 1
+ready T
+> @B & create unique index concurrently ub on u (b)
+waits
+> @C insert into u values (21, 20)
+done INSERT 0 1
+ready I
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done CREATE INDEX
+ready I
+> @C insert into u values (22, 20)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "ub" | D Key (b)=(20) already exists. | s public | t u | n ub
+ready I
+> select a from u where b = 20
+columns a:23:4:-1:0
+row 21
+done SELECT 1
+ready I
+> create table e (a int)
+done CREATE TABLE
+ready I
+> create index concurrently ea on e (a)
+done CREATE INDEX
+ready I
+> insert into e values (1), (1)
+done INSERT 0 2
+ready I
+> select a from e where a = 1
+columns a:23:4:-1:0
+row 1
+row 1
+done SELECT 2
+ready I
+> delete from e
+done DELETE 2
+ready I
+> create unique index concurrently eu on e (a)
+done CREATE INDEX
+ready I
+> insert into e values (1), (1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "eu" | D Key (a)=(1) already exists. | s public | t e | n eu
+ready I
+> select count(*) from e
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I

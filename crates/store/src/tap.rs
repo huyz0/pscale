@@ -9,8 +9,9 @@ use pscale_fold::{BoxFuture, Reading, Rows, RowsError};
 use pscale_sst::KeyRange;
 use pscale_txn::{BeginOptions, Isolation, Sought, View};
 
+use crate::limits::Limits;
 use crate::store::Store;
-use crate::txn::{Limits, Txn};
+use crate::txn::Txn;
 use crate::wait::Waits;
 use crate::{Chunk, StoreError};
 

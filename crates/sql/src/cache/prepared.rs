@@ -26,7 +26,7 @@ use crate::catalog::Catalog;
 use crate::catalog::{TableDef, ViewDef};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::feedback::{History, Learn, Learner, Next, Owed};
-use crate::plan::{Generic, PlanSettings, Program, Sizes, plan_for, tables as read};
+use crate::plan::{Generic, PlanSettings, Program, Sizes, lacked, plan_for, tables as read};
 use crate::types::SqlType;
 use crate::{OutputColumn, bind_sql};
 
@@ -75,6 +75,7 @@ impl Planned {
             + size_of_val(&self.param_types[..])
             + size_of_val(&self.params[..])
             + size_of_val(&self.tables[..])
+            + lacked(self.tables.iter())
             + size_of_val(&self.views[..])
             + self.sizes.bytes()
             + path_bytes(&self.search_path)

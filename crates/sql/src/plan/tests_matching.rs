@@ -34,6 +34,7 @@ fn bound(sql: &str) -> crate::Bound {
         holds: Holds::Lexemes(config.map(number)),
         columns: vec![column],
         options: Options::default(),
+        moved: 0,
     };
     t.searches = [
         (103, "v_later", None, 1),

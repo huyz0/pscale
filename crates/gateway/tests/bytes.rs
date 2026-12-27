@@ -64,6 +64,23 @@ fn a_size_is_that_of_the_rows_and_of_the_entries() {
     // Each of many at once, and a null among them.
     let sum = "sum(pg_table_size(r)) from (values ('t'::regclass), (null), ('other')) v(r)";
     assert!(is(number(&mut c, sum), rows + other));
+
+    // The same once they lie elsewhere.
+    done(&mut c, "truncate t");
+    for sql in [
+        "pg_relation_size('t_v')",
+        "pg_indexes_size('t')",
+        "pg_table_size('t')",
+    ] {
+        assert_eq!(number(&mut c, sql), 0, "{sql}");
+    }
+    done(
+        &mut c,
+        &format!("insert into t select g, g, repeat('y', 100) {of}"),
+    );
+    assert!(is(number(&mut c, "pg_table_size('t')"), rows));
+    assert!(is(number(&mut c, "pg_relation_size('t_v')"), by_number));
+    assert!(is(number(&mut c, "pg_indexes_size('t')"), all));
 }
 
 #[test]

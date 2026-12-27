@@ -201,6 +201,18 @@ impl At<'_> {
         self.txn.fails(r.await)
     }
 
+    /// Whether merges are late in the group, so that commits to it wait: [`crate::Store::merges_are_late`].
+    pub async fn merges_are_late(&self) -> Result<bool, StoreError> {
+        match &self.part {
+            None => Ok(self.txn.store.merges_are_late()),
+            Some((_, Part::Here(p))) => Ok(p.merges_are_late()),
+            Some((a, Part::There(p))) => {
+                let now = a.state().now;
+                self.txn.fails(p.ask(now, Op::Late).await)
+            }
+        }
+    }
+
     /// [`Txn::lock_newest`]. The part may be asked for the row under a key too, at a `view` taken
     /// before the lock is there: none comes back if the statement needs a new view. With a mode, the
     /// row is locked as well if nobody has to be waited for: a write of it by this statement is then

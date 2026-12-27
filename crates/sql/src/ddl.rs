@@ -180,6 +180,7 @@ impl MemCatalog {
             columns: cols,
             classes: Vec::new(),
             unique: i.unique,
+            moved: 0,
         });
         self.put(t);
         Ok(())

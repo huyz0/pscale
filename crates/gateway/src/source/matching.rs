@@ -150,7 +150,7 @@ fn found(
     let range = about::rows_of(of.db, (table.id as u32, table.stored_under()?));
     let asked = Asked {
         range: &range,
-        index: index.id,
+        index: of.search_of(table, index.id)?,
         read: &|key, row| lexemes.read(key, row, included),
         row: if is_made { ROW + MADE } else { ROW },
         sought: Some(&sought),

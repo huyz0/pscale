@@ -13,7 +13,7 @@ use pscale_sql::{IndexDef, SqlError, SqlState};
 use pscale_store::{At, Chunk, Txn, blocking};
 use pscale_txn::{Added, SheetWriter, View};
 
-use entries::Entries;
+pub(crate) use entries::Entries;
 
 use crate::define::key_text;
 use crate::entry::{index_entry, own_columns};
@@ -34,7 +34,7 @@ pub struct Building<'a> {
 const TOGETHER: usize = 128;
 
 /// Makes the entries of an index from rows as they are stored.
-struct Builder<'a> {
+pub(crate) struct Builder<'a> {
     db: u64,
     table: &'a Table,
     index: &'a IndexDef,
@@ -48,7 +48,7 @@ struct Builder<'a> {
 }
 
 impl<'a> Builder<'a> {
-    fn new(db: u64, table: &'a Table, index: &'a IndexDef) -> Result<Self, Error> {
+    pub(crate) fn new(db: u64, table: &'a Table, index: &'a IndexDef) -> Result<Self, Error> {
         let fields = &table.rows.columns;
         let mut wanted = vec![false; fields.len()];
         for c in &index.columns {
@@ -105,9 +105,24 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// Writes the entry of the row that is `stored` under `own` over `key` and `value`: whether one row only may
+    /// have that key.
+    pub(crate) fn entry(
+        &mut self,
+        (own, stored): (&[u8], &[u8]),
+        (key, value): (&mut Vec<u8>, &mut Vec<u8>),
+    ) -> Result<bool, Error> {
+        self.read(std::iter::once(stored)).1?;
+        self.take(0);
+        let rows = &self.table.rows;
+        Ok(index_entry(
+            key, value, self.db, rows, self.index, &self.row, own,
+        )?)
+    }
+
     /// Adds the entries for the rows of `chunk` from that at `from` to `to` until it is full. Returns how many
     /// of the chunk's are done, with why it failed at the next one.
-    fn entries(
+    pub(crate) fn entries(
         &mut self,
         chunk: &Chunk,
         from: usize,
@@ -142,7 +157,7 @@ impl<'a> Builder<'a> {
     }
 
     /// `stored` has the key of a row before it.
-    fn duplicate(&mut self, stored: &[u8], style: &Style) -> Result<Error, Error> {
+    pub(crate) fn duplicate(&mut self, stored: &[u8], style: &Style) -> Result<Error, Error> {
         self.read(std::iter::once(stored)).1?;
         self.take(0);
         let (table, index) = (self.table, self.index);
@@ -226,7 +241,11 @@ impl Database {
 }
 
 /// Writes `entries` until one has a key that is there already: the key columns of its row, if there is such.
-async fn write(at: &At<'_>, view: View, entries: &Entries) -> Result<Option<Vec<u8>>, Error> {
+pub(crate) async fn write(
+    at: &At<'_>,
+    view: View,
+    entries: &Entries,
+) -> Result<Option<Vec<u8>>, Error> {
     let mut sheet = SheetWriter::default();
     let mut left = entries.iter().peekable();
     while left.peek().is_some() {

@@ -279,7 +279,7 @@ Why not `on`: an index is stored and billed, and it slows writes. A switch with 
   constraint, unique ones, and one that a foreign key's checks use are not listed.
 - **Never shows up in a migration.** ORMs compare the catalog with their models, and would report an unknown index or drop it. Its indexes are not in
   `pg_index`, `pg_class` or a `pg_dump`. `pscale.auto_indexes` lists them, and `EXPLAIN` names them. `ALTER TABLE` treats them as not there: a dropped column takes them along.
-- **Never blocks.** It builds as `CREATE INDEX CONCURRENTLY` does (FR-D4, not built yet for ordinary indexes), in the lowest scheduling class.
+- **Never blocks.** It builds as `CREATE INDEX CONCURRENTLY` does (FR-D4, OQ-113), in the lowest scheduling class.
 - **Bounded:** one build at a time for a database and one for a node; at most 5 of its indexes on a table; at most 20% of the database's bytes; no table over 10 GiB
   without the owner's word, which it asks for as a suggestion. It stops while the node has merges behind their deadline.
 - **Never lets text out.** Suggestions hold column names and fingerprints without literals, lie in the database's own catalog, and are sealed with its key.

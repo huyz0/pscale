@@ -45,6 +45,7 @@ fn one_by_one(h: &mut H, t: TxnId, view: View, ops: &RowOps) -> (Left, Vec<usize
             RowOp::There(k) => {
                 (h.e.read_latest(t)).map(|r| matches!(r.get(k), Memory::Has(Some(_))))
             }
+            RowOp::Take(..) => Ok(false),
         };
         match usual {
             Ok(true) => {}
@@ -83,7 +84,7 @@ fn a_list_of_operations_does_what_each_alone_does() {
             let to = [b'0' + rng.below(8) as u8];
             let value = i.to_string();
             let mode = if rng.chance(0.5) { NoKeyUpdate } else { Update };
-            ops.push(match rng.below(11) {
+            ops.push(match rng.below(12) {
                 0 | 1 => RowOp::Insert(&key, value.as_bytes()),
                 2 => RowOp::Lock(&key, mode),
                 3 => RowOp::Put(&key, value.as_bytes()),
@@ -93,6 +94,7 @@ fn a_list_of_operations_does_what_each_alone_does() {
                 7 => RowOp::Seen(&key),
                 8 => RowOp::Refer(&key, None),
                 9 => RowOp::There(&key),
+                10 => RowOp::Take(&key, value.as_bytes()),
                 _ => RowOp::Object(&key, mode),
             });
         }

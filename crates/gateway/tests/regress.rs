@@ -26,7 +26,7 @@ impl steady::Served for server::Running {}
 
 #[test]
 fn the_files_answer_as_postgres_does() {
-    files::all_answer_as_recorded(&[], || {
+    files::all_answer_as_recorded(&[], &[], || {
         let server = server::start(pscale_gateway::Settings::default());
         (server.addr.clone(), server)
     });

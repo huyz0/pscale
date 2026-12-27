@@ -6,7 +6,7 @@ mod read;
 mod search;
 
 pub(crate) use self::defined::{Defined, Sequences};
-use self::read::{leave_to_parents, read_divisions, read_foreign, share_identities, whole_indexes};
+use self::read::*;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -24,11 +24,12 @@ use pscale_store::Txn;
 use crate::comment::Comments;
 use crate::database::is_private;
 use crate::divide::Part;
+use crate::moved::read_moved;
 use crate::schema::Schemas;
 use crate::sequence::read_sequence;
 use crate::stored::{
-    ADDED, At, CHECKS, COLUMNS, Cursor, DIVIDED, EVERYWHERE, FOREIGN, HEAPS, INDEXES, PARTS,
-    PLACES, SEARCHES, SEQUENCES, TABLES, corrupt,
+    ADDED, At, CHECKS, COLUMNS, Cursor, DIVIDED, EVERYWHERE, FOREIGN, HEAPS, INDEXES, MOVED, PARTS,
+    PLACES, SEARCHES, SEQUENCES, TABLES, UNREADY, corrupt,
 };
 use crate::table::Table;
 use crate::view::{Views, named};
@@ -87,11 +88,13 @@ impl Snapshot {
         is_private(self.version)
     }
 
-    /// The plans that its database has in common with those whose schema is the same; none if it is what one
+    /// The plans that its database has in common with those whose schema is the same but for where things lie and
+    /// what rows lack, which a plan looks up as it runs; none if it is what one
     /// transaction sees.
     pub fn plans(&self) -> Option<&Arc<Common>> {
-        let room = self.defined.room.as_ref()?;
-        Some(self.defined.plans.get_or_init(|| room.set()))
+        let planned = self.defined.planned();
+        let room = planned.room.as_ref()?;
+        Some(planned.plans.get_or_init(|| room.set()))
     }
 
     /// The table `name` in `schema`.
@@ -206,6 +209,7 @@ impl Snapshot {
                     primary_key_name: t.primary_key_name.clone(),
                     primary_key_id: t.primary_key_id,
                     indexes: t.indexes.clone(),
+                    unready: t.unready.clone(),
                     searches: t.searches.clone(),
                     unique_constraints: t.unique_constraints.clone(),
                     foreign: t.foreign.clone(),
@@ -299,6 +303,11 @@ impl Snapshot {
             let mut c = Cursor::new(row);
             heaps.insert(c.id()?, c.id()?);
         }
+        let mut moved = BTreeMap::new();
+        for row in MOVED.all(txn, db, at, only).await?.iter() {
+            let [table, id, number] = read_moved(row)?;
+            moved.insert((table, id), number);
+        }
         let mut indexes: BTreeMap<u32, Vec<IndexDef>> = BTreeMap::new();
         let mut constraints: BTreeMap<u32, BTreeSet<String>> = BTreeMap::new();
         for row in INDEXES.all(txn, db, at, only).await?.iter() {
@@ -316,27 +325,20 @@ impl Snapshot {
                 unique,
                 columns: of,
                 classes,
+                moved: moved.remove(&(table, id)).unwrap_or_default(),
             });
         }
+        let mut unready = read_unready(txn, db, at, only).await?;
         let mut searches: BTreeMap<u32, Vec<SearchIndex>> = BTreeMap::new();
         for row in SEARCHES.all(txn, db, at, only).await?.iter() {
             let mut c = Cursor::new(row);
             let table = c.id()?;
             let width = columns.get(&table).map_or(0, Vec::len);
-            let index = search_index(&mut c, width)?;
+            let mut index = search_index(&mut c, width)?;
+            index.moved = moved.remove(&(table, index.id)).unwrap_or_default();
             searches.entry(table).or_default().push(index);
         }
-        let mut checks: BTreeMap<u32, Vec<CheckDef>> = BTreeMap::new();
-        for row in CHECKS.all(txn, db, at, only).await?.iter() {
-            let mut c = Cursor::new(row);
-            checks.entry(c.id()?).or_default().push(CheckDef {
-                id: c.id()?,
-                name: c.text()?,
-                expr: c.text()?,
-                valid: c.flag()?,
-                no_inherit: c.flag()?,
-            });
-        }
+        let mut checks = read_checks(txn, db, at, only).await?;
         let (mut divided, parts) = read_divisions(txn, db, at, only).await?;
         let (views, mut made) = Views::load(txn, db, (at, only), &mut columns).await?;
         let (mut foreign, mut referred) = read_foreign(txn, db, at, only).await?;
@@ -365,6 +367,7 @@ impl Snapshot {
             let short = short.transpose()?.transpose()?.map(Arc::new);
             let primary_key = Some(c.ordinals(columns.len())?);
             let indexes = indexes.remove(&id).unwrap_or_default();
+            let unready = unready.remove(&id).unwrap_or_default();
             let divided = divided.remove(&id).map(|by| {
                 let mut own = Vec::new();
                 for (part, p) in parts.iter().filter(|(_, p)| p.parent == id) {
@@ -394,7 +397,7 @@ impl Snapshot {
                 name,
                 columns,
                 primary_key,
-                indexes: whole_indexes(&indexes, id, &parts),
+                indexes: whole_indexes(&indexes, &unready, id, &parts),
                 searches: searches.clone(),
                 checks,
                 rows: None,
@@ -415,12 +418,14 @@ impl Snapshot {
                 // The planner alone minds that nobody may read it yet.
                 rows: TableRef {
                     heap: def.heap,
+                    short: def.short.clone(),
                     ..table_ref(&def)?
                 },
                 def: Arc::new(def),
                 primary_key_name,
                 primary_key_id,
                 indexes,
+                unready,
                 searches,
                 unique_constraints: constraints.remove(&id).unwrap_or_default(),
                 foreign: foreign.remove(&id).unwrap_or_default(),
@@ -453,12 +458,15 @@ impl Snapshot {
         let left = [
             columns.is_empty(),
             indexes.is_empty(),
+            unready.is_empty(),
             searches.is_empty(),
             checks.is_empty(),
             foreign.is_empty(),
             only.is_some() || referred.is_empty(),
             added.is_empty(),
             heaps.is_empty(),
+            // One table alone may be read without a lock, and these before its indexes, of which one may go meanwhile.
+            only.is_some() || moved.is_empty(),
             made.is_empty(),
             identities.is_empty(),
             divided.is_empty(),

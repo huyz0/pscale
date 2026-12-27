@@ -192,3 +192,28 @@ fn a_new_schema_replans() {
     p.revalidate(&c, &s, &env).expect("replans");
     assert_eq!(p.planned.tables[0].schema, "s3");
 }
+
+/// What the rows of a table lack may be a megabyte, and the plan keeps it by the table's definition after the
+/// catalog has another.
+#[test]
+fn what_rows_lack_counts() {
+    use pscale_exec::row::{Lacked, Short};
+    let of = |n: usize| {
+        let mut c = catalog();
+        let mut t = (*c.table("public", "pt").expect("there")).clone();
+        let lacked = vec![Lacked::Value(vec![0; n].into())];
+        t.short = Some(Arc::new(Short::new(1, lacked).expect("short")));
+        c.put(t);
+        // By the tables alone, and by their sizes too.
+        [
+            "select b from pt",
+            "select 1 from pt x join other y on x.a = y.x",
+        ]
+        .map(|sql| {
+            let p = prepared(&c, sql, &Env::default()).expect("prepares");
+            p.planned.bytes()
+        })
+    };
+    let (many, few) = (of(100_000), of(1));
+    assert!(many[0] - few[0] >= 99_999 && many[1] - few[1] >= 2 * 99_999);
+}

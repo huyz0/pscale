@@ -126,3 +126,7 @@ crates/exec/src/memory/pool_tests.rs  real threads that reserve and free at once
 crates/store/tests/files_turns.rs  how long a commit waits, by Tokio's paused clock
 crates/gateway/tests/support/refreshed.rs  sessions that write, read and refresh at once over a running server: a reader between two parts of a refresh exists only on real threads
 crates/bucket/benches/view.rs  times reads of one view by several threads: Instant and threads
+crates/gateway/tests/online.rs  threads that write a table while an index is built: commits that are on their way as their rows are read exist only on real threads
+crates/gateway/tests/online_held.rs  how long a writer waits for a build, by Instant, and builds that wait while other sessions of blocking clients go on
+crates/catalog/src/online.rs  how much of lock_timeout is left over several tries, by Tokio's clock, as the store's waits
+crates/catalog/src/online/alone.rs  how long a large step has read, by Tokio's clock

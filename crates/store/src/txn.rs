@@ -3,7 +3,6 @@
 use std::ops::Bound;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 use pscale_clock::Timestamp;
 use pscale_txn::{Current, Engine, Insert, Known, LockMode, Memory, Step, TxnError, TxnId, View};
@@ -11,6 +10,7 @@ use tokio::runtime::{Handle, RuntimeFlavor};
 
 use crate::chunk::fill;
 use crate::kept::Keeps;
+use crate::limits::Limits;
 use crate::merge::is_known;
 use crate::part::{Across, Tell};
 use crate::pin::Pin;
@@ -18,33 +18,6 @@ use crate::store::Store;
 use crate::wait::Waits;
 use crate::waiter::Waiter;
 use crate::{Chunk, StoreError};
-
-/// How long a transaction waits for a lock. They stand in for
-/// [`BeginOptions::deadlock_timeout`](pscale_txn::BeginOptions), which the store does not read.
-/// Neither applies to a read that waits for a commit on its way to the disk: Postgres's reads
-/// take no lock, and that wait ends with the flush.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Limits {
-    /// `deadlock_timeout`: a wait this long looks for a cycle.
-    pub deadlock: Duration,
-    /// `lock_timeout`: a wait this long fails; `None` waits for ever.
-    pub lock: Option<Duration>,
-    /// Who begins it, for a caller that numbers its sessions: a commit of the only session at
-    /// work syncs the log on its own thread, where one of several first hands the runtime's
-    /// other tasks to another thread, which costs more than the sync itself.
-    pub session: Option<u64>,
-}
-
-impl Default for Limits {
-    /// Postgres's: one second, and no limit.
-    fn default() -> Self {
-        Self {
-            deadlock: Duration::from_secs(1),
-            lock: None,
-            session: None,
-        }
-    }
-}
 
 /// How `COMMIT` ended a transaction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

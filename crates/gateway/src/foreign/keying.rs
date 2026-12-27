@@ -101,7 +101,7 @@ impl Keying {
     pub(crate) fn to_parent(k: &ForeignKey, child: &Table, parent: &Table) -> Result<Keying> {
         let index = parent.indexes.iter().find(|i| i.id == k.index);
         let (under, columns) = match index {
-            Some(i) => (i.id, &i.columns),
+            Some(i) => (i.stored_under(), &i.columns),
             None => (parent.rows.stored_under()?, &parent.rows.primary_key),
         };
         let parts = columns.iter().filter_map(|c| {
@@ -141,7 +141,8 @@ impl Keying {
             let first = columns.get(..k.columns.len())?;
             first.iter().map(part).collect::<Option<Vec<_>>>()
         };
-        let index = { child.indexes.iter() }.find_map(|i| Some((i.id, begins(&i.columns)?)));
+        let index =
+            { child.ready_indexes() }.find_map(|i| Some((i.stored_under(), begins(&i.columns)?)));
         let found = match index {
             Some(found) => Some(found),
             None => match begins(&child.rows.primary_key) {
@@ -161,7 +162,7 @@ impl Keying {
     pub(crate) fn own(k: &ForeignKey, parent: &Table, of: &[usize]) -> Result<Keying> {
         let index = parent.indexes.iter().find(|i| i.id == k.index);
         let (under, columns) = match index {
-            Some(i) => (i.id, &i.columns),
+            Some(i) => (i.stored_under(), &i.columns),
             None => (parent.rows.stored_under()?, &parent.rows.primary_key),
         };
         let from = columns

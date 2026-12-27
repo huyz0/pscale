@@ -2,15 +2,19 @@
 
 use std::pin::Pin;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use pscale_txn::TxnError;
-use tokio::time::{Sleep, sleep};
+use tokio::time::{Sleep, sleep, timeout};
 
 use crate::carry::Others;
 use crate::store::Committing;
 use crate::txn::Txn;
 use crate::wait::Waits;
 use crate::{Ended, StoreError};
+
+/// How long a commit that is not to make others wait waits for the outcome of another's.
+const PROMPT: Duration = Duration::from_millis(100);
 
 impl Txn {
     /// `COMMIT` here, with the parts of other groups if there are any. The engine ends the
@@ -26,9 +30,11 @@ impl Txn {
         if !self.is_open() {
             return Err(StoreError::Txn(TxnError::NoSuchTxn));
         }
+        let prompt = self.limits().prompt;
         let slowed = || self.store.slowed(self.id());
         match self.store.once_it_serves(slowed).await {
             Ok(None) => {}
+            Ok(Some(_)) if prompt => {}
             Ok(Some(wait)) => sleep(wait).await,
             Err(e) => {
                 self.rollback();
@@ -49,7 +55,17 @@ impl Txn {
             if let Some(first) = r.transpose() {
                 break first;
             }
-            self.wait_out_doubt(others.is_some(), &mut patience).await?;
+            let doubt = self.wait_out_doubt(others.is_some(), &mut patience);
+            match prompt {
+                true => match timeout(PROMPT, doubt).await {
+                    Ok(r) => r?,
+                    Err(_) => {
+                        self.rollback();
+                        return Err(StoreError::LockTimeout);
+                    }
+                },
+                false => doubt.await?,
+            }
         };
         self.closes();
         let mut now = first?;

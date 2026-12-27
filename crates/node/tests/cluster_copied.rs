@@ -93,7 +93,12 @@ fn the_specs_answer_as_postgres_does() {
 
 #[test]
 fn the_files_answer_as_postgres_does() {
-    files::all_answer_as_recorded(&[], start);
+    // An index of a table with copies is built in one transaction, so one that fails leaves nothing to drop.
+    let known = [(
+        "create_index:275",
+        "no index that is not valid is left behind (OQ-113)",
+    )];
+    files::all_answer_as_recorded(&known, &[("create_index", "330\t121")], start);
 }
 
 /// A write that cannot reach a copy fails: what is answered as written is there, whichever node is gone.

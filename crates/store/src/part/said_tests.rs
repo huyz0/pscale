@@ -83,6 +83,7 @@ fn an_operation_is_of_its_part_s_database() {
             RowOp::Moved(a, b""),
             RowOp::Refer(a, Some(7)),
             RowOp::There(a),
+            RowOp::Take(a, b"v"),
         ] {
             let mut ops = RowOps::default();
             ops.push(RowOp::Put(b, b"v"));
@@ -98,7 +99,7 @@ fn an_operation_is_of_its_part_s_database() {
     assert!(of(&ours, &ours).iter().all(|of| *of));
     assert!(!of(&theirs, &ours).iter().any(|of| *of));
     assert!(!is_of(&scan(Bound::Unbounded, Bound::Unbounded, None)));
-    assert!(is_of(&Op::Holds));
+    assert!(is_of(&Op::Holds) && is_of(&Op::Late));
     let mut put = RowOps::default();
     put.push(RowOp::Put(&ours, b"v"));
     let put = Rows::Of(&put, 0..1);

@@ -22,7 +22,8 @@ pub(crate) struct Built {
     pub layout: Vec<ColId>,
 }
 
-/// The executor's reference to a table.
+/// The executor's reference to a table, as plans have it: where its rows lie, and what those lack, is for who
+/// runs the plan to say.
 pub fn table_ref(t: &TableDef) -> SqlResult<TableRef> {
     Ok(TableRef {
         alias: None,
@@ -34,11 +35,14 @@ pub fn table_ref(t: &TableDef) -> SqlResult<TableRef> {
             .map(|c| Ok(Field::new(c.name.to_string(), ty(c.ty)?, !c.never_null())))
             .collect::<SqlResult<_>>()?,
         primary_key: t.primary_key.clone().unwrap_or_default(),
-        short: t.short.clone(),
+        short: None,
         scan: 0,
-        heap: match &t.made {
-            Some(m) if !m.filled => TableRef::UNFILLED,
-            _ => t.divided.as_ref().map_or(t.heap, |_| TableRef::DIVIDED),
+        heap: match (&t.made, &t.divided) {
+            (Some(m), _) if !m.filled => TableRef::UNFILLED,
+            (_, Some(_)) => TableRef::DIVIDED,
+            // `ONLY` one that is divided: nothing lies there.
+            (_, None) if t.heap == TableRef::DIVIDED => 0,
+            _ => TableRef::BY_ID,
         },
     })
 }

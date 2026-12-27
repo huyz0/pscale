@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use pg_query::protobuf::{RangeVar, SelectStmt};
+use pscale_exec::plan::TableRef;
 
 use super::locks::Level;
 use super::stored::own_columns;
@@ -41,7 +42,7 @@ pub(super) fn named(table: Arc<TableDef>, r: &RangeVar) -> Arc<TableDef> {
         false => Arc::new(TableDef {
             divided: None,
             place: Place::Home,
-            heap: 0,
+            heap: TableRef::DIVIDED,
             ..(*table).clone()
         }),
     }
