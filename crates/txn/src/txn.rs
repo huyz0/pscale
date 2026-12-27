@@ -6,8 +6,9 @@ use std::ops::Bound;
 
 use pscale_clock::Timestamp;
 
+use crate::filled::Strip;
 use crate::keys::KeyId;
-use crate::{BeginOptions, CommitRecord, LockMode, Prepare, Reads, Write};
+use crate::{BeginOptions, CommitRecord, Filled, LockMode, Prepare, Reads, Write};
 
 pub(crate) use writes::{WRITE_OVERHEAD, WriteSet};
 
@@ -35,6 +36,23 @@ pub(crate) struct Settling {
     pub(crate) answer: bool,
 }
 
+/// Writes given to the log: one by one, in key order, and in whole sheets.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Writes<'a>(&'a [Write], Option<&'a Filled>);
+
+impl Writes<'_> {
+    pub(crate) fn has(self, key: &[u8]) -> bool {
+        self.0.binary_search_by(|(k, _)| (**k).cmp(key)).is_ok()
+            || self.1.is_some_and(|f| f.find(key).is_some())
+    }
+
+    pub(crate) fn meets(self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> bool {
+        let at = self.0.partition_point(|(k, _)| is_before(k, start));
+        self.0.get(at).is_some_and(|(k, _)| !is_after(k, end))
+            || self.1.is_some_and(|f| f.meets(start, end))
+    }
+}
+
 impl State {
     /// Whether the session may still end it.
     pub(crate) fn is_open(&self) -> bool {
@@ -43,12 +61,12 @@ impl State {
 
     /// The writes given to the log, in key order, and the timestamp they will have at the
     /// least.
-    pub(crate) fn logged(&self) -> Option<(Timestamp, &[Write])> {
+    pub(crate) fn logged(&self) -> Option<(Timestamp, Writes<'_>)> {
         match self {
             State::Active | State::Failed => None,
-            State::Committing(r) => Some((r.commit_ts, &r.writes)),
-            State::Preparing(p) | State::Prepared(p, _) => Some((p.ts, &p.writes)),
-            State::Settling(s) => Some((s.ts, &s.writes)),
+            State::Committing(r) => Some((r.commit_ts, Writes(&r.writes, Some(&r.filled)))),
+            State::Preparing(p) | State::Prepared(p, _) => Some((p.ts, Writes(&p.writes, None))),
+            State::Settling(s) => Some((s.ts, Writes(&s.writes, None))),
         }
     }
 
@@ -127,10 +145,12 @@ impl Txn {
         end: Bound<&[u8]>,
         mut finds: impl FnMut(Option<&[u8]>) -> bool,
     ) -> bool {
-        if let Some((_, writes)) = self.state.logged() {
+        if let Some((_, Writes(writes, filled))) = self.state.logged() {
             let from = writes.partition_point(|w| is_before(&w.0, start));
             let mut within = writes[from..].iter().take_while(|w| !is_after(&w.0, end));
-            return within.any(|w| finds(w.1.as_deref()));
+            let strips = filled.map(|f| f.strips((start, end), usize::MAX));
+            let mut rows = strips.into_iter().flatten().flat_map(Strip::rows);
+            return within.any(|w| finds(w.1.as_deref())) || rows.any(|r| finds(r.1));
         }
         self.writes.put_in_order();
         // What a savepoint can bring back counts as well.

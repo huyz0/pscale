@@ -116,13 +116,16 @@ impl Engine {
     fn is_in_the_way(&self, txn: &Txn, other: TxnId) -> bool {
         let state = &self.txns[&other].state;
         // Those applied and not shown yet are versions already.
-        let writes = match state {
-            State::Committing(r) => &r.writes,
-            State::Preparing(p) | State::Prepared(p, _) => &p.writes,
+        let (writes, filled) = match state {
+            State::Committing(r) => (&r.writes, Some(&r.filled)),
+            State::Preparing(p) | State::Prepared(p, _) => (&p.writes, None),
             _ => return false,
         };
         let reads = txn.reads.as_ref();
-        if reads.is_some_and(|r| r.covers_any(writes)) {
+        let filled = filled.filter(|f| !f.is_empty());
+        if reads.is_some_and(|r| {
+            r.covers_any(writes) || filled.is_some_and(|f| r.bounds().any(|(a, b)| f.meets(a, b)))
+        }) {
             return true;
         }
         let held = state.prepare().and_then(|p| p.serial.as_ref());

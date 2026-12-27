@@ -10,6 +10,7 @@
 
 use std::alloc::System;
 use std::hint::black_box;
+use std::sync::Arc;
 
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
 use pscale_bucket::Tap;
@@ -17,7 +18,8 @@ use pscale_clock::Timestamp;
 use pscale_sim::SimTime;
 use pscale_sst::KeyRange;
 use pscale_txn::{
-    BeginOptions, CommitLog, CommitRecord, Current, Engine, Isolation, LockMode, Settings, Step,
+    Added, BeginOptions, CommitLog, CommitRecord, Current, Engine, Isolation, Laid, LockMode,
+    Settings, SheetWriter, Step,
 };
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 
@@ -232,11 +234,16 @@ fn bench(c: &mut Criterion) {
     }
 }
 
-/// The rows of a table that nobody else sees and as many entries of its index, in one transaction, in order: as writes that only it knows and as others.
+/// The rows of a table that nobody else sees and as many entries of its index, in one
+/// transaction, in order: in sheets, as writes that only it knows, and as others.
 fn filled(c: &mut Criterion) {
     let mut g = c.benchmark_group("engine/fill");
     g.sample_size(20);
-    let ways = [("fresh", true), ("derived", false)];
+    let ways = [
+        ("sheets", None),
+        ("fresh", Some(true)),
+        ("derived", Some(false)),
+    ];
     for (rows, (how, fresh)) in [KEYS, 20 * KEYS]
         .into_iter()
         .flat_map(|n| ways.map(|w| (n, w)))
@@ -246,6 +253,11 @@ fn filled(c: &mut Criterion) {
             let new = || Engine::new(Settings::default(), Timestamp::ZERO);
             let fill = |mut e: Engine| {
                 let t = e.begin(BeginOptions::new(Isolation::ReadCommitted));
+                let mut sheet = SheetWriter::default();
+                let put = |e: &mut Engine, sheet: &mut SheetWriter| {
+                    let full = Arc::new(sheet.take().expect("rows"));
+                    assert_eq!(e.write_sheet(t, &full), Ok(Laid::Whole));
+                };
                 for (table, value) in [(1, &[1; 60][..]), (2, &[])] {
                     for i in 0..rows {
                         // A key of 16 bytes would be the mark of a dropped index.
@@ -253,11 +265,18 @@ fn filled(c: &mut Criterion) {
                         long[..16].copy_from_slice(&key(table));
                         long[16..].copy_from_slice(&i.to_be_bytes());
                         let key = long;
-                        if fresh {
-                            assert!(e.write_fresh(t, &key, value).unwrap());
-                        } else {
-                            e.write_derived(t, &key, Some(value)).unwrap();
+                        match fresh {
+                            None if sheet.push(&key, value) == Added::Yes => {}
+                            None => {
+                                put(&mut e, &mut sheet);
+                                sheet.push(&key, value);
+                            }
+                            Some(true) => assert!(e.write_fresh(t, &key, value).unwrap()),
+                            Some(false) => e.write_derived(t, &key, Some(value)).unwrap(),
                         }
+                    }
+                    if fresh.is_none() {
+                        put(&mut e, &mut sheet);
                     }
                 }
                 black_box(e.commit(t, &mut Discard).unwrap());

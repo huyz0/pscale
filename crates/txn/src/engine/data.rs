@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::ops::{Bound, ControlFlow};
 use std::sync::Arc;
 
-use pscale_bucket::{ApplyError, Entry, Frozen, Parts, VersionRef, View as Files, Write};
+use pscale_bucket::{ApplyError, Entry, Frozen, Parts, Sheet, VersionRef, View as Files, Write};
 use pscale_clock::Timestamp;
 use pscale_fold::{Installed, Ledger};
 use pscale_sim::SimTime;
@@ -346,6 +346,22 @@ impl Data {
         let b = self.of_mut(first);
         let before = b.parts.bytes();
         let done = b.parts.apply_sorted(ts, writes);
+        b.ledger.commit(index);
+        let grown = b.parts.bytes() - before;
+        self.bytes += grown;
+        done
+    }
+
+    /// Applies rows of one commit that came in one piece, all of one bucket.
+    pub(super) fn apply_sheet(
+        &mut self,
+        ts: Timestamp,
+        sheet: &Arc<Sheet>,
+    ) -> Result<(), ApplyError> {
+        let index = self.log_index;
+        let b = self.of_mut(sheet.first());
+        let before = b.parts.bytes();
+        let done = b.parts.apply_sheet(ts, sheet);
         b.ledger.commit(index);
         let grown = b.parts.bytes() - before;
         self.bytes += grown;

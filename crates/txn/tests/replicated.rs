@@ -3,7 +3,9 @@
 //! engine through its group's log, under the fault matrix's failovers, crash-restarts and an
 //! AZ+1 loss with recovery. A commit is acknowledged only once its entry committed and
 //! applied; every voter replays the log into its own memtable. At the end these are equal and
-//! hold every acknowledged write, and the history checker finds no anomaly at SERIALIZABLE.
+//! hold every acknowledged write, and the history checker finds no anomaly at SERIALIZABLE. Beside
+//! them others fill tables by whole sheets, in records large enough for an entry of their own (OQ-109):
+//! each table is on every voter as a whole, or on none.
 
 #[path = "../../txlog/tests/common/mod.rs"]
 #[allow(unused_imports)]
@@ -12,13 +14,15 @@ mod txlog;
 #[path = "common/dsg.rs"]
 #[allow(dead_code)]
 mod dsg;
+#[path = "common/filled.rs"]
+mod filled;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::ops::Bound;
 use std::rc::Rc;
 
 use dsg::{Graph, Observed};
+use filled::{Tables, numbers, versions};
 use pscale_bucket::Parts;
 use pscale_clock::Timestamp;
 use pscale_raft::{Index, Term};
@@ -39,6 +43,8 @@ const PATIENCE: u32 = 6;
 /// Clients start nothing after this, so the run ends quiet (the fault matrix runs ten
 /// seconds of faults, then thirty of quiet).
 const STOP_AT: SimTime = SimTime::from_nanos(15_000_000_000);
+/// A record of so many bytes is sealed as it is written, and its plaintext not kept.
+const WINDOW: usize = 1 << 10;
 /// A client's turn: one operation of one session.
 const CLIENT_EVERY: std::time::Duration = std::time::Duration::from_millis(2);
 
@@ -74,6 +80,7 @@ struct History {
     /// Commits the replica reported failed for certain: none of their writes may commit.
     failed: Vec<(Observed, Timestamp)>,
     aborted: u64,
+    tables: Tables,
 }
 
 struct TxnApp {
@@ -189,6 +196,10 @@ impl TxnApp {
     fn settle_outcomes(&mut self) {
         let mut h = self.history.borrow_mut();
         for id in self.replica.take_acked() {
+            if let Some(ts) = h.tables.acknowledged((self.node, id)) {
+                self.acked_ids.push(ts.as_u64());
+                continue;
+            }
             let (seen, ts) = h.pending.remove(&(self.node, id)).expect("acked once");
             self.acked_ids.push(ts.as_u64());
             h.acked.push((seen, ts));
@@ -202,6 +213,7 @@ impl TxnApp {
             if let Some(p) = h.pending.remove(&(self.node, id)) {
                 h.failed.push(p);
             }
+            h.tables.failed((self.node, id));
         }
     }
 }
@@ -218,6 +230,18 @@ impl App for TxnApp {
         }
         if self.sessions.len() < SESSIONS && now < STOP_AT {
             self.start();
+        }
+        if now < STOP_AT && self.rng.chance(0.02) {
+            self.next_tag += 1;
+            let tag = (self.node << 40) | self.next_tag;
+            let (e, n) = (self.replica.engine().expect("serving"), self.rng.below(100));
+            let id = filled::fill(e, DB, tag, 64 + n as u16);
+            if let Ok(Commit::Pending(ts)) = self.replica.commit(id, node, out) {
+                let mut h = self.history.borrow_mut();
+                h.tables
+                    .pending
+                    .insert((self.node, id), (tag, 64 + n as u16, ts));
+            }
         }
         let i = self.rng.below(self.sessions.len() as u64) as usize;
         if !self.step(i, node, out) {
@@ -267,29 +291,6 @@ impl App for TxnApp {
     }
 }
 
-/// A key's versions, oldest first.
-type Chain = Vec<(Timestamp, Option<Vec<u8>>)>;
-
-/// Every version in the memtable, by key, oldest first.
-fn versions(m: &Parts) -> BTreeMap<Vec<u8>, Chain> {
-    let keys: Vec<Vec<u8>> = m
-        .scan_versions(Bound::Unbounded, Bound::Unbounded, Timestamp::ZERO)
-        .map(|e| e.key.to_vec())
-        .collect();
-    keys.into_iter()
-        .map(|k| {
-            let mut chain = Vec::new();
-            let mut ts = Timestamp::ZERO;
-            while let Some(next) = m.first_after(&k, ts) {
-                let v = m.get(&k, next).expect("a version");
-                chain.push((next, v.value.map(<[u8]>::to_vec)));
-                ts = next;
-            }
-            (k, chain)
-        })
-        .collect()
-}
-
 fn memtable(w: &World<TxNode>, n: NodeId) -> Option<&Parts> {
     w.node(n).app.as_ref().map(|a| {
         a.as_any()
@@ -304,7 +305,11 @@ fn memtable(w: &World<TxNode>, n: NodeId) -> Option<&Parts> {
 fn check(seed: u64, plan: Plan) -> (usize, usize) {
     let history = Rc::new(RefCell::new(History::default()));
     let h = history.clone();
-    let (w, shared) = run_with(seed, plan, settings(), move |w| {
+    let settings = pscale_txlog::Settings {
+        window_bytes: WINDOW,
+        ..settings()
+    };
+    let (w, shared) = run_with(seed, plan, settings, move |w| {
         for n in 0..6 {
             let id = w.node(n).id;
             w.node_mut(n).app = Some(Box::new(TxnApp::new(id, seed, h.clone())));
@@ -350,6 +355,7 @@ fn check(seed: u64, plan: Plan) -> (usize, usize) {
             );
         }
     }
+    filled::check(seed, &h.tables, &reference);
     let mut committed: Vec<Observed> = h.acked.iter().map(|(o, _)| o.clone()).collect();
     for (seen, ts) in &h.unknown {
         if seen.writes.iter().all(|&(k, v)| has(k, *ts, v)) {
@@ -358,20 +364,8 @@ fn check(seed: u64, plan: Plan) -> (usize, usize) {
     }
     let order: BTreeMap<u8, Vec<u64>> = reference
         .iter()
-        .map(|(k, chain)| {
-            let vs = chain
-                .iter()
-                .map(|(_, v)| {
-                    u64::from_be_bytes(
-                        v.as_deref()
-                            .expect("no deletes")
-                            .try_into()
-                            .expect("8 bytes"),
-                    )
-                })
-                .collect();
-            (k[8], vs)
-        })
+        .filter(|(k, _)| k.len() == 9)
+        .map(|(k, chain)| (k[8], numbers(chain)))
         .collect();
     let g = Graph::build(&committed, &order);
     assert_eq!(g.g1(), None, "seed {seed} {plan:?}: G1");
@@ -381,6 +375,10 @@ fn check(seed: u64, plan: Plan) -> (usize, usize) {
         None,
         "seed {seed} {plan:?}: a SERIALIZABLE cycle"
     );
+    if !plan.crashes && !plan.lose_az {
+        let n = h.tables.done.len();
+        assert!(n > 5, "seed {seed}: {n} tables");
+    }
     (h.acked.len(), committed.len())
 }
 

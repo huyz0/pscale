@@ -128,6 +128,7 @@ fn plain(mut b: &[u8]) -> CommitRecord {
         txn: 0,
         commit_ts: Timestamp::from_u64(commit_ts),
         writes: writes.collect(),
+        filled: Default::default(),
     }
 }
 
@@ -152,6 +153,7 @@ pub fn commits<'a>(
                 txn: 0,
                 commit_ts,
                 writes: p.writes,
+                filled: Default::default(),
             });
             made.iter().for_each(&mut *commit);
         } else if let Some(p) = Prepare::decode(data) {

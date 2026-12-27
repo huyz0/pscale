@@ -6,7 +6,7 @@ use pscale_clock::Timestamp;
 use super::{Commit, Engine, Now};
 use crate::keys::KeyId;
 use crate::txn::{State, Txn};
-use crate::{CommitLog, CommitRecord, Isolation, TxnError, TxnId, Write};
+use crate::{CommitLog, CommitRecord, Filled, Isolation, TxnError, TxnId, Write};
 
 impl Engine {
     /// `COMMIT`: read-only transactions commit at once; others append one
@@ -19,8 +19,8 @@ impl Engine {
         // A doomed pivot is not ours: dooming another never fails this commit.
         let _ = self.ssi.commit(id, commit_ts);
         let fresh = self.txns[&id].writes.has_fresh();
-        let writes = self.take_writes(id);
-        if writes.is_empty() {
+        let (writes, filled) = self.take_writes(id);
+        if writes.is_empty() && filled.is_empty() {
             self.release_all(id);
             self.remove(id);
             self.ssi.cleanup();
@@ -31,6 +31,7 @@ impl Engine {
             txn: id,
             commit_ts,
             writes,
+            filled,
         };
         log.append(&record);
         self.txns.get_mut(&id).expect("active").state = State::Committing(record);
@@ -77,7 +78,7 @@ impl Engine {
     /// The writes of `id`, for its record. Their keys stay pending, as [`Engine::put`] made them, until
     /// its outcome: readers at or above its timestamp wait.
     #[inline]
-    pub(super) fn take_writes(&mut self, id: TxnId) -> Vec<Write> {
+    pub(super) fn take_writes(&mut self, id: TxnId) -> (Vec<Write>, Filled) {
         let txn = self.txns.get_mut(&id).expect("active");
         std::mem::take(&mut txn.writes).into_writes()
     }
@@ -94,10 +95,15 @@ impl Engine {
             unreachable!("it is committing")
         };
         let ts = record.commit_ts;
-        let waits = self.note_commit(record.writes.first().map(|(k, _)| &**k), ts);
+        let waits = self.note_commit(record.first_key(), ts);
         self.record_moves(txn.moves, ts);
         let held = (txn.touched, txn.charged);
+        debug_assert!(
+            !waits || record.filled.is_empty(),
+            "nobody would find its rows"
+        );
         self.land(id, held, record.writes, ts, waits.then_some(true))
+            .and_then(|()| self.apply_filled(ts, &record.filled))
             .expect("one leader issues increasing commit timestamps");
         self.ssi.cleanup();
         !waits

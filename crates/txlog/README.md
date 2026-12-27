@@ -10,6 +10,9 @@ sans-I/O `Node` driven by a `Host` (send, sync, apply, the config store).
   segment under `log_key(DEK, group, term, index)`, the same for 1,024 entries, with a nonce the crypto module chose, and
   associated data binding group, term, index, database and segment position. Followers open
   committed entries; a leader applies its own windows from the plaintext it sealed.
+- **Large records** (OQ-109): one of 256 KiB or more is written into the buffer that it is sealed in and is an entry of
+  its own. The leader keeps no second copy: it asks `Host::committed` whether the host knows it, and else opens the
+  entry as a follower does.
 - **Persistence:** a message Raft holds until its entries are durable goes out after the sync;
   with nothing to write it goes at once.
 - **Membership:** a leader reads the config record, then Raft CASes it before entering and

@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::io;
 
 use pscale_raft::{Entry, HardState, Index, Term};
-use pscale_sim::{AlignedBuf, LogDisk};
+use pscale_sim::{FlushBuf, LogDisk};
 
 use crate::format::Encoder;
 use crate::replay::{GroupLog, OpenError, replay};
@@ -20,12 +20,16 @@ use crate::replay::{GroupLog, OpenError, replay};
 pub struct Options {
     /// A file is rotated once it reaches this size.
     pub file_bytes: u64,
+    /// An entry's payload that is as long as this goes to the disk from where it lies, without a copy
+    /// in memory first.
+    pub lend_from: usize,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Self {
             file_bytes: 64 << 20,
+            lend_from: 256 << 10,
         }
     }
 }
@@ -56,7 +60,7 @@ pub struct LogStore<D: LogDisk> {
     file: u64,
     offset: u64,
     seq: u64,
-    buf: AlignedBuf,
+    buf: FlushBuf,
     records: u64,
     /// Whether the pending flush holds anything but commit indexes and restatements, which
     /// may wait for the next one that does.
@@ -101,7 +105,7 @@ impl<D: LogDisk> LogStore<D> {
             file,
             offset: 0,
             seq: r.max_seq + 1,
-            buf: AlignedBuf::default(),
+            buf: FlushBuf::default(),
             records: 0,
             urgent: false,
             groups: BTreeMap::new(),
@@ -185,8 +189,13 @@ impl<D: LogDisk> LogStore<D> {
             self.records += 1;
         }
         for e in entries {
-            self.buf.reserve(e.data.len());
-            self.enc().entry(group, e);
+            if e.data.len() >= self.opts.lend_from {
+                self.enc().entry_before_data(group, e);
+                self.buf.lend(e.data.clone());
+            } else {
+                self.buf.reserve(e.data.len());
+                self.enc().entry(group, e);
+            }
             self.records += 1;
         }
         if let Some(last) = entries.last() {

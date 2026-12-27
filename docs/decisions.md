@@ -111,6 +111,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-103 | **A reference table has one id and a copy in every group,** set by `pscale.replicate = 'all_groups'`: reads take the copy at hand, writes go to all in the order of the groups |
 | OQ-108 | **A fragment runs in the transaction's own part of a group:** the plan's piece is sent as code that only our nodes write, over the part's channel, and sees the transaction's writes and views there; what the code cannot say is not sent |
 | OQ-105 | **A materialized view is a table that keeps the query it was filled by;** a refresh takes its rows as `TRUNCATE` does and puts the query's there, in one transaction. Nobody who reads waits for it, so `CONCURRENTLY` is the same refresh with Postgres's conditions |
+| OQ-109 | **Rows of a table that is filled, and entries of an index that is built, stay in sorted pieces of 256 KiB** whose bytes are those of the commit record, from the query to the write set, the log and memory, on every replica. The log's format and its protocol are as they were |
 | OQ-106 | **`MERGE` is one join that gives each row its action,** the new row computed by the batch for whichever action it is, and one write that does what the row says. A row that another transaction changed goes through the same join again, over that row and the source row it carries. `FULL JOIN` is the hash join that remembers which rows of its table found a partner |
 
 ## Detail
@@ -4738,14 +4739,49 @@ its workers, CockroachDB flow specifications in protocol buffers.
 | 300,000 | 1.16 | 1.13 | 0.22 | 1.84 | 1.15 | 0.23 | 0.21 |
 
 By the ordinary way of an `INSERT` it was 3.0 to 4.5 at 100,000 rows. One step at a time: 400,000 writes that only their transaction knows take 67 ms and 184 by the lock table (`engine/fill`); a row of five columns 28 ns and 99 by way of values (`written/five_columns`); a commit of 25 MB was copied seven times on its way to the disk and is three times.
-What is left of many rows and indexes is spread evenly: a fifth is the kernel handing out memory, a third the commit (record, checksum, encryption, memtable), a quarter the transaction's own list of writes. Postgres writes an index as whole pages, and logs those; here each entry is a write, in the log and in memory.
+Since then OQ-109 has changed how rows and entries travel, and its table has the numbers now. Before it, what was left of many rows and indexes was spread evenly: a fifth the kernel handing out memory, a third the commit (record, checksum, encryption, memtable), a quarter the transaction's own list of writes.
 
 **Not chosen**
 - *Writing only what changed,* as `CONCURRENTLY` does in Postgres: a join of the old rows with the new and, for each index, a read of what is there. It writes less to the log where little changes; a refresh that rewrites all costs what a load costs. It would also keep the catalog's version for large views.
 - *Incremental maintenance,* where writers of the tables keep the view: another feature, which Postgres does not have.
 - *A kind of relation of its own with its own readers:* every place that reads tables would have to learn of it.
 
-**Reopen if:** an application refreshes a large view often and changes little of it, so that its log or its merges show the rewriting; or refreshes meet the limit of a transaction before bulk writes by files are there; those would also take the entries of an index out of the log one by one, which is what large refreshes still lose to Postgres by.
+**Reopen if:** an application refreshes a large view often and changes little of it, so that its log or its merges show the rewriting; or refreshes meet the limit of a transaction before bulk writes by files are there. That large refreshes with indexes lost to Postgres is settled by OQ-109.
+
+### OQ-109: how large tables and their indexes get into the log and into memory
+
+**Question.** A refresh of 100,000 rows and two indexes took 1.7 times as long as in Postgres 17, and of 300,000 rows 2.2 times (OQ-105, M3.174). Postgres writes and logs whole pages; here every row and every index entry was a write of its own: a key and a value on the heap, a place in the transaction's list, a copy into the record, and on every replica two more allocations and a place in the memtable's tree. OQ-105 named writes by files, past the log, as the likely way out. Is that what it takes?
+
+**What a profile says** `[code]`. Of a refresh of 300,000 rows with two indexes 28% was the kernel handing out pages for memory that is used once, and a sixth was copying and comparing keys; the rest was spread over the allocator, the transaction's list and the memtable's tree. Encryption, checksums and the writes to the disk take 8% of what is left after this change, some 3% of what there was. So the log is not what costs; one by one is.
+
+**Decision**
+- **Rows stay in sheets.** A `Sheet` is up to 256 KiB of rows in rising order of their keys, in one allocation whose bytes are exactly those that a commit record has for the same rows, with beside them where each starts and eight bytes of its key. Who fills a table or builds an index writes into one; the transaction's write set takes it whole, the record copies its bytes, the leader's memtable keeps that same sheet, and a follower cuts the record's bytes into sheets again.
+- **Neither the record nor the protocol changed.** A record reads as before whoever wrote it, so nodes of both versions replicate to each other and old logs replay. Quorum, order and acknowledgement are as they were, and no model in `model/` speaks of what is inside a record, so none was changed.
+- **A memtable takes a sheet whole only where it has no key between the sheet's first and last,** and else row by row. So what its tree has of such a key is always newer, and versions of one key are never in two sheets. Until the tree gets a key there, a read of that range searches the sheet alone; afterwards both.
+- **Only fresh rows come in sheets** (OQ-105): those that nobody else can name before the commit. The rules for them hold: no place in the lock table; a transaction that is SERIALIZABLE or spread over groups, and a key that the transaction already has, take the ordinary way.
+- **A record of 256 KiB or more is written once.** It is sealed in the buffer that it is written into, as one entry. The leader keeps no plaintext for the time when it is committed: it has the sheets, and is only told; one that no longer knows the commit opens its entry as a follower does. The log store writes that buffer to the disk from where it lies.
+- **A flush may be several writes before its one sync.** Before, it was one, but the kernel and the disk were always free to do that in parts and in any order: a record counts only once the flush's last frame is read, so a hole is a torn tail as before.
+- **Index entries are sorted by their bytes** (radix sort on the first 16 behind the prefix that all share, only over bytes that differ), at most 64 MiB at a time against the query's memory, in blocks of 1 MiB that are used again.
+- No switch: no shape that was measured lost by it but those under *What it costs*.
+
+**What it costs**
+- A read by key of a sheet looks for the sheet, then in it, where the tree has one search; the memory of up to 64 keys is asked for at once in both. 64 keys take 7.8 to 9.2 µs in sheets and 7.8 in a tree if they are near each other, 11.7 and 7.6 if they are all over a million rows (`sheets/million/get_64`). Through the server a join of 8,000 rows by an index of a fresh view takes 2.50 ms of CPU against 2.33 before, 0.9 of Postgres's time; the other four queries that were tried are within 9% either way. It ends when the rows are folded into files.
+- A new key in the tree, while the memtable has sheets, looks for the one that it may lie in.
+- A follower still copies the record's bytes once.
+
+**Evidence** `[code]`, provisional, both servers on one 4-core machine, what psql waits as a share of Postgres 17.12's time (`scripts/filled-vs-pg.sh`):
+
+To be measured on the final build.
+
+In parts: 400,000 rows and entries take 17 ms to a commit in memory in sheets, 51 one by one and 146 by way of the lock table (`engine/fill`); a million rows go into a memtable in 0.2 ms, and in 55 one by one (`sheets/million/apply`), and a scan of them takes 0.58 of the time; 300,000 entries in no order are sorted in 21 ms (`entries/sort`); a commit of 32 MiB takes 9.6 ms from its writes to the disk, and 15.9 without huge pages (`txlog/leader_large_record`).
+
+**Not chosen**
+- *Files past the log* (FR-X7), as OQ-105 thought. They save the log's copy of the rows, which is under a tenth of the time, and cost uploads to the object store before a commit is done, a second way for followers to get rows, and a server without a store has none. They remain the way for more rows than a transaction may hold.
+- *Pages of an index as Postgres logs them:* a follower's memory would need to read them beside its tree, which is what a sheet is, without a page's slack.
+- *Bulk loading of the memtable's tree* from sorted rows: the tree's leaves were never the cost; each key and value on the heap was.
+- *All indexes in one pass over the rows, and on several cores:* would bring most of what is left to 2x; not needed for the rule.
+
+**Reopen if:** a refresh of a view with several indexes takes longer than Postgres again; or `FR-X7` is built, which then should write its files from sheets.
 
 ### OQ-106: how MERGE and FULL JOIN are run
 

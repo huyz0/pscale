@@ -10,6 +10,7 @@
 mod aligned;
 pub mod disk;
 pub mod entropy;
+mod flushed;
 pub mod profile;
 pub mod scenario;
 pub mod time;
@@ -18,6 +19,7 @@ pub mod world;
 pub use aligned::AlignedBuf;
 pub use disk::{DiskStats, LogDisk, SimDisk};
 pub use entropy::Entropy;
+pub use flushed::FlushBuf;
 pub use profile::{Distribution, Profile, ProfileError, S3Class, S3Op};
 pub use time::{Clock, SimTime};
 pub use world::{Actor, Config, Ctx, NodeId, Trace, World};

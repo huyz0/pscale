@@ -102,6 +102,8 @@ impl LogDisk for NullDisk {
 struct Sink {
     sync: bool,
     applied: usize,
+    /// It needs no record of its own back.
+    knows: bool,
 }
 
 impl Host for Sink {
@@ -115,6 +117,9 @@ impl Host for Sink {
     fn apply(&mut self, a: Applied<'_>) {
         black_box(a.data);
         self.applied += 1;
+    }
+    fn committed(&mut self, _: GroupId, _: Term, _: Index) -> bool {
+        self.knows
     }
     fn proposed(&mut self, _: GroupId, _: u64, _: Term, _: Index) {}
     fn dropped(&mut self, _: GroupId, _: u64, why: Dropped) {
@@ -254,6 +259,34 @@ fn bench(c: &mut Criterion) {
     g.finish();
 }
 
+/// One commit of 32 MiB, as a filled table has it, from its writes to the log's disk.
+fn large(c: &mut Criterion) {
+    const BYTES: usize = 32 << 20;
+    let row = [7; 256];
+    let (mut node, mut h) = leader();
+    h.knows = true;
+    let mut g = c.benchmark_group("txlog");
+    g.throughput(Throughput::Bytes(BYTES as u64));
+    g.sample_size(20);
+    g.bench_function("leader_large_record", |b| {
+        b.iter(|| {
+            let write = |to: &mut Vec<u8>| {
+                for _ in 0..BYTES / row.len() {
+                    to.extend_from_slice(&row);
+                }
+            };
+            node.submit_with(&mut h, GROUP, DBS[0], BYTES, write)
+                .unwrap();
+            drain(&mut node, &mut h);
+            let commit = node.raft(GROUP).unwrap().commit();
+            node.purge(&mut h, GROUP, commit);
+            drain(&mut node, &mut h);
+        })
+    });
+    assert_eq!(h.applied, 0, "it was only told");
+    g.finish();
+}
+
 /// What a leader sends each follower for one window, and the follower's reading of it.
 fn wire(c: &mut Criterion) {
     let entry = |bytes| Entry {
@@ -298,5 +331,5 @@ fn wire(c: &mut Criterion) {
     g.finish();
 }
 
-criterion_group!(benches, bench, wire);
+criterion_group!(benches, bench, large, wire);
 criterion_main!(benches);

@@ -2,9 +2,12 @@
 //! once and in its place, or a refusal.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use proptest::prelude::*;
-use pscale_bucket::{COPIED_AT_ONCE, COPIED_BYTES, Parts, Tap, Tapped, Untapped, Write};
+use pscale_bucket::{
+    COPIED_AT_ONCE, COPIED_BYTES, Parts, SheetWriter, Tap, Tapped, Untapped, Write,
+};
 use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 
@@ -83,11 +86,19 @@ fn windows(events: &[Event]) -> Windows {
     all
 }
 
+#[derive(Clone, Copy, Debug)]
+enum How {
+    /// Row by row, as in a replay.
+    Rows,
+    Sorted,
+    /// In one piece, if nothing is deleted.
+    Sheet,
+}
+
 #[derive(Clone, Debug)]
 enum Op {
-    /// Keys, how far below the log index the timestamp is, and whether it comes row by row, as in
-    /// a replay.
-    Commit(Vec<u8>, u64, bool),
+    /// Keys, how far below the log index the timestamp is, and how it comes.
+    Commit(Vec<u8>, u64, How),
     Freeze,
     /// Lets go of the oldest parts, so many.
     LetGo(usize),
@@ -102,9 +113,10 @@ enum Op {
 
 fn op() -> impl Strategy<Value = Op> {
     let keys = proptest::collection::btree_set(0u8..12, 1..5);
+    let how = prop_oneof![Just(How::Rows), Just(How::Sorted), Just(How::Sheet)];
     prop_oneof![
-        6 => (keys, prop_oneof![Just(0), 0u64..20], any::<bool>())
-            .prop_map(|(k, back, rows)| Op::Commit(k.into_iter().collect(), back, rows)),
+        6 => (keys, prop_oneof![Just(0), 0u64..20], how)
+            .prop_map(|(k, back, how)| Op::Commit(k.into_iter().collect(), back, how)),
         2 => Just(Op::Freeze),
         1 => (1usize..3).prop_map(Op::LetGo),
         1 => Just(Op::Again),
@@ -135,17 +147,27 @@ proptest! {
         for (i, op) in ops.into_iter().enumerate() {
             let index = i as u64 + 1;
             match op {
-                Op::Commit(keys, back, by_row) => {
+                Op::Commit(keys, back, how) => {
                     let newest = log.iter().filter(|l| keys.contains(&l.1)).map(|l| l.0).max();
                     let t = (100 + index).saturating_sub(back).max(newest.unwrap_or(0) + 1);
                     let writes: Vec<Write> = keys.iter().map(|&k| write(k, index)).collect();
                     log.extend(keys.iter().zip(&writes).map(|(&k, w)| (t, k, w.clone(), 0)));
-                    if by_row {
-                        for (k, v) in writes {
-                            parts.apply_owned(k, ts(t), v).unwrap();
+                    match how {
+                        How::Rows => {
+                            for (k, v) in writes {
+                                parts.apply_owned(k, ts(t), v).unwrap();
+                            }
                         }
-                    } else {
-                        parts.apply_sorted(ts(t), writes).unwrap();
+                        How::Sheet if writes.iter().all(|w| w.1.is_some()) => {
+                            let mut sheet = SheetWriter::default();
+                            for (k, v) in &writes {
+                                sheet.push(k, v.as_deref().unwrap());
+                            }
+                            let sheet = Arc::new(sheet.take().unwrap());
+                            prop_assert_eq!(sheet.len(), writes.len());
+                            parts.apply_sheet(ts(t), &sheet).unwrap();
+                        }
+                        _ => parts.apply_sorted(ts(t), writes).unwrap(),
                     }
                 }
                 Op::Freeze => {

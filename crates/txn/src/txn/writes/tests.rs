@@ -36,6 +36,20 @@ impl Own {
         did
     }
 
+    /// Writes keys that were never written, which rise.
+    fn put_sheet(&mut self, rows: &[(Vec<u8>, Option<Vec<u8>>)]) {
+        let mut w = pscale_bucket::SheetWriter::default();
+        for (key, value) in rows {
+            assert_eq!((self.keys.find(key), self.w.fresh(key)), (None, None));
+            w.push(key, value.as_ref().unwrap());
+        }
+        let sheet = w.take().unwrap();
+        assert_eq!(sheet.len(), rows.len());
+        if self.w.has_room(sheet.first()) {
+            self.w.put_sheet(&Arc::new(sheet));
+        }
+    }
+
     fn get_at(&self, key: &[u8], mark: usize) -> Option<Option<&[u8]>> {
         let known = self.keys.find(key).and_then(|at| self.keys[at].write_of(1));
         self.w.get_at(known.or_else(|| self.w.fresh(key))?, mark)
@@ -100,7 +114,8 @@ fn into_writes_keeps_the_last_write_per_key_in_key_order() {
     o.put(b"a", Some(b"1"));
     o.put(b"b", None);
     assert!(!o.w.is_empty());
-    let out = o.w.into_writes();
+    let (out, filled) = o.w.into_writes();
+    assert!(filled.is_empty());
     assert_eq!(
         out,
         vec![
@@ -114,8 +129,8 @@ fn into_writes_keeps_the_last_write_per_key_in_key_order() {
 /// a list of every write that is gone through whole.
 #[test]
 fn reads_find_what_a_list_of_the_writes_holds() {
-    let (mut rose, mut fell, mut both, mut fresh) = (0, 0, 0, 0);
-    for seed in 0..500 {
+    let (mut rose, mut fell, mut both, mut fresh, mut sheets) = (0, 0, 0, 0, [0; 3]);
+    for seed in 0..1_000 {
         let mut r = Entropy::new(seed);
         let (mut o, mut all) = (Own::new(), Vec::<(Vec<u8>, Option<Vec<u8>>)>::new());
         let rising_from = [0, 15, 60][r.below(3) as usize];
@@ -126,7 +141,18 @@ fn reads_find_what_a_list_of_the_writes_holds() {
                 r.below(20) as u8
             };
             let value = (r.below(4) > 0).then(|| vec![step]);
-            match r.below(12) {
+            match r.below(13) {
+                12 => {
+                    let rows = r.below(6) as u8 + 1;
+                    let free = |k: &u8| all.iter().all(|(key, _)| key[0] != *k);
+                    let rows = (key..60).filter(free).take(rows.into());
+                    let rows: Vec<_> = rows.map(|k| (vec![k], Some(vec![step]))).collect();
+                    if !rows.is_empty() {
+                        o.put_sheet(&rows);
+                        sheets[0] += 1;
+                        all.extend(rows);
+                    }
+                }
                 0 => {
                     let len = r.below(all.len() as u64 + 1) as usize;
                     all.truncate(len);
@@ -149,6 +175,14 @@ fn reads_find_what_a_list_of_the_writes_holds() {
                 let want = newest(&[k]).map(|(_, v)| v.as_deref());
                 assert_eq!(o.get_at(&[k], mark), want, "seed {seed}: key {k}");
             }
+            assert_eq!(o.w.len(), all.len());
+            let content =
+                |w: &(Vec<u8>, Option<Vec<u8>>)| w.0.len() + w.1.as_ref().map_or(0, Vec::len);
+            let bytes = all
+                .iter()
+                .map(|w| WRITE_OVERHEAD + content(w))
+                .sum::<usize>();
+            assert_eq!(o.w.bytes(), bytes);
             assert_eq!(o.w.first_key(), all.iter().map(|(k, _)| &**k).min());
             if o.w.is_ordered() {
                 let (a, b) = ([r.below(60) as u8], [r.below(60) as u8]);
@@ -178,12 +212,20 @@ fn reads_find_what_a_list_of_the_writes_holds() {
         }
         let mut last = BTreeMap::new();
         all.iter().for_each(|(k, v)| _ = last.insert(k, v));
-        let writes = o.w.into_writes();
+        let had = o.w.filled().sheets().count();
+        let (writes, filled) = o.w.into_writes();
+        assert!(writes.is_sorted_by(|a, b| a.0 < b.0));
+        sheets[1] += filled.sheets().count();
+        sheets[2] += had - filled.sheets().count();
+        assert_eq!(filled.rows(), filled.rows_of().count());
+        let mut writes: Vec<_> = writes.into_iter().chain(filled.rows_of()).collect();
+        writes.sort();
         let writes = writes.iter().map(|(k, v)| (k.to_vec(), v.as_deref()));
         assert!(writes.eq(last.into_iter().map(|(k, v)| (k.clone(), v.as_deref()))));
     }
     assert!(rose > 1_000 && fell > 1_000, "{rose} and {fell}");
     assert!(both > 1_000 && fresh > 1_000, "{both} and {fresh}");
+    assert!(sheets.iter().all(|n| *n > 500), "{sheets:?}");
 }
 
 /// Tables that are filled and indexes that are built are parts in order by themselves, however they are
@@ -251,7 +293,7 @@ fn long_parts_in_order_stay_as_they_are() {
     );
     o.w.put_in_order();
     assert_eq!(all(&o, usize::MAX).len(), 700);
-    assert_eq!(o.w.into_writes().len(), 700);
+    assert_eq!(o.w.into_writes().0.len(), 700);
 }
 
 /// Nobody makes a range look into many parts: from some number on they are ordinary writes.

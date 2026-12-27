@@ -92,6 +92,7 @@ pub enum Commit {
 
 mod commit;
 mod data;
+mod filled;
 mod log;
 mod memory;
 mod object;
@@ -113,6 +114,7 @@ mod wait;
 mod write;
 
 pub use data::{Base, Known, Layout, Memory};
+pub use filled::Laid;
 pub use prepared::{Parts as TxnParts, Standing};
 pub use read::LatestReader;
 pub use refer::{ROW_FOLLOWS, Referred, row_behind};
@@ -252,7 +254,7 @@ impl Engine {
         for (key, value) in &record.writes {
             self.replay_write(key, record.commit_ts, value.as_deref())?;
         }
-        Ok(())
+        self.replay_filled(record.commit_ts, &record.filled)
     }
 
     pub(crate) fn raise_floor(&mut self, ts: Timestamp) {

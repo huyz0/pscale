@@ -96,6 +96,10 @@ impl Host for Hosts<'_> {
             h.reset(group);
         }
     }
+    fn committed(&mut self, group: GroupId, term: Term, index: Index) -> bool {
+        self.of(group)
+            .is_some_and(|mut h| h.committed(group, term, index))
+    }
     fn apply(&mut self, a: Applied<'_>) {
         if let Some(mut h) = self.of(a.group) {
             h.apply(a);

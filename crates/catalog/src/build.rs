@@ -2,6 +2,8 @@
 
 mod entries;
 
+use std::sync::Arc;
+
 use pscale_exec::batch::Column;
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::row::Decoder;
@@ -9,12 +11,12 @@ use pscale_exec::scalar::Style;
 use pscale_exec::types::Datum;
 use pscale_sql::{IndexDef, SqlError, SqlState};
 use pscale_store::{At, Chunk, Txn, blocking};
-use pscale_txn::{RowOp, RowOps, View};
+use pscale_txn::{Added, SheetWriter, View};
 
 use entries::Entries;
 
 use crate::define::key_text;
-use crate::entry::{index_entry, own_columns, row_key};
+use crate::entry::{index_entry, own_columns};
 use crate::key;
 use crate::table::Table;
 use crate::{Database, Error, Violation};
@@ -28,8 +30,8 @@ pub struct Building<'a> {
     pub style: &'a Style,
 }
 
-/// About the most bytes of entries that are written at once.
-const PIECE: usize = 256 << 10;
+/// How many rows are read at once.
+const TOGETHER: usize = 128;
 
 /// Makes the entries of an index from rows as they are stored.
 struct Builder<'a> {
@@ -37,7 +39,7 @@ struct Builder<'a> {
     table: &'a Table,
     index: &'a IndexDef,
     decoder: Decoder,
-    /// The columns that the index or the primary key has.
+    /// The columns that the index has.
     wanted: Vec<bool>,
     columns: Vec<Column>,
     row: Vec<Datum>,
@@ -49,7 +51,7 @@ impl<'a> Builder<'a> {
     fn new(db: u64, table: &'a Table, index: &'a IndexDef) -> Result<Self, Error> {
         let fields = &table.rows.columns;
         let mut wanted = vec![false; fields.len()];
-        for c in index.columns.iter().chain(&table.rows.primary_key) {
+        for c in &index.columns {
             wanted[*c] = true;
         }
         Ok(Self {
@@ -59,7 +61,7 @@ impl<'a> Builder<'a> {
             decoder: Decoder::new(fields, &wanted)?,
             columns: fields
                 .iter()
-                .map(|f| Column::with_capacity(f.ty, 1))
+                .map(|f| Column::with_capacity(f.ty, TOGETHER))
                 .collect::<Result<_, _>>()?,
             row: vec![Datum::Null; fields.len()],
             wanted,
@@ -67,26 +69,40 @@ impl<'a> Builder<'a> {
         })
     }
 
-    /// Reads what the index needs of a stored row.
-    fn read(&mut self, stored: &[u8]) -> Result<(), Error> {
+    /// Reads what the index needs of stored rows, in place of what it read before. If one is not as it should
+    /// be, those before it are there: how many there are.
+    fn read<'r>(&mut self, stored: impl Iterator<Item = &'r [u8]>) -> (usize, Result<(), Error>) {
         for c in &mut self.columns {
             c.values.clear();
             c.validity = None;
         }
-        let mut stored = stored;
-        if let Some(short) = &self.table.rows.short
-            && short.is_short(stored)
-        {
-            self.whole.clear();
-            short.complete(stored, &mut self.whole)?;
-            stored = &self.whole;
+        let (mut n, mut read) = (0, Ok(()));
+        for mut stored in stored {
+            if let Some(short) = &self.table.rows.short
+                && short.is_short(stored)
+            {
+                self.whole.clear();
+                read = short.complete(stored, &mut self.whole);
+                stored = &self.whole;
+            }
+            read = read.and_then(|()| self.decoder.row(stored, &mut self.columns));
+            if read.is_err() {
+                break;
+            }
+            n += 1;
         }
-        self.decoder.row(stored, &mut self.columns)?;
-        self.decoder.finish(&mut self.columns);
+        match read {
+            Ok(()) => self.decoder.finish(&mut self.columns),
+            Err(_) => self.decoder.restart(),
+        }
+        (n, read.map_err(Error::from))
+    }
+
+    /// Takes the row at `at` of those that are read.
+    fn take(&mut self, at: usize) {
         for (i, _) in self.wanted.iter().enumerate().filter(|(_, w)| **w) {
-            self.row[i] = self.columns[i].datum(0);
+            self.row[i] = self.columns[i].datum(at);
         }
-        Ok(())
     }
 
     /// Adds the entries for the rows of `chunk` from that at `from` to `to` until it is full. Returns how many
@@ -97,27 +113,38 @@ impl<'a> Builder<'a> {
         from: usize,
         to: &mut Entries,
     ) -> (usize, Result<(), Error>) {
-        let (mut own, mut key, mut value) = (Vec::new(), Vec::new(), Vec::new());
-        for i in from..chunk.len() {
-            let mut entry = || {
-                self.read(chunk.row(i).1)?;
-                let (db, rows, row) = (self.db, &self.table.rows, &self.row);
-                row_key(&mut own, db, rows, row)?;
-                index_entry(&mut key, &mut value, db, rows, self.index, row, &own)?;
-                Ok(to.push(&key, &value)?)
-            };
-            match entry() {
-                Ok(true) => {}
-                Ok(false) => return (i, Ok(())),
-                Err(e) => return (i, Err(e)),
+        let (mut key, mut value) = (Vec::new(), Vec::new());
+        let mut done = from;
+        while done < chunk.len() {
+            let rows = |n: usize| (done..chunk.len()).take(n).map(|i| chunk.row(i).1);
+            let (n, failed) = self.read(rows(TOGETHER));
+            if failed.is_err() {
+                // Its columns may hold a part of it.
+                let (again, r) = self.read(rows(n));
+                debug_assert_eq!((again, r.is_ok()), (n, true));
+            }
+            for at in 0..n {
+                self.take(at);
+                let (own, _) = chunk.row(done);
+                let (db, rows) = (self.db, &self.table.rows);
+                let made = index_entry(&mut key, &mut value, db, rows, self.index, &self.row, own);
+                match made.and_then(|_| to.push(&key, &value)) {
+                    Ok(true) => done += 1,
+                    Ok(false) => return (done, Ok(())),
+                    Err(e) => return (done, Err(e.into())),
+                }
+            }
+            if failed.is_err() {
+                return (done, failed);
             }
         }
-        (chunk.len(), Ok(()))
+        (done, Ok(()))
     }
 
     /// `stored` has the key of a row before it.
     fn duplicate(&mut self, stored: &[u8], style: &Style) -> Result<Error, Error> {
-        self.read(stored)?;
+        self.read(std::iter::once(stored)).1?;
+        self.take(0);
         let (table, index) = (self.table, self.index);
         let e = format!("could not create unique index \"{}\"", index.name);
         let key = key_text(&table.rows, &index.columns, &self.row, style);
@@ -200,21 +227,29 @@ impl Database {
 
 /// Writes `entries` until one has a key that is there already: the key columns of its row, if there is such.
 async fn write(at: &At<'_>, view: View, entries: &Entries) -> Result<Option<Vec<u8>>, Error> {
-    let mut ops = RowOps::default();
+    let mut sheet = SheetWriter::default();
     let mut left = entries.iter().peekable();
     while left.peek().is_some() {
-        ops.clear();
-        while ops.bytes() < PIECE
-            && let Some((key, value)) = left.next()
-        {
-            ops.push(RowOp::Fresh(key, value));
-        }
-        let (done, r) = at.run_rows(view, &ops, 0).await;
-        r?;
-        if done < ops.len() {
-            let RowOp::Fresh(key, value) = ops.get(done) else {
-                return Err(crate::stored::corrupt());
+        let mut same = None;
+        while let Some((key, value, rises)) = left.peek() {
+            let added = match rises {
+                true => sheet.push_above(key, value),
+                false => sheet.push(key, value),
             };
+            match added {
+                Added::Yes => _ = left.next(),
+                Added::Full => break,
+                Added::NotAbove => {
+                    same = Some((*key, *value));
+                    break;
+                }
+            }
+        }
+        let Some(sheet) = sheet.take().map(Arc::new) else {
+            return Err(crate::stored::corrupt());
+        };
+        let there = at.write_sheet(view, &sheet).await?;
+        if let Some((key, value)) = there.map(|i| sheet.row(i)).or(same) {
             return Ok(Some(own_columns(key, value)?.to_vec()));
         }
     }

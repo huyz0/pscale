@@ -139,6 +139,11 @@ impl<V> Clone for Range<'_, V> {
 }
 
 impl<'a, V> Range<'a, V> {
+    /// Nothing more of the same tree.
+    pub(crate) fn ended(&self) -> Self {
+        self.tree.none()
+    }
+
     /// The keys left that lie beside the next one.
     pub(crate) fn beside(&self) -> &'a [Slot<V>] {
         self.slots.as_slice()

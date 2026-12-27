@@ -53,6 +53,7 @@ fn commit(r: &mut Replica, index: Index) {
         txn: TxnId::default(),
         commit_ts: Timestamp::from_u64(index << 20),
         writes: vec![row()],
+        filled: Default::default(),
     };
     let mut data = Vec::new();
     record.encode_into(&mut data);

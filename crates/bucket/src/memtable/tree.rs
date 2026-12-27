@@ -28,7 +28,7 @@ const NONE: u32 = u32::MAX;
 /// What a node's keys are not below, and what they are below; none at the ends of the tree.
 type Bounds<K> = (Option<K>, Option<K>);
 
-type Slot<V> = (Box<[u8]>, V);
+pub(super) type Slot<V> = (Box<[u8]>, V);
 
 #[derive(Debug)]
 #[repr(align(64))]
@@ -188,6 +188,26 @@ impl<V> Tree<V> {
     pub(super) fn get(&self, key: &[u8]) -> Option<&V> {
         let p = self.find(key).ok()?;
         Some(&self.leaf(p.leaf).slots[p.at as usize].1)
+    }
+
+    /// The first key not below `key`, and what it has for it.
+    #[inline]
+    pub(super) fn first_from(&self, key: &[u8]) -> Option<&Slot<V>> {
+        self.beside_from(key).first()
+    }
+
+    /// The first key that is not below `key`, and those behind it that lie beside it.
+    pub(super) fn beside_from(&self, key: &[u8]) -> &[Slot<V>] {
+        if self.leaves.is_empty() {
+            return &[];
+        }
+        let (Ok(p) | Err(p)) = self.find(key);
+        let leaf = self.leaf(p.leaf);
+        match &leaf.slots[p.at as usize..] {
+            // Behind the last key of its leaf, the next leaf has it.
+            [] if leaf.next != NONE => &self.leaf(leaf.next).slots,
+            found => found,
+        }
     }
 
     /// The key at a place, if there is one, and what it has for it.

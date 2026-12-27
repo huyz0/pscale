@@ -11,9 +11,11 @@ use pscale_sim::{Entropy, LogDisk, SimDisk};
 
 const SEEDS: u64 = 300;
 
-fn small() -> Options {
+/// Every other seed lends most payloads to the disk.
+fn small(seed: u64) -> Options {
     Options {
         file_bytes: 32 << 10,
+        lend_from: [usize::MAX, 14][seed as usize % 2],
     }
 }
 
@@ -23,7 +25,7 @@ fn small() -> Options {
 /// at the one that failed or was in flight.
 fn run(seed: u64) {
     let mut rng = Entropy::new(seed);
-    let (mut store, _) = LogStore::open(SimDisk::new(), small()).unwrap();
+    let (mut store, _) = LogStore::open(SimDisk::new(), small(seed)).unwrap();
     let mut model = Model::default();
     let mut synced = model.clone();
     for step in 0..500 {
@@ -38,7 +40,7 @@ fn run(seed: u64) {
             assert!(store.flush().is_err(), "a failed store refuses flushes");
             let mut disk = store.into_disk();
             crash(&mut disk, &mut rng);
-            let (s, found) = LogStore::open(disk, small()).unwrap();
+            let (s, found) = LogStore::open(disk, small(seed)).unwrap();
             assert!(
                 same(&found, &synced) || same(&found, &attempted),
                 "seed {seed} step {step}: not the synced or the attempted history\n{}",
@@ -76,7 +78,7 @@ fn run(seed: u64) {
             if rng.chance(0.3) {
                 // Only the process died: its unsynced write is still readable, and what the
                 // reopen returns must then survive a power loss.
-                let (s, found) = LogStore::open(disk, small()).unwrap();
+                let (s, found) = LogStore::open(disk, small(seed)).unwrap();
                 assert!(
                     same(&found, &attempted),
                     "seed {seed} step {step}: a process crash lost a written flush\n{}",
@@ -84,7 +86,7 @@ fn run(seed: u64) {
                 );
                 disk = s.into_disk();
                 crash(&mut disk, &mut rng);
-                let (_, again) = LogStore::open(disk.clone(), small()).unwrap();
+                let (_, again) = LogStore::open(disk.clone(), small(seed)).unwrap();
                 assert!(
                     same(&again, &attempted),
                     "seed {seed} step {step}: a power loss after a reopen lost what it returned\n{}",
@@ -94,7 +96,7 @@ fn run(seed: u64) {
             } else {
                 crash(&mut disk, &mut rng);
             }
-            let (s, found) = LogStore::open(disk, small()).unwrap();
+            let (s, found) = LogStore::open(disk, small(seed)).unwrap();
             assert!(
                 same(&found, &synced) || same(&found, &attempted),
                 "seed {seed} step {step}: an unfinished flush left neither history\n{}",
@@ -116,7 +118,7 @@ fn run(seed: u64) {
         if rng.chance(0.02) {
             let mut disk = store.into_disk();
             crash(&mut disk, &mut rng);
-            let (s, found) = LogStore::open(disk, small()).unwrap();
+            let (s, found) = LogStore::open(disk, small(seed)).unwrap();
             assert!(
                 same(&found, &synced),
                 "seed {seed} step {step}: lost a synced write\n{}",
@@ -245,6 +247,7 @@ fn the_same_damage_before_a_later_flush_is_corruption() {
 fn a_missing_middle_file_is_refused() {
     let opts = Options {
         file_bytes: 8 << 10,
+        ..Options::default()
     };
     let (mut store, _) = LogStore::open(SimDisk::new(), opts).unwrap();
     for i in 1..=12 {
@@ -265,6 +268,7 @@ fn a_missing_middle_file_is_refused() {
 fn a_missing_first_file_is_a_gap_in_the_group_it_held() {
     let opts = Options {
         file_bytes: 8 << 10,
+        ..Options::default()
     };
     let (mut store, _) = LogStore::open(SimDisk::new(), opts).unwrap();
     for i in 1..=12 {
@@ -331,6 +335,7 @@ fn a_torn_flush_after_a_cut_tail_is_cut_again_never_called_corrupt() {
     // make the earlier cut look like damage.
     let opts = Options {
         file_bytes: 1 << 20,
+        ..Options::default()
     };
     // Before the cut's own synced flush, seed 1135 was reported corrupt.
     for seed in 0..1200 {
@@ -450,6 +455,7 @@ fn a_flush_padded_by_any_number_of_bytes_is_followed_by_the_next() {
 fn a_tail_cut_before_an_empty_file_is_never_called_corrupt() {
     let options = || Options {
         file_bytes: 8 << 10,
+        ..Options::default()
     };
     let entry = |index, len| Entry {
         term: 1,

@@ -44,6 +44,7 @@ fn history(dir: &std::path::Path, open: fn(&std::path::Path) -> DirDisk) {
     let mut rng = Entropy::new(3);
     let opts = Options {
         file_bytes: 64 << 10,
+        ..Options::default()
     };
     let (mut store, _) = LogStore::open(open(dir), opts).unwrap();
     let mut model = Model::default();

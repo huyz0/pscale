@@ -86,6 +86,14 @@ pub trait Host {
     /// dropped what it lacks. What was applied here is void; the object store has all that came
     /// before, and what follows is told as after a restart.
     fn reset(&mut self, group: GroupId);
+    /// The entry (`term`, `index`) of one record that this node was given with
+    /// [`Node::submit_with`](crate::Node::submit_with) committed: whether that is all there is to do,
+    /// instead of [`Host::apply`]. The node has no plaintext of a large one any more, and opens the entry if
+    /// it is told no.
+    fn committed(&mut self, group: GroupId, term: Term, index: Index) -> bool {
+        let _ = (group, term, index);
+        false
+    }
     /// A committed record, in log order per group.
     fn apply(&mut self, a: Applied<'_>);
     /// A window was proposed as entry (`term`, `index`); its records are acknowledged once

@@ -10,6 +10,9 @@ hold the rest.
   the keys and values further on, which lie where their commits left them.
   The map is a B+tree of its own (`memtable/tree.rs`), whose nodes hold a few bytes of each key side by side; `get_many`
   looks up to 64 keys up at once (OQ-80).
+- `Sheet`: up to 256 KiB of sorted rows in one piece of memory, as a commit record has them (OQ-109). A table that is
+  filled, and an index that is built, come in these. A memtable keeps one whole where it has no key between its first
+  and its last (`apply_sheet`); until it gets one, reads of that range search the sheet alone.
 - `Parts`: the active memtable and the frozen ones a logged freeze cut off, waiting to be folded and
   then dropped (`take_covered`). Reads ask them newest first.
 - `Manifest`, `Manifests` and the `ManifestStore` trait: the bucket's file set on the object store,

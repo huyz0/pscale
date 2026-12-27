@@ -2151,6 +2151,7 @@ dependencies = [
 name = "pscale-sim"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "serde",
  "toml",
 ]
@@ -2239,6 +2240,7 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "criterion 0.8.2",
+ "libc",
  "proptest",
  "pscale-blob",
  "pscale-crypto",

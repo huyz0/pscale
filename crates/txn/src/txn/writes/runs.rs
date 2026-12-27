@@ -6,6 +6,7 @@ use std::ops::Bound;
 use smallvec::SmallVec;
 
 use super::{Logged, NONE, WriteSet, is_after, is_before};
+use crate::filled::{Row, Strip};
 
 /// The most runs: a range looks into each.
 const MOST: usize = 64;
@@ -43,29 +44,95 @@ impl Runs {
 
 type Range<'a> = (Bound<&'a [u8]>, Bound<&'a [u8]>);
 
-/// What a range has of each part, each in key order.
-pub(super) struct Parts<'a, O: Iterator<Item = &'a Logged>> {
-    /// Keys that are in no run, or were written again since.
-    ordered: Peekable<O>,
-    runs: SmallVec<[&'a [Logged]; 4]>,
+/// Neighbours in key order: some of a run in the log, or of one of sheets.
+#[derive(Clone, Debug)]
+pub(super) enum Run<'a> {
+    Log(&'a [Logged]),
+    Sheets(Strip<'a>),
 }
 
-impl<'a, O: Iterator<Item = &'a Logged>> Iterator for Parts<'a, O> {
-    type Item = &'a Logged;
+fn row(l: &Logged) -> Row<'_> {
+    (&l.write.0, l.write.1.as_deref())
+}
+
+impl<'a> Run<'a> {
+    #[inline]
+    fn first(&self) -> Option<Row<'a>> {
+        match self {
+            Run::Log(log) => log.first().map(row),
+            Run::Sheets(s) => Some(s.first()),
+        }
+    }
+
+    pub(super) fn last(&self) -> Option<&'a [u8]> {
+        match self {
+            Run::Log(log) => log.last().map(|l| &*l.write.0),
+            Run::Sheets(s) => Some(s.last()),
+        }
+    }
+
+    /// Takes the first row away.
+    #[inline]
+    fn drop_first(&mut self) {
+        match self {
+            Run::Log(log) => *log = log.get(1..).unwrap_or_default(),
+            Run::Sheets(s) => {
+                if !s.advance() {
+                    *self = Run::Log(&[]);
+                }
+            }
+        }
+    }
+
+    /// Takes the last row away.
+    pub(super) fn drop_last(&mut self) {
+        *self = match self {
+            Run::Log([before @ .., _]) => Run::Log(before),
+            Run::Log([]) => Run::Log(&[]),
+            Run::Sheets(s) => s.clone().before_last().map_or(Run::Log(&[]), Run::Sheets),
+        }
+    }
+
+    fn rows(self) -> impl Iterator<Item = Row<'a>> {
+        let (log, sheets) = match self {
+            Run::Log(log) => (log, None),
+            Run::Sheets(s) => (&[][..], Some(s)),
+        };
+        let sheets = sheets.into_iter().flat_map(Strip::rows);
+        log.iter().map(row).chain(sheets)
+    }
+}
+
+/// What a range has of each part, each in key order.
+pub(super) struct Parts<'a, O: Iterator<Item = Row<'a>>> {
+    /// Keys that are in no run, or were written again since.
+    ordered: Peekable<O>,
+    runs: SmallVec<[Run<'a>; 4]>,
+}
+
+impl<'a, O: Iterator<Item = Row<'a>>> Iterator for Parts<'a, O> {
+    type Item = Row<'a>;
 
     #[inline]
-    fn next(&mut self) -> Option<&'a Logged> {
+    fn next(&mut self) -> Option<Row<'a>> {
+        if let [run] = &mut self.runs[..]
+            && self.ordered.peek().is_none()
+        {
+            let first = run.first()?;
+            run.drop_first();
+            return Some(first);
+        }
         let runs = self.runs.iter().enumerate();
         let firsts = runs.filter_map(|(i, r)| Some((i, r.first()?)));
-        let lowest = firsts.min_by(|a, b| a.1.write.0.cmp(&b.1.write.0));
+        let lowest = firsts.min_by(|a, b| a.1.0.cmp(b.1.0));
         let Some((i, first)) = lowest else {
             return self.ordered.next();
         };
         let order = self.ordered.peek();
-        let order = order.map(|o| o.write.0.cmp(&first.write.0));
+        let order = order.map(|o| o.0.cmp(first.0));
         // Of a key that is in both the ordered write is the newer one.
         if order.is_none_or(|o| o.is_ge()) {
-            self.runs[i] = &self.runs[i][1..];
+            self.runs[i].drop_first();
         }
         match order {
             Some(o) if o.is_le() => self.ordered.next(),
@@ -77,7 +144,13 @@ impl<'a, O: Iterator<Item = &'a Logged>> Iterator for Parts<'a, O> {
 impl WriteSet {
     /// What each run, and the tail, has in the range among the first `mark` writes; runs that have nothing
     /// there are left out.
-    pub(super) fn in_runs(&self, (start, end): Range<'_>, mark: usize) -> SmallVec<[&[Logged]; 4]> {
+    pub(super) fn in_runs<'a>(
+        &'a self,
+        (start, end): Range<'a>,
+        mark: usize,
+    ) -> SmallVec<[Run<'a>; 4]> {
+        let strips = self.filled.strips((start, end), mark).map(Run::Sheets);
+        let mark = self.logged(mark);
         let parts = self.runs.iter().chain([(self.tail, self.log.len())]);
         let within = parts.map(|(from, to)| {
             let seen = &self.log[from..mark.clamp(from, to)];
@@ -89,27 +162,27 @@ impl WriteSet {
             let b = seen.partition_point(|l| !is_out(l));
             &seen[a..b.max(a)]
         });
-        within.filter(|r| !r.is_empty()).collect()
+        let within = within.filter(|r| !r.is_empty()).map(Run::Log);
+        within.chain(strips).collect()
     }
 
     /// Keys written, in key order, with their latest value among the first `mark` writes. The
     /// writes must be in order ([`WriteSet::put_in_order`]).
     pub(crate) fn range<'a>(
         &'a self,
-        start: Bound<&[u8]>,
-        end: Bound<&[u8]>,
+        start: Bound<&'a [u8]>,
+        end: Bound<&'a [u8]>,
         mark: usize,
-    ) -> impl Iterator<Item = (&'a [u8], Option<&'a [u8]>)> + 'a {
+    ) -> impl Iterator<Item = Row<'a>> + 'a {
         debug_assert!(self.is_ordered(), "nobody put the writes in order");
         let range = crate::engine::bounds_or_empty(start, end);
         let ordered = self.order.as_ref().map(|o| o.range::<[u8], _>(range));
         let ordered = ordered.into_iter().flatten();
-        let ordered = ordered.filter_map(move |(_, &at)| Some(&self.log[self.below(at, mark)?]));
-        let parts = Parts {
+        let ordered = ordered.filter_map(move |(_, &at)| self.below(at, mark));
+        Parts {
             ordered: ordered.peekable(),
             runs: self.in_runs(range, mark),
-        };
-        parts.map(|l| (&*l.write.0, l.write.1.as_deref()))
+        }
     }
 
     /// Whether `finds` says so of a write in the range that is its key's newest among the first writes, as many as
@@ -122,24 +195,26 @@ impl WriteSet {
     ) -> bool {
         let range = crate::engine::bounds_or_empty(start, end);
         let order = self.order.as_ref();
-        let again = |l: &Logged| order.is_some_and(|o| o.contains_key(&l.write.0));
+        let again = |key: &[u8]| order.is_some_and(|o| o.contains_key(key));
         let runs = self.in_runs(range, usize::MAX);
-        let mut once = runs.iter().flat_map(|r| r.iter());
-        if once.any(|l| finds(l.write.1.as_deref()) && !again(l)) {
+        let mut once = runs.into_iter().flat_map(Run::rows);
+        if once.any(|(key, value)| finds(value) && !again(key)) {
             return true;
         }
         let ordered = order.map(|o| o.range::<[u8], _>(range));
         for (_, &newest) in ordered.into_iter().flatten() {
             let (mut at, mut later) = (newest, usize::MAX);
-            while at != NONE {
-                let Logged { write, prev, .. } = &self.log[at as usize];
+            while let Some(((_, value), prev)) = Some(at)
+                .filter(|at| *at != NONE)
+                .and_then(|at| self.write(at))
+            {
                 // A mark from just after it to just before the later one.
                 let mark = marks.partition_point(|m| *m <= at as usize);
                 let is_kept = marks.get(mark).is_some_and(|m| *m <= later);
-                if is_kept && finds(write.1.as_deref()) {
+                if is_kept && finds(value) {
                     return true;
                 }
-                (at, later) = (*prev, at as usize);
+                (at, later) = (prev, at as usize);
             }
         }
         false

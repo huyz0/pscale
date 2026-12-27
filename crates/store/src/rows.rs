@@ -1,8 +1,10 @@
 //! Many operations on rows in few turns at the store.
 
+use std::sync::Arc;
+
 use pscale_txn::{
-    Base, Current, Engine, IfHeld, Known, LockMode, Memory, Referred, RowOp, RowOps, RowsStop,
-    Step, View, row_behind,
+    Base, Current, Engine, IfHeld, Known, Laid, LockMode, Memory, Referred, RowOp, RowOps,
+    RowsStop, Sheet, Step, View, row_behind,
 };
 
 use crate::StoreError;
@@ -12,7 +14,33 @@ use crate::wait::Waits;
 /// How many operations on rows run before others get their turn at the store: some 100 µs.
 const ROWS_A_TURN: usize = 256;
 
+/// A call for each row of a sheet.
+pub(crate) fn apart(sheet: &Sheet) -> RowOps {
+    let mut ops = RowOps::default();
+    let rows = sheet.rows(0, sheet.len());
+    rows.for_each(|(key, value)| ops.push(RowOp::Fresh(key, value)));
+    ops
+}
+
 impl Txn {
+    /// Writes the rows of a sheet, which nobody else can lock or write before this transaction commits
+    /// ([`Engine::write_sheet`], [`Engine::write_fresh`]). Returns the first that it wrote a value under
+    /// the key of before, if there is one; what lies behind that is not written.
+    pub async fn write_sheet(
+        &self,
+        view: View,
+        sheet: &Arc<Sheet>,
+    ) -> Result<Option<usize>, StoreError> {
+        match self.now(|e, id| e.write_sheet(id, sheet))? {
+            Laid::Whole => return Ok(None),
+            Laid::There(i) => return Ok(Some(i)),
+            Laid::Apart => {}
+        }
+        let ops = apart(sheet);
+        let (done, r) = self.run_rows(view, &ops, 0).await;
+        r.map(|()| (done < ops.len()).then_some(done))
+    }
+
     /// Runs `ops` from `from` on, in order, as a call for each would. Returns how many of them are
     /// done: all, or up to the first that must wait, has not its usual answer, or failed the
     /// statement. That one is to be asked for alone, which waits as it must.

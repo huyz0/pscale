@@ -374,6 +374,7 @@ fn a_commit_record_s_bytes_have_not_changed() {
             (Box::from(&b"key"[..]), Some(Box::from(&b"value"[..]))),
             (Box::from(&b"kez"[..]), None),
         ],
+        filled: Default::default(),
     };
     let mut out = Vec::new();
     r.encode_into(&mut out);

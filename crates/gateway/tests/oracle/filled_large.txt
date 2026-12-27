@@ -1,0 +1,72 @@
+# Tables and indexes that are filled with more rows than one sheet has (OQ-109).
+create table t (id int primary key, k int, s text)
+insert into t select g, g % 100, 'row ' || g from generate_series(1, 20000) g
+create materialized view m as select id, k, s from t
+create unique index m_id on m (id)
+create index m_k on m (k)
+create index m_s on m (s)
+select count(*), sum(id), sum(k), min(s), max(s) from m
+select id, s from m where id in (1, 1999, 2000, 19999, 20000, 20001) order by id
+select count(*), min(id), max(id) from m where k = 42
+select id from m where s = 'row 12345'
+update t set k = 100 - k, s = s || '!' where id % 2 = 0
+delete from t where id between 5000 and 9000
+refresh materialized view m
+select count(*), sum(id), sum(k), min(s), max(s) from m
+select count(*), min(id), max(id) from m where k = 42
+select id from m where s in ('row 12345', 'row 12346!', 'row 12346', 'row 5000!') order by id
+refresh materialized view concurrently m
+select count(*) from m where k = 58
+# The same key in two sheets: at the end of one and the start of the next, and far apart.
+create materialized view two as select g / 2 as a, g as b from generate_series(1, 40000) g
+create unique index two_a on two (a)
+create index two_a on two (a)
+select count(*), sum(b) from two where a in (1, 9999, 20000)
+create table last as select nullif(g, 7) as a, g % 30000 as b from generate_series(1, 30001) g
+create unique index last_b on last (b)
+create unique index last_ab on last (a, b)
+create unique index last_a on last (a)
+insert into last values (30001, 0)
+insert into last values (null, 0)
+insert into last values (7, 0)
+select count(*), count(a), sum(b) from last where a is null or a = 30001 or a = 7
+# A refresh that breaks a unique index leaves what was there.
+insert into t values (30000, 1, 'same'), (30001, 2, 'same')
+drop index m_s
+create unique index m_s on m (s)
+refresh materialized view m
+select count(*), max(id) from m
+delete from t where id = 30001
+refresh materialized view m
+select count(*), max(id) from m
+# Rows larger than a sheet beside small ones.
+create table wide as select g as a, repeat(chr(96 + g % 26 + 1), case when g % 50 = 0 then 300000 else 30 end) as s from generate_series(1, 200) g
+create index wide_a on wide (a)
+select a, length(s), left(s, 2), right(s, 1) from wide where a in (49, 50, 51, 200) order by a
+select sum(length(s)) from wide
+# What a transaction filled it reads, changes and takes back.
+begin
+create table own as select g as a, g * 2 as b from generate_series(1, 10000) g
+update own set b = 0 where a between 3000 and 3010
+delete from own where a = 5000
+insert into own values (10001, 1)
+create unique index own_a on own (a)
+select count(*), sum(b) from own
+savepoint s
+insert into own select g, g from generate_series(10002, 20000) g
+select count(*), sum(b) from own
+rollback to s
+select count(*), sum(b) from own
+insert into own values (5000, 5)
+insert into own values (1, 5)
+rollback to s
+delete from own where a > 100
+select count(*), sum(b) from own
+commit
+select count(*), sum(b), max(a) from own
+insert into own values (100, 5)
+insert into own values (101, 5)
+begin
+create table never as select g as a from generate_series(1, 10000) g
+rollback
+select * from never

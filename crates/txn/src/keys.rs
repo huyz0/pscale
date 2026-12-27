@@ -3,6 +3,7 @@
 //! [`KeyId`].
 
 use std::hash::Hasher;
+use std::ops::{Bound, RangeBounds};
 
 use foldhash::SharedSeed;
 use foldhash::fast::FoldHasher;
@@ -179,6 +180,16 @@ impl Keys {
             return None;
         }
         self.look(key).id
+    }
+
+    /// Whether somebody has to do with a key in a range. If so many as `many` keys are in use it is not
+    /// looked at, and may be.
+    pub(crate) fn may_have(&self, range: (Bound<&[u8]>, Bound<&[u8]>), many: usize) -> bool {
+        let is_in = |id: u32| {
+            let key = &*Self::slot(&self.chunks, id).key;
+            RangeBounds::<[u8]>::contains(&range, key)
+        };
+        self.index.len() >= many || self.index.iter().any(|e| is_in(e.0))
     }
 
     /// The same, for a caller that may then [`Keys::enter_at`] it.

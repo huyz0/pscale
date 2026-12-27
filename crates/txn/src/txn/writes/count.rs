@@ -1,7 +1,10 @@
 //! Which and how many of a transaction's writes are in a range.
 
+use std::ops::Bound::Unbounded;
+
 use super::WriteSet;
 use crate::Reads;
+use crate::filled::Strip;
 
 /// So many writes are looked at, if there are more than four times as many.
 const LOOKS: usize = 1_024;
@@ -16,19 +19,23 @@ impl WriteSet {
     /// Whether it has a write of a key in `reads`. The fewer of the two are gone
     /// through, if the writes are in order, else they are.
     pub(crate) fn has_any(&self, reads: &Reads) -> bool {
-        if self.is_ordered() && reads.len() < self.log.len() {
+        if self.is_ordered() && reads.len() < self.len() {
             let mut each = reads.bounds();
             return each.any(|(a, b)| self.range(a, b, usize::MAX).next().is_some());
         }
+        let sheets = || self.filled.strips((Unbounded, Unbounded), usize::MAX);
         self.log.iter().any(|l| reads.covers(&l.write.0))
+            || sheets()
+                .flat_map(Strip::rows)
+                .any(|(key, _)| reads.covers(key))
     }
 
     /// About how many writes are of keys that `is_in`; of few exactly. Many are cut into [`LOOKS`] parts,
     /// and one of each is looked at, now here and now there in it, as rows and entries of indexes
     /// come by turns.
     pub(crate) fn count(&self, is_in: impl Fn(&[u8]) -> bool) -> usize {
-        let n = self.log.len();
-        let is_in = |at: usize| is_in(&self.log[at].write.0);
+        let n = self.len();
+        let is_in = |at: usize| self.write(at as u32).is_some_and(|w| is_in(w.0.0));
         if n <= 4 * LOOKS {
             return (0..n).filter(|&i| is_in(i)).count();
         }

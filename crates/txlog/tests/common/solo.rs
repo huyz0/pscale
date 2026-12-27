@@ -22,6 +22,9 @@ pub struct Rec {
     pub faults: Vec<(Index, SealError)>,
     pub refused: Vec<ProposeError>,
     pub parked: Vec<(Index, u64)>,
+    /// The entries of one large record told as committed, and what it answers.
+    pub committed: Vec<(Term, Index)>,
+    pub knows: bool,
 }
 
 impl Host for Rec {
@@ -32,6 +35,10 @@ impl Host for Rec {
         self.sync = true;
     }
     fn reset(&mut self, _: GroupId) {}
+    fn committed(&mut self, _: GroupId, term: Term, index: Index) -> bool {
+        self.committed.push((term, index));
+        self.knows
+    }
     fn apply(&mut self, a: Applied<'_>) {
         self.applied
             .push((a.index, a.ordinal, a.db, a.data.to_vec()));

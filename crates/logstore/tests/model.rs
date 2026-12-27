@@ -13,6 +13,7 @@ const SEEDS: u64 = 300;
 fn small() -> Options {
     Options {
         file_bytes: 32 << 10,
+        ..Options::default()
     }
 }
 
