@@ -19,9 +19,13 @@ Against the [design](../../../design/auto-tuning.md) §3.2, which has a merge as
   by stopping its cursor before it and moving that on: into a block it holds, or past blocks not asked for yet, with reads as large as they had grown.
 - `pscale-txn`: the engine asks `Gone` at each chunk, notes what scans found, cuts a stretch where a commit puts a row, and forgets all with the leadership.
 - Setting `storage.dead_rows_noted` (64; 0 is off).
+- **Merges paid by reads (OQ-95).** `Waste`, one for each bucket and outliving its views, counts what reads did in vain, in nanoseconds of a core: each file looked in beyond the
+  first (160), and each dead entry passed (40). Dead entries newer than the horizon count apart until a merge may drop them. Once the sum reaches what a merge costs, by OQ-95's prices, the merge is due: of the new files into one, or of all into the
+  run. Without knowing the future, that is at most twice the least one could have paid.
+- `pscale-fold`: `compact::reads::paid` picks the merge, after all other reasons had their turn; the store asks when the counter says so, with no timer. Setting `storage.merge_for_reads` (on).
 
 Not changed: what a merge may drop, file formats, the log. Not covered: rows deleted here and there among live ones, which
-stretches don't help and merges for waste do (M11.2, its criteria come with it); one key with thousands of versions; `Txn::scan_many`, whose ranges are short.
+stretches don't help and merges for waste do; one key with thousands of versions; `Txn::scan_many`, whose ranges are short.
 
 ## Acceptance criteria
 
@@ -36,15 +40,21 @@ stretches don't help and merges for waste do (M11.2, its criteria come with it);
 - AC-605: Going around dead rows in files makes no request for the blocks they lie in, beyond the round that reaches them, and none at all where the scan begins there. Going around many short stretches makes no more requests than walking through them.
 - AC-606: Scans, lookups and commits without deleted rows take no longer than before, beyond the noise, and allocate nothing more.
 - AC-607: Every planted fault in `gone.rs` of both crates and in their use fails a test, or has its reason.
+- AC-608: New files that lookups or scans look in side by side become one once that work reached the merge's cost, and not before.
+- AC-609: Deleted rows among live ones go once scans paid for it. Those that a snapshot or the retention needs count for nothing until it ends.
+- AC-610: A store that is only read merges too, also after a restart, by the counter alone: no timer, no request before the merge is due. With the setting off it never does.
+- AC-611: Files that nobody reads, and reads that find all in one file, start no merge.
+- AC-612: Counting costs lookups and scans nothing beyond the noise.
 
 ## Test plan
 
 AC-600 is the store's history test with the setting at 1, 3 and 64, and the scan proptest of `pscale-bucket`, run twice over the same data, the second time around what
-the first noted: it found two stretches that began at a live row. A second one goes around stretches of its own choice, with rows in them. AC-601 and AC-602 in the engine, one case for each reason. AC-604 by `scripts/queue-vs-pg.sh`. AC-605 with a cold cache, by the meter.
+the first noted: it found two stretches that began at a live row. A second one goes around stretches of its own choice, with rows in them. AC-601 and AC-602 in the engine, one case for each reason. AC-604 by `scripts/queue-vs-pg.sh`. AC-605 with a cold cache, by the meter. AC-608, AC-609 and AC-611 in `pscale-fold` with small prices, AC-610 through the store.
 
 ## Request budget
 
-Fewer GETs where dead rows lie in files. No other change: no PUT, no LIST.
+Fewer GETs where dead rows lie in files. A merge that reads paid for: 2 GETs a file, one for each 4 MiB, a PUT for each 16 MiB and one for the manifest. Its cost is what readers wasted before, so requests grow with work done, not
+with databases or time; an idle bucket makes none.
 
 ## Performance budget
 
@@ -67,4 +77,4 @@ put, which look whether the bucket has a stretch. Benches `view/*` and `store/*`
 
 ## Tasks
 
-M11.1 stretches (AC-600 to AC-607). M11.2 merges for what reads waste.
+M11.1 stretches (AC-600 to AC-607). M11.2 merges for what reads waste (AC-608 to AC-612).

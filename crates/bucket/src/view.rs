@@ -256,7 +256,10 @@ impl View {
                     // No row waits for the others in the page it lies in.
                     let row = |l: Lookup| ready(Ok(l.detached()));
                     best = best.detached();
-                    let rest = candidates.map(|(_, f, _)| self.lookup(f, key, at).and_then(row));
+                    let rest = candidates.map(|(_, f, is_new)| {
+                        (new, all) = (new + u64::from(is_new), all + 1);
+                        self.lookup(f, key, at).and_then(row)
+                    });
                     let (one, others) = try_join(first.and_then(row), try_join_all(rest)).await?;
                     newer(&mut best, one);
                     others.into_iter().for_each(|l| newer(&mut best, l));
@@ -335,6 +338,11 @@ impl View {
                 asked.into_iter().map(move |a| (a, n))
             });
             let asked: Vec<_> = asked.collect();
+            // Where they are cold they were counted above.
+            for ((_, which), n) in &asked {
+                let more = which.iter().filter(|i| cold[**i as usize] < *n).count();
+                looks.at(&self.chains[*n], more);
+            }
             let share = (SCAN_BYTES / asked.len().max(1)).min(LOOKUP_BYTES);
             let (cold, apart) = (&cold, &apart);
             let reads = asked.into_iter().map(|((f, which), n)| async move {

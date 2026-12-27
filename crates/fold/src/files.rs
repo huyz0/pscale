@@ -177,8 +177,12 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
         let mut slot = self.folder.lock().await;
         let fence = tenure.fence();
         if slot.as_ref().is_none_or(|f| f.tenure().fence() != fence) {
-            // What an earlier leadership counted says nothing of now.
+            // What an earlier leadership counted says nothing of now. What reads wasted before the first is what
+            // may have brought it here.
             self.new_files.store(0, Relaxed);
+            if slot.is_some() {
+                self.held.waste().forget();
+            }
             let known = host.work().known;
             let from = self.start(tenure, &known).await?;
             let s = &self.shared;

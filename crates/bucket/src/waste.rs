@@ -7,11 +7,11 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 /// To look for a key in one more file, or to begin a scan of it.
 pub const LOOK: u64 = 160;
 /// To pass an entry that is no row.
-pub const DEAD: u64 = 20;
+pub const DEAD: u64 = 40;
 
 /// Of so many lookups of one key one is counted, for all of them: the count is written to memory that all
-/// threads share.
-const SAMPLE: u32 = 16;
+/// threads share. A prime, so that lookups that come by turns are all counted.
+const SAMPLE: u32 = 17;
 
 /// The counters of one bucket, which outlive its views.
 #[derive(Debug, Default)]
@@ -23,9 +23,18 @@ pub struct Waste {
     /// Dead entries passed that a merge up to [`Waste::horizon`] drops, and others.
     dead: AtomicU64,
     held: AtomicU64,
+    limits: Limits,
+}
+
+/// What reads and the store ask for each time, and seldom changes: away from what they write.
+#[derive(Debug, Default)]
+#[repr(align(128))]
+struct Limits {
     horizon: AtomicU64,
     /// The sum from which on somebody is to look whether a merge is due.
     due: AtomicU64,
+    /// What that is at first.
+    least: u64,
 }
 
 /// What was wasted since the last merge that saves it.
@@ -52,7 +61,11 @@ impl Waste {
     /// Nobody needs to look before `due` was wasted.
     pub fn new(due: u64) -> Self {
         Self {
-            due: due.into(),
+            limits: Limits {
+                due: due.into(),
+                least: due,
+                ..Limits::default()
+            },
             ..Self::default()
         }
     }
@@ -65,13 +78,13 @@ impl Waste {
 
     /// Whether somebody is to look at it.
     pub fn is_due(&self) -> bool {
-        self.sum() >= self.due.load(Relaxed)
+        self.sum() >= self.limits.due.load(Relaxed)
     }
 
     /// Looks at it: what a merge up to `horizon` would have saved, where the files' newest version is
     /// `newest`.
     pub fn look(&self, horizon: u64, newest: u64) -> Wasted {
-        self.horizon.store(horizon, Relaxed);
+        self.limits.horizon.store(horizon, Relaxed);
         if newest <= horizon {
             self.dead.fetch_add(self.held.swap(0, Relaxed), Relaxed);
         }
@@ -84,7 +97,15 @@ impl Waste {
 
     /// Nobody needs to look again before `more` was wasted from now on.
     pub fn wait_for(&self, more: u64) {
-        self.due.store(self.sum().saturating_add(more), Relaxed);
+        self.limits
+            .due
+            .store(self.sum().saturating_add(more), Relaxed);
+    }
+
+    /// Forgets all of it: another leader may have merged the files meanwhile.
+    pub fn forget(&self) {
+        self.merged(Reach::Whole);
+        self.limits.due.store(self.limits.least, Relaxed);
     }
 
     /// A merge is done: what it saves from now on is counted anew.
@@ -121,7 +142,10 @@ impl Waste {
 
     /// Scans passed `n` dead entries that versions up to `ts` hide, or are.
     pub(crate) fn passed(&self, n: u64, ts: u64) {
-        let droppable = ts <= self.horizon.load(Relaxed);
+        if n == 0 {
+            return;
+        }
+        let droppable = ts <= self.limits.horizon.load(Relaxed);
         add(if droppable { &self.dead } else { &self.held }, n * DEAD);
     }
 }
@@ -176,6 +200,11 @@ mod tests {
         assert!(!w.is_due());
         w.passed(1, 9);
         assert!(w.is_due());
+        w.forget();
+        assert!(!w.is_due());
+        assert_eq!(w.look(9, 9), Wasted::default());
+        w.looked(0, 1);
+        assert!(w.is_due(), "as at first");
     }
 
     #[test]
