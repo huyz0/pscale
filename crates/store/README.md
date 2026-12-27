@@ -51,8 +51,9 @@ group, its transaction engine. A `Store` is one group of it, and a `Txn` one ses
 - **Several nodes** (`Store::join`): each group has voters on other nodes too, and serves on the one that leads
   it. What the log's node has to send leaves through `Peers` once the lock is free; what arrives is
   handed to `Store::receive`, whose thread writes what follows from it to the disk. A commit is acknowledged once a
-  majority has it. When the leadership or its lease ends, whoever waits is woken and fails: `NotServing`, or
-  `Unknown` for a commit on its way.
+  majority has it. When the leadership ends, whoever waits is woken and fails: `NotServing`, or
+  `Unknown` for a commit on its way. When only the lease does, transactions wait until the leader serves again
+  (`lapse.rs`), 5 s at most.
 - **Time among several nodes:** a lease counts ticks, so ticks follow the machine's uptime. A process that was held up for 30 ms or
   more catches up before it answers anything, and so finds that its lease is over before it reads by it.
 - **Config records** (`Store::keep_config`): with an object store, a group that lost its quorum is recovered from

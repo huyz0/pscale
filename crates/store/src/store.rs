@@ -338,7 +338,8 @@ impl Store {
     ///
     /// With `others`, the parts of other groups in a database and how many writes were posted to each,
     /// theirs too. None, and nothing is done, while one in doubt writes the same key without a lock
-    /// ([`pscale_txn::Engine::meets_doubt`]).
+    /// ([`pscale_txn::Engine::meets_doubt`]). Nor is anything done if it is [`StoreError::NotServing`]: the
+    /// node leads and does not serve for the moment.
     pub(crate) fn commit(
         &self,
         id: TxnId,
@@ -357,6 +358,9 @@ impl Store {
             .is_some_and(|e| e.meets_doubt(id, others.is_some()))
         {
             return Ok(None);
+        }
+        if r.is_leader() && r.shared().is_none() {
+            return Err(StoreError::NotServing);
         }
         let mut held = Vec::new();
         let c = s.of(self.at, |r, node, host| match others.take() {

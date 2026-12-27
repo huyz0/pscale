@@ -26,7 +26,10 @@ impl Txn {
         let mut take =
             |e: &Engine, id: TxnId| e.shared_chunks(id, view, ranges, &mut memory, waiting);
         let taken = match self.tracked {
-            true => Some(self.now(|e, id| Ok(take(e, id)))?),
+            true => {
+                let take = || self.now(|e, id| Ok(take(e, id)));
+                Some(self.store.once_it_serves(take).await?)
+            }
             false => self.beside(|e, id| Some(take(e, id))),
         };
         let Some((known @ 1.., files)) = taken else {
@@ -43,10 +46,13 @@ impl Txn {
         };
         let whole = rows.whole();
         if self.tracked {
-            self.now(|e, id| {
-                let mut each = ranges[..whole].iter().map(bounds);
-                each.try_for_each(|(start, end)| e.note_scan(id, view, start, end))
-            })?;
+            let note = || {
+                self.now(|e, id| {
+                    let mut each = ranges[..whole].iter().map(bounds);
+                    each.try_for_each(|(start, end)| e.note_scan(id, view, start, end))
+                })
+            };
+            self.store.once_it_serves(note).await?;
         }
         let until = ranges.get(whole).map(|r| &*r.start);
         rows.merge(files.as_deref(), &memory, until, |key, value| {

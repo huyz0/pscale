@@ -189,12 +189,12 @@ impl At<'_> {
     /// [`Txn::try_lock_object`].
     pub async fn try_lock_object(&self, key: &[u8], mode: LockMode) -> Result<bool, StoreError> {
         let Some((a, part)) = &self.part else {
-            return self.txn.try_lock_object(key, mode);
+            return self.txn.try_lock_object(key, mode).await;
         };
         let now = a.state().now;
         let r = async {
             match part {
-                Part::Here(p) => p.try_lock_object(key, mode),
+                Part::Here(p) => p.try_lock_object(key, mode).await,
                 Part::There(p) => p.ask(now, Op::TryLock(key, mode)).await,
             }
         };

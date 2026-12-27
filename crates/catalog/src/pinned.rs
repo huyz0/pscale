@@ -10,7 +10,7 @@ impl Database {
     /// Keeps what `txn`'s statement sees readable until the answer is dropped, for other transactions
     /// too. A group keeps it from the first time it is read there, so each that has tables is read now.
     pub async fn pin(&self, txn: &Txn) -> Result<Pin, Error> {
-        let pin = txn.pin(txn.view()?)?;
+        let pin = txn.pin(txn.look().await?)?;
         let mut groups = BTreeSet::new();
         if self.is_spread() {
             // Not the copy kept here, which may be older than the view.

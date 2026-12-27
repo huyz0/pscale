@@ -35,7 +35,7 @@ impl Sizes<'_> {
         );
         // A read waits for the commits that this group has not heard of yet, which a size does not.
         if self.open.data.is_spread() {
-            let (view, mut few) = (self.txn.view().map_err(store_error)?, Chunk::new());
+            let (view, mut few) = (self.txn.look().await.map_err(store_error)?, Chunk::new());
             let at = self.txn.at(group).await.map_err(store_error)?;
             at.scan(view, lo, hi, &mut few).await.map_err(store_error)?;
         }

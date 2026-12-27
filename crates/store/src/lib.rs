@@ -31,6 +31,7 @@ mod few;
 mod files;
 mod group;
 mod keys;
+mod lapse;
 mod lock;
 mod locked;
 mod many;

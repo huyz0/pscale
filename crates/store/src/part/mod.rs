@@ -106,7 +106,7 @@ impl Part {
 
     async fn holds(&self) -> Result<Stake, StoreError> {
         let r = match self {
-            Part::Here(p) => p.holds(),
+            Part::Here(p) => p.holds().await,
             Part::There(p) => p.holds().await,
         };
         r.map_err(of_part)
@@ -324,7 +324,8 @@ impl Txn {
             StoreError::Txn(TxnError::InFailedTransaction) => Ok(Ended::RolledBack),
             e => Err(e),
         };
-        let home = match self.store.takes_part(&across.home) {
+        let home = || self.store.takes_part(&across.home);
+        let home = match self.store.once_it_serves(home).await {
             Ok(has) => has,
             Err(e) => return Some(failed(e)),
         };

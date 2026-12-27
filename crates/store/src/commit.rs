@@ -26,7 +26,8 @@ impl Txn {
         if !self.is_open() {
             return Err(StoreError::Txn(TxnError::NoSuchTxn));
         }
-        match self.store.slowed(self.id()) {
+        let slowed = || self.store.slowed(self.id());
+        match self.store.once_it_serves(slowed).await {
             Ok(None) => {}
             Ok(Some(wait)) => sleep(wait).await,
             Err(e) => {
@@ -37,6 +38,14 @@ impl Txn {
         let mut patience = None;
         let first = loop {
             let r = self.store.commit(self.id(), &self.waiter, &mut others);
+            if matches!(r, Err(StoreError::NotServing)) {
+                if self.store.resumes().await {
+                    continue;
+                }
+                // Nothing reached the log.
+                self.rollback();
+                return Err(TxnError::NoSuchTxn.into());
+            }
             if let Some(first) = r.transpose() {
                 break first;
             }
@@ -67,7 +76,7 @@ impl Txn {
         if !self.tracked {
             return waiting.await;
         }
-        let limit = self.now(|e, _| Ok(e.participant_timeout()))?;
+        let limit = self.alone(|e, _| Ok(e.participant_timeout()))?;
         let over = patience.get_or_insert_with(|| Box::pin(sleep(limit)));
         tokio::select! {
             biased;

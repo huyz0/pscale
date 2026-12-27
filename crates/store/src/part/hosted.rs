@@ -152,7 +152,7 @@ impl Hosted {
     /// Before a write of the statement whose newest view is `now`.
     pub(super) fn writes(&self, now: Point) -> Result<(), StoreError> {
         if (self.seen().marks.last()).is_none_or(|(seq, _)| *seq != now.seq) {
-            let mark = self.txn.now(Engine::mark)?;
+            let mark = self.txn.alone(Engine::mark)?;
             self.seen().writes(now.seq, mark);
         }
         Ok(())
@@ -246,8 +246,12 @@ impl Hosted {
         self.txn.lock_object_aside(key, mode).await
     }
 
-    pub(crate) fn try_lock_object(&self, key: &[u8], mode: LockMode) -> Result<bool, StoreError> {
-        self.txn.try_lock_object(key, mode)
+    pub(crate) async fn try_lock_object(
+        &self,
+        key: &[u8],
+        mode: LockMode,
+    ) -> Result<bool, StoreError> {
+        self.txn.try_lock_object(key, mode).await
     }
 
     /// [`Txn::lock_newest`], and what is under a `row` at a view that was taken before: none if that
@@ -297,9 +301,12 @@ impl Hosted {
             true => RowsStop::Alone,
             false => e.run_rows(self.txn.id(), view, &ops, (0, 1), None).1,
         };
-        match self.txn.store.with(locks)? {
-            RowsStop::Failed(e) => Err(e.into()),
-            stop => Ok(stop == RowsStop::Done),
+        match self.txn.store.with(locks) {
+            Ok(RowsStop::Failed(e)) => Err(e.into()),
+            Ok(stop) => Ok(stop == RowsStop::Done),
+            // Another will have to wait for the leader to serve.
+            Err(StoreError::NotServing) => Ok(false),
+            Err(e) => Err(e),
         }
     }
 
@@ -411,8 +418,9 @@ impl Hosted {
     }
 
     /// What it has to be committed ([`pscale_txn::Replica::takes_part`]).
-    pub(crate) fn holds(&self) -> Result<Stake, StoreError> {
-        self.txn.store.takes_part(&self.branch)
+    pub(crate) async fn holds(&self) -> Result<Stake, StoreError> {
+        let holds = || self.txn.store.takes_part(&self.branch);
+        self.txn.store.once_it_serves(holds).await
     }
 
     /// So many writes that nobody waits for are done, and why one failed ([`pscale_txn::Replica::arrived`]).

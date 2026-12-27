@@ -33,11 +33,13 @@ impl Txn {
     ) -> Result<Option<usize>, StoreError> {
         let mut looked = Looked::default();
         loop {
-            match self.now(|e, id| e.write_sheet_in(id, sheet, (&mut looked, ROWS_A_TURN)))? {
-                Some(Laid::Whole) => return Ok(None),
-                Some(Laid::There(i)) => return Ok(Some(i)),
-                Some(Laid::Apart) => break,
-                None => {}
+            match self.now(|e, id| e.write_sheet_in(id, sheet, (&mut looked, ROWS_A_TURN))) {
+                Ok(Some(Laid::Whole)) => return Ok(None),
+                Ok(Some(Laid::There(i))) => return Ok(Some(i)),
+                Ok(Some(Laid::Apart)) => break,
+                Ok(None) => {}
+                Err(StoreError::NotServing) if self.store.resumes().await => {}
+                Err(e) => return Err(e),
             }
         }
         let ops = apart(sheet);
@@ -64,6 +66,7 @@ impl Txn {
             let stop;
             (from, stop) = match ran {
                 Ok(ran) => ran,
+                Err(StoreError::NotServing) if self.store.resumes().await => continue,
                 Err(e) => return (from, Err(e)),
             };
             known = match stop {
@@ -94,10 +97,16 @@ impl Txn {
             let lock = |e: &mut Engine, id| e.lock_rows(id, view, ops, how, &mut found);
             if held != IfHeld::Wait {
                 self.wait(Waits::Commit, lock).await?;
-            } else if let Step::Wait(_) = self.now(lock)?
-                && let RowOp::Lock(key, mode) = ops.get(found.len())
-            {
-                found.push(self.lock_current(view, key, mode).await?);
+            } else {
+                let step = match self.now(lock) {
+                    Err(StoreError::NotServing) if self.store.resumes().await => continue,
+                    r => r?,
+                };
+                if let Step::Wait(_) = step
+                    && let RowOp::Lock(key, mode) = ops.get(found.len())
+                {
+                    found.push(self.lock_current(view, key, mode).await?);
+                }
             }
             let stopped = held == IfHeld::Stop && found.last() == Some(&Current::Held);
             if stopped || found.len() == ops.len() || found.len() == from {

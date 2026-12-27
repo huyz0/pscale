@@ -267,7 +267,7 @@ impl Served<'_> {
         }
         let r = self.operate(now, op, out).await;
         if changes && self.holds.is_none() && r.is_ok() {
-            self.holds = self.part.holds().ok();
+            self.holds = self.part.holds().await.ok();
         } else if r.is_err() {
             self.holds = None;
         }
@@ -317,9 +317,9 @@ impl Served<'_> {
             Op::LockObject(key, mode) => part.lock_object(key, mode).await?,
             Op::LockAside(key, mode) => part.lock_object_aside(key, mode).await?,
             Op::TryLock(key, mode) => {
-                let mut got = part.try_lock_object(key, mode)?;
+                let mut got = part.try_lock_object(key, mode).await?;
                 if !got && self.listed.others_caught_up().await {
-                    got = part.try_lock_object(key, mode)?;
+                    got = part.try_lock_object(key, mode).await?;
                 }
                 got.put(out);
             }
@@ -352,7 +352,7 @@ impl Served<'_> {
             Op::Tail(start, end, keys) => part.tail(start, end, keys).await?.put(out),
             Op::Weigh(start, end) => part.weigh(start, end).await.put(out),
             Op::Size(start, end) => part.size(start, end).await?.put(out),
-            Op::Holds => part.holds()?.put(out),
+            Op::Holds => part.holds().await?.put(out),
             Op::Commit(others) => {
                 let ended: Ended = part.commit(others.into_owned()).await?;
                 ended.put(out);

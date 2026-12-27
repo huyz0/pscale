@@ -332,7 +332,7 @@ impl Database {
             // Who changes the row or what memory has of it has the row locked. No gate: whoever wants a number once
             // memory has none waits for the row too.
             let key = STATES.key(self.id(), &[id_datum(*storage)])?;
-            if !txn.try_lock_object(&key, LockMode::Update)? {
+            if !txn.try_lock_object(&key, LockMode::Update).await? {
                 continue;
             }
             let Some(given) = entry.memory().given.take() else {

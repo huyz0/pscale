@@ -79,7 +79,7 @@ impl Txn {
 
     /// Whether it has a snapshot or has written.
     pub fn has_read(&self) -> Result<bool, StoreError> {
-        self.now(Engine::has_read)
+        self.alone(Engine::has_read)
     }
 
     /// Has this transaction, which has not read yet, see what one that began in the same group sees at
