@@ -15,7 +15,7 @@ mod spread;
 use client::Client;
 use nodes::Nodes;
 use pscale_sim::Entropy;
-use spread::{ROWS, define, done, fill, groups};
+use spread::{ROWS, define, done, fill, fill_anew, groups};
 
 fn pick<'a>(r: &mut Entropy, of: &[&'a str]) -> &'a str {
     of[r.below(of.len() as u64) as usize]
@@ -230,8 +230,11 @@ fn queries_answer_the_same_wherever_their_parts_run() {
     let c = &mut nodes.client_of(1, "o");
     define(c);
     fill(c);
+    // Half of the seeds after a `TRUNCATE`, as the nodes tell each other where things lie.
     let seeds = std::env::var("PSCALE_SEEDS").map_or(60, |n| n.parse().unwrap());
-    check(&nodes, 0..seeds);
+    check(&nodes, 0..seeds / 2);
+    fill_anew(c);
+    check(&nodes, seeds / 2..seeds);
 }
 
 /// AC-121: one node runs none, and its rows are fetched.

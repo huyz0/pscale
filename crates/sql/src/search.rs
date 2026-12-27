@@ -66,9 +66,18 @@ pub struct SearchIndex {
     pub columns: Vec<usize>,
     /// The storage parameters given.
     pub options: Options,
+    /// Under which number the search service has it if that is not its id: 0 until the rows of its table are
+    /// all written anew.
+    pub moved: u32,
 }
 
 impl SearchIndex {
+    /// The number that the search service has it under.
+    #[inline]
+    pub fn stored_under(&self) -> u32 {
+        if self.moved == 0 { self.id } else { self.moved }
+    }
+
     /// The column that is searched.
     pub fn key(&self) -> Option<usize> {
         self.columns.first().copied()

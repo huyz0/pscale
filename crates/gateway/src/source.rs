@@ -142,10 +142,33 @@ impl Reader {
         if !self.spread {
             return Ok(None);
         }
-        let table = u32::try_from(table.id).ok();
-        let table = table.and_then(|id| self.catalog.by_id(id));
-        let table = table.ok_or_else(|| corrupt("a table that the catalog lacks"))?;
-        Ok(Some(table))
+        self.known(table).map(Some)
+    }
+
+    /// `table` as the catalog has it.
+    fn known(&self, table: &TableRef) -> Result<&Table> {
+        let id = u32::try_from(table.id).ok();
+        let known = id.and_then(|id| self.catalog.by_id(id));
+        known.map_or_else(
+            || Err(corrupt("a table that the catalog lacks")),
+            |t| Ok(&**t),
+        )
+    }
+
+    /// `table` with where its rows lie and what they lack, which a plan leaves to the catalog.
+    fn here<'t>(&'t self, table: &'t TableRef) -> Result<&'t TableRef> {
+        match table.heap {
+            TableRef::BY_ID => Ok(&self.known(table)?.rows),
+            _ => Ok(table),
+        }
+    }
+
+    /// The number that the search service has index `id` of `table` under.
+    fn search_of(&self, table: &TableRef, id: u64) -> Result<u64> {
+        let all = &self.known(table)?.searches;
+        let index = all.iter().find(|i| u64::from(i.id) == id);
+        let index = index.ok_or_else(|| corrupt("an index that the catalog lacks"))?;
+        Ok(index.stored_under().into())
     }
 
     /// The group of `table`, likewise.
@@ -236,8 +259,12 @@ impl Reader {
         let mut prefix = Vec::with_capacity(key::PREFIX);
         let index = match (index, table.stored_under()?) {
             (0, heap) => heap,
-            // Ids are 32 bits wide in keys.
-            (id, _) => id as u32,
+            (id, _) => {
+                let all = &self.known(table)?.indexes;
+                let index = all.iter().find(|i| u64::from(i.id) == id);
+                let index = index.ok_or_else(|| corrupt("an index that the catalog lacks"))?;
+                index.stored_under()
+            }
         };
         key::begin(&mut prefix, self.db, table.id as u32, index);
         Ok(prefix)
@@ -279,6 +306,7 @@ impl TableSource for Reader {
         if self.is_elsewhere(table.id) {
             return Ok(Box::new(Nothing));
         }
+        let table = self.here(table)?;
         let all = key::all(&self.prefix(table, 0)?);
         let rows = Rows::of(self.chunks(table, all, None)?);
         Ok(self.completed(table, Box::new(rows)))
@@ -294,6 +322,7 @@ impl TableSource for Reader {
         if self.is_elsewhere(table.id) {
             return Ok(false);
         }
+        let table = self.here(table)?;
         let mut k = self.prefix(table, 0)?;
         if !key::find(&mut k, values)? {
             return Ok(false);
@@ -328,6 +357,7 @@ impl TableSource for Reader {
         if self.is_elsewhere(table.id) {
             return Ok(Box::new(Nothing));
         }
+        let table = self.here(table)?;
         let whole = keys.first().map(Vec::len) == Some(index.columns.len());
         let keys = Keys::new(&self.prefix(table, index.id)?, keys)?;
         if index.id == 0 && whole || keys.left().len() == 0 {
@@ -358,6 +388,7 @@ impl TableSource for Reader {
         if self.is_elsewhere(table.id) {
             return Ok(Box::new(Nothing));
         }
+        let table = self.here(table)?;
         let range = key::range(&self.prefix(table, index.id)?, lo, hi)?;
         let chunks = self.chunks(table, range, None)?;
         // The rows themselves are the primary key's index.
@@ -382,6 +413,7 @@ impl TableSource for Reader {
         (query, beside): (&Datum, &[Beside<Vec<Datum>>]),
         rows: usize,
     ) -> Result<Option<Near>> {
+        let table = self.here(table)?;
         let found = near::nearest(self, (table, index), (query, beside, rows))?;
         let Some((keys, all, held)) = found else {
             return Ok(None);
@@ -398,6 +430,7 @@ impl TableSource for Reader {
         index: &NearRef,
         by: (Configuration, &Asked),
     ) -> Result<Option<Counts>> {
+        let table = self.here(table)?;
         ranked::counts(self, (table, index), by)
     }
 
@@ -407,6 +440,7 @@ impl TableSource for Reader {
         any: &[Sought<'_>],
         wanted: Option<&[bool]>,
     ) -> Result<Option<Matched>> {
+        let table = self.here(table)?;
         let Some((found, of)) = matching::matching(self, table, any, wanted)? else {
             return Ok(None);
         };

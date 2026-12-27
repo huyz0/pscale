@@ -48,12 +48,14 @@ pub(crate) fn lock_of(w: &Write) -> Option<LockMode> {
 }
 
 /// The table and the key of the one row that `plan` reads by a primary key known now, in database
-/// `db`; none if it reads anything else, or fails to: that is for the statement to say. Of a divided
-/// table `part` knows the partition with some values of its columns, and where that is stored.
+/// `db`; none if it reads anything else, or fails to: that is for the statement to say. `here`
+/// knows the table and where its rows are stored. Of a divided table `part` knows the partition with some
+/// values of its columns, and where that is stored.
 pub(crate) fn key_of(
     db: u64,
     plan: &PhysicalPlan,
     param: impl Fn(usize) -> Option<Datum>,
+    here: impl FnOnce(u64) -> Option<(u32, u32)>,
     part: impl FnOnce(u64, &[Pin]) -> Option<(u32, u32)>,
 ) -> Option<(u64, Vec<u8>)> {
     let (table, values) = sole_row(plan, param)?;
@@ -66,7 +68,7 @@ pub(crate) fn key_of(
                 .zip(values.iter().cloned());
             part(table.id, &pins.collect::<Vec<_>>())?
         }
-        false => (u32::try_from(table.id).ok()?, table.stored_under().ok()?),
+        false => here(table.id)?,
     };
     let mut k = Vec::with_capacity(key::PREFIX);
     key::begin(&mut k, db, id, heap);
@@ -84,7 +86,8 @@ impl Session {
     ) -> Result<Option<Ahead>> {
         let param = |n: usize| params.get(n.checked_sub(1)?).cloned();
         let part = |id, pins: &_| foresee::stored(foresee::part(&seen.catalog, id, pins)?);
-        let Some((_, key)) = key_of(self.db.data.id(), root(program), param, part) else {
+        let here = |id| foresee::stored(foresee::table(&seen.catalog, id)?);
+        let Some((_, key)) = key_of(self.db.data.id(), root(program), param, here, part) else {
             return Ok(None);
         };
         let table = key::table_of(&key).and_then(|id| seen.catalog.by_id(id));
@@ -122,7 +125,13 @@ mod tests {
             let p = Prepared::new(&c, &all, &planned, sql, &[], &Env::default()).unwrap();
             let program = p.program().unwrap().0;
             let param = |_| Some(Datum::Int4(1));
-            let key = key_of(1, root(program), param, |_, _| None);
+            let key = key_of(
+                1,
+                root(program),
+                param,
+                |id| Some((id as u32, 0)),
+                |_, _| None,
+            );
             assert_eq!(key.map(|(table, _)| table), Some(16_384), "{sql}");
             match program {
                 Program::Write(w) => lock_of(w),

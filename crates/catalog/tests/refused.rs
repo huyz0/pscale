@@ -123,6 +123,17 @@ fn a_catalog_whose_parts_disagree_is_refused() {
             Some("XX001"),
             "an index of no table"
         );
+        put(&store, db.id(), (4, 2), &index, None).await;
+        let moved = [16_384, 20_001, 1 << 30].map(Datum::Int8);
+        put(&store, db.id(), (30, 2), &moved, Some(&[Int8; 3])).await;
+        assert_eq!(
+            read().await.as_deref(),
+            Some("XX001"),
+            "the entries of no index"
+        );
+        // One table alone may be read as another drops an index of it.
+        let mut s = Session::new(&db, ReadCommitted);
+        s.ddl("comment on column t.a is 'one'").await.unwrap();
     });
 }
 
@@ -139,18 +150,33 @@ fn a_catalog_of_another_format_or_without_ids_is_refused() {
             (row[0], row[1]) = (Datum::Int8(id.into()), Datum::Bool(true));
             row
         };
-        dropped(marked(u32::MAX - 1)).await;
-        let last = Arc::new(open().await.unwrap());
-        let mut s = Session::new(&last, ReadCommitted);
-        assert_eq!(code(s.ddl("create table t (a int)").await).0, "54000");
-        drop(s);
-        dropped(marked(u32::MAX)).await;
-        assert_eq!(code(open().await.map(|_| vec![])).0, "54000");
-        let format = [Datum::Int4(1), Datum::Int4(4)];
+        define(&db, &["create table t (a int primary key)"]).await;
+        let (made, anew) = (
+            "create table u (a int)",
+            "alter table t alter a type bigint",
+        );
+        // The last id, the last number for what is written anew, and one that is neither.
+        for (taken, refused) in [
+            ((1 << 30) - 1, [true, false]),
+            ((1 << 31) - 1, [true, true]),
+            (u32::MAX, [true, true]),
+        ] {
+            dropped(marked(taken)).await;
+            let last = Arc::new(open().await.unwrap());
+            for (sql, refused) in [made, anew].into_iter().zip(refused) {
+                let mut s = Session::new(&last, ReadCommitted);
+                match s.ddl(sql).await {
+                    Ok(_) => assert!(!refused, "{sql} after {taken}"),
+                    Err(e) => assert!(refused && code(Err(e)).0 == "54000", "{sql} after {taken}"),
+                }
+                s.undo();
+            }
+        }
+        let format = [Datum::Int4(1), Datum::Int4(5)];
         put(&store, db.id(), (5, 1), &format, Some(&[Int4, Int4])).await;
         let e = code(open().await.map(|_| vec![]));
         assert_eq!(e.0, "XX001");
-        assert_eq!(e.1, "catalog format 4 is not supported");
+        assert_eq!(e.1, "catalog format 5 is not supported");
     });
 }
 

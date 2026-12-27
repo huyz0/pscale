@@ -98,6 +98,11 @@ fn check(s: &Running) {
     assert!(!in_order(&rows(&mut c, join)));
     assert!(in_order(&rows(&mut d, join)));
     rows(&mut c, "rollback");
+    // Rows that lie elsewhere since a `TRUNCATE` are counted there.
+    rows(&mut c, "truncate e");
+    add(&mut c, "e", 0, 60_000);
+    std::thread::sleep(Duration::from_millis(4_100));
+    assert!(!in_order(&rows(&mut c, join)));
 }
 
 #[test]

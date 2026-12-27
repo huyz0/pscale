@@ -191,7 +191,12 @@ impl Database {
         own: &OwnNumbers,
     ) -> Result<(), Error> {
         let is_new = s.storage == 0;
-        s.storage = self.take_id(txn)?;
+        // The first has the number of the sequence, and a later one is none that a database without this change
+        // would have given to something.
+        s.storage = match is_new {
+            true => s.id,
+            false => self.take_number(txn)?,
+        };
         self.put_state(txn, s.storage, state)?;
         own.begin(s.storage, state, is_new.then_some(s.id));
         Ok(())

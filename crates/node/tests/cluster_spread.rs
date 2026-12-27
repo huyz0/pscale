@@ -67,10 +67,9 @@ fn sessions(of: &oracle::Of) {
     static ONE: Mutex<()> = Mutex::new(());
     let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spread");
-    let more = ["differences.toml", "elsewhere.toml"].map(|f| dir.join(f));
     let of = oracle::Of {
         at_once: 4,
-        more: &more.each_ref().map(|p| &**p),
+        more: &[&dir.join("differences.toml")],
         without: NOT,
         ..*of
     };

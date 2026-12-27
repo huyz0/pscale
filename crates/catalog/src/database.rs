@@ -10,13 +10,14 @@ use pscale_store::{Limits, Sight, Start, Store, StoreError, Txn};
 use pscale_txn::{BeginOptions, Isolation, LockMode, SPREAD, TxnError, View};
 
 use crate::Error;
-use crate::ids::Ids;
+use crate::ids::{Ids, STORED};
+use crate::moved::read_moved;
 use crate::numbers::Numbers;
 use crate::shared::Shared;
 use crate::snapshot::Snapshot;
 use crate::stored::{
-    At, CHECKS, Cursor, FIRST_ID, FOREIGN, FORMAT, FORMAT_DIVIDED, HEAPS, INDEXES, SCHEMAS,
-    SEARCHES, SEQUENCES, STATES, TABLES, VERSION, VIEWS, id_datum,
+    At, CHECKS, Cursor, FIRST_ID, FOREIGN, FORMAT, FORMAT_DIVIDED, FORMAT_MOVED, HEAPS, INDEXES,
+    MOVED, SCHEMAS, SEARCHES, SEQUENCES, STATES, TABLES, VERSION, VIEWS, id_datum,
 };
 
 /// The groups that the tables of a database that is spread may lie in.
@@ -47,6 +48,8 @@ pub struct Database {
     pub(crate) groups: Groups,
     /// What it gives its tables and so on.
     ids: Ids,
+    /// What is stored under a number that is not its id.
+    stored: Ids,
     /// The newest version loaded.
     cached: Mutex<Arc<Snapshot>>,
     /// Held while a version is read, so that sessions which meet a new one share its copy.
@@ -91,7 +94,8 @@ impl Database {
             id,
             store,
             groups,
-            ids: Ids::new(FIRST_ID),
+            ids: Ids::after(FIRST_ID - 1),
+            stored: Ids::stored_after(0),
             cached: Mutex::default(),
             loading: tokio::sync::Mutex::default(),
             version_key: VERSION.key(id, &[Datum::Int4(1)])?,
@@ -103,7 +107,7 @@ impl Database {
             let mut c = Cursor::new(row);
             c.int()?;
             let format = c.int()?;
-            if !matches!(format, FORMAT | FORMAT_DIVIDED) {
+            if !matches!(format, FORMAT | FORMAT_DIVIDED | FORMAT_MOVED) {
                 let message = format!("catalog format {format} is not supported");
                 return Err(ExecError::new(SqlState::DataCorrupted, message).into());
             }
@@ -111,36 +115,43 @@ impl Database {
         // Not the newest that is committed: a client that is gone may have left a commit on its way to the
         // log, whose ids are taken. Who reads at a view waits for it.
         let at = At::View(txn.look().await?);
-        let mut last = FIRST_ID - 1;
+        let (mut last, mut last_stored) = (FIRST_ID - 1, 0);
+        let mut taken = |n: u32| match n < STORED {
+            true => last = last.max(n),
+            false => last_stored = last_stored.max(n),
+        };
         for row in TABLES.all(&txn, id, at, None).await?.iter() {
             let mut c = Cursor::new(row);
-            last = last.max(c.id()?);
+            taken(c.id()?);
             if !c.flag()? {
                 c.text()?;
                 c.text()?;
                 c.int()?;
-                last = last.max(c.id_or_null()?.unwrap_or(0));
+                taken(c.id_or_null()?.unwrap_or(0));
             }
         }
         for kind in [INDEXES, SEARCHES, CHECKS, SEQUENCES, HEAPS, FOREIGN] {
             for row in kind.all(&txn, id, at, None).await?.iter() {
                 let mut c = Cursor::new(row);
                 c.id()?;
-                last = last.max(c.id()?);
+                taken(c.id()?);
             }
         }
         for row in SCHEMAS.all(&txn, id, at, None).await?.iter() {
             let mut c = Cursor::new(row);
             c.text()?;
-            last = last.max(c.id()?);
+            taken(c.id()?);
         }
         for kind in [STATES, VIEWS] {
             for row in kind.all(&txn, id, at, None).await?.iter() {
-                last = last.max(Cursor::new(row).id()?);
+                taken(Cursor::new(row).id()?);
             }
         }
-        let next = last.checked_add(1).ok_or_else(no_more_ids)?;
-        db.ids = Ids::new(next);
+        for row in MOVED.all(&txn, id, at, None).await?.iter() {
+            taken(read_moved(row)?[2]);
+        }
+        db.ids = Ids::after(last);
+        db.stored = Ids::stored_after(last_stored);
         Ok(db)
     }
 
@@ -194,11 +205,20 @@ impl Database {
 
     /// An id for something new that `txn` defines. If `txn` is rolled back others may get it.
     pub(crate) fn take_id(&self, txn: &Txn) -> Result<u32, Error> {
+        self.take_of(&self.ids, txn)
+    }
+
+    /// The same for a number under which something is stored that has an id already.
+    pub(crate) fn take_number(&self, txn: &Txn) -> Result<u32, Error> {
+        self.take_of(&self.stored, txn)
+    }
+
+    fn take_of(&self, all: &Ids, txn: &Txn) -> Result<u32, Error> {
         if self.is_spread() {
             // Another group may have rows under it for a while after the rollback.
-            return self.ids.take().ok_or_else(no_more_ids);
+            return all.take().ok_or_else(no_more_ids);
         }
-        let (id, first) = self.ids.take_for(txn.id()).ok_or_else(no_more_ids)?;
+        let (id, first) = all.take_for(txn.id()).ok_or_else(no_more_ids)?;
         if let Some(taken) = first {
             txn.keep(taken);
         }
@@ -213,7 +233,7 @@ impl Database {
     /// Marks the catalog changed by `txn`: the commit makes a new version.
     pub(crate) async fn bump(&self, txn: &Txn) -> Result<(), Error> {
         let mut format = self.format(txn).await?;
-        if format != FORMAT_DIVIDED {
+        if format != FORMAT_MOVED {
             // Whoever raises it waits for this transaction, or has done so by the time that this has the lock.
             txn.lock_object(&self.format_key()?, LockMode::Share)
                 .await?;
@@ -237,15 +257,16 @@ impl Database {
         VERSION.key(self.id, &[Datum::Int4(2)])
     }
 
-    /// The database is one that has divided tables from now on, for good.
-    pub(crate) async fn raise_format(&self, txn: &Txn) -> Result<(), Error> {
-        if self.format(txn).await? == FORMAT_DIVIDED {
+    /// The database is one of format `to`, or a later one, from now on, for good.
+    pub(crate) async fn raise_format(&self, txn: &Txn, to: i32) -> Result<(), Error> {
+        if self.format(txn).await? >= to {
             return Ok(());
         }
         txn.lock_object(&self.format_key()?, LockMode::Update)
             .await?;
-        let row = [Datum::Int4(1), Datum::Int4(FORMAT_DIVIDED)];
-        VERSION.put(txn, self.id, &row)
+        // Another may have raised it further meanwhile.
+        let to = to.max(self.format(txn).await?);
+        VERSION.put(txn, self.id, &[Datum::Int4(1), Datum::Int4(to)])
     }
 
     /// Takes the lock on table `id` that `mode` asks for: `Share` to write its rows,

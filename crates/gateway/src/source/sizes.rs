@@ -188,7 +188,11 @@ impl Catalog for Sized<'_> {
             return Some(s.rows);
         }
         let weight = match &table.divided {
-            None => self.weigh((table.id, table.heap)),
+            None => {
+                // Plans do not say where the rows are.
+                let own = self.catalog.by_id(table.id);
+                self.weigh((table.id, own.map_or(table.heap, |t| t.def.heap)))
+            }
             Some(d) => self.weigh_parts(d),
         };
         let Some(Weight { keys, own }) = weight else {

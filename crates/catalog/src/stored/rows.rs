@@ -1,6 +1,8 @@
 //! Rows as they are read.
 
 use super::*;
+use pscale_exec::row::Decoder;
+use pscale_exec::types::Datum;
 
 /// Decoded rows of one table.
 pub(crate) struct Rows {

@@ -44,7 +44,7 @@ fn ask_of<T>(
     let range = about::rows_of(of.db, (table.id as u32, table.stored_under()?));
     let asked = Asked {
         range: &range,
-        index: index.id,
+        index: of.search_of(table, index.id)?,
         read: &|key, row| texts.read(key, row, included),
         row: ROW + READ,
         sought: None,

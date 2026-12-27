@@ -173,6 +173,7 @@ fn case(r: &mut Entropy) -> Case {
         columns: index.columns.clone(),
         classes: Vec::new(),
         unique: index.unique,
+        moved: 0,
     };
     let (mut own, mut entry, mut value) = (Vec::new(), Vec::new(), Vec::new());
     row_key(&mut own, 3, &table, &row).unwrap();

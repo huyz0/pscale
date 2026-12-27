@@ -9,7 +9,7 @@ use pscale_exec::divide::Share;
 use pscale_exec::plan::{PhysicalPlan, TableRef, code};
 use pscale_exec::types::{Datum, Field, SqlType, TypeKind};
 use pscale_exec::{ExecError, SqlState};
-use pscale_sql::Division;
+use pscale_sql::{Division, IndexDef};
 
 use super::said::{self, Came, How, Item, Known};
 
@@ -114,6 +114,18 @@ fn reference(id: u64, heap: u32) -> TableRef {
     }
 }
 
+/// What is said of an index: where its entries are.
+fn index(id: u32, moved: u32) -> IndexDef {
+    IndexDef {
+        id,
+        name: String::new(),
+        columns: Vec::new(),
+        classes: Vec::new(),
+        unique: false,
+        moved,
+    }
+}
+
 /// A node hears of the partitions that it leads, and of the others which rows they have.
 #[test]
 fn a_node_is_told_of_the_tables_and_of_its_partitions() {
@@ -129,17 +141,30 @@ fn a_node_is_told_of_the_tables_and_of_its_partitions() {
             share: share(r),
             indexes: vec![(5, 50 + r)],
         };
-        let mut t = said::table(reference(u64::from(11 + r), r), None, Some(part)).unwrap();
+        let mut t = said::table(
+            reference(u64::from(11 + r), r),
+            vec![index(50 + r, 70 * r)],
+            None,
+            Some(part),
+        )
+        .unwrap();
         t.group = u64::from(1 + r % 2);
         t
     };
     let divided = said::table(
         reference(10, TableRef::DIVIDED),
+        Vec::new(),
         Some(Arc::clone(&by)),
         None,
     );
     let divided = divided.unwrap();
-    let copied = said::table(reference(20, 4), None, None).unwrap();
+    let copied = said::table(
+        reference(20, 4),
+        vec![index(21, 9), index(22, 0)],
+        None,
+        None,
+    )
+    .unwrap();
     let catalog = Snapshot::of(7, (0..3).map(part));
     let how = How {
         memory: 1 << 20,
@@ -160,12 +185,14 @@ fn a_node_is_told_of_the_tables_and_of_its_partitions() {
     assert_eq!((told.how, &told.plan), (how, &plan));
     let table = told.catalog.by_id(10).unwrap();
     assert_eq!(table.def.divided.as_deref(), Some(&*by));
-    assert_eq!(told.catalog.by_id(20).unwrap().rows, copied.rows);
+    let got = told.catalog.by_id(20).unwrap();
+    assert_eq!((&got.rows, &got.indexes), (&copied.rows, &copied.indexes));
     for r in 0..3 {
         let got = told.catalog.by_id(11 + r);
         let want = catalog.by_id(11 + r).filter(|t| t.group == 1);
         assert_eq!(got.map(|t| &t.rows), want.map(|t| &t.rows), "{r}");
         assert_eq!(got.map(|t| &t.part), want.map(|t| &t.part), "{r}");
+        assert_eq!(got.map(|t| &t.indexes), want.map(|t| &t.indexes), "{r}");
     }
     for end in 0..said.len() {
         assert!(said::read(&said[..end]).is_none(), "{end} of {tables}");

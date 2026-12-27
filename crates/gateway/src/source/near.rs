@@ -81,7 +81,7 @@ pub(super) fn nearest(
     let bytes = 4 * u64::from(vectors.dims);
     let asked = Asked {
         range: &range,
-        index: index.id,
+        index: of.search_of(table, index.id)?,
         read: &|key, row| vectors.read(key, row, &included),
         row: ROW + Duration::from_nanos(bytes / BYTES_PER_NANO),
         sought: None,

@@ -150,6 +150,7 @@ impl Table {
             columns: self.rows.primary_key.clone(),
             classes: Vec::new(),
             unique: true,
+            moved: 0,
         })
     }
 

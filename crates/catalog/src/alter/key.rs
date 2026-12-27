@@ -105,6 +105,7 @@ impl Change<'_> {
             columns: ordinals,
             classes: Vec::new(),
             unique: true,
+            moved: 0,
         };
         match self.out.filled.is_empty() && self.out.rewritten.is_none() {
             _ if self.divided => {}
@@ -202,7 +203,7 @@ impl Change<'_> {
             ];
             let uses = db.uses_of_parts(txn, &of, &[], path).await?;
             db.let_go(txn, cascade, &gone, &uses, self.notices).await?;
-            db.link_again(txn, self.id, id, None).await?;
+            db.unlink(txn, self.id, id).await?;
             db.release(txn, &def.schema, name).await?;
             db.mark(txn, id)?;
         }

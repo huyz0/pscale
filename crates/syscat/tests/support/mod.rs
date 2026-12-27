@@ -24,6 +24,7 @@ fn table(n: u32, id: u32) -> Table {
         columns: vec![1, 3],
         classes: Vec::new(),
         unique: false,
+        moved: 0,
     };
     let check = CheckDef {
         id: id + 3,

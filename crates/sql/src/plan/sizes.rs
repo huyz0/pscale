@@ -56,6 +56,12 @@ impl Bound {
     }
 }
 
+/// The bytes of what the rows of `tables` lack, which a plan may keep after the catalog has let it go. A
+/// catalog that others share has none of that in what it gives.
+pub(crate) fn lacked<'t>(tables: impl Iterator<Item = &'t Arc<TableDef>>) -> usize {
+    tables.flat_map(|t| &t.short).map(|s| s.growth()).sum()
+}
+
 impl Sizes {
     /// Whether one of the tables has many times the rows it had, or few of them, or its rows are
     /// known only now.
@@ -96,6 +102,6 @@ impl Sizes {
 
     /// A rough size in bytes.
     pub(crate) fn bytes(&self) -> usize {
-        size_of_val(&self.0[..])
+        size_of_val(&self.0[..]) + lacked(self.0.iter().map(|(t, _)| t))
     }
 }

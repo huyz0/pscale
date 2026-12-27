@@ -90,9 +90,9 @@ fn a_literal_kept_in_the_plan_counts_its_text() {
     assert!(grown <= 2 * 4_000 + 1_000, "{grown}");
 }
 
-/// A plan keeps what the rows of its tables lack after the catalog has other values.
+/// A plan has nothing of what the rows of its tables lack: databases with other values use it too.
 #[test]
-fn what_rows_lack_counts() {
+fn what_rows_lack_is_in_no_plan() {
     let of = |n: usize, sql: &str| {
         let mut c = MemCatalog::new();
         c.apply_ddl("create table old (a int4 primary key, b text)")
@@ -110,6 +110,6 @@ fn what_rows_lack_counts() {
         "update old set b = 'c'",
         "delete from old where a = 1",
     ] {
-        assert!(of(100_000, sql) - of(1, sql) >= 99_999, "{sql}");
+        assert_eq!(of(100_000, sql), of(1, sql), "{sql}");
     }
 }

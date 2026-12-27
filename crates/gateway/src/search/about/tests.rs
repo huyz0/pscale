@@ -60,6 +60,7 @@ fn index(metric: Metric) -> SearchIndex {
         holds: Holds::Vector(metric),
         columns: vec![2],
         options: Options::default(),
+        moved: 0,
     }
 }
 

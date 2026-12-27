@@ -185,10 +185,11 @@ impl Session {
                 let row = elsewhere.then(|| {
                     let param = |n: usize| params.iter().chain(literals).nth(n.checked_sub(1)?);
                     let param = |n| param(n).cloned();
+                    let here = |id| foresee::stored(foresee::table(&self.db.data.cached(), id)?);
                     let part = |id, pins: &_| {
                         foresee::stored(foresee::part(&self.db.data.cached(), id, pins)?)
                     };
-                    ahead::key_of(self.db.data.id(), ahead::root(program), param, part)
+                    ahead::key_of(self.db.data.id(), ahead::root(program), param, here, part)
                 });
                 let row = row.flatten().filter(|(table, _)| *table == w.table.id);
                 Some((

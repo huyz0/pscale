@@ -209,7 +209,8 @@ impl Catalog for Snapshot {
     }
 
     fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>> {
-        self.find(schema, name).map(|t| Arc::clone(&t.def))
+        let all = self.defined.planned().names.get(schema)?;
+        all.get(name).map(|t| Arc::clone(&t.def))
     }
 
     fn view(&self, schema: &str, name: &str) -> Option<Arc<ViewDef>> {
@@ -217,7 +218,8 @@ impl Catalog for Snapshot {
     }
 
     fn table_by_id(&self, id: u32) -> Option<Arc<TableDef>> {
-        self.by_id(id).map(|t| Arc::clone(&t.def))
+        let all = &self.defined.planned().ids;
+        all.get(&id).map(|t| Arc::clone(&t.def))
     }
 
     fn view_by_id(&self, id: u32) -> Option<Arc<ViewDef>> {

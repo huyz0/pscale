@@ -154,7 +154,7 @@ fn nothing_is_left_of_a_key_that_went() {
     });
 }
 
-/// A key goes by an index, which stays the right one when it is built anew.
+/// A key goes by an index, which stays the one that it is when it is built anew.
 #[test]
 fn a_key_follows_the_index_that_it_goes_by() {
     run(async {
@@ -175,9 +175,9 @@ fn a_key_follows_the_index_that_it_goes_by() {
         let first = by(&*seen(&db).await);
         define(&db, &["alter table p alter a type bigint"]).await;
         let second = by(&*seen(&db).await);
-        assert_ne!(first, second);
+        assert_eq!(first, second);
         define(&db, &["alter table p alter id type bigint"]).await;
-        assert_ne!(second, by(&*seen(&db).await));
+        assert_eq!(second, by(&*seen(&db).await));
         // The types no longer go together.
         let mut s = Session::new(&db, ReadCommitted);
         let e = code(s.ddl("alter table c alter p type text").await);

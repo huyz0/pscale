@@ -1,6 +1,6 @@
 //! What somebody keeps with a transaction, to hear how it ended.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, PoisonError};
 
 use crate::txn::Txn;
 
@@ -11,22 +11,23 @@ pub trait Kept: Send + Sync {
     fn over(&self, rolled_back: bool);
 }
 
-/// What a transaction keeps, if anything.
+/// What a transaction keeps, if anything: a few at most.
 #[derive(Default)]
-pub(crate) struct Keeps(OnceLock<Box<dyn Kept>>);
+pub(crate) struct Keeps(Mutex<Vec<Box<dyn Kept>>>);
 
 impl Keeps {
-    /// Tells it, once the store has let go of what was rolled back.
+    /// Tells each, once the store has let go of what was rolled back.
     pub(crate) fn over(&self, rolled_back: bool) {
-        if let Some(kept) = self.0.get() {
+        for kept in &*self.0.lock().unwrap_or_else(PoisonError::into_inner) {
             kept.over(rolled_back);
         }
     }
 }
 
 impl Txn {
-    /// Keeps `what`, which hears of its end. The first is kept, and another one dropped.
+    /// Keeps `what`, which hears of its end.
     pub fn keep(&self, what: Box<dyn Kept>) {
-        _ = self.kept.0.set(what);
+        let mut kept = self.kept.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.push(what);
     }
 }

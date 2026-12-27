@@ -122,6 +122,7 @@ mod tests {
                 columns: vec![0],
                 classes: Vec::new(),
                 unique: false,
+                moved: 0,
             }],
             rows: None,
             short: None,

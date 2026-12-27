@@ -26,6 +26,7 @@ mod ids;
 mod index;
 pub mod key;
 mod lock;
+mod moved;
 mod names;
 mod notes;
 mod numbers;

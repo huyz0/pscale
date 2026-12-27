@@ -4,7 +4,9 @@ mod session;
 
 use std::sync::Arc;
 
-use pscale_catalog::{Database, Directory, Shared, Snapshot};
+use pscale_catalog::{Database, Directory, Shared, Snapshot, Table};
+use pscale_exec::types::Datum;
+use pscale_sql::{Catalog, TableDef};
 use pscale_store::Store;
 use pscale_txn::Isolation::ReadCommitted;
 use session::common::{Disk, open, run};
@@ -84,7 +86,8 @@ fn equal_schemas_are_one_and_a_change_parts_only_what_it_changes() {
         let y = now(1).await;
         assert_eq!(common(&x, &y), 2);
         shared.sweep();
-        assert_eq!(shared.len(), (2, 1), "the old ones are gone");
+        // One more of what rows of before lack, without that.
+        assert_eq!(shared.len(), (3, 2), "the old ones are gone");
 
         // One of its own changes no other table, and a comment nothing.
         define(&all[1], &["comment on table a is 'mine'"]).await;
@@ -96,7 +99,7 @@ fn equal_schemas_are_one_and_a_change_parts_only_what_it_changes() {
         let y = now(1).await;
         assert_eq!(common(&x, &y), 1);
         shared.sweep();
-        assert_eq!(shared.len(), (3, 2));
+        assert_eq!(shared.len(), (5, 4));
 
         // AC-802.
         drop((x, y, all));
@@ -132,6 +135,52 @@ fn a_migration_that_failed_and_ran_again_gives_the_same() {
         }
         shared.sweep();
         assert_eq!(shared.len(), (3, 1));
+    });
+}
+
+/// AC-803, AC-811: likewise if a transaction takes ids and numbers for what is written anew, whichever comes first, and
+/// whether it stays or not.
+#[test]
+fn ids_come_back_from_who_took_numbers_too() {
+    const ANEW: &str = "alter table t alter a type bigint";
+    const MORE: &str = "create table more (a int unique)";
+    const BACK: &str = "alter table t alter a type int";
+    run(async {
+        for order in [[ANEW, MORE], [MORE, ANEW]] {
+            for ends in [false, true] {
+                let (store, shared) = (open(&Disk::default()), Shared::default());
+                let all = databases(&store, &["x", "y"], &shared).await;
+                for (n, db) in all.iter().enumerate() {
+                    define(db, &["create table t (a int, b int unique)"]).await;
+                    let mut s = Session::new(db, ReadCommitted);
+                    let first = if n == 0 { [MORE, ANEW] } else { order };
+                    for sql in first {
+                        s.ddl(sql).await.unwrap();
+                    }
+                    if ends {
+                        s.commit().await;
+                        define(db, &["drop table more", BACK]).await;
+                    } else {
+                        s.undo();
+                    }
+                    if n == 1 {
+                        // It fails, and is run again.
+                        let mut s = Session::new(db, ReadCommitted);
+                        for sql in order {
+                            s.ddl(sql).await.unwrap();
+                        }
+                        s.undo();
+                    }
+                    define(db, &["create table last (a serial unique)"]).await;
+                    define(db, &[ANEW]).await;
+                }
+                let of = async |db: &Database| -> Vec<_> {
+                    let all = db.last_committed().await.unwrap();
+                    all.tables().map(|t| (t.def.id, t.def.heap)).collect()
+                };
+                assert_eq!(of(&all[0]).await, of(&all[1]).await, "{order:?} {ends}");
+            }
+        }
     });
 }
 
@@ -234,8 +283,126 @@ fn what_differs_in_one_thing_is_not_taken_for_the_same() {
             }
             kept.push(seen);
         }
+        // No two make plans from the same.
+        for (n, one) in kept.iter().enumerate() {
+            for other in &kept[..n] {
+                assert!(!is_planned_alike(one, other), "{:?}", all[n]);
+            }
+        }
         shared.sweep();
-        assert_eq!(shared.len().1, all.len());
+        // Two have a column that rows of before lack.
+        assert_eq!(shared.len().1, all.len() + 2);
+    });
+}
+
+/// Whether two have one set of plans.
+fn is_planned_alike(a: &Snapshot, b: &Snapshot) -> bool {
+    Arc::ptr_eq(a.plans().unwrap(), b.plans().unwrap())
+}
+
+/// All that plans are made from.
+fn planned(s: &Snapshot) -> Vec<Arc<TableDef>> {
+    let one = |t: &Arc<Table>| {
+        let def = s.table_by_id(t.def.id).unwrap();
+        assert!(Arc::ptr_eq(&def, &s.table("public", &def.name).unwrap()));
+        def
+    };
+    s.tables().map(one).collect()
+}
+
+/// AC-811: what each database has of its own after such a change parts it from no other: the same is planned
+/// from, and what is made later has the same ids.
+#[test]
+fn where_things_lie_and_what_rows_lack_parts_no_plans() {
+    const TABLES: [&str; 6] = [
+        "create table t (id bigserial primary key, n int unique, v text, near vector(2))",
+        "create index t_near on t using hnsw (near vector_l2_ops)",
+        "create table bare (a int)",
+        "create index t_v on t (v)",
+        "create table u (id int primary key, t bigint references t)",
+        "create materialized view m as select id, v from t",
+    ];
+    let changes: [&[&str]; 7] = [
+        &["truncate bare"],
+        &["truncate t cascade"],
+        &["truncate t restart identity cascade"],
+        &["alter table t add column at timestamptz default now()"],
+        &["alter table t alter n type bigint"],
+        &["alter sequence t_id_seq restart"],
+        &["truncate t, u", "truncate t restart identity cascade"],
+    ];
+    run(async {
+        for change in changes {
+            let (store, shared) = (open(&Disk::default()), Shared::default());
+            let all = databases(&store, &["x", "y", "z"], &shared).await;
+            for (n, db) in all.iter().enumerate() {
+                define(db, &TABLES).await;
+                let mut s = Session::new(db, ReadCommitted);
+                // Those of the last are few, so that a `TRUNCATE` deletes them where they are.
+                for i in 0..[700, 600, 3][n] {
+                    let row = [
+                        Datum::Int8(i),
+                        Datum::Int4(i as i32),
+                        Datum::Text("v".into()),
+                        Datum::Null,
+                    ];
+                    s.insert("t", &row).await;
+                }
+                // It has a row id, and no index.
+                for i in 0..[1_100, 1_100, 3][n] {
+                    s.insert("bare", &[Datum::Int4(1), Datum::Int8(i)]).await;
+                }
+                s.commit().await;
+            }
+            // A change more in one, which takes no id.
+            define(&all[1], &["truncate t cascade"]).await;
+            let mut s = Session::new(&all[1], ReadCommitted);
+            for i in 0..600 {
+                let row = [
+                    Datum::Int8(i),
+                    Datum::Int4(i as i32),
+                    Datum::Text("v".into()),
+                    Datum::Null,
+                ];
+                s.insert("t", &row).await;
+            }
+            s.commit().await;
+            // What leaves the definitions as they are may be done in some of them alone.
+            let is_all = change[0].starts_with("alter table");
+            for db in &all[..if is_all { 3 } else { 2 }] {
+                define(db, change).await;
+            }
+            let last = ["create table last (a serial primary key, b int unique)"];
+            for db in &all {
+                define(db, &last).await;
+            }
+            let mut seen = Vec::new();
+            for db in &all {
+                seen.push(db.last_committed().await.unwrap());
+                let own = Database::open(store.clone(), db.id()).await.unwrap();
+                let own = own.last_committed().await.unwrap();
+                assert_eq!(said(seen.last().unwrap()), said(&own), "{change:?}");
+            }
+            assert_ne!(said(&seen[0]), said(&seen[1]), "{change:?}");
+            for other in &seen[1..] {
+                assert!(is_planned_alike(&seen[0], other), "{change:?}");
+                let both = planned(&seen[0]).into_iter().zip(planned(other));
+                for (a, b) in both {
+                    assert!(Arc::ptr_eq(&a, &b), "{change:?} {}", a.name);
+                }
+            }
+            for t in planned(&seen[1]) {
+                let moved = t.indexes.iter().any(|i| i.moved > 0);
+                assert!(t.heap == 0 && t.short.is_none() && !moved, "{change:?}");
+            }
+            // One that has a table more has other plans.
+            define(&all[1], &["create table own (a int)"]).await;
+            let own = all[1].last_committed().await.unwrap();
+            assert!(!is_planned_alike(&seen[0], &own));
+            drop((seen, own, all));
+            shared.sweep();
+            assert!(shared.is_empty(), "{change:?}");
+        }
     });
 }
 

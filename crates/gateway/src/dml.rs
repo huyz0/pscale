@@ -387,7 +387,7 @@ impl Target<'_> {
     }
 }
 
-/// The id of the index that `key` is of, or the number that the table's rows are stored under.
+/// The number that the entries of the index that `key` is of are stored under, or the number that the table's rows are stored under.
 fn index_of(key: &[u8]) -> u32 {
     let id = key[..PREFIX].last_chunk().expect("a key has a prefix");
     u32::from_be_bytes(*id)
