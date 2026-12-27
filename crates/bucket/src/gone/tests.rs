@@ -50,13 +50,19 @@ fn stretches_that_touch_become_one() {
 fn a_put_cuts_its_stretch_in_two() {
     let mut g = Gone::default();
     g.put(b"c");
-    g.note(range("b", "f"), ts(5), 10);
+    g.note(range("b", "f"), ts(5), 100);
     g.put(b"a");
     g.put(b"f");
     assert_eq!(seen(&g, 5), [range("b", "f")], "not in it");
     g.put(b"d");
     assert_eq!(seen(&g, 5), [range("b", "d"), range("d\0", "f")]);
-    assert!(g.0.values().all(|s| s.passed == 5), "half each");
+    let passed = |g: &Gone| g.0.values().map(|s| s.passed).collect::<Vec<_>>();
+    assert_eq!(passed(&g), [88, 12], "most lay before it");
+    // Rows put behind one another leave no train of short ones.
+    let mut long = Gone::default();
+    long.note(range("a", "z"), ts(5), 100);
+    (b'b'..b'y').for_each(|k| long.put(&[k]));
+    assert_eq!(passed(&long), [88, 11, 1]);
     g.put(b"b");
     g.put(b"d\0");
     assert_eq!(seen(&g, 5), [range("b\0", "d"), range("d\0\0", "f")]);
@@ -106,6 +112,42 @@ fn the_one_that_saves_least_goes_first() {
         all.iter().filter(|r| r.start.starts_with(b"020")).count(),
         1
     );
+}
+
+#[test]
+fn a_trail_notes_no_more_than_are_kept() {
+    let mut t = Trail::default();
+    t.note_from(1);
+    let mut noted = 0;
+    for k in 0..2 * MOST as u8 {
+        t.pass(1, &[k, 0], Bound::Unbounded);
+        noted += usize::from(t.row(&[k, 1]).is_some());
+    }
+    assert_eq!(noted, MOST);
+}
+
+#[test]
+fn the_next_stretch_after_a_key_is_found() {
+    let mut g = Gone::default();
+    assert_eq!(g.next_after(b"a"), None);
+    g.note(range("b", "d"), ts(5), 10);
+    g.note(range("f", "h"), ts(3), 10);
+    for (key, found) in [
+        ("a", 0),
+        ("b", 0),
+        ("c", 0),
+        ("d", 1),
+        ("f", 1),
+        ("g", 1),
+        ("h", 2),
+    ] {
+        let all = [(range("b", "d"), ts(5)), (range("f", "h"), ts(3))];
+        assert_eq!(
+            g.next_after(key.as_bytes()),
+            all.get(found).cloned(),
+            "{key}"
+        );
+    }
 }
 
 #[test]

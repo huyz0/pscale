@@ -5,7 +5,8 @@ mod common;
 use std::sync::Arc;
 
 use common::*;
-use pscale_bucket::{At, MergeScan, Passed, View};
+use proptest::prelude::*;
+use pscale_bucket::{At, Gone, MergeScan, Passed, View};
 use pscale_sst::KeyRange;
 
 /// Files with rows 0 to 299, of which 50 to 249 are deleted since.
@@ -153,5 +154,187 @@ fn deleted_rows_among_others_are_not_added_up() {
         let (_, passed) = scan(Some(&f), &[], KeyRange::all(), entries, None);
         // All but the last, which has no end.
         assert_eq!(passed.len(), 33);
+    }
+}
+
+/// A row in memory among deleted ones in files: the files' side is past all of them before it comes.
+#[test]
+fn a_row_of_memory_among_deleted_ones_parts_them() {
+    let f = files();
+    let row: Option<&[u8]> = Some(b"m");
+    let all = |new: &[u32]| {
+        let mut all: Vec<u32> = (0..50).chain(250..300).chain(new.iter().copied()).collect();
+        all.sort_unstable();
+        keys(all)
+    };
+    let of = |new: &[u32]| {
+        let memory: Vec<_> = new.iter().map(|&i| (i, row)).collect();
+        let (rows, passed) = scan(Some(&f), &memory, KeyRange::all(), 64, None);
+        assert_eq!(rows, all(new));
+        passed
+    };
+    // Each side has half of what was passed, wherever the row is.
+    assert_eq!(
+        of(&[150]),
+        [(behind(53, 150), 200), (behind(150, 250), 200)]
+    );
+    let parts = [
+        (behind(53, 100), 200),
+        (behind(100, 200), 100),
+        (behind(200, 250), 100),
+    ];
+    assert_eq!(of(&[100, 200]), parts);
+    // Before the first of them it is none among them.
+    let passed = of(&[50]);
+    assert_eq!(passed, [(behind(53, 250), 400)]);
+    // The last chunk ends with some that no row follows.
+    let (rows, passed) = scan(Some(&f), &[(100, row)], range(60, 200), 64, None);
+    assert_eq!(rows, keys([100]));
+    assert_eq!(passed, [(range(60, 100), 140), (behind(100, 200), 140)]);
+    // A delete in memory of a row that the files have is told with the others.
+    let (_, passed) = scan(Some(&f), &[(250, None)], KeyRange::all(), 64, None);
+    assert_eq!(passed, [(behind(53, 251), 401)]);
+}
+
+/// The rows of a scan of all that goes around `gone`, in chunks of `chunk` rows of memory.
+fn around(
+    f: &Files,
+    memory: Memory<'_>,
+    gone: &Gone,
+    chunk: usize,
+    mut pause: impl FnMut() -> bool,
+) -> Vec<Vec<u8>> {
+    let mut scan = MergeScan::new(KeyRange::all(), ts(5)).with_chunk_rows(chunk);
+    let mut rows = vec![];
+    let mut filled = false;
+    while scan.rest().is_some() {
+        scan.chunk(|r, out| {
+            let next = gone.first_in(r, ts(5), |_| true);
+            let end = next
+                .as_ref()
+                .map_or(r.end.clone(), |g| Some(g.start.clone()));
+            let here = KeyRange {
+                start: r.start.clone(),
+                end,
+            };
+            out.go_around(next);
+            for (i, v) in memory.iter().filter(|(i, _)| here.contains(&k(*i))) {
+                if !out.push(&k(*i), *v) {
+                    break;
+                }
+            }
+            Ok::<_, ()>(Some(f.view.clone()))
+        })
+        .unwrap();
+        loop {
+            if !std::mem::take(&mut filled) && pause() {
+                scan.pause();
+            }
+            match scan.advance().unwrap() {
+                At::Row => {
+                    rows.push(scan.row().0.to_vec());
+                    scan.run(|k, _, _| {
+                        rows.push(k.to_vec());
+                        rows.len() % 7 != 0
+                    })
+                    .unwrap();
+                }
+                At::Fill => {
+                    f.world.run(scan.fill()).unwrap();
+                    filled = true;
+                }
+                At::End => break,
+            }
+        }
+    }
+    rows
+}
+
+/// Going around many short stretches asks the store for no more than walking through them.
+#[test]
+fn many_stretches_cost_no_request() {
+    let mut world = World::new(96);
+    world.writer.block_size = 4096;
+    let n = 60 * 240;
+    let rows: Vec<Row> = (0..n).map(|i| (k(i), 1, Some(vec![7; 100]))).collect();
+    world.file(1, &rows, &KeyRange::all());
+    let dead = |i: &u32| i % 240 < 40;
+    let deleted: Vec<Row> = (0..n).filter(dead).map(|i| (k(i), 2, None)).collect();
+    world.file(0, &deleted, &KeyRange::all());
+    let live = keys((0..n).filter(|i| !dead(i)));
+    let mut gone = Gone::default();
+    let mut gets = vec![];
+    for noted in [false, true] {
+        if noted {
+            (0..60).for_each(|i| gone.note(range(i * 240, i * 240 + 40), ts(2), 80));
+        }
+        let before = world.gets();
+        // Its cache is cold.
+        let view = world.view();
+        let f = Files { world, view };
+        assert_eq!(around(&f, &[], &gone, 2048, || false), live);
+        world = f.world;
+        gets.push(world.gets() - before);
+    }
+    assert!(gets[1] <= gets[0], "{gets:?}");
+    // One long stretch is not read at all.
+    gone.clear();
+    gone.note(range(500, n - 500), ts(2), 80);
+    let before = world.gets();
+    let view = world.view();
+    let f = Files { world, view };
+    let some = keys((0..n).filter(|i| !dead(i) && !(500..n - 500).contains(i)));
+    assert_eq!(around(&f, &[], &gone, 2048, || false), some);
+    let few = f.world.gets() - before;
+    assert!(few < gets[0], "{few} of {gets:?}");
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    /// It finds each row outside of the stretches and none in them, whatever lies there, wherever
+    /// blocks, files and chunks end.
+    #[test]
+    fn a_scan_finds_what_lies_beside_the_stretches(
+        files in proptest::collection::vec(proptest::collection::btree_map(0u32..200, any::<bool>(), 0..150), 1..4),
+        memory in proptest::collection::btree_map(0u32..200, any::<bool>(), 0..30),
+        gaps in proptest::collection::vec((0u32..40, 1u32..60), 0..8),
+        block in prop_oneof![Just(96usize), Just(1024)], chunk in 1usize..12,
+        pauses in proptest::collection::vec(any::<bool>(), 1..6), split in proptest::option::of(0u32..200),
+    ) {
+        let mut world = World::new(block);
+        let mut state = std::collections::BTreeMap::new();
+        for (t, rows) in (1..).zip(&files) {
+            // The oldest rows in two files of a level, maybe.
+            let parts = match split.filter(|_| t == 1) {
+                Some(at) => vec![range(0, at), range(at, 200)],
+                None => vec![KeyRange::all()],
+            };
+            for part in parts {
+                let row = |(i, put): (&u32, &bool)| (k(*i), t, put.then(|| vec![t as u8; 20]));
+                let rows: Vec<Row> = rows.iter().map(row).filter(|r| part.contains(&r.0)).collect();
+                if !rows.is_empty() {
+                    world.file(u8::from(t == 1), &rows, &part);
+                }
+            }
+            state.extend(rows);
+        }
+        state.extend(&memory);
+        let view = world.view();
+        let f = Files { world, view };
+        let (mut gone, mut at) = (Gone::default(), 0);
+        for (gap, long) in gaps {
+            gone.note(range(at + gap, at + gap + long), ts(1), 100);
+            at += gap + long + 1;
+        }
+        let hidden = |i: u32| {
+            let one = KeyRange::new(&k(i), &[&k(i)[..], &[0]].concat());
+            gone.first_in(&one, ts(5), |_| true).is_some()
+        };
+        let want = keys(state.iter().filter(|(i, put)| **put && !hidden(**i)).map(|(i, _)| *i));
+        let value: &[u8] = b"m";
+        let memory: Vec<_> = memory.iter().map(|(i, put)| (*i, put.then_some(value))).collect();
+        let mut pauses = pauses.into_iter().cycle();
+        prop_assert_eq!(around(&f, &memory, &gone, chunk, || pauses.next().unwrap()), want);
     }
 }

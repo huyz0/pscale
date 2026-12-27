@@ -70,7 +70,7 @@ impl Chunk {
         self.gone.as_ref().map(|g| &g.start[..])
     }
 
-    /// So many dead entries in a row are worth to be told of ([`MergeScan::take_gone`]).
+    /// So many dead entries in a row are worth to be told of ([`MergeScan::take_gone`](super::MergeScan::take_gone)).
     pub fn note_from(&mut self, least: u32) {
         self.noted = least;
     }

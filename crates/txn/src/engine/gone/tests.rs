@@ -206,7 +206,8 @@ fn a_row_that_a_transaction_put_there_is_found() {
     let (id, view) = begin(&mut e);
     let all = scan(&mut e, id, view, 0, 20);
     assert_eq!(all, [0, 1, 3, 4, 9, 12, 15, 16, 17, 18, 19]);
-    let left = [after(8, 9), after(9, 12), after(12, 15)];
+    // What follows the second row is so little that it was let go of.
+    let left = [after(8, 9), after(9, 12)];
     assert_eq!(noted(&e, 1 << 60), left);
 }
 
@@ -342,6 +343,22 @@ fn a_note_looks_at_some_entries_only() {
     put(&mut e, 1 << 40, [n + 20], true);
     e.note_gone(id, view, (range(0, n + 9), 9));
     assert_eq!(noted(&e, 1 << 60), [range(0, n)]);
+}
+
+/// While others commit, each scan notes more than the one before.
+#[test]
+fn a_stretch_grows_whatever_else_is_committed() {
+    let mut e = engine();
+    let n = LOOKED_AT as u32;
+    put(&mut e, 10, 0..3 * n, false);
+    for (round, end) in [(1, n), (2, 2 * n), (3, 3 * n - 1)] {
+        let (id, view) = begin(&mut e);
+        put(&mut e, (1 << 40) * round, [3 * n + 20], true);
+        e.note_gone(id, view, (range(0, 3 * n - 1), 9));
+        assert_eq!(noted(&e, 1 << 60), [range(0, end)]);
+    }
+    // Those in a part that is known came later than others.
+    assert_eq!(noted(&e, 9), []);
 }
 
 /// What the files took over since the snapshot is not in memory to be looked at.

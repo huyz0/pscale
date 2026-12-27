@@ -4796,11 +4796,11 @@ What is left of many rows and indexes is spread evenly: a fifth is the kernel ha
 **Question.** A queue's first row lies behind all rows that were taken. OQ-95 has reads pay for a merge that drops these. Is that soon enough, and what of rows that a merge must keep?
 
 **Decision** ([design](design/auto-tuning.md) §3.2, [spec](milestones/M11/merging/SPEC.md))
-- **A scan that passes 64 dead entries or more in a row notes the stretch of keys** in which it found no row. Dead are deletes, what they hide, and older versions. Later scans end before the stretch and begin again behind it.
+- **A scan that passes 64 dead entries or more in a row notes the stretch of keys** in which it found no row. Dead are deletes, what they hide, and older versions. Later scans skip from its start to its end; they keep the blocks they hold and the size their reads grew to.
 - **It is a claim about the data, not about files:** every snapshot at or above its timestamp finds no row there. Folds, merges and new files don't touch it. A commit that puts a row in it cuts it in two around that key; a delete changes nothing.
 - **The timestamp is the scan's,** unless rows of the stretch were deleted since: then memory, which holds all that was committed after the last fold, is looked at, and the claim starts with the newest of those deletes, or the stretch ends before the first row that is there now.
 - **A transaction's own writes** are its alone: a stretch in which it wrote is not noted by it, and not gone around by it.
-- **It lives in the memory of the group's leader:** 64 stretches a bucket, those that save most. It is in no file and no log, and goes with the leadership. The first scan after that walks once.
+- **It lives in the memory of the group's leader:** 64 stretches a bucket, those that save most, shared by the bucket's databases. It is in no file and no log, and goes with the leadership. The first scan after that walks once.
 - **`storage.dead_rows_noted`** is the 64; 0 turns it off.
 
 **Evidence**

@@ -48,9 +48,12 @@ pub struct MergeScan {
     dry: bool,
     row: Option<Side>,
     whole: bool,
-    /// What the cursor's range ends with.
-    until: Option<Vec<u8>>,
+    /// The chunk before ended where a stretch without rows begins, and the cursor is not behind it yet.
+    around: bool,
     trail: Trail,
+    /// Dead entries the cursor passed before what it is on, not told to the trail yet, and the key
+    /// of one of the first: rows of memory may lie among them.
+    ahead: (u64, Vec<u8>),
     /// What the trail gave last.
     gone: Option<Passed>,
 }
@@ -68,8 +71,9 @@ impl MergeScan {
             dry: false,
             row: None,
             whole: false,
-            until: None,
+            around: false,
             trail: Trail::default(),
+            ahead: (0, Vec::new()),
             gone: None,
         }
     }
@@ -120,25 +124,30 @@ impl MergeScan {
         };
         let view = fill(rest, &mut self.chunk)?;
         self.trail.note_from(self.chunk.noted);
-        let gone = self.chunk.gone.as_ref();
-        let until = gone.map_or(rest.end.as_ref(), |g| Some(&g.start));
-        let same = match (&self.cursor, &view) {
-            (Some(c), Some(v)) => Arc::ptr_eq(c.view(), v) && self.until.as_ref() == until,
-            (None, None) => true,
-            _ => false,
-        };
-        if !same {
-            self.until = until.cloned();
-            let range = KeyRange {
-                start: rest.start.clone(),
-                end: self.until.clone(),
-            };
-            self.cursor = view.map(|v| {
-                let c = Cursor::new(v, range, self.ts);
-                if self.whole { c.whole() } else { c }
-            });
-            (self.held, self.dry) = (false, false);
+        let stop = self.chunk.ends_before();
+        let around = std::mem::take(&mut self.around);
+        match (&mut self.cursor, view) {
+            // The blocks it holds are read on, stretches or not.
+            (Some(c), Some(v)) if Arc::ptr_eq(c.view(), &v) => {
+                if self.held && stop.is_some_and(|stop| cmp_key(c.row_key(), stop).is_ge()) {
+                    c.give_again();
+                    self.held = false;
+                }
+                c.stop_at(stop);
+                if around {
+                    c.skip_to(&rest.start);
+                }
+            }
+            (_, view) => {
+                self.cursor = view.map(|v| {
+                    let mut c = Cursor::new(v, rest.clone(), self.ts);
+                    c.stop_at(stop);
+                    if self.whole { c.whole() } else { c }
+                });
+                (self.held, self.ahead.0) = (false, 0);
+            }
         }
+        self.dry = false;
         Ok(())
     }
 
@@ -187,12 +196,14 @@ impl MergeScan {
                     Ordering::Equal => {
                         // Memory's version is the newer.
                         self.held = false;
+                        self.catch_up(None);
                         Side::Memory
                     }
                 },
             };
             self.row = Some(side);
             if side == Side::Files {
+                self.catch_up(None);
                 if self.trail.is_on() {
                     self.row_after_dead();
                 }
@@ -204,6 +215,7 @@ impl MergeScan {
                 self.passed_in_memory();
             }
             if kind == Kind::Live {
+                self.catch_up(Some(self.at - 1));
                 if self.trail.is_on() {
                     self.row_after_dead();
                 }
@@ -212,19 +224,50 @@ impl MergeScan {
         }
     }
 
-    // Out of the way of the steps over rows, as these three are of few of them.
+    // Out of the way of the steps over rows, as these are of few of them.
     #[inline(never)]
     fn passed_in_files(&mut self, at: At) {
         if let Some(c) = &mut self.cursor
-            && let Some((n, from)) = c.take_passed(at, &self.trail)
+            && let Some((n, from)) = c.take_passed(at, (&self.trail, self.ahead.0 > 0))
         {
-            let since = self.rest.as_ref().map_or(from, |r| &r.start);
-            self.trail.pass(n, from, Bound::Included(since));
+            if self.ahead.0 == 0 {
+                self.ahead.1.clear();
+                self.ahead.1.extend_from_slice(from);
+            }
+            self.ahead.0 += n;
+        }
+    }
+
+    /// Tells the trail what the cursor passed: all of it, or what may lie before the `memory`th row of
+    /// memory.
+    #[inline]
+    fn catch_up(&mut self, memory: Option<usize>) {
+        if self.ahead.0 > 0 {
+            self.tell_passed(memory);
+        }
+    }
+
+    #[inline(never)]
+    fn tell_passed(&mut self, memory: Option<usize>) {
+        let row = memory.and_then(|i| self.chunk.key(i));
+        let (n, from) = (self.ahead.0, &self.ahead.1[..]);
+        if row.is_some_and(|k| k <= from) {
+            return;
+        }
+        // Nobody counted on which side of the row they lay.
+        let later = if row.is_some() { n / 2 } else { 0 };
+        let since = self.rest.as_ref().map_or(from, |r| &r.start);
+        self.trail.pass(n - later, from, Bound::Included(since));
+        self.ahead.0 = later;
+        if let Some(k) = row {
+            self.ahead.1.clear();
+            self.ahead.1.extend_from_slice(k);
         }
     }
 
     #[inline(never)]
     fn passed_in_memory(&mut self) {
+        self.catch_up(Some(self.at - 1));
         if let Some(k) = self.chunk.key(self.at - 1) {
             let since = self.rest.as_ref().map_or(k, |r| &r.start);
             self.trail.pass(1, k, Bound::Included(since));
@@ -266,11 +309,15 @@ impl MergeScan {
     }
 
     fn end_chunk(&mut self) {
+        if !self.chunk.cut {
+            self.catch_up(None);
+        }
         let last = self.chunk.cut.then(|| self.chunk.slots.len() - 1);
         let next = match (last.and_then(|i| self.chunk.key(i)), &self.chunk.gone) {
             (Some(k), _) => Some([k, &[0]].concat()),
             (None, Some(gone)) => {
                 self.trail.around(&gone.start);
+                self.around = true;
                 gone.end.clone()
             }
             (None, None) => None,
@@ -350,7 +397,7 @@ impl MergeScan {
         if let Some(from) = from.filter(ahead) {
             self.go_on(from);
         }
-        self.cursor = None;
+        (self.cursor, self.around, self.ahead.0) = (None, false, 0);
         self.chunk.clear();
         (self.at, self.held, self.dry, self.row) = (0, false, false, None);
     }

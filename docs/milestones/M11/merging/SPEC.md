@@ -16,7 +16,7 @@ Against the [design](../../../design/auto-tuning.md) §3.2, which has a merge as
   deleted rows in a row notes where, and later ones go around it. That needs no merge, no request and no byte in a file, and it
   works as well for rows that a snapshot or the retention (NFR-D2) keeps in the files.
 - `pscale-bucket`: `Gone` holds a bucket's stretches, 64 at most, and `Trail` finds them while a scan runs. `MergeScan` goes around one
-  by ending its cursor before it and beginning another behind it.
+  by stopping its cursor before it and moving that on: into a block it holds, or past blocks not asked for yet, with reads as large as they had grown.
 - `pscale-txn`: the engine asks `Gone` at each chunk, notes what scans found, cuts a stretch where a commit puts a row, and forgets all with the leadership.
 - Setting `storage.dead_rows_noted` (64; 0 is off).
 
@@ -33,14 +33,14 @@ stretches don't help and merges for waste do (M11.2, its criteria come with it);
 - AC-603: A bucket keeps 64 stretches at most, those that save most; two that touch are one.
 - AC-604: With 512,000 of 600,000 rows deleted from a queue's front, by single takes and by one statement, finding the first row takes at most 1.5 times as long as in the
   fresh table, from the second look on, in memory and in files. Taking a row costs no more than in Postgres 17 with autovacuum.
-- AC-605: Going around dead rows in files makes no request for the blocks they lie in.
+- AC-605: Going around dead rows in files makes no request for the blocks they lie in, and going around many short stretches makes no more requests than walking through them.
 - AC-606: Scans, lookups and commits without deleted rows take no longer than before, beyond the noise, and allocate nothing more.
 - AC-607: Every planted fault in `gone.rs` of both crates and in their use fails a test, or has its reason.
 
 ## Test plan
 
 AC-600 is the store's history test with the setting at 1, 3 and 64, and the scan proptest of `pscale-bucket`, run twice over the same data, the second time around what
-the first noted: it found two stretches that began at a live row. AC-601 and AC-602 in the engine, one case for each reason. AC-604 by `scripts/queue-vs-pg.sh`. AC-605 with a cold cache, by the meter.
+the first noted: it found two stretches that began at a live row. A second one goes around stretches of its own choice, with rows in them. AC-601 and AC-602 in the engine, one case for each reason. AC-604 by `scripts/queue-vs-pg.sh`. AC-605 with a cold cache, by the meter.
 
 ## Request budget
 
@@ -55,9 +55,15 @@ put, which look whether the bucket has a stretch. Benches `view/*` and `store/*`
 
 - *A stretch that hides a row* is a wrong answer. It is a claim about the data from one timestamp on, which only a put ends; all puts go through two functions of `Data`. A new way for rows to reach a
   bucket must end stretches too.
-- *Stretches cut to pieces,* where rows are put here and there among deleted ones: 64 at most, the smallest go first. A scan then walks as before.
+- *Stretches cut to pieces,* where rows are put here and there among deleted ones: 64 at most, the smallest go first. A scan then walks as before. What
+  follows a row that was put counts for an eighth of the stretch, as most rows come behind others.
+- *Databases of one bucket share its 64 stretches:* one with many long ones pushes out those of others, who then walk as before. A scan notes 64 at most.
+- *A stretch that grows takes the timestamp of what it grew by,* so snapshots older than that walk over the whole of it again.
+- *Memory:* 64 times two keys of 8 KiB, 1 MiB a bucket at worst.
+- *Chunks of one transaction read by several threads at once* would each look at its own writes; today a transaction has one, and its writes don't change while a chunk is taken.
+- *The setting is the store's,* as `fold_bytes` is: a server has no flag for it. At 0 nothing is noted or gone around; the 3 to 5% of AC-606 remain.
 - *The first look* after a large delete, or under a new leader, walks over all of it.
-- *Noting takes the engine's lock,* once for 64 rows passed or more, and looks at 16,384 entries of memory at most.
+- *Noting takes the engine's lock,* once for 64 rows passed or more, and looks at 16,384 entries of memory at most, those in known stretches not counted. So a longer one grows with each scan.
 
 ## Tasks
 

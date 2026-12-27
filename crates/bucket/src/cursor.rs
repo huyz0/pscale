@@ -5,20 +5,22 @@
 //! [`Cursor::fill`] fetches for all that have, at once. A cursor starts with one block a chain
 //! and doubles, so a scan stopped early reads little.
 
-use std::cmp::Ordering;
 use std::ops::Range;
 use std::sync::Arc;
 
 use bytes::Bytes;
 use futures_util::future::try_join_all;
 use pscale_clock::Timestamp;
-use pscale_sst::block::{BlockCursor, Key, Settled, prefetch_block};
-use pscale_sst::entry::{cmp_entry, cmp_key};
-use pscale_sst::scan::{Scan, ScanBlock, ScanSpec};
+use pscale_sst::block::{Key, Settled};
+use pscale_sst::entry::cmp_key;
 use pscale_sst::{KeyRange, Kind, RangeTombstone, Result};
 
 use crate::gone::{Dead, Trail};
-use crate::view::{Chain, View};
+use crate::view::View;
+
+mod source;
+
+use source::{Source, State, compare, sources};
 
 /// The most blocks one read of a scan holds.
 pub const READ_BLOCKS: usize = 128;
@@ -38,179 +40,6 @@ pub enum At {
     Fill,
     /// Past the last row.
     End,
-}
-
-/// A chain's position.
-#[derive(Default)]
-struct Source {
-    /// The decoded bytes a round of its reads aims at.
-    share: usize,
-    /// The blocks of a file's first round.
-    first: usize,
-    /// Range tombstones of the files opened, until the cursor takes them. Kept here, so that a
-    /// fill that failed or was given up loses none.
-    tombs: Vec<RangeTombstone>,
-    /// The chain's file being read, and the keys wanted from it: its blocks may hold others.
-    file: usize,
-    want: KeyRange,
-    scan: Option<Scan>,
-    blocks: Vec<ScanBlock<Bytes>>,
-    block: usize,
-    /// Where the current block's entries end.
-    end: usize,
-    cur: BlockCursor,
-    past_start: bool,
-    state: State,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum State {
-    /// On an entry.
-    On,
-    /// Out of blocks.
-    #[default]
-    Dry,
-    /// On an entry of a block it has given back.
-    Away,
-    /// Out of files.
-    Done,
-}
-
-impl Source {
-    /// Moves to the next entry of the blocks held that is in range, or runs dry.
-    #[inline]
-    fn step(&mut self) -> Result<()> {
-        while let Some(b) = self.blocks.get(self.block) {
-            if self.cur.advance(&b.data[..self.end])? {
-                let k = self.cur.key();
-                if !self.past_start {
-                    if cmp_key(k, &self.want.start).is_lt() {
-                        continue;
-                    }
-                    self.past_start = true;
-                }
-                let end = self.want.end.as_deref();
-                if !b.within && end.is_some_and(|e| cmp_key(k, e).is_ge()) {
-                    self.next_file();
-                    break;
-                }
-                self.state = State::On;
-                return Ok(());
-            }
-            self.block += 1;
-            self.enter()?;
-        }
-        self.blocks.clear();
-        self.state = State::Dry;
-        Ok(())
-    }
-
-    /// Leaves the current file.
-    fn next_file(&mut self) {
-        self.scan = None;
-        self.file += 1;
-        self.past_start = false;
-    }
-
-    /// Starts the current block.
-    fn enter(&mut self) -> Result<()> {
-        if let Some(b) = self.blocks.get(self.block) {
-            let from = (!self.past_start).then_some(&*self.want.start);
-            self.end = self.cur.enter(&b.data, from)?;
-            if let Some(next) = self.blocks.get(self.block + 1) {
-                prefetch_block(&next.data);
-            }
-        }
-        Ok(())
-    }
-
-    /// Gives back its blocks, and stays where it is.
-    fn pause(&mut self) {
-        if self.state == State::On
-            && let Some(scan) = &mut self.scan
-        {
-            scan.give_back(self.block);
-            self.blocks.clear();
-            self.block = 0;
-            self.state = State::Away;
-        }
-    }
-
-    /// Fetches until the source is on an entry or done.
-    async fn load(&mut self, view: &View, chain: usize, range: &KeyRange, at: u64) -> Result<()> {
-        let files = &view.chains()[chain].files;
-        if self.state == State::Away
-            && let Some(scan) = &mut self.scan
-        {
-            let f = &files[self.file];
-            let blocks = scan.next_round(&view.sst(f), &f.object).await?;
-            // The first is the one it is in.
-            self.blocks = blocks.expect("blocks were given back");
-            self.state = State::On;
-        }
-        while self.state == State::Dry {
-            let Some(f) = files.get(self.file) else {
-                self.state = State::Done;
-                break;
-            };
-            let sst = view.sst(f);
-            let Some(scan) = &mut self.scan else {
-                let clipped = range.intersect(&f.extent);
-                if clipped.is_empty() || view.meta(f).min_ts > at {
-                    self.file += 1;
-                    continue;
-                }
-                self.want = clipped.clone();
-                let mut spec = ScanSpec::new(clipped, at);
-                (spec.window, spec.max_blocks) = (WINDOW, READ_BLOCKS);
-                (spec.first_blocks, spec.round_bytes) = (self.first, self.share);
-                let scan = Scan::plan(&sst, &f.object, &spec).await?;
-                // Outside the file's part of the range they are not this bucket's.
-                let seen = scan.tombstones().iter().filter(|t| t.ts <= at);
-                self.tombs.extend(seen.filter_map(|t| {
-                    let r = self.want.intersect(&KeyRange::new(&t.start, &t.end));
-                    (!r.is_empty()).then(|| RangeTombstone {
-                        start: r.start,
-                        end: r.end.unwrap_or_else(|| t.end.clone()),
-                        ts: t.ts,
-                    })
-                }));
-                self.scan = Some(scan);
-                continue;
-            };
-            match scan.next_round(&sst, &f.object).await? {
-                Some(blocks) => {
-                    self.blocks = blocks;
-                    self.block = 0;
-                    self.enter()?;
-                    self.step()?;
-                }
-                None => self.next_file(),
-            }
-        }
-        Ok(())
-    }
-}
-
-/// A source for each chain of `view`, with its share of [`SCAN_BYTES`].
-fn sources(view: &View) -> Vec<Source> {
-    let bytes = |c: &Chain| c.files.iter().map(|f| view.meta(f).object_len).sum::<u64>();
-    let all = view.chains().iter().map(bytes).sum::<u64>().max(1);
-    let share = |c| (SCAN_BYTES as u128 * u128::from(bytes(c)) / u128::from(all)) as usize;
-    let least = LEAST_BYTES.min(SCAN_BYTES / view.chains().len().max(1));
-    let chains = view.chains().iter();
-    chains
-        .map(|c| Source {
-            share: share(c).max(least),
-            first: 1,
-            ..Source::default()
-        })
-        .collect()
-}
-
-/// The order of the entries two sources are on. No two hold one version of a key.
-fn compare(a: &Source, b: &Source) -> Ordering {
-    cmp_entry(a.cur.key(), a.cur.ts(), b.cur.key(), b.cur.ts())
 }
 
 /// A scan of a view's live rows in a key range at a snapshot.
@@ -235,6 +64,10 @@ pub struct Cursor {
     fresh: bool,
     /// The sources gave back their blocks.
     away: bool,
+    /// Where the scan ends for now.
+    stop: Option<Vec<u8>>,
+    /// It goes on from where `range` starts: the sources are behind that.
+    behind: bool,
     /// Entries passed since the last row that [`Cursor::advance`] stopped on, but for those of runs.
     dead: Dead,
 }
@@ -278,6 +111,8 @@ impl Cursor {
             by: 0,
             fresh: false,
             away: false,
+            stop: None,
+            behind: false,
             dead: Dead::default(),
         }
     }
@@ -291,8 +126,28 @@ impl Cursor {
     /// How many entries that are no rows [`Cursor::advance`], which came to `at`, passed since the last
     /// row (deletes, what they hide and older versions), and the key of one of the first. None if they are too few for `trail`.
     #[inline]
-    pub(crate) fn take_passed(&mut self, at: At, trail: &Trail) -> Option<(u64, &[u8])> {
+    pub(crate) fn take_passed(&mut self, at: At, trail: (&Trail, bool)) -> Option<(u64, &[u8])> {
         self.dead.take(&self.settled, at != At::Fill, trail)
+    }
+
+    /// The scan ends before `stop`, until this is called with another: it goes on from there then, or
+    /// from where [`Cursor::skip_to`] says. A row at or after it that the last step came to is given
+    /// again.
+    pub(crate) fn stop_at(&mut self, stop: Option<&[u8]>) {
+        self.stop = stop.map(<[u8]>::to_vec);
+    }
+
+    /// The row the last [`Cursor::advance`] stopped on is still to come.
+    pub(crate) fn give_again(&mut self) {
+        (self.ranked, self.any, self.fresh) = (false, false, false);
+    }
+
+    /// Nothing before `key` is wanted any more: the scan goes on there, and asks for no block that
+    /// lies before it.
+    pub(crate) fn skip_to(&mut self, key: &[u8]) {
+        self.range.start.clear();
+        self.range.start.extend_from_slice(key);
+        (self.behind, self.ranked, self.fresh) = (true, false, false);
     }
 
     /// The view scanned.
@@ -364,6 +219,10 @@ impl Cursor {
     /// Steps past the entry the cursor is on and says whether the smallest is known.
     fn pass(&mut self) -> Result<bool> {
         if !self.ranked {
+            if std::mem::take(&mut self.behind) {
+                let to = &self.range.start;
+                self.sources.iter_mut().try_for_each(|s| s.go_to(to))?;
+            }
             return Ok(self.rank());
         }
         let Some((&t, others)) = self.order.split_first() else {
@@ -403,6 +262,13 @@ impl Cursor {
             };
             let s = &self.sources[t];
             let (key, ts) = (s.cur.key(), s.cur.ts());
+            if let Some(stop) = &self.stop
+                && cmp_key(key, stop).is_ge()
+            {
+                // The next step looks at it again.
+                self.ranked = false;
+                return Ok(At::End);
+            }
             if ts > self.at {
                 self.fresh = false;
                 continue;
@@ -452,7 +318,9 @@ impl Cursor {
         });
         let b = &s.blocks[s.block];
         let end = s.want.end.as_deref().filter(|_| !b.within);
-        let until = [until, second, end].into_iter().flatten();
+        let until = [until, second, end, self.stop.as_deref()]
+            .into_iter()
+            .flatten();
         let until = until.min_by(|a, b| cmp_key(a, b));
         let mut settled = Settled {
             key: std::mem::take(&mut self.settled),
@@ -476,6 +344,13 @@ impl Cursor {
         let set = &self.view.manifest().set;
         self.tombs.iter().any(|t| t.hides(key, ts))
             || (!set.drops.is_empty() && set.dropped(key, ts))
+    }
+
+    /// The key of the row the last [`Cursor::advance`] stopped on, also while it is paused.
+    pub(crate) fn row_key(&self) -> &[u8] {
+        self.sources[*self.order.first().expect("on a row")]
+            .cur
+            .key()
     }
 
     /// The key and value of the row the last [`Cursor::advance`] stopped on.

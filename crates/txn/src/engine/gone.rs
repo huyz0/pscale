@@ -78,17 +78,40 @@ impl Engine {
         }
         let mut from = view.ts;
         if bucket.parts.newest() > view.ts {
-            let mut until = None;
-            let held = bucket.parts.scan_versions(start, end, Timestamp::MAX);
-            for (n, e) in held.enumerate() {
-                let live = e.visible.is_some_and(|v| v.value.is_some());
-                if live || n == LOOKED_AT {
-                    until = Some(e.key.to_vec());
+            let (mut at, mut looked) = (range.start.clone(), 0);
+            // What is known to have no row needs no second look, so each time it goes further.
+            while range.end.as_ref().is_none_or(|end| at < *end) {
+                let known = bucket.gone.next_after(&at);
+                let known = known.filter(|(k, _)| range.end.as_ref().is_none_or(|e| k.start < *e));
+                let gap = KeyRange {
+                    start: at,
+                    end: known
+                        .as_ref()
+                        .map_or(range.end.clone(), |k| Some(k.0.start.clone())),
+                };
+                let (start, end) = bounds(&gap);
+                let mut until = None;
+                if !gap.is_empty() {
+                    for e in bucket.parts.scan_versions(start, end, Timestamp::MAX) {
+                        let live = e.visible.is_some_and(|v| v.value.is_some());
+                        if live || looked == LOOKED_AT {
+                            until = Some(e.key.to_vec());
+                            break;
+                        }
+                        from = from.max(e.newest);
+                        looked += 1;
+                    }
+                }
+                if until.is_some() {
+                    range.end = until;
                     break;
                 }
-                from = from.max(e.newest);
+                let Some((stretch, since)) = known else {
+                    break;
+                };
+                from = from.max(since);
+                at = stretch.end.expect("they have one");
             }
-            range.end = until.or(range.end);
         }
         bucket.gone.note(range, from, passed);
     }

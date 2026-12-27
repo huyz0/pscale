@@ -64,6 +64,16 @@ impl Gone {
             .find(|gone| !gone.is_empty() && usable(gone))
     }
 
+    /// The first stretch that ends after `key`, and the oldest snapshot it is true for.
+    pub fn next_after(&self, key: &[u8]) -> Option<(KeyRange, Timestamp)> {
+        let upto = (Bound::Unbounded, Bound::Included(key));
+        let before = self.0.range::<[u8], _>(upto).next_back();
+        let after = (Bound::Excluded(key), Bound::Unbounded);
+        let before = before.filter(|(_, s)| *s.end > *key);
+        let (k, s) = before.or_else(|| self.0.range::<[u8], _>(after).next())?;
+        Some((KeyRange::new(k, &s.end), s.from))
+    }
+
     /// Notes that no snapshot at or above `from` finds a row in `range`, where a scan passed
     /// `passed` entries. It becomes one with those it meets or touches. One without an end isn't kept.
     pub fn note(&mut self, range: KeyRange, from: Timestamp, passed: u64) {
@@ -102,17 +112,20 @@ impl Gone {
         if *s.end <= *key {
             return;
         }
-        // Nobody counted where in it the entries lay.
-        s.passed /= 2;
+        // Nobody counted where in it the entries lay. Most rows come behind others: what follows
+        // them there is seldom much, and is let go of when it is cut again and again.
+        let behind = s.passed / 8;
+        s.passed -= behind;
         let after = [key, &[0]].concat();
         let rest = Stretch {
             end: std::mem::replace(&mut s.end, key.to_vec()),
-            ..s.clone()
+            passed: behind,
+            ..*s
         };
         if **start == *key {
             self.0.remove(key);
         }
-        if after < rest.end {
+        if after < rest.end && behind > 0 {
             self.0.insert(after, rest);
         }
         self.keep_most();
@@ -160,15 +173,15 @@ impl Dead {
     }
 
     /// How many there were in a row, and the key of one of the first; `last` is that of the last. None if
-    /// `trail` needn't know: they are few, as where rows were written twice, and it `ends` with them.
+    /// `trail`, which has more to be told if it is `on`, needn't know: they are few, as where rows were written twice, and it `ends` with them.
     pub(crate) fn take<'a>(
         &'a mut self,
         last: &'a [u8],
         ends: bool,
-        trail: &Trail,
+        (trail, on): (&Trail, bool),
     ) -> Option<(u64, &'a [u8])> {
         let n = self.passed;
-        let known = trail.is_on() || (trail.least > 0 && n >= BEGINS.min(trail.least));
+        let known = on || trail.is_on() || (trail.least > 0 && n >= BEGINS.min(trail.least));
         if known || ends {
             self.passed = 0;
         }
@@ -193,6 +206,8 @@ pub struct Trail {
     quiet: bool,
     /// They follow a stretch that is known, and half as many add to it.
     beside: bool,
+    /// How often it said that something is worth noting: no more than are kept.
+    noted: usize,
 }
 
 impl Trail {
@@ -253,7 +268,9 @@ impl Trail {
             self.least
         };
         let (passed, start) = (std::mem::take(&mut self.passed), self.start.take());
-        let range = start.filter(|s| self.least > 0 && passed >= least && **s < *key)?;
+        let worth = self.least > 0 && passed >= least && self.noted < MOST;
+        let range = start.filter(|s| worth && **s < *key)?;
+        self.noted += 1;
         Some((KeyRange::new(&range, key), passed))
     }
 }
