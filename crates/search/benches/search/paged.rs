@@ -152,8 +152,7 @@ fn cache(store: &MemStore, nvme: bool) -> Cache {
     let settings = BlobSettings::default();
     let blob = Blob::new(Arc::new(store.clone()), time, settings, 9);
     let settings = CacheSettings {
-        ram_data_bytes: 1 << 20,
-        ram_meta_bytes: 1 << 20,
+        ram_bytes: 1 << 20,
         nvme: NvmeSettings {
             region_bytes: 64 << 20,
             flush_bytes: 1 << 20,

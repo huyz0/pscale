@@ -198,7 +198,7 @@ mod tests {
         for i in [3, 4] {
             o.admit_past_ram(at(i), &expect(i).into());
         }
-        assert_eq!(r.cache.ram_bytes(), (0, 0));
+        assert_eq!(r.cache.ram_bytes(), 0);
         let blocks = [(at(3), BLOCK), (at(4), BLOCK)];
         let read = block_on(&r.time, o.read_blocks_past_ram(&blocks));
         let read: Vec<_> = read.into_iter().map(Result::unwrap).collect();
@@ -227,7 +227,7 @@ mod tests {
         assert_eq!((r.gets(), r.cache.stats().nvme_hits), (2, hits + 1));
         assert_eq!(read(&o, &of), [2, 3, 4, 5].map(right));
         assert_eq!((r.gets(), r.cache.stats().nvme_hits), (2, hits + 5));
-        assert_eq!(r.cache.ram_bytes(), (0, 0));
+        assert_eq!(r.cache.ram_bytes(), 0);
 
         // One that is refused is not kept; its neighbours are.
         let bad = expect(7);

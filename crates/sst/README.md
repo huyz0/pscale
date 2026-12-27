@@ -34,9 +34,7 @@ Design: [storage format](../../docs/design/storage-format.md). Bytes:
 
 ## What is not here yet
 
-Out-of-line large values, compaction and folds. The adapter puts every section under the object's
-one cache class; metadata sections in the meta pool want a second handle.
-
+Out-of-line large values, compaction and folds. 
 ## Benchmarks
 
 `cargo bench -p pscale-sst`: `block/seek_32k`, `block/find_32k` and `block/fill_32k` (a point lookup through the head table, and making it), `block/iter_32k`, `filter/ribbon_query`,

@@ -49,7 +49,7 @@ Part of [M2](../SPEC.md); owns AC-40..59. Design: [cache and blob](../../../desi
 - AC-46: No crypto implementation but aws-lc-rs is compiled into `pscale-blob`.
 - AC-47: A RAM or NVMe hit makes 0 requests; a miss makes 1 GET; 16 concurrent readers of one
   missing block make 1 GET.
-- AC-48: A `Scan` pass of 10× RAM evicts nothing from RAM; a `Data` flood never evicts `Meta`;
+- AC-48: A `Scan` pass of 10× RAM evicts nothing from RAM; a `Data` flood never evicts `Meta` (since OQ-111 without a part of its own: what is read again and again);
   a hot set that fits keeps ≥ 90% hits through a one-pass stream of 10× RAM.
 - AC-49: After reopening the device, every sealed entry is a hit with 0 GETs; entries of an
   unsealed region are refetched.

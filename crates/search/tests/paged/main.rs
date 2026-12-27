@@ -39,8 +39,7 @@ fn cache(store: &MemStore, device: &MemDevice, pages: PageSettings) -> Cache {
     let time = Arc::new(TokioTimer::new());
     let blob = Blob::new(Arc::new(store.clone()), time, BlobSettings::default(), 9);
     let settings = CacheSettings {
-        ram_data_bytes: 1 << 16,
-        ram_meta_bytes: 1 << 16,
+        ram_bytes: 1 << 16,
         ram_shards: 1,
         nvme: NvmeSettings {
             region_bytes: 16 << 20,

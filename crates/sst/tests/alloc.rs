@@ -193,8 +193,7 @@ fn a_cached_point_read_allocates_a_small_constant() {
         9,
     );
     let settings = CacheSettings {
-        ram_data_bytes: 32 << 20,
-        ram_meta_bytes: 32 << 20,
+        ram_bytes: 32 << 20,
         ram_shards: 4,
         pages: PageSettings {
             arena_bytes: 64 << 20,

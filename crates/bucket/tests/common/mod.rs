@@ -166,8 +166,7 @@ impl World {
 
     fn cache_of(&self, data: usize) -> Cache {
         let settings = CacheSettings {
-            ram_data_bytes: data,
-            ram_meta_bytes: 1 << 20,
+            ram_bytes: data,
             ram_shards: 1,
             pages: PageSettings {
                 arena_bytes: data + (1 << 20),

@@ -19,8 +19,7 @@ pub(super) struct Rig {
 
 pub(super) fn settings() -> CacheSettings {
     CacheSettings {
-        ram_data_bytes: 8 * (BLOCK as usize + obj().as_str().len() + crate::ENTRY_OVERHEAD),
-        ram_meta_bytes: 4 * (BLOCK as usize + obj().as_str().len() + crate::ENTRY_OVERHEAD),
+        ram_bytes: 8 * (BLOCK as usize + obj().as_str().len() + crate::ENTRY_OVERHEAD),
         ram_shards: 1,
         nvme: NvmeSettings {
             region_bytes: REGION,
@@ -221,7 +220,7 @@ fn suffixes_ranges_and_errors() {
     let r = rig();
     let o = r
         .cache
-        .object(obj(), None, CacheClass::Meta)
+        .object(obj(), None, CacheClass::Data)
         .with_priority(Priority::Background);
     let tail = block_on(&r.time, o.read_suffix(64)).unwrap();
     assert_eq!(tail.len(), 64);
@@ -329,7 +328,7 @@ fn a_ram_only_cache_works_and_warms_up_to_its_ram() {
         .collect();
     let report = block_on(&time, cache.warm(&plan, CacheClass::Data, 2, None));
     assert!(report.fetched < 10, "half the RAM pool: {report:?}");
-    assert!(cache.ram_bytes().0 <= settings().ram_data_bytes);
+    assert!(cache.ram_bytes() <= settings().ram_bytes);
 }
 
 #[test]
@@ -340,13 +339,9 @@ fn defaults_classes_and_failed_warms() {
     let o = r
         .cache
         .object(obj(), None, CacheClass::Data)
-        .with_class(CacheClass::Meta);
+        .with_class(CacheClass::Scan);
     r.read(&o, 1);
-    assert_eq!(
-        r.cache.ram_bytes().1,
-        BLOCK as usize + obj().as_str().len() + crate::ENTRY_OVERHEAD,
-        "cached as metadata"
-    );
+    assert_eq!(r.cache.ram_bytes(), 0, "not for a bulk scan");
     let plan = [(ObjectKey::new("c1/none").unwrap(), 0, BLOCK)];
     let report = block_on(&r.time, r.cache.warm(&plan, CacheClass::Data, 1, None));
     assert_eq!((report.fetched, report.failed), (0, 1));

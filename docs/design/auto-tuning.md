@@ -153,8 +153,7 @@ byte committed, then average and most L0 files after a fold, from a model of `pl
 | Use | Today | More of it saves |
 |---|---|---|
 | Recent rows (memtable) | `--data-memory`, folds from 64 MiB a bucket or at half of the cap | PUTs and merge work, only if folds happen because memory is full |
-| Decoded blocks | `--cache-memory`, four fifths of it | decoding, NVMe reads, GETs |
-| What finds blocks | the other fifth | a miss here costs a round before the block's own |
+| Decoded blocks, and what finds them | `--cache-memory` | decoding, NVMe reads, GETs |
 | Open search indexes | half of the cache's again | GETs, and reopening |
 | Queries | 256 MB a session, `--all-query-memory` together | nothing: a query has enough, or fails with `53200` |
 
@@ -167,7 +166,8 @@ reason (bytes, age, memory), and a metric says what a larger cap would save.
 
 ### 4.2 The loop
 
-It moves memory between decoded blocks, what finds blocks, and open search indexes.
+**Not built, but for its first aim (OQ-111).** It was to move memory between decoded blocks, what finds blocks, and open search indexes. For the first two it was built and measured, and one part for both
+is better: S3-FIFO already keeps what saves most, read by read, where the loop needs three minutes a step. What is left of it below is for open search indexes, once their arena can shrink.
 
 Every minute, if the node has done enough work for the numbers to mean something:
 
@@ -180,8 +180,8 @@ Every minute, if the node has done enough work for the numbers to mean something
 
 | Bound | Value |
 |---|---|
-| Step | 5% of what the three have together, and at most a tenth of what the giver has |
-| Least | blocks 40%, what finds blocks 10%, search 10% with an index open. Without one its share goes to the other two at once |
+| Step | 5% of what the two have together, and at most a tenth of what the giver has |
+| Least | blocks and what finds them 50%, search 10% with an index open. Without one its share goes to the blocks at once |
 | After a move | a minute whose numbers don't count, as the caches fill |
 
 - The steps and the stop rule are those that Luo and Carey found stable for an LSM tree. Their Newton step is left out. A move takes three minutes, and

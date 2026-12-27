@@ -95,7 +95,7 @@ fn a_decode_that_a_revoke_overtakes_keeps_nothing_and_is_revoked() {
     let s = r.cache.stats();
     assert_eq!(s.revoked, 1);
     assert_eq!(s.page_bytes, 0, "its decoded pages were zeroed and freed");
-    assert_eq!(r.cache.ram_bytes().0, 0, "nothing in RAM");
+    assert_eq!(r.cache.ram_bytes(), 0, "nothing in RAM");
     assert!(
         !r.cache.resident(&super::tests::block(0)),
         "nothing on NVMe"
@@ -146,7 +146,7 @@ fn a_seeded_entry_is_a_decoded_hit_and_revocable() {
     let r = rig();
     let calls = AtomicUsize::new(0);
     let decode = copier(&calls);
-    let o = r.cache.object(obj(), None, CacheClass::Meta);
+    let o = r.cache.object(obj(), None, CacheClass::Data);
     let sealed = Bytes::from(expect(3));
     let at = 3 * u64::from(BLOCK);
     let seeded = o.seed_decoded(A, at, BLOCK, &sealed, &decode).unwrap();
@@ -205,7 +205,7 @@ fn running_out_of_pages_on_an_nvme_hit_keeps_the_nvme_entry() {
 fn an_arena_smaller_than_the_ram_pools_is_refused() {
     let r = rig();
     let mut settings = super::tests::settings();
-    settings.pages.arena_bytes = settings.ram_data_bytes + settings.ram_meta_bytes - 1;
+    settings.pages.arena_bytes = settings.ram_bytes - 1;
     let refused = Cache::new(r.cache.blob().clone(), None, &settings);
     assert!(matches!(
         refused.err(),

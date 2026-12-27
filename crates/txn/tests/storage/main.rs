@@ -177,8 +177,7 @@ impl Cell {
     fn shared(&self, node: u64, rng: Entropy) -> Shared<NoZones> {
         let blob = self.blob(node);
         let cache = CacheSettings {
-            ram_data_bytes: 64 << 10,
-            ram_meta_bytes: 64 << 10,
+            ram_bytes: 64 << 10,
             ram_shards: 1,
             pages: PageSettings {
                 arena_bytes: 1 << 20,

@@ -1,10 +1,11 @@
-//! The RAM tier: S3-FIFO by bytes for data blocks, a separate CLOCK pool for metadata.
+//! The RAM tier: S3-FIFO by bytes, for blocks and for the index and filter partitions that find them.
 //!
 //! S3-FIFO (Yang et al., SOSP 2023): a new block enters a small FIFO holding 10% of the bytes.
 //! If it is read again before it leaves, it moves to the main FIFO; if not, it is dropped and
 //! its hash goes to a ghost list, and a block whose hash is in the ghost list goes straight to
 //! main when it returns. Main is a FIFO with reinsertion: a block read since it was last at the
-//! head gets another lap. One-hit blocks never evict blocks that were read twice.
+//! head gets another lap. One-hit blocks never evict blocks that were read twice, so
+//! partitions, which the reads of many blocks share, need no part of their own (decision OQ-111).
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard};
@@ -24,7 +25,6 @@ const NO_OWNER: u64 = u64::MAX;
 enum Queue {
     Small,
     Main,
-    Meta,
 }
 
 struct Slot {
@@ -68,20 +68,17 @@ struct Shard {
     table: HashTable<u32>,
     small: VecDeque<u32>,
     main: VecDeque<u32>,
-    meta: VecDeque<u32>,
     ghost: VecDeque<u64>,
     ghost_set: HashTable<u64>,
     small_bytes: usize,
     main_bytes: usize,
-    meta_bytes: usize,
-    data_cap: usize,
-    meta_cap: usize,
+    cap: usize,
     /// Reads answered: counted here, under the lock they hold anyway.
     hits: u64,
 }
 
 impl Shard {
-    fn new(data_cap: usize, meta_cap: usize) -> Self {
+    fn new(cap: usize) -> Self {
         Self {
             slots: Vec::new(),
             owners: Vec::new(),
@@ -89,14 +86,11 @@ impl Shard {
             table: HashTable::new(),
             small: VecDeque::new(),
             main: VecDeque::new(),
-            meta: VecDeque::new(),
             ghost: VecDeque::new(),
             ghost_set: HashTable::new(),
             small_bytes: 0,
             main_bytes: 0,
-            meta_bytes: 0,
-            data_cap,
-            meta_cap,
+            cap,
             hits: 0,
         }
     }
@@ -159,7 +153,6 @@ impl Shard {
         }
         let queue = match class {
             CacheClass::Scan => return,
-            CacheClass::Meta => Queue::Meta,
             CacheClass::Data if self.take_ghost(hash) => Queue::Main,
             CacheClass::Data => Queue::Small,
         };
@@ -172,12 +165,7 @@ impl Shard {
             queue,
         };
         let charge = slot.charge();
-        let cap = if queue == Queue::Meta {
-            self.meta_cap
-        } else {
-            self.data_cap
-        };
-        if charge > cap {
+        if charge > self.cap {
             return;
         }
         let id = match self.free.pop() {
@@ -197,20 +185,15 @@ impl Shard {
             slots[*x as usize].as_ref().map_or(0, |s| s.hash)
         });
         match queue {
-            Queue::Meta => {
-                self.meta.push_back(id);
-                self.meta_bytes += charge;
-                self.evict_meta();
-            }
             Queue::Main => {
                 self.main.push_back(id);
                 self.main_bytes += charge;
-                self.evict_data();
+                self.evict();
             }
             Queue::Small => {
                 self.small.push_back(id);
                 self.small_bytes += charge;
-                self.evict_data();
+                self.evict();
             }
         }
     }
@@ -237,7 +220,6 @@ impl Shard {
             match slot.queue {
                 Queue::Small => self.small_bytes -= charge,
                 Queue::Main => self.main_bytes -= charge,
-                Queue::Meta => self.meta_bytes -= charge,
             }
             out.entries += 1;
             out.bytes += slot.bytes.len() as u64;
@@ -246,7 +228,8 @@ impl Shard {
         }
         if !gone.is_empty() {
             let live = |id: &u32| gone[*id as usize / 64] & (1 << (*id % 64)) == 0;
-            retain_queues(&mut self.small, &mut self.main, &mut self.meta, live);
+            self.small.retain(live);
+            self.main.retain(live);
         }
     }
 
@@ -275,9 +258,9 @@ impl Shard {
         }
     }
 
-    fn evict_data(&mut self) {
-        while self.small_bytes + self.main_bytes > self.data_cap {
-            if self.small_bytes > self.data_cap / 10 || self.main.is_empty() {
+    fn evict(&mut self) {
+        while self.small_bytes + self.main_bytes > self.cap {
+            if self.small_bytes > self.cap / 10 || self.main.is_empty() {
                 let Some(id) = self.small.pop_front() else {
                     break;
                 };
@@ -308,35 +291,9 @@ impl Shard {
         }
     }
 
-    fn evict_meta(&mut self) {
-        while self.meta_bytes > self.meta_cap {
-            let Some(id) = self.meta.pop_front() else {
-                break;
-            };
-            if self.slot(id).freq > 0 {
-                self.slot_mut(id).freq = 0;
-                self.meta.push_back(id);
-            } else {
-                let slot = self.remove(id);
-                self.meta_bytes -= slot.charge();
-            }
-        }
+    fn bytes(&self) -> usize {
+        self.small_bytes + self.main_bytes
     }
-
-    fn bytes(&self) -> (usize, usize) {
-        (self.small_bytes + self.main_bytes, self.meta_bytes)
-    }
-}
-
-fn retain_queues(
-    small: &mut VecDeque<u32>,
-    main: &mut VecDeque<u32>,
-    meta: &mut VecDeque<u32>,
-    live: impl Fn(&u32) -> bool,
-) {
-    small.retain(&live);
-    main.retain(&live);
-    meta.retain(&live);
 }
 
 /// The RAM tier, sharded by hash so readers on different cores rarely meet on a lock.
@@ -345,12 +302,10 @@ pub struct Ram {
 }
 
 impl Ram {
-    /// `data_bytes` for data blocks and `meta_bytes` for metadata, split evenly over `shards`.
-    pub fn new(data_bytes: usize, meta_bytes: usize, shards: usize) -> Self {
+    /// `bytes`, split evenly over `shards`.
+    pub fn new(bytes: usize, shards: usize) -> Self {
         let n = shards.max(1);
-        let shards = (0..n)
-            .map(|_| Mutex::new(Shard::new(data_bytes / n, meta_bytes / n)))
-            .collect();
+        let shards = (0..n).map(|_| Mutex::new(Shard::new(bytes / n))).collect();
         Self { shards }
     }
 
@@ -392,8 +347,7 @@ impl Ram {
         self.shard(hash).find(key, hash).is_some()
     }
 
-    /// Admit the block to its class's pool; `Scan` blocks and blocks larger than a shard's pool
-    /// are not admitted.
+    /// Admit the block; `Scan` blocks and blocks larger than a shard are not admitted.
     pub fn insert(&self, key: BlockKey, hash: u64, bytes: Bytes, class: CacheClass) {
         self.shard(hash).insert(key, hash, bytes, class, None);
     }
@@ -433,27 +387,22 @@ impl Ram {
         self.shards.iter().map(hits).sum()
     }
 
-    /// Bytes the data pools hold at most.
+    /// Bytes it holds at most.
     pub fn capacity(&self) -> usize {
         self.shards
             .iter()
             .map(|s| {
                 s.lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .data_cap
+                    .cap
             })
             .sum()
     }
 
-    /// Bytes charged now: (data, meta).
-    pub fn bytes(&self) -> (usize, usize) {
-        self.shards.iter().fold((0, 0), |(d, m), s| {
-            let (sd, sm) = s
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .bytes();
-            (d + sd, m + sm)
-        })
+    /// Bytes charged now.
+    pub fn bytes(&self) -> usize {
+        let bytes = |s: &Mutex<Shard>| s.lock().unwrap_or_else(|p| p.into_inner()).bytes();
+        self.shards.iter().map(bytes).sum()
     }
 }
 

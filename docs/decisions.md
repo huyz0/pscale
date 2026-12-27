@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.60, 2026-12-27 (OQ-122: ids of rolled back definitions given out again). v0.59, 2026-12-27 (OQ-122: shared definitions built, ids part of them). v0.58, 2026-12-27 (OQ-109 added). v0.57, 2026-12-27 (OQ-120 built). v0.56, 2026-12-27 (OQ-110 added). v0.55, 2026-12-27 (OQ-122 added). v0.54, 2026-12-26 (OQ-120 and OQ-121 added, OQ-94 looked at again). v0.53, 2026-12-26 (OQ-102, OQ-103 and OQ-108 added). v0.52, 2026-12-26 (OQ-106 added). v0.51, 2026-12-26 (OQ-105 added). v0.50, 2026-12-26 (OQ-101 added). v0.49, 2026-12-25 (OQ-99 and OQ-100 added). v0.48, 2026-12-25 (OQ-98 added). v0.47, 2026-12-25 (OQ-92 extended: writes in a `WITH`). v0.46, 2026-12-25 (OQ-92 extended: row locks). v0.45, 2026-12-25 (OQ-92 extended: `ON CONFLICT`). v0.44, 2026-12-25 (OQ-97 added). v0.43, 2026-12-24 (OQ-92 extended: joined writes). v0.42, 2026-12-24 (OQ-92 extended: window functions). v0.41, 2026-12-24 (OQ-92 extended: `WITH`). v0.40, 2026-12-24 (OQ-91 added). v0.39, 2026-12-24 (OQ-90 added). v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.61, 2026-12-27 (OQ-111 added, OQ-45 and OQ-95 revised). v0.60, 2026-12-27 (OQ-122: ids of rolled back definitions given out again). v0.59, 2026-12-27 (OQ-122: shared definitions built, ids part of them). v0.58, 2026-12-27 (OQ-109 added). v0.57, 2026-12-27 (OQ-120 built). v0.56, 2026-12-27 (OQ-110 added). v0.55, 2026-12-27 (OQ-122 added). v0.54, 2026-12-26 (OQ-120 and OQ-121 added, OQ-94 looked at again). v0.53, 2026-12-26 (OQ-102, OQ-103 and OQ-108 added). v0.52, 2026-12-26 (OQ-106 added). v0.51, 2026-12-26 (OQ-105 added). v0.50, 2026-12-26 (OQ-101 added). v0.49, 2026-12-25 (OQ-99 and OQ-100 added). v0.48, 2026-12-25 (OQ-98 added). v0.47, 2026-12-25 (OQ-92 extended: writes in a `WITH`). v0.46, 2026-12-25 (OQ-92 extended: row locks). v0.45, 2026-12-25 (OQ-92 extended: `ON CONFLICT`). v0.44, 2026-12-25 (OQ-97 added). v0.43, 2026-12-24 (OQ-92 extended: joined writes). v0.42, 2026-12-24 (OQ-92 extended: window functions). v0.41, 2026-12-24 (OQ-92 extended: `WITH`). v0.40, 2026-12-24 (OQ-91 added). v0.39, 2026-12-24 (OQ-90 added). v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -114,6 +114,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-109 | **Rows of a table that is filled, and entries of an index that is built, stay in sorted pieces of 256 KiB** whose bytes are those of the commit record, from the query to the write set, the log and memory, on every replica. The log's format and its protocol are as they were |
 | OQ-106 | **`MERGE` is one join that gives each row its action,** the new row computed by the batch for whichever action it is, and one write that does what the row says. A row that another transaction changed goes through the same join again, over that row and the source row it carries. `FULL JOIN` is the hash join that remembers which rows of its table found a partner |
 | OQ-110 | **Scans go around stretches of deleted rows:** one that passed 64 dead entries or more in a row notes the keys between, true for every snapshot from its own on until a commit puts a row there; kept in the leader's memory, 64 a bucket. A queue's first row is found at once, without a merge |
+| OQ-111 | **Blocks and what finds them share all of the cache:** S3-FIFO keeps the index and filter partitions by itself. Two parts between which memory moves were built and measured: at best as good, and up to twice the misses until they settle. A fifth of the cache that nothing used is in use |
 | OQ-120 | **The planner learns from what queries did:** joins are ordered by the share of rows that the same filter or join kept before, counted as queries run, and by today's guesses where nothing is known. No model, no statistics job. A plan that turns out dearer is taken back |
 | OQ-121 | **Files are checked where bytes are made, not where they lie:** folds and merges read again what they are about to send, and a merge's sums must balance before its inputs may go. S3 watches over files at rest: no scrub of idle data |
 | OQ-122 | **Databases with the same schema share it in memory, not in storage:** a node keeps one copy of each distinct table definition and one set of plans per distinct schema of a project. Each database's stored catalog stays its own, under its own key. A database nobody uses is closed |
@@ -1178,7 +1179,7 @@ Decided while specifying M2's cache and blob track; serves OQ-19 and NFR-O9. Des
   a seed (test strategy §5).
 
 **Decision**
-- pscale's own cache in `pscale-cache`: RAM S3-FIFO with a protected `Meta` pool and `Scan`
+- pscale's own cache in `pscale-cache`: RAM S3-FIFO with a protected `Meta` pool (gone since OQ-111) and `Scan`
   blocks bypassing RAM; an NVMe region log on a `BlockDevice` trait with a real file device and a
   fault-injecting simulated one; per-entry CRC32C checked on every NVMe read; sealed regions
   carry an index and a trailer, so reopening reads only those; FIFO reclaim by region;
@@ -4461,7 +4462,7 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
   *Not chosen:* 20% and eight files, as first designed. It writes less (7.8), but leaves twice as many small files, and measured reads took 1.4 times as long.
 - **Order by deadline;** idle cores only, until a deadline is in danger. Since 2026-12-25 without a forecast: most memory first, then most files, and any number of threads, of which a node starts one a group as long as
   a group has one bucket. *Not chosen:* the kernel's lowest class for them, where one may starve while it has a bucket's turn. Only once a merge is late, with 20 new files or more, a bucket's commits wait up to a second each; at 30 they fail with `53400`. Files that an outage keeps from the store don't count (NFR-O6).
-- **Memory moves on each node between its caches,** at most 5% a step, by miniature simulations of them. The cap for recent rows is fixed and the same on all nodes of a group, since its replicas hold what the leader holds. Queries have a pool with a hard sum. A database's own limits are never tuned.
+- **Memory moves on each node between its caches** (not between blocks and what finds them, since OQ-111), at most 5% a step, by miniature simulations of them. The cap for recent rows is fixed and the same on all nodes of a group, since its replicas hold what the leader holds. Queries have a pool with a hard sum. A database's own limits are never tuned.
 - **The pool for queries** exists since 2026-12-25 (M3 memory): 1 GiB by default. A database holds at most four times what it leaves free, a rule from
   switches that share one buffer (Choudhury and Hahne's dynamic thresholds): one alone gets 80%, two that want all get 44% each, and there is always room for the next, with nothing to set. It isn't fair to those that come late: by turns they get 80%, 16%, 3.2% and 0.64%.
   A node that refuses the fourth while the first runs for minutes would reopen it, for shares by weight.
@@ -4869,6 +4870,26 @@ In parts: 400,000 rows and entries take 17 ms to a commit in memory in sheets, 5
 - *Stretches in the log or the manifest:* they would survive a change of leader, which costs one walk.
 
 **Reopen if:** first looks after a change of leader show in p99; a workload has more than 64 long stretches in one bucket; or rows reach a bucket other than by the log's commits without ending stretches (files loaded as they are).
+
+### OQ-111: what of the cache belongs to what finds blocks
+
+**Question.** OQ-45 gave index and filter partitions a protected part of the RAM tier, a fifth. OQ-95 has memory move between that and the blocks by simulating slightly larger and smaller ones. How much belongs to each?
+
+**Decision** ([spec](milestones/M11/memory/SPEC.md))
+- **No part for either: they share all of it.** S3-FIFO drops what was read once and keeps what is read again. A partition finds hundreds of blocks, so reads come back to it before the blocks' small queue has turned over.
+- **`CacheClass::Meta` and its pool are gone.** No reader ever asked for the class, so the fifth of `--cache-memory` that was set aside for it stayed empty. That is 205 MiB of the default 1 GiB, and a quarter more for blocks.
+
+**Evidence** `[measured]`, provisional ([VERIFIED](milestones/M11/memory/VERIFIED.md))
+- Three miniature copies of the tier, as OQ-95 describes them, were built: they told the misses of other shares within 0.015, and memory went where it saved more. But with partitions that need 40 to 150% of the cache, two parts missed 1.5 to 2.6 times as often as one at the start, and took 24 minutes to get near it.
+- With partitions of 5 to 20% of the cache the best that moving reached is within 0.02 misses a read of one part, either way.
+- The partitions of a table are about 1% of it. So the bad case is a node whose active data is some twenty times its cache or more, which is what object storage is for.
+
+**Not chosen**
+- *To begin with a larger part for partitions:* then nodes with little active data lose, and it still takes minutes to change.
+- *Partitions straight into the main queue:* nothing gained where they fit, more misses where they don't.
+- *The copies as a metric of what twice the memory would save* (design §4.2): useful, but it needs a reader first; the operator's API has none yet.
+
+**Reopen if:** in a trace of a real node partitions miss more than 1 read in 20 while they would fit into half of the cache; or open search indexes' arena can shrink, and then for these and the blocks.
 
 ### OQ-120: how the planner learns from what queries did
 

@@ -121,12 +121,9 @@ impl Close {
         self.memory / 2
     }
 
-    /// The cache's shares of the memory: a fifth for what finds blocks, the rest for blocks.
     fn cache(&self) -> CacheSettings {
-        let meta = self.memory / 5;
         CacheSettings {
-            ram_data_bytes: self.memory - meta,
-            ram_meta_bytes: meta,
+            ram_bytes: self.memory,
             pages: PageSettings {
                 arena_bytes: self.memory + self.memory / 8,
                 overflow_bytes: (self.memory / 16).max(16 << 20),
@@ -388,11 +385,11 @@ mod tests {
             };
             let c = close.cache();
             let pages = (c.pages.arena_bytes, c.pages.overflow_bytes);
-            ((c.ram_data_bytes, c.ram_meta_bytes), pages)
+            (c.ram_bytes, pages)
         };
         const M: usize = 1 << 20;
-        assert_eq!(of(80 * M), ((64 * M, 16 * M), (90 * M, 16 * M)));
-        assert_eq!(of(640 * M), ((512 * M, 128 * M), (720 * M, 40 * M)));
+        assert_eq!(of(80 * M), (80 * M, (90 * M, 16 * M)));
+        assert_eq!(of(640 * M), (640 * M, (720 * M, 40 * M)));
     }
 
     /// The disk keeps blocks only if it is asked to; each key and each group has a bucket of its own.

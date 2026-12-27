@@ -12,7 +12,7 @@ pscale-cache` passed: 48 unit and 2 integration tests in pscale-blob, 42 in psca
 - AC-45: `hedging_cuts_the_tail_within_its_share` and `hedges_are_capped_at_their_share` passed.
 - AC-46: `scripts/tree-checks.sh` passed check-rust's crypto rule over Cargo.lock; ring is listed in scripts/crypto-allow.txt because cargo tree finds no build that compiles it.
 - AC-47: `a_miss_is_one_get_and_hits_are_none`, `concurrent_misses_of_one_block_share_one_get`, `a_fetch_every_reader_dropped_leaves_nothing_behind` and `a_query_never_joins_a_warming_fetch_but_warming_joins_a_query` passed.
-- AC-48: `a_scan_never_enters_ram`, `a_data_flood_never_evicts_metadata` and `a_hot_set_survives_a_one_pass_stream_ten_times_ram` passed.
+- AC-48: `a_scan_never_enters_ram`, `what_finds_blocks_stays_by_itself` (the metadata pool is gone since OQ-111) and `a_hot_set_survives_a_one_pass_stream_ten_times_ram` passed.
 - AC-49: `a_restart_keeps_every_sealed_block`, `a_restart_without_a_seal_loses_only_the_open_region` and `sealed_regions_survive_a_restart_and_the_open_one_does_not` passed.
 - AC-50: `a_flipped_bit_is_never_served`, `a_corrupt_block_is_refetched_never_served`, `a_joiner_runs_its_own_verifier_and_warming_runs_one_too`, `a_torn_trailer_drops_its_region_on_reopen` and `a_device_write_error_stops_admission_and_reads_go_on` passed.
 - AC-51: `hits_return_the_bytes_and_capacity_is_never_exceeded`, `the_oldest_region_is_reclaimed_whole_when_the_device_is_full` and `a_range_larger_than_a_region_is_served_uncached` passed.

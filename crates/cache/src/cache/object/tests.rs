@@ -45,7 +45,7 @@ fn a_decoded_read_decodes_once_keeps_ram_decoded_and_nvme_raw() {
     let pages = (BLOCK as usize / 2).div_ceil(crate::PAGE) * crate::PAGE;
     let charge = pages + obj().as_str().len() + crate::ENTRY_OVERHEAD;
     assert_eq!(r.cache.stats().page_bytes, pages as u64);
-    assert_eq!(r.cache.ram_bytes().0, charge);
+    assert_eq!(r.cache.ram_bytes(), charge);
     // The raw block is on NVMe: a restart serves it with no GET, decoding it once more.
     r.cache.shutdown();
     let after = rig_on(r.dev.clone(), Some(r.store.clone()), r.time.clone());
@@ -68,7 +68,7 @@ fn a_decode_error_is_the_reads_and_nothing_decoded_is_kept() {
     };
     let out = block_on(&r.time, o.read_decoded(DB, 0, BLOCK, &refuse));
     assert_eq!(out, Err(BlobError::Integrity("crc".into())));
-    assert_eq!(r.cache.ram_bytes().0, 0);
+    assert_eq!(r.cache.ram_bytes(), 0);
     assert!(
         !r.cache.resident(&block(0)),
         "refused bytes never reach NVMe"

@@ -83,8 +83,7 @@ fn an_sst_on_a_real_endpoint_reads_through_managed_pages() {
                 .await
                 .unwrap();
             let settings = CacheSettings {
-                ram_data_bytes: 8 << 20,
-                ram_meta_bytes: 8 << 20,
+                ram_bytes: 8 << 20,
                 ram_shards: 4,
                 pages: PageSettings {
                     arena_bytes: 16 << 20,

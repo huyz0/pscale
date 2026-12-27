@@ -20,6 +20,7 @@ pscale-blob = { path = "../blob" }
 libc = "0.2"
 
 [dev-dependencies]
+pscale-sim = { path = "../sim" }
 divan = "0.1"
 tempfile = "3"
 

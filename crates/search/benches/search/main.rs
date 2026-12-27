@@ -105,8 +105,7 @@ fn packed(from: &ByteBuffersDirectory) -> PackDirectory {
         1,
     );
     let settings = CacheSettings {
-        ram_data_bytes: 1 << 20,
-        ram_meta_bytes: 1 << 20,
+        ram_bytes: 1 << 20,
         pages: PageSettings {
             arena_bytes: 4 << 20,
             overflow_bytes: 0,

@@ -17,8 +17,7 @@ pub fn cache(time: &VirtualTime, store: &MemStore, seed: u64, device: usize) -> 
         seed,
     );
     let settings = CacheSettings {
-        ram_data_bytes: 1 << 16,
-        ram_meta_bytes: 1 << 16,
+        ram_bytes: 1 << 16,
         ram_shards: 1,
         nvme: NvmeSettings {
             region_bytes: device as u64 / 8,

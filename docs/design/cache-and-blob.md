@@ -70,12 +70,11 @@ never needs invalidation.
 **RAM tier.** S3-FIFO by bytes: a small FIFO (10%) admits new blocks; a block read again before
 it leaves moves to the main FIFO; a block evicted from the small FIFO is remembered in a ghost
 list and goes straight to main when it returns. One-hit blocks therefore never evict blocks read
-twice. Classes:
+twice, and partitions, which the reads of many blocks share, need no part of their own (OQ-111). Classes:
 
 | Class | Holds | RAM |
 |---|---|---|
-| `Meta` | manifests, index and filter partitions | its own pool, never evicted by the others |
-| `Data` | data blocks | S3-FIFO, admitted by frequency |
+| `Data` | data blocks, database sections, index and filter partitions | S3-FIFO, admitted by frequency |
 | `Scan` | blocks of a bulk scan | bypass RAM, NVMe only |
 
 **NVMe tier.** A log of fixed-size regions on a `BlockDevice` (a file or a raw namespace; the
