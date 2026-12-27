@@ -33,7 +33,7 @@ stretches don't help and merges for waste do (M11.2, its criteria come with it);
 - AC-603: A bucket keeps 64 stretches at most, those that save most; two that touch are one.
 - AC-604: With 512,000 of 600,000 rows deleted from a queue's front, by single takes and by one statement, finding the first row takes at most 1.5 times as long as in the
   fresh table, from the second look on, in memory and in files. Taking a row costs no more than in Postgres 17 with autovacuum.
-- AC-605: Going around dead rows in files makes no request for the blocks they lie in, and going around many short stretches makes no more requests than walking through them.
+- AC-605: Going around dead rows in files makes no request for the blocks they lie in, beyond the round that reaches them, and none at all where the scan begins there. Going around many short stretches makes no more requests than walking through them.
 - AC-606: Scans, lookups and commits without deleted rows take no longer than before, beyond the noise, and allocate nothing more.
 - AC-607: Every planted fault in `gone.rs` of both crates and in their use fails a test, or has its reason.
 

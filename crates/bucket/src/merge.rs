@@ -147,7 +147,8 @@ impl MergeScan {
                 (self.held, self.ahead.0) = (false, 0);
             }
         }
-        self.dry = false;
+        // Nothing lies before a stretch that begins here: its blocks are not asked for.
+        self.dry = stop.is_some_and(|stop| *stop <= *rest.start);
         Ok(())
     }
 
@@ -386,7 +387,7 @@ impl MergeScan {
         let known = match self.chunk.key(self.at) {
             Some(k) => Some(k.to_vec()),
             None if self.chunk.cut => past.map(after),
-            None => None,
+            None => self.chunk.ends_before().map(<[u8]>::to_vec),
         };
         let from = match (done, known) {
             (Some(d), Some(k)) => Some(d.min(k)),
