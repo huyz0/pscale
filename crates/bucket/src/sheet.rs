@@ -124,16 +124,6 @@ impl SheetWriter {
         Added::Yes
     }
 
-    /// How many rows it has.
-    pub fn len(&self) -> usize {
-        self.at.len()
-    }
-
-    /// Whether it has none.
-    pub fn is_empty(&self) -> bool {
-        self.at.is_empty()
-    }
-
     /// The rows, and an empty writer in its place; none if there are none.
     pub fn take(&mut self) -> Option<Sheet> {
         let mut w = std::mem::take(self);

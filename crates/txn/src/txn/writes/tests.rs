@@ -176,6 +176,7 @@ fn reads_find_what_a_list_of_the_writes_holds() {
                 assert_eq!(o.get_at(&[k], mark), want, "seed {seed}: key {k}");
             }
             assert_eq!(o.w.len(), all.len());
+            assert_eq!(o.w.filled().row(all.len() as u32), None);
             let content =
                 |w: &(Vec<u8>, Option<Vec<u8>>)| w.0.len() + w.1.as_ref().map_or(0, Vec::len);
             let bytes = all
@@ -200,6 +201,15 @@ fn reads_find_what_a_list_of_the_writes_holds() {
                 });
                 let got: Vec<_> = o.w.range(from, to, mark).collect();
                 assert_eq!(got, want.collect::<Vec<_>>(), "seed {seed}");
+                // All rows of a strip at once, and one by one.
+                for strip in o.w.filled().strips((from, to), mark) {
+                    let (mut left, mut each) = (strip.clone(), vec![strip.first()]);
+                    while left.advance() {
+                        each.push(left.first());
+                    }
+                    assert_eq!(each.last().unwrap().0, strip.last());
+                    assert!(strip.rows().eq(each), "seed {seed}");
+                }
                 let keys = r.below(4) as usize + 1;
                 let end = o.w.tail(from, to, keys).map(<[u8]>::to_vec);
                 let all: Vec<_> = o.w.range(from, to, usize::MAX).map(|w| w.0).collect();

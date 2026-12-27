@@ -69,7 +69,7 @@ fn it_answers_as_a_sorted_list() {
 #[test]
 fn it_takes_rows_in_rising_order_until_it_is_full() {
     let mut w = SheetWriter::default();
-    assert!(w.is_empty() && w.take().is_none());
+    assert!(w.take().is_none());
     assert_eq!(w.push(b"b", b"1"), Added::Yes);
     assert_eq!(w.push(b"b", b"2"), Added::NotAbove);
     assert_eq!(w.push(b"a", b"2"), Added::NotAbove);
@@ -85,7 +85,6 @@ fn it_takes_rows_in_rising_order_until_it_is_full() {
     );
     // The first one always goes in.
     assert_eq!(w.push(b"a", &vec![7; 2 * SHEET_BYTES]), Added::Yes);
-    assert_eq!(w.len(), 1);
     assert_eq!(w.push(b"b", b""), Added::Full);
     assert_eq!(
         w.take().unwrap().row(0),

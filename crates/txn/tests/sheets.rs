@@ -263,6 +263,19 @@ fn they_are_charged_like_others() {
         Ok(Laid::Apart),
         "each says what is wrong with it"
     );
+    // One key that is too long among many rows.
+    let mut long = rows(3, 0..64, "v");
+    long[63].0.resize((8 << 10) + 1, b'9');
+    assert_eq!(h.e.write_sheet(t, &sheet(&long)), Ok(Laid::Apart));
+    h.e.rollback(t).unwrap();
+    // Committed, they take the memory that they have there.
+    let mut h = H::hermitage();
+    for table in 1..4 {
+        let t = h.begin(ReadCommitted);
+        assert_eq!(h.e.write_sheet(t, &new(table)), Ok(Laid::Whole));
+        h.commit(t);
+        assert_eq!(h.e.memory_bytes(), h.e.memory().bytes());
+    }
 }
 
 #[derive(Default)]

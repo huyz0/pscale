@@ -183,3 +183,91 @@ fn they_are_charged_for_what_they_take() {
     let beside = (marks + 1) * (VERSION_OVERHEAD + 9);
     assert_eq!(m.bytes(), s.size() + beside);
 }
+
+/// Keys asked for at once of which a sheet, a sheet with others among its keys, and the tree have some each.
+#[test]
+fn many_keys_are_found_wherever_they_lie() {
+    let mut m = Memtable::new();
+    m.apply_sheet(ts(1), &sheet(0..100, "one")).unwrap();
+    m.apply_sheet(ts(2), &sheet((200..500).step_by(2), "two"))
+        .unwrap();
+    for k in [150, 300, 301] {
+        m.apply(&key(k), ts(3), Some(b"three")).unwrap();
+    }
+    let of = |k: u64| match k {
+        150 | 300 | 301 => Some(&b"three"[..]),
+        0..100 => Some(&b"one"[..]),
+        200..500 if k.is_multiple_of(2) => Some(&b"two"[..]),
+        _ => None,
+    };
+    let mut asked = [5, 300, 150, 600, 202, 301, 303, 99, 100, 498];
+    for _ in 0..asked.len() {
+        asked.rotate_left(1);
+        let keys = asked.map(key);
+        // One is shorter than what the keys of a sheet have in common.
+        let mut keys: Vec<&[u8]> = keys.iter().map(|k| &k[..]).collect();
+        keys.push(b"k");
+        let mut seen = [None; TOGETHER];
+        m.get_many(&keys, ts(3), &mut seen);
+        let values = seen.map(|v| v.and_then(|v| v.value));
+        assert_eq!(values[..10], asked.map(of));
+        assert_eq!(values[10..], [None; TOGETHER - 10]);
+    }
+}
+
+/// So many keys from the end of a range on, over more sheets than one leaf of their tree has.
+#[test]
+fn a_range_is_counted_from_its_end() {
+    let mut m = Memtable::new();
+    let sheets = 150;
+    for i in 0..sheets {
+        m.apply_sheet(ts(1), &sheet((0..64).map(|k| 100 * i + k), "v"))
+            .unwrap();
+    }
+    let all: Vec<_> = m.iter().map(|(k, _)| k.to_vec()).collect();
+    assert_eq!((all.len(), m.sheets.rows()), (9_600, 9_600));
+    let mut r = Entropy::new(1);
+    for i in 0..3_000 {
+        let [a, b] = [(); 2].map(|()| r.below(100 * sheets + 50));
+        let (from, to) = (key(a.min(b)), key(a.max(b)));
+        let end = match i % 3 {
+            0 => Unbounded,
+            1 => Included(&to[..]),
+            _ => Excluded(&to[..]),
+        };
+        let start = if i % 7 == 0 {
+            Unbounded
+        } else {
+            Included(&from[..])
+        };
+        if a == b {
+            continue;
+        }
+        let within = |k: &&Vec<u8>| std::ops::RangeBounds::<[u8]>::contains(&(start, end), &k[..]);
+        let n = 1 + r.below([10, 200, 10_000][i % 3]) as usize;
+        let want = all.iter().filter(within).nth_back(n - 1);
+        let got = m.sheets.nth_back(start, end, n);
+        assert_eq!(got, want.map(|k| &k[..]), "{n} of {start:?} to {end:?}");
+    }
+}
+
+/// Marks lie where they would if each row had come alone.
+#[test]
+fn marks_go_on_from_the_keys_before() {
+    let (mut a, mut b) = (Memtable::new(), Memtable::new());
+    let mut next = 0;
+    for (t, n) in (1..).zip([700, 5_000, 63, 400, 2_042, 1_021, 64]) {
+        let s = sheet(next..next + n, "v");
+        next += n;
+        let before = a.sheets.rows();
+        a.apply_sheet(ts(t), &s).unwrap();
+        // The memory of a few rows is not worth a sheet.
+        assert_eq!(a.sheets.rows() > before, n >= 64);
+        for (k, v) in s.rows(0, s.len()) {
+            b.apply(k, ts(t), Some(v)).unwrap();
+        }
+        let marks = |m: &Memtable| m.marks(Unbounded, Unbounded).map(<[u8]>::to_vec).collect();
+        let [a, b]: [Vec<_>; 2] = [&a, &b].map(marks);
+        assert_eq!(a, b);
+    }
+}

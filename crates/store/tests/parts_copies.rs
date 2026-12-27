@@ -9,6 +9,7 @@ mod common;
 mod spanning;
 
 use std::pin::{Pin, pin};
+use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
@@ -17,7 +18,7 @@ use common::run;
 use pscale_raft::NodeId;
 use pscale_store::{At, Ended, Limits, StoreError, Txn};
 use pscale_txn::Isolation::ReadCommitted;
-use pscale_txn::{Current, IfHeld, LockMode, RowOp, RowOps, TxnError};
+use pscale_txn::{Added, Current, IfHeld, LockMode, RowOp, RowOps, SheetWriter, TxnError};
 use spanning::{apart, begin, begin_with, key};
 
 const GROUPS: [u64; 3] = [1, 2, 3];
@@ -342,5 +343,47 @@ fn a_write_that_a_copy_did_not_get_is_not_done() {
         assert_eq!(r.unwrap_err().sqlstate(), "40001");
         assert!(done < ops.len(), "{done} were done");
         assert_ne!(w.until(t.commit()).await, Ok(Ended::Committed));
+    });
+}
+
+/// Rows in one piece: too few for a sheet, and in groups where they go one by one. The first that
+/// the transaction has already is told, and all are written where it has none.
+#[test]
+fn a_piece_of_rows_tells_which_is_there() {
+    run(async {
+        let (mut w, home) = begun().await;
+        let new = |of: u64| {
+            let mut s = SheetWriter::default();
+            for k in ["a1", "a2", "b", "b1", "c1"] {
+                assert_eq!(s.push(&key(of, k), b"1"), Added::Yes);
+            }
+            Arc::new(s.take().unwrap())
+        };
+        let t = begin(&w, home, ReadCommitted);
+        let fill = async {
+            let view = t.view()?;
+            let at = copies(&t).await;
+            at.write(&row("b"), Some(b"own")).await?;
+            let there = at.write_sheet(view, &new(9)).await?;
+            assert_eq!(there, Some(2));
+            for group in GROUPS {
+                let at = t.at(group).await?;
+                let (own, view) = (new(group), t.view()?);
+                assert_eq!(at.write_sheet(view, &own).await?, None);
+                assert_eq!(at.write_sheet(view, &own).await?, Some(0));
+            }
+            t.commit().await
+        };
+        assert_eq!(w.until(fill).await, Ok(Ended::Committed));
+        let t = begin(&w, home, ReadCommitted);
+        let look = async {
+            for group in GROUPS {
+                let view = t.view().unwrap();
+                let at = t.at(group).await.unwrap();
+                let is_there = at.read(view, &key(group, "c1"), |v| v.is_some()).await;
+                assert_eq!(is_there, Ok(true), "group {group}");
+            }
+        };
+        w.until(look).await;
     });
 }
