@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use pscale_txn::{
-    Base, Current, Engine, IfHeld, Known, Laid, LockMode, Memory, Referred, RowOp, RowOps,
+    Base, Current, Engine, IfHeld, Known, Laid, LockMode, Looked, Memory, Referred, RowOp, RowOps,
     RowsStop, Sheet, Step, View, row_behind,
 };
 
@@ -31,10 +31,14 @@ impl Txn {
         view: View,
         sheet: &Arc<Sheet>,
     ) -> Result<Option<usize>, StoreError> {
-        match self.now(|e, id| e.write_sheet(id, sheet))? {
-            Laid::Whole => return Ok(None),
-            Laid::There(i) => return Ok(Some(i)),
-            Laid::Apart => {}
+        let mut looked = Looked::default();
+        loop {
+            match self.now(|e, id| e.write_sheet_in(id, sheet, (&mut looked, ROWS_A_TURN)))? {
+                Some(Laid::Whole) => return Ok(None),
+                Some(Laid::There(i)) => return Ok(Some(i)),
+                Some(Laid::Apart) => break,
+                None => {}
+            }
         }
         let ops = apart(sheet);
         let (done, r) = self.run_rows(view, &ops, 0).await;

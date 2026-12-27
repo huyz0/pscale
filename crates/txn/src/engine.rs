@@ -114,7 +114,7 @@ mod wait;
 mod write;
 
 pub use data::{Base, Known, Layout, Memory};
-pub use filled::Laid;
+pub use filled::{Laid, Looked};
 pub use prepared::{Parts as TxnParts, Standing};
 pub use read::LatestReader;
 pub use refer::{ROW_FOLLOWS, Referred, row_behind};

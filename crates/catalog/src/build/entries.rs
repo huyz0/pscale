@@ -166,11 +166,13 @@ impl Entries {
                 return Ok(false);
             };
             self.all.reserve_exact(new - has);
+            // They are there once again.
+            self.held.resize(self.size)?;
         }
         Ok(true)
     }
 
-    /// Has `bytes` more held, and `moved` for a moment, if there may be so many.
+    /// Has `bytes` more held, and `moved` beside them until the caller lets go of those, if there may be so many.
     fn takes(&mut self, bytes: usize, moved: usize) -> Result<bool> {
         let (is_first, size) = (self.all.is_empty(), self.size + bytes);
         if size > MOST && !is_first {
@@ -180,7 +182,6 @@ impl Entries {
             return if is_first { Err(e) } else { Ok(false) };
         }
         self.size = size;
-        self.held.resize(size)?;
         Ok(true)
     }
 

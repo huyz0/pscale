@@ -85,11 +85,7 @@ impl Sheets {
         if self.is_empty() {
             return;
         }
-        let (Ok(mut place) | Err(mut place)) = self.by_last.find(key);
-        if self.by_last.at_mut(place).is_none() {
-            // Behind the last one of a leaf.
-            place = self.by_last.after(place);
-        }
+        let place = self.by_last.place_from(key);
         if let Some((_, held)) = self.by_last.at_mut(place)
             && *key >= *held.sheet.first()
         {
@@ -139,15 +135,34 @@ impl Sheets {
         end: Bound<&[u8]>,
         n: usize,
     ) -> Option<&[u8]> {
+        if self.is_empty() || is_empty_range(start, end) {
+            return None;
+        }
         let mut n = n.max(1);
-        let mut parts: Vec<_> = self.range(start, end).parts().collect(); // ALLOC: one of a sheet
-        while let Some((held, from, to)) = parts.pop() {
-            if let Some(at) = to.checked_sub(n).filter(|at| *at >= from) {
-                return Some(held.sheet.row(at).0);
+        let mut place = match end {
+            Bound::Unbounded => self.by_last.end(),
+            Bound::Included(k) | Bound::Excluded(k) => self.by_last.place_from(k),
+        };
+        // The sheet that the range ends in, or else none and then the one before it.
+        if let Some(held) = self.by_last.at(place) {
+            let (from, to) = held.sheet.within(start, end);
+            if to - from >= n {
+                return Some(held.sheet.row(to - n).0);
             }
             n -= to - from;
         }
-        None
+        loop {
+            place = self.by_last.before(place)?;
+            let sheet = &self.by_last.at(place)?.sheet;
+            let from = sheet.within(start, Bound::Unbounded).0;
+            if sheet.len() - from >= n {
+                return Some(sheet.row(sheet.len() - n).0);
+            }
+            if from > 0 {
+                return None;
+            }
+            n -= sheet.len();
+        }
     }
 }
 

@@ -13,8 +13,8 @@ use pscale_clock::Timestamp;
 use pscale_sim::Entropy;
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead, Serializable};
 use pscale_txn::{
-    Added, BeginOptions, Commit, CommitLog, CommitRecord, Engine, Laid, RecordError, Settings,
-    Sheet, SheetWriter, Step, TxnError, TxnId,
+    Added, BeginOptions, Commit, CommitLog, CommitRecord, Engine, Laid, Looked, RecordError,
+    Settings, Sheet, SheetWriter, Step, TxnError, TxnId,
 };
 
 /// A key of one of a few tables.
@@ -37,7 +37,11 @@ fn rows(table: u64, rows: impl Iterator<Item = u64>, value: &str) -> Vec<(Vec<u8
 
 /// Writes a sheet as its caller does: the first row that was there, and whether it went in whole.
 fn write(e: &mut Engine, t: TxnId, s: &Arc<Sheet>) -> (Option<usize>, bool) {
-    match e.write_sheet(t, s).unwrap() {
+    // Looked at a few rows at a time, as others get their turns between.
+    let (mut looked, most) = (Looked::default(), 1 + s.len() % 100);
+    let laid = std::iter::repeat_with(|| e.write_sheet_in(t, s, (&mut looked, most)).unwrap());
+    let laid = laid.take(s.len() + 1).flatten().next();
+    match laid.expect("it ends") {
         Laid::Whole => (None, true),
         Laid::There(i) => (Some(i), false),
         Laid::Apart => {
@@ -212,7 +216,8 @@ fn what_is_known_of_a_key_is_not_passed_over() {
     );
     h.e.rollback(u).unwrap();
     assert_eq!(h.e.write_sheet(t, &sheet(&new)), Ok(Laid::Whole));
-    assert_eq!(h.e.write_sheet(t, &sheet(&new[63..])), Ok(Laid::There(0)));
+    assert_eq!(h.e.write_sheet(t, &sheet(&new)), Ok(Laid::There(0)));
+    assert_eq!(write(&mut h.e, t, &sheet(&new[63..])), (Some(0), false));
     // A key that is about a whole table, and rows of two of them.
     let mut long = rows(2, 0..64, "v");
     long.insert(0, (key(2, 0)[..16].to_vec(), b"v".to_vec()));
@@ -285,7 +290,7 @@ fn versions(e: &Engine) -> Versions {
     all
 }
 
-/// The record's bytes are those of the same rows one by one, and whoever replays them has the same rows,
+/// The record is in the format of any other, and whoever replays them has the same rows,
 /// once however often, and whatever lies between the rising ones.
 #[test]
 fn a_record_is_replayed_as_its_rows() {

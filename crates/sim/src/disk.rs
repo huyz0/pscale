@@ -79,6 +79,26 @@ impl SimDisk {
         self.stats
     }
 
+    /// A crash after which any of the 4 KiB blocks written since the last sync are there and any others are
+    /// not, whichever write they are of: the kernel and the disk take them in any order.
+    pub fn crash_anywhere(&mut self, rng: &mut Entropy) {
+        for f in self.files.values_mut() {
+            let mut img = f.durable.clone();
+            // Often nearly all or nearly none.
+            let landed = [0.02, 0.5, 0.98, 1.0][rng.below(4) as usize];
+            for (off, data) in &f.pending {
+                for (b, block) in data.chunks(4096).enumerate() {
+                    if rng.chance(landed) {
+                        put(&mut img, *off + (b * 4096) as u64, block);
+                    }
+                }
+            }
+            f.pending.clear();
+            f.current = img.clone();
+            f.durable = img;
+        }
+    }
+
     /// A crash: each file keeps its synced bytes plus a random prefix of its unsynced writes.
     /// The last one kept is torn: either cut at a random length, or, as direct I/O may leave
     /// it, only a random subset of its 4 KiB blocks reaches the disk (the rest read as zeros).

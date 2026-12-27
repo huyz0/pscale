@@ -1,7 +1,7 @@
 //! The write side: one file set per node shared by every group, appended in flushes.
 //!
-//! Each flush is one write of whole 4 KiB blocks at the end of the current file and one
-//! `fdatasync`; a synced block of records is never written again (OQ-50). A file is rotated at
+//! Each flush writes whole 4 KiB blocks at the end of the current file, at once or in several
+//! writes if it lends large entries, and then does one `fdatasync`; a synced block of records is never written again (OQ-50). A file is rotated at
 //! `file_bytes`; the new file's first flush restates every group's hard state and purge point,
 //! so an older file can be deleted once every group purged past its entries. A reopen always
 //! starts a new file.
@@ -270,8 +270,8 @@ impl<D: LogDisk> LogStore<D> {
         self.urgent
     }
 
-    /// Writes and syncs everything appended since the last flush: one write, one
-    /// `fdatasync` ([`Self::begin_flush`] then [`Self::finish_flush`]). Once this returns
+    /// Writes and syncs everything appended since the last flush: one write, or several if
+    /// large entries are lent, and one `fdatasync` ([`Self::begin_flush`] then [`Self::finish_flush`]). Once this returns
     /// `Ok`, all of it survives a crash. An `Err` says nothing either way (the data may be
     /// durable, and a later step such as deleting a purged file failed); the store then refuses
     /// every further flush: the node must restart and replay.

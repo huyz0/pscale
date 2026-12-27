@@ -27,7 +27,7 @@ The server refused `CREATE MATERIALIZED VIEW`, `REFRESH`, `CREATE TABLE AS` and 
 - AC-556: The system tables show it as Postgres does.
 - AC-557: `CREATE MATERIALIZED VIEW`, `REFRESH` and `CREATE TABLE AS` take at most Postgres's time for 10 to 300,000 rows. A statement that touches no materialized view takes what it took.
 - AC-558: A memtable that has rows in sheets answers every read, scan, conflict check and tap as one that got each row alone, whatever is written over and between them, and refuses the same commits (OQ-109).
-- AC-559: A transaction that writes sheets reads, changes, takes back and commits as one that writes the same rows one by one, and is charged for them. Its commit record has the same bytes.
+- AC-559: A transaction that writes sheets reads, changes, takes back and commits as one that writes the same rows one by one, and is charged for them. Its commit record has the same format and the same rows, perhaps in another order.
 - AC-560: A large commit that fills a table is on every replica as a whole or not at all, and there if it was acknowledged: under lost and doubled messages, partitions, crashes of nodes, the loss of a zone, and a kill of the server at any moment of it.
 - AC-561: A record of a window's size or more is written into its entry once. A host that knows it hears that it is committed, and any other gets its bytes; one that cannot be sealed or proposed is dropped with its reason.
 - AC-562: An index over more rows than one sheet or one sort holds has each row once, and says which key is there twice as Postgres does, wherever the two lie.

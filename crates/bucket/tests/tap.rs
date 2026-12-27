@@ -246,9 +246,19 @@ type Range16 = std::ops::Range<u16>;
 #[test]
 fn a_large_part_is_copied_in_pieces() {
     let n = 3 * COPIED_AT_ONCE as u16;
-    for freeze in [false, true] {
+    for (freeze, filled) in [(false, false), (true, false), (false, true), (true, true)] {
         let mut parts = Parts::new();
-        fill(&mut parts, 0..n, 1);
+        if filled {
+            let mut sheet = SheetWriter::default();
+            for key in 0..n {
+                sheet.push(&key.to_be_bytes(), &[0; 8]);
+            }
+            let sheet = Arc::new(sheet.take().unwrap());
+            assert_eq!(sheet.len(), usize::from(n));
+            parts.apply_sheet(ts(1), &sheet).unwrap();
+        } else {
+            fill(&mut parts, 0..n, 1);
+        }
         let mut tap = parts.tap(KeyRange::all(), 0, usize::MAX).unwrap();
         assert!(!parts.copy(&mut tap));
         // Keys that were copied, and keys that were not.
