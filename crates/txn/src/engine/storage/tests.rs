@@ -9,7 +9,7 @@ use pscale_sim::SimTime;
 use std::time::Duration;
 
 /// A log that keeps nothing.
-struct Nowhere;
+pub(in crate::engine) struct Nowhere;
 
 impl CommitLog for Nowhere {
     fn append(&mut self, _: &CommitRecord) {}
@@ -379,7 +379,7 @@ fn two_files() -> [Arc<Files>; 2] {
 }
 
 /// The same, folded through these timestamps.
-fn two_files_through(folded: [u64; 2]) -> [Arc<Files>; 2] {
+pub(in crate::engine) fn two_files_through(folded: [u64; 2]) -> [Arc<Files>; 2] {
     use pscale_blob::{Blob, BlobSettings, MemStore, VirtualTime};
     use pscale_cache::{Cache, CacheSettings, PageLock, PageSettings};
     let time = Arc::new(VirtualTime::new());

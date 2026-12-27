@@ -9,7 +9,7 @@ use std::sync::Arc;
 use common::*;
 use proptest::prelude::*;
 use pscale_bucket::{
-    At, CHUNK_BYTES, CHUNK_PASSED, CHUNK_ROWS, Chunk, FewRows, MergeScan, Parts, View,
+    At, CHUNK_BYTES, CHUNK_PASSED, CHUNK_ROWS, Chunk, FewRows, Gone, MergeScan, Parts, View,
 };
 use pscale_sst::KeyRange;
 
@@ -118,7 +118,7 @@ proptest! {
         a in 0u32..12, b in 0u32..13, moves in proptest::collection::vec(between(), 24),
         block in prop_oneof![Just(96usize), Just(4096)],
         runs in proptest::collection::vec(0usize..5, 1..6),
-        pauses in proptest::collection::vec(any::<bool>(), 1..6),
+        pauses in proptest::collection::vec(any::<bool>(), 1..6), least in 0u32..4,
     ) {
         let mut bucket = Bucket::new();
         bucket.world.writer.block_size = block;
@@ -151,59 +151,74 @@ proptest! {
                 Some((k, v?))
             })
             .collect();
-        let mut scan = MergeScan::new(range, ts(s));
-        let mut got = vec![];
+        // Twice: the second scan goes around where the first found no row.
         let mut moves = moves.into_iter();
-        let mut filled = false;
-        while scan.rest().is_some() {
-            scan.chunk(|range, out| {
-                bucket.memory(range, s, &own, out);
-                Ok::<_, ()>(bucket.view.clone())
-            }).unwrap();
-            loop {
-                // Not straight after a fill, or it would get nowhere.
-                if !std::mem::take(&mut filled) && pauses.next().unwrap() {
-                    scan.pause();
-                }
-                match scan.advance().unwrap() {
-                    At::Row => {
-                        let (k, v) = scan.row();
-                        if let Some((key, page, at)) = scan.lent() {
-                            prop_assert_eq!((key, &page[at]), (k, v));
-                        }
-                        got.push((k.to_vec(), v.to_vec()));
-                        let mut left = runs.next().unwrap();
-                        if left > 0 {
-                            scan.run(|k, page, at| {
-                                got.push((k.to_vec(), page[at].to_vec()));
-                                left -= 1;
-                                left > 0
-                            }).unwrap();
-                        }
+        let mut gone = Gone::default();
+        for _ in 0..2 {
+            let mut scan = MergeScan::new(range.clone(), ts(s));
+            let mut got = vec![];
+            let mut filled = false;
+            while scan.rest().is_some() {
+                scan.chunk(|range, out| {
+                    let around = gone.first_in(range, ts(s), |_| true);
+                    let before = around.as_ref().map_or(range.end.clone(), |g| Some(g.start.clone()));
+                    out.go_around(around);
+                    out.note_from(least);
+                    prop_assert_eq!(out.ends_before(), before.as_deref().filter(|e| range.end.as_deref() != Some(e)));
+                    bucket.memory(&KeyRange { start: range.start.clone(), end: before }, s, &own, out);
+                    Ok(bucket.view.clone())
+                })?;
+                loop {
+                    // Not straight after a fill, or it would get nowhere.
+                    if !std::mem::take(&mut filled) && pauses.next().unwrap() {
+                        scan.pause();
                     }
-                    At::Fill => match moves.next() {
-                        // As after a fetch that failed: take everything again.
-                        Some(Between::Retake) => {
-                            scan.retake();
-                            break;
+                    let step = scan.advance().unwrap();
+                    if let Some((range, passed)) = scan.take_gone() {
+                        prop_assert!(passed >= u64::from(least.div_ceil(2)));
+                        prop_assert!(!want.iter().any(|(k, _)| range.contains(k)), "{:?}", range);
+                        gone.note(range, ts(s), passed);
+                    }
+                    match step {
+                        At::Row => {
+                            let (k, v) = scan.row();
+                            if let Some((key, page, at)) = scan.lent() {
+                                prop_assert_eq!((key, &page[at]), (k, v));
+                            }
+                            got.push((k.to_vec(), v.to_vec()));
+                            let mut left = runs.next().unwrap();
+                            if left > 0 {
+                                scan.run(|k, page, at| {
+                                    got.push((k.to_vec(), page[at].to_vec()));
+                                    left -= 1;
+                                    left > 0
+                                }).unwrap();
+                            }
                         }
-                        _ => {
-                            bucket.world.run(scan.fill()).unwrap();
-                            filled = true;
-                        }
-                    },
-                    At::End => break,
+                        At::Fill => match moves.next() {
+                            // As after a fetch that failed: take everything again.
+                            Some(Between::Retake) => {
+                                scan.retake();
+                                break;
+                            }
+                            _ => {
+                                bucket.world.run(scan.fill()).unwrap();
+                                filled = true;
+                            }
+                        },
+                        At::End => break,
+                    }
+                }
+                match moves.next() {
+                    Some(Between::Fold) => bucket.fold(false),
+                    Some(Between::FoldAndDrop) => bucket.fold(true),
+                    _ => {}
                 }
             }
-            match moves.next() {
-                Some(Between::Fold) => bucket.fold(false),
-                Some(Between::FoldAndDrop) => bucket.fold(true),
-                _ => {}
-            }
+            prop_assert_eq!(scan.advance().unwrap(), At::End);
+            prop_assert_eq!(got.len(), want.len());
+            prop_assert!(got == want);
         }
-        prop_assert_eq!(scan.advance().unwrap(), At::End);
-        prop_assert_eq!(got.len(), want.len());
-        prop_assert!(got == want);
 
         // Some keys on their own, read together.
         let mut memory = Chunk::default();

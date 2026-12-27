@@ -1,8 +1,7 @@
 //! AC-136: the whole storage path in the simulator. Three nodes run one group of two buckets over
-//! one object store, folding and compacting all the time, while processes die, stop and lose
-//! touch, and requests fail, take long, or are done without an answer. No acknowledged commit may
-//! be lost, every read must give what its snapshot saw, whichever of memory and files it came
-//! from, and the history must be one the isolation level allows.
+//! one object store, folding and compacting all the time, while processes die, stop and lose touch, and
+//! requests fail, take long, or are done without an answer. No acknowledged commit may be lost, every read
+//! gives what its snapshot saw, from memory or files, and the history is one the isolation level allows.
 
 #[path = "../common/dsg.rs"]
 #[allow(dead_code)]
@@ -138,6 +137,7 @@ impl Cell {
             txn: Settings {
                 fold_bytes: 700,
                 fold_age: Duration::from_secs(2),
+                dead_rows_noted: 1,
                 ..Settings::default()
             },
             retained: 1 << 30,

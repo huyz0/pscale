@@ -7,7 +7,7 @@
 //! that moves rows from one to the other between chunks loses none.
 
 use std::cmp::Ordering;
-use std::ops::Range;
+use std::ops::{Bound, Range};
 use std::sync::Arc;
 
 use bytes::Bytes;
@@ -17,123 +17,13 @@ use pscale_sst::entry::cmp_key;
 use pscale_sst::{KeyRange, Result};
 
 use crate::cursor::{At, Cursor};
+use crate::gone::{Passed, Trail};
 use crate::view::View;
 
-/// Rows a chunk's memory part holds at most, unless its caller stops it earlier.
-pub const CHUNK_ROWS: usize = 2048;
-/// Bytes a chunk's memory part may reach before it is cut.
-pub const CHUNK_BYTES: usize = 64 * 1024;
-/// Keys without a visible version a chunk's memory part may pass before it is cut: its caller
-/// holds the engine while it looks.
-pub const CHUNK_PASSED: usize = 16 * 1024;
+mod chunk;
 
-/// What memory says of a key.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    Live,
-    Deleted,
-    /// Nothing the snapshot sees: the files may have a version it does.
-    Unseen,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct Slot {
-    key: usize,
-    value: usize,
-    end: usize,
-    kind: Kind,
-}
-
-/// The memory part of one step of a scan: rows and deletes in key order, in one buffer that is
-/// kept from chunk to chunk.
-#[derive(Debug)]
-pub struct Chunk {
-    buf: Vec<u8>,
-    slots: Vec<Slot>,
-    cut: bool,
-    /// Rows it holds at most.
-    rows: usize,
-    /// Keys passed.
-    passed: usize,
-}
-
-impl Default for Chunk {
-    fn default() -> Self {
-        Self {
-            buf: Vec::new(),
-            slots: Vec::new(),
-            cut: false,
-            rows: CHUNK_ROWS,
-            passed: 0,
-        }
-    }
-}
-
-impl Chunk {
-    /// Adds `key` with its visible version, a delete for none. False once the chunk is full:
-    /// this row is its last, and the caller stops here.
-    #[must_use = "a full chunk takes no more"]
-    pub fn push(&mut self, key: &[u8], value: Option<&[u8]>) -> bool {
-        let kind = match value {
-            Some(_) => Kind::Live,
-            None => Kind::Deleted,
-        };
-        self.add(key, value.unwrap_or(&[]), kind);
-        self.cut = self.slots.len() >= self.rows || self.buf.len() >= CHUNK_BYTES;
-        !self.cut
-    }
-
-    /// Passes `key`, of whose versions in memory the snapshot sees none. False once that makes
-    /// the chunk full, as for [`Chunk::push`].
-    #[must_use = "a full chunk takes no more"]
-    pub fn pass(&mut self, key: &[u8]) -> bool {
-        self.passed += 1;
-        if self.passed == CHUNK_PASSED {
-            self.add(key, &[], Kind::Unseen);
-            self.cut = true;
-        }
-        !self.cut
-    }
-
-    fn add(&mut self, key: &[u8], value: &[u8], kind: Kind) {
-        debug_assert!(!self.cut, "a cut chunk takes no more");
-        let at = self.buf.len();
-        self.buf.extend_from_slice(key);
-        let mid = self.buf.len();
-        self.buf.extend_from_slice(value);
-        self.slots.push(Slot {
-            key: at,
-            value: mid,
-            end: self.buf.len(),
-            kind,
-        });
-    }
-
-    /// Whether it was full before the caller had pushed all.
-    pub fn is_cut(&self) -> bool {
-        self.cut
-    }
-
-    /// Its `i`th key with the row the snapshot sees, none for a delete; none after the last.
-    #[inline]
-    pub(crate) fn seen(&self, i: usize) -> Option<(&[u8], Option<&[u8]>)> {
-        let s = self.slots.get(i).filter(|s| s.kind != Kind::Unseen)?;
-        let live = s.kind == Kind::Live;
-        let value = live.then(|| &self.buf[s.value..s.end]);
-        Some((&self.buf[s.key..s.value], value))
-    }
-
-    fn key(&self, i: usize) -> Option<&[u8]> {
-        self.slots.get(i).map(|s| &self.buf[s.key..s.value])
-    }
-
-    fn clear(&mut self) {
-        self.buf.clear();
-        self.slots.clear();
-        self.cut = false;
-        self.passed = 0;
-    }
-}
+use chunk::Kind;
+pub use chunk::{CHUNK_BYTES, CHUNK_PASSED, CHUNK_ROWS, Chunk};
 
 /// Which side the current row is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,6 +48,11 @@ pub struct MergeScan {
     dry: bool,
     row: Option<Side>,
     whole: bool,
+    /// What the cursor's range ends with.
+    until: Option<Vec<u8>>,
+    trail: Trail,
+    /// What the trail gave last.
+    gone: Option<Passed>,
 }
 
 impl MergeScan {
@@ -173,6 +68,9 @@ impl MergeScan {
             dry: false,
             row: None,
             whole: false,
+            until: None,
+            trail: Trail::default(),
+            gone: None,
         }
     }
 
@@ -221,14 +119,22 @@ impl MergeScan {
             return Ok(());
         };
         let view = fill(rest, &mut self.chunk)?;
+        self.trail.note_from(self.chunk.noted);
+        let gone = self.chunk.gone.as_ref();
+        let until = gone.map_or(rest.end.as_ref(), |g| Some(&g.start));
         let same = match (&self.cursor, &view) {
-            (Some(c), Some(v)) => Arc::ptr_eq(c.view(), v),
+            (Some(c), Some(v)) => Arc::ptr_eq(c.view(), v) && self.until.as_ref() == until,
             (None, None) => true,
             _ => false,
         };
         if !same {
+            self.until = until.cloned();
+            let range = KeyRange {
+                start: rest.start.clone(),
+                end: self.until.clone(),
+            };
             self.cursor = view.map(|v| {
-                let c = Cursor::new(v, rest.clone(), self.ts);
+                let c = Cursor::new(v, range, self.ts);
                 if self.whole { c.whole() } else { c }
             });
             (self.held, self.dry) = (false, false);
@@ -250,7 +156,11 @@ impl MergeScan {
                 && !self.dry
                 && let Some(c) = &mut self.cursor
             {
-                match c.advance()? {
+                let at = c.advance()?;
+                if c.has_passed() {
+                    self.passed_in_files(at);
+                }
+                match at {
                     At::Row => self.held = true,
                     At::Fill => return Ok(At::Fill),
                     At::End => self.dry = true,
@@ -283,12 +193,52 @@ impl MergeScan {
             };
             self.row = Some(side);
             if side == Side::Files {
+                if self.trail.is_on() {
+                    self.row_after_dead();
+                }
                 return Ok(At::Row);
             }
             self.at += 1;
-            if self.chunk.slots[self.at - 1].kind == Kind::Live {
+            let kind = self.chunk.slots[self.at - 1].kind;
+            if kind == Kind::Deleted {
+                self.passed_in_memory();
+            }
+            if kind == Kind::Live {
+                if self.trail.is_on() {
+                    self.row_after_dead();
+                }
                 return Ok(At::Row);
             }
+        }
+    }
+
+    // Out of the way of the steps over rows, as these three are of few of them.
+    #[inline(never)]
+    fn passed_in_files(&mut self, at: At) {
+        if let Some(c) = &mut self.cursor
+            && let Some((n, from)) = c.take_passed(at, &self.trail)
+        {
+            let since = self.rest.as_ref().map_or(from, |r| &r.start);
+            self.trail.pass(n, from, Bound::Included(since));
+        }
+    }
+
+    #[inline(never)]
+    fn passed_in_memory(&mut self) {
+        if let Some(k) = self.chunk.key(self.at - 1) {
+            let since = self.rest.as_ref().map_or(k, |r| &r.start);
+            self.trail.pass(1, k, Bound::Included(since));
+        }
+    }
+
+    #[inline(never)]
+    fn row_after_dead(&mut self) {
+        let k = match (self.row, &self.cursor) {
+            (Some(Side::Files), Some(c)) => c.settled(),
+            _ => self.chunk.key(self.at - 1),
+        };
+        if let Some(k) = k {
+            self.gone = self.trail.row(k);
         }
     }
 
@@ -317,9 +267,21 @@ impl MergeScan {
 
     fn end_chunk(&mut self) {
         let last = self.chunk.cut.then(|| self.chunk.slots.len() - 1);
-        match last.and_then(|i| self.chunk.key(i)) {
-            Some(k) => self.go_on([k, &[0]].concat()),
+        let next = match (last.and_then(|i| self.chunk.key(i)), &self.chunk.gone) {
+            (Some(k), _) => Some([k, &[0]].concat()),
+            (None, Some(gone)) => {
+                self.trail.around(&gone.start);
+                gone.end.clone()
+            }
+            (None, None) => None,
+        };
+        let end = self.rest.as_ref().and_then(|r| r.end.clone());
+        match next {
+            Some(k) => self.go_on(k),
             None => self.rest = None,
+        }
+        if let Some(end) = end.filter(|_| self.rest.is_none()) {
+            self.gone = self.trail.row(&end);
         }
         // The rows are done with: a second end does not move the range again.
         self.chunk.clear();
@@ -334,6 +296,13 @@ impl MergeScan {
                 self.rest = None;
             }
         }
+    }
+
+    /// Where the scan found no row though it passed many entries, once after a step that came to a row or to
+    /// the chunk's end. It holds at the scan's snapshot, own writes counted.
+    #[inline]
+    pub fn take_gone(&mut self) -> Option<Passed> {
+        self.gone.take()
     }
 
     /// Between two rows: gives back the blocks held ([`Cursor::pause`]). The row it is on is lent no

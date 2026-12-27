@@ -41,6 +41,7 @@ impl Engine {
         b.ledger.commit(index);
         let first = b.parked.map_or(index, |(first, _)| first);
         b.parked = Some((first, index));
+        b.gone.clear();
         b.parts.end_taps(Untapped::Skipped);
     }
 
@@ -263,4 +264,4 @@ impl Engine {
 #[cfg(test)]
 mod skipped;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

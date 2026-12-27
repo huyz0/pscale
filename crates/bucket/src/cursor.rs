@@ -17,6 +17,7 @@ use pscale_sst::entry::{cmp_entry, cmp_key};
 use pscale_sst::scan::{Scan, ScanBlock, ScanSpec};
 use pscale_sst::{KeyRange, Kind, RangeTombstone, Result};
 
+use crate::gone::{Dead, Trail};
 use crate::view::{Chain, View};
 
 /// The most blocks one read of a scan holds.
@@ -234,6 +235,8 @@ pub struct Cursor {
     fresh: bool,
     /// The sources gave back their blocks.
     away: bool,
+    /// Entries passed since the last row that [`Cursor::advance`] stopped on, but for those of runs.
+    dead: Dead,
 }
 
 impl std::fmt::Debug for Cursor {
@@ -275,7 +278,21 @@ impl Cursor {
             by: 0,
             fresh: false,
             away: false,
+            dead: Dead::default(),
         }
+    }
+
+    /// Whether [`Cursor::take_passed`] has any.
+    #[inline]
+    pub(crate) fn has_passed(&self) -> bool {
+        self.dead.is_some()
+    }
+
+    /// How many entries that are no rows [`Cursor::advance`], which came to `at`, passed since the last
+    /// row (deletes, what they hide and older versions), and the key of one of the first. None if they are too few for `trail`.
+    #[inline]
+    pub(crate) fn take_passed(&mut self, at: At, trail: &Trail) -> Option<(u64, &[u8])> {
+        self.dead.take(&self.settled, at != At::Fill, trail)
     }
 
     /// The view scanned.
@@ -398,6 +415,7 @@ impl Cursor {
             };
             if repeat {
                 self.fresh = self.by == t;
+                self.dead.pass(&self.settled);
                 continue;
             }
             (self.by, self.fresh) = (t, true);
@@ -407,6 +425,7 @@ impl Cursor {
             if s.cur.kind() == Some(Kind::Put) && !(self.hides && self.hidden(key, ts)) {
                 return Ok(At::Row);
             }
+            self.dead.pass(&self.settled);
         }
     }
 

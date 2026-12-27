@@ -5,7 +5,7 @@
 use std::ops::{Bound, ControlFlow};
 use std::sync::Arc;
 
-use pscale_bucket::{Chunk, Marks, TOGETHER, View as Files};
+use pscale_bucket::{Chunk, Marks, Passed, TOGETHER, View as Files};
 use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 
@@ -94,7 +94,8 @@ impl Engine {
         Some(())
     }
 
-    /// [`Engine::scan_at`]; no row was visited if it answers `None`.
+    /// [`Engine::scan_at`]; no row was visited if it answers `None`. What it leaves in `gone` is worth to be
+    /// noted ([`Engine::note_gone`]).
     pub fn shared_scan(
         &self,
         id: TxnId,
@@ -102,11 +103,13 @@ impl Engine {
         start: Bound<&[u8]>,
         end: Bound<&[u8]>,
         mut visit: impl FnMut(&[u8], &[u8]) -> ControlFlow<()>,
+        gone: &mut Vec<Passed>,
     ) -> Option<Memory<()>> {
         if !self.is_untracked(id) || !self.txns[&id].writes.is_ordered() {
             return None;
         }
-        let r = self.scan_from(id, view, start, end, &mut visit).ok()?;
+        let r = self.scan_from(id, view, start, end, &mut visit, gone);
+        let r = r.ok()?;
         Some(r.map(|_| ()))
     }
 
@@ -121,6 +124,8 @@ impl Engine {
         if !self.is_untracked(id) || !self.txns[&id].writes.is_ordered() {
             return None;
         }
+        chunk.go_around(self.gone_in(id, view, range));
+        chunk.note_from(self.settings.dead_rows_noted);
         self.chunk_from(id, view, range, chunk).ok()
     }
 

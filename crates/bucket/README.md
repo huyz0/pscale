@@ -20,6 +20,8 @@ hold the rest.
 - `Cursor`: a scan over a view's files, one live row per key, lent out of the blocks it holds.
 - `MergeScan`: a scan over memory and files, chunk by chunk. The caller copies the memory part and
   takes the view in one step under its lock; the merge runs outside it.
+- `Gone`: stretches of keys without a row, noted by scans that walked over many deleted ones and gone around by later
+  ones; `Trail` finds them, a put ends them (OQ-110).
 - Not here: who freezes, folds and compacts (`pscale-fold`), and when (`pscale-txn`).
 
 Design: [storage format](../../docs/design/storage-format.md), [acid](../../docs/design/acid.md)

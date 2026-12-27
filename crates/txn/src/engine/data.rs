@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::ops::{Bound, ControlFlow};
 use std::sync::Arc;
 
-use pscale_bucket::{ApplyError, Entry, Frozen, Parts, VersionRef, View as Files, Write};
+use pscale_bucket::{ApplyError, Entry, Frozen, Gone, Parts, VersionRef, View as Files, Write};
 use pscale_clock::Timestamp;
 use pscale_fold::{Installed, Ledger};
 use pscale_sim::SimTime;
@@ -147,6 +147,8 @@ pub(super) struct Bucket {
     met: bool,
     /// The highest horizon a compaction of this leader's may have.
     pub(super) horizon: Timestamp,
+    /// Where scans found no row.
+    pub(super) gone: Gone,
 }
 
 impl Bucket {
@@ -166,6 +168,7 @@ impl Bucket {
             dropped: Timestamp::ZERO,
             met: false,
             horizon: Timestamp::ZERO,
+            gone: Gone::default(),
         }
     }
 
@@ -325,6 +328,9 @@ impl Data {
         let index = self.log_index;
         let b = self.of_mut(&key);
         let before = b.parts.bytes();
+        if value.is_some() {
+            b.gone.put(&key);
+        }
         b.parts.apply_owned(key, ts, value)?;
         // One transaction may write to several databases, and so to several buckets.
         b.ledger.commit(index);
@@ -345,6 +351,10 @@ impl Data {
         let index = self.log_index;
         let b = self.of_mut(first);
         let before = b.parts.bytes();
+        if !b.gone.is_empty() {
+            let puts = writes.iter().filter(|(_, value)| value.is_some());
+            puts.for_each(|(key, _)| b.gone.put(key));
+        }
         let done = b.parts.apply_sorted(ts, writes);
         b.ledger.commit(index);
         let grown = b.parts.bytes() - before;
@@ -435,10 +445,12 @@ impl Data {
         }
     }
 
-    /// Forgets every file set: another leader may have replaced them.
+    /// Forgets every file set: another leader may have replaced them. And where scans of this leadership
+    /// found no row.
     pub(super) fn forget_files(&mut self) {
-        if self.stored {
-            for b in &mut self.list {
+        for b in &mut self.list {
+            b.gone.clear();
+            if self.stored {
                 b.below = Below::Unknown;
             }
         }

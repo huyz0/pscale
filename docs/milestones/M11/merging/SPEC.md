@@ -1,0 +1,64 @@
+# M11 part: reads that waste no work on what is gone
+
+Part of [M11](../SPEC.md); owns AC-600..619.
+
+## Serves
+
+NFR-O11 (dead rows cost no reader for long), FR-O4 (no `VACUUM` to run), NFR-O10, NFR-E1, OQ-95 (merges paid by what
+reads waste) and OQ-110 (stretches without a row).
+
+## Delta
+
+Against the [design](../../../design/auto-tuning.md) §3.2, which has a merge as the only cure for dead rows in the way of reads:
+
+- **Stretches (OQ-110), new.** A merge of a bucket costs some 12 core-seconds. By the rule that waste pays for it, a queue's
+  readers would walk over 20,000 deleted rows before one is due, a millisecond for each look at the first row. So a scan that passed many
+  deleted rows in a row notes where, and later ones go around it. That needs no merge, no request and no byte in a file, and it
+  works as well for rows that a snapshot or the retention (NFR-D2) keeps in the files.
+- `pscale-bucket`: `Gone` holds a bucket's stretches, 64 at most, and `Trail` finds them while a scan runs. `MergeScan` goes around one
+  by ending its cursor before it and beginning another behind it.
+- `pscale-txn`: the engine asks `Gone` at each chunk, notes what scans found, cuts a stretch where a commit puts a row, and forgets all with the leadership.
+- Setting `storage.dead_rows_noted` (64; 0 is off).
+
+Not changed: what a merge may drop, file formats, the log. Not covered: rows deleted here and there among live ones, which
+stretches don't help and merges for waste do (M11.2, its criteria come with it); one key with thousands of versions; `Txn::scan_many`, whose ranges are short.
+
+## Acceptance criteria
+
+- AC-600: Every scan gives the rows it gave before, at every snapshot, with own writes, whatever was noted: random histories over memory and files,
+  with folds, merges, restarts and held snapshots, where each single dead row is noted.
+- AC-601: What is noted has no live row for any snapshot from its timestamp on, though rows were committed since the scan's snapshot. Nothing is noted where a
+  transaction wrote itself, below what the files hold, or where this node skipped a commit.
+- AC-602: A row that a commit puts in a stretch is found by the next scan, and the rest of the stretch is still gone around.
+- AC-603: A bucket keeps 64 stretches at most, those that save most; two that touch are one.
+- AC-604: With 512,000 of 600,000 rows deleted from a queue's front, by single takes and by one statement, finding the first row takes at most 1.5 times as long as in the
+  fresh table, from the second look on, in memory and in files. Taking a row costs no more than in Postgres 17 with autovacuum.
+- AC-605: Going around dead rows in files makes no request for the blocks they lie in.
+- AC-606: Scans, lookups and commits without deleted rows take no longer than before, beyond the noise, and allocate nothing more.
+- AC-607: Every planted fault in `gone.rs` of both crates and in their use fails a test, or has its reason.
+
+## Test plan
+
+AC-600 is the store's history test with the setting at 1, 3 and 64, and the scan proptest of `pscale-bucket`, run twice over the same data, the second time around what
+the first noted: it found two stretches that began at a live row. AC-601 and AC-602 in the engine, one case for each reason. AC-604 by `scripts/queue-vs-pg.sh`. AC-605 with a cold cache, by the meter.
+
+## Request budget
+
+Fewer GETs where dead rows lie in files. No other change: no PUT, no LIST.
+
+## Performance budget
+
+Hot paths: the step of a scan (`Cursor::advance`, `MergeScan::advance`, memory's visit), which counts what it passes; the start of a chunk and the apply of a
+put, which look whether the bucket has a stretch. Benches `view/*` and `store/*`, AC-606. Against Postgres: AC-604.
+
+## Risks
+
+- *A stretch that hides a row* is a wrong answer. It is a claim about the data from one timestamp on, which only a put ends; all puts go through two functions of `Data`. A new way for rows to reach a
+  bucket must end stretches too.
+- *Stretches cut to pieces,* where rows are put here and there among deleted ones: 64 at most, the smallest go first. A scan then walks as before.
+- *The first look* after a large delete, or under a new leader, walks over all of it.
+- *Noting takes the engine's lock,* once for 64 rows passed or more, and looks at 16,384 entries of memory at most.
+
+## Tasks
+
+M11.1 stretches (AC-600 to AC-607). M11.2 merges for what reads waste.

@@ -4,7 +4,7 @@
 use std::ops::{Bound, ControlFlow};
 use std::sync::Arc;
 
-use pscale_bucket::{Chunk, Entry, View as Files};
+use pscale_bucket::{Chunk, Entry, Passed, Trail, View as Files};
 use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 
@@ -45,7 +45,10 @@ impl Engine {
         mut visit: impl FnMut(&[u8], &[u8]) -> ControlFlow<()>,
     ) -> Result<Step<Memory<()>>, TxnError> {
         self.active(id)?.writes.put_in_order();
-        let last = match self.scan_from(id, view, start, end, &mut visit) {
+        let mut gone = Vec::new();
+        let last = self.scan_from(id, view, start, end, &mut visit, &mut gone);
+        gone.into_iter().for_each(|g| self.note_gone(id, view, g));
+        let last = match last {
             Ok(Memory::Has(last)) => last,
             Ok(Memory::Below(base)) => return Ok(Step::Done(Memory::Below(base))),
             Err(w) => return Ok(self.wait_for_commit(id, w)),
@@ -56,7 +59,8 @@ impl Engine {
     }
 
     /// [`Engine::scan_at`] with nothing to change: the key it stopped at, if `visit` broke, or
-    /// whose commit it must wait for, with no row visited.
+    /// whose commit it must wait for, with no row visited. In `gone` where it found no row though it passed
+    /// many entries.
     pub(super) fn scan_from(
         &self,
         id: TxnId,
@@ -64,13 +68,20 @@ impl Engine {
         start: Bound<&[u8]>,
         end: Bound<&[u8]>,
         visit: &mut impl FnMut(&[u8], &[u8]) -> ControlFlow<()>,
+        gone: &mut Vec<Passed>,
     ) -> Result<Memory<Option<Box<[u8]>>>, TxnId> {
         if let Some(base) = self.data.scan_base(start, end, view.ts) {
             return Ok(Memory::Below(base));
         }
         match self.committing_in(id, start, end, view.ts) {
             Some(w) => Err(w),
-            None => Ok(Memory::Has(self.merge(id, start, end, view, live(visit)))),
+            None => Ok(Memory::Has(self.live_rows(
+                id,
+                (start, end),
+                view,
+                visit,
+                gone,
+            ))),
         }
     }
 
@@ -96,7 +107,13 @@ impl Engine {
         if let Some(base) = self.data.scan_base(start, end, Timestamp::MAX) {
             return Ok(Step::Done(Memory::Below(base)));
         }
-        self.merge(id, start, end, Self::newest(), live(&mut visit));
+        self.live_rows(
+            id,
+            (start, end),
+            Self::newest(),
+            &mut visit,
+            &mut Vec::new(),
+        );
         Ok(Step::Done(Memory::Has(())))
     }
 
@@ -127,6 +144,8 @@ impl Engine {
         chunk: &mut Chunk,
     ) -> Result<Step<Memory<Option<Arc<Files>>>>, TxnError> {
         self.active(id)?.writes.put_in_order();
+        chunk.go_around(self.gone_in(id, view, range));
+        chunk.note_from(self.settings.dead_rows_noted);
         match self.chunk_from(id, view, range, chunk) {
             Ok(files) => Ok(Step::Done(files)),
             Err(w) => Ok(self.wait_for_commit(id, w)),
@@ -155,6 +174,8 @@ impl Engine {
         {
             return Err(w);
         }
+        let before = chunk.ends_before().map(<[u8]>::to_vec);
+        let end = before.as_deref().map_or(end, Bound::Excluded);
         self.merge(id, start, end, view, |k, seen| {
             let more = match seen {
                 Seen::Live(v) => chunk.push(k, Some(v)),
@@ -247,6 +268,55 @@ impl Engine {
         }
     }
 
+    /// Visits every live row of the range in memory, and goes around the stretches known to have none; in
+    /// `gone` others that it passed. Returns the key it stopped at, if `visit` broke.
+    fn live_rows(
+        &self,
+        id: TxnId,
+        (start, end): (Bound<&[u8]>, Bound<&[u8]>),
+        view: View,
+        visit: &mut impl FnMut(&[u8], &[u8]) -> ControlFlow<()>,
+        gone: &mut Vec<Passed>,
+    ) -> Option<Box<[u8]>> {
+        let mut trail = Trail::default();
+        trail.note_from(self.settings.dead_rows_noted);
+        let mut from = start.map(<[u8]>::to_vec);
+        loop {
+            let from_here = from.as_ref().map(|k| &k[..]);
+            let around = self.gone_between(id, view, from_here, end);
+            let to = around.as_ref().map_or(end, |g| Bound::Excluded(&g.start));
+            let last = self.merge(id, from_here, to, view, |k, seen| match seen {
+                Seen::Live(v) => {
+                    if trail.is_on() {
+                        note(gone, trail.row(k));
+                    }
+                    visit(k, v)
+                }
+                Seen::Deleted => {
+                    trail.pass(1, k, start);
+                    ControlFlow::Continue(())
+                }
+                Seen::Nothing => ControlFlow::Continue(()),
+            });
+            if last.is_some() {
+                return last;
+            }
+            let Some(KeyRange {
+                start,
+                end: Some(on),
+            }) = around
+            else {
+                break;
+            };
+            trail.around(&start);
+            from = Bound::Included(on);
+        }
+        if let Bound::Included(k) | Bound::Excluded(k) = end {
+            gone.extend(trail.row(k));
+        }
+        None
+    }
+
     /// Visits every key of the range in memory with what `view` sees of it, own writes merged;
     /// returns the key it stopped at, if `visit` broke.
     fn merge(
@@ -297,6 +367,11 @@ impl Engine {
     }
 }
 
+#[inline(never)]
+fn note(gone: &mut Vec<Passed>, one: Option<Passed>) {
+    gone.extend(one);
+}
+
 /// What a view sees of a key memory has versions of.
 #[derive(Clone, Copy)]
 enum Seen<'a> {
@@ -314,14 +389,4 @@ impl<'a> From<Option<&'a [u8]>> for Seen<'a> {
 
 fn seen<'a>(e: &Entry<'a>) -> Seen<'a> {
     e.visible.map_or(Seen::Nothing, |v| v.value.into())
-}
-
-/// Passes on the rows that exist.
-fn live(
-    visit: &mut impl FnMut(&[u8], &[u8]) -> ControlFlow<()>,
-) -> impl FnMut(&[u8], Seen<'_>) -> ControlFlow<()> {
-    |k, seen| match seen {
-        Seen::Live(v) => visit(k, v),
-        _ => ControlFlow::Continue(()),
-    }
 }

@@ -1,0 +1,16 @@
+# M11: auto-tuning
+
+**Design:** [auto-tuning](../../design/auto-tuning.md); decisions OQ-94 to OQ-96 and OQ-110. Exit: the checks of its §8: never more
+than 5% worse than the fixed defaults, at least 80% of the gain of indexes made by hand, no bad index kept, and
+an idle database that makes no request but one merge for each lot of rows it wrote.
+
+The defects that the design's §2 lists are fixed since 2026-12-25 ([M2 upkeep](../M2/upkeep/SPEC.md),
+[M3 memory](../M3/memory/SPEC.md)). Each part below has its own spec, with every section and the size caps of a
+milestone spec, and owns an AC range so ids never collide: **Merging** AC-600..619, **Suggestions** AC-620..639, **Memory** AC-640..659,
+**Indexes** AC-660..689. A part adds its row when its spec is written.
+
+## Parts
+
+| Part | Track | Crates |
+|---|---|---|
+| [merging](merging/SPEC.md) | Reads go around stretches of deleted rows, and merges start for what reads waste (OQ-95, OQ-110) | `pscale-bucket`, `pscale-txn`, `pscale-store`, `pscale-fold` |

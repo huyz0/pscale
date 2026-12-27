@@ -241,7 +241,7 @@ impl Leader {
             .map(|r| r.commit_ts)
             .max()
             .unwrap_or(Timestamp::ZERO);
-        let mut engine = Engine::new(Settings::default(), floor);
+        let mut engine = Engine::new(settings(), floor);
         for r in &self.log {
             engine.replay(r).expect("the log is in order");
         }
@@ -342,6 +342,14 @@ impl Actor for Node {
     }
 }
 
+/// Every deleted row is one that later scans go around.
+fn settings() -> Settings {
+    Settings {
+        dead_rows_noted: 1,
+        ..Settings::default()
+    }
+}
+
 fn profile() -> Profile {
     let path = format!(
         "{}/../../profiles/aws-ap-northeast-1.toml",
@@ -362,7 +370,7 @@ pub struct Run {
 pub fn run(seed: u64, iso: Isolation) -> Run {
     let leader = Leader {
         iso,
-        engine: Engine::new(Settings::default(), Timestamp::ZERO),
+        engine: Engine::new(settings(), Timestamp::ZERO),
         epoch: 0,
         sessions: BTreeMap::new(),
         in_flight: BTreeMap::new(),
