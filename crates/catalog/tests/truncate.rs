@@ -4,8 +4,9 @@ mod session;
 
 use std::sync::Arc;
 
-use pscale_catalog::{Database, Table};
-use pscale_exec::types::Datum;
+use pscale_catalog::{Database, Table, key};
+use pscale_exec::row::encode;
+use pscale_exec::types::{Datum, Field, SqlType, TypeKind};
 use pscale_sql::Catalog as _;
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead};
 use session::common::run;
@@ -26,8 +27,26 @@ async fn look(db: &Arc<Database>) -> (Arc<Table>, u64, usize, usize) {
     let seen = s.catalog().await;
     let t = Arc::clone(seen.find("public", "t").unwrap());
     let rows = through(&s, t.def.id, t.def.heap, db.home()).await.len();
-    let entries = through(&s, t.def.id, t.indexes[0].id, db.home()).await;
+    let entries = through(&s, t.def.id, t.indexes[0].stored_under(), db.home()).await;
     (t, seen.version(), rows, entries.len())
+}
+
+/// Whether the catalog says that it has format 4, which older versions refuse.
+async fn has_moved(db: &Arc<Database>) -> bool {
+    let s = Session::new(db, ReadCommitted);
+    let (mut k, mut want) = (Vec::new(), Vec::new());
+    key::begin(&mut k, db.id(), 5, 0);
+    key::push(&mut k, &Datum::Int4(1)).unwrap();
+    let int = || Field::new("", SqlType::of(TypeKind::Int4), true);
+    encode(
+        &[Datum::Int4(1), Datum::Int4(4)],
+        &[int(), int()],
+        &mut want,
+    )
+    .unwrap();
+    let at = s.txn.at(db.home()).await.unwrap();
+    let is = |v: Option<&[u8]>| v == Some(&want[..]);
+    at.read(s.txn.view().unwrap(), &k, is).await.unwrap()
 }
 
 #[test]
@@ -44,12 +63,19 @@ fn few_rows_are_deleted_and_many_are_left_behind() {
         assert_eq!((rows, entries), (0, 0));
         assert_eq!(after, version, "every plan stays as it is");
         assert_eq!((now.def.heap, now.indexes[0].id), (0, was.indexes[0].id));
+        assert!(!has_moved(&db).await);
         fill(&db, 0, 501).await;
         define(&db, &["truncate t"]).await;
         let (now, after, rows, entries) = look(&db).await;
         assert_eq!((rows, entries), (0, 0));
         assert!(after > version);
-        assert!(now.def.heap > 0 && now.indexes[0].id > was.indexes[0].id);
+        assert!(now.def.heap > 0 && now.indexes[0].moved > 0);
+        assert!(has_moved(&db).await);
+        // No later change makes it one that an older version reads.
+        define(&db, &["create table p (a int) partition by hash (a)"]).await;
+        assert!(has_moved(&db).await);
+        // As a Postgres index keeps its OID and gets another file.
+        assert_eq!(now.indexes[0].id, was.indexes[0].id);
         assert_eq!(now.def.id, was.def.id);
         assert_eq!(now.unique_constraints, was.unique_constraints);
     });
@@ -68,11 +94,18 @@ fn no_number_is_given_again() {
             define(&db, &["truncate t"]).await;
             let (t, _, rows, entries) = look(&db).await;
             assert_eq!((rows, entries), (0, 0));
-            let (low, high) = (t.def.heap, t.indexes[0].id);
+            let (low, high) = (t.def.heap, t.indexes[0].stored_under());
             assert!(low.min(high) > last, "{low}, {high} after {last}");
             last = low.max(high);
             db = Arc::new(Database::open(store.clone(), db.id()).await.unwrap());
         }
+        // Nor is that of an index which is gone.
+        define(&db, &["alter table t drop constraint t_b_key"]).await;
+        db = Arc::new(Database::open(store.clone(), db.id()).await.unwrap());
+        define(&db, &["alter table t alter a type bigint"]).await;
+        let mut s = Session::new(&db, ReadCommitted);
+        let heap = s.catalog().await.find("public", "t").unwrap().def.heap;
+        assert!(heap > last, "{heap} after {last}");
     });
 }
 
@@ -126,5 +159,28 @@ fn a_table_that_is_referred_to_goes_with_those_that_refer() {
             ]
         );
         assert!(s.ddl("truncate c, b, a").await.unwrap().is_empty());
+    });
+}
+
+/// One that waited for the other to raise the format does not lower it again.
+#[test]
+fn the_format_only_rises() {
+    run(async {
+        let (_, db) = fresh().await;
+        define(&db, &["create table t (a int primary key, b int unique)"]).await;
+        fill(&db, 0, 600).await;
+        let mut first = Session::new(&db, ReadCommitted);
+        first.ddl("truncate t").await.unwrap();
+        let mut second = Session::new(&db, ReadCommitted);
+        let (answer, ()) = tokio::join!(
+            second.ddl("create table p (a int) partition by hash (a)"),
+            async move {
+                tokio::task::yield_now().await;
+                first.commit().await;
+            }
+        );
+        answer.unwrap();
+        second.commit().await;
+        assert!(has_moved(&db).await);
     });
 }

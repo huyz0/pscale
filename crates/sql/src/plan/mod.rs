@@ -96,7 +96,7 @@ use crate::bind::{Bound, Statement};
 use crate::error::{SqlError, SqlResult};
 use crate::feedback::Notes;
 use crate::ir::{ColId, Rel};
-pub(crate) use sizes::{Sizes, tables};
+pub(crate) use sizes::{Sizes, lacked, tables};
 
 use inits::Init;
 use program::Views;

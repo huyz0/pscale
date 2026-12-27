@@ -100,13 +100,14 @@ impl Database {
             };
             self.put_foreign(txn, &new, Some(k))?;
         }
-        self.rows_anew(txn, table, usize::MAX, by.path).await?;
+        self.rows_anew(txn, table, usize::MAX).await?;
         let mut later = Vec::new();
         if table.has_row_id() != of.has_row_id() {
             // The entries name the rows by their key.
             let table = self.table(txn, id).await?;
             for i in &table.indexes {
-                later.push(self.index_anew(txn, &table, i, by.path).await?);
+                self.index_anew(txn, &table, i).await?;
+                later.push(i.id);
             }
         }
         Ok(later)

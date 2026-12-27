@@ -25,6 +25,29 @@ impl Kept for Told {
 
 /// AC-803.
 #[test]
+fn each_that_is_kept_hears() {
+    run(async {
+        let s = open(&Disk::default());
+        let told = [(); 2].map(|()| Arc::<Mutex<Vec<_>>>::default());
+        for ends in [false, true] {
+            let t = begin(&s, ReadCommitted);
+            for told in &told {
+                t.keep(Box::new(Told(Arc::clone(told), s.clone())));
+            }
+            t.write(&key("a"), Some(b"1")).unwrap();
+            match ends {
+                true => assert_eq!(t.commit().await, Ok(Ended::Committed)),
+                false => t.rollback(),
+            }
+            for told in &told {
+                assert_eq!(std::mem::take(&mut *told.lock().unwrap()), [!ends]);
+            }
+        }
+    });
+}
+
+/// AC-803.
+#[test]
 fn what_is_kept_hears_once_how_it_ended() {
     run(async {
         let s = open(&Disk::default());

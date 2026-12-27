@@ -55,17 +55,35 @@ pub fn define(c: &mut Client) {
     }
 }
 
+const TABLES: [&str; 6] = ["t", "s", "v", "r", "g", "h"];
+
 /// Rows in each, those of the tables other than `t` being fewer.
 pub fn fill(c: &mut Client) {
-    for (i, t) in ["t", "s", "v", "r", "g", "h"].into_iter().enumerate() {
+    for t in TABLES {
         done(c, &format!("create index on {t} (b, c)"));
+    }
+    rows(c, ROWS);
+}
+
+fn rows(c: &mut Client, most: u64) {
+    for (i, t) in TABLES.into_iter().enumerate() {
         let values = format!(
             "i, i * 7919 % 211 - 3, case when i % 9 > 0 then 'b' || i % 40 end, i % 17 / 4.0, i * {i}"
         );
         let of = format!(
             "generate_series(1, {}) i",
-            ROWS / if i == 0 { 1 } else { 5 }
+            most / if i == 0 { 1 } else { 5 }
         );
         done(c, &format!("insert into {t} select {values} from {of}"));
     }
+}
+
+/// The same rows again, which with their entries lie under other numbers than those that the tables were made with.
+#[allow(dead_code)]
+pub fn fill_anew(c: &mut Client) {
+    let gone = format!("truncate {}", TABLES.join(", "));
+    done(c, &gone);
+    rows(c, 6 * ROWS);
+    done(c, &gone);
+    rows(c, ROWS);
 }

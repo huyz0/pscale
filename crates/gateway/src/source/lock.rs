@@ -53,7 +53,7 @@ impl Reader {
             rows,
         } = of;
         let mut ops = RowOps::default();
-        let mut k = self.prefix(&lock.table, 0)?;
+        let mut k = self.prefix(self.here(&lock.table)?, 0)?;
         for &row in rows {
             k.truncate(key::PREFIX);
             for &c in &lock.key {
@@ -93,7 +93,7 @@ impl Reader {
     pub(super) fn locked_row(&self, lock: &RowLock, key: &[u8], out: &mut Vec<u8>) -> Result<bool> {
         let table = match lock.table.is_divided() {
             true => super::divided::holder(self, key)?,
-            false => &lock.table,
+            false => self.here(&lock.table)?,
         };
         let group = self.group_of(table)?.unwrap_or_default();
         let found = wait(&self.stop, async {

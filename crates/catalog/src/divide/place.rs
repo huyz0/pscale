@@ -9,7 +9,9 @@ use pscale_store::Txn;
 use pscale_txn::LockMode;
 
 use crate::database::{Groups, Unnamed};
-use crate::stored::{At, Cursor, EVERYWHERE, GROUPS, PLACES, corrupt, id_datum, number};
+use crate::stored::{
+    At, Cursor, EVERYWHERE, FORMAT_DIVIDED, GROUPS, PLACES, corrupt, id_datum, number,
+};
 use crate::{Database, Error};
 
 #[cold]
@@ -42,7 +44,7 @@ impl Database {
         let group = match lies.or(everywhere.then_some(Lies::Everywhere)) {
             Some(Lies::Everywhere) if !self.is_spread() => return Err(not_spread()),
             Some(Lies::Everywhere) => {
-                self.raise_format(txn).await?;
+                self.raise_format(txn, FORMAT_DIVIDED).await?;
                 self.spread_over(txn).await?;
                 EVERYWHERE
             }

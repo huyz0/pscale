@@ -108,16 +108,65 @@ fn of_table(t: &Table, h: &mut DefaultHasher) {
         (&c.name, c.ty, c.not_null, &c.default).hash(h);
     }
     for i in &t.indexes {
-        (i.id, &i.name).hash(h);
+        (i.id, &i.name, i.moved).hash(h);
     }
     for i in &t.searches {
-        (i.id, &i.name).hash(h);
+        (i.id, &i.name, i.moved).hash(h);
     }
     for c in &def.checks {
         (c.id, &c.name, &c.expr).hash(h);
     }
     for k in t.foreign.iter().chain(&t.referred) {
         (k.id, &k.name).hash(h);
+    }
+}
+
+/// The hashes of all that is defined in a database.
+struct Hashes {
+    tables: Vec<u64>,
+    sequences: u64,
+    views: u64,
+    schemas: u64,
+    whole: u64,
+}
+
+impl Hashes {
+    fn of(d: &Defined) -> Hashes {
+        let tables = { d.ids.values() }.map(|t| hash(|h| of_table(t, h)));
+        let tables: Vec<u64> = tables.collect();
+        let sequences = hash(|h| {
+            let all = d.sequences.ids.values();
+            all.for_each(|s| (s.id, &s.schema, &s.name, s.params, s.storage).hash(h));
+        });
+        let views = hash(|h| {
+            let all = d.views.all();
+            all.for_each(|v| (v.id, &v.schema, &v.name, &v.query).hash(h));
+        });
+        let schemas = d.schemas.number();
+        Hashes {
+            whole: hash(|h| (&tables, sequences, views, schemas).hash(h)),
+            tables,
+            sequences,
+            views,
+            schemas,
+        }
+    }
+}
+
+impl Sets {
+    /// What is `d` made of the parts that are here, `more` of it added if it is new.
+    fn one(&mut self, h: Hashes, d: &Defined, more: impl FnOnce(&mut Defined)) -> Arc<Defined> {
+        let tables: Vec<_> = { h.tables.into_iter().zip(d.ids.values()) }
+            .map(|(h, t)| self.tables.one(h, Arc::clone(t), Table::eq))
+            .collect();
+        let mut new = Defined::of(
+            tables.into_iter(),
+            { &mut self.sequences }.one(h.sequences, Arc::clone(&d.sequences), Sequences::eq),
+            self.views.one(h.views, Arc::clone(&d.views), Views::eq),
+            { &mut self.schemas }.one(h.schemas, Arc::clone(&d.schemas), Schemas::eq),
+        );
+        more(&mut new);
+        self.whole.one(h.whole, Arc::new(new), is_same)
     }
 }
 
@@ -151,36 +200,16 @@ impl Shared {
 
     /// `s` with each part that is here already as it is here.
     pub(crate) fn share(&self, mut s: Snapshot) -> Snapshot {
-        let d = &s.defined;
-        let tables: Vec<_> = { d.ids.values() }
-            .map(|t| (hash(|h| of_table(t, h)), Arc::clone(t)))
-            .collect();
-        let sequences = hash(|h| {
-            let all = d.sequences.ids.values();
-            all.for_each(|s| (s.id, &s.schema, &s.name, s.params, s.storage).hash(h));
-        });
-        let views = hash(|h| {
-            let all = d.views.all();
-            all.for_each(|v| (v.id, &v.schema, &v.name, &v.query).hash(h));
-        });
-        let schemas = d.schemas.number();
-        let whole = hash(|h| {
-            tables.iter().for_each(|t| t.0.hash(h));
-            (sequences, views, schemas).hash(h);
-        });
+        let plain = s.defined.to_plain().map(|p| (Hashes::of(&p), p));
+        let own = Hashes::of(&s.defined);
         let mut sets = self.sets();
-        let sets = &mut *sets;
-        let tables: Vec<_> = { tables.into_iter() }
-            .map(|(h, t)| sets.tables.one(h, t, Table::eq))
-            .collect();
-        let mut defined = Defined::of(
-            tables.into_iter(),
-            { &mut sets.sequences }.one(sequences, Arc::clone(&d.sequences), Sequences::eq),
-            sets.views.one(views, Arc::clone(&d.views), Views::eq),
-            { &mut sets.schemas }.one(schemas, Arc::clone(&d.schemas), Schemas::eq),
-        );
-        defined.room = Some(Arc::clone(&self.room));
-        s.defined = sets.whole.one(whole, Arc::new(defined), is_same);
+        let room = || Some(Arc::clone(&self.room));
+        // Only what plans are made from has any.
+        let plain = plain.map(|(h, p)| sets.one(h, &p, |d| d.room = room()));
+        s.defined = sets.one(own, &s.defined, |d| match plain {
+            Some(_) => d.plain = plain,
+            None => d.room = room(),
+        });
         s
     }
 

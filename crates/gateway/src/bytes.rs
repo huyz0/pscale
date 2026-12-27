@@ -8,6 +8,7 @@ use pscale_exec::scalar::regs::Named;
 use pscale_exec::scalar::session::SizeOf;
 use pscale_exec::types::TypeKind;
 use pscale_exec::{ExecError, Result, SqlState};
+use pscale_sql::IndexDef;
 use pscale_store::{Chunk, Limits, Txn};
 use pscale_txn::{BeginOptions, Isolation};
 
@@ -62,7 +63,7 @@ impl Sizes<'_> {
     async fn searches(&self, of: &Table) -> u64 {
         let mut all = 0;
         for s in &of.searches {
-            all += self.search(of, s.id).await.unwrap_or(0);
+            all += self.search(of, s.stored_under()).await.unwrap_or(0);
         }
         all
     }
@@ -72,7 +73,7 @@ impl Sizes<'_> {
     async fn keys(&self, of: &Table) -> Result<u64> {
         let mut all = self.index(of, of.def.heap).await?;
         for i in &of.indexes {
-            all += self.index(of, i.id).await?;
+            all += self.index(of, i.stored_under()).await?;
         }
         Ok(all)
     }
@@ -126,8 +127,9 @@ impl Sizes<'_> {
         let is_table = table.def.id == id;
         // The rows are in the order of their key, which takes nothing beside them.
         let is_key = table.primary_key_id == Some(id);
-        if table.searches.iter().any(|s| s.id == id) && !matches!(of, SizeOf::Indexes(_)) {
-            return Ok(self.search(table, id).await);
+        let search = table.searches.iter().find(|s| s.id == id);
+        if let Some(s) = search.filter(|_| !matches!(of, SizeOf::Indexes(_))) {
+            return Ok(self.search(table, s.stored_under()).await);
         }
         let bytes = match of {
             _ if is_key => 0,
@@ -141,7 +143,11 @@ impl Sizes<'_> {
                 );
                 all.saturating_sub(rows)
             }
-            _ => self.index(table, id).await?,
+            _ => {
+                let index = table.indexes.iter().find(|i| i.id == id);
+                let number = index.map_or(id, IndexDef::stored_under);
+                self.index(table, number).await?
+            }
         };
         Ok(Some(bytes))
     }

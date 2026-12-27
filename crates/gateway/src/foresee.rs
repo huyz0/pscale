@@ -25,15 +25,20 @@ fn place(by: &Division, pins: &[Pin]) -> Option<usize> {
 
 /// The partition of table `id` that has the rows with the values of `pins`.
 pub(crate) fn part<'c>(catalog: &'c Snapshot, id: u64, pins: &[Pin]) -> Option<&'c Table> {
-    let table = u32::try_from(id).ok().and_then(|id| catalog.by_id(id))?;
-    let by = table.def.divided.as_deref()?;
+    let by = table(catalog, id)?.def.divided.as_deref()?;
     let part = catalog.by_id(by.parts[place(by, pins)?])?;
     Some(part)
 }
 
-/// The id of a partition, and the number that its rows are stored under.
-pub(crate) fn stored(part: &Table) -> Option<(u32, u32)> {
-    Some((part.def.id, part.rows.stored_under().ok()?))
+/// Table `id`.
+pub(crate) fn table(catalog: &Snapshot, id: u64) -> Option<&Table> {
+    let id = u32::try_from(id).ok()?;
+    catalog.by_id(id).map(|t| &**t)
+}
+
+/// The id of a table, and the number that its rows are stored under.
+pub(crate) fn stored(table: &Table) -> Option<(u32, u32)> {
+    Some((table.def.id, table.rows.stored_under().ok()?))
 }
 
 /// The place in `by` of the only partition whose rows `q` reads of table `id`.

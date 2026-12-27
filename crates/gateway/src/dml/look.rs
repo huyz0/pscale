@@ -57,7 +57,7 @@ impl Target<'_> {
             return self.key_arbitrates();
         }
         let id = index_of(key);
-        self.arbiters().any(|i| i.id == id)
+        self.arbiters().any(|i| i.stored_under() == id)
     }
 
     /// Whether the primary key is an arbiter.

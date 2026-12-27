@@ -9,11 +9,17 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use pscale_store::Kept;
 use pscale_txn::TxnId;
 
-/// The first id that is not one: the upper half is left to numbers made of them, as those of the rules of views are.
+/// The first number that is no id but one under which something is stored since it was written anew. They are
+/// apart from the ids, so that a database gives the same ids whether or not that was done.
+pub(crate) const STORED: u32 = 1 << 30;
+
+/// The first that is neither: the upper half is left to numbers made of ids, as those of the rules of views are.
 const END: u32 = 1 << 31;
 
 struct State {
     next: u32,
+    /// The first that is not one of these.
+    end: u32,
     /// The first that no transaction that may have committed ever had.
     free: u32,
     /// The transactions that have some and are not over, each with the last that it took.
@@ -31,10 +37,20 @@ struct Taken {
 }
 
 impl Ids {
-    /// The next one is `next`.
-    pub(crate) fn new(next: u32) -> Ids {
+    /// Those before [`STORED`], after `last`.
+    pub(crate) fn after(last: u32) -> Ids {
+        Ids::within(last.saturating_add(1), STORED)
+    }
+
+    /// Those from [`STORED`] on, after `last` if that is one.
+    pub(crate) fn stored_after(last: u32) -> Ids {
+        Ids::within(last.saturating_add(1).max(STORED), END)
+    }
+
+    fn within(next: u32, end: u32) -> Ids {
         Ids(Arc::new(Mutex::new(State {
             next,
+            end,
             free: next,
             under_way: BTreeMap::new(),
         })))
@@ -48,7 +64,7 @@ impl Ids {
     pub(crate) fn take(&self) -> Option<u32> {
         let s = &mut *self.state();
         let id = s.next;
-        (id < END).then(|| {
+        (id < s.end).then(|| {
             s.next += 1;
             s.free = s.next;
             id
@@ -59,7 +75,7 @@ impl Ids {
     pub(crate) fn take_for(&self, by: TxnId) -> Option<(u32, Option<Box<dyn Kept>>)> {
         let s = &mut *self.state();
         let id = s.next;
-        if id >= END {
+        if id >= s.end {
             return None;
         }
         s.next += 1;
@@ -134,7 +150,7 @@ mod tests {
     /// AC-803.
     #[test]
     fn what_was_rolled_back_is_given_out_again_once_nobody_has_some() {
-        let ids = Ids::new(10);
+        let ids = Ids::after(9);
         let [mut a, mut b, mut c] = [1, 2, 3].map(|n| Txn(n, None));
         assert_eq!((a.take(&ids), a.take(&ids), b.take(&ids)), (10, 11, 12));
         a.roll_back();
@@ -157,7 +173,7 @@ mod tests {
 
     #[test]
     fn what_nothing_got_is_the_next_again() {
-        let ids = Ids::new(10);
+        let ids = Ids::after(9);
         let [mut a, mut b] = [1, 2].map(|n| Txn(n, None));
         let id = a.take(&ids);
         ids.give_back(id, a.0);
@@ -178,9 +194,14 @@ mod tests {
 
     #[test]
     fn there_is_an_end() {
-        let ids = Ids::new(END - 2);
+        let ids = Ids::stored_after(END - 3);
         assert_eq!(ids.take(), Some(END - 2));
         assert_eq!(ids.take_for(1).unwrap().0, END - 1);
         assert!(ids.take_for(1).is_none() && ids.take().is_none());
+        // Ids do not run into the others, which begin there.
+        let ids = Ids::after(STORED - 2);
+        assert_eq!((ids.take(), ids.take()), (Some(STORED - 1), None));
+        assert_eq!(Ids::stored_after(0).take(), Some(STORED));
+        assert_eq!(Ids::stored_after(STORED).take(), Some(STORED + 1));
     }
 }

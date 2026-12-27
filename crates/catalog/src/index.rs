@@ -132,6 +132,7 @@ impl Database {
             columns,
             classes,
             unique: c.unique,
+            moved: 0,
         };
         if table.is_divided() {
             self.put_index(txn, found.id, &index, false)?;
@@ -218,6 +219,7 @@ impl Database {
             holds,
             columns: key.column.into_iter().chain(included).collect(),
             options,
+            moved: 0,
         };
         self.put_search(txn, found.id, &index)?;
         self.bump(txn).await?;

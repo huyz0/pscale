@@ -149,6 +149,7 @@ impl<'a> Pass<'a> {
             Some(c) => {
                 let mut of = table_ref(&retyping(altered.rewritten.as_ref().ok_or_else(lost)?).0)?;
                 let lacked = vec![Lacked::Null; c.casts.len()];
+                of.heap = from.rows.stored_under()?;
                 of.short = Some(Arc::new(Short::new(from.rows.columns.len(), lacked)?));
                 Some(of)
             }

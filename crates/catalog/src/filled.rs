@@ -162,12 +162,11 @@ impl Database {
         if changed {
             self.put_made(txn, &made.view, r.fills)?;
         }
-        let mut indexes = table.indexes.clone();
         if !self.delete_few(txn, table).await? {
             self.take_away(txn, table)?;
-            self.rows_anew(txn, table, usize::MAX, path).await?;
-            for i in &mut indexes {
-                i.id = self.index_anew(txn, table, i, path).await?;
+            self.rows_anew(txn, table, usize::MAX).await?;
+            for i in &table.indexes {
+                self.index_anew(txn, table, i).await?;
             }
             self.fence(txn, (found.id, table.group)).await?;
             changed = true;
@@ -178,7 +177,7 @@ impl Database {
         Ok(Emptied {
             table: found.id,
             view: made.view.clone(),
-            indexes,
+            indexes: table.indexes.clone(),
             changed,
         })
     }

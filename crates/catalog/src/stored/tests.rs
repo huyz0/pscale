@@ -1,4 +1,7 @@
+use std::collections::BTreeSet;
+
 use super::*;
+use pscale_exec::types::Datum;
 
 /// The bytes of format 2. If this test fails, databases on disk no longer open: raise
 /// `FORMAT`.
@@ -137,6 +140,7 @@ fn an_index_keeps_the_classes_of_its_columns() {
         columns: vec![2, 0],
         classes,
         unique: false,
+        moved: 0,
     };
     let read = |stored: &Datum| Cursor::new(vec![stored.clone()]).keys(3);
     let plain = keys(&index(Vec::new()));
@@ -149,4 +153,18 @@ fn an_index_keeps_the_classes_of_its_columns() {
     for damaged in ["3", "", "0 ", "0 nope", "x"] {
         assert!(read(&text(damaged)).is_err(), "{damaged}");
     }
+}
+
+/// Two under one id would read each other's rows. Changes made side by side have taken the same one.
+#[test]
+fn no_two_system_tables_have_one_id() {
+    let ids = { include_str!("../stored.rs").lines() }
+        .filter_map(|l| l.trim().strip_prefix("id: ")?.strip_suffix(','))
+        .filter(|id| *id != "u32")
+        .map(|id| id.parse::<u32>().unwrap());
+    let mut seen = BTreeSet::new();
+    for id in ids {
+        assert!(seen.insert(id), "{id} is there twice");
+    }
+    assert!(seen.len() > 20, "{seen:?}");
 }

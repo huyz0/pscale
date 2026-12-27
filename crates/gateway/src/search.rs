@@ -97,7 +97,9 @@ impl Keeper {
     fn hand(&self, catalog: &Snapshot) {
         let mut indexes = BTreeMap::new();
         for table in catalog.tables() {
-            let of = |i: &SearchIndex| Some((u64::from(i.id), about::write(&table.rows, i)?));
+            let of = |i: &SearchIndex| {
+                Some((u64::from(i.stored_under()), about::write(&table.rows, i)?))
+            };
             indexes.extend(table.searches.iter().filter_map(of));
         }
         let handover = Handover {
@@ -291,7 +293,7 @@ pub(crate) async fn status(
                     return Ok("unavailable");
                 };
                 let status = keeper
-                    .status((table.def.id, table.rows.heap), index.id)
+                    .status((table.def.id, table.rows.heap), index.stored_under())
                     .await;
                 let status = status.map_err(|e| error("58030", e.to_string()))?;
                 return Ok(match status {

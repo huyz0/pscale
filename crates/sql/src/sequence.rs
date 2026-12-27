@@ -56,7 +56,7 @@ pub struct SequenceDef {
     pub params: SequenceParams,
     /// Whose it is.
     pub owner: Option<SequenceOwner>,
-    /// The id of its state, another one whenever a command changes that (`relfilenode`).
+    /// The number of its state, another one whenever a command changes that (`relfilenode`): its id at first.
     pub storage: u32,
 }
 

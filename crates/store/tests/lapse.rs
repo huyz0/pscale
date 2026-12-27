@@ -280,7 +280,17 @@ fn a_lapse_does_not_make_a_lock_timeout_longer() {
         lapse(&mut w, id, &s);
         assert!(common::poll_pinned(lock.as_mut()).is_none());
         back(&mut w, &s).await;
-        let left = tokio::time::timeout(Duration::from_millis(1_200), w.until(lock));
+        // Paced by the clock that the timeout goes by, or a quick machine is through its steps before.
+        let paced = async {
+            loop {
+                tokio::select! {
+                    biased;
+                    r = &mut lock => return r,
+                    () = tokio::time::sleep(Duration::from_millis(1)) => w.step(),
+                }
+            }
+        };
+        let left = tokio::time::timeout(Duration::from_millis(1_200), paced);
         assert_eq!(left.await, Ok(Err(StoreError::LockTimeout)));
     });
 }

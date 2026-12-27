@@ -120,7 +120,10 @@ fn all() -> &'static Tables {
                 place: Place::Home,
             };
             // Every column has a type that is supported.
-            let Ok(rows) = table_ref(&def) else { continue };
+            let Ok(mut rows) = table_ref(&def) else {
+                continue;
+            };
+            rows.heap = def.heap;
             out.names.entry(schema).or_default().insert(name, id);
             out.all.insert(
                 id,

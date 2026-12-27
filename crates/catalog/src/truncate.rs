@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use pscale_sql::utility::{TableName, Truncate};
-use pscale_sql::{SequenceDef, SqlError, SqlState};
+use pscale_sql::{IndexDef, SequenceDef, SqlError, SqlState};
 use pscale_store::{Chunk, Txn};
 use pscale_txn::{LockMode, RowOp, RowOps};
 
@@ -73,9 +73,9 @@ impl Database {
                 continue;
             }
             self.take_away(txn, &table)?;
-            self.rows_anew(txn, &table, usize::MAX, path).await?;
+            self.rows_anew(txn, &table, usize::MAX).await?;
             for i in &table.indexes {
-                self.index_anew(txn, &table, i, path).await?;
+                self.index_anew(txn, &table, i).await?;
             }
             self.fence(txn, (*id, table.group)).await?;
             changed = true;
@@ -214,7 +214,7 @@ fn is_new(k: &pscale_sql::foreign::ForeignKey, all: &[u32]) -> bool {
 /// The numbers that the rows of `table` and the entries of its indexes lie under.
 fn numbers(table: &Table) -> Result<impl Iterator<Item = u32>, Error> {
     let rows = table.rows.stored_under()?;
-    Ok(std::iter::once(rows).chain(table.indexes.iter().map(|i| i.id)))
+    Ok(std::iter::once(rows).chain(table.indexes.iter().map(IndexDef::stored_under)))
 }
 
 /// `truncate_check_activity`: nothing is left to be done about the rows of table `id`.

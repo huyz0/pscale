@@ -24,10 +24,11 @@ use pscale_store::Txn;
 use crate::comment::Comments;
 use crate::database::is_private;
 use crate::divide::Part;
+use crate::moved::read_moved;
 use crate::schema::Schemas;
 use crate::sequence::read_sequence;
 use crate::stored::{
-    ADDED, At, CHECKS, COLUMNS, Cursor, DIVIDED, EVERYWHERE, FOREIGN, HEAPS, INDEXES, PARTS,
+    ADDED, At, CHECKS, COLUMNS, Cursor, DIVIDED, EVERYWHERE, FOREIGN, HEAPS, INDEXES, MOVED, PARTS,
     PLACES, SEARCHES, SEQUENCES, TABLES, corrupt,
 };
 use crate::table::Table;
@@ -87,11 +88,13 @@ impl Snapshot {
         is_private(self.version)
     }
 
-    /// The plans that its database has in common with those whose schema is the same; none if it is what one
+    /// The plans that its database has in common with those whose schema is the same but for where things lie and
+    /// what rows lack, which a plan looks up as it runs; none if it is what one
     /// transaction sees.
     pub fn plans(&self) -> Option<&Arc<Common>> {
-        let room = self.defined.room.as_ref()?;
-        Some(self.defined.plans.get_or_init(|| room.set()))
+        let planned = self.defined.planned();
+        let room = planned.room.as_ref()?;
+        Some(planned.plans.get_or_init(|| room.set()))
     }
 
     /// The table `name` in `schema`.
@@ -299,6 +302,11 @@ impl Snapshot {
             let mut c = Cursor::new(row);
             heaps.insert(c.id()?, c.id()?);
         }
+        let mut moved = BTreeMap::new();
+        for row in MOVED.all(txn, db, at, only).await?.iter() {
+            let [table, id, number] = read_moved(row)?;
+            moved.insert((table, id), number);
+        }
         let mut indexes: BTreeMap<u32, Vec<IndexDef>> = BTreeMap::new();
         let mut constraints: BTreeMap<u32, BTreeSet<String>> = BTreeMap::new();
         for row in INDEXES.all(txn, db, at, only).await?.iter() {
@@ -316,6 +324,7 @@ impl Snapshot {
                 unique,
                 columns: of,
                 classes,
+                moved: moved.remove(&(table, id)).unwrap_or_default(),
             });
         }
         let mut searches: BTreeMap<u32, Vec<SearchIndex>> = BTreeMap::new();
@@ -323,7 +332,8 @@ impl Snapshot {
             let mut c = Cursor::new(row);
             let table = c.id()?;
             let width = columns.get(&table).map_or(0, Vec::len);
-            let index = search_index(&mut c, width)?;
+            let mut index = search_index(&mut c, width)?;
+            index.moved = moved.remove(&(table, index.id)).unwrap_or_default();
             searches.entry(table).or_default().push(index);
         }
         let mut checks: BTreeMap<u32, Vec<CheckDef>> = BTreeMap::new();
@@ -415,6 +425,7 @@ impl Snapshot {
                 // The planner alone minds that nobody may read it yet.
                 rows: TableRef {
                     heap: def.heap,
+                    short: def.short.clone(),
                     ..table_ref(&def)?
                 },
                 def: Arc::new(def),
@@ -459,6 +470,8 @@ impl Snapshot {
             only.is_some() || referred.is_empty(),
             added.is_empty(),
             heaps.is_empty(),
+            // One table alone may be read without a lock, and these before its indexes, of which one may go meanwhile.
+            only.is_some() || moved.is_empty(),
             made.is_empty(),
             identities.is_empty(),
             divided.is_empty(),

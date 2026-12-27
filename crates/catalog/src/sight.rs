@@ -1,5 +1,6 @@
 //! The catalog that each statement of a transaction plans with.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use pscale_exec::types::Datum;
@@ -12,9 +13,30 @@ use crate::dated::Dated;
 use crate::snapshot::{Later, Snapshot};
 use crate::stored::{At, COLUMNS, HEAPS, INDEXES, SEARCHES, TABLES, id_datum};
 
-/// The search indexes of `s` that nobody has committed.
+/// The search indexes of `s` that `txn` itself has written anew: each is under another number than that which was
+/// committed, whose version says nothing of a row written over.
+async fn own_moved(db: &Database, txn: &Txn, s: &Snapshot) -> Result<BTreeSet<(u32, u32)>, Error> {
+    let of = |s: &Snapshot| -> BTreeMap<(u32, u32), u32> {
+        let all = s
+            .tables()
+            .flat_map(|t| t.searches.iter().map(|i| (t.def.id, i)));
+        let all = all.filter(|(_, i)| i.moved != 0);
+        all.map(|(t, i)| ((t, i.id), i.moved)).collect()
+    };
+    let mut own = of(s);
+    if !own.is_empty() {
+        let known = of(&*db.newest(txn).await?);
+        own.retain(|i, moved| known.get(i) != Some(moved));
+    }
+    Ok(own.into_keys().collect())
+}
+
+/// The search indexes of `s` that are as nobody has committed them.
 async fn own_searches(db: &Database, txn: &Txn, s: &Snapshot) -> Result<Later, Error> {
-    let mut own = Later::default();
+    let mut own = Later {
+        indexes: own_moved(db, txn, s).await?,
+        ..Later::default()
+    };
     for t in s.tables() {
         for i in &t.searches {
             let key = SEARCHES.key(db.id(), &[id_datum(t.def.id), id_datum(i.id)])?;
@@ -38,6 +60,9 @@ async fn later(
         Ok::<_, Error>(made != 0 && made <= snapshot)
     };
     let mut later = Later::default();
+    if defined {
+        later.indexes = own_moved(db, txn, s).await?;
+    }
     for t in s.tables() {
         let table = id_datum(t.def.id);
         for i in &t.indexes {
@@ -191,7 +216,7 @@ impl TxnCatalog {
                 let v = private_version();
                 let mut s = Box::pin(Snapshot::load(txn, db, At::View(view), None, v)).await?;
                 s.committed = committed;
-                // Its own search indexes are nowhere yet: they are made after the commit.
+                // Its own search indexes are nowhere yet: they are made, or made anew, after the commit.
                 let own = own_searches(db, txn, &s).await?;
                 let s = Arc::new(match own.indexes.is_empty() {
                     true => s,

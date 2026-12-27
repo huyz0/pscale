@@ -18,5 +18,6 @@ pub(super) fn search_index(c: &mut Cursor, width: usize) -> Result<SearchIndex, 
         holds: Holds::of_class(&class, c.id_or_null()?).ok_or_else(corrupt)?,
         columns,
         options,
+        moved: 0,
     })
 }

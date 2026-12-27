@@ -25,7 +25,7 @@ use crate::define::{Notice, error, exists, skipped_existing};
 use crate::depend::index_called;
 use crate::snapshot::Snapshot;
 use crate::stored::{
-    At, Cursor, DIVIDED, PARTS, PLACES, corrupt, id_datum, number, ordinals, text,
+    At, Cursor, DIVIDED, FORMAT_DIVIDED, PARTS, PLACES, corrupt, id_datum, number, ordinals, text,
 };
 use crate::table::Table;
 use crate::{Database, Error};
@@ -144,7 +144,7 @@ impl Database {
         id: u32,
         columns: &[usize],
     ) -> Result<(), Error> {
-        self.raise_format(txn).await?;
+        self.raise_format(txn, FORMAT_DIVIDED).await?;
         let row = [id_datum(id), text("h"), ordinals(columns)];
         DIVIDED.put(txn, self.id(), &row)
     }
@@ -213,28 +213,18 @@ impl Database {
         Ok(())
     }
 
-    /// Index `old` of table `table` is `new` from now on, or no more, to its parent and to its partitions.
-    pub(crate) async fn link_again(
-        &self,
-        txn: &Txn,
-        table: u32,
-        old: u32,
-        new: Option<u32>,
-    ) -> Result<(), Error> {
+    /// Index `gone` of table `table` is no more, to its parent and to its partitions.
+    pub(crate) async fn unlink(&self, txn: &Txn, table: u32, gone: u32) -> Result<(), Error> {
         for (id, mut p) in self.all_parts(txn).await? {
             let at = |of: u32, own: u32| match (id == table, p.parent == table) {
-                (true, _) => own == old,
-                (_, true) => of == old,
+                (true, _) => own == gone,
+                (_, true) => of == gone,
                 _ => false,
             };
             let Some(i) = p.indexes.iter().position(|(of, own)| at(*of, *own)) else {
                 continue;
             };
-            match new {
-                None => drop(p.indexes.remove(i)),
-                Some(new) if id == table => p.indexes[i].1 = new,
-                Some(new) => p.indexes[i].0 = new,
-            }
+            p.indexes.remove(i);
             self.put_part(txn, id, &p)?;
         }
         Ok(())

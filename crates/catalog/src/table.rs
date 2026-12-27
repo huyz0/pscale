@@ -44,6 +44,62 @@ pub struct Table {
 }
 
 impl Table {
+    /// Whether it says nothing that plans are not to know.
+    pub(crate) fn is_plain(&self) -> bool {
+        // The definition has the same indexes, or some of them, and `rows` the same number and values.
+        self.def.short.is_none()
+            && matches!(self.def.heap, 0 | TableRef::DIVIDED)
+            && self.indexes.iter().all(|i| i.moved == 0)
+            && self.searches.iter().all(|i| i.moved == 0)
+    }
+
+    /// The same without where its rows and the entries of its indexes lie, and what those rows lack that are
+    /// from before a column. Databases whose tables differ in that alone have one table that is this.
+    pub(crate) fn to_plain(&self) -> Table {
+        let heap = match self.is_divided() {
+            true => TableRef::DIVIDED,
+            false => 0,
+        };
+        let indexes = |all: &[IndexDef]| {
+            let plain = |i: &IndexDef| IndexDef {
+                moved: 0,
+                ..i.clone()
+            };
+            all.iter().map(plain).collect()
+        };
+        let searches = |all: &[SearchIndex]| {
+            let plain = |i: &SearchIndex| SearchIndex {
+                moved: 0,
+                ..i.clone()
+            };
+            all.iter().map(plain).collect()
+        };
+        Table {
+            def: Arc::new(TableDef {
+                indexes: indexes(&self.def.indexes),
+                searches: searches(&self.def.searches),
+                short: None,
+                heap,
+                ..(*self.def).clone()
+            }),
+            rows: TableRef {
+                short: None,
+                heap,
+                ..self.rows.clone()
+            },
+            primary_key_name: self.primary_key_name.clone(),
+            primary_key_id: self.primary_key_id,
+            indexes: indexes(&self.indexes),
+            searches: searches(&self.searches),
+            unique_constraints: self.unique_constraints.clone(),
+            foreign: self.foreign.clone(),
+            referred: self.referred.clone(),
+            group: self.group,
+            copies: Arc::clone(&self.copies),
+            part: self.part.clone(),
+        }
+    }
+
     /// The groups that a write of its rows goes to: all that have a copy, or its own.
     pub fn groups(&self) -> &[u64] {
         match self.copies.is_empty() {

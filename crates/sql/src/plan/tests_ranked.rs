@@ -32,6 +32,7 @@ fn bound(sql: &str) -> SqlResult<crate::Bound> {
         holds: Holds::Ranked(number(config)),
         columns: vec![column],
         options: Options::default(),
+        moved: 0,
     };
     t.searches = [
         (103, "body_later", "english", 1),

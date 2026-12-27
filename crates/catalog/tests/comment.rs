@@ -127,7 +127,7 @@ fn an_index_that_is_made_again_keeps_its_comments() {
                 (CONSTRAINT, id, 0, "unique".to_string()),
             ];
             assert_eq!(look(&db).await, (want, 2), "{how}");
-            assert_ne!(was[0].1, id, "{how}");
+            assert_eq!(was[0].1, id, "{how}");
         }
     });
 }

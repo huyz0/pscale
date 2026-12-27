@@ -10,12 +10,12 @@ use pscale_exec::divide::Share;
 use pscale_exec::plan::{PhysicalPlan, TableRef, code};
 use pscale_exec::types::Field;
 use pscale_exec::{ExecError, SqlState};
-use pscale_sql::{Division, Place, TableDef};
+use pscale_sql::{Division, IndexDef, Place, TableDef};
 use pscale_txn::wire::{Wire, put_bytes, take_bytes};
 
 /// Which fragments this node sends and runs: a change of what is said here is a new one, and so is one of the
 /// code of plans.
-pub(super) const VERSION: u32 = (code::VERSION << 16) | 1;
+pub(super) const VERSION: u32 = (code::VERSION << 16) | 2;
 
 /// How a fragment is to run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,16 +50,26 @@ pub(super) fn begin(how: How, tables: &[Known<'_>], group: u64, catalog: &Snapsh
         match t {
             Known::Whole(t) => {
                 false.put(&mut out);
-                code::encode_table(&t.rows, &mut out);
+                put_table(t, &mut out);
             }
             Known::Divided(t, by) => {
                 true.put(&mut out);
-                code::encode_table(&t.rows, &mut out);
+                put_table(t, &mut out);
                 put_division(by, group, catalog, &mut out);
             }
         }
     }
     out
+}
+
+/// Where the rows of `t` and the entries of its indexes are: the plan leaves that to the catalog.
+fn put_table(t: &Table, out: &mut Vec<u8>) {
+    code::encode_table(&t.rows, out);
+    t.indexes.len().put(out);
+    for i in &t.indexes {
+        i.id.put(out);
+        i.moved.put(out);
+    }
 }
 
 /// How a table is divided, and those of its partitions that are in `group`.
@@ -75,7 +85,7 @@ fn put_division(by: &Division, group: u64, catalog: &Snapshot, out: &mut Vec<u8>
         let own = own.and_then(|t| Some((t, t.part.as_ref()?)));
         own.is_some().put(out);
         if let Some((t, part)) = own {
-            code::encode_table(&t.rows, out);
+            put_table(t, out);
             part.indexes.len().put(out);
             part.indexes.iter().for_each(|i| i.put(out));
         }
@@ -102,12 +112,12 @@ pub(super) fn read(mut said: &[u8]) -> Option<Told> {
     let mut tables = Vec::new();
     for _ in 0..usize::take(b)? {
         let is_divided = bool::take(b)?;
-        let rows = code::decode_table(b)?;
+        let (rows, indexes) = take_table(b)?;
         let by = match is_divided {
             true => Some(take_division(b, u32::try_from(rows.id).ok()?, &mut tables)?),
             false => None,
         };
-        tables.push(table(rows, by, None)?);
+        tables.push(table(rows, indexes, by, None)?);
     }
     let plan = code::decode(b)?;
     Some(Told {
@@ -115,6 +125,23 @@ pub(super) fn read(mut said: &[u8]) -> Option<Told> {
         catalog: Snapshot::of(1, tables),
         plan,
     })
+}
+
+/// What [`put_table`] says.
+fn take_table(b: &mut &[u8]) -> Option<(TableRef, Vec<IndexDef>)> {
+    let rows = code::decode_table(b)?;
+    let mut indexes = Vec::new();
+    for _ in 0..usize::take(b)? {
+        indexes.push(IndexDef {
+            id: Wire::take(b)?,
+            name: String::new(),
+            columns: Vec::new(),
+            classes: Vec::new(),
+            unique: false,
+            moved: Wire::take(b)?,
+        });
+    }
+    Some((rows, indexes))
 }
 
 /// Adds the partitions of `parent` that are here to `tables`.
@@ -133,14 +160,14 @@ fn take_division(b: &mut &[u8], parent: u32, tables: &mut Vec<Table>) -> Option<
         }
         parts.push((share, id));
         if bool::take(b)? {
-            let rows = code::decode_table(b)?;
+            let (rows, own) = take_table(b)?;
             let indexes = (0..usize::take(b)?).map(|_| Wire::take(b));
             let part = Part {
                 parent,
                 share,
                 indexes: indexes.collect::<Option<_>>()?,
             };
-            tables.push(table(rows, None, Some(part))?);
+            tables.push(table(rows, own, None, Some(part))?);
         }
     }
     Some(Arc::new(Division::new(columns, parts)))
@@ -149,6 +176,7 @@ fn take_division(b: &mut &[u8], parent: u32, tables: &mut Vec<Table>) -> Option<
 /// What a reader of rows asks of a table, and nothing else.
 pub(super) fn table(
     rows: TableRef,
+    indexes: Vec<IndexDef>,
     divided: Option<Arc<Division>>,
     part: Option<Part>,
 ) -> Option<Table> {
@@ -173,7 +201,7 @@ pub(super) fn table(
         rows,
         primary_key_name: None,
         primary_key_id: None,
-        indexes: Vec::new(),
+        indexes,
         searches: Vec::new(),
         unique_constraints: Default::default(),
         foreign: Vec::new(),

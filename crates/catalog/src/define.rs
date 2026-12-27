@@ -429,6 +429,7 @@ impl Database {
                 columns: k.columns.clone(),
                 classes: Vec::new(),
                 unique: true,
+                moved: 0,
             };
             self.put_index(txn, id, &def, true)?;
         }
