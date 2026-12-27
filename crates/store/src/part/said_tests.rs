@@ -1,7 +1,9 @@
 //! What the messages of a part carry, and which operations it takes: those of its own database,
 //! and commits that name each group once.
 
+use super::two::BOTH;
 use super::*;
+use bytes::Bytes;
 use pscale_txn::{RowOp, RowOps, SPREAD};
 
 const DB: u64 = SPREAD | 9;

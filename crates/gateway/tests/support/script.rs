@@ -210,12 +210,12 @@ fn unescaped(v: &[u8]) -> Vec<u8> {
 const WAITS: Duration = Duration::from_millis(250);
 
 /// Runs a script on database `o` of the server at `addr`. Where `theirs`, the recording, has an
-/// answer, a slow server is waited for.
-pub fn run(addr: &str, text: &str, theirs: &[Step]) -> Vec<Step> {
+/// answer, a slow server is waited for. Every session starts with the options `of_all` too.
+pub fn run(addr: &str, of_all: &[(&str, &str)], text: &str, theirs: &[Step]) -> Vec<Step> {
     let mut all: BTreeMap<String, Client> = BTreeMap::new();
     let login = |options: &[(&str, &str)]| {
         let given = [("database", "o"), ("TimeZone", "UTC")];
-        Client::login(addr, &[&given, options].concat())
+        Client::login(addr, &[&given, of_all, options].concat())
     };
     let mut out = Vec::new();
     let mut answered = std::collections::BTreeSet::new();

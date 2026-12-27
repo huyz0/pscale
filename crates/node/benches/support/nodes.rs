@@ -21,15 +21,16 @@ impl Drop for Nodes {
 }
 
 /// Starts the nodes; where each listens. `voters` is how many each of two groups has, `whole` for
-/// one group with a voter on each of three, or `many` for twelve such groups.
+/// one group with a voter on each of three, `each` for a node of its own for each of three groups, or `many` for twelve such groups.
 pub fn start(binary: &str, dir: &str, voters: &str) -> (Nodes, Vec<String>) {
     let many: String = (1..=12).map(|g| format!("group {g} 1 2 3\n")).collect();
     let (n, groups) = match voters {
         "many" => (3, many.as_str()),
         "1" => (2, "group 1 1\ngroup 2 2\n"),
         "3" => (3, "group 1 1 2 3\ngroup 2 1 2 3\n"),
+        "each" => (3, "group 1 1\ngroup 2 2\ngroup 3 3\n"),
         "whole" => (3, "group 1 1 2 3\n"),
-        _ => panic!("1 or 3 voters, or whole"),
+        _ => panic!("1 or 3 voters, each, whole or many"),
     };
     let files = Files::new(dir.into(), n);
     let (places, _) = files.text.split_once("group").expect("a group");

@@ -30,6 +30,7 @@ mod split;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use client::Client;
 use nodes::Nodes;
@@ -44,23 +45,46 @@ fn start() -> (String, Nodes) {
 
 /// Search indexes are made only where the catalog lies, which `indexes`, `gin` and `ranked` are
 /// about: those run on three nodes in `cluster_sessions.rs`. The statements of `views_many` keep a core busy for long.
-#[test]
-fn sessions_answer_as_postgres_does() {
+const NOT: &[&str] = &[
+    "indexes",
+    "gin",
+    "gin_alters",
+    "ranked",
+    "dumped",
+    "views_many",
+];
+
+fn sessions(of: &oracle::Of) {
+    // One after the other: a busy machine makes nodes lose their groups.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spread");
     let more = ["differences.toml", "elsewhere.toml"].map(|f| dir.join(f));
-    oracle::all_answer_as_recorded(
-        4,
-        &more.each_ref().map(|p| &**p),
-        &[
-            "indexes",
-            "gin",
-            "gin_alters",
-            "ranked",
-            "dumped",
-            "views_many",
-        ],
-        start,
-    );
+    let of = oracle::Of {
+        at_once: 4,
+        more: &more.each_ref().map(|p| &**p),
+        without: NOT,
+        ..*of
+    };
+    oracle::all_answer_as_recorded(&of, start);
+}
+
+#[test]
+fn sessions_answer_as_postgres_does() {
+    sessions(&oracle::Of {
+        gathers: true,
+        ..Default::default()
+    });
+}
+
+/// AC-115: where no part of a plan is sent to another node, the plans are Postgres's too.
+#[test]
+fn plans_that_stay_are_as_postgres_has_them() {
+    sessions(&oracle::Of {
+        options: &[("pscale.fragments", "off")],
+        plans: true,
+        ..Default::default()
+    });
 }
 
 #[test]
@@ -70,13 +94,35 @@ fn the_specs_answer_as_postgres_does() {
 
 #[test]
 fn the_files_answer_as_postgres_does() {
-    // These make search indexes, and a table that lies elsewhere gets none.
+    // These make search indexes, and a table that lies elsewhere gets none. The rest show plans.
     let fewer = [
         ("pgvector_hnsw_vector", "46\t15"),
         ("pgvector_ivfflat_vector", "36\t15"),
         ("tsearch", "375\t17"),
+        ("aggregates", "350\t77"),
+        ("join", "351\t249"),
+        ("matview", "127\t20"),
+        ("portals", "198\t125"),
+        ("subselect", "116\t80"),
+        ("union", "130\t15"),
+        ("window", "266\t28"),
     ];
     files::all_answer_as_recorded(&fewer, start);
+}
+
+/// The plans that show which part of a query runs elsewhere are Postgres's where none does.
+#[test]
+fn without_fragments_the_plans_are_as_recorded() {
+    let names = [
+        "aggregates",
+        "join",
+        "matview",
+        "portals",
+        "subselect",
+        "union",
+        "window",
+    ];
+    files::some_answer_as_recorded(&names, &[("pscale.fragments", "off")], start);
 }
 
 /// What is wrong with the statement is said first, as where the index could be made.

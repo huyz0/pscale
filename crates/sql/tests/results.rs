@@ -77,6 +77,7 @@ fn all_settings() -> Vec<PlanSettings> {
             hashjoin: m & 4 != 0,
             nestloop: m & 8 != 0,
             join_order: None,
+            fragments: true,
         })
         .collect();
     for n in 2..=4 {

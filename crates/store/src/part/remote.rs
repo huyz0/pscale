@@ -25,6 +25,11 @@ pub trait Pipe: Send + Sync {
     /// The next message, none once the other end is gone. A future that is dropped loses none.
     fn recv(&self) -> Later<'_, Option<Bytes>>;
 
+    /// Which fragments the node at the other end knows ([`super::Fragments::version`]); 0 for none.
+    fn knows(&self) -> Later<'_, u32> {
+        Box::pin(std::future::ready(0))
+    }
+
     /// The other end need not hear at once that this one is dropped.
     fn leave_later(&self) {}
 
@@ -189,6 +194,10 @@ impl Remote {
 
     pub(crate) fn holds_back(&self) -> bool {
         self.state().held.is_some()
+    }
+
+    pub(super) fn knows(&self) -> Later<'_, u32> {
+        self.pipe.knows()
     }
 
     pub(crate) fn tell(&self, what: Tell) {

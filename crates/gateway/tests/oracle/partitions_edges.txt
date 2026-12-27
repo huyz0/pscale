@@ -1,0 +1,303 @@
+# Tables that are attached with other columns, keys and checks than the divided table's, and rows of partitions
+# at the edges of what is read and locked at once.
+
+# A column behind the others that is gone.
+create table d (a int primary key, b text) partition by hash (a)
+create table d0 (a int primary key, b text, gone int)
+insert into d0 select i, 'b' || i, i from generate_series(1, 30) i where satisfies_hash_partition('d'::regclass, 2, 0, i)
+alter table d0 drop column gone
+alter table d attach partition d0 for values with (modulus 2, remainder 0)
+create table d1 (gone int, a int not null, b text)
+insert into d1 select i, i, 'b' || i from generate_series(1, 30) i where satisfies_hash_partition('d'::regclass, 2, 1, i)
+alter table d1 drop column gone
+alter table d attach partition d1 for values with (modulus 2, remainder 1)
+alter table d add column c int default 7
+insert into d values (31, 'x', 8), (32, 'y', 9), (33, 'z', null)
+select * from d where a > 28 order by a
+select count(*), sum(a), sum(c), max(b) from d
+select attrelid::regclass, attname, attnum > 0, atthasdef from pg_attribute where attrelid in ('d'::regclass, 'd0'::regclass, 'd1'::regclass) and attnum > 0 and not attisdropped order by 1, attnum
+alter table d rename column c to b
+alter table d rename column c to a
+alter table d rename column c to d
+alter table d rename column nothing to e
+select d from d0 where a < 5 order by a
+alter table d detach partition d1
+alter table d1 add column e int default 1
+select * from d1 where a > 28 order by a
+drop table d, d1
+
+# The same number of columns, by other names or types, and another key.
+create table d (a int not null, b int) partition by hash (a)
+create table u (a int not null, c int)
+alter table d attach partition u for values with (modulus 1, remainder 0)
+drop table u, d
+create table d (a int, b int, primary key (a, b)) partition by hash (a)
+create table u (a int, b int, primary key (b, a))
+alter table d attach partition u for values with (modulus 1, remainder 0)
+create table w (a int, b int not null, primary key (a))
+alter table d attach partition w for values with (modulus 1, remainder 0)
+create table x (a int not null, b int not null)
+insert into x select i % 5, i from generate_series(1, 20) i
+insert into x values (1, 1)
+alter table d attach partition x for values with (modulus 1, remainder 0)
+delete from x where a = 1 and b = 1
+alter table d attach partition x for values with (modulus 1, remainder 0)
+select count(*), sum(b) from d where a = 3
+drop table u, w, d
+
+# A table without a key, over which there is a view, gets its parent's.
+create table d (a int, b int, primary key (a)) partition by hash (a)
+create table u (a int not null, b int)
+insert into u values (1, 2), (3, 4)
+create view v as select b, a from u where a > 1
+alter table d attach partition u for values with (modulus 1, remainder 0)
+select * from v
+insert into d values (3, 3)
+insert into d values (5, 6)
+select * from v order by a
+update v set b = 7 where a = 5
+select * from d order by a
+drop view v
+drop table d
+
+# Checks that say otherwise.
+create table d (a int not null, b int, constraint c1 check (b > 0), constraint c2 check (b < 100)) partition by hash (a)
+create table u (a int not null, b int, constraint c1 check (b > 0) no inherit, constraint c2 check (b < 100))
+alter table d attach partition u for values with (modulus 1, remainder 0)
+create table w (a int not null, b int, constraint c1 check (b > 0))
+alter table w add constraint c2 check (b < 100) not valid
+alter table d attach partition w for values with (modulus 1, remainder 0)
+alter table w validate constraint c2
+alter table d attach partition w for values with (modulus 1, remainder 0)
+insert into d values (1, 100)
+insert into d values (1, 99)
+drop table u, d
+
+# Foreign keys: one that says the same is taken by whatever name, the others stay.
+create table r (id int primary key)
+create table s (id int primary key)
+insert into r select i from generate_series(1, 20) i
+insert into s select i from generate_series(1, 20) i
+create table d (a int not null, b int, c int, constraint of_r foreign key (b) references r on delete set null) partition by hash (a)
+create table u (gone int, a int not null, b int, c int, constraint of_s foreign key (c) references s on delete cascade, constraint of_r foreign key (b) references r on delete set null)
+insert into u select i, i, i, i from generate_series(1, 20) i
+alter table u drop column gone
+alter table d attach partition u for values with (modulus 1, remainder 0)
+select conname, conrelid::regclass, confrelid::regclass, conislocal, coninhcount, pg_get_constraintdef(oid) from pg_constraint where contype = 'f' order by 2, 1
+delete from r where id < 4
+delete from s where id < 3
+select * from d where a < 6 order by a
+insert into d values (30, 1, null)
+insert into d values (30, null, 1)
+insert into d values (30, 5, 5) returning *
+drop table d
+create table q (x int, y int, primary key (x, y))
+insert into q values (1, 1), (2, 2)
+create table d (a int not null, b int, c int) partition by hash (a)
+create table u (gone int, c int, also int, a int not null, b int, constraint of_q foreign key (b, c) references q on delete set null (c))
+alter table u drop column gone, drop column also
+insert into u (a, b, c) values (1, 1, 1), (2, 2, 2)
+create table u2 (gone int, a int not null, b int, also int, c int, constraint of_q foreign key (b, c) references q on delete set null (c))
+alter table u2 drop column gone, drop column also
+insert into u2 (a, b, c) values (1, 1, 1), (2, 2, 2)
+alter table d attach partition u2 for values with (modulus 1, remainder 0)
+delete from q where x = 1
+select * from d order by a
+drop table d, u, q
+create table d (a int not null, b int, c int, constraint of_r foreign key (b) references r) partition by hash (a)
+create table u (a int not null, b int, c int, constraint of_r foreign key (b) references r on delete cascade)
+insert into u values (1, 25)
+insert into u values (1, 5)
+drop table d, u, r, s
+
+# Columns that were made after the table, whose rows have no key of their own.
+create table n (a int) partition by hash (a)
+create table n0 partition of n for values with (modulus 1, remainder 0)
+alter table n add column b int
+alter table n add column c text
+insert into n values (1, 2, 'x'), (1, 2, 'y')
+select attrelid::regclass, attname, attnum from pg_attribute where attrelid in ('n'::regclass, 'n0'::regclass) and attnum > 0 order by 1, attnum
+alter table n add column e int
+delete from n where c = 'y'
+alter table n add primary key (a)
+alter table n add column f int
+select attrelid::regclass, attname, attnum from pg_attribute where attrelid in ('n'::regclass, 'n0'::regclass) and attnum > 0 order by 1, attnum
+alter table n drop constraint n_pkey
+alter table n add column g int
+alter table n add primary key (a, b)
+alter table n add column h int default 5
+select attrelid::regclass, attname, attnum from pg_attribute where attrelid in ('n'::regclass, 'n0'::regclass) and attnum > 0 and not attisdropped order by 1, attnum
+select conname, conrelid::regclass, conkey from pg_constraint where conrelid in ('n'::regclass, 'n0'::regclass) order by 2
+select * from n
+drop table n
+
+# Numbers of every length lie where Postgres has them.
+create table h (v numeric) partition by hash (v)
+create table h0 partition of h for values with (modulus 5, remainder 0)
+create table h1 partition of h for values with (modulus 5, remainder 1)
+create table h2 partition of h for values with (modulus 5, remainder 2)
+create table h3 partition of h for values with (modulus 5, remainder 3)
+create table h4 partition of h for values with (modulus 5, remainder 4)
+insert into h select m * 10::numeric ^ e from unnest(array[1, 9, 10, 99, 1000, 9999, 10000, 10001, 12345678, 100000000, 100010001, -7, -10000]) m, generate_series(-14, 14) e
+insert into h values (0), ('0.000'), ('NaN'), ('Infinity'), ('-Infinity'), ('1.0'), ('1.0000000'), ('100.00'), ('0.0001'), ('0.00010001'), (1e-7), (null)
+select tableoid::regclass, count(*), md5(string_agg(trim_scale(v)::text, ',' order by v)) from h group by 1 order by 1
+select count(*) from h where v = 1
+select count(*) from h where v = 10000
+drop table h
+
+# Rows in order out of several partitions, forwards and backwards, more than are taken at once.
+create table o (a int, b int, c text, primary key (a)) partition by hash (a)
+create table o0 partition of o for values with (modulus 4, remainder 0)
+create table o1 partition of o for values with (modulus 4, remainder 1)
+create table o2 partition of o for values with (modulus 4, remainder 2)
+create table o3 partition of o for values with (modulus 4, remainder 3)
+create index o_b on o (b)
+insert into o select i, i * 7919 % 1000, repeat(chr(97 + i % 26), i % 50) from generate_series(1, 3000) i
+select count(*), sum(p) from (select a - lag(a) over () p from (select a from o order by a offset 0) x) y
+select bool_and(ok), count(*) from (select b >= lag(b) over () ok from (select b, c from o where b between 100 and 700 order by b offset 0) x) y
+select bool_and(ok), count(*) from (select b <= lag(b) over () ok from (select b, c from o where b between 100 and 700 order by b desc offset 0) x) y
+select a, b, length(c) from o where b >= 990 order by b, a limit 7
+select a, b from o where b <= 3 order by b desc, a desc limit 9
+select a from o where a > 2990 order by a desc
+select b, count(*) from o where b in (5, 6, 7) group by b order by b
+begin
+declare k scroll cursor for select a from o order by a
+fetch 3 from k
+move 1000 in k
+fetch 2 from k
+fetch backward 2 from k
+move absolute 2999 in k
+fetch 3 from k
+fetch backward 3 from k
+fetch absolute 1 from k
+fetch prior from k
+fetch next from k
+commit
+insert into o select i, 1, repeat('long', 9000) from generate_series(4000, 4060) i
+select sum(length(c)), count(*), min(a) from (select * from o where b = 1 order by b, a offset 3) x
+select a, length(c) from o where a >= 4000 order by a limit 3
+delete from o where a % 4 <> 0 and a < 3000
+select a from o order by a limit 5
+select a from o where a < 3000 order by a desc limit 5
+
+# Rows that are locked, some of them after others.
+begin
+select a from o where a <= 40 order by a limit 3 for update
+select a from o where a <= 40 limit 3 for update
+rollback
+@B begin
+@B delete from o where a in (4, 8, 12, 24)
+@B update o set b = -1 where a in (16, 28)
+begin
+select a from o where a <= 60 order by a limit 5 for update skip locked
+select a, b from o where a <= 60 order by a for update skip locked
+rollback
+select a from o where a <= 4 order by a for update nowait
+@B commit
+begin
+select a, b from o where a <= 60 order by a limit 5 for update
+select count(*) from (select a from o where a <= 60 limit 5 for update) x
+commit
+with d as (delete from o where a in (select a from o where a <= 60 order by a limit 4 for update) returning a) select a from d order by a
+drop table o
+
+# Rows without a key of their own, some of them locked, changed or gone.
+create table n (a int, b text, c int) partition by hash (b, a)
+create table n0 partition of n for values with (modulus 3, remainder 0)
+create table n1 partition of n for values with (modulus 3, remainder 1)
+create table n2 partition of n for values with (modulus 3, remainder 2)
+insert into n select i, 'b' || i, i % 3 from generate_series(1, 30) i
+begin
+select a from n where a in (3, 9, 11) order by a for update
+@B begin
+@B select a from n where a < 14 order by a for update skip locked
+@B rollback
+@B select count(*) from (select a from n limit 27 for update skip locked) x
+@B select count(*) from (select a from n limit 28 for update skip locked) x
+update n set b = 'moved' where a = 3
+delete from n where a = 9
+@B & select a, b from n where a in (3, 9, 11) order by a for update
+commit
+@B ?
+@B & select a, b from n where a in (3, 9, 11) order by a for update
+@B ?
+begin
+delete from n where a in (12, 14)
+update n set c = 100 where a in (13, 15)
+@B & select a, c from n where a > 10 order by a limit 4 for update
+commit
+@B ?
+begin
+delete from n where a < 14
+@B & select count(*) from (select a from n where a <= 20 limit 5 for update) x
+commit
+@B ?
+drop table n
+
+# What meets a key, in the partition that has it.
+create table m (a int, b int, c text, primary key (a, b), unique (b, a, c)) partition by hash (a)
+create table m0 partition of m for values with (modulus 3, remainder 0)
+create table m1 partition of m for values with (modulus 3, remainder 1)
+create table m2 partition of m for values with (modulus 3, remainder 2)
+insert into m select i, i, 'x' from generate_series(1, 12) i
+insert into m select i, i, 'new' from generate_series(1, 14) i on conflict do nothing returning *
+insert into m select i, i, 'new' from generate_series(1, 14) i on conflict (a, b) do update set c = excluded.c || m.c where m.a % 2 = 0 returning *
+insert into m values (1, 1, 'q') on conflict (a, b) do update set a = 1, b = 100 returning *
+insert into m values (2, 2, 'q') on conflict (a, b) do update set a = 3
+insert into m values (2, 2, 'q') on conflict (a, b) do update set a = 4
+insert into m values (2, 2, 'q') on conflict (a, b) do update set a = 5
+insert into m values (2, 2, 'q') on conflict (a, b) do update set a = null
+insert into m values (3, 3, 'q'), (3, 3, 'r') on conflict (a, b) do update set c = excluded.c
+insert into m values (30, 3, 'q'), (30, 3, 'r') on conflict (a, b) do update set c = excluded.c
+insert into m values (31, 3, 'q'), (31, 3, 'r') on conflict (a, b) do nothing
+insert into m values (null, 3, 'q') on conflict do nothing
+insert into m0 select i, i, 'x' from generate_series(1, 12) i on conflict do nothing
+insert into m0 values (4, 4, 'z'), (5, 5, 'z'), (6, 6, 'z') on conflict (a, b) do update set c = 'z'
+insert into m0 select a, b, 'mine' from m0 on conflict (a, b) do update set c = excluded.c, b = m0.b + 1
+insert into m0 select a, b, 'mine' from m0 on conflict (a, b) do update set a = excluded.a + 1
+select tableoid::regclass, * from m order by a, b
+begin isolation level repeatable read
+select count(*) from m
+@B insert into m values (50, 50, 'other')
+@B update m set c = 'other' where a = 7
+insert into m values (50, 50, 'mine') on conflict do nothing
+rollback
+begin isolation level repeatable read
+select count(*) from m
+insert into m values (60, 60, 'mine')
+insert into m values (60, 60, 'mine') on conflict do nothing
+insert into m values (50, 50, 'mine') on conflict do nothing
+rollback
+begin isolation level repeatable read
+select count(*) from m
+@B update m set c = 'again' where a = 7
+insert into m values (7, 7, 'mine') on conflict (a, b) do update set c = 'mine'
+rollback
+begin isolation level serializable
+insert into m select i, i, 'new' from generate_series(1, 14) i on conflict do nothing
+commit
+insert into m values (8, 8, 'q'), (8, 108, 'r') on conflict (a, b) do update set b = 108
+insert into m values (8, 8, 'q'), (8, 8, 'r') on conflict (a, b) do update set b = m.b + 1 returning *
+begin
+delete from m where a = 9
+update m set c = 'changed' where a = 10
+@B & merge into m using (values (9, 9, 's'), (10, 10, 's'), (90, 90, 's')) s (a, b, c) on m.a = s.a and m.b = s.b when matched then update set c = m.c || s.c when not matched then insert values (s.a, s.b, s.c || '!') returning merge_action(), m.*
+commit
+@B ?
+select * from m where a in (9, 10, 90) order by a
+merge into m using (values (1, 100, 'd'), (2, 2, 'u'), (70, 70, 'i'), (71, 71, 'i')) s (a, b, c) on m.a = s.a and m.b = s.b when matched and s.c = 'd' then delete when matched then update set c = s.c when not matched then insert values (s.a, s.b, s.c) returning merge_action(), m.*
+merge into m0 using (values (1, 1, 'i'), (2, 200, 'i'), (3, 300, 'i'), (4, 400, 'i')) s (a, b, c) on m0.a = s.a and m0.b = s.b when not matched then insert values (s.a, s.b, s.c)
+with d as (delete from m using (values (2), (70)) v (a) where m.a = v.a returning m.*) select * from d order by a, b
+delete from m0
+select tableoid::regclass, count(*) from m group by 1 order by 1
+drop table m
+
+# COPY.
+create table p (a int, b text, c int default 3) partition by hash (a)
+create table p0 partition of p for values with (modulus 2, remainder 0)
+create table p1 partition of p for values with (modulus 2, remainder 1)
+insert into p select i, 'b' || i from generate_series(1, 9) i
+copy (select * from p order by a) to stdout
+copy p to stdout
+copy p0 to stdout
+drop table p

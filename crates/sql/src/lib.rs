@@ -28,7 +28,7 @@ pub use catalog::{
     Catalog, CheckDef, CheckOption, ColumnDef, ColumnStats, Constraint, Identity, IndexDef,
     Materialized, MemCatalog, StoodFor, TableDef, ViewColumn, ViewDef, ViewOptions,
 };
-pub use division::Division;
+pub use division::{Division, Place};
 pub use error::{SqlError, SqlResult, SqlState};
 pub mod bind;
 pub mod ir;

@@ -6,7 +6,7 @@ use super::{Access, Scan};
 use crate::error::Result;
 use crate::expr::Expr;
 use crate::ops::Context;
-use crate::plan::{IndexRef, TableRef, of_keys, of_range};
+use crate::plan::{IndexRef, Pins, TableRef};
 use crate::scalar::eval::eval_row;
 use crate::types::Datum;
 
@@ -44,23 +44,26 @@ impl Scan {
             e.visit(&mut |e| of_row |= matches!(e, Expr::Column(_) | Expr::Subplan { .. }));
             (!of_row).then(|| eval_row(e, &[], &cx.env).ok()).flatten()
         };
-        let mut pins = Vec::new();
+        let mut own: Vec<IndexRef> = self.indexes().iter().map(|i| (**i).clone()).collect();
+        let mut pins = Pins::default();
         match &self.access {
             Access::Range { index, lo, hi, .. } => {
-                of_range(index, (lo.as_ref(), hi.as_ref()), &value, &mut pins);
+                pins.of_range(index, (lo.as_ref(), hi.as_ref()));
             }
-            Access::Probe { index, key, .. } => of_keys(index, key, &value, &mut pins),
+            Access::Probe { index, key, .. } => pins.of_keys(index, key),
             Access::All | Access::Key(_) => {}
         }
         if let Some(f) = &self.filter {
-            f.pins(&value, &mut pins);
+            pins.of_filter(f);
         }
         let table = Arc::clone(&self.table);
-        let mut indexes = self.indexes();
-        let planned = indexes.iter().map(|i| (**i).clone()).collect();
-        if let Some(part) = cx.source.part(&table, &pins, &mut indexes)? {
+        let held = |columns: &[usize]| pins.of(columns, &value);
+        let mut indexes: Vec<_> = own.iter_mut().collect();
+        if let Some(part) = cx.source.part(&table, &held, &mut indexes)? {
             self.table = Arc::new(part);
-            self.whole = Some((table, planned));
+            let planned = self.indexes().into_iter().zip(&mut own);
+            planned.for_each(|(planned, own)| std::mem::swap(planned, own));
+            self.whole = Some((table, own));
         }
         Ok(())
     }

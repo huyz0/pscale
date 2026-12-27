@@ -11,6 +11,7 @@ mod first;
 mod full;
 #[cfg(test)]
 mod functions_tests;
+mod gather;
 pub(crate) mod generic;
 mod hashkeys;
 mod implied;
@@ -50,6 +51,8 @@ mod subquery;
 mod tests;
 #[cfg(test)]
 mod tests_beside;
+#[cfg(test)]
+mod tests_gather;
 #[cfg(test)]
 mod tests_implied;
 #[cfg(test)]
@@ -231,6 +234,8 @@ pub struct PlanSettings {
     pub hashjoin: bool,
     /// `enable_nestloop`.
     pub nestloop: bool,
+    /// `pscale.fragments`: pieces of a plan run where the rows of their tables are.
+    pub fragments: bool,
     /// A fixed left-deep order for every inner-join tree of exactly this many relations, by
     /// their position in the query; for plan forcing in tests.
     pub join_order: Option<Vec<usize>>,
@@ -243,6 +248,7 @@ impl Default for PlanSettings {
             seqscan: true,
             hashjoin: true,
             nestloop: true,
+            fragments: true,
             join_order: None,
         }
     }
@@ -329,11 +335,7 @@ pub(crate) fn plan_named(
     };
     let folding = pscale_exec::expr::Folding::default();
     let choose = |p: &mut P| {
-        let empty = P::Values {
-            schema: Vec::new(),
-            rows: Vec::new(),
-        };
-        *p = paths::choose(std::mem::replace(p, empty), ways, by.1);
+        *p = paths::choose(std::mem::replace(p, gather::nothing()), ways, by.1);
     };
     let plans = init.iter_mut().flat_map(|v| v.plans_mut());
     for p in plans.chain([&mut root]) {
@@ -346,6 +348,9 @@ pub(crate) fn plan_named(
         };
         looked_at.into_iter().for_each(choose);
         quals::order_quals(p);
+    }
+    if by.1.fragments {
+        gather::gather(&mut root, &mut init, &b.places);
     }
     Ok((Query { init, root }, views))
 }

@@ -435,7 +435,7 @@ impl Strings {
 }
 
 /// Whether strings that lie one after the other are all UTF-8, looked at together.
-fn all_utf8(offsets: &[u32], data: &[u8]) -> bool {
+pub(super) fn all_utf8(offsets: &[u32], data: &[u8]) -> bool {
     let whole = |s: &str| offsets.iter().all(|&at| s.is_char_boundary(at as usize));
     data.is_ascii() || std::str::from_utf8(data).is_ok_and(whole)
 }

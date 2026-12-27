@@ -1,0 +1,178 @@
+create table p (a int, b int, c text) partition by hash (a)
+create table p0 partition of p for values with (modulus 4, remainder 0)
+create table p1 partition of p for values with (modulus 4, remainder 1)
+create table p2 partition of p for values with (modulus 4, remainder 2)
+create table p3 partition of p for values with (modulus 4, remainder 3)
+\copying '1\t1\tx\n' done
+copy p2 from stdin
+\copying '2\t1\tx\n' done
+copy p0 from stdin
+\copying '3\t1\tx\n4\t1\tx\n5\t1\tx\n' done
+copy p1 from stdin
+\copying '6\t1\tx\n7\t1\tx\n8\t1\tx\n' done
+copy p3 (b, a, c) from stdin
+select tableoid::regclass, * from p order by a, b
+truncate p
+insert into p select i, i % 10, 'x' || i from generate_series(1, 400) i
+create table u (x int, y int)
+insert into u select i, i * 2 from generate_series(1, 5) i
+select u.x, p.tableoid::regclass, p.a from u, p where p.a = u.y order by 1
+select u.x, p.tableoid::regclass, u.tableoid::regclass, p.a from u join p on p.a = u.x join u v on v.x = p.a order by 1
+select u.x, (select q.tableoid::regclass from p q where q.a = u.y) from u order by 1
+select p.a, q.tableoid::regclass, p.tableoid::regclass from p join p q on q.a = p.a + 1 where p.a < 9 order by 1
+select u.x, p.a from u left join p on p.a = u.x + 397 order by 1
+select u.x, p.a from p right join u on p.a = u.x + 397 order by 1
+select u.x, p.a from u full join p on p.a = u.x and p.a < 3 where p.a is null or p.a < 5 order by 1, 2
+begin
+select a from p where b = 3 order by a limit 4 for update
+@B select a from p where b = 3 order by a limit 3 for update skip locked
+@B select count(*) from p where b = 3 and a in (select a from p where b = 3 for update skip locked)
+rollback
+begin
+select count(*) from (select a from p limit 7 for update) x
+@B select count(*) from (select a from p for update skip locked) x
+@B select count(*) from (select a from p order by a for no key update skip locked) x
+commit
+begin
+@B begin
+@B update p set b = 77 where a in (1, 2, 5, 9)
+select count(*) from (select a from p where a < 40 limit 12 for update skip locked) x
+@B select count(*) from (select a from p where a < 40 for update skip locked) x
+@B rollback
+rollback
+create index on p (b, a)
+set enable_seqscan = off
+begin
+select a from p where b = 3 order by a limit 4 for update
+@B select a from p where b = 3 order by a limit 3 for update skip locked
+rollback
+select b, a from p where b in (3, 5) order by b, a limit 7
+select b, a from p where b = 5 order by b desc, a desc limit 7
+select b, a from p where b >= 8 order by b, a limit 7 offset 35
+set enable_seqscan = on
+prepare q (int) as select tableoid::regclass, a, b from p where a = $1 for update
+execute q (3)
+execute q (4)
+alter table p add column d int default 5
+execute q (3)
+prepare w (int, int) as update p set b = $2 where a = $1 returning tableoid::regclass, *
+execute w (3, 100)
+execute w (4, 101)
+prepare i (int, int) as insert into p (a, b) values ($1, $2) returning tableoid::regclass, *
+execute i (1000, 1)
+execute i (1001, 1)
+alter table p detach partition p1
+execute i (1000, 1)
+execute i (1001, 1)
+execute i (1002, 1)
+execute i (1003, 1)
+execute w (5, 5)
+execute w (6, 5)
+create table g (a int) partition by hash (a)
+create table g0 partition of g for values with (modulus 6, remainder 1)
+create table g1 partition of g for values with (modulus 6, remainder 4)
+create table g2 partition of g for values with (modulus 3, remainder 1)
+create table g2 partition of g for values with (modulus 3, remainder 0)
+create table g3 partition of g for values with (modulus 6, remainder 0)
+create table g3 partition of g for values with (modulus 6, remainder 3)
+create table g3 partition of g for values with (modulus 12, remainder 9)
+create table g3 partition of g for values with (modulus 12, remainder 2)
+create table g4 partition of g for values with (modulus 6, remainder 2)
+create table g4 partition of g for values with (modulus 3, remainder 2)
+drop table p, g, u, p1
+
+create table r (id int primary key)
+insert into r select generate_series(1, 40)
+create table f (a int, b int references r deferrable) partition by hash (a)
+create table f0 partition of f for values with (modulus 3, remainder 0)
+create table f1 partition of f for values with (modulus 3, remainder 1)
+create table f2 partition of f for values with (modulus 3, remainder 2)
+insert into f select i, i from generate_series(1, 20) i
+delete from r where id = 3
+delete from r where id in (select id from r where id < 15 order by id desc)
+delete from r where id in (4, 5, 6, 7, 8)
+delete from r where id in (12, 11, 10, 9)
+insert into f values (21, 41), (22, 42), (23, 43), (24, 44)
+insert into f values (24, 44), (23, 43), (22, 42), (21, 41)
+insert into f values (24, 24), (23, 43), (22, 22), (21, 41)
+\copying '21\t41\n22\t42\n23\t43\n' done
+copy f from stdin
+\copying '24\t24\n23\t23\n22\t42\n21\t41\n' done
+copy f from stdin
+begin
+set constraints all deferred
+insert into f values (21, 41), (22, 42), (23, 43), (24, 44)
+commit
+begin
+set constraints all deferred
+insert into f values (24, 44)
+insert into f values (23, 43)
+insert into f values (22, 42), (21, 41)
+set constraints all immediate
+rollback
+begin
+set constraints all deferred
+insert into f select i, i from generate_series(30, 60) i
+delete from f where a > 40 and a < 45
+commit
+begin
+set constraints all deferred
+insert into f select i, i from generate_series(30, 60) i
+delete from r where id in (7, 8, 9)
+commit
+begin
+set constraints all deferred
+delete from r where id in (9, 8, 7)
+update f set b = b + 1 where b < 9
+commit
+begin
+set constraints all deferred
+delete from r where id < 21
+delete from f where a in (1, 2, 3, 5, 8)
+commit
+update f set b = 100 - a where a in (4, 5, 6)
+select * from f where a <> b
+drop table f, r
+
+create table g (a int, b int) partition by hash (a)
+create table ga partition of g for values with (modulus 4, remainder 3)
+create table gb partition of g for values with (modulus 8, remainder 1)
+create table gc partition of g for values with (modulus 2, remainder 1)
+create table gc partition of g for values with (modulus 2, remainder 0)
+create table gd partition of g for values with (modulus 8, remainder 5)
+insert into g select i, 1 from generate_series(1, 40) i
+@B begin
+@B delete from g where a in (11, 22, 38, 39, 40)
+begin
+select count(*) from (select a from g limit 37 for update skip locked) x
+select count(*) from (select a from g order by a limit 38 for update skip locked) x
+rollback
+@B rollback
+drop table g
+
+create table g (a int, b int) partition by hash (a)
+create table ga partition of g for values with (modulus 2, remainder 1)
+create table gb partition of g for values with (modulus 2, remainder 0)
+insert into g select i, 1 from generate_series(1, 40) i
+@B begin
+@B delete from g where a in (11, 22, 38, 39, 40)
+& select count(*) from (select a from g limit 37 for update) x
+@B commit
+?
+@B begin
+@B delete from g where a in (1, 2, 3, 4, 5)
+& select a from g order by a limit 4 for update
+@B commit
+?
+@B begin
+@B delete from g where a < 36
+& select a from g where a < 38 for update limit 1
+@B commit
+?
+insert into g select i, 1 from generate_series(1, 30) i
+@B begin
+@B update g set b = 2 where a < 30
+& select a, b from g where b = 1 and a < 37 limit 3 for update
+@B commit
+?
+drop table g

@@ -13,6 +13,8 @@ pub struct Division {
     pub parts: Vec<u32>,
     /// Their shares, in the same order.
     pub shares: Shares,
+    /// The groups that they are in, in the same order; none in a database that is not spread over several.
+    pub groups: Vec<u64>,
 }
 
 impl Division {
@@ -24,7 +26,15 @@ impl Division {
             columns,
             parts: parts.iter().map(|p| p.1).collect(),
             shares: Shares::new(parts.into_iter().map(|p| p.0).collect()),
+            groups: Vec::new(),
         }
+    }
+
+    /// The same, with the group that `of` says each is in.
+    #[must_use]
+    pub fn in_groups(mut self, of: impl Fn(u32) -> u64) -> Division {
+        self.groups = self.parts.iter().map(|p| of(*p)).collect();
+        self
     }
 
     /// The place among the partitions of the one that `row` belongs to, if there is one.
@@ -32,6 +42,18 @@ impl Division {
         let key = self.columns.iter().map(|c| &row[*c]);
         Ok(self.shares.find(hash(key)?))
     }
+}
+
+/// Where the rows of a table are, in a database that may be spread over several groups.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Place {
+    /// In the group that the database's sessions run in.
+    #[default]
+    Home,
+    /// In this other one.
+    Group(u64),
+    /// A copy of all of them is in every group.
+    Everywhere,
 }
 
 #[cfg(test)]

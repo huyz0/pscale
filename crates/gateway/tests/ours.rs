@@ -62,7 +62,7 @@ fn settings_of_an_extension_have_a_kind_and_bounds() {
         &mut c,
         "select name, vartype, enumvals, min_val, max_val from pg_settings where name like '%.%' order by name",
     );
-    // As pgvector defines them.
+    // As pgvector defines them, and one of our own.
     let want = [
         "hnsw.ef_search | integer | null | 1 | 1000",
         "hnsw.iterative_scan | enum | {off,relaxed_order,strict_order} | null | null",
@@ -71,6 +71,7 @@ fn settings_of_an_extension_have_a_kind_and_bounds() {
         "ivfflat.iterative_scan | enum | {off,relaxed_order} | null | null",
         "ivfflat.max_probes | integer | null | 1 | 32768",
         "ivfflat.probes | integer | null | 1 | 32768",
+        "pscale.fragments | bool | null | null | null",
     ];
     assert_eq!(all, want);
 }

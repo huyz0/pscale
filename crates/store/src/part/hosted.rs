@@ -4,7 +4,7 @@
 use std::future::{Future, poll_fn};
 use std::ops::Bound;
 use std::pin::pin;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
 
 use pscale_clock::Timestamp;
@@ -24,7 +24,7 @@ use crate::{Chunk, Ended, StoreError, Weight};
 
 /// The part.
 pub(crate) struct Hosted {
-    txn: Txn,
+    txn: Arc<Txn>,
     db: u64,
     read_only: bool,
     branch: Branch,
@@ -73,7 +73,7 @@ impl Hosted {
         };
         let (txn, branch) = store.begin_part(how.name, opts, how.limits)?;
         let part = Self {
-            txn,
+            txn: Arc::new(txn),
             db: how.db,
             read_only: how.read_only,
             branch,
@@ -90,6 +90,14 @@ impl Hosted {
 
     pub(crate) fn branch(&self) -> Branch {
         self.branch
+    }
+
+    pub(super) fn txn(&self) -> &Arc<Txn> {
+        &self.txn
+    }
+
+    pub(super) fn db(&self) -> u64 {
+        self.db
     }
 
     fn seen(&self) -> MutexGuard<'_, Seen> {
@@ -133,7 +141,7 @@ impl Hosted {
     }
 
     /// What `p` sees here.
-    fn view(&self, p: Point) -> Result<View, StoreError> {
+    pub(super) fn view(&self, p: Point) -> Result<View, StoreError> {
         let seen = self.seen();
         if p.ts != seen.ts && !seen.pins.iter().any(|(q, _)| q.ts == p.ts) {
             return Err(TxnError::SnapshotTooOld.into());
@@ -142,7 +150,7 @@ impl Hosted {
     }
 
     /// Before a write of the statement whose newest view is `now`.
-    fn writes(&self, now: Point) -> Result<(), StoreError> {
+    pub(super) fn writes(&self, now: Point) -> Result<(), StoreError> {
         if (self.seen().marks.last()).is_none_or(|(seq, _)| *seq != now.seq) {
             let mark = self.txn.now(Engine::mark)?;
             self.seen().writes(now.seq, mark);
@@ -397,7 +405,7 @@ impl Hosted {
                 drop(gone);
             }
             Tell::Limits(limits) => self.txn.set_limits(limits),
-            Tell::Cancel(_) => {}
+            Tell::Cancel(_) | Tell::Leave(_) => {}
         }
         Ok(())
     }

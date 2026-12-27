@@ -40,11 +40,15 @@ impl TableSource for Source {
     fn part(
         &self,
         table: &TableRef,
-        pins: &[Pin],
+        held: &dyn Fn(&[usize]) -> Option<Vec<Datum>>,
         indexes: &mut [&mut IndexRef],
     ) -> Result<Option<TableRef>> {
-        self.asked.lock().unwrap().extend_from_slice(pins);
-        if pins.iter().all(|(c, _)| *c != 1) {
+        let pins = [2, 1, 0].map(|c| Some((c, held(&[c])?.remove(0))));
+        self.asked
+            .lock()
+            .unwrap()
+            .extend(pins.into_iter().flatten());
+        if held(&[1]).is_none() {
             return Ok(None);
         }
         indexes.iter_mut().for_each(|i| i.id = 10);

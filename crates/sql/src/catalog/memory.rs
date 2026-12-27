@@ -128,6 +128,7 @@ mod tests {
             heap: 0,
             divided: None,
             made: None,
+            place: crate::catalog::Place::Home,
         }
     }
 

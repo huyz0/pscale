@@ -209,7 +209,10 @@ fn rows_on_their_way_from_another_node_are_the_statements_to_pay_for() {
     }
     let count = |g| format!("select count(*) from t{g} where b <> 'y'");
     assert_eq!(c.query(&count(1))[1], "row 240");
+    // Counted where the rows are, only the count comes.
+    assert_eq!(c.query(&count(far))[1], "row 240");
     // One chunk is worked on while the next is on its way.
+    done(&mut c, "set pscale.fragments = off");
     fails(&mut c, &count(far), "C 53200", "out of memory");
     let first = c.query(&format!(
         "select a from t{far} where a < 40 order by a limit 1"

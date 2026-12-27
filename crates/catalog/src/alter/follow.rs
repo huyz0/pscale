@@ -135,9 +135,8 @@ fn alone(of: &Table, step: &Action, parts: &[&Table]) -> Result<(), Error> {
         } => not_null(columns),
         Action::DropNotNull(_) => hint(bad(remove)),
         Action::DropConstraint { name, .. } => {
-            let mut all = of.def.checks.iter().map(|c| &c.name);
-            let mut foreign = of.foreign.iter().map(|k| &k.name);
-            match all.any(|n| n == name) || foreign.any(|n| n == name) {
+            // A foreign key goes from the partitions as well.
+            match of.def.checks.iter().any(|c| c.name == *name) {
                 true => hint(bad(remove)),
                 false => Ok(()),
             }

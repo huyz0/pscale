@@ -103,3 +103,7 @@ workspace = true
 [[bench]]
 name = "divide"
 harness = false
+
+[[bench]]
+name = "fragment"
+harness = false

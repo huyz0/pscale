@@ -96,6 +96,26 @@ pub struct Recursion {
 }
 
 impl InitValue {
+    /// Whether it may give another value each time, or does something, by what it computes itself.
+    pub fn is_volatile(&self) -> bool {
+        fn draws(p: &PhysicalPlan) -> bool {
+            p.exprs().into_iter().any(Expr::is_volatile) || p.children().into_iter().any(draws)
+        }
+        match self {
+            InitValue::Expr(e) => e.is_volatile(),
+            InitValue::Write(..) => true,
+            v => v.plans().any(draws),
+        }
+    }
+
+    /// Whether it does something that is not to be done before its value is asked for: it draws or locks.
+    pub fn acts(&self) -> bool {
+        fn locks(p: &PhysicalPlan) -> bool {
+            matches!(p, PhysicalPlan::LockRows { .. }) || p.children().into_iter().any(locks)
+        }
+        self.is_volatile() || self.plans().any(locks)
+    }
+
     /// Its plans.
     pub fn plans(&self) -> impl Iterator<Item = &PhysicalPlan> {
         let (one, two) = match self {
