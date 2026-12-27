@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
+use pscale_sql::cache::CommonRoom;
+
 use crate::schema::Schemas;
 use crate::snapshot::{Defined, Sequences, Snapshot};
 use crate::table::Table;
@@ -70,9 +72,19 @@ struct Sets {
     whole: Set<Defined>,
 }
 
-/// The definitions that the databases of a node have in common.
-#[derive(Clone, Default)]
-pub struct Shared(Arc<Mutex<Sets>>);
+/// The definitions that the databases of a node have in common, and the plans of those whose schemas are one.
+#[derive(Clone)]
+pub struct Shared {
+    sets: Arc<Mutex<Sets>>,
+    room: Arc<CommonRoom>,
+}
+
+impl Default for Shared {
+    /// Definitions alone: there is no room for plans.
+    fn default() -> Self {
+        Shared::new(0)
+    }
+}
 
 fn hash(of: impl FnOnce(&mut DefaultHasher)) -> u64 {
     let mut h = DefaultHasher::new();
@@ -120,8 +132,21 @@ fn is_same(a: &Defined, b: &Defined) -> bool {
 }
 
 impl Shared {
+    /// With room for `plans` bytes of plans.
+    pub fn new(plans: usize) -> Shared {
+        Shared {
+            sets: Arc::default(),
+            room: CommonRoom::new(plans),
+        }
+    }
+
+    /// Bytes of plans that are held.
+    pub fn plans_held(&self) -> usize {
+        self.room.held()
+    }
+
     fn sets(&self) -> MutexGuard<'_, Sets> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.sets.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// `s` with each part that is here already as it is here.
@@ -148,12 +173,13 @@ impl Shared {
         let tables: Vec<_> = { tables.into_iter() }
             .map(|(h, t)| sets.tables.one(h, t, Table::eq))
             .collect();
-        let defined = Defined::of(
+        let mut defined = Defined::of(
             tables.into_iter(),
             { &mut sets.sequences }.one(sequences, Arc::clone(&d.sequences), Sequences::eq),
             sets.views.one(views, Arc::clone(&d.views), Views::eq),
             { &mut sets.schemas }.one(schemas, Arc::clone(&d.schemas), Schemas::eq),
         );
+        defined.room = Some(Arc::clone(&self.room));
         s.defined = sets.whole.one(whole, Arc::new(defined), is_same);
         s
     }

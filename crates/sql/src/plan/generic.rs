@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::ops::Ready;
-use pscale_exec::plan::{InitValue, PhysicalPlan as P, Query};
+use pscale_exec::plan::{InitValue, PhysicalPlan, PhysicalPlan as P, Query};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::{Datum, Field};
 
@@ -49,6 +49,26 @@ impl Generic {
     /// changed. Postgres notes these alone (`fix_expr_common`), and not those in an array.
     pub(crate) fn names_relations(&self) -> bool {
         self.slots.iter().any(|s| s.ty.oid == REGCLASS)
+    }
+
+    /// Whether it pairs rows that no condition ties, where neither side is one row by its key: right only where both
+    /// are few, and the worse the more they are.
+    pub(crate) fn pairs_all(&self) -> bool {
+        fn pairs(p: &PhysicalPlan) -> bool {
+            let is_one = |p: &PhysicalPlan| matches!(p, PhysicalPlan::PkGet { .. });
+            let all = match p {
+                PhysicalPlan::NestedLoopJoin {
+                    left,
+                    right,
+                    predicate: None,
+                    ..
+                } => !is_one(left) && !is_one(right),
+                _ => false,
+            };
+            all || p.children().into_iter().any(pairs)
+        }
+        let init = self.query.init.iter().flat_map(InitValue::plans);
+        init.chain([&self.query.root]).any(pairs)
     }
 
     /// The slots' values, as the plan's `text` has them, converted under `env`.

@@ -181,3 +181,40 @@ fn a_statement_of_one_table_asks_for_no_size() {
         );
     }
 }
+
+/// AC-808: tables of other sizes have other plans, four at most.
+#[test]
+fn a_statement_has_four_common_plans_for_other_sizes() {
+    let sql = "select * from x, y where x_a = y_b and x_b = 3";
+    let common = super::CommonRoom::new(4 << 20).set();
+    let own = Mutex::new(PlanCache::new(1 << 20));
+    let (settings, env) = (Settings::default(), env());
+    let plan = |rows: f64| {
+        let c = Sized::new([rows, 1e3, 1e3]);
+        let key = key(&c.of);
+        let plans = (&own, Some(&*common));
+        let hit = PlanCache::plan_shared(plans, &c, &settings, &key, sql, &env);
+        hit.expect("plans").plan
+    };
+    let sizes = [1e3, 1e4, 1e5, 1e6];
+    let first = sizes.map(plan);
+    assert_eq!((common.len(), own.lock().unwrap().len()), (4, 0));
+    for (rows, was) in sizes.iter().zip(&first) {
+        let near = plan(3.0 * rows);
+        assert!(
+            Arc::ptr_eq(&near.generic.query, &was.generic.query),
+            "{rows}"
+        );
+    }
+    plan(1e9);
+    assert_eq!((common.len(), own.lock().unwrap().len()), (4, 1));
+    // Once the databases have grown, those that none uses any more make way.
+    for _ in 0..2 {
+        plan(1e6);
+        *own.lock().unwrap() = PlanCache::new(1 << 20);
+        plan(1e9);
+    }
+    assert_eq!((common.len(), own.lock().unwrap().len()), (4, 0));
+    let still = plan(1e6);
+    assert!(Arc::ptr_eq(&still.generic.query, &first[3].generic.query));
+}

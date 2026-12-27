@@ -38,6 +38,9 @@ pub struct Settings {
     pub all_query_memory: usize,
     /// What one database's cached plans may hold, in bytes.
     pub plan_cache: usize,
+    /// What the plans may hold that databases with the same schema have in common, in bytes; one database brings
+    /// in a quarter of it at most.
+    pub common_plans: usize,
     /// What one session's prepared statements and savepoints may take, in bytes.
     pub session_memory: usize,
     /// `max_connections`: sessions past it are refused.
@@ -59,6 +62,7 @@ impl Default for Settings {
             query_memory: 256 << 20,
             all_query_memory: 1 << 30,
             plan_cache: 16 << 20,
+            common_plans: 16 << 20,
             session_memory: 64 << 20,
             max_connections: 100,
             helpers: None,
@@ -259,6 +263,7 @@ impl Gateway {
         Gateway {
             shared: Arc::new(Shared {
                 shares: Arc::new(Shares::new(settings.all_query_memory)),
+                definitions: Definitions::new(settings.common_plans),
                 settings,
                 deadlines: Arc::default(),
                 databases,
@@ -269,7 +274,6 @@ impl Gateway {
                 asleep: Arc::default(),
                 opened: AtomicU64::new(0),
                 ran: Arc::default(),
-                definitions: Definitions::default(),
             }),
             groups: groups.into_iter().map(|(g, s)| (g, group(s))).collect(),
             users,

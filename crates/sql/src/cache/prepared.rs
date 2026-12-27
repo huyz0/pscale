@@ -16,13 +16,16 @@ use std::sync::{Arc, OnceLock};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::Datum;
 
+use super::common::Hold;
 use super::path_bytes;
+use super::planned::{own, read as read_slots};
+use super::scan::{self, Scan};
 use crate::bind::Settings;
 use crate::bind::{Bound, Statement};
 use crate::catalog::Catalog;
 use crate::catalog::{TableDef, ViewDef};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::feedback::{Learn, Next};
+use crate::feedback::{History, Learn, Learner, Next, Owed};
 use crate::plan::{Generic, PlanSettings, Program, Sizes, plan_for, tables as read};
 use crate::types::SqlType;
 use crate::{OutputColumn, bind_sql};
@@ -50,7 +53,7 @@ pub(super) struct Planned {
     tables: Vec<Arc<TableDef>>,
     views: Vec<Arc<ViewDef>>,
     /// What the order of its joins was chosen by.
-    sizes: Sizes,
+    pub(super) sizes: Sizes,
     /// It is a `SELECT`.
     reads: bool,
     /// Whether it writes, if only in a `WITH`.
@@ -78,7 +81,17 @@ impl Planned {
             + self.plan.as_ref().map_or(0, |p| p.bytes)
     }
 
-    fn learn(&self) -> Option<&Arc<Learn>> {
+    /// The same for all databases with its schema: `plan` is its own without what is of one of them.
+    pub(super) fn common(&self, plan: Generic) -> Planned {
+        Planned {
+            text: String::new(),
+            plan: Ok(plan),
+            newer: OnceLock::new(),
+            ..self.clone()
+        }
+    }
+
+    pub(super) fn learn(&self) -> Option<&Arc<Learn>> {
         self.plan.as_ref().ok()?.learn.as_ref()
     }
 
@@ -111,6 +124,22 @@ pub struct Prepared {
     version: u64,
     /// The literals' values.
     values: Vec<Datum>,
+    /// If the plan is a common one: what is the session's own beside it.
+    lent: Option<Box<Lent>>,
+}
+
+/// What a statement has of its own whose plan is a common one.
+#[derive(Debug)]
+struct Lent {
+    text: String,
+    /// Which literal of the text supplies each slot.
+    slots: Arc<[u32]>,
+    /// The plan's number, and what the database learned of such.
+    id: u64,
+    owed: Owed,
+    history: Arc<History>,
+    /// What a run learned that the plan is not one for.
+    found: Arc<OnceLock<Arc<Learn>>>,
 }
 
 fn plan(bound: Bound, settings: &PlanSettings, env: &Env<'_>) -> SqlResult<SqlResult<Generic>> {
@@ -172,6 +201,82 @@ impl Prepared {
             planned,
             version,
             values,
+            lent: None,
+        })
+    }
+
+    /// The statement `text` with a common plan, whose slots the literals `slots` supply.
+    pub(super) fn lent(
+        (found, owed): (Hold<Planned>, Owed),
+        text: &str,
+        catalog: &dyn Catalog,
+        env: &Env<'_>,
+    ) -> SqlResult<Option<Prepared>> {
+        let Hold {
+            id,
+            plan: planned,
+            slots,
+        } = found;
+        let mut scan = Scan::EMPTY;
+        let Ok(plan) = &planned.plan else {
+            return Ok(None);
+        };
+        if !scan::scan_into(text, &mut scan) {
+            return Ok(None);
+        }
+        let values = read_slots(plan, &slots, (text, &scan), env)?;
+        let history = plan.learn.as_ref().and_then(|_| catalog.history());
+        let learned = plan.learn.as_ref().and_then(|_| owed.of(id));
+        // The plan made in its place is another text's: this one is planned by what was counted since.
+        if learned.as_ref().is_some_and(|l| !l.asks()) {
+            return Ok(None);
+        }
+        Ok(Some(Prepared {
+            version: catalog.version(),
+            values,
+            lent: Some(Box::new(Lent {
+                text: text.to_string(),
+                slots,
+                history: history.unwrap_or_default(),
+                found: Arc::new(learned.map_or_else(OnceLock::new, OnceLock::from)),
+                id,
+                owed,
+            })),
+            planned,
+        }))
+    }
+
+    /// Whether its plan is one that databases have in common.
+    pub fn is_lent(&self) -> bool {
+        self.lent.is_some()
+    }
+
+    /// Whether another plan is there or due.
+    fn is_outdone(&self) -> bool {
+        match &self.lent {
+            Some(l) => l.found.get().is_some(),
+            None => self.planned.is_outdone(),
+        }
+    }
+
+    /// The same with the plan as the database's own, if a run found that the common one is not for it.
+    fn owned(&self) -> Option<Prepared> {
+        let lent = self.lent.as_ref()?;
+        let learn = lent.found.get()?;
+        let mut scan = Scan::EMPTY;
+        let plan = self.planned.plan.as_ref().ok()?;
+        if !scan::scan_into(&lent.text, &mut scan) {
+            return None;
+        }
+        let plan = own(plan, &lent.slots, (&lent.text, &scan), Arc::clone(learn));
+        Some(Prepared {
+            planned: Arc::new(Planned {
+                text: lent.text.clone(),
+                ..self.planned.common(plan)
+            }),
+            version: self.version,
+            values: self.values.clone(),
+            lent: None,
         })
     }
 
@@ -192,14 +297,14 @@ impl Prepared {
 
     /// Its text.
     pub fn text(&self) -> &str {
-        &self.planned.text
+        self.lent.as_ref().map_or(&self.planned.text, |l| &l.text)
     }
 
     /// Whether nothing changed since it was planned, and its tables have about the rows they had.
     pub fn stands(&self, catalog: &dyn Catalog, settings: &Settings) -> bool {
         catalog.version() == self.version
             && self.is_planned_under(settings)
-            && !self.planned.is_outdone()
+            && !self.is_outdone()
             && !self.planned.sizes.have_changed(catalog)
     }
 
@@ -238,8 +343,12 @@ impl Prepared {
         env: &Env<'_>,
     ) -> SqlResult<Option<Prepared>> {
         let standing = self.stands(catalog, settings) || self.planned.is_for(catalog, settings);
-        if standing && self.planned.is_outdone() {
-            return self.outdone(catalog, settings, env);
+        if standing && self.is_outdone() {
+            let Some(own) = self.owned() else {
+                return self.outdone(catalog, settings, env);
+            };
+            let newer = own.outdone(catalog, settings, env)?;
+            return Ok(Some(newer.unwrap_or(own)));
         }
         if standing {
             return Ok(None);
@@ -248,7 +357,7 @@ impl Prepared {
             catalog,
             settings,
             &self.planned.plan_settings,
-            &self.planned.text,
+            self.text(),
             &self.planned.param_types,
             env,
         )?;
@@ -284,6 +393,7 @@ impl Prepared {
             version: catalog.version(),
             // What its literals were read as holds for as long as it is prepared.
             values: self.values.clone(),
+            lent: None,
         };
         let mut newest = &self.planned;
         while let Some(newer) = newest.newer.get() {
@@ -351,15 +461,26 @@ impl Prepared {
         }
     }
 
-    /// What its plan learns from its runs.
-    pub fn learn(&self) -> Option<&Arc<Learn>> {
-        self.planned.learn()
+    /// What learns from its plan's runs, if it does.
+    pub fn learner(&self) -> Option<Learner> {
+        let learn = self.planned.learn()?;
+        Some(match &self.lent {
+            None => Learner::own(learn),
+            Some(l) => {
+                let of = (Arc::clone(&l.history), l.owed.clone(), l.id);
+                Learner::prepared(learn, of, &l.found)
+            }
+        })
     }
 
     /// A rough size in bytes, for a session's budget.
     pub fn bytes(&self) -> usize {
         // The values of the text's literals are copies.
-        size_of::<Self>() + self.planned.bytes() + self.planned.text.len()
+        let own = self
+            .lent
+            .as_ref()
+            .map_or(0, |l| size_of::<Lent>() + l.text.len());
+        size_of::<Self>() + self.planned.bytes() + self.planned.text.len() + own
     }
 }
 

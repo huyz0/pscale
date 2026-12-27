@@ -204,7 +204,7 @@ fn each_change_of_a_plan_needs_a_count_twice_as_far_off() {
             tell_prepared(&p, rows);
             p.revalidate(&db, &settings, &env).unwrap();
         }
-        let of = p.learn().map(|l| l.parts()[0].rows.round() as u64);
+        let of = p.planned.learn().map(|l| l.parts()[0].rows.round() as u64);
         assert_eq!(of, Some(made_for), "{rows}");
         // Of those before it keeps one.
         assert!(p.bytes() < 3 * first, "{} {first}", p.bytes());
@@ -320,12 +320,12 @@ fn the_best_plan_so_far_is_the_one_to_go_back_to() {
             }
         }
         for _ in 0..8 {
-            if p.learn().is_some() {
+            if p.planned.learn().is_some() {
                 tell_read(&p, 900, 900_000);
                 p.revalidate(&db, &settings, &env).unwrap();
             }
         }
-        assert!(p.learn().is_none(), "it went back");
+        assert!(p.planned.learn().is_none(), "it went back");
         let now = &p.planned.plan.as_ref().unwrap().query;
         assert!(Arc::ptr_eq(now, &plans[best]), "{reads:?}");
     }
@@ -333,7 +333,7 @@ fn the_best_plan_so_far_is_the_one_to_go_back_to() {
 
 /// Ends a run of `p` whose scans kept `rows` of so many read.
 fn tell_read(p: &Prepared, rows: u64, read: u64) {
-    let learn = p.learn().expect("it learns");
+    let learn = p.planned.learn().expect("it learns");
     let gave = |p: &crate::feedback::Part| match p.tables.len() {
         1 => Some(pscale_exec::ops::Gave {
             read: Some(read),
@@ -370,7 +370,7 @@ fn a_parameter_of_the_statement_has_no_counts_of_its_own() {
     let types = [crate::types::SqlType::new(23)];
     let sql = "select * from x, y where xa = ya and yb = $1";
     let p = Prepared::new(&db, &settings, &PlanSettings::default(), sql, &types, &env).unwrap();
-    let learn = p.learn().unwrap();
+    let learn = p.planned.learn().unwrap();
     for (value, rows) in [(1, 10), (2, 900), (3, 100)] {
         let gave = |p: &crate::feedback::Part| match p.tables.len() {
             1 => scan(rows),

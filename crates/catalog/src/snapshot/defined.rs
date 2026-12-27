@@ -1,9 +1,10 @@
 //! What is defined in a database and may be the same in others.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use pscale_sql::SequenceDef;
+use pscale_sql::cache::{Common, CommonRoom};
 
 use crate::relations::Indexes;
 use crate::schema::Schemas;
@@ -20,6 +21,9 @@ pub(crate) struct Defined {
     pub(crate) sequences: Arc<Sequences>,
     pub(crate) views: Arc<Views>,
     pub(crate) schemas: Arc<Schemas>,
+    /// Where the plans go of the databases that have this, once others may have it too.
+    pub(crate) room: Option<Arc<CommonRoom>>,
+    pub(super) plans: OnceLock<Arc<Common>>,
 }
 
 impl Defined {

@@ -238,16 +238,27 @@ impl Session {
             true => self.plans().prepared(&self.key, &text.sql, &text.types),
             false => None,
         };
-        let planned = match found {
-            Some(found) => found.prepare(&self.env())?,
-            None => {
+        let common = self
+            .common(&seen.catalog)
+            .filter(|_| shared && found.is_none());
+        let of = &self.sized(seen);
+        let lent = match common {
+            Some(c) => {
+                let what = (&self.key, &*text.sql, &*text.types);
+                c.prepare(what, &self.db.plans, of, &self.env())?
+            }
+            None => None,
+        };
+        let planned = match (found, lent) {
+            (Some(found), _) => found.prepare(&self.env())?,
+            (None, Some(lent)) => lent,
+            (None, None) => {
                 let (d, env) = (self.gucs.get(), self.env());
                 let new = planning(&text.sql, || {
-                    let of = &self.sized(seen);
                     Prepared::new(of, &d.bind, &d.plan, &text.sql, &text.types, &env)
                 })?;
                 if shared {
-                    self.plans().keep_prepared(&self.key, &new);
+                    self.keep(&self.key, &new, &seen.catalog);
                 }
                 new
             }

@@ -5,7 +5,9 @@ use std::sync::{Arc, PoisonError};
 
 use pscale_catalog::Snapshot;
 use pscale_exec::types::Datum;
+use pscale_sql::Catalog;
 use pscale_sql::Division;
+use pscale_sql::cache::{CacheKey, Common};
 use pscale_sql::plan::Program;
 use pscale_store::Txn;
 use pscale_txn::{LockMode, View};
@@ -47,6 +49,23 @@ impl Session {
             home: self.db.data.home(),
             spread: self.db.data.is_spread(),
         }
+    }
+
+    /// The plans that the database has in common with others whose schema is that of `catalog`, if it is to use them.
+    /// Those of a database that is spread say where its tables are.
+    pub(crate) fn common<'a>(&self, catalog: &'a Snapshot) -> Option<&'a Arc<Common>> {
+        let uses = self.gucs.get().share_plans && !self.db.data.is_spread();
+        catalog.plans().filter(|_| uses)
+    }
+
+    /// The same for a plan that was made under `key`: none if that is not of `catalog` but of an older one, or a newer.
+    pub(crate) fn common_under<'a>(
+        &self,
+        key: &CacheKey,
+        catalog: &'a Snapshot,
+    ) -> Option<&'a Arc<Common>> {
+        self.common(catalog)
+            .filter(|_| key.catalog_version == Catalog::version(catalog))
     }
 
     /// What a statement that begins now sees.

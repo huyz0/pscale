@@ -22,6 +22,8 @@ pub struct Derived {
     pub bind: pscale_sql::Settings,
     /// The planner's `enable_*`.
     pub plan: PlanSettings,
+    /// `pscale.share_plans`: plans are common to databases with one schema.
+    pub share_plans: bool,
     /// `DateStyle`, `IntervalStyle`, `TimeZone`, `bytea_output`,
     /// `extra_float_digits` and `default_text_search_config`.
     pub style: Style,
@@ -99,6 +101,7 @@ impl Derived {
                 feedback: on("pscale.plan_feedback"),
                 join_order: None,
             },
+            share_plans: on("pscale.share_plans"),
             style: Style {
                 date: date_style(get("DateStyle")),
                 bytea: match get("bytea_output") {

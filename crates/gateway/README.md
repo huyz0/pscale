@@ -30,7 +30,7 @@ is a node's `Service`, `Session` one client's.
 - **Idle** in a READ COMMITTED block, a session holds no snapshot but that of its open portals.
 - **Closing** (`opened.rs`, decision OQ-122): `Gateway::close_idle` drops a database that nobody has used for a while, with its catalog and plans. Whatever holds an `Arc` of its
   `Open`, `Database` or `Keeper` keeps it open; a task that is to outlive its session's statement holds a `Weak`.
-- **Sharing** (`Gateway::definitions`, decision OQ-122): the databases of a node have one copy of each definition that is equal in them; closing databases sweeps out those that nobody has any more. Where none is closed, as with `--close-idle 0`, the lists of them are swept as they double, and hold no more than twice what is in use.
+- **Sharing** (`Gateway::definitions`, decision OQ-122): the databases of a node have one copy of each definition that is equal in them; closing databases sweeps out those that nobody has any more. With them lie the plans of databases whose whole schemas are one (`Session::common`), in the room that `Settings::common_plans` gives all of them; `pscale.share_plans` keeps a session from them. Where none is closed, as with `--close-idle 0`, the lists of them are swept as they double, and hold no more than twice what is in use.
 - **Bounds:** `query_memory` for the statement of a session and its open cursors and portals together, `max_connections`, `plan_cache` per database; the store
   bounds rows and buffered writes. What `RETURNING` keeps counts against `query_memory`, twice
   if the client asks for some rows at a time; a

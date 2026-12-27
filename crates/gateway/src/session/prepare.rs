@@ -3,7 +3,8 @@
 use std::borrow::Cow;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use pscale_sql::cache::{PlanCache, Prepared};
+use pscale_catalog::Snapshot;
+use pscale_sql::cache::{CacheKey, Common, PlanCache, Prepared};
 use pscale_sql::parse::parse;
 use pscale_sql::types::SqlType;
 use pscale_sql::utility::{Explained, Given, Utility, utility};
@@ -119,7 +120,7 @@ impl Session {
         if shared {
             follow(&mut self.key, d);
             self.key.catalog_version = version;
-            self.plans().keep_prepared(&self.key, &p);
+            self.keep(&self.key, &p, &seen.catalog);
         }
         self.planned(p)
     }
@@ -128,13 +129,24 @@ impl Session {
         self.db.plans.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Keeps `p`, planned under `key` for `catalog`, for those who prepare it later: the sessions of all databases
+    /// with that schema, or else of this one.
+    pub(crate) fn keep(&self, key: &CacheKey, p: &Prepared, catalog: &Snapshot) {
+        if !self
+            .common_under(key, catalog)
+            .is_some_and(|c| c.keep_prepared(key, p, &self.db.plans))
+        {
+            self.plans().keep_prepared(key, p);
+        }
+    }
+
     /// Gives a statement that was planned again to the sessions that prepare it later.
-    pub(crate) fn share(&self, p: &Prepared) {
+    pub(crate) fn share(&self, p: &Prepared, catalog: &Snapshot) {
         if !self.block.catalog.is_private() {
             let mut key = self.key.clone();
             follow(&mut key, self.gucs.get());
             key.catalog_version = p.version();
-            self.plans().keep_prepared(&key, p);
+            self.keep(&key, p, catalog);
         }
     }
 
@@ -150,8 +162,16 @@ impl Session {
         }
         follow(&mut self.key, self.gucs.get());
         // The version that this session's last statement saw: likely the one there still is.
-        let Some(found) = self.plans().prepared(&self.key, sql, types) else {
-            return Ok(None);
+        let known = self.db.data.cached();
+        let found = {
+            let mut plans = self.plans();
+            if let Some(common) = self.common_under(&self.key, &known) {
+                plans.hand_over_prepared(common, &self.key, sql, types);
+            }
+            plans.prepared(&self.key, sql, types)
+        };
+        let Some(found) = found else {
+            return self.prepare_common(sql, types, &known).await;
         };
         self.block.check_failed()?;
         self.enter()?;
@@ -161,6 +181,33 @@ impl Session {
         }
         let p = found.prepare(&self.env())?;
         self.planned(p).map(Some)
+    }
+
+    /// The statement `sql` if a session of any database with the schema `known` has prepared it before.
+    async fn prepare_common(
+        &mut self,
+        sql: &str,
+        types: &[SqlType],
+        known: &Snapshot,
+    ) -> Result<Option<(Statement, StatementDesc)>> {
+        let is_known = |c: &&Arc<Common>| c.has_prepared(&self.key, sql, types);
+        if self.common(known).filter(is_known).is_none() {
+            return Ok(None);
+        }
+        self.block.check_failed()?;
+        self.enter()?;
+        let seen = self.see().await?;
+        let Some(common) = self.common(&seen.catalog) else {
+            return Ok(None);
+        };
+        let catalog = self.sized(&seen);
+        let p = common.prepare(
+            (&self.key, sql, types),
+            &self.db.plans,
+            &catalog,
+            &self.env(),
+        )?;
+        p.map(|p| self.planned(p)).transpose()
     }
 
     fn planned(&self, p: Prepared) -> Result<(Statement, StatementDesc)> {

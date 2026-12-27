@@ -2,11 +2,15 @@
 //! exact text and then by its text with the literals normalised to their value classes, under
 //! a key of everything else a plan depends on. Bounded in bytes; one cache serves one database.
 
+mod apart;
+mod common;
 mod planned;
 mod prepared;
 mod scan;
 mod shared;
 
+pub use common::{Common, CommonRoom};
+use planned::Lent;
 use planned::plan_in;
 use prepared::Planned;
 pub use prepared::Prepared;
@@ -21,7 +25,7 @@ use crate::OutputColumn;
 use crate::bind::Settings;
 use crate::catalog::Catalog;
 use crate::error::SqlResult;
-use crate::feedback::Apart;
+use crate::feedback::{Apart, Learner, Owed};
 use crate::ir::Value;
 use crate::plan::{Generic, PlanSettings, Sizes};
 use scan::{Class, Role, Scan, Template};
@@ -47,15 +51,30 @@ pub struct CacheKey {
 }
 
 impl CacheKey {
+    /// Whether a plan under `other` is one under this where the databases have the same schema.
+    fn is_alike(&self, other: &CacheKey) -> bool {
+        let of = |k: &CacheKey| (k.role, k.row_security, k.standard_conforming_strings);
+        of(self) == of(other) && self.search_path == other.search_path && self.plan == other.plan
+    }
+
     fn hash(&self) -> u64 {
+        self.hash_after(self.common_hash())
+    }
+
+    /// The hash of it all, after that of what is common.
+    fn hash_after(&self, common: u64) -> u64 {
+        let with = |h: u64, n: u64| (h ^ n).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(29);
+        with(with(common, self.database), self.catalog_version)
+    }
+
+    /// The hash of what [`is_alike`](Self::is_alike) compares.
+    fn common_hash(&self) -> u64 {
         let mut h = 0xcbf2_9ce4_8422_2325_u64;
         let mut eat = |bytes: &[u8]| {
             for &b in bytes {
                 h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
             }
         };
-        eat(&self.database.to_le_bytes());
-        eat(&self.catalog_version.to_le_bytes());
         eat(&self.role.to_le_bytes());
         for s in &self.search_path {
             eat(s.as_bytes());
@@ -85,6 +104,20 @@ pub struct Cached {
     sizes: Sizes,
 }
 
+impl Cached {
+    /// A rough size in bytes.
+    fn bytes(&self) -> usize {
+        let slots = self.generic.slots.iter();
+        let columns = self.columns.iter();
+        self.generic.bytes
+            + self.sizes.bytes()
+            + slots.map(|s| value_bytes(&s.value)).sum::<usize>()
+            + columns
+                .map(|c| size_of_val(c) + c.name.len())
+                .sum::<usize>()
+    }
+}
+
 /// A lookup's answer: the statement's plan and its slot values, converted for this execution.
 pub struct Hit {
     /// The plan.
@@ -92,6 +125,32 @@ pub struct Hit {
     /// The parameters to run it with: the statement's own (none for a simple query) and then
     /// one per slot.
     pub params: Vec<Datum>,
+    /// If the plan is a common one: whose it is.
+    lent: Option<Lent>,
+}
+
+impl Hit {
+    /// What learns from the plan's run, if it does.
+    pub fn learner(&self) -> Option<Learner> {
+        let learn = self.plan.generic.learn.as_ref()?;
+        Some(match &self.lent {
+            None => Learner::own(learn),
+            Some(l) => l.learner(learn),
+        })
+    }
+
+    /// Whether the plan is one that databases have in common.
+    pub fn is_common(&self) -> bool {
+        self.lent.is_some()
+    }
+
+    fn own(plan: Arc<Cached>, params: Vec<Datum>) -> Hit {
+        Hit {
+            plan,
+            params,
+            lent: None,
+        }
+    }
 }
 
 /// What an entry is the plan of. Neither kind of statement is answered with the other's.
@@ -139,6 +198,8 @@ pub struct PlanCache {
     hand: u64,
     hits: u64,
     misses: u64,
+    /// What was learned of common plans that are not for the database.
+    owed: Owed,
 }
 
 fn text_hash(text: &str, key: u64) -> u64 {
@@ -173,6 +234,7 @@ impl PlanCache {
             hand: 0,
             hits: 0,
             misses: 0,
+            owed: Owed::default(),
         }
     }
 
@@ -206,14 +268,14 @@ impl PlanCache {
         text: &str,
         env: &Env<'_>,
     ) -> SqlResult<Hit> {
-        plan_in(&mut |f| f(self), catalog, settings, key, text, env)
+        plan_in(&mut |f| f(self), None, catalog, settings, key, text, env)
     }
 
     /// The same from a cache that sessions share, which is locked for the lookup and for the
     /// insertion alone: a statement that takes long to plan keeps no other session waiting. Two
-    /// sessions that miss at once both plan.
+    /// sessions that miss at once both plan. What is not in it is looked for among the plans in `common`.
     pub fn plan_shared(
-        cache: &Mutex<PlanCache>,
+        (cache, common): (&Mutex<PlanCache>, Option<&Common>),
         catalog: &dyn Catalog,
         settings: &Settings,
         key: &CacheKey,
@@ -223,7 +285,7 @@ impl PlanCache {
         let mut with = |f: &mut dyn FnMut(&mut PlanCache)| {
             f(&mut cache.lock().unwrap_or_else(PoisonError::into_inner));
         };
-        plan_in(&mut with, catalog, settings, key, text, env)
+        plan_in(&mut with, common, catalog, settings, key, text, env)
     }
 
     fn lookup(
@@ -299,7 +361,7 @@ impl PlanCache {
         if same.any(|e| matches!(e.plan, Of::Query(_)) && is(e)) {
             return;
         }
-        let mut template = scanned.and_then(|s| normalise(text, s, &plan));
+        let mut template = scanned.and_then(|s| normalise(text, s, &plan.generic));
         if let (Some((_, apart)), Some(t)) = (beside, &mut template) {
             for s in apart.slots.iter().filter_map(|s| t.slots.get(*s as usize)) {
                 t.lits[*s as usize].1 = Role::Pinned;
@@ -315,20 +377,7 @@ impl PlanCache {
         if let Some(e) = beside.and_then(|(b, _)| self.entry_of(b)) {
             e.aparts = true;
         }
-        let bytes = template.as_ref().map_or(0, Template::bytes)
-            + plan.generic.bytes
-            + plan.sizes.bytes()
-            + plan
-                .generic
-                .slots
-                .iter()
-                .map(|s| value_bytes(&s.value))
-                .sum::<usize>()
-            + plan
-                .columns
-                .iter()
-                .map(|c| std::mem::size_of_val(c) + c.name.len())
-                .sum::<usize>();
+        let bytes = template.as_ref().map_or(0, Template::bytes) + plan.bytes();
         let template_hash = scanned.filter(|_| template.is_some()).map(|s| s.hash ^ kh);
         self.add(Entry {
             key: key.clone(),
@@ -352,10 +401,11 @@ impl PlanCache {
             // The two index nodes.
             + 64;
         let bytes = entry.bytes;
-        if bytes > self.budget {
+        let budget = self.budget.saturating_sub(self.owed.bytes());
+        if bytes > budget {
             return;
         }
-        while self.held + bytes > self.budget && !self.entries.is_empty() {
+        while self.held + bytes > budget && !self.entries.is_empty() {
             self.evict_one();
         }
         let id = self.next;
@@ -398,53 +448,6 @@ impl PlanCache {
             self.by_template.remove(&(h, id));
         }
     }
-
-    fn entry_of(&mut self, plan: &Arc<Cached>) -> Option<&mut Entry> {
-        let is = |e: &Entry| matches!(&e.plan, Of::Query(p) if Arc::ptr_eq(p, plan));
-        self.entries.values_mut().find(|e| is(e)).map(|e| &mut **e)
-    }
-
-    /// Drops the entry of `plan`, which is made again. If it is for any constants, those that some have
-    /// beside it go too; if not, tells whether there are any.
-    fn forget(&mut self, plan: &Arc<Cached>) -> bool {
-        let Some(e) = self.entry_of(plan) else {
-            return false;
-        };
-        let (h, th) = (e.template_hash, e.text_hash);
-        let (own, aparts) = (e.apart > 0, e.aparts && e.apart == 0);
-        let still = own && e.aparts;
-        let is = |e: &Entry| matches!(&e.plan, Of::Query(p) if Arc::ptr_eq(p, plan));
-        let ids = self.by_text.range((th, 0)..=(th, u64::MAX));
-        let others = h.filter(|_| aparts).into_iter();
-        let others = others.flat_map(|h| self.by_template.range((h, 0)..=(h, u64::MAX)));
-        let all: BTreeSet<u64> = ids.chain(others).map(|(_, id)| *id).collect();
-        for id in all {
-            if self
-                .entries
-                .get(&id)
-                .is_some_and(|e| is(e) || (aparts && e.apart > 0))
-            {
-                self.remove(id);
-            }
-        }
-        still
-    }
-
-    /// The slots of `plan` whose values are those of its text, if it is for some constants alone.
-    fn pins(&mut self, plan: &Arc<Cached>) -> Option<Apart> {
-        let e = self.entry_of(plan).filter(|e| e.apart > 0)?;
-        let t = e.template.as_ref()?;
-        let pinned = |(_, at): &(u32, &u32)| t.lits[**at as usize].1 == Role::Pinned;
-        let slots = (0..).zip(&*t.slots).filter(pinned);
-        Some(Apart::slots(slots.map(|(s, _)| s).collect()))
-    }
-
-    /// Puts `new` in the place of `old`, for the same text and constants.
-    fn put(&mut self, old: &Arc<Cached>, new: Arc<Cached>) {
-        if let Some(e) = self.entry_of(old) {
-            e.plan = Of::Query(new);
-        }
-    }
 }
 
 /// What a `search_path` holds on the heap.
@@ -465,10 +468,10 @@ fn value_bytes(v: &Value) -> usize {
 
 /// The template tier's entry for `text`: every slot must start at a literal the scanner found
 /// with the value the binder read; the scanner's other literals are pinned.
-fn normalise(text: &str, scan: &Scan, plan: &Cached) -> Option<Template> {
+fn normalise(text: &str, scan: &Scan, plan: &Generic) -> Option<Template> {
     let mut template = Template::new(scan);
-    let mut slots = Vec::with_capacity(plan.generic.slots.len());
-    for s in &plan.generic.slots {
+    let mut slots = Vec::with_capacity(plan.slots.len());
+    for s in &plan.slots {
         // Slots are one per literal location (the planner merges repeats), so no literal
         // is found twice.
         let at = template.lits.binary_search_by_key(&s.loc, |(l, _)| l.start);

@@ -1,6 +1,6 @@
 //! What each more open database takes of a node's memory if others have the same schema (NFR-S8).
 //!
-//!   same_schema [databases]
+//!   same_schema [databases] [kind]
 //!
 //! After a restart, databases of 40 tables and 80 indexes are opened, one kind after the other, so many of each (200 unless told):
 //!
@@ -10,6 +10,10 @@
 //! - `table`: the tenant has tables of its own, up to 17, made before half of the others.
 //!
 //! Run it with `_RJEM_MALLOC_CONF=dirty_decay_ms:0,muzzy_decay_ms:0`, so that the server gives memory back at once.
+//!
+//! Then clients use the `same` ones in turns, with shared plans and without: each database's session prepares a join and
+//! runs it, and the next does. Prints how many a second, and the server's CPU time for one: of the first 40 joins of each
+//! database, which are planned if nothing is shared, and of the next.
 //!
 //! Each is used by a session that leaves. Prints the KB that one more takes: once it is open, and once 40 joins
 //! with parameters were prepared and run in it too. The first ten of a kind are not counted: they bring what the rest share.
@@ -21,16 +25,21 @@ mod client;
 #[path = "../tests/support/running.rs"]
 #[allow(dead_code)]
 mod running;
+#[allow(dead_code)]
+mod support;
 
 use std::fmt::Write;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use client::Client;
 use running::Running;
+use support::ticks;
 
 const TABLES: usize = 40;
 const CLIENTS: usize = 4;
 const FIRST: usize = 10;
+/// So often each join runs where memory is measured: plans that are off for a database have been made anew by then.
+const RUNS: usize = 3;
 const KINDS: [&str; 4] = ["same", "failed", "column", "table"];
 
 fn run(c: &mut Client, sql: &str) {
@@ -82,7 +91,8 @@ fn half(tables: std::ops::Range<usize>) -> String {
         }
         write!(
             sql,
-            "unique (tenant, id)); create index t{t}_name on t{t} (name);"
+            "unique (tenant, id)); create index t{t}_name on t{t} (name);
+             insert into t{t} (id, tenant, c1, c2) select i, i % 3, i, i from generate_series(1, 20) i;"
         )
         .unwrap();
     }
@@ -138,15 +148,54 @@ fn join(c: &mut Client, t: usize) {
     );
 }
 
+/// Joins a second of clients that use databases in turns, and the server's CPU time for one in µs.
+fn turns(server: &Running, count: usize, shares: bool) -> [(f64, f64); 2] {
+    let sessions: Vec<_> = (0..count)
+        .map(|n| {
+            let mut c = login(server, "same", n);
+            let on = if shares { "on" } else { "off" };
+            run(&mut c, &format!("set pscale.share_plans = {on}"));
+            std::sync::Mutex::new(c)
+        })
+        .collect();
+    let mut took = [(0.0, 0.0); 2];
+    for (part, took) in took.iter_mut().enumerate() {
+        let rounds = [1, 4][part];
+        let (start, cpu) = (Instant::now(), ticks(server.pid()));
+        for t in 0..rounds * TABLES {
+            each(0..count, |n| {
+                join(&mut sessions[n].lock().unwrap(), t % TABLES);
+            });
+        }
+        let joins = (rounds * TABLES * count) as f64;
+        let cpu = (ticks(server.pid()) - cpu) as f64 * 10_000.0;
+        *took = (joins / start.elapsed().as_secs_f64(), cpu / joins);
+    }
+    took
+}
+
 fn main() {
     let count = std::env::args().nth(1).and_then(|n| n.parse().ok());
     let count: usize = count.unwrap_or(200);
+    let only = std::env::args().nth(2);
+    let kinds = KINDS
+        .into_iter()
+        .filter(|k| only.as_deref().is_none_or(|o| o == *k || o == "--bench"));
     let data = running::directory("same-schema-bench");
-    let start = || Running::with(&data, &["--close-idle=0", "--data-memory=8192"]);
+    let start = || {
+        Running::with(
+            &data,
+            &[
+                "--close-idle=0",
+                "--data-memory=8192",
+                "--max-connections=1200",
+            ],
+        )
+    };
     let postgres = |s: &Running| Client::login(&s.address, &[("database", "postgres")]).unwrap();
     let server = start();
     let mut c = postgres(&server);
-    for kind in KINDS {
+    for kind in kinds.clone() {
         for n in 0..count {
             run(&mut c, &format!("create database {kind}{n}"));
         }
@@ -156,13 +205,13 @@ fn main() {
 
     let server = start();
     run(&mut postgres(&server), "select 1");
-    for kind in KINDS {
+    for kind in kinds.clone() {
         let mut taken = Vec::new();
         for joins in [0, TABLES] {
             let visit = |n| {
                 let mut c = login(&server, kind, n);
                 run(&mut c, "select 1");
-                (0..joins).for_each(|t| join(&mut c, t));
+                (0..RUNS * joins).for_each(|t| join(&mut c, t % TABLES));
             };
             each(0..FIRST, visit);
             let before = memory(&server);
@@ -175,5 +224,15 @@ fn main() {
         );
     }
     drop(server);
+    for round in 0..3 {
+        for shares in [true, false] {
+            // Each begins with nothing planned.
+            let server = start();
+            let [(first, cpu), (later, less)] = turns(&server, count, shares);
+            println!(
+                "{round} shared plans {shares}: {first:.0} joins a second, {cpu:.0} µs of CPU each; then {later:.0}, {less:.0} µs"
+            );
+        }
+    }
     std::fs::remove_dir_all(&data).unwrap();
 }

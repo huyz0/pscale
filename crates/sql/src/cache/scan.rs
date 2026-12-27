@@ -1,7 +1,7 @@
 //! The literal scanner of the plan cache's normalised tier: finds a statement's numeric and
 //! string literals and hashes the text with each replaced by its value class, without
 //! allocating. It covers the plain forms only; anything whose lexing it does not model exactly
-//! (comments, `E''`, `B''`, `X''`, `U&''` and dollar quotes, parameters, numbers with a base
+//! (comments, `E''`, `B''`, `X''`, `U&''` and dollar quotes, numbers with a base
 //! prefix or underscores, strings continued across a newline, more than one statement) makes it
 //! give up, and the statement is cached by its exact text alone. A literal it finds but the
 //! parser reads otherwise (the `5` of `-5`, whose constant starts at the minus) is pinned by the
@@ -171,7 +171,8 @@ fn scan_hash(text: &str, out: &mut Scan) -> Option<u64> {
         match b {
             b'-' if s.get(i + 1) == Some(&b'-') => return None,
             b'/' if s.get(i + 1) == Some(&b'*') => return None,
-            b'$' if !prev_ident => return None,
+            // A parameter is part of the words; a dollar quote is not modelled.
+            b'$' if !prev_ident && !s.get(i + 1).is_some_and(u8::is_ascii_digit) => return None,
             b'\'' => {
                 // A prefix letter (E'', B'', X'', N'', U&'') or a typed literal glued to a
                 // name: not modelled.
@@ -345,6 +346,24 @@ impl Template {
         self.lits.capacity() * std::mem::size_of::<(Lit, Role)>()
             + std::mem::size_of_val(&*self.slots)
     }
+}
+
+/// `text` with each literal of `template` left out, one byte in its place, and the template of that.
+pub(crate) fn words(text: &str, template: &Template) -> (Box<str>, Template) {
+    let mut words = String::with_capacity(text.len());
+    let mut lits = Vec::with_capacity(template.lits.len());
+    let mut at = 0;
+    for (l, role) in &template.lits {
+        words.push_str(&text[at..l.start as usize]);
+        at = l.end as usize;
+        let start = words.len() as u32;
+        words.push('?');
+        let end = start + 1;
+        lits.push((Lit { start, end, ..*l }, *role));
+    }
+    words.push_str(&text[at..]);
+    let slots = Arc::clone(&template.slots);
+    (words.into(), Template { lits, slots })
 }
 
 /// A string literal's value: its text between the quotes with each `''` read as one quote.

@@ -13,7 +13,7 @@ use pscale_exec::scalar::session::Session as Calls;
 use pscale_exec::types::Datum;
 use pscale_sql::Catalog;
 use pscale_sql::cache::{Cached, PlanCache};
-use pscale_sql::feedback::{Learn, RowsNow};
+use pscale_sql::feedback::{Learner, RowsNow};
 use pscale_sql::plan::Program;
 use pscale_store::{Pin, StoreError, Txn};
 use pscale_syscat::Directory;
@@ -56,7 +56,7 @@ struct Planned {
     /// The result columns, for a simple query.
     columns: Option<Arc<Cached>>,
     /// What the plan learns from its runs.
-    learn: Option<Arc<Learn>>,
+    learn: Option<Learner>,
     /// A prepared statement's plan, as part of the session's memory.
     held: Option<Arc<Reservation>>,
 }
@@ -95,7 +95,7 @@ pub(crate) struct Statement {
     /// What its queries and the rows it keeps may take together.
     pub(crate) budget: MemoryBudget,
     /// What its plan learns from this run, and the rows that tables have.
-    learn: Option<(Arc<Learn>, RowsNow)>,
+    learn: Option<(Learner, RowsNow)>,
     /// Who counts what its nodes do.
     watch: Option<Arc<Watch>>,
     /// Of one with several writes, the tables whose rows they change or delete.
@@ -239,13 +239,14 @@ impl Session {
                     if self.block.catalog.is_private() {
                         PlanCache::new(0).plan(catalog, &d.bind, key, sql, &env)
                     } else {
-                        PlanCache::plan_shared(&self.db.plans, catalog, &d.bind, key, sql, &env)
+                        let plans = (&self.db.plans, self.common(&seen.catalog).map(|c| &**c));
+                        PlanCache::plan_shared(plans, catalog, &d.bind, key, sql, &env)
                     }
                 })?;
                 Planned {
                     program: hit.plan.generic.program.clone(),
+                    learn: hit.learner(),
                     params: hit.params.into(),
-                    learn: hit.plan.generic.learn.clone(),
                     columns: Some(hit.plan),
                     held: None,
                 }
@@ -269,7 +270,7 @@ impl Session {
                         params.iter().chain(literals).cloned().collect()
                     },
                     columns: None,
-                    learn: p.prepared.learn().cloned(),
+                    learn: p.prepared.learner(),
                     held: Some(Arc::clone(&p.held)),
                 }
             }
@@ -288,7 +289,7 @@ impl Session {
         match planning(old.text(), || old.replanned(catalog, bind, &self.env()))? {
             Some(prepared) => {
                 // Shared at once: the old one leads to it.
-                self.share(&prepared);
+                self.share(&prepared, &seen.catalog);
                 match self.hold(prepared.bytes()).map(Arc::new) {
                     Ok(held) => *p = Plan { prepared, held },
                     // One that its runs asked for need not be.
@@ -448,7 +449,7 @@ impl Session {
             && self.gucs.get().plan.feedback
         {
             let db = Arc::clone(&self.db);
-            st.learn = Some((Arc::clone(learn), Arc::new(move |t| db.sizes.last(t))));
+            st.learn = Some((learn.clone(), Arc::new(move |t| db.sizes.last(t))));
         }
         if let Text::Explained(e, _) = text {
             st.watch = Some(Arc::clone(&e.watch));
