@@ -11,9 +11,13 @@ mod server;
 mod spec;
 #[path = "support/specs.rs"]
 mod specs;
+#[path = "support/steady.rs"]
+mod steady;
 
 use client::Client;
 use specs::{dir, specs};
+
+impl steady::Served for server::Running {}
 
 #[test]
 fn the_specs_answer_as_postgres_does() {

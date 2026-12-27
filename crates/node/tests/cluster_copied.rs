@@ -27,6 +27,8 @@ mod spec;
 mod specs;
 #[path = "../../gateway/tests/regress/split.rs"]
 mod split;
+#[path = "../../gateway/tests/support/steady.rs"]
+mod steady;
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -36,6 +38,12 @@ use std::time::Duration;
 use client::Client;
 use nodes::Nodes;
 use pscale_catalog::Unnamed;
+
+impl steady::Served for Nodes {
+    fn led(&self) -> Vec<(u64, u64, u64)> {
+        Nodes::led(self)
+    }
+}
 
 /// How many write at once.
 const WRITERS: usize = 4;

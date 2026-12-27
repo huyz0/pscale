@@ -14,14 +14,24 @@ mod running;
 #[path = "../../gateway/tests/support/script.rs"]
 #[allow(dead_code)]
 mod script;
+#[path = "../../gateway/tests/support/steady.rs"]
+mod steady;
 
+use std::cell::{Cell, RefCell};
 use std::process::Command;
+use std::rc::Rc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use client::Client;
 use nodes::Nodes;
+
+impl steady::Served for Nodes {
+    fn led(&self) -> Vec<(u64, u64, u64)> {
+        Nodes::led(self)
+    }
+}
 
 /// Through a node that only passes it on, every recorded session is what it is at a server of one. Those
 /// of `views_many` keep a core busy for long, which on a loaded machine can cost a leader its term.
@@ -161,6 +171,66 @@ fn a_session_outlives_the_node_it_ran_on() {
     assert_eq!(failed.query("commit"), ["done ROLLBACK", "ready I"]);
     let rows = idle.query("select a from t order by a");
     assert_eq!(rows[1..], ["row 1", "row 2", "done SELECT 2", "ready I"]);
+}
+
+/// Nodes of which a session under test stops one.
+struct Losing(Rc<RefCell<Option<Nodes>>>);
+
+impl steady::Served for Losing {
+    fn led(&self) -> Vec<(u64, u64, u64)> {
+        self.0.borrow().as_ref().unwrap().led()
+    }
+}
+
+/// What recorded sessions go by on a busy machine: the server's own words for a lost leader, and that another leads
+/// now, have them run once more, and that run counts. So it is where only `group` is lost, in which a part of the
+/// transaction lies.
+fn runs_once_more_without_the_leader_of(group: u64) {
+    let now = Rc::new(RefCell::new(None));
+    let started = Cell::new(0);
+    let start = || {
+        started.set(started.get() + 1);
+        let nodes = Nodes::spread(&format!("losing{group}{}", started.get()));
+        let stops = [nodes.leader(), nodes.leader_of(group)];
+        let at = nodes.up.keys().find(|n| !stops.contains(n)).unwrap();
+        let address = nodes.address(*at);
+        now.replace(Some(nodes));
+        (address, Losing(Rc::clone(&now)))
+    };
+    let sessions = |address: &str| {
+        let mut c = Client::login(address, &[("database", "o")]).unwrap();
+        for t in ["t0", "t1", "t2"] {
+            c.query(&format!("create table {t} (a int primary key)"));
+        }
+        c.query("begin; insert into t0 values (1); insert into t1 values (1); insert into t2 values (1)");
+        if started.get() == 1 {
+            let mut nodes = now.borrow_mut();
+            let nodes = nodes.as_mut().unwrap();
+            nodes.stop(nodes.leader_of(group));
+        }
+        let answer = c.query("select t0.a + t1.a + t2.a from t0, t1, t2");
+        steady::Ran {
+            of: started.get(),
+            left: answer.iter().any(|l| steady::is_left(l)),
+            wrong: match answer[1] == "row 3" {
+                true => String::new(),
+                false => answer.join("\n"),
+            },
+        }
+    };
+    let ran = steady::run("losing", start, sessions);
+    assert_eq!(ran, (2, String::new()));
+}
+
+#[test]
+fn recorded_sessions_run_once_more_if_their_leader_is_lost() {
+    runs_once_more_without_the_leader_of(1);
+}
+
+#[test]
+fn recorded_sessions_run_once_more_if_the_leader_of_a_part_is_lost() {
+    runs_once_more_without_the_leader_of(2);
+    runs_once_more_without_the_leader_of(3);
 }
 
 /// Cancels find the session, and its locks end with its client.

@@ -10,8 +10,12 @@ mod oracle;
 mod script;
 #[path = "support/server.rs"]
 mod server;
+#[path = "support/steady.rs"]
+mod steady;
 
 use oracle::{dir, scripts};
+
+impl steady::Served for server::Running {}
 
 #[test]
 fn sessions_answer_as_postgres_does() {
@@ -72,4 +76,77 @@ fn record() {
         std::fs::write(dir().join(format!("{name}.out")), client::numbered(&got)).unwrap();
     }
     admin.query("drop database if exists o with (force)");
+}
+
+type Leaders = &'static [(u64, u64, u64)];
+
+/// A server whose groups are led so at the first look, and so from then on.
+struct Led(std::cell::Cell<Leaders>, Leaders);
+
+impl steady::Served for Led {
+    fn led(&self) -> Vec<(u64, u64, u64)> {
+        self.0.replace(self.1).to_vec()
+    }
+}
+
+/// How often sessions run that answer `lines`, one a run and the last from then on, at servers whose groups are led
+/// by `leaders` before and after; and whether they are said to be wrong.
+fn runs(lines: &[&str], leaders: [Leaders; 2]) -> (usize, bool) {
+    let ran = std::cell::Cell::new(0);
+    let sessions = |_: &str| {
+        let line = lines[ran.replace(ran.get() + 1).min(lines.len() - 1)];
+        steady::Ran {
+            of: (),
+            wrong: line.into(),
+            left: steady::is_left(line),
+        }
+    };
+    let start = || {
+        (
+            String::new(),
+            Led(std::cell::Cell::new(leaders[0]), leaders[1]),
+        )
+    };
+    let ((), wrong) = steady::run("some", start, sessions);
+    (ran.get(), !wrong.is_empty())
+}
+
+#[test]
+fn only_a_change_of_leader_that_an_answer_tells_of_has_sessions_run_once_more() {
+    let moved = pscale_wire::moved();
+    let moved = format!("error | S ERROR | C 40001 | M {} | H again", moved.message);
+    let part = pscale_store::StoreError::from(pscale_txn::TxnError::NoSuchTxn);
+    let part = format!("error | S ERROR | C 40001 | M {part}");
+    let unknown = "error | S ERROR | C 08007 | M the group stopped leading";
+    let other = "error | S ERROR | C 40001 | M could not serialize access due to concurrent update";
+    let was: Leaders = &[(1, 1, 4), (2, 2, 7)];
+    let changed: [Leaders; 2] = [was, &[(1, 1, 4), (2, 3, 8)]];
+    assert_eq!(runs(&[""], changed), (1, false));
+    for left in [&*moved, &part, unknown] {
+        assert_eq!(runs(&[left, ""], changed), (2, false));
+        assert_eq!(runs(&[left, left, ""], changed), (3, false));
+        // The same node may lead again.
+        assert_eq!(
+            runs(&[left, ""], [was, &[(1, 1, 5), (2, 2, 7)]]),
+            (2, false)
+        );
+        // Not without end.
+        assert_eq!(runs(&[left], changed), (3, true));
+        // What is wrong in the second run counts.
+        assert_eq!(runs(&[left, "row 2"], changed), (2, true));
+        // Nor do they run again if all is as before, a group has no leader any more, even beside one that has another, or
+        // one had none before.
+        let not: [[Leaders; 2]; 4] = [
+            [was, was],
+            [was, &[(1, 1, 4)]],
+            [was, &[(1, 3, 5)]],
+            [&[(1, 1, 4)], was],
+        ];
+        for leaders in not {
+            assert_eq!(runs(&[left, ""], leaders), (1, true));
+        }
+    }
+    for wrong in ["row 1", other] {
+        assert_eq!(runs(&[wrong, ""], changed), (1, true));
+    }
 }

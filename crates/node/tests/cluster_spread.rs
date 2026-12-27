@@ -27,6 +27,8 @@ mod spec;
 mod specs;
 #[path = "../../gateway/tests/regress/split.rs"]
 mod split;
+#[path = "../../gateway/tests/support/steady.rs"]
+mod steady;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -34,6 +36,12 @@ use std::sync::{Mutex, PoisonError};
 
 use client::Client;
 use nodes::Nodes;
+
+impl steady::Served for Nodes {
+    fn led(&self) -> Vec<(u64, u64, u64)> {
+        Nodes::led(self)
+    }
+}
 
 /// A server of its own, and one of its nodes.
 fn start() -> (String, Nodes) {
