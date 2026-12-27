@@ -41,6 +41,9 @@ pub struct Settings {
     /// `txn.participant_timeout`: how long a part of a transaction over several groups lives
     /// without its session's node naming it, and how long its coordinator waits for the others.
     pub participant_timeout: std::time::Duration,
+    /// `storage.dead_rows_noted`: a scan that passes so many deleted rows or old versions in a row has
+    /// later ones go around them (decision OQ-110). 0: none does.
+    pub dead_rows_noted: u32,
     /// Seeds the hash of the keys in use. It must be random and secret: whoever knows it can choose
     /// keys that collide and slow every session of the node down.
     pub key_seed: u128,
@@ -59,6 +62,7 @@ impl Default for Settings {
             snapshot_keep: std::time::Duration::ZERO,
             several_groups: false,
             participant_timeout: std::time::Duration::from_secs(10),
+            dead_rows_noted: 64,
             // Any but 0, under which the keys of one table collide.
             key_seed: 0x243F_6A88_85A3_08D3_1319_8A2E_0370_7344,
         }
@@ -93,6 +97,7 @@ pub enum Commit {
 mod commit;
 mod data;
 mod filled;
+mod gone;
 mod log;
 mod memory;
 mod object;

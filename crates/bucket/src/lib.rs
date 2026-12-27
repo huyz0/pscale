@@ -8,6 +8,7 @@
 mod count;
 mod cursor;
 mod few;
+mod gone;
 pub mod manifest;
 mod memtable;
 mod merge;
@@ -20,6 +21,7 @@ mod view;
 
 pub use cursor::{At, Cursor, READ_BLOCKS, SCAN_BYTES};
 pub use few::FewRows;
+pub use gone::{Gone, Passed, Trail};
 pub use manifest::{
     Fence, Fold, Loaded, Manifest, ManifestError, Manifests, Retired, Search, Written,
 };

@@ -249,7 +249,10 @@ fn what_an_earlier_process_left_to_delete_goes_though_the_bucket_is_idle() {
 fn a_scan_over_many_deleted_rows_lets_others_look() {
     run(async {
         let mut cell = Cell::default();
-        let s = cell.open(small());
+        // Else the second scan goes around them.
+        let mut settings = small();
+        settings.txn.dead_rows_noted = 0;
+        let s = cell.open(settings);
         const ROWS: u32 = 4000;
         let polls = async || {
             let t = begin(&s, ReadCommitted);

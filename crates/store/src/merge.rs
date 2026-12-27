@@ -5,7 +5,7 @@ use std::ops::Bound;
 use std::sync::Arc;
 use std::task::Poll;
 
-use pscale_bucket::{At, Found, MergeScan, View as Files, is_gone};
+use pscale_bucket::{At, Found, MergeScan, Passed, View as Files, is_gone};
 use pscale_fold::{FoldError, Replaced};
 use pscale_sst::KeyRange;
 use pscale_sst::block::Key;
@@ -155,6 +155,17 @@ impl Txn {
         }
     }
 
+    /// Notes where a scan at `view` found no row, for later ones to go around.
+    pub(crate) fn note_gone(&self, view: View, gone: Vec<Passed>) {
+        if !gone.is_empty() {
+            // A store that can't is one the scan finds out about next.
+            let _ = self.now(|e, id| {
+                gone.into_iter().for_each(|g| e.note_gone(id, view, g));
+                Ok(())
+            });
+        }
+    }
+
     /// What the files say of `key`.
     pub(crate) async fn below(&self, base: &Base, key: &[u8]) -> Result<Option<Found>, StoreError> {
         let files = base.files.as_ref().expect("asked until they are known");
@@ -212,7 +223,11 @@ impl Txn {
                 }
             }
             loop {
-                let r = match m.scan.advance() {
+                let step = m.scan.advance();
+                if let Some(gone) = m.scan.take_gone() {
+                    self.note_gone(view, vec![gone]);
+                }
+                let r = match step {
                     Ok(At::Row) => {
                         let mut more = match m.scan.lent() {
                             Some((k, page, at)) => chunk.push_from(Key::whole(k), page, at),
