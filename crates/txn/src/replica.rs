@@ -163,7 +163,13 @@ impl Replica {
         &mut self.engine
     }
 
-    /// The same for reads that change nothing.
+    /// The engine for what a transaction does to itself alone: what it wrote, and writes under locks that it
+    /// has. A leader without its lease may do so, since the log takes no commit of a leader that is one no more.
+    pub fn alone(&mut self) -> Option<&mut Engine> {
+        (self.serving && !self.faulted).then_some(&mut self.engine)
+    }
+
+    /// [`Replica::engine`] for reads that change nothing.
     pub fn shared(&self) -> Option<&Engine> {
         self.serves().then_some(&self.engine)
     }

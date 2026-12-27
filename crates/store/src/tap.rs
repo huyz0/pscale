@@ -93,7 +93,7 @@ impl Txn {
         range: &KeyRange,
         visit: impl FnMut(&[u8], Option<&[u8]>) -> ControlFlow<()>,
     ) -> Result<(), StoreError> {
-        self.now(|e, id| e.own_writes(id, view, range, visit))
+        self.alone(|e, id| e.own_writes(id, view, range, visit))
     }
 }
 

@@ -1,9 +1,9 @@
 //! How an operation waits for another transaction.
 
-use std::pin::pin;
+use std::pin::{Pin, pin};
 
-use pscale_txn::{Engine, Step, TxnError, TxnId};
-use tokio::time::sleep;
+use pscale_txn::{Engine, LockMode, Step, TxnError, TxnId};
+use tokio::time::{Sleep, sleep};
 
 use crate::StoreError;
 use crate::txn::Txn;
@@ -27,11 +27,28 @@ impl Drop for Leave<'_> {
 }
 
 impl Txn {
-    /// Retries `op` until it is done, waiting between tries for whoever blocks it.
+    /// Retries `op` until it is done, waiting between tries for whoever blocks it, and for a leader that does
+    /// not serve for the moment.
     pub(crate) async fn wait<T>(
         &self,
         waits: Waits,
         mut op: impl FnMut(&mut Engine, TxnId) -> Result<Step<T>, TxnError>,
+    ) -> Result<T, StoreError> {
+        let mut until = None;
+        loop {
+            match self.wait_once(waits, &mut op, &mut until).await {
+                Err(StoreError::NotServing) if self.store.resumes().await => {}
+                r => return r,
+            }
+        }
+    }
+
+    /// `until` is when `lock_timeout` ends, from the first wait on.
+    async fn wait_once<T>(
+        &self,
+        waits: Waits,
+        mut op: impl FnMut(&mut Engine, TxnId) -> Result<Step<T>, TxnError>,
+        until: &mut Option<Pin<Box<Sleep>>>,
     ) -> Result<T, StoreError> {
         let mut attempt = || match self.now(&mut op) {
             Ok(step) => Ok(step.done()),
@@ -74,12 +91,19 @@ impl Txn {
         let Some(limit) = limits.lock else {
             return waiting.await;
         };
+        let until = until.get_or_insert_with(|| Box::pin(sleep(limit)));
         tokio::select! {
             r = waiting => r,
-            () = sleep(limit) => {
+            () = until => {
                 self.fail_statement()?;
                 Err(StoreError::LockTimeout)
             }
         }
+    }
+
+    /// Locks an object if nobody has to be waited for ([`Engine::try_lock_object`]).
+    pub async fn try_lock_object(&self, key: &[u8], mode: LockMode) -> Result<bool, StoreError> {
+        let lock = || self.now(|e, id| e.try_lock_object(id, key, mode));
+        self.store.once_it_serves(lock).await
     }
 }

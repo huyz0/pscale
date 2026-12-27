@@ -110,7 +110,7 @@ impl Database {
         }
         // Not the newest that is committed: a client that is gone may have left a commit on its way to the
         // log, whose ids are taken. Who reads at a view waits for it.
-        let at = At::View(txn.view()?);
+        let at = At::View(txn.look().await?);
         let mut last = FIRST_ID - 1;
         for row in TABLES.all(&txn, id, at, None).await?.iter() {
             let mut c = Cursor::new(row);
@@ -328,7 +328,7 @@ impl Database {
         } else {
             // The part is told of the last view, and refuses one that is too old there. A definition
             // that took none may have waited long for its lock.
-            txn.view()?;
+            txn.look().await?;
             txn.at(group).await?.write(&key, Some(&[])).await?;
         }
         Ok(())
@@ -415,7 +415,7 @@ impl Database {
     /// The newest catalog that was committed before this was called, or a later one.
     pub async fn last_committed(&self) -> Result<Arc<Snapshot>, Error> {
         let reader = self.reader()?;
-        let view = reader.view()?;
+        let view = reader.look().await?;
         self.committed(&reader, view.into()).await
     }
 

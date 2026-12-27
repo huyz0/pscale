@@ -24,7 +24,7 @@ const SELDOM: Duration = Duration::from_millis(100);
 const ALONE_AFTER: Duration = Duration::from_secs(1);
 
 /// Who waits for a node to serve a group.
-struct Patience<'a> {
+pub(crate) struct Patience<'a> {
     uptime: &'a (dyn Clock + Send + Sync),
     since: SimTime,
     pause: Duration,
@@ -32,7 +32,7 @@ struct Patience<'a> {
 
 impl Patience<'_> {
     /// Waits for the next look, unless there was time enough.
-    async fn lasts(&mut self) -> bool {
+    pub(crate) async fn lasts(&mut self) -> bool {
         if self.uptime.now().since(self.since) >= LEADERLESS {
             return false;
         }
@@ -176,7 +176,7 @@ impl Store {
         }
     }
 
-    fn patience(&self) -> Option<Patience<'_>> {
+    pub(crate) fn patience(&self) -> Option<Patience<'_>> {
         let uptime = &*self.all.member.as_ref()?.uptime;
         Some(Patience {
             uptime,

@@ -52,7 +52,7 @@ impl Exported {
         txn: &Txn,
         db: &Database,
     ) -> std::result::Result<String, Error> {
-        let ts = txn.view()?.ts();
+        let ts = txn.look().await?.ts();
         if self.check(ts)? {
             let pin = db.pin(txn).await?;
             self.held().pins.push(pin);

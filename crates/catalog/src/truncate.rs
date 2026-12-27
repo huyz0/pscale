@@ -197,7 +197,7 @@ impl Database {
             }
         }
         // The table is locked, so none has to be waited for.
-        let (done, r) = at.run_rows(txn.view()?, &ops, 0).await;
+        let (done, r) = at.run_rows(txn.look().await?, &ops, 0).await;
         r?;
         match done == ops.len() {
             true => Ok(true),

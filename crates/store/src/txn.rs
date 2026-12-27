@@ -141,7 +141,7 @@ impl Txn {
 
     /// Starts a statement: at READ COMMITTED the next [`Txn::view`] is a fresh snapshot.
     pub fn statement(&self) -> Result<(), StoreError> {
-        self.now(|e, id| e.statement(id))
+        self.alone(|e, id| e.statement(id))
     }
 
     /// What the statement sees.
@@ -160,7 +160,7 @@ impl Txn {
     /// Keeps `view` readable after its statement, until dropped. A `ROLLBACK TO` a savepoint
     /// older than the view ends its use: later writes would take the place of those undone.
     pub fn pin(&self, view: View) -> Result<Pin, StoreError> {
-        self.store.with(|e| e.pin(view))?;
+        self.store.alone(|e| e.pin(view))?;
         Ok(Pin::new(self.store.clone(), view, self.across.clone()))
     }
 
@@ -213,7 +213,7 @@ impl Txn {
 
     /// Whether the transaction's own newest write of `key` is a live value.
     pub fn wrote(&self, key: &[u8]) -> Result<bool, StoreError> {
-        self.now(|e, id| Ok(e.read_latest(id)?.own(key)))
+        self.alone(|e, id| Ok(e.read_latest(id)?.own(key)))
     }
 
     /// Fills `chunk` with the next rows of `[start, end)` as `view` sees them: the first rows
@@ -353,11 +353,6 @@ impl Txn {
         }
     }
 
-    /// Locks an object if nobody has to be waited for ([`Engine::try_lock_object`]).
-    pub fn try_lock_object(&self, key: &[u8], mode: LockMode) -> Result<bool, StoreError> {
-        self.now(|e, id| e.try_lock_object(id, key, mode))
-    }
-
     /// [`Txn::lock_object`], and the commit timestamp of the newest version of `key` under the lock.
     pub async fn lock_newest(&self, key: &[u8], mode: LockMode) -> Result<Timestamp, StoreError> {
         self.lock_object(key, mode).await?;
@@ -395,41 +390,41 @@ impl Txn {
     /// lock has decided the conflict.
     pub fn write(&self, key: &[u8], value: Option<&[u8]>) -> Result<(), StoreError> {
         check_key(key);
-        self.now(|e, id| e.write_derived(id, key, value))
+        self.alone(|e, id| e.write_derived(id, key, value))
     }
 
     /// Notes that it drops an index ([`Engine::drop_index`]).
     pub fn drop_index(&self, index: &[u8], rows: &[u8]) -> Result<(), StoreError> {
-        self.now(|e, id| e.drop_index(id, index, rows))
+        self.alone(|e, id| e.drop_index(id, index, rows))
     }
 
     /// Notes that it takes away all rows whose keys begin with `prefix` ([`Engine::empty`]).
     pub fn empty(&self, prefix: &[u8]) -> Result<(), StoreError> {
-        self.now(|e, id| e.empty(id, prefix))
+        self.alone(|e, id| e.empty(id, prefix))
     }
 
     /// Records that a row it updated has a new key ([`Engine::note_move`]).
     pub fn note_move(&self, old: &[u8], new: &[u8]) -> Result<(), StoreError> {
-        self.now(|e, id| e.note_move(id, old, new))
+        self.alone(|e, id| e.note_move(id, old, new))
     }
 
     /// `SAVEPOINT`: returns its handle.
     pub fn savepoint(&self) -> Result<u32, StoreError> {
-        let s = self.now(Engine::savepoint)?;
+        let s = self.alone(Engine::savepoint)?;
         self.tell(Tell::Savepoint(s));
         Ok(s)
     }
 
     /// `ROLLBACK TO SAVEPOINT`.
     pub fn rollback_to(&self, savepoint: u32) -> Result<(), StoreError> {
-        self.now(|e, id| e.rollback_to(id, savepoint))?;
+        self.alone(|e, id| e.rollback_to(id, savepoint))?;
         self.tell(Tell::RollbackTo(savepoint));
         Ok(())
     }
 
     /// `RELEASE SAVEPOINT`.
     pub fn release(&self, savepoint: u32) -> Result<(), StoreError> {
-        self.now(|e, id| e.release(id, savepoint))?;
+        self.alone(|e, id| e.release(id, savepoint))?;
         self.tell(Tell::Release(savepoint));
         Ok(())
     }
@@ -437,7 +432,7 @@ impl Txn {
     /// Fails the transaction as an error in a statement does ([`Engine::fail_statement`]).
     pub fn fail_statement(&self) -> Result<(), StoreError> {
         self.tell(Tell::Fail);
-        self.store.with(|e| e.fail_statement(self.id))
+        self.store.alone(|e| e.fail_statement(self.id))
     }
 
     /// `COMMIT`: once this returns, the transaction's writes survive a crash. A failed

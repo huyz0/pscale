@@ -343,7 +343,7 @@ impl Database {
         };
         let at = txn.at_all(&groups, Vec::new).await?;
         // None has to be waited for.
-        Ok(at.run_rows(txn.view()?, &ops, 0).await.1?)
+        Ok(at.run_rows(txn.look().await?, &ops, 0).await.1?)
     }
 
     /// Marks an id as one that a dropped table or index had.

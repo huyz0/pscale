@@ -163,7 +163,7 @@ fn numbers_not_given_back_are_skipped() {
         let mut row = Vec::new();
         key::begin(&mut row, id, STATES, 0);
         key::push(&mut row, &Datum::Int8(storage.into())).unwrap();
-        assert!(other.try_lock_object(&row, LockMode::Update).unwrap());
+        assert!(other.try_lock_object(&row, LockMode::Update).await.unwrap());
         db.give_back_numbers().await.unwrap();
         assert!(db.has_numbers());
         assert_eq!(take(&db, 1).await, [2]);

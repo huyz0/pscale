@@ -147,9 +147,10 @@ impl Txn {
                     bucket,
                     files: None,
                     ..
-                }) => {
-                    self.store.load(bucket).await?;
-                }
+                }) => match self.store.load(bucket).await {
+                    Err(StoreError::NotServing) if self.store.resumes().await => {}
+                    r => r?,
+                },
                 answer => return Ok(answer),
             }
         }
@@ -196,7 +197,8 @@ impl Txn {
             };
             let untracked = |e: &Engine, id| e.is_untracked(id).then_some(());
             if self.beside(untracked).is_none() {
-                self.now(|e, id| e.note_scan(id, view, from, end))?;
+                let note = || self.now(|e, id| e.note_scan(id, view, from, end));
+                self.store.once_it_serves(note).await?;
             }
         }
         chunk.merge = Some(m);
