@@ -24,6 +24,7 @@ pub fn table(rng: &mut Rng, id: u64, name: &str, n: usize) -> (TableRef, Vec<Vec
         columns,
         primary_key: vec![],
         short: None,
+        scan: 0,
         heap: 0,
     };
     (t, rows)

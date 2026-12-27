@@ -22,6 +22,7 @@ fn table() -> TableRef {
         columns: vec![Field::new("d", SqlType::JSONB, true)],
         primary_key: vec![],
         short: None,
+        scan: 0,
         heap: 0,
     }
 }

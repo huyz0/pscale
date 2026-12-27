@@ -88,6 +88,7 @@ fn called(more: usize, crew: &Arc<Nobody>, rests: &Arc<AtomicU32>) -> Arc<Job<Pa
         interrupt: None,
         helpers: None,
         watch: None,
+        learns: None,
     };
     let root = PhysicalPlan::Values {
         schema: vec![],

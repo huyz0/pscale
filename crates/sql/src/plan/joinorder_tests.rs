@@ -32,11 +32,12 @@ fn cond(expr: Expr, rels: u64, sel: f64) -> Cond {
         expr,
         rels,
         sides,
+        cols: [None; 2],
         sel,
     }
 }
 
-fn group(rows: &[f64], conds: Vec<Cond>) -> Group {
+fn group(rows: &[f64], conds: Vec<Cond>) -> Group<'static> {
     Group {
         rels: rows
             .iter()
@@ -47,6 +48,9 @@ fn group(rows: &[f64], conds: Vec<Cond>) -> Group {
             .collect(),
         rows: rows.to_vec(),
         conds,
+        counted: None,
+        ways: Vec::new(),
+        times: Vec::new(),
     }
 }
 
@@ -151,9 +155,36 @@ fn sides_connect_only_through_a_condition_within_both() {
     assert!(!group(&[1.0; 2], Vec::new()).connected(0b01, 0b10));
 }
 
+#[test]
+fn keys_are_the_columns_that_join_to_the_other_side_alone() {
+    let with = |a: u32, b: u32, rels, sel| Cond {
+        cols: [Some(a), Some(b)],
+        ..cond(op(EQ, a, b), rels, sel)
+    };
+    // The second is joined to the first and to the third, whichever way that is said.
+    let conds = vec![
+        with(2, 1, 0b011, 0.1),
+        with(3, 2, 0b110, 0.01),
+        cond(op(EQ, 2, 4), 0b1010, 0.5),
+        cond(op(LT, 1, 2), 0b011, 0.5),
+    ];
+    let g = group(&[1.0; 4], conds);
+    assert_eq!(g.keys(0b010, 0b001), (vec![2], 0.1));
+    assert_eq!(g.keys(0b001, 0b010), (vec![1], 0.1));
+    assert_eq!(g.keys(0b010, 0b100), (vec![2], 0.01));
+    let (both, sel) = g.keys(0b010, 0b101);
+    assert!(
+        both == [2, 2] && (sel - 0.001).abs() < 1e-12,
+        "{both:?} {sel}"
+    );
+    // Not a column of one relation, and not a key.
+    assert_eq!(g.keys(0b110, 0b001), (vec![], 1.0));
+    assert_eq!(g.keys(0b010, 0b1000), (vec![], 1.0));
+}
+
 /// A chain `0 - 1 - 2` whose middle relation is large: joining the ends first is a cross
 /// product, cheaper than either connected join, yet planned only when nothing connects.
-fn chain() -> Group {
+fn chain() -> Group<'static> {
     group(
         &[10.0, 1000.0, 20.0],
         vec![
@@ -248,6 +279,7 @@ fn each_condition_reads_its_relations_and_estimates_from_their_statistics() {
     let g = super::group(
         rels,
         vec![op(EQ, 1, 3), op(LT, 1, 5), op(EQ, 2, 2), op(EQ, 1, 2)],
+        None,
     );
     let got: Vec<(u64, f64)> = g.conds.iter().map(|c| (c.rels, c.sel)).collect();
     // t.b's 500 distinct values against u.x's default 200; a has no statistics.
@@ -262,4 +294,66 @@ fn each_condition_reads_its_relations_and_estimates_from_their_statistics() {
         assert_eq!(*rels, wr);
         assert!((sel - ws).abs() < 1e-12, "{sel} want {ws}");
     }
+}
+
+/// The best tree by dynamic programming, the greedy one, and the cost of the best of all.
+pub(crate) fn test_group(rows: &[f64], edges: &[(usize, usize, f64)]) -> (Best, Best, f64) {
+    let rels = rows
+        .iter()
+        .map(|_| Rel::Values {
+            rows: Vec::new(),
+            cols: Vec::new(),
+        })
+        .collect();
+    let g = Group {
+        counted: None,
+        ways: Vec::new(),
+        times: Vec::new(),
+        rels,
+        rows: rows.to_vec(),
+        conds: edges
+            .iter()
+            .map(|&(a, b, sel)| Cond {
+                expr: Expr::And(Vec::new()),
+                rels: (1 << a) | (1 << b),
+                sides: None,
+                cols: [None; 2],
+                sel,
+            })
+            .collect(),
+    };
+    let brute = brute(&g, (1u64 << rows.len()) - 1);
+    (g.dp(), g.greedy(), brute)
+}
+
+/// The cheapest cost over every bushy tree, by exhaustive recursion, connected splits first.
+fn brute(g: &Group, s: u64) -> f64 {
+    fn all(g: &Group, s: u64) -> Vec<Best> {
+        if s.count_ones() == 1 {
+            return vec![g.leaf(s.trailing_zeros() as usize)];
+        }
+        let mut out = Vec::new();
+        for cross in [false, true] {
+            let mut a = (s - 1) & s;
+            while a > 0 {
+                let b = s & !a;
+                if cross || g.connected(a, b) {
+                    for x in all(g, a) {
+                        for y in all(g, b) {
+                            out.push(g.join(&x, a, &y, b));
+                        }
+                    }
+                }
+                a = (a - 1) & s;
+            }
+            if !out.is_empty() {
+                break;
+            }
+        }
+        out
+    }
+    all(g, s)
+        .iter()
+        .map(|b| b.cost)
+        .fold(f64::INFINITY, f64::min)
 }

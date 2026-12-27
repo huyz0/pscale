@@ -107,7 +107,8 @@ impl Runner {
         let with = Building {
             budget: lazy.budget,
             shared: lazy.shared,
-            watch: lazy.watch,
+            // It runs for each row, with other values each time.
+            eyes: lazy.watched(),
             step: &self.changing,
         };
         self.op = Some(with.whole(&s.plan, &self.node)?);

@@ -28,6 +28,7 @@ pub fn table() -> TableRef {
         ],
         primary_key: vec![0],
         short: None,
+        scan: 0,
         heap: 0,
     }
 }

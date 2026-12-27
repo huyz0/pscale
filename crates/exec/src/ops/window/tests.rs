@@ -58,6 +58,7 @@ impl Case {
             primary_key: Vec::new(),
             alias: None,
             short: None,
+            scan: 0,
             heap: 0,
         };
         let mut source = MemSource::new();

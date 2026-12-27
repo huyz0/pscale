@@ -13,8 +13,8 @@ use pscale_exec::scalar::session::Session as Calls;
 use pscale_exec::types::Datum;
 use pscale_sql::Catalog;
 use pscale_sql::cache::{Cached, PlanCache};
+use pscale_sql::feedback::{Learn, RowsNow};
 use pscale_sql::plan::Program;
-use pscale_sql::plan::program::WriteKind;
 use pscale_store::{Pin, StoreError, Txn};
 use pscale_syscat::Directory;
 use pscale_txn::{TxnError, View};
@@ -37,7 +37,7 @@ use crate::session::Session;
 use crate::source::{Reader, System};
 use crate::stop::Stop;
 use crate::with::{Ran, writes};
-use crate::written::Written;
+use crate::written::{Written, names};
 
 /// The statement a plan is asked for.
 #[derive(Clone, Copy)]
@@ -55,6 +55,8 @@ struct Planned {
     params: Arc<[Datum]>,
     /// The result columns, for a simple query.
     columns: Option<Arc<Cached>>,
+    /// What the plan learns from its runs.
+    learn: Option<Arc<Learn>>,
     /// A prepared statement's plan, as part of the session's memory.
     held: Option<Arc<Reservation>>,
 }
@@ -92,6 +94,8 @@ pub(crate) struct Statement {
     covered: bool,
     /// What its queries and the rows it keeps may take together.
     pub(crate) budget: MemoryBudget,
+    /// What its plan learns from this run, and the rows that tables have.
+    learn: Option<(Arc<Learn>, RowsNow)>,
     /// Who counts what its nodes do.
     watch: Option<Arc<Watch>>,
     /// Of one with several writes, the tables whose rows they change or delete.
@@ -142,6 +146,9 @@ impl Statement {
                 ..h.clone()
             }),
             watch: self.watch.clone(),
+            learns: { self.learn.as_ref() }
+                .filter(|_| query.counts())
+                .map(|(learn, now)| learn.run(&self.params, Arc::clone(now))),
         };
         let source = Reader {
             txn: Arc::clone(&self.txn),
@@ -188,16 +195,6 @@ pub(crate) struct Last {
     txn: Arc<Txn>,
     view: View,
     kept: Arc<Kept>,
-}
-
-/// The name of a write in its errors, and its tag.
-pub(crate) fn names(kind: &WriteKind) -> (&'static str, &'static str) {
-    match kind {
-        WriteKind::Insert => ("INSERT", "INSERT 0"),
-        WriteKind::Update(_) => ("UPDATE", "UPDATE"),
-        WriteKind::Delete => ("DELETE", "DELETE"),
-        WriteKind::Merge(..) => ("MERGE", "MERGE"),
-    }
 }
 
 impl Session {
@@ -248,6 +245,7 @@ impl Session {
                 Planned {
                     program: hit.plan.generic.program.clone(),
                     params: hit.params.into(),
+                    learn: hit.plan.generic.learn.clone(),
                     columns: Some(hit.plan),
                     held: None,
                 }
@@ -255,6 +253,7 @@ impl Session {
             Text::Explained(e, params) => Planned {
                 program: self.plan_explained(e, seen)?.program.clone(),
                 params: Arc::clone(params),
+                learn: None,
                 columns: None,
                 held: None,
             },
@@ -270,6 +269,7 @@ impl Session {
                         params.iter().chain(literals).cloned().collect()
                     },
                     columns: None,
+                    learn: p.prepared.learn().cloned(),
                     held: Some(Arc::clone(&p.held)),
                 }
             }
@@ -287,9 +287,14 @@ impl Session {
         let old = &p.prepared;
         match planning(old.text(), || old.replanned(catalog, bind, &self.env()))? {
             Some(prepared) => {
-                let held = Arc::new(self.hold(prepared.bytes())?);
+                // Shared at once: the old one leads to it.
                 self.share(&prepared);
-                *p = Plan { prepared, held };
+                match self.hold(prepared.bytes()).map(Arc::new) {
+                    Ok(held) => *p = Plan { prepared, held },
+                    // One that its runs asked for need not be.
+                    Err(_) if old.is_valid(catalog, bind) => p.prepared.keep(catalog),
+                    Err(e) => return Err(e),
+                }
             }
             None => p.prepared.keep(catalog),
         }
@@ -322,6 +327,7 @@ impl Session {
             wait: self.node.settings.search_wait,
             covered: self.gucs.get().covered,
             budget: self.queries.clone(),
+            learn: None,
             watch: None,
             changes: Vec::new(),
             locked: Locked::default(),
@@ -438,6 +444,12 @@ impl Session {
 
     /// Tells `st` what `planned` and its locks say of it, and lends it what the session keeps.
     fn fit(&mut self, st: &mut Statement, text: Text<'_>, planned: &Planned, locked: &mut Locked) {
+        if let Some(learn) = &planned.learn
+            && self.gucs.get().plan.feedback
+        {
+            let db = Arc::clone(&self.db);
+            st.learn = Some((Arc::clone(learn), Arc::new(move |t| db.sizes.last(t))));
+        }
         if let Text::Explained(e, _) = text {
             st.watch = Some(Arc::clone(&e.watch));
         }

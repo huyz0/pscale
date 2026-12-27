@@ -40,6 +40,7 @@ impl Session {
         Sized {
             catalog: &seen.catalog,
             sizes: &self.db.sizes,
+            history: &self.db.history,
             txn: &seen.txn,
             stop: &self.stop,
             db: self.db.data.id(),

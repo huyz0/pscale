@@ -107,6 +107,7 @@ impl Runner {
             now: None,
             session: None,
             watch: None,
+            learns: None,
             budget: budget.clone(),
             interrupt: Some(Arc::clone(&stop.interrupt)),
             helpers: self.helpers.as_ref().map(|h| Helpers {

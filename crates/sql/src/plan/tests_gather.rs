@@ -353,3 +353,29 @@ fn other_parts_of_a_statement_have_their_own() {
         ("SELECT s FROM a WHERE random() < 2", "a"),
     ]);
 }
+
+/// Those who run a piece elsewhere tell no counts, so nothing is learned from the rest.
+#[test]
+fn a_plan_with_pieces_elsewhere_learns_nothing() {
+    let c = catalog();
+    let learns = |sql: &str, fragments: bool| {
+        let mut bound = bind_sql(&c, &Settings::default(), sql, &[]).unwrap();
+        bound.history = Some(Arc::default());
+        let settings = PlanSettings {
+            fragments,
+            ..PlanSettings::default()
+        };
+        let plan = super::plan_generic(bound, &settings).unwrap();
+        assert_eq!(plan.learn.is_some(), plan.query.counts(), "{sql}");
+        plan.learn.is_some()
+    };
+    let join = "select * from a, b where a.k = b.k and a.v < 3";
+    assert!(learns(join, false) && !learns(join, true));
+    // Also if it is a subquery's.
+    let sub = "select * from h, h as i where h.k = i.k and h.v < (select max(v) from a)";
+    assert!(learns(sub, false) && !learns(sub, true));
+    assert!(learns(
+        "select * from h, h as i where h.k = i.k and h.v < 3",
+        true
+    ));
+}

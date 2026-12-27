@@ -110,6 +110,7 @@ fn reference(id: u64, heap: u32) -> TableRef {
         primary_key: vec![0],
         short: None,
         heap,
+        scan: 0,
     }
 }
 

@@ -152,6 +152,7 @@ fn case(r: &mut Entropy) -> Case {
             .collect(),
         primary_key: some(r, columns, 3),
         short: None,
+        scan: 0,
         heap: 0,
     };
     let index = IndexRef {
@@ -310,6 +311,7 @@ fn a_type_whose_keys_are_not_exact_covers_nothing() {
             columns: vec![Field::new("c", SqlType::of(kind), true)],
             primary_key: vec![0],
             short: None,
+            scan: 0,
             heap: 0,
         };
         let index = IndexRef {

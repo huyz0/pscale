@@ -96,6 +96,7 @@ impl Derived {
                 hashjoin: on("enable_hashjoin"),
                 nestloop: on("enable_nestloop"),
                 fragments: on("pscale.fragments"),
+                feedback: on("pscale.plan_feedback"),
                 join_order: None,
             },
             style: Style {

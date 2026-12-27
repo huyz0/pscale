@@ -68,6 +68,7 @@ use pg_query::protobuf::node::Node as N;
 
 use crate::catalog::{Catalog, ColumnDef, TableDef, ViewDef};
 use crate::error::{SqlError, SqlResult, SqlState};
+use crate::feedback::History;
 use crate::ir::{ColId, Expr, Rel};
 use crate::plan::Sizes;
 use crate::types::{SqlType, type_name};
@@ -192,6 +193,8 @@ pub struct Bound {
     pub next_col: ColId,
     /// The rows of the tables it joins, once they were asked for.
     pub(crate) sizes: Sizes,
+    /// The counts of queries that ran, if it may be planned by them.
+    pub(crate) history: Option<Arc<History>>,
     /// The views it reads.
     pub(crate) views: Vec<Arc<ViewDef>>,
 }

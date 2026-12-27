@@ -131,7 +131,7 @@ impl Loop {
             index,
             step,
             node: check(&r.step)?,
-            op: build_shared(&r.start, &start, lazy.budget, (lazy.shared, lazy.watch))?,
+            op: build_shared(&r.start, &start, lazy.budget, (lazy.shared, lazy.watched()))?,
             stepping: false,
             seen: seen.transpose()?,
             added: Work::default(),
@@ -233,7 +233,7 @@ impl Loop {
             let with = Building {
                 budget: lazy.budget,
                 shared: lazy.shared,
-                watch: lazy.watch,
+                eyes: lazy.watched(),
                 step: &self.step,
             };
             self.op = with.whole(&r.step, &self.node)?;

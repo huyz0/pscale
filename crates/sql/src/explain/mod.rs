@@ -29,10 +29,11 @@ use crate::bind::names::Names;
 use crate::bind::{Settings, bind_named};
 use crate::catalog::Catalog;
 use crate::error::{SqlError, SqlResult};
+use crate::feedback::Notes;
 use crate::ir::Expr;
 use crate::plan::generic::for_each_expr;
 use crate::plan::program::Program;
-use crate::plan::{PlanSettings, plan_named, tables};
+use crate::plan::{By, PlanSettings, plan_named, tables};
 use crate::types::SqlType;
 use cost::Tables;
 
@@ -111,6 +112,8 @@ pub struct Shown {
     pub params: Vec<SqlType>,
     names: Names,
     tables: Tables,
+    /// The rows of the plan's pieces that earlier runs counted.
+    given: Vec<Option<f64>>,
 }
 
 impl Shown {
@@ -146,14 +149,24 @@ impl Shown {
             (u64::from(t.id), (t, rows))
         });
         let tables = all.collect();
-        let by = (&bound.sizes, plan_settings);
+        let history = bound.history.take().filter(|_| plan_settings.feedback);
+        let first = bound.params.len() as u32;
+        let notes = history.map(|h| Notes::new(h, &[], first, &Default::default()));
+        let by = By {
+            sizes: &bound.sizes,
+            settings: plan_settings,
+            notes: notes.as_ref(),
+        };
         let (query, views) = plan_named(bound.stmt, bound.next_col, by, Some(&names))?;
-        let query = Arc::new(pscale_exec::ops::Ready::new(query));
+        let parts = notes.map_or_else(Vec::new, |n| n.done().1);
+        let pieces = parts.iter().map(|p| p.piece).collect();
+        let query = Arc::new(pscale_exec::ops::Ready::new(query).counting(pieces));
         Ok(Shown {
             program: Program::new(&query, &views)?,
             params: bound.params,
             names,
             tables,
+            given: parts.iter().map(|p| p.counted.then_some(p.rows)).collect(),
         })
     }
 

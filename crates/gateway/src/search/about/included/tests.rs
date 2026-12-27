@@ -16,6 +16,7 @@ fn table(kinds: &[TypeKind]) -> TableRef {
         columns: kinds.iter().map(field).collect(),
         primary_key: vec![0],
         short: None,
+        scan: 0,
         heap: 0,
         alias: None,
     }

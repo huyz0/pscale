@@ -102,6 +102,7 @@ fn given<'a>(
         params: slots.iter().map(|s| s.ty).collect(),
         next_col: b.next_col,
         sizes: Sizes::default(),
+        history: None,
         views: b.views,
     };
     Ok(Given::Query(Box::new(bound), literals))
