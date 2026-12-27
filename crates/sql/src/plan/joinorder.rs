@@ -5,7 +5,12 @@
 //! conjunct connects is a cross product, considered only when no connected split exists.
 //! Outer, semi and anti joins are not reordered; their inputs are.
 
-use super::estimate::{is_eq, join_selectivity, rows};
+use std::cell::RefCell;
+
+use super::estimate::{join_selectivity, rows};
+use super::joincond::{Cond, columns, reads, sides};
+use super::joincost::{self, Way};
+use crate::feedback::{Counted, Notes};
 use crate::ir::{ColId, Expr, JoinKind, Rel};
 
 /// The most relations planned by dynamic programming.
@@ -29,19 +34,16 @@ fn leaves(r: &Rel) -> usize {
 }
 
 /// A join group: base relations and the conjuncts over them.
-struct Group {
+struct Group<'a> {
     rels: Vec<Rel>,
     rows: Vec<f64>,
     conds: Vec<Cond>,
-}
-
-struct Cond {
-    expr: Expr,
-    /// The relations it reads, as a bit set.
-    rels: u64,
-    /// The relations each side of an equality reads, if it is one a hash join can use.
-    sides: Option<(u64, u64)>,
-    sel: f64,
+    /// What was counted when queries ran.
+    counted: Option<RefCell<Counted<'a>>>,
+    /// How the relations are reached; empty while nothing is known of their rows.
+    ways: Vec<Way>,
+    /// Sets of relations that gave so many times the rows that their parts and conditions tell.
+    times: Vec<(u64, f64)>,
 }
 
 /// A planned subset: estimated rows, total cost, and its tree.
@@ -58,10 +60,82 @@ pub(crate) struct Best {
     pub tree: Tree,
 }
 
-impl Group {
-    /// The cost of joining two planned subsets: a hash join when a conjunct equates them,
-    /// otherwise a nested loop.
-    fn join(&self, a: &Best, sa: u64, b: &Best, sb: u64) -> Best {
+impl Group<'_> {
+    /// Looks up what is known, before any set is joined.
+    fn look_up(&mut self) {
+        let Some(counted) = self.counted.as_mut().map(RefCell::get_mut) else {
+            return;
+        };
+        if counted.is_new() {
+            return;
+        }
+        let n = self.rels.len();
+        let mut any = false;
+        for i in 0..n {
+            let rows = counted.rows(1 << i, &self.rows);
+            any |= rows.is_some();
+            self.rows[i] = rows.unwrap_or(self.rows[i]);
+        }
+        if any {
+            self.ways = self.rels.iter().map(Way::of).collect();
+            // With so many rows a unique column has as many values.
+            for c in &mut self.conds {
+                let one = |col: &ColId| self.ways.iter().find_map(|w| w.values(*col));
+                let most = c.cols.iter().flatten().filter_map(one).reduce(f64::max);
+                c.sel = most.map_or(c.sel, |n| c.sel.min(1.0 / n));
+            }
+        }
+        // All sets, or the pairs of a group of many; those of fewer relations first.
+        let mut sets: Vec<u64> = match n {
+            0..=DP_LIMIT => (1..1u64 << n).filter(|s| s.count_ones() > 1).collect(),
+            _ => { 0..n }
+                .flat_map(|a| (0..a).map(move |b| 1 << a | 1 << b))
+                .collect(),
+        };
+        sets.sort_by_key(|s| s.count_ones());
+        for s in sets {
+            let one = 1 << s.trailing_zeros();
+            if (n > DP_LIMIT && !self.connected(one, s & !one)) || self.known(s).is_none() {
+                continue;
+            }
+            let (known, told) = (self.known(s).unwrap_or(1.0), self.told(s));
+            self.times.push((s, known.max(1.0) / told.max(1.0)));
+        }
+    }
+
+    /// The rows that `s` gave.
+    fn known(&self, s: u64) -> Option<f64> {
+        self.counted.as_ref()?.borrow_mut().rows(s, &self.rows)
+    }
+
+    /// The rows of `s` by its relations, conditions and the sets known in it.
+    fn told(&self, s: u64) -> f64 {
+        let all = |rels: u64| rels & !s == 0;
+        let rels = (0..self.rels.len()).filter(|i| s & (1 << i) != 0);
+        let rows: f64 = rels.map(|i| self.rows[i].max(1.0)).product();
+        let conds = self.conds.iter().filter(|c| all(c.rels));
+        let conds = conds.filter(|c| c.rels.count_ones() > 1);
+        let times = self.times.iter().filter(|(k, _)| all(*k));
+        rows * conds.map(|c| c.sel).product::<f64>() * times.map(|(_, t)| t).product::<f64>()
+    }
+
+    /// Notes what the plan of `tree` is made for, and returns its relations and rows.
+    fn note(&self, tree: &Tree) -> (u64, f64) {
+        let (set, rows) = match tree {
+            Tree::Leaf(i) => (1 << i, self.rows[*i]),
+            Tree::Join(a, b) => {
+                let ((sa, a), (sb, b)) = (self.note(a), self.note(b));
+                (sa | sb, self.given((a.max(1.0), sa), (b.max(1.0), sb)).0)
+            }
+        };
+        if let Some(c) = &self.counted {
+            c.borrow_mut().takes(set, rows, &self.rows);
+        }
+        (set, rows)
+    }
+
+    /// The rows of two joined subsets, and whether a conjunct equates them.
+    fn given(&self, (a, sa): (f64, u64), (b, sb): (f64, u64)) -> (f64, bool) {
         let s = sa | sb;
         let mut sel = 1.0;
         let mut hashable = false;
@@ -74,9 +148,69 @@ impl Group {
                 });
             }
         }
-        let rows = (a.rows * b.rows * sel).max(1.0);
+        for (k, times) in &self.times {
+            if k & !s == 0 && k & sa != 0 && k & sb != 0 {
+                sel *= times;
+            }
+        }
+        let known = (!self.times.is_empty()).then(|| self.known(s)).flatten();
+        let rows = known.unwrap_or_else(|| {
+            let one = |of: u64, to: u64| {
+                let way = self.ways.get(of.trailing_zeros() as usize);
+                let way = way.filter(|_| of.is_power_of_two());
+                way.is_some_and(|w| w.has_one(&self.keys(of, to).0))
+            };
+            let mut rows = a * b * sel;
+            // Each row has one partner at most where a unique index is on what joins them.
+            if one(sa, sb) {
+                rows = rows.min(b);
+            }
+            if one(sb, sa) {
+                rows = rows.min(a);
+            }
+            rows
+        });
+        (rows.max(1.0), hashable)
+    }
+
+    /// The cost of joining two planned subsets: a hash join when a conjunct equates them,
+    /// otherwise a nested loop.
+    fn join(&self, a: &Best, sa: u64, b: &Best, sb: u64) -> Best {
+        let (rows, hashable) = self.given((a.rows, sa), (b.rows, sb));
         // The build side is the right one: the smaller.
         let (l, r) = if a.rows >= b.rows { (a, b) } else { (b, a) };
+        if !self.ways.is_empty() {
+            let read = |(x, sx): (&Best, u64), (y, sy): (&Best, u64)| {
+                let i = sx.trailing_zeros() as usize;
+                let way = self
+                    .ways
+                    .get(i)
+                    .filter(|_| sx.is_power_of_two() && hashable)?;
+                let (by, sel) = self.keys(sx, sy);
+                way.by_key(&by, (y.rows, x.rows), (rows, sel))
+            };
+            // Which side is looked up by the other's keys, and what both take then.
+            let found = [((a, sa), (b, sb)), ((b, sb), (a, sa))].into_iter();
+            let found = found.filter_map(|(x, y)| Some((read(x, y)? + y.0.cost, x, y)));
+            let found = found.min_by(|x, y| x.0.total_cmp(&y.0));
+            let found = found.filter(|f| f.0 < a.cost + b.cost);
+            let (cost, probed, l, r) = match found {
+                None => (a.cost + b.cost, l.rows, l, r),
+                // The left side is read first if either may be looked up.
+                Some((cost, (x, sx), (y, sy))) => {
+                    let way = |s: u64| self.ways.get(s.trailing_zeros() as usize);
+                    let other = way(sy).filter(|_| sy.is_power_of_two());
+                    let left = way(sx).is_some_and(|w| w.goes_left(other));
+                    let (l, r) = if left { (x, y) } else { (y, x) };
+                    (cost, y.rows.max(rows), l, r)
+                }
+            };
+            return Best {
+                rows,
+                cost: cost + joincost::joined(probed, r.rows, rows, hashable),
+                tree: Tree::Join(Box::new(l.tree.clone()), Box::new(r.tree.clone())),
+            };
+        }
         let work = if hashable {
             l.rows + 1.5 * r.rows
         } else {
@@ -89,6 +223,20 @@ impl Group {
         }
     }
 
+    /// The columns of relation `of` that equalities join to `to`, and what these keep of all pairs.
+    fn keys(&self, of: u64, to: u64) -> (Vec<ColId>, f64) {
+        let col = |c: &Cond| match c.sides? {
+            (l, r) if l == of && r & !to == 0 => Some((c.cols[0]?, c.sel)),
+            (l, r) if r == of && l & !to == 0 => Some((c.cols[1]?, c.sel)),
+            _ => None,
+        };
+        let cols = self.conds.iter().filter_map(col);
+        cols.fold((Vec::new(), 1.0), |(mut cols, sel), (c, s)| {
+            cols.push(c);
+            (cols, sel * s)
+        })
+    }
+
     fn connected(&self, sa: u64, sb: u64) -> bool {
         self.conds
             .iter()
@@ -98,7 +246,7 @@ impl Group {
     fn leaf(&self, i: usize) -> Best {
         Best {
             rows: self.rows[i].max(1.0),
-            cost: self.rows[i],
+            cost: { self.ways.get(i) }.map_or(self.rows[i], |w| w.alone(self.rows[i])),
             tree: Tree::Leaf(i),
         }
     }
@@ -179,7 +327,13 @@ impl Group {
     }
 }
 
-fn flatten(r: Rel, rels: &mut Vec<Rel>, conds: &mut Vec<Expr>) {
+fn flatten(
+    r: Rel,
+    rels: &mut Vec<Rel>,
+    conds: &mut Vec<Expr>,
+    counted: &mut Option<Counted<'_>>,
+    notes: Option<&Notes>,
+) {
     match r {
         Rel::Join {
             kind: JoinKind::Inner,
@@ -187,8 +341,8 @@ fn flatten(r: Rel, rels: &mut Vec<Rel>, conds: &mut Vec<Expr>) {
             right,
             on,
         } => {
-            flatten(*left, rels, conds);
-            flatten(*right, rels, conds);
+            flatten(*left, rels, conds, counted, notes);
+            flatten(*right, rels, conds, counted, notes);
             if let Some(on) = on {
                 match on {
                     Expr::And(v) => conds.extend(v),
@@ -196,32 +350,14 @@ fn flatten(r: Rel, rels: &mut Vec<Rel>, conds: &mut Vec<Expr>) {
                 }
             }
         }
-        r => rels.push(order(r, None)),
-    }
-}
-
-/// The relations, by their columns, that `e` reads, as a bit set.
-fn reads(e: &Expr, cols: &[Vec<ColId>]) -> u64 {
-    let mut read = Vec::new();
-    e.columns(&mut read);
-    let of = |(i, c): (usize, &Vec<ColId>)| u64::from(read.iter().any(|x| c.contains(x))) << i;
-    cols.iter().enumerate().map(of).sum()
-}
-
-/// The relations each side of an equality reads, if both read some and neither gives another
-/// value each time.
-fn sides(e: &Expr, cols: &[Vec<ColId>]) -> Option<(u64, u64)> {
-    match e {
-        Expr::Op { oid, args, .. } if is_eq(*oid) && !e.is_volatile() => {
-            let [a, b] = args.as_slice() else { return None };
-            let (a, b) = (reads(a, cols), reads(b, cols));
-            (a != 0 && b != 0).then_some((a, b))
+        r => {
+            counted.iter_mut().for_each(|c| c.leaf(&r));
+            rels.push(order(r, None, notes));
         }
-        _ => None,
     }
 }
 
-fn group(rels: Vec<Rel>, exprs: Vec<Expr>) -> Group {
+fn group<'a>(rels: Vec<Rel>, exprs: Vec<Expr>, mut counted: Option<Counted<'a>>) -> Group<'a> {
     let cols: Vec<Vec<ColId>> = rels
         .iter()
         .map(|r| r.output().into_iter().map(|(id, _)| id).collect())
@@ -231,6 +367,7 @@ fn group(rels: Vec<Rel>, exprs: Vec<Expr>) -> Group {
         .into_iter()
         .map(|expr| {
             let set = reads(&expr, &cols);
+            counted.iter_mut().for_each(|c| c.cond(&expr, set));
             let sel = match set.count_ones() {
                 2 => {
                     let mut idx = (0..cols.len()).filter(|i| set & (1 << i) != 0);
@@ -241,13 +378,24 @@ fn group(rels: Vec<Rel>, exprs: Vec<Expr>) -> Group {
             };
             Cond {
                 sides: sides(&expr, &cols),
+                cols: columns(&expr),
                 expr,
                 rels: set,
                 sel,
             }
         })
         .collect();
-    Group { rels, rows, conds }
+    counted.iter_mut().for_each(Counted::ready);
+    let mut group = Group {
+        rels,
+        rows,
+        conds,
+        counted: counted.map(RefCell::new),
+        ways: Vec::new(),
+        times: Vec::new(),
+    };
+    group.look_up();
+    group
 }
 
 /// Builds the join tree, each conjunct at the lowest join that reads all it reads.
@@ -287,23 +435,28 @@ fn rebuild(tree: &Tree, rels: &mut [Option<Rel>], conds: &mut Vec<Cond>) -> (Rel
 }
 
 /// Reorders every inner-join tree in `r`; `force` fixes the order of a tree with exactly that
-/// many relations (plan forcing in tests).
-pub(crate) fn order(r: Rel, force: Option<&[usize]>) -> Rel {
+/// many relations (plan forcing in tests). `notes` tell what was counted of its parts, and are told
+/// which of them the plan has.
+pub(crate) fn order(r: Rel, force: Option<&[usize]>, notes: Option<&Notes>) -> Rel {
     match r {
         Rel::Join {
             kind: JoinKind::Inner,
             ..
         } if leaves(&r) <= REORDER_LIMIT => {
             let (mut rels, mut exprs) = (Vec::new(), Vec::new());
-            flatten(r, &mut rels, &mut exprs);
+            let mut counted = notes.map(Counted::new);
+            flatten(r, &mut rels, &mut exprs, &mut counted, notes);
             // Inputs were ordered while flattening, without forcing.
-            let g = group(rels, exprs);
+            let g = group(rels, exprs, counted);
             let n = g.rels.len();
             let best = match force {
                 Some(o) if o.len() == n => g.forced(o),
                 _ if n <= DP_LIMIT => g.dp(),
                 _ => g.greedy(),
             };
+            if g.counted.is_some() {
+                g.note(&best.tree);
+            }
             let mut slots: Vec<Option<Rel>> = g.rels.into_iter().map(Some).collect();
             let mut conds = g.conds;
             let (out, _) = rebuild(&best.tree, &mut slots, &mut conds);
@@ -320,7 +473,7 @@ pub(crate) fn order(r: Rel, force: Option<&[usize]>) -> Rel {
                         cols: Vec::new(),
                     },
                 );
-                *i = order(taken, force);
+                *i = order(taken, force, notes);
             }
             r
         }
@@ -328,65 +481,5 @@ pub(crate) fn order(r: Rel, force: Option<&[usize]>) -> Rel {
 }
 
 #[cfg(test)]
-pub(crate) fn test_group(rows: &[f64], edges: &[(usize, usize, f64)]) -> (Best, Best, f64) {
-    use crate::ir::Expr;
-    let rels = rows
-        .iter()
-        .map(|_| Rel::Values {
-            rows: Vec::new(),
-            cols: Vec::new(),
-        })
-        .collect();
-    let g = Group {
-        rels,
-        rows: rows.to_vec(),
-        conds: edges
-            .iter()
-            .map(|&(a, b, sel)| Cond {
-                expr: Expr::And(Vec::new()),
-                rels: (1 << a) | (1 << b),
-                sides: None,
-                sel,
-            })
-            .collect(),
-    };
-    let brute = brute(&g, (1u64 << rows.len()) - 1);
-    (g.dp(), g.greedy(), brute)
-}
-
-/// The cheapest cost over every bushy tree, by exhaustive recursion, connected splits first.
-#[cfg(test)]
-fn brute(g: &Group, s: u64) -> f64 {
-    fn all(g: &Group, s: u64) -> Vec<Best> {
-        if s.count_ones() == 1 {
-            return vec![g.leaf(s.trailing_zeros() as usize)];
-        }
-        let mut out = Vec::new();
-        for cross in [false, true] {
-            let mut a = (s - 1) & s;
-            while a > 0 {
-                let b = s & !a;
-                if cross || g.connected(a, b) {
-                    for x in all(g, a) {
-                        for y in all(g, b) {
-                            out.push(g.join(&x, a, &y, b));
-                        }
-                    }
-                }
-                a = (a - 1) & s;
-            }
-            if !out.is_empty() {
-                break;
-            }
-        }
-        out
-    }
-    all(g, s)
-        .iter()
-        .map(|b| b.cost)
-        .fold(f64::INFINITY, f64::min)
-}
-
-#[cfg(test)]
 #[path = "joinorder_tests.rs"]
-mod tests;
+pub(crate) mod tests;

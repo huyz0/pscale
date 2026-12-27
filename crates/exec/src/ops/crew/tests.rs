@@ -117,6 +117,7 @@ pub(in crate::ops) fn shared(crew: Arc<dyn Crew>, interrupt: &Arc<Interrupt>) ->
         interrupt: Some(Arc::clone(interrupt)),
         helpers: None,
         watch: None,
+        learns: None,
     };
     let root = PhysicalPlan::Values {
         schema: vec![],

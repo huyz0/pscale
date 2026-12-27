@@ -74,6 +74,7 @@ fn define(id: u32, t: &tables::Table) -> (TableDef, TableRef) {
             .collect(),
         primary_key: vec![0],
         short: None,
+        scan: 0,
         heap: 0,
     };
     (def, read)
@@ -116,6 +117,7 @@ fn main() {
         budget: MemoryBudget::new(4 << 30),
         interrupt: None,
         watch: None,
+        learns: None,
     };
     let env = Env {
         now: settings.now,

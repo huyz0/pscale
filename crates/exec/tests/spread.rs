@@ -56,6 +56,7 @@ fn tables(rows_of_t: i32) -> (Arc<MemSource>, TableRef, TableRef) {
             .into(),
         primary_key: vec![],
         short: None,
+        scan: 0,
         heap: 0,
     };
     let (t, u) = (named(1, "t"), named(2, "u"));

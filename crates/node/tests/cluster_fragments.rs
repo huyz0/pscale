@@ -154,7 +154,7 @@ fn a_part_ends_with_its_statement() {
         "declare d cursor for select x.*, y.* from s x join s y using (a)",
     );
     done(c, "fetch 1 from d");
-    assert!(going(&nodes) > 0);
+    until("a part runs", || going(&nodes) > 0);
     done(c, "close d");
     until("a cursor", || going(&nodes) == 0);
     done(c, "commit");
@@ -166,7 +166,7 @@ fn a_part_ends_with_its_statement() {
         "declare d cursor for select x.*, y.* from s x join s y using (a)",
     );
     done(&mut other, "fetch 1 from d");
-    assert!(going(&nodes) > 0);
+    until("a part runs", || going(&nodes) > 0);
     drop(other);
     until("a client", || going(&nodes) == 0);
 }

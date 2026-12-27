@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use super::crew::Shared;
 use super::few::{Few, First, Kept, table};
-use super::{Again, BoxedOp, Context, Operator, build_shared};
+use super::{Again, BoxedOp, Context, Eyes, Operator, build_shared};
 use crate::batch::Batch;
 use crate::error::Result;
 use crate::expr::Expr;
@@ -69,7 +69,7 @@ impl Nearest {
     }
 
     fn sort(&self, of: &Again, shared: Option<&Arc<Shared>>) -> Result<BoxedOp> {
-        let mut op = build_shared(&of.plan, &of.node, &self.budget, (shared, None))?;
+        let mut op = build_shared(&of.plan, &of.node, &self.budget, (shared, Eyes::default()))?;
         op.bound(self.rows);
         Ok(op)
     }
@@ -160,7 +160,12 @@ impl Nearest {
             }
         }
         let shared = self.shared.as_ref();
-        let mut op = build_shared(&others.plan, &others.node, &self.budget, (shared, None))?;
+        let mut op = build_shared(
+            &others.plan,
+            &others.node,
+            &self.budget,
+            (shared, Eyes::default()),
+        )?;
         op.bound(rows);
         // Few of a table's rows have a rare word: then the first that are read are such.
         op.expect(usize::try_from(rows).unwrap_or(usize::MAX));

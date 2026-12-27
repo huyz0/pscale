@@ -1,8 +1,9 @@
-//! What a write hands on to its `RETURNING`.
+//! What a write is called, and what it hands on to its `RETURNING`.
 
 use std::ops::Deref;
 
 use pscale_exec::memory::Reservation;
+use pscale_sql::plan::program::WriteKind;
 
 use crate::error::Result;
 use crate::run::Statement;
@@ -45,5 +46,15 @@ impl Deref for Written {
 
     fn deref(&self) -> &Self::Target {
         &self.rows
+    }
+}
+
+/// The name of a write in its errors, and its tag.
+pub(crate) fn names(kind: &WriteKind) -> (&'static str, &'static str) {
+    match kind {
+        WriteKind::Insert => ("INSERT", "INSERT 0"),
+        WriteKind::Update(_) => ("UPDATE", "UPDATE"),
+        WriteKind::Delete => ("DELETE", "DELETE"),
+        WriteKind::Merge(..) => ("MERGE", "MERGE"),
     }
 }

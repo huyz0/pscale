@@ -249,6 +249,7 @@ impl Db {
                     columns,
                     primary_key: vec![],
                     short: None,
+                    scan: 0,
                     heap: 0,
                 };
                 self.tables.insert(name.clone(), (t, Vec::new()));

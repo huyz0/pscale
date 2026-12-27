@@ -38,6 +38,7 @@ fn table(dims: i32, heap: u32) -> TableRef {
         columns: columns(dims),
         primary_key: vec![0],
         short: None,
+        scan: 0,
         heap,
         alias: None,
     }

@@ -11,6 +11,7 @@ use pscale_exec::ops::Helpers;
 use pscale_exec::scalar::session::Session as Calls;
 use pscale_sim::{Clock, SimTime};
 use pscale_sql::cache::PlanCache;
+use pscale_sql::feedback::History;
 use pscale_store::{Fragments, Store, StoreError};
 use pscale_wire::scram::Verifier;
 use pscale_wire::startup::Startup;
@@ -73,6 +74,8 @@ pub(crate) struct Open {
     pub(crate) data: Arc<Database>,
     pub(crate) plans: Mutex<PlanCache>,
     pub(crate) sizes: Sizes,
+    /// What its queries counted.
+    pub(crate) history: Arc<History>,
     /// Its part of what the node has.
     pub(crate) own: Arc<Own>,
     /// What keeps its search indexes, on a server that has any.
@@ -196,6 +199,7 @@ impl Tenure {
                 data,
                 plans: Mutex::new(PlanCache::new(node.settings.plan_cache)),
                 sizes: Sizes::default(),
+                history: Arc::default(),
                 own: node.shares.of(id),
                 keeper,
             })

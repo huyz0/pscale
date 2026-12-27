@@ -61,6 +61,7 @@ fn bind_marked(
             params,
             next_col: b.next_col,
             sizes: Sizes::default(),
+            history: None,
             views: b.views,
         };
         (bound, b.names)

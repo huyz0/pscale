@@ -9,6 +9,8 @@
 #   PSCALE_SHAPES=subqueries scripts/lookups-vs-pg.sh  subqueries that run for each row
 #   PSCALE_SHAPES=covered scripts/lookups-vs-pg.sh     queries that read no more than an index holds
 #   PSCALE_SHAPES=tenants scripts/lookups-vs-pg.sh     joins within one tenant's rows, by keys that begin with it
+#   PSCALE_SHAPES=learned scripts/lookups-vs-pg.sh     joins whose order hangs on what filters keep, each also
+#                                                      without what earlier runs counted (`_off`)
 #
 # With no binary it builds this tree's as shipped (some six minutes on four cores); two of them, of
 # before and after a change, are compared in one run. A million rows of 100 bytes lie in files of
@@ -129,6 +131,23 @@ if [[ "${PSCALE_SHAPES:-few}" == tenants ]]; then
     retry "$n" -c "create index on ord (w, c)"
   done
 fi
+# Kinds that very unlike shares of the rows have, on both sides of a table that joins them.
+if [[ "${PSCALE_SHAPES:-few}" == learned ]]; then
+  for n in "${names[@]}"; do
+    q "$n" -c "create table da (id int primary key, kind text not null)" \
+      -c "create table db (id int primary key, kind text not null)" \
+      -c "create table f (id int primary key, a int not null, b int not null, v int not null, pad text not null)"
+    q "$n" -c "insert into da select g, case when g = 77 then 'single' when g % 100 = 0 then 'rare' else 'common' end
+      from generate_series(1, 5000) g" \
+      -c "insert into db select g, case when g % 1000 = 0 then 'rare' else 'common' end from generate_series(1, 20000) g"
+    for i in $(seq 0 4); do
+      retry "$n" -c "insert into f select g, 1 + (g::bigint * 7919 % 5000)::int, 1 + (g::bigint * 104729 % 20000)::int,
+        g % 1000, repeat('x', 60) from generate_series($((i * 100000)), $((i * 100000 + 99999))) g"
+    done
+    retry "$n" -c "create index on f (a)"
+    retry "$n" -c "create index on f (b)"
+  done
+fi
 q postgres -c "vacuum analyze"
 sleep 12
 
@@ -200,10 +219,29 @@ if [[ "${PSCALE_SHAPES:-few}" == tenants ]]; then
     "half 100 select count(*), sum(l.v) $of and l.w = o.w where o.w = W and l.w = W and o.d < 100"
   )
 fi
+if [[ "${PSCALE_SHAPES:-few}" == learned ]]; then
+  of="select count(*), sum(f.v) from f join da on f.a = da.id join db on f.b = db.id where"
+  queries=(
+    "one_a 300 $of da.kind = 'single' and db.kind = 'common'"
+    "rare_a 100 $of da.kind = 'rare' and db.kind = 'common'"
+    "rare_b 200 $of da.kind = 'common' and db.kind = 'rare'"
+    "both 200 $of da.kind = 'rare' and db.kind = 'rare'"
+    "turns 50 $of da.kind = 'single' and db.kind = 'common'; $of da.kind = 'common' and db.kind = 'rare';
+      $of da.kind = 'rare' and db.kind = 'common'; $of da.kind = 'rare' and db.kind = 'rare'"
+    "one_row 9000 select f.v, da.kind from f join da on f.a = da.id where f.id = X / 2"
+    "few_rows 5000 select sum(f.v) from f join da on f.a = da.id join db on f.b = db.id where f.id between X / 2 and X / 2 + 9"
+  )
+  for query in "${queries[@]}"; do
+    queries+=("${query/ /_off }")
+  done
+fi
 for query in "${queries[@]}"; do
   read -r name count sql <<<"${query//$'\n'/ }"
-  awk -v n="$count" -v sql="$sql" 'BEGIN {
-    srand(5); print "\\o /dev/null"
+  # Postgres takes any setting whose name has a dot.
+  set_first=""
+  [[ "$name" != *_off ]] || set_first="set pscale.plan_feedback = off;"
+  awk -v n="$count" -v sql="$sql" -v first="$set_first" 'BEGIN {
+    srand(5); print "\\o /dev/null"; print first
     for (i = 0; i < n; i++) {
       s = sql; gsub(/X/, int(rand() * 990000), s); gsub(/W/, int(rand() * 20) + 1, s)
       if (s ~ /\(L\)/) {

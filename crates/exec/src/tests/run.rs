@@ -24,6 +24,7 @@ fn table() -> TableRef {
         columns: vec![Field::new("a", SqlType::INT8, false)],
         primary_key: vec![0],
         short: None,
+        scan: 0,
         heap: 0,
     }
 }
@@ -58,6 +59,7 @@ pub(super) fn run(init: Vec<InitValue>, root: PhysicalPlan, params: &[Datum]) ->
         interrupt: Some(Arc::clone(&s.interrupt)),
         helpers: None,
         watch: None,
+        learns: None,
     };
     let r = Run::new(
         Arc::new(Ready::new(Query { init, root })),
@@ -229,6 +231,7 @@ fn an_interrupt_stops_an_operator_that_is_still_reading() {
             interrupt: Some(Arc::clone(&interrupt)),
             helpers: None,
             watch: None,
+            learns: None,
         };
         let source = Cancels {
             interrupt,
@@ -307,6 +310,7 @@ fn a_ready_plan_runs_again_and_again() {
         interrupt: None,
         helpers: None,
         watch: None,
+        learns: None,
     };
     let query = |root| {
         let init = vec![];
@@ -357,6 +361,7 @@ fn a_batch_too_large_for_the_budget_is_split() {
             interrupt: None,
             helpers: None,
             watch: None,
+            learns: None,
         };
         let q = Arc::new(Ready::new(Query { init: vec![], root }));
         let mut r = Run::new(q, settings, Arc::new(MemSource::new())).unwrap();

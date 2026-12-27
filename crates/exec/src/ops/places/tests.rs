@@ -21,6 +21,7 @@ fn table() -> TableRef {
         primary_key: vec![0],
         short: None,
         heap: 0,
+        scan: 0,
     }
 }
 
@@ -108,6 +109,7 @@ fn settings(params: &[Datum], interrupt: Option<Arc<Interrupt>>) -> Settings {
         interrupt,
         helpers: None,
         watch: None,
+        learns: None,
     }
 }
 

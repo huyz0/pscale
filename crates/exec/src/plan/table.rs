@@ -22,6 +22,9 @@ pub struct TableRef {
     /// Under which number its rows are stored, where each index has its own: 0 until an `ALTER TABLE`
     /// writes them anew.
     pub heap: u32,
+    /// Which of the scans of a plan this is of, from 1, if the rows of its joins are counted
+    /// ([`Piece`](crate::ops::Piece)); else 0.
+    pub scan: u8,
 }
 
 impl TableRef {

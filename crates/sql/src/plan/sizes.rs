@@ -47,9 +47,11 @@ impl Bound {
         if read.len() < 2 && !matches!(rel, Rel::With { .. }) {
             return;
         }
+        let joins = read.len() > 1;
         read.sort_by_key(|t| t.id);
         read.dedup_by_key(|t| t.id);
         let rows = |t: Arc<TableDef>| (catalog.rows(&t), t);
+        self.history = catalog.history().filter(|_| joins);
         self.sizes = Sizes(read.into_iter().map(rows).map(|(n, t)| (t, n)).collect());
     }
 }

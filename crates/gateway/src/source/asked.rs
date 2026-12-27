@@ -285,6 +285,7 @@ mod tests {
                 .collect(),
             primary_key: (0..kinds.len()).collect(),
             short: None,
+            scan: 0,
             heap: 0,
         };
         let fixed = [

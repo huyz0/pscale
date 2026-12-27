@@ -80,6 +80,7 @@ impl Session {
             interrupt: Some(Arc::clone(&self.stop.interrupt)),
             helpers: None,
             watch: None,
+            learns: None,
         };
         let mut run = Run::new(Arc::clone(&write.source), settings, Arc::new(Nothing))?;
         let mut batch = Batch::empty();

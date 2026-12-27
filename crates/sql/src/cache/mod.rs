@@ -2,10 +2,12 @@
 //! exact text and then by its text with the literals normalised to their value classes, under
 //! a key of everything else a plan depends on. Bounded in bytes; one cache serves one database.
 
+mod planned;
 mod prepared;
 mod scan;
 mod shared;
 
+use planned::plan_in;
 use prepared::Planned;
 pub use prepared::Prepared;
 
@@ -15,12 +17,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::Datum;
 
+use crate::OutputColumn;
 use crate::bind::Settings;
 use crate::catalog::Catalog;
 use crate::error::SqlResult;
+use crate::feedback::Apart;
 use crate::ir::Value;
-use crate::plan::{Generic, PlanSettings, Sizes, plan_generic};
-use crate::{Bound, OutputColumn, bind_simple};
+use crate::plan::{Generic, PlanSettings, Sizes};
 use scan::{Class, Role, Scan, Template};
 
 /// Everything besides the text that a plan depends on: no lookup returns an entry built under
@@ -65,6 +68,7 @@ impl CacheKey {
             u8::from(self.plan.seqscan),
             u8::from(self.plan.hashjoin),
             u8::from(self.plan.nestloop),
+            u8::from(self.plan.feedback),
         ]);
         h
     }
@@ -116,6 +120,10 @@ struct Entry {
     template_hash: Option<u64>,
     bytes: usize,
     used: bool,
+    /// How many of its constants it is for alone, as their filters keep other rows than those of others do;
+    /// and whether there are entries for more constants beside it.
+    apart: usize,
+    aparts: bool,
 }
 
 /// A byte-bounded plan cache for one database.
@@ -225,6 +233,8 @@ impl PlanCache {
         text: &str,
         scanned: Option<&scan::Scan>,
     ) -> Option<Found> {
+        // One for its constants alone goes before one for any.
+        let (mut found, mut most) = (None, 0);
         for (_, id) in self.by_text.range((th, 0)..=(th, u64::MAX)) {
             let e = self.entries.get_mut(id)?;
             if let Of::Query(plan) = &e.plan
@@ -232,10 +242,16 @@ impl PlanCache {
                 && e.key == *key
             {
                 e.used = true;
-                return Some((Arc::clone(plan), None));
+                most = e.apart;
+                found = Some((Arc::clone(plan), None));
+                // Those for more of its constants have a template.
+                match e.aparts {
+                    true => break,
+                    false => return found,
+                }
             }
         }
-        let scan = scanned?;
+        let Some(scan) = scanned else { return found };
         let h = scan.hash ^ kh;
         for (_, id) in self.by_template.range((h, 0)..=(h, u64::MAX)) {
             let e = self.entries.get_mut(id)?;
@@ -253,10 +269,17 @@ impl PlanCache {
             }) {
                 continue;
             }
+            if found.is_some() && e.apart <= most {
+                continue;
+            }
             e.used = true;
-            return Some((Arc::clone(plan), Some(Arc::clone(&template.slots))));
+            most = e.apart;
+            found = Some((Arc::clone(plan), Some(Arc::clone(&template.slots))));
+            if !e.aparts {
+                return found;
+            }
         }
-        None
+        found
     }
 
     fn insert(
@@ -266,14 +289,32 @@ impl PlanCache {
         text: &str,
         scanned: Option<&scan::Scan>,
         plan: Arc<Cached>,
+        (beside, aparts): (Option<(&Arc<Cached>, &Apart)>, bool),
     ) {
         // Another session may have planned it meanwhile.
         let same = self.by_text.range((th, 0)..=(th, u64::MAX));
         let mut same = same.filter_map(|(_, id)| self.entries.get(id));
-        if same.any(|e| matches!(e.plan, Of::Query(_)) && e.text == text && e.key == *key) {
+        let apart = beside.map_or(0, |(_, a)| a.slots.len());
+        let is = |e: &Entry| e.apart == apart && e.text == text && e.key == *key;
+        if same.any(|e| matches!(e.plan, Of::Query(_)) && is(e)) {
             return;
         }
-        let template = scanned.and_then(|s| normalise(text, s, &plan));
+        let mut template = scanned.and_then(|s| normalise(text, s, &plan));
+        if let (Some((_, apart)), Some(t)) = (beside, &mut template) {
+            for s in apart.slots.iter().filter_map(|s| t.slots.get(*s as usize)) {
+                t.lits[*s as usize].1 = Role::Pinned;
+            }
+        }
+        if let Some(l) = &plan.generic.learn {
+            match beside {
+                _ if template.is_none() => l.fix((0..plan.generic.slots.len() as u32).collect()),
+                Some((_, a)) => l.fix(a.slots.clone()),
+                None => {}
+            }
+        }
+        if let Some(e) = beside.and_then(|(b, _)| self.entry_of(b)) {
+            e.aparts = true;
+        }
         let bytes = template.as_ref().map_or(0, Template::bytes)
             + plan.generic.bytes
             + plan.sizes.bytes()
@@ -298,6 +339,8 @@ impl PlanCache {
             template_hash,
             bytes,
             used: false,
+            apart,
+            aparts,
         });
     }
 
@@ -356,80 +399,52 @@ impl PlanCache {
         }
     }
 
-    /// Drops the entry of `plan`, which is made again.
-    fn forget(&mut self, plan: &Arc<Cached>) {
+    fn entry_of(&mut self, plan: &Arc<Cached>) -> Option<&mut Entry> {
         let is = |e: &Entry| matches!(&e.plan, Of::Query(p) if Arc::ptr_eq(p, plan));
-        let found = self.entries.iter().find(|(_, e)| is(e)).map(|(id, _)| *id);
-        found.into_iter().for_each(|id| self.remove(id));
+        self.entries.values_mut().find(|e| is(e)).map(|e| &mut **e)
     }
-}
 
-/// What to do with the cache once it is locked.
-type OnCache<'a> = &'a mut dyn FnMut(&mut PlanCache);
-
-/// [`PlanCache::plan`] on the cache that `with` gives to what it is called with.
-fn plan_in(
-    with: &mut dyn FnMut(OnCache<'_>),
-    catalog: &dyn Catalog,
-    settings: &Settings,
-    key: &CacheKey,
-    text: &str,
-    env: &Env<'_>,
-) -> SqlResult<Hit> {
-    if key.catalog_version != catalog.version()
-        || key.search_path != settings.search_path
-        || key.standard_conforming_strings != settings.standard_conforming_strings
-    {
-        return Err(crate::SqlError::internal(
-            "the cache key disagrees with the session",
-        ));
-    }
-    let kh = key.hash();
-    let hashes = (kh, text_hash(text, kh));
-    // With `standard_conforming_strings` off a string reads backslash escapes, which the
-    // scanner does not model: such a text is cached by its exact text alone.
-    let mut sc = Scan::EMPTY;
-    let scanned =
-        (key.standard_conforming_strings && scan::scan_into(text, &mut sc)).then_some(&sc);
-    let mut hit = None;
-    with(&mut |cache| {
-        hit = cache.lookup(key, hashes, text, scanned);
-        match hit {
-            Some(_) => cache.hits += 1,
-            None => cache.misses += 1,
-        }
-    });
-    // The catalog may have to ask others for its tables' sizes: not while the cache is locked.
-    if let Some((plan, _)) = &hit
-        && plan.sizes.have_changed(catalog)
-    {
-        with(&mut |cache| cache.forget(plan));
-        hit = None;
-    }
-    if let Some((plan, slots)) = hit {
-        let params = match slots {
-            None => convert(&plan, env, text)?,
-            // Converted in slot order, as a fresh plan converts them.
-            Some(at) => plan
-                .generic
-                .slots
-                .iter()
-                .zip(&*at)
-                .map(|(slot, at)| {
-                    let l = &sc.lits()[*at as usize];
-                    let v = value(&text[l.start as usize..l.end as usize], l.class);
-                    slot.read(&v, env, text, l.start)
-                })
-                .collect::<SqlResult<_>>()?,
+    /// Drops the entry of `plan`, which is made again. If it is for any constants, those that some have
+    /// beside it go too; if not, tells whether there are any.
+    fn forget(&mut self, plan: &Arc<Cached>) -> bool {
+        let Some(e) = self.entry_of(plan) else {
+            return false;
         };
-        return Ok(Hit { plan, params });
+        let (h, th) = (e.template_hash, e.text_hash);
+        let (own, aparts) = (e.apart > 0, e.aparts && e.apart == 0);
+        let still = own && e.aparts;
+        let is = |e: &Entry| matches!(&e.plan, Of::Query(p) if Arc::ptr_eq(p, plan));
+        let ids = self.by_text.range((th, 0)..=(th, u64::MAX));
+        let others = h.filter(|_| aparts).into_iter();
+        let others = others.flat_map(|h| self.by_template.range((h, 0)..=(h, u64::MAX)));
+        let all: BTreeSet<u64> = ids.chain(others).map(|(_, id)| *id).collect();
+        for id in all {
+            if self
+                .entries
+                .get(&id)
+                .is_some_and(|e| is(e) || (aparts && e.apart > 0))
+            {
+                self.remove(id);
+            }
+        }
+        still
     }
-    let mut bound = bind_simple(catalog, settings, text)?;
-    bound.measure(catalog);
-    let plan = prepare(bound, &key.plan)?;
-    let params = convert(&plan, env, text)?;
-    with(&mut |cache| cache.insert(key, hashes, text, scanned, Arc::clone(&plan)));
-    Ok(Hit { plan, params })
+
+    /// The slots of `plan` whose values are those of its text, if it is for some constants alone.
+    fn pins(&mut self, plan: &Arc<Cached>) -> Option<Apart> {
+        let e = self.entry_of(plan).filter(|e| e.apart > 0)?;
+        let t = e.template.as_ref()?;
+        let pinned = |(_, at): &(u32, &u32)| t.lits[**at as usize].1 == Role::Pinned;
+        let slots = (0..).zip(&*t.slots).filter(pinned);
+        Some(Apart::slots(slots.map(|(s, _)| s).collect()))
+    }
+
+    /// Puts `new` in the place of `old`, for the same text and constants.
+    fn put(&mut self, old: &Arc<Cached>, new: Arc<Cached>) {
+        if let Some(e) = self.entry_of(old) {
+            e.plan = Of::Query(new);
+        }
+    }
 }
 
 /// What a `search_path` holds on the heap.
@@ -446,23 +461,6 @@ fn value_bytes(v: &Value) -> usize {
             Value::Numeric(s) | Value::Str(s) => s.len(),
             _ => 0,
         }
-}
-
-/// The plan for `bound`, generic over its slots.
-fn prepare(bound: Bound, settings: &PlanSettings) -> SqlResult<Arc<Cached>> {
-    let columns = bound.columns().into_iter().cloned().collect();
-    let sizes = bound.sizes.clone();
-    let generic = plan_generic(bound, settings)?;
-    Ok(Arc::new(Cached {
-        generic,
-        columns,
-        sizes,
-    }))
-}
-
-/// The plan's slot values, as its `text` read them, converted under `env`.
-fn convert(plan: &Cached, env: &Env<'_>, text: &str) -> SqlResult<Vec<Datum>> {
-    plan.generic.values(env, text)
 }
 
 /// The template tier's entry for `text`: every slot must start at a literal the scanner found
@@ -486,6 +484,12 @@ fn normalise(text: &str, scan: &Scan, plan: &Cached) -> Option<Template> {
     Some(template)
 }
 
+#[cfg(test)]
+mod counted_tests;
+#[cfg(test)]
+mod learned_tests;
+#[cfg(test)]
+mod pinned_tests;
 #[cfg(test)]
 mod sizes_tests;
 #[cfg(test)]

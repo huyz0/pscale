@@ -148,6 +148,7 @@ fn settings(i: usize) -> PlanSettings {
         seqscan: i & 2 != 0,
         hashjoin: true,
         nestloop: true,
+        feedback: true,
         join_order: None,
         fragments: true,
     }

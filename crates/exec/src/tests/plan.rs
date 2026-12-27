@@ -20,6 +20,7 @@ pub(super) fn t() -> TableRef {
         ],
         primary_key: vec![0],
         short: None,
+        scan: 0,
         heap: 0,
     }
 }
@@ -425,6 +426,7 @@ fn min_and_max_resolve_as_postgres_does() {
         .collect(),
         primary_key: vec![],
         short: None,
+        scan: 0,
         heap: 0,
     };
     let max = |c: usize| {

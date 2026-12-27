@@ -22,6 +22,7 @@ fn tab(id: u64, name: &str) -> TableRef {
         columns: vec![Field::new("a", SqlType::INT8, true)],
         primary_key: vec![],
         short: None,
+        scan: 0,
         heap: 0,
     }
 }
@@ -408,6 +409,7 @@ fn a_run_starts_its_init_values_before_the_first_batch() {
         interrupt: None,
         helpers: None,
         watch: None,
+        learns: None,
     };
     let p1 = Expr::Param {
         index: 1,

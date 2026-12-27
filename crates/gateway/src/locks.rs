@@ -14,10 +14,10 @@ use pscale_txn::LockMode;
 
 use crate::error::Result;
 use crate::foresee;
-use crate::run::names;
 use crate::see::Seen;
 use crate::session::Session;
 use crate::with::table_of;
+use crate::written::names;
 
 /// The tables locked so far, by id, each with the group that its lock was taken in: a table may go to another
 /// while its lock is waited for ([`Snapshot`] of after that tells), and then has none there.

@@ -8,6 +8,7 @@ mod memory;
 use std::sync::Arc;
 
 use crate::division::{Division, Place};
+use crate::feedback::History;
 use crate::search::SearchIndex;
 use crate::types::SqlType;
 
@@ -368,5 +369,9 @@ pub trait Catalog {
     /// planned and each time its cached plan is used.
     fn rows(&self, table: &TableDef) -> Option<f64> {
         table.rows
+    }
+    /// The counts of the database's queries, if joins are to be planned by them.
+    fn history(&self) -> Option<Arc<History>> {
+        None
     }
 }

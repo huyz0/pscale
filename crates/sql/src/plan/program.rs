@@ -279,10 +279,11 @@ impl Program {
             init: query.init.clone(),
             root,
         };
-        let ready = |root: P| match lends {
-            true => Arc::new(Ready::lending(part(root))),
-            false => Arc::new(Ready::new(part(root))),
+        let counting = |root: P, pieces| match lends {
+            true => Arc::new(Ready::lending(part(root)).counting(pieces)),
+            false => Arc::new(Ready::new(part(root)).counting(pieces)),
         };
+        let ready = |root: P| counting(root, Arc::default());
         let mut checked = false;
         let mut joined = &None;
         let mut conflict = None;
@@ -400,8 +401,8 @@ impl Program {
             options: options.to_vec(),
             // A changed row is checked again with the init values that the source computed.
             source: match recheck.is_some() || updates {
-                true => Arc::new(Ready::lending(part(source))),
-                false => ready(source),
+                true => Arc::new(Ready::lending(part(source)).counting(query.pieces())),
+                false => counting(source, query.pieces()),
             },
             recheck,
             returning,

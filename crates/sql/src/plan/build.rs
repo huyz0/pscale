@@ -11,6 +11,7 @@ use super::lower::{Lowerer, ty};
 use crate::bind::names::Names;
 use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult};
+use crate::feedback::Notes;
 use crate::ir::{ColId, Expr, JoinKind, Rel};
 
 pub(super) use name::name;
@@ -34,6 +35,7 @@ pub fn table_ref(t: &TableDef) -> SqlResult<TableRef> {
             .collect::<SqlResult<_>>()?,
         primary_key: t.primary_key.clone().unwrap_or_default(),
         short: t.short.clone(),
+        scan: 0,
         heap: match &t.made {
             Some(m) if !m.filled => TableRef::UNFILLED,
             _ => t.divided.as_ref().map_or(t.heap, |_| TableRef::DIVIDED),
@@ -59,6 +61,8 @@ pub(super) fn named_ref(
 pub(crate) struct Builder<'a> {
     /// The names of columns, for `EXPLAIN`.
     pub names: Option<&'a Names>,
+    /// The numbers of the scans whose rows are counted.
+    pub notes: Option<&'a Notes>,
     /// The indexes of every table scanned.
     pub indexes: super::paths::Indexes,
     /// Those over their vectors, and over their words.
@@ -412,7 +416,10 @@ impl Builder<'_> {
         Ok(Built {
             layout: projection.iter().map(|&i| cols[i]).collect(),
             plan: P::SeqScan {
-                table: named_ref(table, cols, self.names)?,
+                table: TableRef {
+                    scan: self.notes.map_or(0, |n| n.scan(cols.first())),
+                    ..named_ref(table, cols, self.names)?
+                },
                 projection,
                 filter,
             },

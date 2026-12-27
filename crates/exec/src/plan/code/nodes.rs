@@ -7,7 +7,7 @@ use crate::types::Field;
 
 struct_code! {
     Field { name, ty, nullable }
-    TableRef { id, name, alias, columns, primary_key, short, heap }
+    TableRef { id, name, alias, columns, primary_key, short, heap; scan: 0 }
     IndexRef { id, name, columns, unique }
     KeyBound { values, inclusive }
     SortKey { expr, descending, nulls_first }

@@ -36,10 +36,12 @@ mod project;
 mod query;
 mod ranges;
 mod ranking;
+mod ready;
 mod recursion;
 mod scan;
 mod sort;
 mod source;
+mod tally;
 mod wanted;
 mod watch;
 mod window;
@@ -73,13 +75,16 @@ pub use nearest::Nearest;
 pub use operator::{BoxedOp, Operator};
 use places::Places;
 pub use project::Project;
-pub use query::{Ready, Run, Settings, collect, run_query};
+pub use query::{Run, Settings, collect, run_query};
 pub use ranking::Ranking;
+pub use ready::Ready;
 pub use scan::{Access, Scan, sole_row};
 pub use sort::Sort;
 pub use source::{
     Found, KeyEnd, Matched, Near, Pieces, RowCursor, Rows, Sought, TableSource, ToLock,
 };
+use tally::Tally;
+pub use tally::{Gave, Learns, Piece};
 pub use wanted::{Wanted, WantedKeys};
 pub use watch::{Seen, Told, Watch};
 pub use window::Window;
@@ -104,21 +109,28 @@ impl Context<'_> {
 
 /// Builds `plan` into operators that keep rows against `budget`.
 pub fn build(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp> {
-    build_shared(plan, &check(plan)?, budget, (None, None))
+    build_shared(plan, &check(plan)?, budget, (None, Eyes::default()))
+}
+
+/// Who looks at what operators do.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Eyes<'a> {
+    watch: Option<&'a Watch>,
+    tally: Option<&'a Tally>,
 }
 
 /// Builds `plan`, checked as `node`, for helpers to take part in if `shared`
-/// says so, and watched by whom it says.
+/// says so, and looked at by whom it says.
 pub(crate) fn build_shared(
     plan: &PhysicalPlan,
     node: &Node,
     budget: &MemoryBudget,
-    (shared, watch): (Option<&Arc<Shared>>, Option<&Watch>),
+    (shared, eyes): (Option<&Arc<Shared>>, Eyes<'_>),
 ) -> Result<BoxedOp> {
     Building {
         budget,
         shared,
-        watch,
+        eyes,
         step: &[],
     }
     .whole(plan, node)
@@ -131,7 +143,7 @@ struct Building<'a> {
     shared: Option<&'a Arc<Shared>>,
     /// The init values that differ from step to step of the recursion that this is a step of.
     step: &'a [usize],
-    watch: Option<&'a Watch>,
+    eyes: Eyes<'a>,
 }
 
 impl Building<'_> {
@@ -276,7 +288,11 @@ fn rows(plan: &PhysicalPlan, node: &Node, index: Option<(&IndexRef, usize, bool)
 /// Builds `plan`, checked as `node`.
 fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<BoxedOp> {
     let op = build_op(plan, node, with)?;
-    Ok(match with.watch {
+    let op = match with.eyes.tally {
+        Some(t) => t.over(plan, op),
+        None => op,
+    };
+    Ok(match with.eyes.watch {
         Some(w) => w.over(plan, op),
         None => op,
     })
@@ -411,14 +427,14 @@ fn build_op(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Boxe
         }
         PhysicalPlan::Gather { input } => {
             let of = &node.again[0];
-            if let Some(watch) = with.watch {
+            if let Some(watch) = with.eyes.watch {
                 watch.copied(input, &of.plan);
             }
-            let with = (with.shared.cloned(), with.watch.cloned());
+            let with = (with.shared.cloned(), with.eyes.watch.cloned());
             Box::new(Places::new(Arc::clone(of), schema, budget, with))
         }
         PhysicalPlan::Nearest { .. } | PhysicalPlan::Matching { .. } => {
-            few::build(plan, node, budget, (with.shared, with.watch))
+            few::build(plan, node, budget, (with.shared, with.eyes.watch))
         }
         PhysicalPlan::Window {
             input,

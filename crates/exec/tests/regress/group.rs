@@ -168,6 +168,7 @@ pub fn plan(s: &Select, input: PhysicalPlan, scope: &Scope<'_>) -> R<PhysicalPla
         columns: plan.schema()?,
         primary_key: vec![],
         short: None,
+        scan: 0,
         heap: 0,
     };
     let post = Scope {

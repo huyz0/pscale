@@ -140,19 +140,19 @@ trait Code: Sized {
     fn take(from: &mut Reader<'_>) -> Option<Self>;
 }
 
-/// The code of a struct: that of its fields.
+/// The code of a struct: that of its fields. One after a `;` is not sent: it is what is said here.
 macro_rules! struct_code {
-    ($($name:ident { $($field:ident),* })*) => {$(
+    ($($name:ident { $($field:ident),* $(; $own:ident: $is:expr)? })*) => {$(
         impl Code for $name {
             fn put(&self, to: &mut Writer<'_>) -> Option<()> {
-                let $name { $($field),* } = self;
+                let $name { $($field,)* $($own: _)? } = self;
                 $(Code::put($field, to)?;)*
                 Some(())
             }
 
             fn take(from: &mut Reader<'_>) -> Option<Self> {
                 $(let $field = Code::take(from)?;)*
-                Some($name { $($field),* })
+                Some($name { $($field,)* $($own: $is)? })
             }
         }
     )*};
