@@ -111,7 +111,7 @@ impl Snapshot {
 
     /// Its indexes that are not unique, by id, but for those of partitions that are a part of another.
     pub fn plain_indexes(&self) -> impl Iterator<Item = u32> {
-        let all = self.ids.values().flat_map(|t| {
+        let all = self.defined.ids.values().flat_map(|t| {
             let is_part = |i: &&IndexDef| part_of(t, i.id).is_some();
             t.def.indexes.iter().filter(move |i| !is_part(i))
         });
@@ -120,7 +120,7 @@ impl Snapshot {
 
     /// The indexes of partitions that are a part of another, each with that, which is of no partition itself.
     pub fn index_parts(&self) -> impl Iterator<Item = (u32, u32)> {
-        let parts = self.ids.values().filter_map(|t| t.part.as_ref());
+        let parts = self.defined.ids.values().filter_map(|t| t.part.as_ref());
         parts.flat_map(|p| {
             p.indexes.iter().map(|(of, own)| {
                 let (mut at, mut of) = (p.parent, *of);
