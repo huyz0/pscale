@@ -155,7 +155,7 @@ impl Database {
         c: &CreateIndex,
         (found, table, names): (&Relation, &Table, &[&str]),
     ) -> Result<Result<(u32, String), Notice>, Error> {
-        let id = self.take_id()?;
+        let id = self.take_id(txn)?;
         let (schema, ids) = (&*found.schema, (id, found.id));
         let given = c.name.as_deref();
         let made_up = (&*table.def.name, names, "idx");
@@ -164,7 +164,10 @@ impl Database {
             .await?;
         match (taken, given) {
             (Some(name), _) => Ok(Ok((id, name))),
-            (None, Some(n)) if c.if_not_exists => Ok(Err(skipped_existing(n))),
+            (None, Some(n)) if c.if_not_exists => {
+                self.give_back(txn, id);
+                Ok(Err(skipped_existing(n)))
+            }
             (None, Some(n)) => Err(exists(n)),
             (None, None) => Err(corrupt()),
         }

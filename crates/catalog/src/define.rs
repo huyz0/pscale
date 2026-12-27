@@ -332,9 +332,10 @@ impl Database {
         }
         let schema = self.creation_schema(txn, &t.table, path).await?;
         let (schema, name) = (&*schema, &*t.table.name);
-        let id = self.take_id()?;
+        let id = self.take_id(txn)?;
         let free = self.claim(txn, schema, name, id, id).await?;
         if !free && t.if_not_exists {
+            self.give_back(txn, id);
             return Ok(Some(skipped_existing(name)));
         }
         self.have_schemas(txn, t.type_schemas()).await?;
@@ -401,7 +402,7 @@ impl Database {
         let (key_id, key_name, key) = match &new.primary_key {
             Some(k) => {
                 let made_up = (name, &[][..], "pkey");
-                let key = self.take_id()?;
+                let key = self.take_id(txn)?;
                 let given = k.name.as_deref();
                 let n = self
                     .claim_index(txn, schema, given, made_up, (key, id), &others)
@@ -415,7 +416,7 @@ impl Database {
             }
         };
         for k in &new.uniques {
-            let index = self.take_id()?;
+            let index = self.take_id(txn)?;
             let names = named(k);
             let made_up = (name, &names[..], "key");
             let given = k.name.as_deref();
@@ -434,7 +435,7 @@ impl Database {
         let mut checks = Vec::with_capacity(new.checks.len());
         for c in &new.checks {
             let check = CheckDef {
-                id: self.take_id()?,
+                id: self.take_id(txn)?,
                 name: c.name.clone(),
                 expr: c.expr.clone(),
                 valid: true,

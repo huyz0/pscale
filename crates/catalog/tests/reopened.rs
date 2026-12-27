@@ -4,7 +4,7 @@ mod session;
 
 use std::sync::{Arc, Mutex};
 
-use pscale_catalog::{Database, Directory, OwnNumbers, key};
+use pscale_catalog::{Database, Directory, OwnNumbers, Table, key};
 use pscale_exec::types::Datum;
 use pscale_store::{Store, Txn};
 use pscale_txn::Isolation::ReadCommitted;
@@ -65,6 +65,44 @@ fn an_opening_knows_the_ids_of_a_commit_under_way() {
         assert_eq!(ids.len(), 3 + 2 + 2, "{ids:?}");
         ids.sort_unstable();
         assert!(ids.is_sorted_by(|a, b| a < b), "given twice: {ids:?}");
+    });
+}
+
+/// AC-803: a client leaves while its commit is on its way to the disk, and the database stays open: the ids that
+/// the commit takes are not given out again, though nobody was told that it was made.
+#[test]
+fn ids_of_a_commit_whose_client_is_gone_stay_taken() {
+    run(async {
+        let disk = Disk::default();
+        let store = open(&disk);
+        let dir = Directory::open(store.clone()).await.unwrap();
+        let id = dir.create("d", false, |_| 1).await.unwrap().id;
+        let db = Arc::new(Database::open(store.clone(), id).await.unwrap());
+        let mut leaves = Session::new(&db, ReadCommitted);
+        let sql = "create table left_behind (a int unique, b serial)";
+        leaves.ddl(sql).await.unwrap();
+        let mut left: Option<Txn> = Some(leaves.txn);
+        disk.0.lock().unwrap().during_sync = Some(Box::new(move || {
+            let Some(txn) = left.take() else { return };
+            let mut commit: Pinned<_> = Box::pin(async move { txn.commit().await });
+            assert!(poll(&mut commit).is_none(), "somebody else writes");
+        }));
+        let other = begin(&store, ReadCommitted);
+        other.write(&common::key("a"), Some(b"1")).unwrap();
+        other.commit().await.unwrap();
+        disk.0.lock().unwrap().during_sync = None;
+        store.tick().unwrap();
+
+        let mut fails = Session::new(&db, ReadCommitted);
+        fails.ddl("create table fails (a int)").await.unwrap();
+        fails.undo();
+        define(&db, &["create table after (a int unique, b serial)"]).await;
+        let seen = db.last_committed().await.unwrap();
+        let ids: Vec<u32> = seen.tables().map(|t| t.def.id).collect();
+        assert_eq!(ids.len(), 2);
+        let last = |t: &Table| t.indexes.iter().map(|i| i.id).max().unwrap();
+        let first = seen.tables().next().unwrap();
+        assert!(ids[1] > last(first) && ids[1] > seen.sequences().next().unwrap().storage);
     });
 }
 

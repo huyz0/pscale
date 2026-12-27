@@ -28,6 +28,7 @@ crates/gateway/benches/session.rs  benchmarks a session's statements with the pr
 crates/node/benches/idle.rs  times the first answer of a running server under several clients: Instant and threads
 crates/node/benches/load.rs  times a running server's throughput under several clients: Instant and threads
 crates/node/benches/matching.rs  times searches for words through a running server: Instant and a server of its own
+crates/node/benches/same_schema.rs  prepares joins in many databases of a running server at once: threads
 crates/node/benches/nearest.rs  times nearest rows through a running server: Instant and a server of its own
 crates/node/benches/transfer.rs  times transfers between running servers under several clients: Instant and threads
 crates/node/benches/contend.rs  times clients that are in each other's way at running servers: Instant and threads

@@ -317,7 +317,7 @@ impl Database {
         let place = (k.of, of.group);
         self.lock_whole(txn, place, LockMode::NoKeyUpdate).await?;
         let own = ForeignKey {
-            id: self.take_id()?,
+            id: self.take_id(txn)?,
             table: table.def.id,
             ..k.clone()
         };

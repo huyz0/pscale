@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use pscale_catalog::{Database, Groups, Unnamed};
+use pscale_catalog::{Database, Groups, Shared as Definitions, Unnamed};
 use pscale_crypto::SecureRandom;
 use pscale_exec::ops::Helpers;
 use pscale_exec::scalar::session::Session as Calls;
@@ -110,6 +110,8 @@ pub(crate) struct Shared {
     opened: AtomicU64,
     /// Of the fragments that other nodes sent.
     ran: Arc<Ran>,
+    /// The definitions that its databases have in common.
+    definitions: Definitions,
 }
 
 /// Makes sources of random bytes that nobody can foretell: one for each session.
@@ -192,7 +194,7 @@ impl Tenure {
                 unnamed: node.settings.unnamed_tables,
             };
             let data = Database::open_among(self.store.clone(), id, groups).await?;
-            let data = Arc::new(data);
+            let data = Arc::new(data.sharing(&node.definitions));
             let searches = node.searches.as_ref();
             let keeper = searches.and_then(|s| Keeper::new(s, &data, self.term));
             Ok(Open {
@@ -267,6 +269,7 @@ impl Gateway {
                 asleep: Arc::default(),
                 opened: AtomicU64::new(0),
                 ran: Arc::default(),
+                definitions: Definitions::default(),
             }),
             groups: groups.into_iter().map(|(g, s)| (g, group(s))).collect(),
             users,
@@ -307,6 +310,11 @@ impl Gateway {
     /// How its sessions run.
     pub fn settings(&self) -> &Settings {
         &self.shared.settings
+    }
+
+    /// The definitions that its databases have in common.
+    pub fn definitions(&self) -> &Definitions {
+        &self.shared.definitions
     }
 
     /// The server's databases.

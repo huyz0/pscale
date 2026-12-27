@@ -85,7 +85,7 @@ impl Change<'_> {
             Some(_) => table.has_constraint(n),
             None => known.has_constraint(&def.schema, n),
         };
-        let id = db.take_id()?;
+        let id = db.take_id(txn)?;
         let names: Vec<&str> = columns.iter().map(|n| &**n).collect();
         let made_up = match primary {
             true => (&*def.name, &[][..], "pkey"),
@@ -126,7 +126,7 @@ impl Change<'_> {
             let e = "another primary key on a partition than its partitioned table has";
             return Err(SqlError::unsupported(e).into());
         }
-        let id = db.take_id()?;
+        let id = db.take_id(txn)?;
         let made_up = (&*def.name, &[][..], "pkey");
         let ids = (id, self.id);
         let taken = |n: &str| table.has_constraint(n);

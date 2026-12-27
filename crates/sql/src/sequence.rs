@@ -4,7 +4,7 @@ use crate::error::{SqlError, SqlState};
 use crate::types::{INT2, INT4, Oid};
 
 /// What a sequence counts by.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SequenceParams {
     /// `int2`, `int4` or `int8`.
     pub ty: Oid,

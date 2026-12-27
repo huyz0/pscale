@@ -4,7 +4,7 @@ use super::corrupt;
 use crate::error::{ExecError, Result, SqlState};
 
 /// What a row reads as in a column that it lacks.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Lacked {
     /// This value, as rows have it.
     Value(Box<[u8]>),
@@ -28,7 +28,7 @@ impl Lacked {
 
 /// What the rows of a table read as that were written before its last columns were added: they
 /// have fewer values than the table has columns, and those they lack are the same for all of them.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Short {
     /// The columns of the table.
     width: u16,

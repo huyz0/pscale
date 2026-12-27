@@ -1,6 +1,6 @@
 //! One database's catalog: its cached version, its ids, and the catalog a statement plans with.
 
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pscale_exec::types::Datum;
@@ -10,7 +10,9 @@ use pscale_store::{Limits, Sight, Start, Store, StoreError, Txn};
 use pscale_txn::{BeginOptions, Isolation, LockMode, SPREAD, TxnError, View};
 
 use crate::Error;
+use crate::ids::Ids;
 use crate::numbers::Numbers;
+use crate::shared::Shared;
 use crate::snapshot::Snapshot;
 use crate::stored::{
     At, CHECKS, Cursor, FIRST_ID, FOREIGN, FORMAT, FORMAT_DIVIDED, HEAPS, INDEXES, SCHEMAS,
@@ -43,8 +45,8 @@ pub struct Database {
     id: u64,
     store: Store,
     pub(crate) groups: Groups,
-    /// The next table or index id. An id that a rolled back transaction took is not returned.
-    next_id: AtomicU32,
+    /// What it gives its tables and so on.
+    ids: Ids,
     /// The newest version loaded.
     cached: Mutex<Arc<Snapshot>>,
     /// Held while a version is read, so that sessions which meet a new one share its copy.
@@ -52,6 +54,8 @@ pub struct Database {
     pub(crate) version_key: Vec<u8>,
     /// How far its sequences are.
     pub(crate) numbers: Numbers,
+    /// The definitions that it has in common with others.
+    shared: Shared,
 }
 
 /// Versions of catalogs only one transaction sees, from the top down: no commit timestamp
@@ -83,15 +87,16 @@ impl Database {
 
     /// Opens database `id` of a server with `groups`; `store` is its anchor.
     pub async fn open_among(store: Store, id: u64, groups: Groups) -> Result<Self, Error> {
-        let db = Database {
+        let mut db = Database {
             id,
             store,
             groups,
-            next_id: AtomicU32::new(FIRST_ID),
+            ids: Ids::new(FIRST_ID),
             cached: Mutex::default(),
             loading: tokio::sync::Mutex::default(),
             version_key: VERSION.key(id, &[Datum::Int4(1)])?,
             numbers: Numbers::default(),
+            shared: Shared::default(),
         };
         let txn = db.reader()?;
         if let Some(row) = VERSION.latest(&txn, id, &[Datum::Int4(1)]).await? {
@@ -135,8 +140,16 @@ impl Database {
             }
         }
         let next = last.checked_add(1).ok_or_else(no_more_ids)?;
-        db.next_id.store(next, Ordering::Relaxed);
+        db.ids = Ids::new(next);
         Ok(db)
+    }
+
+    /// The same, which keeps those definitions only once that it has in common with others `with` this. Before its
+    /// first use.
+    #[must_use]
+    pub fn sharing(mut self, with: &Shared) -> Self {
+        self.shared = with.clone();
+        self
     }
 
     /// Its id, with which all its keys begin.
@@ -179,13 +192,22 @@ impl Database {
         &self.store
     }
 
-    /// An id for a new table or index. The upper half is left to numbers made of them, as those of
-    /// the rules of views are.
-    pub(crate) fn take_id(&self) -> Result<u32, Error> {
-        let next = |id: u32| (id < 1 << 31).then(|| id + 1);
-        self.next_id
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, next)
-            .map_err(|_| no_more_ids())
+    /// An id for something new that `txn` defines. If `txn` is rolled back others may get it.
+    pub(crate) fn take_id(&self, txn: &Txn) -> Result<u32, Error> {
+        if self.is_spread() {
+            // Another group may have rows under it for a while after the rollback.
+            return self.ids.take().ok_or_else(no_more_ids);
+        }
+        let (id, first) = self.ids.take_for(txn.id()).ok_or_else(no_more_ids)?;
+        if let Some(taken) = first {
+            txn.keep(taken);
+        }
+        Ok(id)
+    }
+
+    /// `id`, which `txn` took last, is that of nothing: what it was for is there already.
+    pub(crate) fn give_back(&self, txn: &Txn, id: u32) {
+        self.ids.give_back(id, txn.id());
     }
 
     /// Marks the catalog changed by `txn`: the commit makes a new version.
@@ -381,8 +403,8 @@ impl Database {
         }
         // Reads of a whole catalog are boxed: they are rare, and every statement's future would have
         // room for one.
-        let new =
-            Arc::new(Box::pin(Snapshot::load(txn, self, At::View(view), None, version)).await?);
+        let new = Box::pin(Snapshot::load(txn, self, At::View(view), None, version)).await?;
+        let new = Arc::new(self.shared.share(new));
         let mut slot = self.cached.lock().unwrap_or_else(PoisonError::into_inner);
         if slot.version() < version {
             *slot = Arc::clone(&new);

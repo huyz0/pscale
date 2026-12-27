@@ -187,6 +187,11 @@ fn a_suspended_portal_holds_no_page_of_the_cache() {
         assert!(Instant::now() < until, "no file was written");
         std::thread::sleep(Duration::from_millis(5));
     }
+    // Rows are read from a file only once those in memory have made way for it.
+    while (0..100_000).all(|db| cache.revoke(db).unlinked_entries == 0) {
+        assert!(Instant::now() < until, "no file is read");
+        c.query("select a, b from t");
+    }
     let some: Vec<String> = (0..2_900).map(|i| i.to_string()).collect();
     for (sql, n) in [
         ("select a, b from t", 3_000),

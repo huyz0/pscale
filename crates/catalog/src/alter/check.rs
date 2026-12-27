@@ -30,7 +30,7 @@ impl Change<'_> {
             }
         };
         let check = CheckDef {
-            id: db.take_id()?,
+            id: db.take_id(txn)?,
             name,
             expr,
             valid: !not_valid,

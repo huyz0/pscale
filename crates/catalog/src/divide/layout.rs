@@ -73,7 +73,7 @@ impl Database {
         }
         let mut key = (table.primary_key_id, table.primary_key_name.clone());
         if key.0.is_none() && of.primary_key_id.is_some() {
-            let own = self.take_id()?;
+            let own = self.take_id(txn)?;
             let made_up = (&*def.name, &[][..], "pkey");
             let ids = (own, id);
             let name = self.claim_index(txn, &def.schema, None, made_up, ids, &|_| false);

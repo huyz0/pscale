@@ -88,7 +88,7 @@ impl Database {
         path: &[String],
     ) -> Result<(), Error> {
         let (of, old) = (table.def.id, table.rows.stored_under()?);
-        let heap = self.take_id()?;
+        let heap = self.take_id(txn)?;
         HEAPS.put(txn, self.id(), &[id_datum(of), id_datum(heap)])?;
         if old != 0 {
             self.mark(txn, old)?;
@@ -97,7 +97,7 @@ impl Database {
         self.replace(txn, (of, table.group), (old, heap)).await?;
         // What it says of the rows has their number in it.
         for i in &table.searches {
-            let id = self.take_id()?;
+            let id = self.take_id(txn)?;
             self.is_unnamed(txn, table, (i.id, &i.name), path).await?;
             self.hand_comments(txn, of, (i.id, id)).await?;
             self.forget_search(txn, (of, &table.def.schema), (i.id, &i.name))
@@ -116,7 +116,7 @@ impl Database {
         index: &IndexDef,
         path: &[String],
     ) -> Result<u32, Error> {
-        let id = self.take_id()?;
+        let id = self.take_id(txn)?;
         self.refer_by(txn, index.id, id).await?;
         self.is_unnamed(txn, table, (index.id, &index.name), path)
             .await?;

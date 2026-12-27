@@ -48,6 +48,7 @@ impl Txn {
             match now {
                 Committing::Done(r) => {
                     self.forgotten.store(true, Ordering::Relaxed);
+                    self.kept.over(false);
                     return r;
                 }
                 Committing::Wait => self.waiter.woken().await,

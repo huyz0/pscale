@@ -32,7 +32,7 @@ use kept::{apart, needed_as, search_path, together};
 pub(crate) const MAX_COLUMNS: usize = 1_600;
 
 /// The views of a catalog.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub(crate) struct Views {
     ids: BTreeMap<u32, Arc<ViewDef>>,
     names: BTreeMap<String, BTreeMap<String, u32>>,
@@ -296,7 +296,7 @@ impl Database {
                     let e = format!("column \"{c}\" specified more than once");
                     return Err(error(SqlState::DUPLICATE_COLUMN, e));
                 }
-                let id = self.take_id()?;
+                let id = self.take_id(txn)?;
                 if !self.claim(txn, schema, &name.name, id, VIEW).await? {
                     return Err(exists(&name.name));
                 }

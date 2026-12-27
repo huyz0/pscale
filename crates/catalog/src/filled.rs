@@ -66,11 +66,14 @@ impl Database {
             self.creation_schema(txn, &c.name, path).await?,
             &*c.name.name,
         );
-        let id = self.take_id()?;
+        let id = self.take_id(txn)?;
         let of = as_table(id, c.materialized);
         if !self.claim(txn, &schema, name, id, of).await? {
             return match c.if_not_exists {
-                true => Ok(Err(skipped_existing(name))),
+                true => {
+                    self.give_back(txn, id);
+                    Ok(Err(skipped_existing(name)))
+                }
                 false => Err(exists(name)),
             };
         }
