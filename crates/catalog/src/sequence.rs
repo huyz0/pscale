@@ -99,7 +99,7 @@ impl Database {
         (schema, table, column): (&str, &str, &str),
         path: &[String],
     ) -> Result<(SequenceDef, SequenceState), Error> {
-        let id = self.take_id()?;
+        let id = self.take_id(txn)?;
         let of = TableName {
             schema: Some(schema.to_string()),
             name: table.to_string(),
@@ -190,9 +190,10 @@ impl Database {
         state: SequenceState,
         own: &OwnNumbers,
     ) -> Result<(), Error> {
-        s.storage = self.take_id()?;
+        let is_new = s.storage == 0;
+        s.storage = self.take_id(txn)?;
         self.put_state(txn, s.storage, state)?;
-        own.begin(s.storage, state);
+        own.begin(s.storage, state, is_new.then_some(s.id));
         Ok(())
     }
 
@@ -205,9 +206,10 @@ impl Database {
         own: &OwnNumbers,
     ) -> Result<Option<Notice>, Error> {
         let schema = self.creation_schema(txn, &c.name, path).await?;
-        let (id, name) = (self.take_id()?, &*c.name.name);
+        let (id, name) = (self.take_id(txn)?, &*c.name.name);
         let free = self.claim(txn, &schema, name, id, 0).await?;
         if !free && c.if_not_exists {
+            self.give_back(txn, id);
             return Ok(Some(skipped_existing(name)));
         }
         self.have_schemas(txn, c.options.type_schema()).await?;

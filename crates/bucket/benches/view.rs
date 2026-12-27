@@ -1,14 +1,17 @@
 //! Reads over a bucket's files, warm: a point read of a compacted table and of one with L0
 //! files on top, an absent key, and a scan per row alone and under a memory overlay (AC-139); and 64
-//! rows known to be there, in files that lie apart and in files that lie over one another (AC-311).
+//! rows known to be there, in files that lie apart and in files that lie over one another (AC-311);
+//! and short reads by four threads at once, of files that lie over one another (AC-612).
 //! Reports time (criterion) and allocations per operation.
 
 use std::alloc::System;
 use std::hint::black_box;
 use std::ops::Bound;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
+use futures_util::FutureExt;
 use pscale_blob::block_on;
 use pscale_bucket::{At, Cursor, MergeScan, Parts, View};
 use pscale_sst::KeyRange;
@@ -132,6 +135,37 @@ fn scan_merged(w: &World, v: &Arc<View>, parts: &Parts) -> usize {
     bytes
 }
 
+/// Ten rows from the `i`th key on, of blocks that are all warm.
+fn scan_ten(v: &Arc<View>, i: u32) {
+    let range = KeyRange::new(&key(1, 1, i * 2), &key(1, 1, i * 2 + 20));
+    let mut c = Cursor::new(v.clone(), range, ts(99));
+    loop {
+        match c.advance().unwrap() {
+            At::Row => drop(black_box(c.lent().1.clone())),
+            At::Fill => c.fill().now_or_never().expect("all is warm").unwrap(),
+            At::End => break,
+        }
+    }
+}
+
+/// How long four threads take for `n` of `op` each, with keys far apart.
+fn by_threads(n: u64, op: impl Fn(u32) + Sync) -> Duration {
+    let start = Instant::now();
+    std::thread::scope(|s| {
+        for t in 0..4 {
+            let op = &op;
+            s.spawn(move || {
+                let mut i = t * 50_021;
+                for _ in 0..n {
+                    i = (i + 7_919) % (KEYS - 10);
+                    op(i);
+                }
+            });
+        }
+    });
+    start.elapsed()
+}
+
 fn bench(c: &mut Criterion) {
     let mut g = c.benchmark_group("view");
     for l0 in [0, 4, 8] {
@@ -164,6 +198,32 @@ fn bench(c: &mut Criterion) {
             b.iter(|| black_box(scan_merged(&w, &v, &parts)))
         });
     }
+    g.throughput(Throughput::Elements(1));
+    let (w, v) = view(4);
+    // All of it is warm for the threads, which wait for nothing.
+    for i in 0..KEYS {
+        black_box(block_on(&w.time, v.get(&key(1, 1, i * 2), ts(99))).unwrap());
+    }
+    let mut all = Cursor::new(v.clone(), KeyRange::all(), ts(99));
+    loop {
+        match all.advance().unwrap() {
+            At::Row => {}
+            At::Fill => block_on(&w.time, all.fill()).unwrap(),
+            At::End => break,
+        }
+    }
+    // What the threads share is what the bucket counts.
+    g.bench_function("scan_10_by_4_threads", |b| {
+        b.iter_custom(|n| by_threads(n, |i| scan_ten(&v, i)))
+    });
+    g.bench_function("get_by_4_threads", |b| {
+        b.iter_custom(|n| {
+            by_threads(n, |i| {
+                let got = v.get(&key(1, 1, i * 2), ts(99)).now_or_never();
+                black_box(got.expect("all is warm").unwrap());
+            })
+        })
+    });
     g.throughput(Throughput::Elements(64));
     for (name, (w, v)) in [("apart", apart()), ("over", view(3))] {
         // The rows of a join's key: every 40th.

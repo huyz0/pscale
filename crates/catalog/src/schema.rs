@@ -118,17 +118,21 @@ impl Schemas {
 impl Snapshot {
     /// All of [`Self::schemas`]: the same allocation in one catalog.
     pub fn schema_set(&self) -> &Arc<Schemas> {
-        &self.schemas
+        &self.defined.schemas
     }
 
     /// The schemas by name, but for the system's.
     pub fn schemas(&self) -> impl Iterator<Item = (&str, Schema)> {
-        self.schemas.all.iter().map(|(name, s)| (&**name, *s))
+        self.defined
+            .schemas
+            .all
+            .iter()
+            .map(|(name, s)| (&**name, *s))
     }
 
     /// The schema `name`, if it is not one of the system's.
     pub fn schema(&self, name: &str) -> Option<Schema> {
-        self.schemas.all.get(name).copied()
+        self.defined.schemas.all.get(name).copied()
     }
 
     /// The name of schema `id`, likewise.
@@ -140,7 +144,7 @@ impl Snapshot {
 
     /// Whether there is a schema `name`, which may be the system's.
     pub fn has_schema(&self, name: &str) -> bool {
-        is_system(name) || self.schemas.all.contains_key(name)
+        is_system(name) || self.defined.schemas.all.contains_key(name)
     }
 
     /// That there is no relation `name`, or not even its schema.
@@ -290,7 +294,7 @@ impl Database {
         };
         let id = match name == PUBLIC && is_free().await? {
             true => PUBLIC_ID,
-            false => self.take_id()?,
+            false => self.take_id(txn)?,
         };
         let open = false;
         self.put_schema(txn, name, Some(Schema { id, owner, open }))?;

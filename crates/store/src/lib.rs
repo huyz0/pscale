@@ -30,6 +30,7 @@ mod error;
 mod few;
 mod files;
 mod group;
+mod kept;
 mod keys;
 mod lapse;
 mod lock;
@@ -58,6 +59,7 @@ pub use cut::{MAX_PARTS, PART_KEYS};
 pub use error::StoreError;
 pub use files::FileSettings;
 
+pub use kept::Kept;
 pub use keys::{BoxedAead, Keys};
 pub use many::LOOKUPS;
 pub use member::{Cluster, Peers};

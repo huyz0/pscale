@@ -15,7 +15,7 @@ use crate::stored::{At, corrupt};
 use crate::{Database, Error};
 
 /// A table with what the planner need not know.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Table {
     /// What plans are made from: without the indexes that the reader's snapshot is older than.
     pub def: Arc<TableDef>,

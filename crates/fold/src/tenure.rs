@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
-use pscale_bucket::{Fence, View};
+use pscale_bucket::{Fence, View, Waste};
 
 use crate::error::FoldError;
 use crate::objects::Named;
@@ -62,12 +62,36 @@ impl Tenure {
 
 /// The views of one bucket alive on this node, whichever tenure made them: one for each bucket
 /// and node, kept across tenures. No object they name is deleted by this node.
-#[derive(Debug, Default)]
-pub struct Held(Mutex<Vec<Weak<View>>>);
+#[derive(Debug)]
+pub struct Held {
+    views: Mutex<Vec<Weak<View>>>,
+    /// What reads of them did in vain.
+    waste: Arc<Waste>,
+}
+
+impl Default for Held {
+    /// No merge costs less than a second of a core: it takes two PUTs.
+    fn default() -> Self {
+        Self::waiting_for(1_000_000_000)
+    }
+}
 
 impl Held {
+    /// The first look at what reads waste is for after `least` nanoseconds of it.
+    pub fn waiting_for(least: u64) -> Self {
+        Self {
+            views: Mutex::default(),
+            waste: Arc::new(Waste::new(least)),
+        }
+    }
+
+    /// Where the views count what reads do in vain.
+    pub fn waste(&self) -> &Arc<Waste> {
+        &self.waste
+    }
+
     fn views(&self) -> std::sync::MutexGuard<'_, Vec<Weak<View>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.views.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Counts `view`, which a read loaded itself; a folder's own are counted already.

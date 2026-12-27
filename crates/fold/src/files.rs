@@ -96,11 +96,13 @@ impl<Z> std::fmt::Debug for Files<Z> {
 impl<Z: ZoneExtractor + Clone> Files<Z> {
     /// `bucket`'s files.
     pub fn new(bucket: u64, shared: Shared<Z>) -> Self {
+        // No merge takes fewer PUTs than two.
+        let least = 2_000 * shared.settings.dead.prices.put;
         Self {
             bucket,
             indexes: shared.indexes.as_ref().map(|of| of(bucket)),
             shared,
-            held: Arc::default(),
+            held: Arc::new(Held::waiting_for(least.max(1))),
             first: Mutex::new(None),
             folder: Mutex::new(None),
             new_files: AtomicUsize::new(0),
@@ -126,7 +128,8 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
 
     fn view(&self, l: &Loaded) -> View {
         let s = &self.shared.storage;
-        View::new(l.manifest.clone(), &s.cache, s.keys.clone())
+        let view = View::new(l.manifest.clone(), &s.cache, s.keys.clone());
+        view.counted_in(self.held.waste().clone())
     }
 
     /// Shares `view`: no object it names is deleted while it is held.
@@ -174,8 +177,12 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
         let mut slot = self.folder.lock().await;
         let fence = tenure.fence();
         if slot.as_ref().is_none_or(|f| f.tenure().fence() != fence) {
-            // What an earlier leadership counted says nothing of now.
+            // What an earlier leadership counted says nothing of now. What reads wasted before the first is what
+            // may have brought it here.
             self.new_files.store(0, Relaxed);
+            if slot.is_some() {
+                self.held.waste().forget();
+            }
             let known = host.work().known;
             let from = self.start(tenure, &known).await?;
             let s = &self.shared;
@@ -198,6 +205,11 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
         let done = maintain(host, folder).await;
         self.new_files.store(folder.new_files(), Relaxed);
         done
+    }
+
+    /// Whether reads did so much in vain that a merge may be due.
+    pub fn is_wasteful(&self) -> bool {
+        self.shared.settings.for_reads && self.held.waste().is_due()
     }
 
     /// How many new files the last round left that are still to be merged, whether it ended or failed.

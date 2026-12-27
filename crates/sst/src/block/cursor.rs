@@ -48,6 +48,8 @@ pub struct Settled {
     pub key: Vec<u8>,
     /// It is the one the cursor is on.
     pub fresh: bool,
+    /// Entries passed that are no rows: deletes, and older versions of the keys settled.
+    pub passed: u64,
 }
 
 impl Settled {
@@ -156,6 +158,7 @@ impl BlockCursor {
             if again && settled.fresh {
                 c.take(8 + 1 + vlen)?;
                 self.next += c.pos();
+                settled.passed += 1;
                 continue;
             }
             if let Some(until) = until
@@ -190,8 +193,12 @@ impl BlockCursor {
                 head: Slack::new(&self.key, base),
                 tail: Slack::new(&entries[suffix_at..], unshared),
             };
-            if settled.fresh && kind == Kind::Put && !row(key, from..from + vlen) {
-                break;
+            if settled.fresh {
+                if kind != Kind::Put {
+                    settled.passed += 1;
+                } else if !row(key, from..from + vlen) {
+                    break;
+                }
             }
         }
         self.go_on(base, entries, tail);
@@ -396,7 +403,7 @@ mod tests {
             (0..=first).for_each(|_| assert!(c.advance(entries).unwrap()));
             // The key it is on is settled if this version of it, or one before, is seen.
             let seen = |i: usize| all[i].1 <= at;
-            let mut settled = Settled { key: vec![], fresh: seen(first) };
+            let mut settled = Settled { fresh: seen(first), ..Settled::default() };
             let below = |k: &[u8]| until.as_ref().is_none_or(|u| k < &u[..]);
             // The cursor is on an entry below `until`, as its callers have it.
             prop_assume!(below(&all[first].0));

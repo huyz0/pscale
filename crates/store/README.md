@@ -2,6 +2,7 @@
 
 The async handle over a node's groups (decisions OQ-57, OQ-69): behind one lock lie the log's node and, for each
 group, its transaction engine. A `Store` is one group of it, and a `Txn` one session's open transaction.
+What somebody keeps with one (`Txn::keep`) hears once how it ended; a commit may be under way still when its session is gone.
 
 - **The lock** is held for one engine operation or one `Chunk` of a scan (64 KiB or 1,024 rows),
   never while the log is written or synced, nor across a wait. Two costs are left under it: the

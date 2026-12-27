@@ -189,7 +189,7 @@ impl Change<'_> {
         for r in changed {
             for (c, _) in left.extract_if(.., |(_, reads)| reads.contains(&r.column)) {
                 let again = CheckDef {
-                    id: self.db.take_id()?,
+                    id: self.db.take_id(self.txn)?,
                     expr: retyped_check(c, old, def)?,
                     ..c.clone()
                 };

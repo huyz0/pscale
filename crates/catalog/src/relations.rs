@@ -134,12 +134,12 @@ impl Made {
 impl Snapshot {
     /// The view with this id.
     pub fn view_with(&self, id: u32) -> Option<&Arc<ViewDef>> {
-        self.views.by_id(id)
+        self.defined.views.by_id(id)
     }
 
     /// Its views, by id.
     pub fn views(&self) -> impl ExactSizeIterator<Item = &Arc<ViewDef>> {
-        self.views.all()
+        self.defined.views.all()
     }
 
     /// Its materialized views, by id.
@@ -156,23 +156,23 @@ impl Snapshot {
     /// The view or materialized view with this id.
     pub fn stored_query(&self, id: u32) -> Option<&ViewDef> {
         let made = || Some(&self.by_id(id)?.def.made.as_ref()?.view);
-        self.views.by_id(id).map(|v| &**v).or_else(made)
+        self.defined.views.by_id(id).map(|v| &**v).or_else(made)
     }
 
     /// What the query of view or materialized view `id` needs of which relations of the database, in their order.
     pub fn view_needs(&self, id: u32) -> &[(u32, Needed)] {
-        self.views.needs(id)
+        self.defined.views.needs(id)
     }
 
     fn indexes(&self) -> &Made {
-        self.indexes.0.get_or_init(|| Made::of(self))
+        self.defined.indexes.0.get_or_init(|| Made::of(self))
     }
 
     /// The table, sequence, view, index or key that is called `name` in `schema`.
     pub fn relation(&self, schema: &str, name: &str) -> Option<u32> {
         let table = self.find(schema, name).map(|t| t.def.id);
         let found = table.or_else(|| self.find_sequence(schema, name).map(|s| s.id));
-        let found = found.or_else(|| self.views.find(schema, name).map(|v| v.id));
+        let found = found.or_else(|| self.defined.views.find(schema, name).map(|v| v.id));
         found.or_else(|| self.indexes().ids.get(schema)?.get(name).copied())
     }
 
@@ -190,7 +190,7 @@ impl Snapshot {
         if let Some(s) = self.sequence_by_id(id) {
             return Some((&s.schema, &s.name));
         }
-        if let Some(v) = self.views.by_id(id) {
+        if let Some(v) = self.defined.views.by_id(id) {
             return Some((&v.schema, &v.name));
         }
         let (table, name) = self.indexes().names.get(&id)?;
@@ -213,7 +213,7 @@ impl Catalog for Snapshot {
     }
 
     fn view(&self, schema: &str, name: &str) -> Option<Arc<ViewDef>> {
-        self.views.find(schema, name).cloned()
+        self.defined.views.find(schema, name).cloned()
     }
 
     fn table_by_id(&self, id: u32) -> Option<Arc<TableDef>> {

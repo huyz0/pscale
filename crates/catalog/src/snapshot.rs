@@ -1,8 +1,10 @@
 //! The catalog as of one version.
 
+mod defined;
 mod read;
 mod search;
 
+pub(crate) use self::defined::{Defined, Sequences};
 use self::read::{leave_to_parents, read_divisions, read_foreign, share_identities, whole_indexes};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,7 +22,6 @@ use pscale_store::Txn;
 use crate::comment::Comments;
 use crate::database::is_private;
 use crate::divide::Part;
-use crate::relations::Indexes;
 use crate::schema::Schemas;
 use crate::sequence::read_sequence;
 use crate::stored::{
@@ -51,31 +52,26 @@ pub struct Snapshot {
     pub(crate) version: u64,
     /// The newest version in it that was committed.
     pub(crate) committed: u64,
-    names: BTreeMap<String, BTreeMap<String, Arc<Table>>>,
-    ids: BTreeMap<u32, Arc<Table>>,
-    pub(crate) indexes: Indexes,
-    sequences: Arc<Sequences>,
-    pub(crate) views: Arc<Views>,
+    /// What other databases may have the same of.
+    pub(crate) defined: Arc<Defined>,
     pub(crate) comments: Arc<Comments>,
-    pub(crate) schemas: Arc<Schemas>,
-}
-
-#[derive(Debug, Default)]
-struct Sequences {
-    ids: BTreeMap<u32, Arc<SequenceDef>>,
-    names: BTreeMap<String, BTreeMap<String, u32>>,
 }
 
 impl Snapshot {
     /// The catalog of these tables, for tests and benchmarks.
     pub fn of(version: u64, tables: impl IntoIterator<Item = Table>) -> Snapshot {
-        let mut out = Snapshot {
+        let defined = Defined::of(
+            tables.into_iter().map(Arc::new),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+        );
+        Snapshot {
             version,
             committed: version,
-            ..Snapshot::default()
-        };
-        tables.into_iter().for_each(|t| out.insert(Arc::new(t)));
-        out
+            defined: Arc::new(defined),
+            comments: Arc::default(),
+        }
     }
 
     /// The newest version in it that was committed: whatever was defined up to then it knows. That of one which
@@ -91,12 +87,12 @@ impl Snapshot {
 
     /// The table `name` in `schema`.
     pub fn find(&self, schema: &str, name: &str) -> Option<&Arc<Table>> {
-        self.names.get(schema)?.get(name)
+        self.defined.names.get(schema)?.get(name)
     }
 
     /// The table with this id.
     pub fn by_id(&self, id: u32) -> Option<&Arc<Table>> {
-        self.ids.get(&id)
+        self.defined.ids.get(&id)
     }
 
     /// The partitions of table `of`, in Postgres's order.
@@ -107,17 +103,17 @@ impl Snapshot {
 
     /// The sequence `name` in `schema`.
     pub fn find_sequence(&self, schema: &str, name: &str) -> Option<&Arc<SequenceDef>> {
-        self.sequence_by_id(*self.sequences.names.get(schema)?.get(name)?)
+        self.sequence_by_id(*self.defined.sequences.names.get(schema)?.get(name)?)
     }
 
     /// The sequence with this id.
     pub fn sequence_by_id(&self, id: u32) -> Option<&Arc<SequenceDef>> {
-        self.sequences.ids.get(&id)
+        self.defined.sequences.ids.get(&id)
     }
 
     /// Its sequences, by id.
     pub fn sequences(&self) -> impl Iterator<Item = &Arc<SequenceDef>> {
-        self.sequences.ids.values()
+        self.defined.sequences.ids.values()
     }
 
     /// The newest catalog, with what `txn` itself has defined. Its parts are read one after another,
@@ -137,6 +133,7 @@ impl Snapshot {
     /// table alone, so several may be.
     pub fn has_constraint(&self, schema: &str, name: &str) -> bool {
         let tables = self
+            .defined
             .names
             .get(schema)
             .into_iter()
@@ -146,31 +143,23 @@ impl Snapshot {
 
     /// Its tables, by id.
     pub fn tables(&self) -> impl ExactSizeIterator<Item = &Arc<Table>> {
-        self.ids.values()
+        self.defined.ids.values()
     }
 
     /// Table `id` alone.
-    pub(crate) fn into_table(mut self, id: u32) -> Option<Table> {
-        self.names.clear();
-        Arc::into_inner(self.ids.remove(&id)?)
-    }
-
-    fn insert(&mut self, t: Arc<Table>) {
-        let schema = self.names.entry(t.def.schema.clone()).or_default();
-        schema.insert(t.def.name.clone(), Arc::clone(&t));
-        self.ids.insert(t.def.id, t);
+    pub(crate) fn into_table(self, id: u32) -> Option<Table> {
+        let mut defined = Arc::into_inner(self.defined)?;
+        defined.names.clear();
+        Arc::into_inner(defined.ids.remove(&id)?)
     }
 
     /// The same catalog under `version`, its planner not told of what is `later` than the rows.
     pub(crate) fn hiding(&self, version: u64, later: &Later) -> Snapshot {
-        let mut out = Snapshot {
-            version,
-            committed: self.committed,
-            sequences: Arc::clone(&self.sequences),
-            views: Arc::clone(&self.views),
-            comments: Arc::clone(&self.comments),
-            schemas: Arc::clone(&self.schemas),
-            ..Snapshot::default()
+        let mut out = Defined {
+            sequences: Arc::clone(&self.defined.sequences),
+            views: Arc::clone(&self.defined.views),
+            schemas: Arc::clone(&self.defined.schemas),
+            ..Defined::default()
         };
         for t in self.tables() {
             let mut shown = Vec::with_capacity(t.def.indexes.len());
@@ -218,7 +207,12 @@ impl Snapshot {
                 })
             });
         }
-        out
+        Snapshot {
+            version,
+            committed: self.committed,
+            defined: Arc::new(out),
+            comments: Arc::clone(&self.comments),
+        }
     }
 
     /// Whether `id` is a table, and `p` makes it a partition of one that is divided.
@@ -340,13 +334,7 @@ impl Snapshot {
         if only.is_none() {
             leave_to_parents(&foreign, &mut referred, &parts);
         }
-        let mut out = Snapshot {
-            version,
-            committed: version,
-            sequences: Arc::new(sequences),
-            views: Arc::new(views),
-            ..Snapshot::default()
-        };
+        let (sequences, views) = (Arc::new(sequences), Arc::new(views));
         let mut tables = Vec::new();
         for row in TABLES.all(txn, db, at, only).await?.iter() {
             let mut c = Cursor::new(row);
@@ -437,9 +425,21 @@ impl Snapshot {
             });
         }
         share_identities(&mut tables);
-        for t in tables {
-            out.insert(Arc::new(t));
-        }
+        let schemas = match only {
+            None => Arc::new(Schemas::load(txn, db, at).await?),
+            Some(_) => Arc::default(),
+        };
+        let mut out = Snapshot {
+            version,
+            committed: version,
+            defined: Arc::new(Defined::of(
+                tables.into_iter().map(Arc::new),
+                sequences,
+                views,
+                schemas,
+            )),
+            comments: Arc::default(),
+        };
         // What is left belongs to no table.
         let left = [
             columns.is_empty(),
@@ -459,7 +459,6 @@ impl Snapshot {
             return Err(corrupt());
         }
         if only.is_none() {
-            out.schemas = Arc::new(Schemas::load(txn, db, at).await?);
             out.comments = Arc::new(Comments::load(txn, db, at, &out).await?);
         }
         Ok(out)

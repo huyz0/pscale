@@ -10,6 +10,7 @@ use pscale_txn::{Current, Engine, Insert, Known, LockMode, Memory, Step, TxnErro
 use tokio::runtime::{Handle, RuntimeFlavor};
 
 use crate::chunk::fill;
+use crate::kept::Keeps;
 use crate::merge::is_known;
 use crate::part::{Across, Tell};
 use crate::pin::Pin;
@@ -75,6 +76,7 @@ pub struct Txn {
     pub(crate) across: Option<Arc<Across>>,
     /// The store has nothing of it left.
     pub(crate) forgotten: AtomicBool,
+    pub(crate) kept: Keeps,
 }
 
 /// Runs `f`, which blocks the thread (a disk write, a long scan), letting the runtime move its
@@ -103,6 +105,7 @@ impl Txn {
             across: None,
             open: AtomicBool::new(true),
             forgotten: AtomicBool::new(false),
+            kept: Keeps::default(),
         }
     }
 
@@ -469,6 +472,7 @@ impl Txn {
         if self.closes() {
             self.store.end(self.id, true);
             self.forgotten.store(true, Ordering::Relaxed);
+            self.kept.over(true);
         }
     }
 
@@ -489,7 +493,9 @@ pub(crate) fn check_key(key: &[u8]) {
 impl Drop for Txn {
     fn drop(&mut self) {
         if !*self.forgotten.get_mut() {
-            self.store.end(self.id, *self.open.get_mut());
+            let open = *self.open.get_mut();
+            self.store.end(self.id, open);
+            self.kept.over(open);
         }
     }
 }

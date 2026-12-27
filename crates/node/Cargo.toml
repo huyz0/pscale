@@ -71,6 +71,10 @@ harness = false
 name = "contend"
 harness = false
 
+[[bench]]
+name = "same_schema"
+harness = false
+
 [package.metadata.pscale]
 cold = "wiring: each statement runs in the crates it joins; the sessions' benchmarks are pscale-gateway's"
 

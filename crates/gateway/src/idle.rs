@@ -74,6 +74,9 @@ impl Gateway {
             drop(unsettled);
             closed += tenure.open.close_idle(now, after).0;
         }
+        if closed > 0 {
+            self.definitions().sweep();
+        }
         closed
     }
 
