@@ -1,6 +1,6 @@
 # Auto-tuning: what pscale adjusts by itself, and how
 
-**Status:** v0.2, 2026-12-26: the defects of §2 are fixed, and scans go around stretches of deleted rows (§3.2); the rest is a design. Decisions:
+**Status:** v0.2, 2026-12-26: the defects of §2 are fixed, and scans go around stretches of deleted rows and merges start for what reads waste (§3.2); the rest is a design. Decisions:
 [OQ-110](../decisions.md#oq-110-how-reads-get-past-many-deleted-rows) (deleted rows in the way),
 [OQ-94](../decisions.md#oq-94-what-tunes-the-database-rules-or-machine-learning) (rules or machine learning),
 [OQ-95](../decisions.md#oq-95-how-merging-and-memory-tune-themselves) (merging and memory),
@@ -69,7 +69,7 @@ These are cell settings with the list prices as defaults. A volume cell (OQ-59) 
 
 | Reason | Waste | Counted by |
 |---|---|---|
-| **Reads look in too many files** | the CPU of each file a lookup or scan asked beyond the run | the read, once a batch, in the bucket's memory |
+| **Reads look in too many files** | the CPU of each file a lookup or scan asked beyond the first | the read, once a batch, in the bucket's memory |
 | **Reads walk over dead rows** | the CPU of versions and tombstones passed over that lie **below the bucket's GC horizon**, so that a merge now would drop them | the scan, once a batch |
 | **Dead bytes are stored** | their price over time | no one: the time at which it reaches the merge's cost is known when a file is written |
 

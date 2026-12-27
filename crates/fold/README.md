@@ -18,6 +18,7 @@ and deleting what no manifest names (decision OQ-58).
   are every SST touching its range.
 - `compact::dead` says when dead rows alone are worth a merge, from the files' counts and timestamps (OQ-95),
   so that rows deleted from a bucket nobody writes to go as well.
+- `compact::reads` picks the merge that reads have paid for by what they did in vain (`pscale_bucket::Waste`).
 - `compact::run` streams the inputs through a k-way merge, drops what no snapshot at or above
   the job's horizon can see (decision OQ-54), and writes zstd SSTs cut at database prefixes. It
   leaves out revoked databases (their rows stay in pinned entries) and data under manifest

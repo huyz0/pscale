@@ -4454,6 +4454,8 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
   for a bucket that is written to: 17 PUTs and 100 GETs for 256 MiB, under $0.01 a year. *Not chosen:* a limit only from a tenth of the bytes on, as first
   designed, since the tenth would be of the estimate.
   The merge takes the whole bucket (256 MiB), which also makes it a bottom job.
+- **What reads waste starts a merge since 2026-12-27** (M11 merging). Counted are looks in files beyond the first, 160 ns each, and dead entries passed, 40 ns each; those that a snapshot or the retention keeps count apart until they may go. The counter is the
+  bucket's, in the leader's memory, and starts anew with each leadership. `storage.merge_for_reads` turns it off.
 - **The merge ratio is fixed** for all buckets: since 2026-12-25 L0 goes into the run at 18% of its bytes, before 10%, and five new files alike in size make one, before all of them at eight. That revises
   OQ-54's numbers, not its rules. A byte is written 9.7 times instead of 18 with folds of 256 KiB, 5.8 instead of 8.3 with 16 MiB, and point reads take at most 1.1 times as long, worked out from the number of files and the measured cost of each.
   *Not chosen:* 20% and eight files, as first designed. It writes less (7.8), but leaves twice as many small files, and measured reads took 1.4 times as long.

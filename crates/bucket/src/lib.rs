@@ -18,6 +18,7 @@ pub mod store;
 mod tail;
 mod tap;
 mod view;
+mod waste;
 
 pub use cursor::{At, Cursor, READ_BLOCKS, SCAN_BYTES};
 pub use few::FewRows;
@@ -34,3 +35,4 @@ pub use sheet::{Added, Sheet, SheetWriter};
 pub use store::{ManifestStore, ObjectManifests, StoreError, Swap};
 pub use tap::{COPIED_AT_ONCE, COPIED_BYTES, Taken, Tap, Tapped, Untapped};
 pub use view::{Fences, Found, View, is_gone};
+pub use waste::{LOOK, Reach, Waste, Wasted};

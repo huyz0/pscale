@@ -11,6 +11,7 @@ mod heap;
 mod input;
 mod output;
 mod plan;
+pub mod reads;
 
 pub use dead::{DeadRows, Prices};
 pub use plan::{Policy, l0_files, plan};
