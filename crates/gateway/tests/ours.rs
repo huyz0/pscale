@@ -73,6 +73,7 @@ fn settings_of_an_extension_have_a_kind_and_bounds() {
         "ivfflat.probes | integer | null | 1 | 32768",
         "pscale.fragments | bool | null | null | null",
         "pscale.plan_feedback | bool | null | null | null",
+        "pscale.share_plans | bool | null | null | null",
     ];
     assert_eq!(all, want);
 }

@@ -6,12 +6,13 @@
 
 mod course;
 mod notes;
+mod part;
 pub(crate) mod shape;
 
-pub(crate) use course::Part;
-pub(crate) use course::{Apart, Next};
-pub use course::{Learn, RowsNow};
+pub(crate) use course::{Apart, Next, Owed};
+pub use course::{Learn, Learner, RowsNow};
 pub(crate) use notes::{Counted, Notes};
+pub(crate) use part::Part;
 use shape::{Atom, Key};
 
 use std::collections::BTreeMap;

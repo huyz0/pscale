@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use pscale_exec::plan::TableRef;
 use pscale_exec::row::{Lacked, Short};
+use pscale_sql::cache::Common;
 use pscale_sql::foreign::{ForeignKey, RefAction};
 use pscale_sql::plan::table_ref;
 use pscale_sql::search::SearchIndex;
@@ -83,6 +84,13 @@ impl Snapshot {
     /// Whether it is what one transaction sees and not one of the versions that were committed.
     pub fn is_private(&self) -> bool {
         is_private(self.version)
+    }
+
+    /// The plans that its database has in common with those whose schema is the same; none if it is what one
+    /// transaction sees.
+    pub fn plans(&self) -> Option<&Arc<Common>> {
+        let room = self.defined.room.as_ref()?;
+        Some(self.defined.plans.get_or_init(|| room.set()))
     }
 
     /// The table `name` in `schema`.

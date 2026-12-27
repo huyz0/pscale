@@ -31,6 +31,7 @@ fn literals_and_their_classes() {
         ]
     );
     assert_eq!(classes("select 1;  ").unwrap(), [("1", Class::Int4)]);
+    assert_eq!(classes("select $12+$3,4").unwrap(), [("4", Class::Int4)]);
 }
 
 #[test]
@@ -41,8 +42,9 @@ fn forms_it_does_not_model_give_up() {
         "select E'a'",
         "select x'1f'",
         "select U&'a'",
-        "select $1",
         "select $$a$$",
+        "select $a$1$a$",
+        "select $",
         "select 0x1f",
         "select 1_000",
         "select 1e",

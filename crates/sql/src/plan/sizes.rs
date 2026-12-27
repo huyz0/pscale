@@ -68,6 +68,19 @@ impl Sizes {
         })
     }
 
+    /// Whether a plan for these is one for tables as large as `other`, which are the same tables.
+    pub(crate) fn are_like(&self, other: &Sizes) -> bool {
+        self.0.len() == other.0.len() && { self.0.iter().zip(&other.0) }.all(|((_, a), (_, b))| {
+            match (a, b) {
+                (Some(a), Some(b)) => {
+                    let (a, b) = (a.max(1.0), b.max(1.0));
+                    a <= MUCH * b && b <= MUCH * a
+                }
+                (a, b) => a.is_none() && b.is_none(),
+            }
+        })
+    }
+
     /// Writes them to the tables that `rel` reads.
     pub(super) fn note(&self, rel: &mut Rel) {
         if self.0.is_empty() {

@@ -2,9 +2,9 @@
 //! same constants a statement does about the work that it would in the best order (NFR-O12). Work is
 //! counted here by what the nodes of the plan did, not by what the planner believes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use pscale_exec::batch::Batch;
 use pscale_exec::memory::MemoryBudget;
@@ -14,7 +14,7 @@ use pscale_exec::scalar::Style;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::testgen::source::MemSource;
 use pscale_exec::types::Datum;
-use pscale_sql::cache::{CacheKey, PlanCache};
+use pscale_sql::cache::{CacheKey, Common, CommonRoom, PlanCache};
 use pscale_sql::feedback::History;
 use pscale_sql::plan::{PlanSettings, Program, table_ref};
 use pscale_sql::{Catalog, Constraint, MemCatalog, Settings, TableDef};
@@ -84,15 +84,21 @@ impl Case {
     fn new(seed: u64, tables: usize) -> Case {
         let mut random = Random(seed);
         let star = random.below(2) == 0;
-        let mut of = MemCatalog::new();
-        let mut source = MemSource::new();
-        let mut rows = BTreeMap::new();
-        let sizes: Vec<usize> = (0..tables)
+        let sizes: Vec<usize> = { 0..tables }
             .map(|t| match (star, t) {
                 (true, 0) => 4_000,
                 _ => [100, 400, 1_500][random.below(3)],
             })
             .collect();
+        Case::of(random, sizes, star)
+    }
+
+    /// With so many rows in each table.
+    fn of(mut random: Random, sizes: Vec<usize>, star: bool) -> Case {
+        let tables = sizes.len();
+        let mut of = MemCatalog::new();
+        let mut source = MemSource::new();
+        let mut rows = BTreeMap::new();
         for t in 0..tables {
             let refs: Vec<String> = (0..COLUMNS - 2).map(|i| format!(", r{i} int4")).collect();
             let refs = refs.concat();
@@ -207,7 +213,9 @@ fn work(p: &P, watch: &Watch, sizes: &BTreeMap<u32, f64>) -> f64 {
 
 struct Session<'a> {
     case: &'a Case,
-    cache: PlanCache,
+    lent: bool, // Its last run was by a common plan.
+    cache: Mutex<PlanCache>,
+    common: Option<Arc<Common>>,
     key: CacheKey,
 }
 
@@ -215,7 +223,9 @@ impl Session<'_> {
     fn new(case: &Case, plan: PlanSettings) -> Session<'_> {
         Session {
             case,
-            cache: PlanCache::new(1 << 24),
+            lent: false,
+            cache: Mutex::new(PlanCache::new(1 << 24)),
+            common: None,
             key: CacheKey {
                 database: 1,
                 catalog_version: case.db.version(),
@@ -232,17 +242,16 @@ impl Session<'_> {
     fn run(&mut self, sql: &str) -> (i64, f64) {
         let db = &self.case.db;
         let env = Env::default();
-        let hit = self
-            .cache
-            .plan(db, &Settings::default(), &self.key, sql, &env);
-        let hit = hit.unwrap();
+        let (plans, settings) = ((&self.cache, self.common.as_deref()), Settings::default());
+        let hit = PlanCache::plan_shared(plans, db, &settings, &self.key, sql, &env).unwrap();
+        self.lent = hit.is_common();
         let Program::Read(query) = &hit.plan.generic.program else {
             panic!("a SELECT")
         };
-        let params: Arc<[Datum]> = hit.params.into();
+        let params: Arc<[Datum]> = hit.params.clone().into();
         let watch = Arc::new(Watch::new(|| 0));
         let sizes = db.rows.clone();
-        let learn = hit.plan.generic.learn.as_ref();
+        let learn = hit.learner();
         let settings = RunSettings {
             params: Arc::clone(&params),
             style: Style::default(),
@@ -404,4 +413,88 @@ fn four_tables_are_joined_well_for_constants_that_take_turns() {
 #[test]
 fn five_tables_are_joined_well_for_constants_that_take_turns() {
     in_turns(5);
+}
+
+/// AC-807: databases with one schema and tables of about the same sizes, but other rows, share plans. Their statements
+/// take turns, with constants that keep one row, few or most, which most databases soon find off and have plans of
+/// their own for. They do no more work than with sharing off, and after a database's first run at most one in a
+/// hundred by a shared plan does over a tenth more. The largest table has up to twice `PSCALE_ROWS` rows.
+fn shared(tables: usize) {
+    let seeds = std::env::var("PSCALE_SEEDS").map_or(20, |n| n.parse().unwrap());
+    let (mut runs, mut dearer, mut cheaper, mut works) = (0, 0, 0, [0.0; 2]);
+    let most = std::env::var("PSCALE_ROWS").map_or(1_500_usize, |n| n.parse().unwrap());
+    let (mut lent, mut lent_dearer) = (0, 0);
+    for seed in 0..seeds {
+        let room = CommonRoom::new(16 << 20);
+        let common = room.set();
+        // About as many rows in each: from 10 to the most, few as often as many, and half to twice that.
+        let share = |random: &mut Random| random.below(1_000) as f64 / 1_000.0;
+        let mut random = Random(seed + 7_000);
+        let usual: Vec<f64> = (0..tables)
+            .map(|_| 10.0 * (most as f64 / 10.0).powf(share(&mut random)))
+            .collect();
+        // Twice each, as what one counted is not for the other to know.
+        let case = |d: u64| {
+            let mut random = Random(seed * 100 + d);
+            let size = |n: &f64| (n * 2_f64.powf(2.0 * share(&mut random) - 1.0)) as usize;
+            let sizes = usual.iter().map(size).collect();
+            Case::of(random, sizes, seed % 2 == 0)
+        };
+        let cases: Vec<[Case; 2]> = (0..6).map(|d| [case(d), case(d)]).collect();
+        let session = |d: usize, common: Option<&Arc<Common>>| {
+            let mut s = Session::new(
+                &cases[d][usize::from(common.is_none())],
+                PlanSettings::default(),
+            );
+            s.key.database = d as u64 + 1;
+            s.common = common.cloned();
+            s
+        };
+        let mut all: Vec<[Session<'_>; 2]> = (0..cases.len())
+            .map(|d| [session(d, Some(&common)), session(d, None)])
+            .collect();
+        let mut random = Random(seed ^ 99);
+        let mut new: BTreeSet<usize> = (0..all.len()).collect();
+        for _ in 0..200 {
+            let d = random.below(all.len());
+            // Most ask for what is common, as most tenants do.
+            let k: Vec<i32> = (0..tables)
+                .map(|_| [2, 2, 2, 1, 0][random.below(5)])
+                .collect();
+            let sql = cases[d][0].sql(&k);
+            let [(rows, with), (same, without)] = all[d].each_mut().map(|s| s.run(&sql));
+            assert_eq!(rows, same, "{sql}");
+            runs += 1;
+            let over = with > 1.1 * without + LITTLE;
+            dearer += usize::from(over);
+            let counts = !new.remove(&d) && all[d][0].lent; // Of first runs both plans are guesses.
+
+            lent += usize::from(counts);
+            lent_dearer += usize::from(counts && over);
+            cheaper += usize::from(without > 1.1 * with + LITTLE);
+            works[0] += with;
+            works[1] += without;
+        }
+    }
+    let said = format!(
+        "{dearer} of {runs} dearer, {cheaper} cheaper; {lent_dearer} of {lent} by common plans later; work {works:?}"
+    );
+    _ = writeln!(std::io::stdout(), "{said}");
+    assert!(lent * 20 >= runs && lent_dearer * 100 <= lent, "{said}");
+    assert!(works[0] <= 1.02 * works[1], "{said}");
+}
+
+#[test]
+fn three_tables_are_joined_as_well_by_shared_plans() {
+    shared(3);
+}
+
+#[test]
+fn four_tables_are_joined_as_well_by_shared_plans() {
+    shared(4);
+}
+
+#[test]
+fn five_tables_are_joined_as_well_by_shared_plans() {
+    shared(5);
 }

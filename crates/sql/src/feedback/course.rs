@@ -10,11 +10,12 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
-use pscale_exec::ops::{Gave, Learns, Piece};
+use pscale_exec::ops::{Gave, Piece};
 use pscale_exec::types::Datum;
 
+use super::part::Part;
 use super::shape::{Hash, of_value};
-use super::{Atom, History, Key, Of, is_off, work};
+use super::{Atom, History, Key, Of, is_off};
 use crate::plan::Generic;
 
 /// A count that is off by so many times makes another plan.
@@ -32,72 +33,12 @@ const DEARER: f64 = 1.1;
 /// Work of a run that is not worth going back for.
 const LITTLE: f64 = 50.0;
 
-/// A scan that was asked for some keys tells which share its filter keeps by the rows that it read, and
-/// what was thought before counts as so many more. Once it read [`SAMPLE`] it can say that a plan is off.
-const THOUGHT: f64 = 8.0;
-const SAMPLE: u64 = 64;
+mod lent;
+pub use lent::Learner;
+pub(crate) use lent::Owed;
 
 /// The rows a table has now, by its id.
 pub type RowsNow = Arc<dyn Fn(u32) -> Option<f64> + Send + Sync>;
-
-/// A piece of a plan, and what it was taken to give.
-#[derive(Clone, Debug)]
-pub(crate) struct Part {
-    pub piece: Piece,
-    /// Its relations and conditions.
-    pub atoms: Vec<Arc<Atom>>,
-    /// The tables it reads and their rows, by id.
-    pub tables: Vec<(u32, f64)>,
-    /// The places of its relations among the pieces.
-    pub leaves: Vec<usize>,
-    pub rows: f64,
-    /// Whether that was counted, not guessed.
-    pub counted: bool,
-}
-
-impl Part {
-    pub(crate) fn key(&self, value: impl Fn(u32) -> Option<u64>) -> Key {
-        let atoms = self.atoms.iter();
-        atoms.fold(Key::NONE, |key, a| key.with(a, &value))
-    }
-
-    /// The rows it gives of a table of `table`, and whether that is told by some of them, and if so by few.
-    fn gives(&self, gave: &Gave, table: f64) -> Option<Gives> {
-        match gave.read {
-            Some(read) if gave.by_key => {
-                let thought = THOUGHT * (self.rows / table.max(1.0)).min(1.0);
-                let share = (gave.rows as f64 + thought) / (read as f64 + THOUGHT);
-                (read > 0).then_some(Gives {
-                    rows: table * share,
-                    sampled: true,
-                    is_sure: read >= SAMPLE,
-                })
-            }
-            _ => (gave.whole && !gave.by_key).then_some(Gives {
-                rows: gave.rows as f64,
-                sampled: false,
-                is_sure: true,
-            }),
-        }
-    }
-
-    /// The work of a run for it, whose table has `table` rows: many are not looked up but all read.
-    fn work(&self, gave: &Gave, table: f64) -> f64 {
-        let read = gave.read.unwrap_or(0) as f64;
-        let read = match gave.looks_up {
-            true => (read * work::LOOKED_UP).min(table * work::SCANNED),
-            false => read * work::SCANNED,
-        };
-        read + gave.rows as f64 * work::JOINED
-    }
-}
-
-/// What the counts of one run say of a piece.
-struct Gives {
-    rows: f64,
-    sampled: bool,
-    is_sure: bool,
-}
 
 /// What [`Learn::next`] says.
 const STAY: u8 = 0;
@@ -211,9 +152,21 @@ pub struct Learn {
     noted: AtomicBool,
     /// Whether no other plan can be made.
     stopped: AtomicBool,
+    /// Whether it ran some times with the counts it was made for, and was no dearer than the plan before where they had
+    /// the same constants.
+    proven: AtomicBool,
+    /// Whether it was offered to the other databases since.
+    offered: AtomicBool,
+    /// Whether the plan is the database's own because its counts are not those that others' were.
+    differs: bool,
 }
 
 impl Learn {
+    /// The size of the plan before, which it keeps.
+    pub(crate) fn kept(&self) -> usize {
+        self.kept
+    }
+
     pub(crate) fn new(history: Arc<History>, parts: Vec<Part>, first: u32) -> Learn {
         Learn {
             history,
@@ -230,6 +183,9 @@ impl Learn {
             trial: AtomicBool::new(false),
             noted: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
+            proven: AtomicBool::new(false),
+            offered: AtomicBool::new(false),
+            differs: false,
         }
     }
 
@@ -279,6 +235,7 @@ impl Learn {
         let before = before.filter(is_best).unwrap_or(this);
         self.kept = before.plan.bytes;
         self.is_later = true;
+        self.differs = old.differs;
         // By guesses alone it was no choice to stand by.
         let changes = old.changes + u32::from(!old.is_guess() || old.is_later);
         self.changes = apart.map_or(changes, |_| 0);
@@ -308,7 +265,7 @@ impl Learn {
 
     /// What is to be done before the plan runs with `params`. One caller is told so, who does it.
     pub(crate) fn next(&self, params: &[Datum]) -> Next {
-        if !self.is_due() && !self.waits.load(Relaxed) {
+        if !self.asks() {
             return Next::Stay;
         }
         match self.next.swap(STAY, Relaxed) {
@@ -334,18 +291,14 @@ impl Learn {
         before.map_or(Next::Stay, |b| Next::Back(Box::new(b.plan), Some(found)))
     }
 
+    /// Whether another plan is to be made, for all its constants or for some.
+    pub(crate) fn asks(&self) -> bool {
+        self.is_due() || self.waits.load(Relaxed)
+    }
+
     /// Whether another plan is to be used for all its constants.
     pub(crate) fn is_due(&self) -> bool {
         self.next.load(Relaxed) != STAY
-    }
-
-    /// Who is told of the rows of a run with `params`; `now` says how many rows the tables have.
-    pub fn run(self: &Arc<Learn>, params: &Arc<[Datum]>, now: RowsNow) -> Arc<dyn Learns> {
-        Arc::new(Running {
-            learn: Arc::clone(self),
-            params: Arc::clone(params),
-            now,
-        })
     }
 
     /// Whether nothing was known when the plan was made, and its relations can be joined in several orders.
@@ -440,17 +393,18 @@ impl Learn {
         };
         let mut course = self.course();
         let pinned = self.pinned.load(Relaxed);
+        let waiting = course.apart.len() as u32;
         // Constants that keep other rows than those the plan is made for say nothing of its guesses.
         let again = match apart.is_empty() {
             true => again,
-            false => most && pinned >= APART,
+            // Those that wait may never come again.
+            false => most && pinned + waiting >= APART,
         };
         if again {
             // Whoever plans again has the counts of this run.
             course.asked = by;
             self.next.store(AGAIN, Relaxed);
         } else if !apart.is_empty() {
-            let waiting = course.apart.len() as u32;
             apart.extend(fixed);
             let new = Apart::new(apart.into_iter().collect(), self.first, params, by);
             if pinned + waiting < APART && !course.apart.iter().any(|a| a.is_of(&new)) {
@@ -464,6 +418,9 @@ impl Learn {
                 course.runs += 1;
                 course.work += work;
             }
+            let most = f64::from(course.runs) * (DEARER * before.work + LITTLE);
+            self.proven
+                .store(course.all >= TRIAL && course.work <= most, Relaxed);
             if course.work > f64::from(TRIAL) * (DEARER * before.work + LITTLE) {
                 self.trial.store(false, Relaxed);
                 let slots = params.len() as u32 - self.first;
@@ -479,19 +436,6 @@ impl Learn {
                 course.before = None;
             }
         }
-    }
-}
-
-/// A run of a plan that learns.
-struct Running {
-    learn: Arc<Learn>,
-    params: Arc<[Datum]>,
-    now: RowsNow,
-}
-
-impl Learns for Running {
-    fn ended(&self, gave: &[Option<Gave>]) {
-        self.learn.ended(gave, &self.params, &self.now);
     }
 }
 

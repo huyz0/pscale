@@ -81,7 +81,8 @@ pub(super) fn tell(hit: &Hit, gave: impl Fn(&[u32]) -> Option<Gave>) {
             gave(&tables.collect::<Vec<_>>())
         })
         .collect();
-    let run = learn.run(&hit.params.clone().into(), Arc::new(|_| Some(1_000.0)));
+    let learner = hit.learner().expect("it learns");
+    let run = learner.run(&hit.params.clone().into(), Arc::new(|_| Some(1_000.0)));
     run.ended(&gave);
 }
 
@@ -249,7 +250,7 @@ fn a_prepared_join_is_planned_again_and_taken_back() {
         p.revalidate(&db, &settings, &env()).unwrap();
         let (_, literals) = p.program().unwrap();
         let params: Arc<[Datum]> = [&[Datum::Int4(3)], literals].concat().into();
-        let learn = p.learn().cloned();
+        let learn = p.planned.learn().cloned();
         if let Some(learn) = &learn {
             let gave = |p: &crate::feedback::Part| match p.tables.len() {
                 1 => Some(Gave {
@@ -319,7 +320,7 @@ fn a_plan_of_which_nothing_is_counted_is_not_made_again() {
 
 /// Ends a run of `p` whose scans kept `rows` of a thousand.
 pub(super) fn tell_prepared(p: &Prepared, rows: u64) {
-    let learn = p.learn().expect("it learns");
+    let learn = p.planned.learn().expect("it learns");
     let gave = |p: &crate::feedback::Part| match p.tables.len() {
         1 => scan(rows),
         _ => joined(rows),

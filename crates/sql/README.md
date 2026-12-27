@@ -51,6 +51,13 @@ in the column that names the broken `CHECK`, below zero, with the view's name in
 binder draws that when it is asked to (`bind/drawn.rs`): lists, items, joins and clauses with their expressions before anything is
 rewritten. `show/names.rs` gives every item and column the name it has today, or one that nothing else has.
 
+## Plans that are kept
+
+`cache` has a `PlanCache` per database and, for databases whose whole schemas are one, a `Common` set of plans beside theirs (OQ-122).
+`plan_in` looks in the database's own first. What enters a `Common` passes `common::bare`: no value, no text but the words, no count, and it
+is refused if a literal is part of the plan. A new part of `Generic` that comes from one database's values or rows must be taken out there too.
+Its runs report to a `Learner`, which says whose they are; `feedback/course/lent.rs` has what differs for a shared plan.
+
 ## Stack
 
 A condition moves below a subquery with what the columns are in place of them, and stays above where that would make it deeper than a
