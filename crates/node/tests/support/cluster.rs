@@ -1,11 +1,12 @@
 //! A cluster file, its key and certificates, for nodes of this machine.
 
 use std::fmt::Write;
-use std::fs;
+use std::fs::{self, File};
 use std::net::TcpListener;
+use std::ops::Range;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::Mutex;
 
 use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, IsCa, KeyPair};
 
@@ -23,6 +24,32 @@ fn write(path: &Path, bytes: &[u8]) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
 }
 
+/// How many ports a process takes at once.
+const BLOCK: u16 = 20;
+
+/// Of 10,000 to 29,999, a port that this process alone tries while it runs: a node's is free while the node is
+/// down. Not the system's own choice, which it would give to another then.
+fn port() -> u16 {
+    static MINE: Mutex<(Vec<File>, Range<u16>)> = Mutex::new((Vec::new(), 0..0));
+    let (locked, ports) = &mut *MINE.lock().unwrap();
+    if let Some(port) = ports.next() {
+        return port;
+    }
+    let dir = std::env::temp_dir().join("pscale-test-ports");
+    fs::create_dir_all(&dir).unwrap();
+    let blocks = 20_000 / BLOCK;
+    let first = (std::process::id() % u32::from(blocks)) as u16;
+    let free = (first..blocks).chain(0..first).find_map(|block| {
+        // The system unlocks it when the process ends, however it does.
+        let file = File::create(dir.join(block.to_string())).ok()?;
+        file.try_lock().ok().map(|()| (file, block))
+    });
+    let (file, block) = free.expect("a block of ports that no other process has");
+    locked.push(file);
+    *ports = 10_000 + block * BLOCK..10_000 + (block + 1) * BLOCK;
+    ports.next().unwrap()
+}
+
 impl Files {
     /// For nodes `1..=n` in `dir`, all with a voter of group 1, at ports free just now.
     pub fn new(dir: PathBuf, n: u64) -> Files {
@@ -30,15 +57,11 @@ impl Files {
         let mut p = CertificateParams::new([]).unwrap();
         p.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         let ca = CertifiedIssuer::self_signed(p, KeyPair::generate().unwrap()).unwrap();
-        // Not the system's own choice: it would give one to another while its node is down. Held
-        // together, so that no two are the same.
-        static TRIED: AtomicU16 = AtomicU16::new(0);
-        let first = 10_000 + (std::process::id() % 1_000) as u16 * 20;
-        let ports: Vec<_> =
-            std::iter::repeat_with(|| first + TRIED.fetch_add(1, Ordering::Relaxed))
-                .filter_map(|port| TcpListener::bind(("127.0.0.1", port)).ok())
-                .take(n as usize)
-                .collect();
+        // Held together, so that no two are the same.
+        let ports: Vec<_> = std::iter::repeat_with(port)
+            .filter_map(|port| TcpListener::bind(("127.0.0.1", port)).ok())
+            .take(n as usize)
+            .collect();
         let mut text = String::new();
         let mut group = "group 1".to_string();
         for (i, l) in (1..).zip(&ports) {
