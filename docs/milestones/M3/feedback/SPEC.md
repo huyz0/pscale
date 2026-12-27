@@ -36,6 +36,10 @@ whatever the data. A join that starts from the wrong table took 13.1 ms where th
 - AC-727: `EXPLAIN` shows the rows counted; `EXPLAIN VERBOSE` says which are; with `pscale.plan_feedback = off` plans are those of before, and nothing is counted.
 - AC-728: Through the server, the case that showed the gap takes at most 1.5 times Postgres 17's time from the third run (13.1 ms before, Postgres 0.7), and
   counting costs a join of a few rows at most 2% of its time.
+- AC-729: The first time a join runs, when all is a guess, two tables that nothing joins are paired only if that is cheap even where their filters keep
+  every row: over random joins of three to six tables of 50 to 190 rows it does at most 1.2 times the work of the best order and 60 units more, and
+  random joins of five tables stay within the 1 GB of a query. Once counted, a pair by which an index finds the few rows of a large table is made, if its
+  tables have at most 1,048,576 pairs: from the third run such a join does at most 1.2 times the work of that order.
 
 ## Test plan
 
@@ -45,6 +49,7 @@ whatever the data. A join that starts from the wrong table took 13.1 ms where th
 - AC-722, AC-723: `crates/sql/tests/feedback.rs`: random schemas with planted skew, the work counted by a source that counts, every order of joins forced
   for comparison; `PSCALE_SEEDS=60` runs six times as many cases.
 - AC-724, AC-725: unit tests of `feedback::course` and `feedback::History`, and of the cache.
+- AC-729: `small_tables_are_not_paired_by_guesses` and `a_pair_that_an_index_finds_rows_by_is_made_once_it_is_counted` there, and unit tests of the costs (`crates/sql/src/plan/joinorder_tests.rs`).
 - AC-726, AC-727: `crates/gateway/tests/feedback.rs`, sessions of one server.
 - AC-728: `PSCALE_SHAPES=learned scripts/lookups-vs-pg.sh`, with the setting on and off.
 
@@ -76,3 +81,4 @@ None. Counts are in memory; planning again asks for the tables' sizes as OQ-76 d
 - M3.193: plans made again, for constants alone, and taken back (AC-722 to AC-724).
 - M3.194: the server: setting, sessions, `EXPLAIN` (AC-726, AC-727).
 - M3.195: measured against Postgres (AC-728).
+- M3.284: pairs priced by what filters may keep (AC-729).

@@ -380,6 +380,7 @@ fn any(
             cols,
             from: from.into_iter().map(|(id, _)| id).collect(),
             rows: 0.0,
+            most: 0.0,
         });
         first = init.all.len();
     }

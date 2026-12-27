@@ -35,6 +35,30 @@ Evidence per acceptance criterion, on 4 shared cloud cores; times are provisiona
 
   OBSERVED-NOT for the last part, by a little: over 12 rounds in turns the CPU of `one_row` is 43 µs with counting and 42 without (medians, 1 to 3% by
   round), and over 8 rounds that of `few_rows` 74 and 71.5 (3.5%, but it joins in another order). The profile gives counting 1.5% of `few_rows`.
+- AC-729: `small_tables_are_not_paired_by_guesses`, 20 cases for each number of tables each time and 60 once: at most 0.8 times the best order's work and
+  60 units. Before, one with three tables did 12 times that. `a_pair_that_an_index_finds_rows_by_is_made_once_it_is_counted`: 200,000 rows and two tables
+  of 400 take 48 units in the best order and from the third run; 425 when a pair was priced at its worst even once counted (found by the review).
+  `a_pair_of_tables_is_priced_by_what_filters_may_keep`, `a_counted_pair_is_priced_by_its_rows_unless_it_may_grow_large`,
+  `a_relation_has_one_row_at_most_where_a_unique_index_says_so`, `the_most_rows_are_those_of_filters_that_keep_all`,
+  `queries_of_a_with_are_not_paired_by_guesses`. The joins of AC-807 without sharing, 300 sets of databases for each number of tables, 60,000 joins
+  (release, `PSCALE_SEEDS=300`), work in millions:
+
+  | tables | before | after |
+  |---|---|---|
+  | 3 | 2.38 | 2.30 |
+  | 4 | 4.70 | 2.36 |
+  | 5 | out of memory | 2.35 |
+
+  With 60 schemas each, AC-723's joins take 1.11, 1.15 and 1.25 times the best orders' work (1.12, 1.15 and 1.27 before), and of AC-722's the same one
+  misses. Of TPC-H's 22 queries, with and without secondary indexes, all have the plans that they had (sizes of scale 1, first run).
+  To plan a join of three tables takes the same time within 2%, one of twelve 163 µs in place of 157.
+
+  AC-807's test was red after this change with its 20 sets of databases: joins of four tables did 2.5% more work with sharing than without, 2% allowed.
+  It runs 40 sets now, with the limits as they were. The change took a third of the work from both sides, so a few odd joins weigh more; with sharing the 300 sets do 0.997 to 1.005 times the
+  work without. Of 60,000 joins of five tables 972 are dearer by a tenth with sharing and 1,002 cheaper, more than before, when the largest joins hid them.
+  Of 30 faults planted in the lines of AC-729, one at a time, 24 fail a test. The other six can only choose another plan, never another answer: two are in lines
+  that moved here unchanged (the bound by a unique index), two matter only where more rows were counted than the tables tell, one prices a pair of sets
+  that ran before at its worst, and one takes a `LATERAL` subquery to be of one row, for which there is no test.
 
 A prepared statement stands whatever its session sets later: `a_prepared_statement_outlives_settings_that_its_text_fails_under`,
 `a_text_that_reads_as_other_constants_makes_no_plan_in_place_of_a_prepared_one`, `a_session_without_room_for_a_better_plan_keeps_its_own`.

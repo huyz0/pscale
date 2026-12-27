@@ -64,8 +64,8 @@ fn rows_are_looked_up_by_the_keys_of_another_side() {
 
 #[test]
 fn a_join_takes_what_it_is_given_and_gives() {
-    is(joined(100.0, 10.0, 5.0, true), 2.4);
-    is(joined(100.0, 10.0, 5.0, false), 10.1);
+    is(joined(100.0, 10.0, 5.0), 2.4);
+    is(paired(1_000.0, 5.0), 10.1);
 }
 
 #[test]
@@ -77,4 +77,12 @@ fn a_range_or_a_long_other_side_goes_left() {
     assert!(way(&[2]).goes_left(None) && !way(&[]).goes_left(None));
     assert!(!way(&[]).goes_left(Some(&other(131_072.0))));
     assert!(way(&[]).goes_left(Some(&other(131_073.0))));
+}
+
+#[test]
+fn pairs_are_priced_by_their_most_unless_counted_and_harmless() {
+    is(pairs((2.0, 3.0), 500.0, true), 6.0);
+    is(pairs((2.0, 3.0), 500.0, false), 500.0);
+    is(pairs((2.0, 3.0), 1_048_576.0, true), 6.0);
+    is(pairs((2.0, 3.0), 1_048_577.0, true), 1_048_577.0);
 }

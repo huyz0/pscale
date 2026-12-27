@@ -1,7 +1,7 @@
 //! What a join takes once it is known how many rows its sides have (OQ-120): reading a table whole costs
 //! as much as the table is large, whatever its filter keeps, and a few of its rows are found by an index.
 //! The executor chooses between the two as it runs ([`keyed`](super::keyed)); the order decides whether it can.
-//! By guesses alone, joins are ordered as before.
+//! By guesses alone, joins are ordered by rows, and pairs by what filters may keep.
 
 use super::estimate::{is_eq, rows_of};
 use crate::feedback::{FEW, work};
@@ -15,6 +15,9 @@ const LOOK: f64 = 64.0 * KEYS;
 
 /// What a pair of rows takes that no equality joins.
 const PAIR: f64 = 0.01;
+
+/// So many pairs do no harm: a plan that is made for them may meet other constants, whose filters keep all.
+const HARMLESS: f64 = 1024.0 * 1024.0;
 
 /// How a relation's rows are reached.
 #[derive(Debug, Default)]
@@ -138,12 +141,23 @@ impl Way {
     }
 }
 
-/// What it takes to join `probed` rows to `built`, which gives `rows`.
-pub(super) fn joined(probed: f64, built: f64, rows: f64, hashable: bool) -> f64 {
-    match hashable {
-        true => work::JOINED * (probed + 1.5 * built + rows),
-        false => PAIR * probed * built + work::JOINED * rows,
+/// What it takes to join `probed` rows to `built` by a hash, which gives `rows`.
+pub(super) fn joined(probed: f64, built: f64, rows: f64) -> f64 {
+    work::JOINED * (probed + 1.5 * built + rows)
+}
+
+/// The pairs that a join which nothing equates is to be priced by, where its sides have `rows`, and `most` pairs
+/// if their filters keep all. A guess that is wrong would make too many.
+pub(super) fn pairs(rows: (f64, f64), most: f64, counted: bool) -> f64 {
+    match counted && most <= HARMLESS {
+        true => rows.0 * rows.1,
+        false => most,
     }
+}
+
+/// What it takes to look at so many `pairs` of rows that no equality joins, of which `rows` are given.
+pub(super) fn paired(pairs: f64, rows: f64) -> f64 {
+    PAIR * pairs + work::JOINED * rows
 }
 
 #[cfg(test)]

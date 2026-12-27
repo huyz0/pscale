@@ -2,14 +2,16 @@
 //! of its conditions, then rebuilt in the cheapest order under a cost model shaped like
 //! Postgres's: dynamic programming over subsets (`join_search_one_level`) up to
 //! [`DP_LIMIT`] relations, greedy beyond (as GEQO stands in for it). A split whose sides no
-//! conjunct connects is a cross product, considered only when no connected split exists.
+//! conjunct connects is a cross product, considered only when no connected split exists, and priced by the
+//! rows that its sides have if their filters keep all, unless these were counted (OQ-120).
 //! Outer, semi and anti joins are not reordered; their inputs are.
 
 use std::cell::RefCell;
 
-use super::estimate::{join_selectivity, rows};
+use super::estimate::{join_selectivity, most, rows};
 use super::joincond::{Cond, columns, reads, sides};
 use super::joincost::{self, Way};
+use super::jointree::{Tree, rebuild};
 use crate::feedback::{Counted, Notes};
 use crate::ir::{ColId, Expr, JoinKind, Rel};
 
@@ -37,6 +39,10 @@ fn leaves(r: &Rel) -> usize {
 struct Group<'a> {
     rels: Vec<Rel>,
     rows: Vec<f64>,
+    /// The rows of each if its filter keeps all: one where a unique index says so.
+    most: Vec<f64>,
+    /// Those whose rows were counted.
+    told: u64,
     conds: Vec<Cond>,
     /// What was counted when queries ran.
     counted: Option<RefCell<Counted<'a>>>,
@@ -48,14 +54,12 @@ struct Group<'a> {
 
 /// A planned subset: estimated rows, total cost, and its tree.
 #[derive(Clone)]
-pub(crate) enum Tree {
-    Leaf(usize),
-    Join(Box<Tree>, Box<Tree>),
-}
-
-#[derive(Clone)]
 pub(crate) struct Best {
     pub rows: f64,
+    /// Its rows if the filters of its relations keep all.
+    pub most: f64,
+    /// Whether `rows` was counted.
+    pub counted: bool,
     pub cost: f64,
     pub tree: Tree,
 }
@@ -74,6 +78,7 @@ impl Group<'_> {
         for i in 0..n {
             let rows = counted.rows(1 << i, &self.rows);
             any |= rows.is_some();
+            self.told |= u64::from(rows.is_some()) << i;
             self.rows[i] = rows.unwrap_or(self.rows[i]);
         }
         if any {
@@ -125,7 +130,8 @@ impl Group<'_> {
             Tree::Leaf(i) => (1 << i, self.rows[*i]),
             Tree::Join(a, b) => {
                 let ((sa, a), (sb, b)) = (self.note(a), self.note(b));
-                (sa | sb, self.given((a.max(1.0), sa), (b.max(1.0), sb)).0)
+                let sel = self.kept(sa, sb).0;
+                (sa | sb, self.given((a.max(1.0), sa), (b.max(1.0), sb), sel))
             }
         };
         if let Some(c) = &self.counted {
@@ -134,8 +140,8 @@ impl Group<'_> {
         (set, rows)
     }
 
-    /// The rows of two joined subsets, and whether a conjunct equates them.
-    fn given(&self, (a, sa): (f64, u64), (b, sb): (f64, u64)) -> (f64, bool) {
+    /// What the conditions between two subsets keep of all pairs, and whether one equates them.
+    fn kept(&self, sa: u64, sb: u64) -> (f64, bool) {
         let s = sa | sb;
         let mut sel = 1.0;
         let mut hashable = false;
@@ -153,30 +159,44 @@ impl Group<'_> {
                 sel *= times;
             }
         }
-        let known = (!self.times.is_empty()).then(|| self.known(s)).flatten();
-        let rows = known.unwrap_or_else(|| {
-            let one = |of: u64, to: u64| {
-                let way = self.ways.get(of.trailing_zeros() as usize);
-                let way = way.filter(|_| of.is_power_of_two());
-                way.is_some_and(|w| w.has_one(&self.keys(of, to).0))
-            };
-            let mut rows = a * b * sel;
-            // Each row has one partner at most where a unique index is on what joins them.
-            if one(sa, sb) {
-                rows = rows.min(b);
-            }
-            if one(sb, sa) {
-                rows = rows.min(a);
-            }
-            rows
-        });
-        (rows.max(1.0), hashable)
+        (sel, hashable)
+    }
+
+    /// The rows of two joined subsets, whose conditions keep `sel` of all pairs.
+    fn given(&self, a: (f64, u64), b: (f64, u64), sel: f64) -> f64 {
+        let known = (!self.times.is_empty()).then(|| self.known(a.1 | b.1));
+        let rows = known.flatten().unwrap_or_else(|| self.of_pairs(a, b, sel));
+        rows.max(1.0)
+    }
+
+    /// The same by the rows of both and `sel` alone.
+    fn of_pairs(&self, (a, sa): (f64, u64), (b, sb): (f64, u64), sel: f64) -> f64 {
+        let one = |of: u64, to: u64| {
+            let way = self.ways.get(of.trailing_zeros() as usize);
+            let way = way.filter(|_| of.is_power_of_two());
+            way.is_some_and(|w| w.has_one(&self.keys(of, to).0))
+        };
+        let mut rows = a * b * sel;
+        // Each row has one partner at most where a unique index is on what joins them.
+        if one(sa, sb) {
+            rows = rows.min(b);
+        }
+        if one(sb, sa) {
+            rows = rows.min(a);
+        }
+        rows
     }
 
     /// The cost of joining two planned subsets: a hash join when a conjunct equates them,
     /// otherwise a nested loop.
     fn join(&self, a: &Best, sa: u64, b: &Best, sb: u64) -> Best {
-        let (rows, hashable) = self.given((a.rows, sa), (b.rows, sb));
+        let (sel, hashable) = self.kept(sa, sb);
+        let rows = self.given((a.rows, sa), (b.rows, sb), sel);
+        let most = self.of_pairs((a.most, sa), (b.most, sb), sel).max(rows);
+        // Of a pair of counted sides the rows are the product; what conditions keep has to be counted too.
+        let counted =
+            a.counted && b.counted && (!self.connected(sa, sb) || self.known(sa | sb).is_some());
+        let pairs = joincost::pairs((a.rows, b.rows), a.most * b.most, a.counted && b.counted);
         // The build side is the right one: the smaller.
         let (l, r) = if a.rows >= b.rows { (a, b) } else { (b, a) };
         if !self.ways.is_empty() {
@@ -207,17 +227,25 @@ impl Group<'_> {
             };
             return Best {
                 rows,
-                cost: cost + joincost::joined(probed, r.rows, rows, hashable),
+                most,
+                counted,
+                cost: cost
+                    + match hashable {
+                        true => joincost::joined(probed, r.rows, rows),
+                        false => joincost::paired(pairs, rows),
+                    },
                 tree: Tree::Join(Box::new(l.tree.clone()), Box::new(r.tree.clone())),
             };
         }
         let work = if hashable {
             l.rows + 1.5 * r.rows
         } else {
-            l.rows * r.rows
+            pairs
         };
         Best {
             rows,
+            most,
+            counted,
             cost: l.cost + r.cost + work + rows,
             tree: Tree::Join(Box::new(l.tree.clone()), Box::new(r.tree.clone())),
         }
@@ -246,6 +274,8 @@ impl Group<'_> {
     fn leaf(&self, i: usize) -> Best {
         Best {
             rows: self.rows[i].max(1.0),
+            most: self.most[i].max(self.rows[i]).max(1.0),
+            counted: self.told & (1 << i) != 0,
             cost: { self.ways.get(i) }.map_or(self.rows[i], |w| w.alone(self.rows[i])),
             tree: Tree::Leaf(i),
         }
@@ -363,6 +393,11 @@ fn group<'a>(rels: Vec<Rel>, exprs: Vec<Expr>, mut counted: Option<Counted<'a>>)
         .map(|r| r.output().into_iter().map(|(id, _)| id).collect())
         .collect();
     let rows = rels.iter().map(rows).collect();
+    let most = |r| match Way::of(r).has_one(&[]) {
+        true => 1.0,
+        false => most(r),
+    };
+    let most = rels.iter().map(most).collect();
     let conds = exprs
         .into_iter()
         .map(|expr| {
@@ -389,6 +424,8 @@ fn group<'a>(rels: Vec<Rel>, exprs: Vec<Expr>, mut counted: Option<Counted<'a>>)
     let mut group = Group {
         rels,
         rows,
+        most,
+        told: 0,
         conds,
         counted: counted.map(RefCell::new),
         ways: Vec::new(),
@@ -396,42 +433,6 @@ fn group<'a>(rels: Vec<Rel>, exprs: Vec<Expr>, mut counted: Option<Counted<'a>>)
     };
     group.look_up();
     group
-}
-
-/// Builds the join tree, each conjunct at the lowest join that reads all it reads.
-fn rebuild(tree: &Tree, rels: &mut [Option<Rel>], conds: &mut Vec<Cond>) -> (Rel, u64) {
-    match tree {
-        Tree::Leaf(i) => (
-            rels[*i].take().unwrap_or(Rel::Values {
-                rows: Vec::new(),
-                cols: Vec::new(),
-            }),
-            1 << i,
-        ),
-        Tree::Join(a, b) => {
-            let (l, sl) = rebuild(a, rels, conds);
-            let (r, sr) = rebuild(b, rels, conds);
-            let s = sl | sr;
-            let (here, rest): (Vec<Cond>, Vec<Cond>) = std::mem::take(conds)
-                .into_iter()
-                .partition(|c| c.rels & !s == 0);
-            *conds = rest;
-            let mut on: Vec<Expr> = here.into_iter().map(|c| c.expr).collect();
-            (
-                Rel::Join {
-                    kind: JoinKind::Inner,
-                    left: Box::new(l),
-                    right: Box::new(r),
-                    on: match on.len() {
-                        0 => None,
-                        1 => on.pop(),
-                        _ => Some(Expr::And(on)),
-                    },
-                },
-                s,
-            )
-        }
-    }
 }
 
 /// Reorders every inner-join tree in `r`; `force` fixes the order of a tree with exactly that
