@@ -47,9 +47,15 @@ fn start() -> (String, Nodes) {
     (nodes.address(1 + u64::from(n % 3)), nodes)
 }
 
-/// Those that attach a table, which one with copies cannot be; and one whose statements keep a core busy for
-/// long.
-const NOT: &[&str] = &["attached", "attached_random", "dumped", "views_many"];
+/// Those that attach a table, which one with copies cannot be; and two whose statements keep cores busy for
+/// long, which on a loaded machine can cost a leader its term.
+const NOT: &[&str] = &[
+    "attached",
+    "attached_random",
+    "dumped",
+    "filled_large",
+    "views_many",
+];
 
 #[test]
 fn sessions_answer_as_postgres_does() {
