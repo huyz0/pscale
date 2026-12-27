@@ -66,9 +66,31 @@ fn nothing_is_left_of_a_transaction_that_ended() {
 }
 
 async fn size(t: &Txn, group: u64) -> Result<u64, StoreError> {
-    let (from, to) = (key(1, "a"), key(1, "z"));
+    let (from, to) = (key(group, "a"), key(group, "z"));
     let (from, to) = (Included(&from[..]), Excluded(&to[..]));
     t.size_at(group, from, to).await
+}
+
+/// A group may hear of a commit only after the client.
+#[test]
+fn what_was_committed_in_several_groups_has_its_size_in_each() {
+    run(async {
+        let (mut w, leaders) = apart(3);
+        let mut last = [0; 3];
+        for _ in 0..20 {
+            let t = begin(&w, leaders[0], ReadCommitted);
+            for g in 1..=3 {
+                w.until(write(&t, g, "a", &[7; 100])).await.unwrap();
+            }
+            assert_eq!(w.until(t.commit()).await, Ok(Ended::Committed));
+            let sizes = begin(&w, leaders[0], ReadCommitted);
+            for g in 1..=3 {
+                let now = w.until(size(&sizes, g)).await.unwrap();
+                let before = std::mem::replace(&mut last[g as usize - 1], now);
+                assert!(now >= before + 100, "{before} and then {now} in {g}");
+            }
+        }
+    });
 }
 
 #[test]

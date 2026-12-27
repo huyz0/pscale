@@ -418,6 +418,13 @@ impl Conn {
         }
     }
 
+    /// Whether [`Conn::recv`] has something to take on the channel, or there will be nothing more.
+    pub fn has_news(&self, id: u32) -> bool {
+        let g = self.lock();
+        let c = g.channels.get(&id);
+        g.lost || c.is_none_or(|c| !c.inbox.is_empty() || c.ended || c.reset)
+    }
+
     /// This side says no more on the channel.
     pub fn finish(&self, id: u32) {
         let mut g = self.lock();

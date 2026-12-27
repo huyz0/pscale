@@ -11,6 +11,7 @@ mod divide;
 mod filled;
 mod foreign;
 mod schema;
+mod storage;
 mod view;
 
 /// A name for a check, as the catalog makes one up where nothing else is named.
@@ -156,42 +157,6 @@ fn a_table_with_its_keys() {
     // A key repeated gives its name to the first.
     assert_eq!(n.primary_key, Some(key(None, &[0])));
     assert_eq!(n.uniques, [key(Some("k"), &[1, 2])]);
-}
-
-#[test]
-fn a_table_names_its_group() {
-    let read = |with: &str| {
-        let sql = format!("create table t (a int) with ({with})");
-        let Utility::CreateTable(t) = ok(&sql) else {
-            panic!()
-        };
-        let mut n = t.read().map_err(|e| (e.code.to_string(), e.message))?;
-        n.settle("public", <&Style>::default(), None, &mut named)
-            .map_err(|e| (e.code.to_string(), e.message))?;
-        Ok::<_, (String, String)>(n.group)
-    };
-    assert_eq!(read("fillfactor = 90"), Ok(None));
-    assert_eq!(read("pscale.group = 7, fillfactor = 90"), Ok(Some(7)));
-    let bad = "must be the number of a group";
-    for (with, code, message) in [
-        ("pscale.group = 0", "22023", bad),
-        ("pscale.group = -1", "22023", bad),
-        ("pscale.group = 'x'", "22023", bad),
-        ("pscale.group", "22023", bad),
-        (
-            "pscale.group = 1, pscale.group = 1",
-            "22023",
-            "specified more than once",
-        ),
-        ("\"group\" = 1", "0A000", "this storage parameter"),
-        ("toast.group = 1", "0A000", "this storage parameter"),
-        ("pscale.other = 1", "0A000", "this storage parameter"),
-        ("pscale.fillfactor = 1", "0A000", "this storage parameter"),
-    ] {
-        let e = read(with).unwrap_err();
-        assert_eq!(e.0, code, "{with}");
-        assert!(e.1.contains(message), "{with}: {e:?}");
-    }
 }
 
 #[test]

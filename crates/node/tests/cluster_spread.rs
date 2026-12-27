@@ -5,6 +5,8 @@
 mod client;
 #[path = "support/cluster.rs"]
 mod cluster;
+#[path = "spread/excused.rs"]
+mod excused;
 #[path = "../../gateway/tests/support/regress.rs"]
 mod files;
 #[path = "../../gateway/tests/regress/names.rs"]
@@ -32,31 +34,6 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use client::Client;
 use nodes::Nodes;
 
-/// At SERIALIZABLE a transaction over several groups learns at `COMMIT` that it cannot go on, and which
-/// of two that is may be the other (OQ-79): some order of those that committed gives what they saw.
-const OTHERWISE: specs::Excused = specs::Excused {
-    by: &[
-        ("classroom-scheduling", 6),
-        ("insert-conflict-serializable", 1),
-        ("matview-first-rows", 1),
-        ("parts-moved-nothing-snapshot", 4),
-        ("project-manager", 6),
-        ("read-only-anomaly-2", 2),
-        ("read-write-unique-4", 2),
-        ("receipt-report", 66),
-        ("referential-integrity", 13),
-        ("temporal-range-integrity", 6),
-        ("total-cash", 6),
-        ("two-ids", 14),
-        ("update-conflict-out", 2),
-        ("upsert-free-key", 2),
-    ],
-    // One transaction read what the next deletes, and has just committed: where it only read, that may not be
-    // known yet, and the next one is refused for it.
-    up_to: &[("keys-left-serializable", 2)],
-    check: spec::orders::some_order_gives,
-};
-
 /// A server of its own, and one of its nodes.
 fn start() -> (String, Nodes) {
     static N: AtomicU32 = AtomicU32::new(0);
@@ -69,10 +46,11 @@ fn start() -> (String, Nodes) {
 /// about: those run on three nodes in `cluster_sessions.rs`. The statements of `views_many` keep a core busy for long.
 #[test]
 fn sessions_answer_as_postgres_does() {
-    let more = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spread/differences.toml");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spread");
+    let more = ["differences.toml", "elsewhere.toml"].map(|f| dir.join(f));
     oracle::all_answer_as_recorded(
         4,
-        Some(&more),
+        &more.each_ref().map(|p| &**p),
         &[
             "indexes",
             "gin",
@@ -87,7 +65,7 @@ fn sessions_answer_as_postgres_does() {
 
 #[test]
 fn the_specs_answer_as_postgres_does() {
-    specs::all_answer_as_recorded(Some(&OTHERWISE), start);
+    specs::all_answer_as_recorded(Some(&excused::OTHERWISE), start);
 }
 
 #[test]

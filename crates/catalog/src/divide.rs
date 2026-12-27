@@ -16,7 +16,7 @@ use crate::Building;
 use pscale_exec::divide::Share;
 use pscale_exec::types::Datum;
 use pscale_sql::foreign::ForeignKey;
-use pscale_sql::utility::{Bound, CreateTable, key_type};
+use pscale_sql::utility::{Bound, CreateTable, Lies, key_type};
 use pscale_sql::{CheckDef, ColumnDef, IndexDef, SqlError, SqlState, TableDef};
 use pscale_store::Txn;
 use pscale_txn::LockMode;
@@ -285,13 +285,15 @@ impl Database {
         let share = bound.share()?;
         self.has_room(txn, found.id, (share, name, &bound)).await?;
         let named = t.read_partition()?;
-        let group = match named {
-            Some(_) => self.place(id, named)?,
-            None => self.place_of(txn, share).await?,
+        let lies = match named {
+            Some(Lies::Everywhere) => {
+                let e = "a partition with a copy in every group";
+                return Err(SqlError::unsupported(e).into());
+            }
+            Some(_) => named,
+            None => Some(Lies::In(self.place_of(txn, share).await?)),
         };
-        if group != self.home() {
-            PLACES.put(txn, self.id(), &[id_datum(id), number(group)?])?;
-        }
+        self.put_place(txn, id, (lies, false)).await?;
         let indexes = self.copy(txn, &parent, (id, schema, name), seen).await?;
         let part = Part {
             parent: found.id,

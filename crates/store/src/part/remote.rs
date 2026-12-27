@@ -27,6 +27,9 @@ pub trait Pipe: Send + Sync {
 
     /// The other end need not hear at once that this one is dropped.
     fn leave_later(&self) {}
+
+    /// Whether there is a message to take, or the other end is gone.
+    fn has_news(&self) -> bool;
 }
 
 /// The longest write that is held back: enough for a short row, and little for a session that rests in

@@ -182,7 +182,7 @@ impl Database {
         index: &IndexDef,
         by: Building<'_>,
     ) -> Result<(), Error> {
-        let at = txn.at(table.group).await?;
+        let at = txn.at_all(table.groups(), Vec::new).await?;
         let view = txn.view()?;
         let mut prefix = Vec::with_capacity(key::PREFIX);
         key::begin(

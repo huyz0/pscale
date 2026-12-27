@@ -99,6 +99,26 @@ fn what_nobody_waits_for_comes_with_the_next_message_or_a_push() {
 }
 
 #[test]
+fn a_channel_says_if_there_is_something_to_take() {
+    run(async {
+        let (_, [a, b], _) = pair(Settings::default()).await;
+        let c = a.open(2).unwrap();
+        assert!(!c.has_news());
+        c.send(b"one").await.unwrap();
+        while !c.has_news() {
+            ms(1).await;
+        }
+        assert!(c.recv(LIMIT).await.unwrap().is_some());
+        assert!(!c.has_news());
+        drop(b);
+        while !c.has_news() {
+            ms(1).await;
+        }
+        assert!(c.recv(LIMIT).await.is_err());
+    });
+}
+
+#[test]
 fn a_thousand_channels_do_not_mix() {
     run(async {
         let (_, [a, _b], _) = pair(Settings::default()).await;

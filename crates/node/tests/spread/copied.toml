@@ -1,0 +1,11 @@
+# Beside `differences.toml`: where every table has a copy in each group.
+
+[[difference]]
+file = '''constraints'''
+line = '''@B ?'''
+step = 239
+ours = '''
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+'''
+why = '''the rows of a statement are locked in all groups before the first is written, so it meets the changed row before the key that is taken (OQ-103)'''

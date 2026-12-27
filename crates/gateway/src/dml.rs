@@ -297,6 +297,7 @@ impl Target<'_> {
                 self.lose(row.gone)?;
             }
             let Some(row) = rows.peek() else {
+                r.map_err(|e| failed(ops, done, e))?;
                 break;
             };
             self.now = row.at;

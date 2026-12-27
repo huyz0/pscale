@@ -23,7 +23,10 @@ use crate::written::Written;
 pub(crate) async fn fill(st: &Statement, source: &Arc<Ready>, table: &Table) -> Result<u64> {
     let row_id =
         { table.row_id() }.ok_or_else(|| SqlError::internal("a table with a key to fill"))?;
-    let at = st.stop.unless(pin!(st.txn.at(table.group))).await?;
+    let at = st
+        .stop
+        .unless(pin!(st.txn.at_all(table.groups(), Vec::new)))
+        .await?;
     let mut run = st.run(source, Written::new(st))?;
     run.all();
     let mut pace = Pace::new(source, &st.node);

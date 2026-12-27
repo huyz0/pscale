@@ -74,16 +74,6 @@ why = '''the key was read and is taken since: OQ-79 says 40001, that a retry may
 
 [[difference]]
 file = '''truncates'''
-line = '''create index on g using gin (body)'''
-step = 190
-ours = '''
-error | S ERROR | C 0A000 | M a search index on a table outside its database's anchor group is not supported
-ready I
-'''
-why = '''a search index is made only where the catalog lies'''
-
-[[difference]]
-file = '''truncates'''
 line = '''@B truncate small'''
 step = 234
 ours = '''

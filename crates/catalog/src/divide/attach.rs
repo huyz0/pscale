@@ -69,6 +69,9 @@ fn may_be_part(of: &Table, table: &Table) -> Result<(), Error> {
             return Err(differs(e).with_detail(detail).into());
         }
     }
+    if !table.copies.is_empty() {
+        return Err(unlike("a copy in every group"));
+    }
     if table.is_divided() {
         return Err(unlike("partitions of its own"));
     }

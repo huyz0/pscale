@@ -83,6 +83,10 @@ impl Pipe for Line {
     fn leave_later(&self) {
         self.channel.leave_later();
     }
+
+    fn has_news(&self) -> bool {
+        self.channel.has_news()
+    }
 }
 
 #[cfg(test)]

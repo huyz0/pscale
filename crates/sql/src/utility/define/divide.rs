@@ -5,6 +5,7 @@ use pg_query::protobuf::{PartitionBoundSpec, PartitionStrategy};
 use pscale_exec::divide::{Share, divides};
 use pscale_exec::types::TypeKind;
 
+use super::Lies;
 use super::{CreateTable, MAX_KEYS, NewTable, SYSTEM_COLUMNS, TableName, table_name};
 use crate::bind::inner;
 use crate::error::{SqlError, SqlResult, SqlState, char_position};
@@ -77,7 +78,7 @@ impl CreateTable {
     }
 
     /// The group that a partition is to lie in, or what is not supported of its definition.
-    pub fn read_partition(&self) -> SqlResult<Option<u64>> {
+    pub fn read_partition(&self) -> SqlResult<Option<Lies>> {
         let mut refused = None;
         for (given, feature) in [
             (
@@ -99,11 +100,11 @@ impl CreateTable {
             }
         }
         let mut other = false;
-        let group = super::storage(&self.stmt.options, &mut |_| other = true)?;
+        let lies = super::storage(&self.stmt.options, &mut |_| other = true)?;
         if other {
             refused.get_or_insert("this storage parameter");
         }
-        refused.map_or(Ok(group), |f| Err(SqlError::unsupported(f)))
+        refused.map_or(Ok(lies), |f| Err(SqlError::unsupported(f)))
     }
 }
 

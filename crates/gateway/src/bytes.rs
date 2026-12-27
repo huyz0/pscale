@@ -77,7 +77,9 @@ impl Sizes<'_> {
 
     /// Those of all tables, and of what tells of them.
     async fn whole(&self) -> Result<u64> {
-        let mut groups: Vec<u64> = self.catalog.tables().map(|t| t.group).collect();
+        let mut groups: Vec<u64> = { self.catalog.tables() }
+            .flat_map(|t| t.groups().iter().copied())
+            .collect();
         groups.push(self.open.data.home());
         groups.sort_unstable();
         groups.dedup();

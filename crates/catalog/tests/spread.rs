@@ -27,7 +27,7 @@ use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use cluster::World;
-use pscale_catalog::{Database, Error, Groups, key};
+use pscale_catalog::{Database, Error, Groups, Unnamed, key};
 use pscale_exec::types::Datum;
 use pscale_store::{Ended, Store, StoreError, over};
 use pscale_txn::Isolation::{self, ReadCommitted, RepeatableRead};
@@ -41,7 +41,7 @@ const TABLES: u64 = 2; // The catalog's group is the first.
 async fn open(home: Store) -> Arc<Database> {
     let groups = Groups {
         all: vec![1, 2, 3],
-        in_turn: false,
+        unnamed: Unnamed::Home,
     };
     Arc::new(Database::open_among(home, DB, groups).await.unwrap())
 }

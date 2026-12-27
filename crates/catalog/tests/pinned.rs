@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use cell::{Cell, small};
 use cluster::World;
-use pscale_catalog::{Database, Groups, TxnCatalog};
+use pscale_catalog::{Database, Groups, TxnCatalog, Unnamed};
 use pscale_exec::types::Datum;
 use pscale_store::{Limits, Txn};
 use pscale_txn::BeginOptions;
@@ -45,7 +45,7 @@ fn a_group_keeps_a_pinned_view_that_nobody_read_there() {
         let leaders: Vec<_> = (1..=3).map(|g| w.elect(g)).collect();
         let groups = Groups {
             all: vec![1, 2, 3],
-            in_turn: false,
+            unnamed: Unnamed::Home,
         };
         let home = w.store(leaders[0], 1);
         let db = w.until(Database::open_among(home, DB, groups)).await;

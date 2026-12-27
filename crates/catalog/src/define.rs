@@ -23,9 +23,7 @@ use crate::numbers::OwnNumbers;
 use crate::relations::{Kind, Relation};
 use crate::sequence::default_text;
 use crate::snapshot::Snapshot;
-use crate::stored::{
-    CHECKS, Cursor, INDEXES, PLACES, RELATIONS, TABLES, id_datum, keys, number, ordinals, text,
-};
+use crate::stored::{CHECKS, Cursor, INDEXES, RELATIONS, TABLES, id_datum, keys, ordinals, text};
 use crate::{Database, Error};
 
 /// What a definition tells the client besides its success.
@@ -332,7 +330,7 @@ impl Database {
         if t.is_partition() {
             return self.create_partition(txn, t, path, seen).await;
         }
-        let (db, schema) = (self.id(), self.creation_schema(txn, &t.table, path).await?);
+        let schema = self.creation_schema(txn, &t.table, path).await?;
         let (schema, name) = (&*schema, &*t.table.name);
         let id = self.take_id()?;
         let free = self.claim(txn, schema, name, id, id).await?;
@@ -368,14 +366,8 @@ impl Database {
         if divided_by.is_some() && new.checks.iter().any(|c| c.no_inherit) {
             return Err(no_inherit(name));
         }
-        let group = match divided_by {
-            // It has no rows, and its lock is for definitions.
-            Some(_) => self.home(),
-            None => self.place(id, new.group)?,
-        };
-        if group != self.home() {
-            PLACES.put(txn, db, &[id_datum(id), number(group)?])?;
-        }
+        let divided = divided_by.is_some();
+        self.put_place(txn, id, (new.lies, divided)).await?;
         let given: Vec<Arc<str>> = new.columns.iter().map(|c| Arc::clone(&c.name)).collect();
         let mut columns = new.columns;
         let own_sequences: Vec<u32> = sequences.iter().map(|(s, _)| s.id).collect();

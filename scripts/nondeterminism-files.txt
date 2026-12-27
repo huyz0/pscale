@@ -62,6 +62,7 @@ crates/node/src/links.rs  the binary's wiring: the Tokio tasks between the store
 crates/node/src/said.rs  the binary's messages on standard error, one a while, by Instant
 crates/node/src/pipes.rs  a message to a full channel waits for its turn as a task of the node's runtime
 crates/node/tests/cluster.rs  real nodes over TCP, waited for by Instant
+crates/node/tests/cluster_copied.rs  clients on threads while nodes stop
 crates/node/tests/cluster_kill.rs  real processes killed under load, timed by Instant
 crates/node/tests/cluster_sessions.rs  clients on threads while nodes stop
 crates/node/tests/cluster_tables.rs  clients on threads that wait for each other's locks

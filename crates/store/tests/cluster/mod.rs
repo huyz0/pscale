@@ -148,6 +148,8 @@ impl Link {
     }
 }
 
+type Serves = Pin<Box<dyn Future<Output = ()>>>;
+
 /// One machine.
 pub struct Machine {
     pub disk: Disk,
@@ -163,7 +165,8 @@ pub struct Machine {
     /// Its uptime stands still.
     pub stands: bool,
     /// Parts of other nodes' transactions.
-    serves: Vec<Pin<Box<dyn Future<Output = ()>>>>,
+    /// The parts of others' transactions, and from when on each goes on.
+    serves: Vec<(u64, Serves)>,
 }
 
 pub struct World {
@@ -344,18 +347,26 @@ impl World {
         for (to, end) in new {
             let m = self.nodes.get_mut(&to).unwrap();
             if let Some(s) = m.store.clone() {
-                m.serves.push(Box::pin(async move {
+                let serve = async move {
                     if let Some(first) = end.recv().await {
                         s.serve_part(first, end).await;
                     }
-                }));
+                };
+                m.serves.push((now, Box::pin(serve)));
             }
         }
         let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
         for m in self.nodes.values_mut().filter(|m| m.held_until <= now) {
             m.serves
-                .retain_mut(|f| f.as_mut().poll(&mut cx).is_pending());
+                .retain_mut(|(from, f)| *from > now || f.as_mut().poll(&mut cx).is_pending());
         }
+    }
+
+    /// The parts that are served now get no thread to go on with for so many milliseconds.
+    pub fn starve_parts(&mut self, ms: u64) {
+        let from = self.time.ms() + ms;
+        let all = self.nodes.values_mut().flat_map(|m| &mut m.serves);
+        all.for_each(|s| s.0 = from);
     }
 
     /// Steps until `f` is done.
