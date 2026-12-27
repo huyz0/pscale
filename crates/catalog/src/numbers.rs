@@ -31,6 +31,11 @@ struct Given {
 }
 
 impl Given {
+    /// Whether the log has numbers that nobody was given.
+    fn is_ahead(&self) -> bool {
+        self.at != self.logged
+    }
+
     /// Gives out numbers until there are `n` in `out` or none is left; false if more are wanted.
     fn hand(&mut self, s: &SequenceDef, n: usize, out: &mut Vec<i64>) -> Result<bool, Error> {
         while out.len() < n {
@@ -87,6 +92,14 @@ impl Numbers {
     fn of(&self, storage: u32) -> Arc<Entry> {
         let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         Arc::clone(all.entry(storage).or_default())
+    }
+
+    /// Those of which memory has numbers that the log counts as given out.
+    fn ahead(&self) -> Vec<(u32, Arc<Entry>)> {
+        let all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let ahead = |e: &Entry| e.memory().given.is_some_and(|g| g.is_ahead());
+        let all = all.iter().filter(|(_, e)| ahead(e));
+        all.map(|(s, e)| (*s, Arc::clone(e))).collect()
     }
 }
 
@@ -298,6 +311,43 @@ impl Database {
         let done = given.hand(s, n, out);
         entry.memory().given = Some(given);
         done
+    }
+
+    /// Whether [`give_back_numbers`](Self::give_back_numbers) has something to do.
+    pub fn has_numbers(&self) -> bool {
+        !self.numbers.ahead().is_empty()
+    }
+
+    /// Writes how far the sequences really are, in one commit, so that no number is lost when the
+    /// database leaves memory. A sequence that somebody changes just now is left out. After an error, or if
+    /// this is given up, the numbers that memory had are lost, as after a crash.
+    pub async fn give_back_numbers(&self) -> Result<(), Error> {
+        let ahead = self.numbers.ahead();
+        let txn = self.store().begin(
+            BeginOptions::new(Isolation::ReadCommitted),
+            Limits::default(),
+        )?;
+        let mut gates = Vec::with_capacity(ahead.len());
+        for (storage, entry) in &ahead {
+            let Ok(gate) = entry.gate.try_lock() else {
+                continue;
+            };
+            // Taken first: from here on whoever wants a number waits for the gate, and reads the row.
+            let Some(given) = entry.memory().given.take() else {
+                continue;
+            };
+            let key = STATES.key(self.id(), &[id_datum(*storage)])?;
+            if !txn.try_lock_object(&key, LockMode::Update)? {
+                entry.memory().given = Some(given);
+                continue;
+            }
+            entry.memory().change();
+            if self.state(&txn, *storage).await? == Some(given.logged) {
+                self.put_state(&txn, *storage, given.at)?;
+            }
+            gates.push(gate);
+        }
+        commit(&txn).await
     }
 
     /// Locks a sequence for a transaction that takes numbers of it which the log has not: definitions

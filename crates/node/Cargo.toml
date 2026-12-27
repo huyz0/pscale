@@ -30,7 +30,8 @@ pscale-txn = { path = "../txn" }
 pscale-wire = { path = "../wire" }
 libc = "0.2"
 rustix = { version = "1", default-features = false, features = ["std", "thread", "time"] }
-tikv-jemallocator = "0.6"
+# Threads of its own give back what is free, also in a process that has nothing to do.
+tikv-jemallocator = { version = "0.6", features = ["background_threads"] }
 tokio = { version = "1", default-features = false, features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 
 [dev-dependencies]

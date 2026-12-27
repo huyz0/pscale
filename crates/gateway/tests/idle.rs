@@ -1,15 +1,9 @@
 //! Databases that nobody uses are closed, at any moment and whatever is still on its way.
 
-#[path = "../../store/tests/common/files.rs"]
-#[allow(dead_code)]
-mod cell;
 #[path = "support/client.rs"]
-#[allow(dead_code)]
 mod client;
 #[path = "../../store/tests/cluster/mod.rs"]
 mod cluster;
-#[path = "../../store/tests/common/mod.rs"]
-mod common;
 #[path = "support/server.rs"]
 mod server;
 #[path = "support/sessions.rs"]
@@ -31,6 +25,7 @@ use pscale_wire::scram::Verifier;
 use pscale_wire::startup::Startup;
 use pscale_wire::testkit::{CountingRandom, message, messages};
 use pscale_wire::{CancelFlag, Config, Connection};
+use server::{cell, common};
 use sessions::{Still, give, random};
 
 const DATABASES: [&str; 2] = ["a", "b"];
@@ -139,11 +134,11 @@ async fn run(seed: u64, counts: &mut Counts) {
     let log = Log::default();
     let mut now = Duration::ZERO;
     // The first look finds it unused, the second closes it.
-    let mut sweep = || {
+    let mut sweep = async || {
         now += Duration::from_nanos(2);
-        g.close_idle(now) + g.close_idle(now + Duration::from_nanos(1))
+        g.close_idle(now).await + g.close_idle(now + Duration::from_nanos(1)).await
     };
-    assert_eq!((sweep(), g.open_databases()), (2, 0));
+    assert_eq!((sweep().await, g.open_databases()), (2, 0));
 
     let mut clients: Vec<Pin<Box<dyn Future<Output = ()>>>> = Vec::new();
     let mut next = 1;
@@ -163,7 +158,7 @@ async fn run(seed: u64, counts: &mut Counts) {
             counts.gone += 1;
         }
         if rng.below(2) == 0 {
-            counts.closed += sweep();
+            counts.closed += sweep().await;
         }
         tokio::task::yield_now().await;
         if rng.below(3) > 0 {
@@ -174,7 +169,8 @@ async fn run(seed: u64, counts: &mut Counts) {
     // What they left on its way ends: a query would hold the only thread while it waits for that.
     w.run(Duration::from_millis(200));
 
-    for (database, t) in &*log.borrow() {
+    let told = log.take();
+    for (database, t) in &told {
         counts.told += t.tables.len() + t.rows.len();
         let mut c = w.until(login(&g, database)).await;
         let sql = "select tablename from pg_tables where schemaname = 'public'";
@@ -242,39 +238,38 @@ fn nothing_is_given_twice_or_lost_however_databases_are_closed() {
     assert!(closed > least && gone > least && told > least, "{counts:?}");
 }
 
-/// AC-742: over threads, a sequence that clients take numbers from while its database is opened and closed.
+/// AC-749: over threads, clients take numbers from a sequence while its database is opened and closed: all that it has, in turn.
 #[test]
-fn a_sequence_only_goes_up_however_often_its_database_is_closed() {
+fn a_sequence_loses_no_number_when_its_database_is_closed() {
     let settings = Settings {
         close_idle: Duration::from_nanos(1),
         ..Settings::default()
     };
     let running = server::start(settings);
     let login = || client::Client::login(&running.addr, &[("database", "o")]).unwrap();
-    let mut c = login();
-    c.query("create sequence s; create table t (a int primary key, b serial)");
-    drop(c);
-    let take = |_| {
-        let (mut last, mut all) = (0, Vec::new());
+    login().query("create sequence s maxvalue 80");
+    let take = || {
+        let mut all = Vec::<i64>::new();
         for _ in 0..40 {
             let got = login().query("select nextval('s')");
-            let n: i64 = got[1].strip_prefix("row ").unwrap().parse().unwrap();
-            assert!(n > last, "{n} after {last}");
-            (last, _) = (n, all.push(n));
+            all.push(got[1].strip_prefix("row ").expect(&got[1]).parse().unwrap());
             // Some of the time nobody is there.
-            std::thread::sleep(Duration::from_millis(7));
+            std::thread::sleep(Duration::from_millis(15));
         }
+        assert!(all.is_sorted_by(|a, b| a < b), "{all:?}");
         all
     };
     let mut all: Vec<i64> = std::thread::scope(|s| {
-        let clients: Vec<_> = (0..2).map(|i| s.spawn(move || take(i))).collect();
+        let clients = [s.spawn(take), s.spawn(take)];
         clients
             .into_iter()
             .flat_map(|c| c.join().unwrap())
             .collect()
     });
     all.sort_unstable();
-    assert!(all.is_sorted_by(|a, b| a < b), "given twice: {all:?}");
-    // What was logged ahead is lost each time.
-    assert!(all[79] > 200, "it was hardly ever closed: {}", all[79]);
+    assert_eq!(all, (1..=80).collect::<Vec<_>>());
+    let closed = running.closed.load(std::sync::atomic::Ordering::Relaxed);
+    assert!(closed > 10, "it was hardly ever closed: {closed}");
+    let last = login().query("select last_value, is_called from s");
+    assert_eq!(last[1], "row 80 | t");
 }

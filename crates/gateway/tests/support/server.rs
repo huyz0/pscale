@@ -8,7 +8,7 @@ pub mod common;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use pscale_crypto::{SecureRandom, SeededRandom};
@@ -38,6 +38,8 @@ pub fn random() -> Box<dyn SecureRandom + Send> {
 pub struct Running {
     pub addr: String,
     stop: Arc<AtomicBool>,
+    /// How many times a database was closed.
+    pub closed: Arc<AtomicUsize>,
 }
 
 impl Drop for Running {
@@ -99,6 +101,8 @@ pub fn start_at(
     listener.set_nonblocking(true).unwrap();
     let stop = Arc::<AtomicBool>::default();
     let stopped = Arc::clone(&stop);
+    let closed = Arc::<AtomicUsize>::default();
+    let closes = Arc::clone(&closed);
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(workers)
@@ -115,6 +119,12 @@ pub fn start_at(
             let (deadlines, g) = (g.deadlines(), Arc::new(g));
             let listener = tokio::net::TcpListener::from_std(listener).unwrap();
             tokio::spawn(Server::shared(Arc::clone(&g)).run(listener));
+            tokio::spawn(async move {
+                loop {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                    closes.fetch_add(g.close_idle(start.elapsed()).await, Ordering::Relaxed);
+                }
+            });
             let files = store.clone();
             tokio::spawn(async move {
                 loop {
@@ -125,7 +135,6 @@ pub fn start_at(
             while !stopped.load(Ordering::Relaxed) {
                 tokio::time::sleep(Duration::from_millis(5)).await;
                 deadlines.tick(start.elapsed());
-                g.close_idle(start.elapsed());
                 store.tick().unwrap();
             }
         });
@@ -133,5 +142,5 @@ pub fn start_at(
         // detached just as it ends (its bug 19951).
         rt.shutdown_timeout(Duration::from_secs(10));
     });
-    Running { addr, stop }
+    Running { addr, stop, closed }
 }

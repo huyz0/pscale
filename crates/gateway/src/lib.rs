@@ -25,6 +25,7 @@ mod foresee;
 mod fragments;
 mod guc;
 mod host;
+mod idle;
 mod locks;
 mod maintain;
 mod named;

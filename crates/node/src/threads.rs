@@ -111,7 +111,7 @@ pub(crate) async fn close_idle(gateway: Arc<Gateway>, state: Arc<State>) {
     loop {
         tokio::time::sleep(wait).await;
         // Many at once take a while to free.
-        block_in_place(|| gateway.close_idle(start.elapsed()));
+        block_in_place(|| Handle::current().block_on(gateway.close_idle(start.elapsed())));
     }
 }
 

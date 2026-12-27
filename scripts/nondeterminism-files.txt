@@ -23,6 +23,7 @@ crates/store/tests/threads.rs  runs sessions as tasks on a multi-threaded Tokio 
 crates/store/benches/store.rs  benchmarks the commit path with the production seal, ModuleAead
 crates/gateway/src/foreign/left.rs  the key of the table that finds a referring row's value: a fixed one lets a client choose values that all meet in one place; only speed depends on it
 crates/gateway/src/foreign/valid.rs  the same, for values that were found before
+crates/gateway/benches/idle.rs  times sweeps over open databases by Instant
 crates/gateway/benches/session.rs  benchmarks a session's statements with the production seal, ModuleAead
 crates/node/benches/idle.rs  times the first answer of a running server under several clients: Instant and threads
 crates/node/benches/load.rs  times a running server's throughput under several clients: Instant and threads

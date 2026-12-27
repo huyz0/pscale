@@ -10,11 +10,16 @@ use super::*;
 struct Db {
     number: u32,
     used: AtomicBool,
+    unsettled: AtomicBool,
 }
 
 impl Used for Db {
     fn is_used(&self) -> bool {
         self.used.load(SeqCst)
+    }
+
+    fn is_settled(&self) -> bool {
+        !self.unsettled.load(SeqCst)
     }
 }
 
@@ -52,7 +57,9 @@ impl Opens {
     }
 
     fn sweep(&self, seconds: u64) -> usize {
-        self.all.close_idle(at(seconds), AFTER)
+        let (closed, unsettled) = self.all.close_idle(at(seconds), AFTER);
+        assert_eq!(unsettled.len(), 0);
+        closed
     }
 }
 
@@ -95,17 +102,37 @@ fn a_database_that_is_taken_meanwhile_comes_back() {
         idle: Some(at(1)),
     };
     let db = Arc::<Db>::default();
-    let back = slot(&db).close().err().expect("it is held");
+    let back = slot(&db).close().expect_err("it is held");
     assert!(Arc::ptr_eq(back.db.get().unwrap(), &db) && back.idle == Some(at(1)));
     // Somebody is about to take it.
     let taker = Arc::clone(&back.db);
     drop(db);
-    let back = back.close().err().expect("it is being taken");
+    let back = back.close().expect_err("it is being taken");
     drop(taker);
     back.db.get().unwrap().used.store(true, SeqCst);
-    let back = back.close().err().expect("a part is held");
+    let back = back.close().expect_err("a part is held");
     back.db.get().unwrap().used.store(false, SeqCst);
     assert!(back.close().is_ok_and(|db| db.is_some()));
+}
+
+/// AC-749: one with something to write is handed out for that, and closed by the same time after it, unless
+/// somebody came meanwhile.
+#[test]
+fn a_database_is_settled_before_it_is_closed() {
+    let o = Opens::default();
+    let sweep = |s| o.all.close_idle(at(s), AFTER);
+    for comes in [true, false] {
+        o.get(1).unsettled.store(true, SeqCst);
+        assert_eq!((sweep(0).1.len(), sweep(59).1.len()), (0, 0));
+        let (closed, unsettled) = sweep(60);
+        assert_eq!((closed, unsettled.len(), o.all.len()), (0, 1, 1));
+        unsettled[0].unsettled.store(false, SeqCst);
+        if comes {
+            drop(o.get(1));
+        }
+        drop(unsettled);
+        assert_eq!(sweep(60).0, usize::from(!comes));
+    }
 }
 
 /// AC-743: the second waits for the first, and gets what that opened; others wait for neither.

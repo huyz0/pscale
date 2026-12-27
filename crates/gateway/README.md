@@ -28,6 +28,8 @@ is a node's `Service`, `Session` one client's.
 - **Stopping** (`stop.rs`): a cancel, `statement_timeout` and a shutdown set one flag; a running
   query looks between batches, a waiting one is woken. `Deadlines::tick` is the clock.
 - **Idle** in a READ COMMITTED block, a session holds no snapshot but that of its open portals.
+- **Closing** (`opened.rs`, decision OQ-122): `Gateway::close_idle` drops a database that nobody has used for a while, with its catalog and plans. Whatever holds an `Arc` of its
+  `Open`, `Database` or `Keeper` keeps it open; a task that is to outlive its session's statement holds a `Weak`.
 - **Bounds:** `query_memory` for the statement of a session and its open cursors and portals together, `max_connections`, `plan_cache` per database; the store
   bounds rows and buffered writes. What `RETURNING` keeps counts against `query_memory`, twice
   if the client asks for some rows at a time; a

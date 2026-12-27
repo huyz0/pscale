@@ -16,6 +16,8 @@ const STEP: usize = 1_024;
 pub(crate) trait Used {
     /// Whether anything of it is in use by somebody who has not the whole.
     fn is_used(&self) -> bool;
+    /// Whether nothing of it has to be written before it may go.
+    fn is_settled(&self) -> bool;
 }
 
 /// One database. Whoever opens or takes it holds on to `db` until it has what is in there.
@@ -100,9 +102,9 @@ impl<T: Used> Opened<T> {
     }
 
     /// Closes those that nobody has used for `after`, by sweeps of which this one is at `now`: how
-    /// many. A use that began and ended between two sweeps counts too.
-    pub(crate) fn close_idle(&self, now: Duration, after: Duration) -> usize {
-        let (mut from, mut closed) = (Unbounded, 0);
+    /// many, and those that would be if they were settled. A use that began and ended between two sweeps counts too.
+    pub(crate) fn close_idle(&self, now: Duration, after: Duration) -> (usize, Vec<Arc<T>>) {
+        let (mut from, mut closed, mut unsettled) = (Unbounded, 0, Vec::new());
         loop {
             // Dropped once the lock is free: a catalog is many small pieces.
             let mut out = Vec::new();
@@ -111,8 +113,12 @@ impl<T: Used> Opened<T> {
             let mut seen = 0;
             for (id, slot) in all.range_mut((from, Unbounded)).take(STEP) {
                 (seen, from) = (seen + 1, Excluded(*id));
-                if slot.is_over(now, after) {
-                    over.push(*id);
+                if !slot.is_over(now, after) {
+                    continue;
+                }
+                match slot.db.get().filter(|db| !db.is_settled()) {
+                    Some(db) => unsettled.push(Arc::clone(db)),
+                    None => over.push(*id),
                 }
             }
             for id in over {
@@ -125,7 +131,7 @@ impl<T: Used> Opened<T> {
             drop(all);
             closed += out.len();
             if seen < STEP {
-                return closed;
+                return (closed, unsettled);
             }
         }
     }

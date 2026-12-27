@@ -320,6 +320,12 @@ fn a_statement_finds_what_a_lost_leader_did_not_hand_over() {
     });
 }
 
+/// Two sweeps so far apart that they close whatever is not in use: how many they did.
+async fn sweep(g: &Gateway, now: &mut Duration) -> usize {
+    *now += Duration::from_secs(200);
+    g.close_idle(*now).await + g.close_idle(*now + Duration::from_secs(100)).await
+}
+
 /// AC-741: a commit whose client is gone keeps the database open until it is done and handed over; then
 /// nothing does.
 #[test]
@@ -334,12 +340,7 @@ fn a_database_stays_open_while_a_commit_goes_on_without_its_client() {
             n.run(1, &mut c, TABLE).await;
             let sql = "create index i on t using ivfflat (v)";
             let done = n.run_for(1, c, sql, looks).await;
-            // Two sweeps that far apart close whatever is not in use.
-            let mut sweep = |g: &Gateway| {
-                now += Duration::from_secs(200);
-                g.close_idle(now) + g.close_idle(now + Duration::from_secs(100))
-            };
-            let mut closed = sweep(&n.gateways[&1]);
+            let mut closed = sweep(&n.gateways[&1], &mut now).await;
             kept += usize::from(closed == 0);
             for _ in 0..1_000 {
                 if closed > 0 {
@@ -347,7 +348,7 @@ fn a_database_stays_open_while_a_commit_goes_on_without_its_client() {
                 }
                 n.w.until(tokio::task::yield_now()).await;
                 n.w.step();
-                closed = sweep(&n.gateways[&1]);
+                closed = sweep(&n.gateways[&1], &mut now).await;
             }
             assert_eq!((closed, n.gateways[&1].open_databases()), (1, 0));
             // It was all handed over: each index that is defined gets built.

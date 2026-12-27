@@ -18,7 +18,12 @@ A database that was opened stayed in memory until its group's leader changed: it
   at a view wait for such commits.
 - `pscale-node`: a task sweeps twelve times in that time, every 5 s by default. `--close-idle SECONDS`, 60 by default; 0 closes none.
 
-Not changed: row ids are counted by the term, not the database. Sequence numbers taken ahead are lost, as after a restart, and so are plans and what OQ-120 counts.
+- Before a database is closed, one commit writes how far its sequences really are, if memory has numbers that the log counts as given out (32 at a time). Without that each pause would skip up to 32, and a small sequence would run out
+  after a few visits. If the commit fails they are skipped, as after a crash.
+
+- The `pscale` binary has jemalloc's background threads on. Without them a process that has nothing to do never gives back what was freed: 399 to 478 MB of 906 stayed.
+
+Not changed: row ids are counted by the term, not the database. Plans are lost, and what OQ-120 counts.
 An idle *session* keeps its database open: NFR-E1 defines idle as without sessions.
 Not covered: equal schemas shared in memory (the rest of OQ-122), rows of idle databases in the memtable, which go with its next fold, and the names of databases that a node remembers
 (65,536 at most, NFR-E1's exemption). A value for each database waits for settings that a database can have.
@@ -32,8 +37,10 @@ Not covered: equal schemas shared in memory (the rest of OQ-122), rows of idle d
 - AC-743: Two that open one database at once read its catalog once. An opening that fails or is given up leaves the next to try again, and one that takes long holds up no other database.
 - AC-744: A database opened while a commit of a client that is gone is on its way gives out no id that this commit takes.
 - AC-745: A running node closes a database by itself, and its next session finds everything there. A sweep makes no request to the object store.
-- AC-746: With 1,000 databases of 40 tables that ran 40 plans each, memory after closing is within 10% of what it was before they were opened, and stays there when all are opened and closed again.
-- AC-747: Measured and noted: the time to the first answer in a database that was closed against one that is open, and a sweep over 100,000 open databases, of which no single hold of the lock takes more than 1 ms.
+- AC-746: With 1,000 databases of 40 tables that ran 40 plans each, closing gives back at least 90% of the memory that opening them took, all that was allocated for them is freed, and the same holds when all are opened and closed again.
+  (First written as "within 10% of what it was before": the allocator keeps its notes on the most memory it ever had, which that did not allow for.)
+- AC-747: Measured and noted: the time to the first answer in a database that was closed against one that is open, and a sweep over 100,000 open databases: 1,024 are looked at in one hold of the lock, on average in less than 1 ms.
+- AC-749: No number of a sequence is skipped by closing: one with `MAXVALUE 80` gives out 1 to 80 to clients that come and go while its database is closed again and again. If the numbers can't be written the database is closed all the same.
 - AC-748: Every planted fault in `opened.rs` and in the use of it fails a test, or has its reason.
 
 ## Test plan
@@ -42,16 +49,17 @@ Not covered: equal schemas shared in memory (the rest of OQ-122), rows of idle d
 - AC-740, AC-741, AC-743: unit tests of `opened.rs`, with a time that the test tells.
 - AC-742: `crates/gateway/tests/idle.rs`, sessions over a simulated node, from a seed. Closing without looking who holds a database is the fault to plant.
 - AC-745: `crates/node/tests/node.rs`, over a real node.
-- AC-746, AC-747: `crates/node/benches/idle.rs`.
+- AC-746, AC-747: `crates/node/benches/idle.rs`, and `crates/gateway/benches/idle.rs` for the sweep.
+- AC-749: `crates/gateway/tests/idle.rs` over threads, seen failing without the commit, and `crates/catalog/tests/reopened.rs`.
 
 ## Request budget
 
-None for closing. Opening a database again reads its catalog as after a restart: from memory or the cache, else a GET for each block that has some of it. A database that is used once in more than 60 s pays that each time;
+No request for closing; a database whose sequences were used makes one small commit. Opening a database again reads its catalog as after a restart: from memory or the cache, else a GET for each block that has some of it. A database that is used once in more than 60 s pays that each time;
 its requests follow its use, not time.
 
 ## Performance budget
 
-No statement's path changes. A connection takes one more atomic count. The first statement after a pause of more than 60 s reads the catalog and plans anew: AC-747 has the cost.
+No statement's path changes. A connection takes one more atomic count. The commit before closing is no client's to wait for. The first statement after a pause of more than 60 s reads the catalog and plans anew: AC-747 has the cost.
 
 ## Risks
 

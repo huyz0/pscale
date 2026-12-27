@@ -57,6 +57,7 @@ impl Drop for Running {
 
 impl Running {
     /// The process.
+    #[allow(dead_code, reason = "some ask")]
     pub fn pid(&self) -> u32 {
         self.child.id()
     }

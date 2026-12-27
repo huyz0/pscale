@@ -7,7 +7,8 @@
 //! time in microseconds from the connection to the answer of the first join, for a database that was closed
 //! and for one that is open.
 //!
-//! The server is the `pscale` binary, whose allocator gives back what is free after some seconds.
+//! The server is the `pscale` binary, whose allocator gives back what is free after some seconds. It keeps what it noted of the
+//! memory it had at most, about 2% of that. Fails if a tenth of what the open databases took is still there.
 
 #![allow(clippy::print_stdout)]
 
@@ -115,7 +116,8 @@ fn main() {
         "select 1",
     );
     std::thread::sleep(Duration::from_secs(2));
-    println!("before: {:.0} MB", memory(&server));
+    let before = memory(&server);
+    println!("before: {before:.0} MB");
     for round in 1..=2 {
         let mut times = each(databases, |d| {
             let (mut c, closed) = first(&server, d);
@@ -123,7 +125,8 @@ fn main() {
             drop(c);
             [closed, first(&server, d).1]
         });
-        println!("round {round}, open: {:.0} MB", memory(&server));
+        let open = memory(&server);
+        println!("round {round}, open: {open:.0} MB");
         for (i, what) in ["closed", "open"].into_iter().enumerate() {
             times.sort_by(|a, b| a[i].total_cmp(&b[i]));
             let at = |part: usize| times[(times.len() - 1) * part / 100][i];
@@ -135,7 +138,12 @@ fn main() {
         }
         // And the allocator's time.
         std::thread::sleep(CLOSE + Duration::from_secs(15));
-        println!("round {round}, closed: {:.0} MB", memory(&server));
+        let closed = memory(&server);
+        println!("round {round}, closed: {closed:.0} MB");
+        assert!(
+            closed - before < (open - before) / 10.0,
+            "it must be given back"
+        );
     }
     drop(server);
     std::fs::remove_dir_all(&data).unwrap();
