@@ -11,7 +11,7 @@ In short:
 
 - **One rule for most of it:** pay for a change once the waste it would have saved has reached its cost. It needs
   no forecast and no training, and nothing runs for each database on a timer. An idle database costs at most one merge for each lot of rows it wrote (§3.2).
-- **Memory** is the exception: a loop on each node moves it between its caches in small steps. The memory for recent rows stays fixed.
+- **Memory** is the exception: a loop on each node is to move it between its caches in small steps, once more than one of them can shrink (§4.2). The memory for recent rows stays fixed.
 - **Indexes** are suggested from what queries really read, tried on half of the queries they are for, and dropped
   if they do not pay. Suggesting is on by default; creating is a setting.
 - **Machine learning** is used nowhere at first. §6 says where it may earn a place, and what would have to be measured.

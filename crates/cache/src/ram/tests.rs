@@ -85,7 +85,7 @@ fn what_finds_blocks_stays_by_itself() {
 #[test]
 fn reads_through_partitions_miss_seldom() {
     const FIT: u64 = 8192;
-    for (percent, most) in [(2, 22), (20, 91), (100, 106)] {
+    for (percent, most) in [(2, 21), (20, 89), (100, 104)] {
         let ram = Ram::new(FIT as usize * CHARGE, 8);
         let mut rng = pscale_sim::Entropy::new(5);
         let parts = FIT * percent / 100;

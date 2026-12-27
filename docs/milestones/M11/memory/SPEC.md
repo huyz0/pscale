@@ -18,7 +18,7 @@ Against the [design](../../../design/auto-tuning.md) §4.2, which moves memory b
 
 - AC-640: The RAM tier holds as much as `--cache-memory` says, for any mix of blocks and partitions, and no more.
 - AC-641: Partitions that many reads ask for stay while blocks below them come and go, whether they are a fifth of the cache or four fifths of it: 1 read of them in 100 misses at most.
-- AC-642: Reads of tables whose partitions take 2 to 150% of the cache miss less often than before, and no more often than with two parts between which memory moves, once these have settled, beyond a twentieth.
+- AC-642: Reads of tables whose partitions take 2 to 150% of the cache miss less often than before, and at most a fiftieth more often than with two parts between which memory moves, once these have settled.
 - AC-643: A hit costs no more than before, beyond the noise.
 
 ## Test plan
