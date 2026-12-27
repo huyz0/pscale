@@ -10,12 +10,15 @@ use super::*;
 struct Db {
     number: u32,
     used: AtomicBool,
+    /// Used from the second look on.
+    used_next: AtomicBool,
     unsettled: AtomicBool,
 }
 
 impl Used for Db {
     fn is_used(&self) -> bool {
-        self.used.load(SeqCst)
+        let next = self.used_next.swap(false, SeqCst);
+        self.used.fetch_or(next, SeqCst)
     }
 
     fn is_settled(&self) -> bool {
@@ -92,6 +95,41 @@ fn a_database_in_use_stays_open() {
     // One that only knows of it does not.
     assert_eq!(o.sweep(4_060), 1);
     assert!(weak.upgrade().is_none());
+}
+
+/// AC-740: the time begins anew with the end of any use, also of an opening or of a part that nobody asked for here.
+#[test]
+fn the_time_begins_with_the_end_of_a_use() {
+    let o = Opens::default();
+    let held = o.get(1);
+    let taken = Arc::clone(&o.all.all()[&1].db);
+    assert_eq!((o.sweep(0), o.sweep(100)), (0, 0));
+    drop(held);
+    assert_eq!((o.sweep(200), o.sweep(300)), (0, 0));
+    drop(taken);
+    assert_eq!((o.sweep(400), o.sweep(459)), (0, 0));
+    let used = |used| {
+        let all = o.all.all();
+        all[&1].db.get().unwrap().used.store(used, SeqCst);
+    };
+    used(true);
+    assert_eq!(o.sweep(500), 0);
+    used(false);
+    assert_eq!((o.sweep(510), o.sweep(569), o.sweep(570)), (0, 0, 1));
+}
+
+/// A part that is taken just as the sweep closes the database.
+#[test]
+fn a_database_that_a_sweep_can_not_close_stays() {
+    let o = Opens::default();
+    drop(o.get(1));
+    // The sweep looks once at each, and again when it has it.
+    let db = |all: &BTreeMap<_, Slot<Db>>| Arc::clone(all[&1].db.get().unwrap());
+    assert_eq!(o.sweep(0), 0);
+    db(&o.all.all()).used_next.store(true, SeqCst);
+    assert_eq!((o.sweep(60), o.all.len()), (0, 1));
+    db(&o.all.all()).used.store(false, SeqCst);
+    assert_eq!((o.sweep(61), o.get(1).number), (1, 2));
 }
 
 /// What a sweep does if somebody takes the database between its look and its hand.

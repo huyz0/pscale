@@ -327,25 +327,20 @@ impl Database {
             BeginOptions::new(Isolation::ReadCommitted),
             Limits::default(),
         )?;
-        let mut gates = Vec::with_capacity(ahead.len());
         for (storage, entry) in &ahead {
-            let Ok(gate) = entry.gate.try_lock() else {
+            // Who changes the row or what memory has of it has the row locked. No gate: whoever wants a number once
+            // memory has none waits for the row too.
+            let key = STATES.key(self.id(), &[id_datum(*storage)])?;
+            if !txn.try_lock_object(&key, LockMode::Update)? {
                 continue;
-            };
-            // Taken first: from here on whoever wants a number waits for the gate, and reads the row.
+            }
             let Some(given) = entry.memory().given.take() else {
                 continue;
             };
-            let key = STATES.key(self.id(), &[id_datum(*storage)])?;
-            if !txn.try_lock_object(&key, LockMode::Update)? {
-                entry.memory().given = Some(given);
-                continue;
-            }
             entry.memory().change();
             if self.state(&txn, *storage).await? == Some(given.logged) {
                 self.put_state(&txn, *storage, given.at)?;
             }
-            gates.push(gate);
         }
         commit(&txn).await
     }

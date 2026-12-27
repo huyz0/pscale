@@ -21,6 +21,8 @@ use std::time::Duration;
 use cluster::World;
 use pscale_gateway::{Gateway, Settings};
 use pscale_sim::Entropy;
+use pscale_store::Store;
+use pscale_txn::Isolation;
 use pscale_wire::scram::Verifier;
 use pscale_wire::startup::Startup;
 use pscale_wire::testkit::{CountingRandom, message, messages};
@@ -272,4 +274,75 @@ fn a_sequence_loses_no_number_when_its_database_is_closed() {
     assert!(closed > 10, "it was hardly ever closed: {closed}");
     let last = login().query("select last_value, is_called from s");
     assert_eq!(last[1], "row 80 | t");
+}
+
+/// Runs `f` where a session may wait for the disk.
+fn over_threads(f: impl Future<Output = ()>) {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(f);
+}
+
+fn gateway(disk: &common::Disk, settings: Settings) -> (Store, Gateway) {
+    let verifier = Verifier::from_password("p", b"0123456789abcdef", 4096);
+    let users = BTreeMap::from([("ann".to_string(), verifier)]);
+    let store = common::open(disk);
+    let g = Gateway::new(store.clone(), Still, users, [7; 32], random, settings);
+    (store, g)
+}
+
+/// Databases that each have a number of a sequence in memory which nobody was given.
+async fn with_numbers(g: &Gateway, databases: usize) {
+    for d in 0..databases {
+        let name = format!("d{d}");
+        g.databases().ensure_here(&name).await.unwrap();
+        let mut c = login(g, &name).await;
+        ask(g, &mut c, "create sequence s").await;
+        assert_eq!(ask(g, &mut c, "select nextval('s')").await, ["1"]);
+    }
+}
+
+const AFTER: Duration = Duration::from_secs(60);
+
+/// AC-740 and AC-749: the numbers of however many go back in the sweep that closes them.
+#[test]
+fn one_sweep_gives_back_all_numbers_and_closes() {
+    over_threads(async {
+        let (_store, g) = gateway(&common::Disk::default(), Settings::default());
+        with_numbers(&g, 70).await;
+        assert_eq!(g.close_idle(Duration::ZERO).await, 0);
+        assert_eq!((g.close_idle(AFTER).await, g.open_databases()), (70, 0));
+        let mut c = login(&g, "d69").await;
+        assert_eq!(ask(&g, &mut c, "select nextval('s')").await, ["2"]);
+    });
+}
+
+/// AC-749: a node that can write no more keeps no database for its numbers.
+#[test]
+fn a_database_is_closed_where_nothing_can_be_written() {
+    over_threads(async {
+        let disk = common::Disk::default();
+        let (store, g) = gateway(&disk, Settings::default());
+        with_numbers(&g, 1).await;
+        disk.0.lock().unwrap().dies_after = Some(0);
+        let txn = common::begin(&store, Isolation::ReadCommitted);
+        txn.write(&common::key("a"), Some(b"1")).unwrap();
+        assert!(txn.commit().await.is_err());
+        assert_eq!(g.close_idle(Duration::ZERO).await, 0);
+        assert_eq!((g.close_idle(AFTER).await, g.open_databases()), (1, 0));
+    });
+}
+
+/// AC-740.
+#[test]
+fn with_no_time_told_no_database_is_closed() {
+    over_threads(async {
+        let settings = Settings {
+            close_idle: Duration::ZERO,
+            ..Settings::default()
+        };
+        let (_store, g) = gateway(&common::Disk::default(), settings);
+        with_numbers(&g, 1).await;
+        assert_eq!(g.close_idle(AFTER).await, 0);
+        assert_eq!((g.close_idle(AFTER * 9).await, g.open_databases()), (0, 1));
+    });
 }
