@@ -34,4 +34,5 @@ Numbers are provisional: 4 shared cores.
 - AC-609: `dead_rows_go_once_scans_paid_for_it`, with a snapshot held and then let go.
 - AC-610: `a_store_that_is_only_read_merges_once_that_is_paid_for` of pscale-store, also restarted: no request before, two PUTs then and none after.
 - AC-611: `reads_that_waste_nothing_pay_for_nothing`.
-- AC-612: NOT-RUN: the benches wait for a quiet machine; before the PR.
+- AC-612: `cargo bench -p pscale-bucket --bench view`, the shipping build before and after with the same benches, by turns, least and median of five or six rounds. Lookups of a warm key with 0, 4 and 8 new files 0.967, 1.68 and 2.34 us before, 0.957, 1.64 and 2.32 after; by four threads at once 11.2 and 12.1 before, 11.4 and 11.6 after; ten rows by four threads 50 and 55, 56 and 57.
+  Scans with 0 and 8 new files 2.40 and 4.99 ms before, 2.42 and 5.08 after, under memory between 1.7% less and 3.4% more. One shape, a scan of 4 new files alone, is 5% slower in its least (3.68 and 3.86) and 3% in its median, also without the counting in its loop, so by where its code lies. `store/*` in three rounds: a read 0.78 to 0.81 us before, 0.76 to 0.79 after, scans and commits alike.

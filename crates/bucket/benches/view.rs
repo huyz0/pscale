@@ -200,7 +200,18 @@ fn bench(c: &mut Criterion) {
     }
     g.throughput(Throughput::Elements(1));
     let (w, v) = view(4);
-    scan_files(&w, &v);
+    // All of it is warm for the threads, which wait for nothing.
+    for i in 0..KEYS {
+        black_box(block_on(&w.time, v.get(&key(1, 1, i * 2), ts(99))).unwrap());
+    }
+    let mut all = Cursor::new(v.clone(), KeyRange::all(), ts(99));
+    loop {
+        match all.advance().unwrap() {
+            At::Row => {}
+            At::Fill => block_on(&w.time, all.fill()).unwrap(),
+            At::End => break,
+        }
+    }
     // What the threads share is what the bucket counts.
     g.bench_function("scan_10_by_4_threads", |b| {
         b.iter_custom(|n| by_threads(n, |i| scan_ten(&v, i)))
