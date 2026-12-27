@@ -3,6 +3,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 mod fake;
+mod refused;
 mod search;
 
 use std::collections::VecDeque;

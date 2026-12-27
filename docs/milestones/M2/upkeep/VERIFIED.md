@@ -1,6 +1,6 @@
 # M2 part verified: upkeep without being asked
 
-- AC-470: `counts_equal_their_definition` (400 random files), `deletes_and_older_versions_are_counted`, both seen failing with counts of zero; `the_v5_sst_fixture_decodes_and_is_reproduced` (the answers are v4's, the directory is 125 bytes for two databases where it was 144); `partitions_top_index_and_writer_memory_stay_bounded_at_64_mib` (the 48 bytes).
+- AC-470: `counts_equal_their_definition` (400 random files), `deletes_and_older_versions_are_counted`, both seen failing with counts of zero; `the_v6_sst_fixture_decodes_and_is_reproduced` (the answers are v4's, the directory is 125 bytes for two databases where it was 144); `partitions_top_index_and_writer_memory_stay_bounded_at_64_mib` (the 48 bytes).
 - AC-471: `deleted_rows_go_though_nothing_else_is_written`, which fails on main: 1.02 MB of 1.02 MB still there after 30 days. `dead_rows_are_due_in_time_whatever_their_size` (20 rows of 20,020 with half of the bytes), `rows_written_again_and_again_do_not_keep_the_old_ones` (failed before merged files kept their inputs' age).
 - AC-472: `rows_held_by_a_snapshot_go_when_it_ends`, `rows_a_snapshot_needs_are_not_due`.
 - AC-473: `a_new_leader_drops_them_at_the_same_time`.

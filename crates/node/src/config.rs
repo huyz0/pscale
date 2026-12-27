@@ -62,6 +62,8 @@ pub struct Config {
     pub cache: Close,
     /// Whether the log bypasses the page cache.
     pub direct: bool,
+    /// Whether each new file is read again and checked before it goes to the object store and older ones go.
+    pub check_files: bool,
     /// The sessions' settings.
     pub sql: pscale_gateway::Settings,
     /// How far this machine's clock is from true time at most, if that is known.
@@ -98,6 +100,7 @@ impl Default for Config {
             objects: None,
             cache: Close::default(),
             direct: true,
+            check_files: true,
             sql: pscale_gateway::Settings::default(),
             clock_error: None,
             fragments: true,

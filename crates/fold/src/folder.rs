@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use pscale_bucket::manifest::MAX_RETIRED;
+use pscale_bucket::manifest::{MAX_RETIRED, Work};
 use pscale_bucket::store::sst_key;
 use pscale_bucket::{Loaded, Manifest, Manifests, Reach, View};
 use pscale_clock::Timestamp;
@@ -18,6 +18,7 @@ use pscale_sst::zone::ZoneExtractor;
 
 mod edit;
 mod fold;
+mod refuse;
 mod search;
 
 use crate::compact::dead::{self, Dead};
@@ -105,6 +106,8 @@ fn horizon(m: &Manifest, oldest: Option<Timestamp>) -> u64 {
 pub struct Planned {
     job: Job,
     options: Options,
+    /// Written with as little as can be at fault.
+    plain: bool,
     /// The most SSTs it will write: what its record must say.
     pub outputs: u32,
 }
@@ -131,6 +134,8 @@ pub struct Folder<Z> {
     deleted: BTreeSet<Named>,
     /// What every manifest of another writer is held against.
     known: Logged,
+    /// Until when files that fail on every node are written plain.
+    plain: refuse::Plain,
     /// Compactions failed in a row, and when the next may start.
     failed: Failed,
     /// The same for work on the search indexes.
@@ -183,6 +188,7 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
             deleted: BTreeSet::new(),
             known: Logged::unheard(),
             failed: Failed::default(),
+            plain: refuse::Plain::default(),
             jobs_failed: Failed::default(),
             stuck: Vec::new(),
             dead: Dead::default(),
@@ -292,6 +298,8 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
     fn compact_again(&self) -> Timestamp {
         let most = self.settings.policy.l0_files_max;
         let late = self.manifest().is_some_and(|m| l0_files(&m.set) >= most);
+        // Nobody waits for one that fails on every node.
+        let late = late && !self.is_hopeless(Work::Merge);
         if late {
             self.failed.late
         } else {
@@ -319,14 +327,23 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
         // Outputs are cut past the target only, and zstd makes no output larger than its
         // inputs' share; twice that leaves room for cuts by tombstones and by keys.
         let mut options = self.settings.compact.clone();
+        let mut may_write = read;
         let most = u64::from(MAX_OUTPUTS / 4);
         options.target_bytes = options.target_bytes.max(read.div_ceil(most)).max(1);
         options.max_bytes = options.max_bytes.max(options.target_bytes);
-        let outputs = 2 * read.div_ceil(options.target_bytes) + 2;
+        let plain = self.writes_plain(Work::Merge, now);
+        if plain {
+            refuse::plain(&mut options.writer);
+            // Files don't say how large their blocks are when opened.
+            options.target_bytes = options.max_bytes;
+            may_write = read.saturating_mul(refuse::GROWS);
+        }
+        let outputs = 2 * may_write.div_ceil(options.target_bytes) + 2;
         Some(Planned {
             job,
             options,
-            outputs: outputs as u32,
+            plain,
+            outputs: outputs.min(MAX_OUTPUTS.into()) as u32,
         })
     }
 
@@ -409,7 +426,14 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
         )
         .await;
         self.tenure.check()?;
-        let done = done?;
+        let done = match done {
+            Ok(done) => done,
+            Err(e) => {
+                return Err(self
+                    .refused(Work::Merge, planned.plain, e, claims, now)
+                    .await);
+            }
+        };
         let (mut applied, mut merged) = (false, Reach::New);
         let made = done.entries.len() + done.pins.len();
         self.edit(claims, now, |m| {
@@ -424,6 +448,10 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
                     (_, true) => Reach::Whole,
                     _ => Reach::IntoRun,
                 };
+                // One that left nothing to write says nothing of what is written.
+                if !planned.plain && !done.outputs.is_empty() {
+                    m.passed(Work::Merge);
+                }
                 m.gc_horizon = m.gc_horizon.max(job.horizon);
             }
             Ok(())
@@ -438,9 +466,12 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
         Ok(applied)
     }
 
-    /// How many new files a read has to look in, but none if merging them can't make them fewer.
+    /// How many new files a read has to look in, but none if merging them can't make them fewer, or fails
+    /// on every node: commits that waited for it would wait for ever.
     pub fn new_files(&self) -> usize {
         let m = self.manifest().filter(|m| self.stuck != l0(m));
+        let fails = self.failed.times > 0 && self.is_hopeless(Work::Merge);
+        let m = m.filter(|_| !fails);
         m.map_or(0, |m| l0_files(&m.set))
     }
 

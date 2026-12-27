@@ -24,6 +24,7 @@ Design: [storage format](../../docs/design/storage-format.md). Bytes:
 | `footer` | the header and the footer that names the directory |
 | `writer` | `SstWriter`: streams sorted entries, sealing each section under its database's key |
 | `read` | `RangeRead`, the only way bytes come in; `MemObject` and `Counting` for tests |
+| `sum`, `check` | the sum of a file's entries, and reading a finished file again to compare it (OQ-121) |
 | `source` | `Sections`, the decoded-section boundary; `Out`, where a decode writes; `Uncached`, `Memo`, `HeapOut` |
 | `decode` | the decode hooks: open in the `Out`'s scratch, write the page (codec, a section's table) |
 | `cached` | `impl Sections for pscale_cache::CachedObject`: decoded once per miss into managed pages |

@@ -11,6 +11,7 @@ use crate::meta::{
     self, Counts, DB_LEN, DbRow, DbSection, FilterPart, IndexPart, Large, ROW_TOMBSTONES,
     SMALL_REGION, SstMeta,
 };
+use crate::sum::Sum;
 use crate::zone::ZoneExtractor;
 use std::io::Write;
 
@@ -48,6 +49,7 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<'_, W, Z> {
                             data_start: at,
                             data_end: at,
                             entries: 0,
+                            sum: Sum::default(),
                             counts: Counts::default(),
                             min_key: Vec::new(),
                             max_key: Vec::new(),
@@ -143,6 +145,7 @@ impl<W: Write, Z: ZoneExtractor> SstWriter<'_, W, Z> {
         let d = &mut self.dbs[di];
         let section = DbSection {
             entries: d.entries,
+            sum: d.sum,
             min_key: std::mem::take(&mut d.min_key),
             max_key: std::mem::take(&mut d.max_key),
             index: parts,

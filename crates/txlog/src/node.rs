@@ -20,6 +20,7 @@ use crate::host::{
 };
 use crate::seal::{Ciphers, SealError, Sealer};
 
+mod members;
 mod persist;
 mod record;
 mod submit;
@@ -243,25 +244,6 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
     /// Drops what the node keeps of `db`'s key: part of revoking it (security §3.5).
     pub fn forget_key(&mut self, db: u64) {
         self.sealer.forget(db);
-    }
-
-    /// Starts changing `group`'s membership to `voters` and `learners` on this leader. The
-    /// leader reads the config record first (its version may be another leader's), then
-    /// CASes it before each of the change's entries (OQ-50).
-    pub fn change_membership(
-        &mut self,
-        host: &mut impl Host,
-        group: GroupId,
-        voters: BTreeSet<NodeId>,
-        learners: BTreeSet<NodeId>,
-    ) -> Result<(), SubmitError> {
-        let g = self.groups.get_mut(&group).ok_or(SubmitError::NoGroup)?;
-        if g.raft.role() != Role::Leader {
-            return Err(SubmitError::NotLeader(g.raft.leader()));
-        }
-        g.change = Some((voters, learners));
-        host.config(ConfigRequest::Read { group });
-        Ok(())
     }
 
     /// How far `group`'s log may go when the state machine needs it from `needed` on: not past what

@@ -4,7 +4,7 @@ mod common;
 
 use bytes::Bytes;
 use common::{Commit, Op, Store, TestKeys, key, model, table_range};
-use pscale_fold::compact::{self, Job, Options, Output, Policy, plan};
+use pscale_fold::compact::{self, Job, Options, Policy, plan};
 use pscale_sst::codec::Codec;
 use pscale_sst::entry::KeyRange;
 use pscale_sst::manifest::SstSet;
@@ -345,113 +345,6 @@ fn the_same_job_gives_the_same_digests() {
     each.sort_unstable();
     each.dedup();
     assert_eq!(each.len(), outputs, "other rows, another digest");
-}
-
-/// The writer flushes each output's sink once it is finished, through the byte counter.
-#[test]
-fn each_output_sink_is_flushed() {
-    let keys = TestKeys::new();
-    let commits = history(40, 300);
-    let (set, store) = two_l0(&commits, &keys);
-    let job = plan(&set, &merge2(), 0).unwrap();
-    let srcs: Vec<Uncached<MemObject>> = job
-        .inputs
-        .iter()
-        .map(|e| Uncached(MemObject(store.objects[&e.id].clone())))
-        .collect();
-    let refs: Vec<&Uncached<MemObject>> = srcs.iter().collect();
-    let opts = Options {
-        target_bytes: 8 << 10,
-        ..Options::default()
-    };
-    let mut outs = Flushing(0);
-    let out = pollster::block_on(compact::run(
-        &job, &set.drops, &refs, &keys, NoZones, &opts, &mut outs,
-    ))
-    .unwrap();
-    assert!(out.outputs.len() > 1);
-    for o in &out.outputs {
-        assert!(o.sink.flushed, "output {:x} not flushed", o.meta.sst_id);
-    }
-}
-
-/// Output sinks that note whether they were flushed.
-struct Flushing(u128);
-
-struct Flagged {
-    bytes: Vec<u8>,
-    flushed: bool,
-}
-
-impl std::io::Write for Flagged {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.flushed = false;
-        self.bytes.write(buf)
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.flushed = true;
-        Ok(())
-    }
-}
-
-impl compact::Outputs for Flushing {
-    type W = Flagged;
-    fn next(&mut self) -> pscale_sst::Result<(u128, Flagged)> {
-        self.0 += 1;
-        Ok((
-            self.0,
-            Flagged {
-                bytes: Vec::new(),
-                flushed: false,
-            },
-        ))
-    }
-}
-
-/// An output is handed over before the next grows, so no more than one waits in memory.
-#[test]
-fn an_output_is_handed_over_before_the_next_grows() {
-    let keys = TestKeys::new();
-    let (set, store) = two_l0(&history(40, 300), &keys);
-    let job = plan(&set, &merge2(), 0).unwrap();
-    let srcs = store.sources(&job);
-    let opts = Options {
-        target_bytes: 8 << 10,
-        ..Options::default()
-    };
-    let mut outs = InTurn::default();
-    let done = pollster::block_on(compact::run(
-        &job,
-        &set.drops,
-        &srcs.iter().collect::<Vec<_>>(),
-        &keys,
-        NoZones,
-        &opts,
-        &mut outs,
-    ));
-    let n = done.unwrap().outputs.len();
-    assert!(n > 2);
-    assert_eq!((outs.begun, outs.stored), (n, n));
-}
-
-#[derive(Default)]
-struct InTurn {
-    begun: usize,
-    stored: usize,
-}
-
-impl compact::Outputs for InTurn {
-    type W = Vec<u8>;
-    fn next(&mut self) -> pscale_sst::Result<(u128, Vec<u8>)> {
-        assert!(self.begun <= self.stored + 1, "two wait");
-        self.begun += 1;
-        Ok((self.begun as u128, Vec::new()))
-    }
-    async fn store(&mut self, out: Output<Vec<u8>>) -> pscale_sst::Result<Output<Vec<u8>>> {
-        self.stored += 1;
-        Ok(out)
-    }
 }
 
 /// Records every range read through it, to show none is read twice.

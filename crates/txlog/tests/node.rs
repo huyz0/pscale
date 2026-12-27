@@ -436,3 +436,60 @@ fn a_window_overwritten_by_a_later_leader_is_dropped() {
     assert!(h.applied.iter().all(|r| &r.3[..] != b"lost"));
     assert!(h.applied.iter().any(|r| &r.3[..] == b"kept"));
 }
+
+/// Of its followers a leader asks the one that has the most of the log, and that one leads.
+#[test]
+fn a_leader_gives_way_to_who_has_the_most() {
+    let mut ns: Vec<_> = (1..=3)
+        .map(|id| (node(id, &[1, 2, 3]), Rec::default()))
+        .collect();
+    let l = lead(&mut ns, &[]);
+    for behind in (0..3).filter(|&i| i != l) {
+        let ahead = 3 - l - behind;
+        let mut ns: Vec<_> = (1..=3)
+            .map(|id| (node(id, &[1, 2, 3]), Rec::default()))
+            .collect();
+        assert_eq!(lead(&mut ns, &[]), l, "the same as before");
+        let (n, h) = &mut ns[l];
+        n.submit(h, G, 10, b"a").unwrap();
+        n.close_windows(h);
+        route(&mut ns, &[behind]);
+        let (n, h) = &mut ns[l];
+        assert_eq!(n.give_way(h, G), Some(ahead as u64 + 1));
+        assert_eq!(n.give_way(h, 99), None);
+        route(&mut ns, &[]);
+        assert_eq!(ns[ahead].0.raft(G).unwrap().role(), Role::Leader);
+        let (n, h) = &mut ns[behind];
+        assert_eq!(n.give_way(h, G), None, "it does not lead");
+    }
+}
+
+#[test]
+fn a_leader_alone_goes_on_leading() {
+    let (mut n, mut h) = leader();
+    assert_eq!(n.give_way(&mut h, G), None);
+    n.submit(&mut h, G, 10, b"a").unwrap();
+}
+
+/// One that is gone is not asked, though in a quiet group it has as much of the log as any.
+#[test]
+fn a_leader_does_not_give_way_to_who_is_gone() {
+    for gone in 1..3 {
+        let mut ns: Vec<_> = (1..=3)
+            .map(|id| (node(id, &[1, 2, 3]), Rec::default()))
+            .collect();
+        let l = lead(&mut ns, &[]);
+        let gone = (l + gone) % 3;
+        let there = 3 - l - gone;
+        for i in 0..1_000 {
+            ns.iter_mut().for_each(|(n, h)| n.tick(h));
+            route(&mut ns, &[gone]);
+            let raft = ns[l].0.raft(G).unwrap();
+            assert!(raft.answers(there as u64 + 1), "after {i} ticks");
+        }
+        let (n, h) = &mut ns[l];
+        let raft = n.raft(G).unwrap();
+        assert_eq!(raft.matched(gone as u64 + 1), raft.matched(l as u64 + 1));
+        assert_eq!(n.give_way(h, G), Some(there as u64 + 1));
+    }
+}

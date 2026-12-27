@@ -2,6 +2,7 @@
 
 use pscale_blob::BlobError;
 use pscale_bucket::ManifestError;
+use pscale_bucket::manifest::Work;
 
 /// Why a job did not finish. What it wrote is found again: by its next try, or by a later leader
 /// through the log.
@@ -15,6 +16,16 @@ pub enum FoldError {
     Manifest(ManifestError),
     /// An SST could not be read or built.
     Sst(pscale_sst::Error),
+    /// A file did not pass its check, or did not get as far for what it is made of, and was not installed
+    /// (OQ-121): this node's `times` in a row for `work`, 0 if that could not be noted.
+    Refused {
+        /// What it was for.
+        work: Work,
+        /// How often in a row.
+        times: u32,
+        /// What is wrong with it.
+        why: pscale_sst::Error,
+    },
     /// Other leaders keep replacing the manifest.
     Contended,
     /// A frozen part without the record that froze it: a bug in the host.
@@ -34,6 +45,18 @@ impl std::fmt::Display for FoldError {
             Self::Blob(e) => write!(f, "object store: {e}"),
             Self::Manifest(e) => e.fmt(f),
             Self::Sst(e) => e.fmt(f),
+            Self::Refused { work, times, why } => {
+                let what = match work {
+                    Work::Fold => "a file of new rows",
+                    Work::Merge => "a merged file",
+                };
+                write!(
+                    f,
+                    "{what} did not pass its check ({why}) and was not installed, so no row is lost. \
+                     In a row on this node: {times}. If no other node says so, suspect this one's \
+                     processor or memory"
+                )
+            }
             Self::Contended => f.write_str("the manifest changed on every try"),
             Self::Taken => f.write_str("a second folder of one bucket in one term"),
             Self::Stale => f.write_str("the versions read were compacted away"),

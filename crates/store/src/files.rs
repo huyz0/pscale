@@ -280,6 +280,16 @@ impl Host for BucketHost<'_> {
         .await
     }
 
+    fn give_way(&self, tenure: &Tenure) {
+        let mut g = self.store.lock();
+        if !g.stopped && !tenure.is_over() {
+            let at = self.store.at;
+            let group = g.groups[at].id;
+            g.of(at, |_, log, others| log.give_way(others, group));
+            g.settle(at);
+        }
+    }
+
     fn rows(&self) -> Option<Arc<dyn Rows>> {
         Some(Arc::new(self.store.clone()))
     }

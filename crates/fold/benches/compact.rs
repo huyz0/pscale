@@ -92,6 +92,19 @@ fn setup(rows: u32, len: usize, over: bool) -> (Store, SstSet, TestKeys, u64) {
 }
 
 fn job_bench(c: &mut Criterion, name: &str, horizon: u64, s: &(Store, SstSet, TestKeys, u64)) {
+    for read_back in [false, true] {
+        let name = format!("{name}{}", if read_back { "" } else { "_unchecked" });
+        job_bench_of(c, &name, horizon, s, read_back);
+    }
+}
+
+fn job_bench_of(
+    c: &mut Criterion,
+    name: &str,
+    horizon: u64,
+    s: &(Store, SstSet, TestKeys, u64),
+    read_back: bool,
+) {
     let (store, set, keys, _) = s;
     let policy = Policy {
         l0_files_max: L0 as usize,
@@ -102,7 +115,10 @@ fn job_bench(c: &mut Criterion, name: &str, horizon: u64, s: &(Store, SstSet, Te
     let srcs = store.sources(&job);
     let refs: Vec<&Uncached<MemObject>> = srcs.iter().collect();
     let versions: u64 = job.inputs.iter().map(|e| e.meta.entries).sum();
-    let opts = Options::default();
+    let opts = Options {
+        read_back,
+        ..Options::default()
+    };
     let mut g = c.benchmark_group("compact");
     g.sample_size(10);
     g.throughput(Throughput::Elements(versions));
@@ -145,6 +161,13 @@ fn flush_bench(c: &mut Criterion, name: &str, rows: u32, len: usize, over: bool)
     g.throughput(Throughput::Elements(u64::from(rows)));
     g.bench_function(name, |b| {
         b.iter(|| black_box(flush(&table, 1, &opts, NoZones, &keys).unwrap()));
+    });
+    g.bench_function(format!("{name}_checked"), |b| {
+        b.iter(|| {
+            let built = flush(&table, 1, &opts, NoZones, &keys).unwrap();
+            built.check(&NoZones, &keys).unwrap();
+            black_box(built)
+        });
     });
     g.finish();
 }

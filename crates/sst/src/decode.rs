@@ -20,7 +20,7 @@ pub(crate) fn raw(_: Handle, env: &[u8], out: &mut dyn Out) -> Result<()> {
     Ok(())
 }
 
-fn place(meta: &SstMeta, row: &DbRow, kind: SectionKind, offset: u64) -> Place {
+pub(crate) fn place(meta: &SstMeta, row: &DbRow, kind: SectionKind, offset: u64) -> Place {
     Place {
         sst_id: meta.sst_id,
         db_id: row.db_id,
@@ -33,7 +33,7 @@ fn place(meta: &SstMeta, row: &DbRow, kind: SectionKind, offset: u64) -> Place {
 /// Opens `env` in scratch and writes its payload as the page, followed by a database section's
 /// position table when `table` gives the section's partition bounds, and a block's or an index
 /// partition's heads.
-fn open_into(
+pub(crate) fn open_into(
     env: &[u8],
     max: usize,
     cipher: &dyn crate::crypt::Cipher,

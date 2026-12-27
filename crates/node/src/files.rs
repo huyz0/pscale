@@ -271,12 +271,14 @@ pub(crate) fn settings(
     let opens = Handle::current().metrics().num_workers() / 2;
     let searches = Searches::new(service, tasks, opens);
     let service = searches.service.clone();
+    let mut files = pscale_fold::Settings::default();
+    (files.read_back, files.compact.read_back) = (config.check_files, config.check_files);
     let shared = Shared {
         manifests: Arc::new(ObjectManifests::new(blob.clone())),
         storage: Storage { blob, cache, keys },
         mac,
         node,
-        settings: pscale_fold::Settings::default(),
+        settings: files,
         zones: NoZones,
         random: Arc::new(random),
         indexes: Some(Arc::new(move |bucket| service.indexes(bucket))),

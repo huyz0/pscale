@@ -27,8 +27,8 @@ use pscale_fold::{
     Files, FoldError, Folder, Held, Host, Installed, Ledger, Record, Round, Settings, Shared,
     Storage, Tenure, Work, flush::flush, maintain,
 };
-use pscale_sst::WriterOptions;
 use pscale_sst::zone::NoZones;
+use pscale_sst::{Keyring, WriterOptions};
 
 mod gate;
 mod node;
@@ -228,6 +228,11 @@ impl Group {
             keys: keys.clone(),
             writer: settings.flush.clone(),
         }
+    }
+
+    /// From now on node `n` has its keys by way of `keys`.
+    pub fn keyring(&mut self, n: usize, keys: Arc<dyn Keyring>) {
+        self.nodes[n].storage.keys = keys;
     }
 
     pub fn run<F: Future>(&self, f: F) -> F::Output {

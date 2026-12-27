@@ -60,15 +60,17 @@ impl From<&FoldError> for StoreError {
 }
 
 /// Every [`cause`]: one that another node names is one of these.
-const CAUSES: [&str; 7] = [
+const CAUSES: [&str; 8] = [
     "its key is not available",
     "the object store failed",
     "their contents are damaged",
+    UNSOUND,
     "an object they name is gone",
     "another node writes them, from a copy of this one's log",
     "they were replaced on every try",
     INTERNAL,
 ];
+const UNSOUND: &str = "new ones do not hold what they should and were not kept";
 const INTERNAL: &str = "internal error";
 
 impl Wire for StoreError {
@@ -121,6 +123,7 @@ fn cause(e: &FoldError) -> &'static str {
         | FoldError::Manifest(ManifestError::Integrity | ManifestError::Set(_)) => {
             "their contents are damaged"
         }
+        FoldError::Refused { .. } | FoldError::Sst(Sst::Unsound(_)) => UNSOUND,
         FoldError::Manifest(ManifestError::Regressed) => "an object they name is gone",
         FoldError::Manifest(ManifestError::Foreign) => {
             "another node writes them, from a copy of this one's log"
@@ -189,6 +192,15 @@ mod tests {
             (FoldError::Manifest(ManifestError::Regressed), "is gone"),
             (FoldError::Manifest(ManifestError::Foreign), "another node"),
             (FoldError::Contended, "on every try"),
+            (FoldError::Sst(Sst::Unsound("a merge")), "not kept"),
+            (
+                FoldError::Refused {
+                    work: pscale_bucket::manifest::Work::Merge,
+                    times: 3,
+                    why: Sst::Corrupt("a block"),
+                },
+                "not kept",
+            ),
             (FoldError::Unclaimed, "internal error"),
         ] {
             let e = StoreError::from(&e);

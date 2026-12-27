@@ -38,6 +38,8 @@ Usage: pscale --data DIR [options]
   --cache-disk MB         disk for them, in the data directory: 128 or more (default none)
   --unlocked-cache        go on where the process may not lock the cache in memory, so that
                           the system may swap it out
+  --unchecked-files       do not read each new file again before it goes to the store and older
+                          ones go. The check finds what a faulty processor or memory wrote wrong
   --clock-error US        this machine's clock is never further from true time than so many
                           microseconds: vouched for by you, needed to write to databases
                           spread over groups
@@ -144,6 +146,10 @@ impl Args {
                 }
                 "--unlocked-cache" => {
                     c.cache.unlocked = true;
+                    continue;
+                }
+                "--unchecked-files" => {
+                    c.check_files = false;
                     continue;
                 }
                 _ => {}
@@ -258,7 +264,7 @@ mod tests {
             (&*c.user, &*c.database, &*c.password),
             ("postgres", "postgres", "p")
         );
-        assert!(c.direct && c.threads.is_none() && c.own_threads.is_none());
+        assert!(c.check_files && c.direct && c.threads.is_none() && c.own_threads.is_none());
         assert_eq!(c.sql.close_idle, Duration::from_secs(60));
         let c = config(&[
             "--data=/d",
@@ -278,6 +284,7 @@ mod tests {
             "--cache-memory=5",
             "--cache-disk=128",
             "--unlocked-cache",
+            "--unchecked-files",
             "--store=s3://rows",
             "--clock-error=200",
             "--close-idle=0",
@@ -294,6 +301,7 @@ mod tests {
         assert_eq!((c.sql.query_memory, c.data_memory), (3 << 20, 4 << 20));
         assert_eq!(c.sql.all_query_memory, 6 << 20);
         assert_eq!(c.sql.close_idle, Duration::ZERO);
+        assert!(!c.check_files);
         assert_eq!(c.clock_error, Some(Duration::from_micros(200)));
         let close = &c.cache;
         assert_eq!(

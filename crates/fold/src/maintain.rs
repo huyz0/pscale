@@ -83,6 +83,10 @@ pub trait Host {
     /// tenure is over.
     fn show(&self, tenure: &Tenure, view: Option<Arc<View>>);
 
+    /// This node's files do not pass their check while no other node's are known to fail: another one leads
+    /// the group if it can, and the tenure ends. Nothing has to come of it, and it may be asked again.
+    fn give_way(&self, _tenure: &Tenure) {}
+
     /// The bucket's rows, for its search indexes, if it can have some.
     fn rows(&self) -> Option<Arc<dyn Rows>> {
         None
@@ -107,6 +111,17 @@ pub struct Round {
 /// After an error the caller calls again, later each time it fails: what was done stays done, and
 /// is reported to the group first.
 pub async fn maintain<H: Host, Z: ZoneExtractor + Clone>(
+    host: &H,
+    folder: &mut Folder<Z>,
+) -> Result<Round, FoldError> {
+    let done = round(host, folder).await;
+    if matches!(done, Err(FoldError::Refused { .. })) && folder.gives_way() {
+        host.give_way(folder.tenure());
+    }
+    done
+}
+
+async fn round<H: Host, Z: ZoneExtractor + Clone>(
     host: &H,
     folder: &mut Folder<Z>,
 ) -> Result<Round, FoldError> {

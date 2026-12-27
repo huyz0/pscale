@@ -5,7 +5,7 @@
 //! partitions (a few percent of its data) are held as plaintext until `finish`, which seals
 //! them into the database's metadata region after the data, with its section last.
 
-use crate::block::{BlockBuilder, TARGET_BLOCK};
+use crate::block::BlockBuilder;
 use crate::bound::db_of;
 use crate::codec::Codec;
 use crate::crypt::{self, Cipher, Keyring, Place, SectionKind};
@@ -18,50 +18,15 @@ use crate::over;
 use crate::reader::successor;
 use crate::ribbon;
 use crate::row::Ended;
+use crate::sum::{Hashed, Sum};
 use crate::zone::{MAX_ZONE_COLUMNS, Zone, ZoneExtractor};
 use std::io::Write;
 use std::sync::Arc;
 
 mod finish;
+mod options;
 
-/// The index partition size a partition is cut at.
-pub const TARGET_INDEX_PARTITION: usize = 32 * 1024;
-/// Hashes (distinct keys and prefixes) a filter partition is cut at: ≤ 64 KiB at 7.35 bits each.
-pub const FILTER_PARTITION_KEYS: usize = 64 * 1024;
-
-/// How an SST is built.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WriterOptions {
-    /// Data block codec: lz4 for L0, zstd for compacted levels.
-    pub codec: Codec,
-    /// Length of the key prefix (`db_id ‖ table_id`) no block spans two values of; at least 8.
-    pub boundary_len: u8,
-    /// Key prefix lengths the filters also hold, ascending, at most four.
-    pub prefix_lens: Vec<u8>,
-    /// Uncompressed size data blocks are cut at.
-    pub block_size: usize,
-    /// Encoded size index partitions are cut at.
-    pub index_partition: usize,
-    /// Hashes (distinct keys and their prefixes) a filter partition is cut at.
-    pub filter_keys: usize,
-    /// Whether data blocks ask for head tables (OQ-67): point reads of cached blocks take about a
-    /// quarter less time, decoding a block about 2 µs more. Readers take both.
-    pub head_tables: bool,
-}
-
-impl Default for WriterOptions {
-    fn default() -> Self {
-        WriterOptions {
-            codec: Codec::Lz4,
-            boundary_len: DB_LEN,
-            prefix_lens: Vec::new(),
-            block_size: TARGET_BLOCK,
-            index_partition: TARGET_INDEX_PARTITION,
-            filter_keys: FILTER_PARTITION_KEYS,
-            head_tables: true,
-        }
-    }
-}
+pub use options::{FILTER_PARTITION_KEYS, TARGET_INDEX_PARTITION, WriterOptions};
 
 /// The current block's fields that go into its index entry.
 #[derive(Debug)]
@@ -82,6 +47,7 @@ struct Db {
     data_start: u64,
     data_end: u64,
     entries: u64,
+    sum: Sum,
     counts: Counts,
     min_key: Vec<u8>,
     max_key: Vec<u8>,
@@ -246,6 +212,7 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
             data_start: self.offset,
             data_end: self.offset,
             entries: 0,
+            sum: Sum::default(),
             counts: Counts::default(),
             min_key: Vec::new(),
             max_key: Vec::new(),
@@ -259,6 +226,12 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
     /// Adds the next entry; it must sort after the previous one, and its key must start with
     /// an eight-byte database id.
     pub fn add(&mut self, e: EntryRef<'_>) -> Result<()> {
+        self.add_hashed(e, Hashed::of(&e))
+    }
+
+    /// The same, if `e` is hashed already. The file's sums and filters are made of `hashed`, so that they
+    /// tell of a change to `e` on its way here.
+    pub fn add_hashed(&mut self, e: EntryRef<'_>, hashed: Hashed) -> Result<()> {
         entry::check(&e)?;
         let Some(db) = db_of(e.key) else {
             return Err(Error::TooLarge("a key shorter than its database id"));
@@ -290,7 +263,7 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
             self.start_db(db)?;
         }
         if new_key {
-            self.add_filter_key(e.key);
+            self.add_filter_key(e.key, hashed.key);
         }
         if self.block.is_empty() {
             self.open.first_key.clear();
@@ -301,6 +274,7 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
             d.min_key.extend_from_slice(e.key);
         }
         d.entries += 1;
+        d.sum += hashed.sum;
         // Most entries are the only one of their key, and are done with one look.
         let ends = self.ended.is_some() || e.key.len() == over::PREFIX;
         let over = ends && d.counts.over(&mut self.ended, &e, new_key);
@@ -444,7 +418,7 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
         self.part_offsets.clear();
     }
 
-    fn add_filter_key(&mut self, key: &[u8]) {
+    fn add_filter_key(&mut self, key: &[u8], hash: u64) {
         if self.filter_keys > 0 && self.ribbon.hashes.len() >= self.opts.filter_keys {
             self.flush_filter();
         }
@@ -453,7 +427,7 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
             self.filter_first.extend_from_slice(key);
             self.last_prefix.iter_mut().for_each(Vec::clear);
         }
-        self.ribbon.hashes.push(ribbon::key_hash(key));
+        self.ribbon.hashes.push(hash);
         for (i, &p) in self.opts.prefix_lens.iter().enumerate() {
             let p = &key[..key.len().min(usize::from(p))];
             if self.filter_keys == 0 || self.last_prefix[i] != p {

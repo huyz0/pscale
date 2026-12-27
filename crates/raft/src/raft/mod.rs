@@ -141,6 +141,8 @@ struct Progress {
     probe_sent: bool,
     inflight: VecDeque<Index>,
     active: bool,
+    /// The same for the election timeout before.
+    was_active: bool,
     acked_ctx: u64,
     /// The commit index an append told it.
     told: Index,
@@ -155,6 +157,7 @@ impl Progress {
             probe_sent: false,
             inflight: VecDeque::new(),
             active: false,
+            was_active: false,
             acked_ctx: 0,
             told: 0,
         }
@@ -414,6 +417,11 @@ impl Raft {
             return Some(self.log.stable);
         }
         self.progress.get(&id).map(|p| p.matched)
+    }
+    /// Whether this leader heard from `id` in the current election timeout or the one before.
+    pub fn answers(&self, id: NodeId) -> bool {
+        let p = self.progress.get(&id);
+        self.role == Role::Leader && p.is_some_and(|p| p.active || p.was_active)
     }
     /// Whether a lease read would be served now.
     pub fn has_lease(&self) -> bool {

@@ -26,3 +26,4 @@ OQ-18; Cache and blob OQ-34, OQ-19.
 | [speed](speed/SPEC.md) | Reads, flush and compaction over many shapes of rows, against Postgres 17 | `pscale-sst`, `pscale-cache`, `pscale-bucket`, `pscale-store`, `pscale-fold` |
 | [upkeep](upkeep/SPEC.md) | Merges for dead rows alone (OQ-95) | `pscale-sst`, `pscale-fold` |
 | [dropped](dropped/SPEC.md) | The space of dropped tables and indexes, and of rows written anew (OQ-101) | `pscale-sst`, `pscale-fold`, `pscale-catalog` |
+| [checked](checked/SPEC.md) | Files read again and checked before what they replace goes (OQ-121) | `pscale-sst`, `pscale-fold`, `pscale-bucket`, `pscale-store` |

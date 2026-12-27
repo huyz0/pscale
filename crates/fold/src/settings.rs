@@ -14,6 +14,8 @@ use crate::compact::{DeadRows, Options, Policy};
 pub struct Settings {
     /// How L0 files are written.
     pub flush: WriterOptions,
+    /// Whether each is read again before it is sent, as [`Options::read_back`] has it for merges (OQ-121).
+    pub read_back: bool,
     /// How compactions write.
     pub compact: Options,
     /// When to compact.
@@ -31,6 +33,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             flush: WriterOptions::default(),
+            read_back: true,
             compact: Options::default(),
             policy: Policy::default(),
             dead: DeadRows::default(),
