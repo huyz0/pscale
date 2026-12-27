@@ -21,6 +21,8 @@ use crate::said::Said;
 const TICK: Duration = Duration::from_millis(10);
 /// Between two rounds of work on the files.
 const MAINTAIN: Duration = Duration::from_secs(1);
+/// Between two looks at the open databases, if none is ever closed.
+const SWEEP: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -101,23 +103,30 @@ pub(crate) fn tick(
         .spawn(body)
 }
 
-/// Looks for databases that nobody uses. One task does for all of them, and asks the object store for nothing.
+/// Has the open databases write what they learned of their indexes, and closes those that nobody uses. One
+/// task does for all of them, and asks the object store for nothing.
 pub(crate) async fn close_idle(gateway: Arc<Gateway>, state: Arc<State>) {
     let _watched = Watched(state);
     let start = Instant::now();
-    let Some(wait) = between_sweeps(gateway.settings().close_idle) else {
-        return;
-    };
+    let wait = between_sweeps(gateway.settings().close_idle);
     loop {
         tokio::time::sleep(wait).await;
         // Many at once take a while to free.
-        block_in_place(|| Handle::current().block_on(gateway.close_idle(start.elapsed())));
+        block_in_place(|| {
+            Handle::current().block_on(async {
+                gateway.keep_advice().await;
+                gateway.close_idle(start.elapsed()).await;
+            });
+        });
     }
 }
 
-/// None if no database is ever closed.
-fn between_sweeps(after: Duration) -> Option<Duration> {
-    (!after.is_zero()).then(|| (after / 12).max(TICK))
+/// `after` is zero if no database is ever closed.
+fn between_sweeps(after: Duration) -> Duration {
+    match after.is_zero() {
+        true => SWEEP,
+        false => (after / 12).max(TICK),
+    }
 }
 
 /// Tells `pool` which threads run sessions.

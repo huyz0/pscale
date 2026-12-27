@@ -372,6 +372,18 @@ pub(crate) const GROUPS: System = System {
     columns: &[("at", TypeKind::Int4), ("group", TypeKind::Int8)],
 };
 
+/// What a database learned of its indexes, which no definition reads.
+pub(crate) const NOTES: System = System {
+    id: 25,
+    key: 2,
+    columns: &[
+        // 0 for a note on all tables.
+        ("table_id", TypeKind::Int8),
+        ("about", TypeKind::Text),
+        ("says", TypeKind::Text),
+    ],
+};
+
 /// Where a scan reads.
 #[derive(Clone, Copy)]
 pub(crate) enum At {

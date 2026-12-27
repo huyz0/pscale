@@ -11,6 +11,8 @@ use crate::types::{Datum, Numeric, SqlType, TypeKind};
 
 /// `pscale_index_suggestions`.
 const SUGGESTIONS: u32 = 9204;
+/// `pscale_unused_indexes`.
+const UNUSED: u32 = 9206;
 
 /// A row of one of them.
 pub type Row = Vec<Datum>;
@@ -95,9 +97,13 @@ impl Told {
                 let none = || ExecError::unsupported("settings without a session");
                 env.session.ok_or_else(none)?.host()?.settings()?
             }
-            SUGGESTIONS => {
+            SUGGESTIONS | UNUSED => {
                 let none = || ExecError::unsupported("suggestions without a session");
-                env.session.ok_or_else(none)?.host()?.suggestions()?
+                let host = env.session.ok_or_else(none)?.host()?;
+                match self.0.oid {
+                    UNUSED => host.unused_indexes()?,
+                    _ => host.suggestions()?,
+                }
             }
             // The words of the grammar, the extensions there are, and partitions.
             1686 | 3082 | 3083 | 3423 | 3425 => env.style.names.rows(self.0.oid, &given)?,

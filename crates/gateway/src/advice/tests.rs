@@ -1,5 +1,9 @@
 use super::listed::{Suggestion, Table};
 use super::*;
+use pscale_catalog::Note;
+
+mod noted;
+mod uses;
 
 fn new() -> Advice {
     Advice::new(Arc::default())

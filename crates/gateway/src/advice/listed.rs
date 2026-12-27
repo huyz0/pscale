@@ -8,7 +8,7 @@ use super::{Advice, Candidate};
 /// Nanoseconds that an index has to have saved for each row it is built of, and once. To build it takes
 /// 0.5 µs a row and three PUTs, worth 1.35 s of a core; a client's waiting counts ten times that (OQ-96).
 const A_ROW: u64 = 50;
-const ONCE: u64 = 135_000_000;
+pub(super) const ONCE: u64 = 135_000_000;
 
 /// What has to be known of a table.
 pub(crate) struct Table {

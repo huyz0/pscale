@@ -216,8 +216,8 @@ Azure undid 11% of its automatic index changes, for two reasons: writes had beco
   to that table: an entry put, and one deleted where an indexed column changed.
 
 Counters are the leader's, in memory: 64 candidates of at most 256 bytes for an active database, 16 MiB for a node, those with the least waste leave first.
-Zone replicas send theirs with the messages they already send. A counter goes into the database's catalog when it reaches a tenth of the build's cost and then each time
-it has doubled. So a candidate costs some tens of small writes in its life, however much is read, and a new leader has lost at most half. Such a write doesn't change the catalog's version: no plan is made again for it. An idle database holds none (NFR-E1).
+Zone replicas send theirs with the messages they already send. A counter goes into the database's catalog when it reaches a tenth of what the smallest index costs and then each time
+it has doubled or halved. So a candidate costs some tens of small writes in its life, however much is read, and a new leader has lost at most half. Such a write doesn't change the catalog's version: no plan is made again for it. An idle database holds none (NFR-E1).
 
 ### 5.2 When, and when not any more
 
@@ -275,7 +275,7 @@ Why not `on`: an index is stored and billed, and it slows writes. A switch with 
 
 - **Never changes an answer or an error,** beyond the order of rows where the statement names none. Its indexes are not unique, so no write fails by them. If one can't be written, because an indexed value is too long,
   it is dropped and the write goes on.
-- **Never touches an index that a person made.** One that is not used for 35 days of use, or whose columns another one begins with, is listed as a suggestion. Those behind a
+- **Never touches an index that a person made.** One that is not used for 42 days of use, or whose columns another one begins with, is listed in `pscale.unused_indexes` (the former so far). Those behind a
   constraint, unique ones, and one that a foreign key's checks use are not listed.
 - **Never shows up in a migration.** ORMs compare the catalog with their models, and would report an unknown index or drop it. Its indexes are not in
   `pg_index`, `pg_class` or a `pg_dump`. `pscale.auto_indexes` lists them, and `EXPLAIN` names them. `ALTER TABLE` treats them as not there: a dropped column takes them along.

@@ -4906,6 +4906,9 @@ In parts: 400,000 rows and entries take 17 ms to a commit in memory in sheets, 5
   sort that keeps ten rows says in which order. Both use what runs, so again nothing is suggested that no plan would use. A lookup costs 2 µs for each key. An order that goes on with the primary key wants an index that ends with its column, as entries end with the key.
 - **A scan that an index would not help says nothing against it:** it goes on reading the table, as a scan does that finds an index too broad. First its loss was taken off, and on TPC-H Q1, which reads all shipments, hid the index on the shipping date that Q14 wants. Judged over the whole scan, with its copies: rows lie in the order they came, and `created_at > x` keeps none of the first half and all of the second.
 - **No fingerprints of statements** in the view: nothing else lists statements by one yet.
+- **Kept in the catalog's own rows when what it saved has doubled or halved,** from a tenth of the smallest index's cost on (M11.6), so that closing an idle database (OQ-122) or a new leader loses half at most. Written by the node's sweep, not by the statement, and without a new version of the catalog.
+- **An index that nothing reads is told by days of use,** not of the calendar: a database used on Mondays alone keeps the index of its Monday report. A query marks the indexes that its plan names, one bit each; one row a day of use has them all. Unique ones and those of a foreign key's
+  columns do work without being read, and are never listed.
 - **`pscale.index_suggestions` is a name that only a query finds:** it is in no catalog, so no tool dumps it or compares it with a model, and a user's own relation of that name goes first.
 
 **Evidence**

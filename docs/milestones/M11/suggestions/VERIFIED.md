@@ -1,4 +1,4 @@
-# M11.4 and M11.5 verified: index suggestions
+# M11.4 to M11.6 verified: index suggestions
 
 Numbers are provisional: 4 shared cores.
 
@@ -24,8 +24,10 @@ Numbers are provisional: 4 shared cores.
   nearly all of it; without it 1,160, 671 and 727, so that what is suggested gains 1.13 times (1.05 in the run before) what the hand-made ones do. Q9 is slower with either set, 33 to 48 and 49 ms: with them the planner takes a path that costs more, which this change leaves as it is.
 - AC-630: `joins_and_orders_give_the_index_that_they_then_use`: eleven statements through suggestion, `CREATE INDEX` and `EXPLAIN`; `joins_and_orders_that_no_index_serves_give_none`: twelve. `an_order_comes_after_what_is_equal`, `entries_end_with_the_key`,
   `an_order_of_many_rows_is_sorted`, `keys_of_a_join_are_held_equal`, `an_order_that_ends_with_the_key_has_no_other_column_before_it`, `batches_without_rows_are_not_tried`, `a_part_of_another_table_is_left_out_of_the_key`.
-- AC-631: NOT-RUN: with M11.6.
-- AC-632: NOT-RUN: with M11.6.
+- AC-631: `what_was_counted_outlives_closing_and_another_leader`, `an_unused_database_writes_nothing`, `a_candidate_is_written_when_it_has_doubled_or_halved`, `what_could_not_be_written_is_due_again`, `notes_are_read_as_they_were_written`,
+  `the_note_of_one_that_leaves_goes`, `candidates_of_a_dropped_table_go`.
+- AC-632: `an_index_that_nothing_reads_is_listed`: 45 days of use, with closings, a new process and days between on which nobody comes. `an_index_is_unread_after_42_days_without_a_read`, `a_day_of_use_is_written_once`, `a_note_that_was_not_written_is_due_again`,
+  `an_index_is_read_where_a_part_of_it_is`, `a_note_of_another_version_is_passed_over`, `nothing_is_kept_with_the_setting_off`.
 - AC-633: `cargo test` of the parts, for 58 by hand, one after another: 19 in what a scan counts, 12 in what an index could serve, 27 in the sums, the writes and the list. 45 failed a test at once and one did not compile, so another was put in its place. For nine a
   test was missing and was written. Three are of what only `every_way_to_write_a_row_counts` looks at, which had not been run with them. These thirteen were tried again, and each failed a test. For joins and orders 89 more in four rounds, three of them after a review: eleven that
   went by showed a missing test, now written, and five were in code that was not needed and is gone. Three stay: copies of a join that don't hand out keys, which their original then does a little later; a batch tested by the keys more often than one in 32,

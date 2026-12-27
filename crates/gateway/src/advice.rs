@@ -1,7 +1,10 @@
 //! Which indexes a database lacks, by what its scans read for nothing (decision OQ-112).
 
 mod host;
+mod kept;
 mod listed;
+mod noted;
+mod uses;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -11,6 +14,8 @@ use pscale_exec::scalar::session::{Scanned, Served};
 use pscale_sql::plan::program::{Program, WriteKind};
 
 use crate::with::Ran;
+
+pub(crate) use uses::Uses;
 
 /// Candidates that a database keeps.
 const MOST: usize = 64;
@@ -44,6 +49,8 @@ struct Candidate {
     /// The nanoseconds that it would have saved, less what its entries cost, since the last time that
     /// they had cost as much.
     saved: u64,
+    /// That as its note has it, or 0 without one.
+    noted: u64,
 }
 
 impl Candidate {
@@ -68,6 +75,7 @@ impl Candidate {
             found: 0,
             entries: 0,
             saved: 0,
+            noted: 0,
         })
     }
 
@@ -134,6 +142,12 @@ pub(crate) struct Advice {
     any: AtomicBool,
     all: Mutex<Vec<Candidate>>,
     kept: Arc<Kept>,
+    /// Some are to be written.
+    due: AtomicBool,
+    /// Those that left and have a note yet.
+    gone: Mutex<Vec<Candidate>>,
+    /// When its indexes were read.
+    pub(crate) uses: Arc<Uses>,
 }
 
 impl Advice {
@@ -142,6 +156,9 @@ impl Advice {
             any: AtomicBool::new(false),
             all: Mutex::default(),
             kept,
+            due: AtomicBool::new(false),
+            gone: Mutex::default(),
+            uses: Arc::default(),
         }
     }
 
@@ -153,18 +170,40 @@ impl Advice {
         };
         let mut all = self.all.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(c) = all.iter_mut().find(|c| c.is_same(&new)) {
-            return c.add(told);
+            c.add(told);
+            return self.ask_if(c.is_due());
         }
         new.add(told);
         if new.saved == 0 {
             return;
         }
+        self.ask_if(new.is_due());
         if all.len() < MOST && self.kept.takes_one() {
             all.push(new);
             self.any.store(true, Relaxed);
         } else if let Some(least) = all.iter_mut().min_by_key(|c| c.saved) {
-            *least = new;
+            let left = std::mem::replace(least, new);
+            drop(all);
+            if left.noted > 0 {
+                self.leaves(left);
+            }
         }
+    }
+
+    /// Has some written soon, if `due`.
+    fn ask_if(&self, due: bool) {
+        if due {
+            self.due.store(true, Relaxed);
+        }
+    }
+
+    /// Its note goes. If so many leave at once that one is forgotten, the database has it again when it is opened next.
+    fn leaves(&self, left: Candidate) {
+        let mut gone = self.gone.lock().unwrap_or_else(PoisonError::into_inner);
+        if gone.len() < MOST {
+            gone.push(left);
+        }
+        self.ask_if(true);
     }
 
     /// `program` ran.
@@ -205,6 +244,7 @@ impl Advice {
                     changes(&m.updates).max(if moves { rows } else { 0 })
                 }
             });
+            self.ask_if(c.is_due());
         }
     }
 }

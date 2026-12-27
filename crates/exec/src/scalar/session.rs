@@ -116,6 +116,11 @@ pub trait Host: Send + Sync {
         Err(ExecError::unsupported("index suggestions outside a server"))
     }
 
+    /// The rows of `pscale_unused_indexes`.
+    fn unused_indexes(&self) -> Result<Vec<Row>> {
+        Err(ExecError::unsupported("unused indexes outside a server"))
+    }
+
     /// Waits for so long, unless the query is asked to stop.
     fn sleep(&self, time: Duration) -> Result<()>;
 }

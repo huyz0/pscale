@@ -1,6 +1,5 @@
 //! Planning a statement on the catalog its view sees, and running it.
 
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -15,13 +14,14 @@ use pscale_sql::Catalog;
 use pscale_sql::cache::{Cached, PlanCache};
 use pscale_sql::feedback::{Learner, RowsNow};
 use pscale_sql::plan::Program;
-use pscale_store::{Pin, StoreError, Txn};
+use pscale_store::{Pin, Txn};
 use pscale_syscat::Directory;
-use pscale_txn::{TxnError, View};
+use pscale_txn::View;
 
+use crate::advice::Uses;
 use crate::ahead::Ahead;
 use crate::answer::{Rows, Tag};
-use crate::error::{Failure, Result};
+use crate::error::Result;
 use crate::explain::Explaining;
 use crate::foreign::reached;
 use crate::fragments::How;
@@ -38,6 +38,10 @@ use crate::source::{Reader, System};
 use crate::stop::Stop;
 use crate::with::{Ran, writes};
 use crate::written::{Written, names};
+
+mod course;
+
+pub(crate) use course::Course;
 
 /// The statement a plan is asked for.
 #[derive(Clone, Copy)]
@@ -96,6 +100,8 @@ pub(crate) struct Statement {
     pub(crate) budget: MemoryBudget,
     /// What its plan learns from this run, and the rows that tables have.
     learn: Option<(Learner, RowsNow)>,
+    /// Where it says which indexes it reads.
+    uses: Arc<Uses>,
     /// Who counts what its nodes do.
     watch: Option<Arc<Watch>>,
     /// Of one with several writes, the tables whose rows they change or delete.
@@ -105,35 +111,10 @@ pub(crate) struct Statement {
     pub(crate) course: Course,
 }
 
-/// How far a statement that writes came.
-#[derive(Default)]
-pub(crate) struct Course {
-    /// It wrote or locked a row, or tried to.
-    wrote: AtomicBool,
-    /// It came to a partition that was defined anew after it took its catalog.
-    outdated: AtomicBool,
-}
-
-impl Course {
-    pub(crate) fn has_written(&self) {
-        self.wrote.store(true, Relaxed);
-    }
-
-    /// Its catalog is too old for a table that it holds the lock of now.
-    pub(crate) fn is_outdated(&self) -> Failure {
-        self.outdated.store(true, Relaxed);
-        StoreError::Txn(TxnError::SerializationFailure).into()
-    }
-
-    /// Whether it failed for that alone and did nothing yet, so that it can begin again.
-    fn may_begin_again(&self) -> bool {
-        self.outdated.load(Relaxed) && !self.wrote.load(Relaxed)
-    }
-}
-
 impl Statement {
     /// `query`, ready to be read from; `rows` are those a changed or written row's query reads.
     pub(crate) fn run(&self, query: &Arc<Ready>, rows: impl Into<Arc<Written>>) -> Result<Run> {
+        self.uses.reads(query.indexes());
         let settings = Settings {
             params: Arc::clone(&self.params),
             style: self.style.clone(),
@@ -303,6 +284,9 @@ impl Session {
     }
 
     pub(crate) fn statement(&self, seen: &mut Seen, params: Arc<[Datum]>) -> Statement {
+        if self.gucs.get().advised {
+            self.db.advice.uses.begin();
+        }
         Statement {
             node: Arc::clone(&self.node),
             tenure: Arc::clone(&self.tenure),
@@ -329,6 +313,7 @@ impl Session {
             covered: self.gucs.get().covered,
             budget: self.queries.clone(),
             learn: None,
+            uses: Arc::clone(&self.db.advice.uses),
             watch: None,
             changes: Vec::new(),
             locked: Locked::default(),

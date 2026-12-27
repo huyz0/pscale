@@ -28,6 +28,8 @@ pub struct Ready {
     lends: bool,
     /// The tables whose rows it locks, and how.
     locks: Vec<(u64, Strength)>,
+    /// The indexes that it may read, by id.
+    indexes: Vec<u64>,
     /// The pieces whose rows are counted.
     pieces: Arc<[Piece]>,
     checked: OnceLock<Result<Checked>>,
@@ -37,12 +39,16 @@ pub struct Ready {
 impl Ready {
     /// `query`, not checked yet.
     pub fn new(query: Query) -> Ready {
-        let mut locks = Vec::new();
+        let (mut locks, mut indexes) = (Vec::new(), Vec::new());
         let init = query.init.iter().flat_map(InitValue::plans);
-        init.chain([&query.root]).for_each(|p| p.locks(&mut locks));
+        init.chain([&query.root]).for_each(|p| {
+            p.locks(&mut locks);
+            p.indexes(&mut indexes);
+        });
         Ready {
             query,
             locks,
+            indexes,
             lends: false,
             pieces: Arc::default(),
             checked: OnceLock::new(),
@@ -83,6 +89,11 @@ impl Ready {
     /// The tables whose rows it locks, by id, and how strongly.
     pub fn locks(&self) -> &[(u64, Strength)] {
         &self.locks
+    }
+
+    /// The indexes that its plan names, by id: a table's primary key too.
+    pub fn indexes(&self) -> &[u64] {
+        &self.indexes
     }
 
     /// What [`Ready::set_quick`] was last told; false before that.

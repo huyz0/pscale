@@ -206,12 +206,14 @@ impl Tenure {
             let data = Arc::new(data.sharing(&node.definitions));
             let searches = node.searches.as_ref();
             let keeper = searches.and_then(|s| Keeper::new(s, &data, self.term));
+            let advice = Advice::new(Arc::clone(&node.advised));
+            advice.go_on(&data.notes().await?);
             Ok(Open {
                 data,
                 plans: Mutex::new(PlanCache::new(node.settings.plan_cache)),
                 sizes: Sizes::default(),
                 history: Arc::default(),
-                advice: Advice::new(Arc::clone(&node.advised)),
+                advice,
                 own: node.shares.of(id),
                 keeper,
             })
@@ -331,6 +333,11 @@ impl Gateway {
     /// The server's databases.
     pub fn databases(&self) -> &Databases {
         &self.shared.databases
+    }
+
+    /// Days since 2000-01-01.
+    pub(crate) fn today(&self) -> i64 {
+        self.shared.now().div_euclid(86_400_000_000)
     }
 
     /// What this node keeps of each group, in the last term that it served it in.

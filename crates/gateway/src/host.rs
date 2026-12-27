@@ -230,6 +230,10 @@ impl Host for Caller {
         self.suggested()
     }
 
+    fn unused_indexes(&self) -> Result<Vec<Row>> {
+        self.unread()
+    }
+
     fn export_snapshot(&self) -> Result<String> {
         let gone = || ExecError::unsupported("a snapshot outside a session");
         let open = self.open.upgrade().ok_or_else(gone)?;

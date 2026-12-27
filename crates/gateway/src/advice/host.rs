@@ -1,5 +1,6 @@
 //! What a query's scans tell of themselves, and `pscale.index_suggestions`.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use pscale_catalog::Snapshot;
@@ -9,6 +10,7 @@ use pscale_exec::scalar::session::{Passing, Scanned, Served};
 use pscale_exec::sets::Row;
 use pscale_exec::types::{Datum, TypeKind};
 use pscale_exec::{ExecError, Result};
+use pscale_sql::foreign::ForeignKey;
 use pscale_sql::plan::advise;
 use pscale_sql::{Catalog, ColumnDef};
 
@@ -78,6 +80,40 @@ impl Caller {
         if let (Some(open), Ok(id)) = (self.open.upgrade(), u32::try_from(table.id)) {
             open.advice.scanned(id, served, told);
         }
+    }
+
+    /// The rows of `pscale.unused_indexes`: those that a person could do without.
+    pub(crate) fn unread(&self) -> Result<Vec<Row>> {
+        let (open, catalog) = (self.data()?, self.seen()?);
+        let mut out = Vec::new();
+        for id in catalog.plain_indexes() {
+            let Some(days) = open.advice.uses.unread(id) else {
+                continue;
+            };
+            let Some(t) = catalog.table_of(id) else {
+                continue;
+            };
+            let Some(i) = t.def.indexes.iter().find(|i| i.id == id) else {
+                continue;
+            };
+            // Its checks look for the rows that refer to one by it.
+            let checks = |k: &Arc<ForeignKey>| {
+                let first = i.columns.get(..k.columns.len());
+                first.is_some_and(|first| first.iter().all(|c| k.columns.contains(c)))
+            };
+            if t.foreign.iter().any(checks) {
+                continue;
+            }
+            let (schema, name) = (quote_ident(&t.def.schema), quote_ident(&i.name));
+            out.push(vec![
+                Datum::Text(t.def.schema.as_str().into()),
+                Datum::Text(t.def.name.as_str().into()),
+                Datum::Text(i.name.as_str().into()),
+                Datum::Int4(days as i32),
+                Datum::Text(format!("DROP INDEX {schema}.{name}").into()),
+            ]);
+        }
+        Ok(out)
     }
 
     /// The rows of `pscale.index_suggestions`.

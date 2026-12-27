@@ -44,7 +44,7 @@ What the rows of a user's objects have otherwise than Postgres 17's, beside thei
   `SQL_ASCII` and GMT.
 - `pg_attribute.attmissingval` is `text`, always null, and `atthasmissing` always false.
 
-Beside Postgres's, `own_view` has `pscale.index_suggestions` (decision OQ-112): found by that name in a query, in no catalog.
+Beside Postgres's, `own_view` has `pscale.index_suggestions` and `pscale.unused_indexes` (decision OQ-112): found by those names in a query, in no catalog.
 
 Tests: `tests/reader.rs` reads the same rows in every way there is. In `crates/gateway/tests/oracle/`,
 `catalogs.txt`, `shown.txt`, `describe.txt`, `rights.txt` and `standard.txt` (`information_schema`) compare rows, and the functions over them, with Postgres 17's, and

@@ -22,6 +22,10 @@ Against the [design](../../../design/auto-tuning.md) §5.1 and §5.4:
 - `pscale-gateway`: `Advice`, one for each open database, adds up the waste by candidate. The view `pscale.index_suggestions` lists those that have
   wasted what the index costs to build, each with its `CREATE INDEX`. The setting `pscale.auto_index` is `suggest` (default) or `off`; `on` is refused until M11's
   automatic indexes exist.
+- `pscale-catalog`: `Database::notes`, rows of a table of the catalog's own (`NOTES`, 25) that change no definition and no version, so that no plan is made again for one. `Advice` writes a candidate's sums there once it has saved
+  13.5 ms, a tenth of what the smallest index costs, and again when that has doubled or halved. The node's sweep for idle databases writes what is due, in one commit a database, before it closes any; opening one reads them.
+- **When an index was read** (`Uses`): a query sets a bit for each index that its plan names, whether or not it then reads the table instead; one of a partition counts for the index that it is a part of. By day of use, a day on which a statement ran, one row for the database says on which day each index that is not unique was read last. It is written on
+  the first look of a day of use, and when what it says of an index is 7 days old. The view `pscale.unused_indexes` lists those unread for more than 42 such days, the 35 of [the design](../../../design/auto-tuning.md) and what the row may be behind, with their `DROP INDEX`.
 
 No statement's fingerprint is shown, which the design has: nothing else here lists statements by one.
 
@@ -45,8 +49,8 @@ Not covered: a join whose smaller side is not the one it reads first, a join tha
 - AC-628: No shape of the shapes benchmark is slower than with the setting `off`, beyond the noise, and short statements allocate nothing more, but five small things for a join of a few rows whose other side has no index on its key.
 - AC-629: On TPC-H and the shapes benchmark without secondary indexes, creating what is suggested gives at least 80% of what the hand-made indexes give (FR-O7).
 - AC-630: A join that reads a large table to find few rows by a key gives its key as a candidate, and `ORDER BY` with a `LIMIT` over a scan its order, where the planner would then take the index: with a condition that no index serves and nothing else it sorts, and with more than 10,000 rows.
-- AC-631: Counters outlive a closed database and a new leader, but for half at most, and an idle database makes no request for them.
-- AC-632: An index that a person made and nothing has read for 35 days in which the database was used is listed, but for unique ones and those that a constraint or a foreign key's check uses.
+- AC-631: Counters outlive a closed database and a new leader, but for half at most of what had reached a tenth of the smallest index's cost, and an idle database writes nothing for them.
+- AC-632: An index that a person made and nothing has read on more than 42 days on which the database was used is listed, but for unique ones and those that a constraint or a foreign key's check uses.
 - AC-633: Every planted fault in the counting and in `advise` fails a test, or has its reason.
 
 ## Test plan
@@ -56,7 +60,7 @@ AC-628 with `benches/ops` and `scripts/shapes-vs-pg.sh`. AC-629 by hand, provisi
 
 ## Request budget
 
-None for M11.4 and M11.5. M11.6 writes a counter when it has doubled, some tens of small log entries in a candidate's life and no PUT of its own.
+None for M11.4 and M11.5. M11.6 writes a counter when it has doubled, some tens of small log entries in a candidate's life, and for a database with an index that is not unique one a day on which it is used. No request of its own.
 
 ## Performance budget
 
