@@ -22,6 +22,7 @@ pub mod entry;
 mod error;
 mod filled;
 mod foreign;
+mod ids;
 mod index;
 pub mod key;
 mod lock;

@@ -39,6 +39,17 @@ impl Numbers {
         self.last.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Forgets what was taken from the sequences that the transaction made, which is rolled back.
+    pub(crate) fn forget_new(&self) {
+        let new = self.own.new_ids();
+        if new.is_empty() {
+            return;
+        }
+        let last = &mut *self.last();
+        last.of.retain(|id, _| !new.contains(id));
+        last.used = last.used.filter(|id| !new.contains(id));
+    }
+
     /// `DISCARD SEQUENCES`.
     pub(crate) fn discard(&self) {
         *self.last() = Last::default();

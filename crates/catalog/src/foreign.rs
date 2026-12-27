@@ -241,7 +241,7 @@ impl Database {
             return Err(invalid(e.into()));
         }
         let k = ForeignKey {
-            id: self.take_id()?,
+            id: self.take_id(txn)?,
             name,
             table: def.id,
             columns,

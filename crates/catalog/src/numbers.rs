@@ -115,6 +115,8 @@ struct Own {
     states: BTreeMap<u32, SequenceState>,
     /// Those storages in the order they were made.
     made: Vec<u32>,
+    /// The ids of the sequences that are new, also of those that were undone.
+    new: Vec<u32>,
     halted: Vec<Halted>,
 }
 
@@ -144,10 +146,17 @@ impl OwnNumbers {
         self.own().states.get(&s.storage).copied()
     }
 
-    pub(crate) fn begin(&self, storage: u32, state: SequenceState) {
+    /// The sequence has a state of its own from here on; `new` is its id if the transaction made it too.
+    pub(crate) fn begin(&self, storage: u32, state: SequenceState, new: Option<u32>) {
         let mut own = self.own();
         own.states.insert(storage, state);
         own.made.push(storage);
+        own.new.extend(new);
+    }
+
+    /// The ids of the sequences that the transaction made. Once it is rolled back, others may get them.
+    pub fn new_ids(&self) -> Vec<u32> {
+        self.own().new.clone()
     }
 
     /// Whether the transaction put an end to this storage, whose row it has locked.

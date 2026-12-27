@@ -294,7 +294,7 @@ impl Database {
         };
         let id = match name == PUBLIC && is_free().await? {
             true => PUBLIC_ID,
-            false => self.take_id()?,
+            false => self.take_id(txn)?,
         };
         let open = false;
         self.put_schema(txn, name, Some(Schema { id, owner, open }))?;

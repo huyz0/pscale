@@ -105,6 +105,61 @@ fn equal_schemas_are_one_and_a_change_parts_only_what_it_changes() {
     });
 }
 
+/// AC-803: wherever a migration fails, once it has run again its definitions are those of a database where it did not.
+#[test]
+fn a_migration_that_failed_and_ran_again_gives_the_same() {
+    run(async {
+        let (store, shared) = (open(&Disk::default()), Shared::default());
+        let names = ["x", "0", "1", "2", "3", "4"];
+        let all = databases(&store, &names, &shared).await;
+        for (n, db) in all.iter().enumerate() {
+            define(db, &["create table before (a serial)"]).await;
+            if n > 0 {
+                let mut s = Session::new(db, ReadCommitted);
+                for sql in &SCHEMA[..n - 1] {
+                    s.ddl(sql).await.unwrap();
+                }
+                s.ddl("alter table before add primary key (a), add check (a > 0)")
+                    .await
+                    .unwrap();
+                s.ddl("create table before (a int)").await.unwrap_err();
+                // Half of them are gone without a word.
+                if n % 2 == 0 {
+                    s.undo();
+                }
+            }
+            define(db, &SCHEMA).await;
+        }
+        shared.sweep();
+        assert_eq!(shared.len(), (3, 1));
+    });
+}
+
+/// AC-803: what an application makes `IF NOT EXISTS` whenever it starts takes ids once.
+#[test]
+fn what_is_there_already_takes_no_id() {
+    run(async {
+        let (store, shared) = (open(&Disk::default()), Shared::default());
+        let all = databases(&store, &["x", "y"], &shared).await;
+        let starts = [
+            "create table if not exists t (a int primary key, b serial)",
+            "create index if not exists i on t (b)",
+            "create sequence if not exists s",
+            "create table if not exists p (a int) partition by hash (a)",
+            "create table if not exists p1 partition of p for values with (modulus 1, remainder 0)",
+        ];
+        for (n, db) in all.iter().enumerate() {
+            for _ in 0..=n {
+                define(db, &starts).await;
+            }
+            define(db, &["create table last (a int unique)"]).await;
+            assert_eq!(db.last_committed().await.unwrap().tables().count(), 4);
+        }
+        shared.sweep();
+        assert_eq!(shared.len().1, 1);
+    });
+}
+
 /// AC-801: tables that differ in one thing alone. All have the same ids.
 #[test]
 fn what_differs_in_one_thing_is_not_taken_for_the_same() {

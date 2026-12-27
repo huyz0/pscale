@@ -24,6 +24,10 @@ Databases of one node that define the same have one copy of it (`shared.rs`, dec
 is compared, table by table and as a whole, with those in memory, ids included. So nothing in `Defined` may be changed in place, and what
 is a database's own but no part of its schema, as comments are, goes beside it in `Snapshot`.
 
+Ids come from `ids.rs`: `take_id` notes who took one, and those that only rolled back transactions had are given out again, as are those that
+`IF NOT EXISTS` had no use for. So what is kept in memory by the id of a relation that is not committed must be cleared by a rollback, as the gateway does
+with `currval`, or do no harm if another relation gets the id, as the sizes and counts that plans are chosen by.
+
 A sequence is a definition and a state, each a row: the state is moved on 32 numbers or more at a
 time by transactions of its own (`numbers.rs`), and the numbers up to it are given out from memory. A
 transaction that made or changed a sequence keeps its state to itself and writes it before `COMMIT`.

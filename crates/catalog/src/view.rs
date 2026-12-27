@@ -296,7 +296,7 @@ impl Database {
                     let e = format!("column \"{c}\" specified more than once");
                     return Err(error(SqlState::DUPLICATE_COLUMN, e));
                 }
-                let id = self.take_id()?;
+                let id = self.take_id(txn)?;
                 if !self.claim(txn, schema, &name.name, id, VIEW).await? {
                     return Err(exists(&name.name));
                 }

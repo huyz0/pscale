@@ -16,6 +16,7 @@ use std::future::poll_fn;
 use std::io::Write;
 use std::pin::Pin;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use cluster::World;
@@ -88,8 +89,18 @@ async fn visit(g: Rc<Gateway>, log: Log, mut rng: Entropy, first: u64) {
     for n in first..first + 1 + rng.below(3) {
         let told = |f: &dyn Fn(&mut Told)| f(log.borrow_mut().entry(database).or_default());
         told(&|t| t.tried.extend([n]));
-        match rng.below(2) {
+        match rng.below(3) {
             0 => {
+                // Its ids are others' afterwards.
+                let sql = format!(
+                    "begin; create table t{n} (a int primary key, b serial, c int unique);
+                     insert into t{n} (a, c) values (0, {n}), (-1, -1)"
+                );
+                ask(&g, &mut c, &sql).await;
+                ask(&g, &mut c, "rollback").await;
+                ROLLED_BACK.fetch_add(1, Ordering::Relaxed);
+            }
+            1 => {
                 let sql = format!(
                     "create table t{n} (a int primary key, b serial, c int unique);
                      insert into t{n} (a, c) values ({n}, {n})"
@@ -105,6 +116,8 @@ async fn visit(g: Rc<Gateway>, log: Log, mut rng: Entropy, first: u64) {
         }
     }
 }
+
+static ROLLED_BACK: AtomicUsize = AtomicUsize::new(0);
 
 /// What happened in a run, so that a test that tries nothing is seen.
 #[derive(Debug, Default)]
@@ -224,7 +237,7 @@ impl Drop for Seed {
     }
 }
 
-/// AC-742: from as many seeds as `PSCALE_FUZZ_SEEDS` says, after `PSCALE_FUZZ_FIRST`.
+/// AC-742, AC-803: from as many seeds as `PSCALE_FUZZ_SEEDS` says, after `PSCALE_FUZZ_FIRST`.
 #[test]
 fn nothing_is_given_twice_or_lost_however_databases_are_closed() {
     let number = |name: &str| std::env::var(name).ok().and_then(|v| v.parse().ok());
@@ -238,6 +251,7 @@ fn nothing_is_given_twice_or_lost_however_databases_are_closed() {
     let Counts { closed, gone, told } = counts;
     let least = seeds as usize * 5;
     assert!(closed > least && gone > least && told > least, "{counts:?}");
+    assert!(ROLLED_BACK.load(Ordering::Relaxed) > least);
 }
 
 /// AC-749: over threads, clients take numbers from a sequence while its database is opened and closed: all that it has, in turn.
@@ -364,5 +378,58 @@ fn databases_have_one_copy_of_a_schema_until_they_are_closed() {
         g.close_idle(Duration::ZERO).await;
         assert_eq!(g.close_idle(AFTER).await, 3);
         assert!(g.definitions().is_empty());
+    });
+}
+
+/// AC-803: a table made after a migration that failed has the ids that the failed one had, and nothing else of it.
+#[test]
+fn ids_come_back_with_nothing_of_what_had_them() {
+    over_threads(async {
+        let (_store, g) = gateway(&common::Disk::default(), Settings::default());
+        g.databases().ensure_here("a").await.unwrap();
+        let mut c = login(&g, "a").await;
+        let ids = "select 't'::regclass::oid, 't_b_seq'::regclass::oid, 't_pkey'::regclass::oid";
+        let make = "create table t (a int primary key, b serial)";
+        let sql = format!("begin; {make}; insert into t values (1), (2)");
+        ask(&g, &mut c, &sql).await;
+        let first = ask(&g, &mut c, ids).await;
+        let taken = ask(&g, &mut c, "select currval('t_b_seq'), lastval()").await;
+        assert_eq!(taken.len(), 1);
+        ask(&g, &mut c, "rollback").await;
+        ask(&g, &mut c, make).await;
+        assert_eq!(ask(&g, &mut c, ids).await, first);
+        assert!(ask(&g, &mut c, "select * from t").await.is_empty());
+        // As Postgres does: this session took no number of the new one.
+        for sql in ["select currval('t_b_seq')", "select lastval()"] {
+            let mut out = Vec::new();
+            c.feed(&message(b'Q', format!("{sql}\0").as_bytes()));
+            let done = c.process(&g, &mut CountingRandom(0), &mut out).await;
+            done.unwrap();
+            let refused = messages(&out).into_iter().any(|(tag, _)| tag == b'E');
+            assert!(refused, "{sql}");
+        }
+        ask(&g, &mut c, "insert into t values (1)").await;
+        assert_eq!(ask(&g, &mut c, "select b from t").await, ["1"]);
+        // As soon as the last transaction that made something is over, though its session still reads what it left.
+        let mut other = login(&g, "a").await;
+        ask(
+            &g,
+            &mut other,
+            "begin; create table made (x int); select * from made; commit",
+        )
+        .await;
+        let next = "select 'n'::regclass::oid";
+        let mut had = Vec::new();
+        for end in ["rollback", "commit"] {
+            ask(&g, &mut c, "begin; create table n (a int)").await;
+            had.push(ask(&g, &mut c, next).await);
+            ask(&g, &mut c, end).await;
+        }
+        assert_eq!(had[0], had[1]);
+        // A sequence that was there keeps its last number.
+        ask(&g, &mut c, "begin; alter sequence t_b_seq restart 9").await;
+        assert_eq!(ask(&g, &mut c, "select nextval('t_b_seq')").await, ["9"]);
+        ask(&g, &mut c, "rollback").await;
+        assert_eq!(ask(&g, &mut c, "select currval('t_b_seq')").await, ["9"]);
     });
 }

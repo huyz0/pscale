@@ -283,6 +283,9 @@ impl Block {
         (self.gone, self.untold) = (false, false);
         self.txn = None;
         self.catalog = TxnCatalog::default();
+        if !kept {
+            self.lent.numbers.forget_new();
+        }
         self.lent.numbers.own.forget(kept);
         self.lent.exported.forget();
         self.outdated = false;

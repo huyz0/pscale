@@ -257,9 +257,10 @@ impl Database {
     ) -> Result<Option<Notice>, Error> {
         let schema = self.creation_schema(txn, &t.table, path).await?;
         let (schema, name) = (&*schema, &*t.table.name);
-        let id = self.take_id()?;
+        let id = self.take_id(txn)?;
         let free = self.claim(txn, schema, name, id, id).await?;
         if !free && t.if_not_exists {
+            self.give_back(txn, id);
             return Ok(Some(skipped_existing(name)));
         }
         let (of, bound) = t.partition_of()?.ok_or_else(corrupt)?;
@@ -318,7 +319,7 @@ impl Database {
         let mut checks = Vec::with_capacity(of.checks.len());
         for c in &of.checks {
             let check = CheckDef {
-                id: self.take_id()?,
+                id: self.take_id(txn)?,
                 ..c.clone()
             };
             self.put_check(txn, id, &check)?;
@@ -329,7 +330,7 @@ impl Database {
         }
         let mut key = (None, None);
         if let Some(of) = parent.primary_key_id {
-            let own = self.take_id()?;
+            let own = self.take_id(txn)?;
             let made_up = (name, &[][..], "pkey");
             let n = self.claim_index(txn, schema, None, made_up, (own, id), &|_| false);
             key = (Some(own), n.await?);
@@ -362,7 +363,7 @@ impl Database {
         }
         for k in &parent.foreign {
             let own = ForeignKey {
-                id: self.take_id()?,
+                id: self.take_id(txn)?,
                 table: id,
                 ..(**k).clone()
             };
@@ -461,7 +462,7 @@ impl Database {
         parent: &Table,
         of: &IndexDef,
     ) -> Result<IndexDef, Error> {
-        let id = self.take_id()?;
+        let id = self.take_id(txn)?;
         let columns = of.columns.iter().map(|c| &*def.columns[*c].name);
         let columns: Vec<&str> = columns.collect();
         let label = match parent.unique_constraints.contains(&of.name) {
