@@ -2,7 +2,7 @@
 
 use std::pin::{Pin, pin};
 
-use pscale_txn::{Engine, Step, TxnError, TxnId};
+use pscale_txn::{Engine, LockMode, Step, TxnError, TxnId};
 use tokio::time::{Sleep, sleep};
 
 use crate::StoreError;
@@ -99,5 +99,11 @@ impl Txn {
                 Err(StoreError::LockTimeout)
             }
         }
+    }
+
+    /// Locks an object if nobody has to be waited for ([`Engine::try_lock_object`]).
+    pub async fn try_lock_object(&self, key: &[u8], mode: LockMode) -> Result<bool, StoreError> {
+        let lock = || self.now(|e, id| e.try_lock_object(id, key, mode));
+        self.store.once_it_serves(lock).await
     }
 }

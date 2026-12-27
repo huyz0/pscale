@@ -17,7 +17,9 @@ impl Kept for Told {
         self.0.lock().unwrap().push(rolled_back);
         // Its locks are free by now.
         let t = begin(&self.1, ReadCommitted);
-        assert_eq!(t.try_lock_object(&key("a"), Update), Ok(true));
+        let a = key("a");
+        let mut lock = std::pin::pin!(t.try_lock_object(&a, Update));
+        assert_eq!(common::poll_pinned(lock.as_mut()), Some(Ok(true)));
     }
 }
 

@@ -353,12 +353,6 @@ impl Txn {
         }
     }
 
-    /// Locks an object if nobody has to be waited for ([`Engine::try_lock_object`]).
-    pub async fn try_lock_object(&self, key: &[u8], mode: LockMode) -> Result<bool, StoreError> {
-        let lock = || self.now(|e, id| e.try_lock_object(id, key, mode));
-        self.store.once_it_serves(lock).await
-    }
-
     /// [`Txn::lock_object`], and the commit timestamp of the newest version of `key` under the lock.
     pub async fn lock_newest(&self, key: &[u8], mode: LockMode) -> Result<Timestamp, StoreError> {
         self.lock_object(key, mode).await?;
