@@ -115,8 +115,7 @@ fn packs(c: &mut Criterion) {
     let settings = BlobSettings::default();
     let blob = Blob::new(Arc::new(store), Arc::new(time.clone()), settings, 9);
     let settings = CacheSettings {
-        ram_data_bytes: 1 << 20,
-        ram_meta_bytes: 1 << 20,
+        ram_bytes: 1 << 20,
         pages: PageSettings {
             arena_bytes: 4 << 20,
             overflow_bytes: 0,

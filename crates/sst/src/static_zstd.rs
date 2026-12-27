@@ -297,8 +297,7 @@ mod tests {
             9,
         );
         let settings = CacheSettings {
-            ram_data_bytes: 4 << 20,
-            ram_meta_bytes: 1 << 20,
+            ram_bytes: 4 << 20,
             ram_shards: 1,
             pages: PageSettings {
                 arena_bytes: 8 << 20,

@@ -211,7 +211,7 @@ within a round goes in parallel.
 - **Cold, without the manifest:** one more round trip.
 
 **When filters are pinned, a round goes away**
-- Filters are protected-class (§6), so they are normally in RAM, and round 1 disappears: a cold
+- Filters are read far more often than blocks (§6), so they are normally in RAM, and round 1 disappears: a cold
   read with resident filters is two round trips.
 - Fetching filter and index partitions together would save a round when filters are cold, but
   would pay an index GET for every candidate SST, even those the filter rules out. pscale does
@@ -282,9 +282,8 @@ the stale version, and a skipped block's tombstones would be lost the same way. 
 - pscale caches at the granularity it reads.
 
 **Admission by class** (pstore cache hierarchy)
-- Manifests (with their top indexes), index partitions and upper-level filters are a protected
-  class that a bulk scan can never evict.
-- Data blocks are admitted by frequency.
+- Blocks and index and filter partitions are admitted by frequency. Partitions are read for each of the
+  many blocks they find, so they stay without a class of their own (OQ-111).
 - Scan blocks bypass RAM.
 
 **Metadata size** *(est., recomputed against compressed bytes)*

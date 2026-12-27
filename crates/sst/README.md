@@ -34,8 +34,7 @@ Design: [storage format](../../docs/design/storage-format.md). Bytes:
 
 ## What is not here yet
 
-Out-of-line large values, compaction and folds. The adapter puts every section under the object's
-one cache class; metadata sections in the meta pool want a second handle.
+Out-of-line large values, compaction and folds.
 
 ## Benchmarks
 

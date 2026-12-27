@@ -387,8 +387,7 @@ pub(in crate::engine) fn two_files_through(folded: [u64; 2]) -> [Arc<Files>; 2] 
     let store = Arc::new(MemStore::new(time.clone(), 1));
     let blob = Blob::new(store, time, BlobSettings::default(), 1);
     let small = CacheSettings {
-        ram_data_bytes: 1 << 20,
-        ram_meta_bytes: 1 << 20,
+        ram_bytes: 1 << 20,
         ram_shards: 1,
         pages: PageSettings {
             arena_bytes: 2 << 20,

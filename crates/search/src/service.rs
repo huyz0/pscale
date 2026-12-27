@@ -351,8 +351,7 @@ mod tests {
         let time = Arc::new(VirtualTime::new());
         let store = Arc::new(MemStore::new(time.clone(), 1));
         let settings = CacheSettings {
-            ram_data_bytes: 1 << 16,
-            ram_meta_bytes: 1 << 16,
+            ram_bytes: 1 << 16,
             ram_shards: 1,
             nvme: NvmeSettings {
                 region_bytes: 1 << 20,

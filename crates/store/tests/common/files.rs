@@ -150,8 +150,7 @@ impl Cell {
         let store = store.unwrap_or_else(|| Arc::new(self.objects.clone()));
         let blob = Blob::new(store, self.time.clone(), unlimited, node);
         let cache = CacheSettings {
-            ram_data_bytes: self.cache_bytes,
-            ram_meta_bytes: self.cache_bytes,
+            ram_bytes: self.cache_bytes,
             ram_shards: 1,
             pages: PageSettings {
                 arena_bytes: 2 * self.cache_bytes,

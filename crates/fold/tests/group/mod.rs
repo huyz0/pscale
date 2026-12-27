@@ -202,8 +202,7 @@ impl Group {
             id as u64,
         );
         let small = CacheSettings {
-            ram_data_bytes: 1 << 20,
-            ram_meta_bytes: 1 << 20,
+            ram_bytes: 1 << 20,
             ram_shards: 1,
             pages: PageSettings {
                 arena_bytes: 2 << 20,

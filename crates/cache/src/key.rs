@@ -74,12 +74,11 @@ pub(crate) fn decoded_hash(object: u64, offset: u64, len: u32) -> u64 {
     h.finish()
 }
 
-/// Which pool a block belongs to (storage format §6).
+/// Where a block is kept (storage format §6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum CacheClass {
-    /// Manifests, index and filter partitions: a protected RAM pool no other class evicts.
-    Meta,
-    /// Data blocks: RAM by S3-FIFO, admitted by frequency.
+    /// What reads look up: RAM by S3-FIFO, admitted by frequency. Index and filter partitions too, which many
+    /// reads ask for and so stay by themselves.
     Data,
     /// Blocks of a bulk scan: NVMe only, never RAM.
     Scan,
@@ -88,7 +87,6 @@ pub enum CacheClass {
 impl CacheClass {
     pub(crate) fn code(self) -> u8 {
         match self {
-            Self::Meta => 0,
             Self::Data => 1,
             Self::Scan => 2,
         }
@@ -96,7 +94,6 @@ impl CacheClass {
 
     pub(crate) fn from_code(code: u8) -> Option<Self> {
         match code {
-            0 => Some(Self::Meta),
             1 => Some(Self::Data),
             2 => Some(Self::Scan),
             _ => None,
@@ -119,9 +116,9 @@ mod tests {
         assert_ne!(a.hash64(), k("c/sst/1", 0, 32767).hash64());
         assert_ne!(a.hash64(), a.decoded().hash64());
         assert_eq!(a.decoded().hash64(), a.decoded().hash64());
-        for c in [CacheClass::Meta, CacheClass::Data, CacheClass::Scan] {
+        for c in [CacheClass::Data, CacheClass::Scan] {
             assert_eq!(CacheClass::from_code(c.code()), Some(c));
         }
-        assert_eq!(CacheClass::from_code(9), None);
+        assert_eq!([0, 9].map(CacheClass::from_code), [None; 2]);
     }
 }

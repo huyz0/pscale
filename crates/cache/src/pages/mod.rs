@@ -64,7 +64,7 @@ pub struct PageSettings {
 
 impl Default for PageSettings {
     fn default() -> Self {
-        // The default RAM pools (4 GiB data, 1 GiB metadata) plus 1/8.
+        // The default RAM tier plus 1/8.
         Self {
             arena_bytes: (5 << 30) + (5 << 27),
             overflow_bytes: 256 << 20,

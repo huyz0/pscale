@@ -19,10 +19,8 @@ use crate::{BlockDevice, BlockKey, CacheClass};
 /// Sizes of the tiers: node-local settings, from the node's RAM and NVMe.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CacheSettings {
-    /// RAM for data blocks.
-    pub ram_data_bytes: usize,
-    /// RAM for metadata (manifests, index and filter partitions), never evicted by data.
-    pub ram_meta_bytes: usize,
+    /// RAM for blocks and for the index and filter partitions that find them.
+    pub ram_bytes: usize,
     /// Lock shards of the RAM tier.
     pub ram_shards: usize,
     /// The NVMe tier's layout.
@@ -36,8 +34,7 @@ pub struct CacheSettings {
 impl Default for CacheSettings {
     fn default() -> Self {
         Self {
-            ram_data_bytes: 4 << 30,
-            ram_meta_bytes: 1 << 30,
+            ram_bytes: 5 << 30,
             ram_shards: 64,
             nvme: NvmeSettings::default(),
             warm_share: 0.5,
@@ -159,7 +156,7 @@ impl Cache {
         device: Option<Arc<dyn BlockDevice>>,
         settings: &CacheSettings,
     ) -> Result<Self, CacheError> {
-        let pools = settings.ram_data_bytes + settings.ram_meta_bytes;
+        let pools = settings.ram_bytes;
         if settings.pages.arena_bytes < pools {
             return Err(CacheError::ArenaTooSmall {
                 arena: settings.pages.arena_bytes,
@@ -170,11 +167,7 @@ impl Cache {
         let nvme = device.map(|d| Mutex::new(Nvme::open(d, &settings.nvme)));
         Ok(Self(Arc::new(Inner {
             blob,
-            ram: Ram::new(
-                settings.ram_data_bytes,
-                settings.ram_meta_bytes,
-                settings.ram_shards,
-            ),
+            ram: Ram::new(settings.ram_bytes, settings.ram_shards),
             pages,
             nvme,
             inflight: Mutex::new(BTreeMap::new()),
@@ -232,8 +225,8 @@ impl Cache {
         }
     }
 
-    /// Bytes in RAM now: (data, metadata).
-    pub fn ram_bytes(&self) -> (usize, usize) {
+    /// Bytes in RAM now.
+    pub fn ram_bytes(&self) -> usize {
         self.0.ram.bytes()
     }
 

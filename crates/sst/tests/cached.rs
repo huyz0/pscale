@@ -41,8 +41,7 @@ impl Rig {
             9,
         );
         let settings = CacheSettings {
-            ram_data_bytes: pages.arena_bytes / 2,
-            ram_meta_bytes: pages.arena_bytes / 2,
+            ram_bytes: pages.arena_bytes / 2,
             ram_shards: 1,
             nvme: NvmeSettings {
                 region_bytes: 1 << 20,

@@ -306,8 +306,8 @@ fn cached_object(bytes: &Bytes) -> (VirtualTime, CachedObject) {
     cached_object_with(bytes, 256 << 20)
 }
 
-/// The SST in a `MemStore` behind a cache with `ram_data_bytes` of RAM for data blocks.
-fn cached_object_with(bytes: &Bytes, ram_data_bytes: usize) -> (VirtualTime, CachedObject) {
+/// The SST in a `MemStore` behind a cache with `ram_bytes` of RAM for data blocks.
+fn cached_object_with(bytes: &Bytes, ram_bytes: usize) -> (VirtualTime, CachedObject) {
     let time = VirtualTime::new();
     let store = MemStore::new(Arc::new(time.clone()), 3);
     let name = ObjectKey::new("c1/b1/sst/0001").unwrap();
@@ -319,8 +319,7 @@ fn cached_object_with(bytes: &Bytes, ram_data_bytes: usize) -> (VirtualTime, Cac
         9,
     );
     let settings = CacheSettings {
-        ram_data_bytes,
-        ram_meta_bytes: 128 << 20,
+        ram_bytes,
         ram_shards: 64,
         pages: PageSettings {
             arena_bytes: 512 << 20,

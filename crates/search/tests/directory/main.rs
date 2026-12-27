@@ -41,8 +41,7 @@ fn cache(time: &VirtualTime, store: &MemStore, device: &MemDevice, span_bytes: u
         9,
     );
     let settings = CacheSettings {
-        ram_data_bytes: 1 << 16,
-        ram_meta_bytes: 1 << 16,
+        ram_bytes: 1 << 16,
         ram_shards: 1,
         nvme: NvmeSettings {
             region_bytes: 16 << 20,
@@ -294,7 +293,7 @@ fn an_open_is_one_round_of_large_gets() {
     assert_eq!(files_of(&dirs[0]), large);
     assert_eq!(r.gets(), 4);
     assert_eq!(again.stats().ram_hits, 0);
-    assert_eq!(again.ram_bytes(), (0, 0), "no second copy");
+    assert_eq!(again.ram_bytes(), 0, "no second copy");
     // The sealed bytes that an open holds have a bound.
     const { assert!(READ * READS <= 128 * MIB && READ <= 8 * MIB) };
 }
