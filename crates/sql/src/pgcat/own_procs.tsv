@@ -3,3 +3,4 @@
 9201	pscale_last_value	2205	20	f	v	t	0	f		
 9202	pscale_log_cnt	2205	20	f	v	t	0	f		
 9203	pscale_is_called	2205	16	f	v	t	0	f		
+9204	pscale_index_suggestions		2249	f	v	t	0	t		

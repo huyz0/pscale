@@ -9,7 +9,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
-use pscale_exec::scalar::session::{Host, Identity, SizeOf};
+use pscale_exec::plan::TableRef;
+use pscale_exec::scalar::session::{Host, Identity, Passing, Scanned, Served, SizeOf};
 use pscale_exec::sets::Row;
 use pscale_exec::{ExecError, Result, SqlState};
 use pscale_sql::SqlError;
@@ -215,6 +216,18 @@ impl Host for Caller {
 
     fn sizes(&self, of: &[SizeOf]) -> Result<Vec<Option<i64>>> {
         self.bytes(of)
+    }
+
+    fn passing(&self, scan: &Passing<'_>) -> Option<Served> {
+        self.passed(scan)
+    }
+
+    fn scanned(&self, table: &TableRef, served: &Served, before: &Scanned, now: &Scanned) {
+        self.passed_more(table, served, [before, now]);
+    }
+
+    fn suggestions(&self) -> Result<Vec<Row>> {
+        self.suggested()
     }
 
     fn export_snapshot(&self) -> Result<String> {

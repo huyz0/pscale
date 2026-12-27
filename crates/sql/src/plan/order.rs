@@ -10,7 +10,7 @@ use super::paths::{Indexes, column};
 use super::scans::scan_path;
 
 /// With more rows than this to give, `LIMIT` does not make up for reading each row by its key.
-const FEW: i64 = 10_000;
+pub(super) const FEW: i64 = 10_000;
 
 /// The order that a scan is to give its rows in.
 #[derive(Debug)]

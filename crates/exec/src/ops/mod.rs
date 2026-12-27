@@ -85,7 +85,7 @@ pub use source::{
 };
 use tally::Tally;
 pub use tally::{Gave, Learns, Piece};
-pub use wanted::{Wanted, WantedKeys};
+pub use wanted::{Lacked, Wanted, WantedKeys};
 pub use watch::{Seen, Told, Watch};
 pub use window::Window;
 

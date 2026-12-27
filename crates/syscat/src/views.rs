@@ -11,6 +11,27 @@ use crate::tsv::unescape;
 
 type Views = BTreeMap<&'static str, BTreeMap<&'static str, Arc<ViewDef>>>;
 
+/// The number of `pscale.index_suggestions`, which no catalog tells of.
+const SUGGESTIONS: u32 = 9_205;
+
+/// The view of our own that is found as `name` in the schema `pscale`, unless the user has one there.
+pub fn own_view(name: &str) -> Option<Arc<ViewDef>> {
+    static VIEW: OnceLock<Arc<ViewDef>> = OnceLock::new();
+    let view = || {
+        Arc::new(ViewDef {
+            id: SUGGESTIONS,
+            schema: "pscale".to_string(),
+            name: "index_suggestions".to_string(),
+            query: "SELECT * FROM public.pscale_index_suggestions()".into(),
+            search_path: vec!["pg_catalog".to_string()],
+            columns: Vec::new(),
+            stood_for: Vec::new(),
+            options: ViewOptions::default(),
+        })
+    };
+    (name == "index_suggestions").then(|| Arc::clone(VIEW.get_or_init(view)))
+}
+
 /// The system view `name` in `schema`.
 pub fn view(schema: &str, name: &str) -> Option<Arc<ViewDef>> {
     static ALL: OnceLock<Views> = OnceLock::new();

@@ -1,4 +1,5 @@
-//! Functions whose rows tell of the server, its sessions or its settings: those of `told.tsv`.
+//! Functions whose rows tell of the server, its sessions or its settings: those of `told.tsv`
+//! and, of our own, `own_told.tsv`.
 
 use std::sync::LazyLock;
 
@@ -7,6 +8,9 @@ use crate::batch::Column;
 use crate::error::{ExecError, Result, SqlState};
 use crate::scalar::eval::Env;
 use crate::types::{Datum, Numeric, SqlType, TypeKind};
+
+/// `pscale_index_suggestions`.
+const SUGGESTIONS: u32 = 9204;
 
 /// A row of one of them.
 pub type Row = Vec<Datum>;
@@ -42,8 +46,10 @@ fn function(line: &'static str) -> Option<Function> {
 }
 
 static ALL: LazyLock<Vec<Function>> = LazyLock::new(|| {
+    // Those of our own have higher numbers.
     let lines = include_str!("told.tsv").lines();
-    lines.filter_map(function).collect()
+    let own = include_str!("own_told.tsv").lines();
+    lines.chain(own).filter_map(function).collect()
 });
 
 /// One of them.
@@ -88,6 +94,10 @@ impl Told {
             2084 => {
                 let none = || ExecError::unsupported("settings without a session");
                 env.session.ok_or_else(none)?.host()?.settings()?
+            }
+            SUGGESTIONS => {
+                let none = || ExecError::unsupported("suggestions without a session");
+                env.session.ok_or_else(none)?.host()?.suggestions()?
             }
             // The words of the grammar, the extensions there are, and partitions.
             1686 | 3082 | 3083 | 3423 | 3425 => env.style.names.rows(self.0.oid, &given)?,

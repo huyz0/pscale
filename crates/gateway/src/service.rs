@@ -17,6 +17,7 @@ use pscale_wire::scram::Verifier;
 use pscale_wire::startup::Startup;
 use pscale_wire::{CancelFlag, PgError, Service};
 
+use crate::advice::{self, Advice};
 use crate::databases::{DIRECTORY, Databases};
 use crate::error::{Result, elsewhere};
 use crate::fragments::{Ran, Runner};
@@ -80,6 +81,8 @@ pub(crate) struct Open {
     pub(crate) sizes: Sizes,
     /// What its queries counted.
     pub(crate) history: Arc<History>,
+    /// The indexes that it lacks.
+    pub(crate) advice: Advice,
     /// Its part of what the node has.
     pub(crate) own: Arc<Own>,
     /// What keeps its search indexes, on a server that has any.
@@ -102,6 +105,8 @@ pub(crate) struct Shared {
     pub(crate) deadlines: Arc<Deadlines>,
     pub(crate) databases: Databases,
     searches: Option<Searches>,
+    /// How many indexes that they lack its databases know of.
+    advised: Arc<advice::Kept>,
     /// What each database has of the node.
     shares: Arc<Shares>,
     clock: Box<dyn Clock + Send + Sync>,
@@ -206,6 +211,7 @@ impl Tenure {
                 plans: Mutex::new(PlanCache::new(node.settings.plan_cache)),
                 sizes: Sizes::default(),
                 history: Arc::default(),
+                advice: Advice::new(Arc::clone(&node.advised)),
                 own: node.shares.of(id),
                 keeper,
             })
@@ -262,6 +268,7 @@ impl Gateway {
         };
         Gateway {
             shared: Arc::new(Shared {
+                advised: Arc::default(),
                 shares: Arc::new(Shares::new(settings.all_query_memory)),
                 definitions: Definitions::new(settings.common_plans),
                 settings,

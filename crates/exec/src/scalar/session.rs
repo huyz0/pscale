@@ -1,6 +1,8 @@
 //! What a session's volatile functions read and change: the clock, the
 //! statement's start and two sources of randomness.
 
+mod scanned;
+
 use std::fmt;
 use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
 use std::sync::{Mutex, PoisonError};
@@ -10,7 +12,9 @@ use pscale_crypto::SecureRandom;
 
 use super::prng::Prng;
 use crate::error::{ExecError, Result, SqlState};
+use crate::plan::TableRef;
 use crate::sets::Row;
+pub use scanned::{Passing, Scanned, Served};
 
 /// From 1970-01-01 to 2000-01-01, in microseconds.
 pub(crate) const FROM_1970: i64 = 946_684_800_000_000;
@@ -98,6 +102,20 @@ pub trait Host: Send + Sync {
         Err(ExecError::unsupported("pg_export_snapshot"))
     }
 
+    /// What an index could do for a scan that has passed many rows; none if nothing, or if nobody
+    /// wants to know.
+    fn passing(&self, _: &Passing<'_>) -> Option<Served> {
+        None
+    }
+
+    /// A scan for which `served` was the answer has done `now` in all, and `before` when it told last.
+    fn scanned(&self, _table: &TableRef, _served: &Served, _before: &Scanned, _now: &Scanned) {}
+
+    /// The rows of `pscale_index_suggestions`.
+    fn suggestions(&self) -> Result<Vec<Row>> {
+        Err(ExecError::unsupported("index suggestions outside a server"))
+    }
+
     /// Waits for so long, unless the query is asked to stop.
     fn sleep(&self, time: Duration) -> Result<()>;
 }
@@ -154,6 +172,11 @@ impl Session {
     pub(crate) fn host(&self) -> Result<&dyn Host> {
         let none = || ExecError::unsupported("a function of the server outside one");
         self.host.as_deref().ok_or_else(none)
+    }
+
+    /// The server that runs it, if one does.
+    pub(crate) fn server(&self) -> Option<&dyn Host> {
+        self.host.as_deref()
     }
 
     /// What time it is.

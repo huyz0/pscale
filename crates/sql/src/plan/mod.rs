@@ -1,5 +1,6 @@
 //! The planner: a bound statement to the executor's [`Query`].
 
+mod advise;
 mod beside;
 mod build;
 mod choice;
@@ -52,6 +53,8 @@ mod subquery;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_advise;
+#[cfg(test)]
 mod tests_beside;
 #[cfg(test)]
 mod tests_gather;
@@ -97,6 +100,7 @@ pub(crate) use sizes::{Sizes, tables};
 use inits::Init;
 use program::Views;
 
+pub use advise::advise;
 pub use build::table_ref;
 pub(crate) use estimate::rows_of;
 pub(crate) use generic::plan_for;

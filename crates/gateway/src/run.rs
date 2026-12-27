@@ -380,6 +380,7 @@ impl Session {
             Program::With(w) => &w.main,
             main => main,
         };
+        self.db.advice.ran(&planned.program, &ran);
         let kept = Arc::<Kept>::default();
         let mut after = std::mem::take(&mut ran.after);
         if let (Program::Write(w), false) = (main, after.is_empty()) {

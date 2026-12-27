@@ -5,12 +5,12 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use super::cut::Cut;
-use super::wanted::Wanted;
+use super::wanted::{Lacked, Wanted};
 use super::{BoxedOp, Context, Operator};
 use crate::batch::Batch;
 use crate::error::Result;
 use crate::expr::Expr;
-use crate::plan::{PhysicalPlan, Recursion};
+use crate::plan::{PhysicalPlan, Recursion, SortKey};
 use crate::types::Schema;
 
 /// Watches every node of the plans that run with it, which then run on one thread.
@@ -269,6 +269,14 @@ impl Operator for Watched {
         let bits = bits.fold(0, |all, c| all | 1 << c);
         c.keys.store(bits, Relaxed);
         self.op.only(keys)
+    }
+
+    fn lacks(&mut self, columns: &[Option<usize>], keys: &Arc<Lacked>) {
+        self.op.lacks(columns, keys);
+    }
+
+    fn first(&mut self, keys: &[SortKey], rows: u64) {
+        self.op.first(keys, rows);
     }
 
     fn again(&mut self) -> bool {

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::fields::pass;
 use super::prefix::{Stop, first_failure};
 use super::project::takes_apart;
-use super::{BoxedOp, Context, Known, OUT_ROWS, Operator, Part, Told, Wanted};
+use super::{BoxedOp, Context, Known, Lacked, OUT_ROWS, Operator, Part, Told, Wanted};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::eval::{Val, broadcast, eval, qual};
@@ -326,6 +326,12 @@ impl Operator for Filter {
     fn only(&mut self, keys: &Wanted) -> Result<()> {
         self.pending = None;
         self.input.only(keys)
+    }
+
+    fn lacks(&mut self, columns: &[Option<usize>], keys: &Arc<Lacked>) {
+        if !self.predicate.as_ref().is_some_and(Expr::is_volatile) {
+            self.input.lacks(columns, keys);
+        }
     }
 
     fn fork(&self, known: &Known) -> Option<BoxedOp> {

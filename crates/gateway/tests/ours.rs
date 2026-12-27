@@ -71,6 +71,7 @@ fn settings_of_an_extension_have_a_kind_and_bounds() {
         "ivfflat.iterative_scan | enum | {off,relaxed_order} | null | null",
         "ivfflat.max_probes | integer | null | 1 | 32768",
         "ivfflat.probes | integer | null | 1 | 32768",
+        "pscale.auto_index | enum | {off,suggest} | null | null",
         "pscale.fragments | bool | null | null | null",
         "pscale.plan_feedback | bool | null | null | null",
         "pscale.share_plans | bool | null | null | null",

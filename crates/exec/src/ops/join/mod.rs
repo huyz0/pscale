@@ -38,7 +38,7 @@ use self::few::Ahead;
 use self::keys::KeyCol;
 use super::crew::Shared;
 use super::prefix::first_failure;
-use super::{BoxedOp, Context, Known, Operator, Part, Told, Wanted, hash};
+use super::{BoxedOp, Context, Known, Lacked, Operator, Part, Told, Wanted, hash};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::eval::eval;
@@ -107,6 +107,8 @@ pub struct Join {
     dropped: u64,
     /// Whether it asked its left side for keys, or its right one.
     asks: [bool; 2],
+    /// What its left side lacks an index for.
+    lacked: Option<Arc<Lacked>>,
 }
 
 impl Join {
@@ -185,6 +187,7 @@ impl Join {
             held: None,
             dropped: 0,
             asks: [false; 2],
+            lacked: None,
         }
     }
 
@@ -319,6 +322,7 @@ impl Operator for Join {
                     Some(Ahead::End) => false,
                     None => self.left.next(cx, &mut self.probe)?,
                 };
+                self.answer();
                 if !more {
                     return self.unmet(cx, out);
                 }
@@ -416,6 +420,8 @@ impl Operator for Join {
         self.probing = false;
         self.gave = false;
         self.met.forget();
+        // With the same right side as before it asks for nothing.
+        self.lacked = None;
         self.pkeys.clear();
         (self.pending, self.held, self.ahead) = (None, None, None);
         if let Some(mut right) = self.kept.take() {
@@ -439,6 +445,12 @@ impl Operator for Join {
         })
     }
 
+    fn lacks(&mut self, columns: &[Option<usize>], keys: &Arc<Lacked>) {
+        if self.kind != JoinKind::Full {
+            self.left.lacks(&self.of_left(columns), keys);
+        }
+    }
+
     fn fork(&self, known: &Known) -> Option<BoxedOp> {
         let exprs = self.left_keys.iter().chain(&self.residual);
         // Each would know of its own pairs alone.
@@ -458,6 +470,7 @@ impl Operator for Join {
         );
         Some(Box::new(Join {
             hash_mask: self.hash_mask,
+            lacked: self.lacked.clone(),
             ..join
         }))
     }

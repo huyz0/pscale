@@ -41,6 +41,8 @@ pub struct Derived {
     pub helpers: usize,
     /// `enable_indexonlyscan`: an index answers alone what it holds.
     pub covered: bool,
+    /// `pscale.auto_index`: long scans are asked which index would have helped.
+    pub advised: bool,
     /// How closely a search index is looked at.
     pub look: Look,
     /// `client_min_messages` lets a `NOTICE` through.
@@ -134,6 +136,7 @@ impl Derived {
             deferrable: on("default_transaction_deferrable"),
             helpers: get("max_parallel_workers_per_gather").parse().unwrap_or(0),
             covered: on("enable_indexonlyscan"),
+            advised: get("pscale.auto_index") != "off",
             look: Look {
                 depth: get("hnsw.ef_search").parse().unwrap_or(0),
                 clusters: get("ivfflat.probes").parse().unwrap_or(0),

@@ -9,11 +9,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 
 use super::cut::Cut;
+use super::wanted::Lacked;
 use super::{BoxedOp, Context, Known, Operator, Part, Told, Wanted};
 use crate::batch::Batch;
 use crate::error::Result;
 use crate::expr::Expr;
-use crate::plan::{JoinKind, PhysicalPlan};
+use crate::plan::{JoinKind, PhysicalPlan, SortKey};
 use crate::types::Schema;
 
 /// A piece of a plan whose rows are counted.
@@ -253,6 +254,14 @@ impl Operator for Counted {
         self.op.only(keys)?;
         (self.given, self.told, self.before) = (0, (0, 0), self.op.told().dropped);
         Ok(())
+    }
+
+    fn lacks(&mut self, columns: &[Option<usize>], keys: &Arc<Lacked>) {
+        self.op.lacks(columns, keys);
+    }
+
+    fn first(&mut self, keys: &[SortKey], rows: u64) {
+        self.op.first(keys, rows);
     }
 
     fn fork(&self, known: &Known) -> Option<BoxedOp> {

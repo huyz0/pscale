@@ -3,25 +3,30 @@
 mod fields;
 mod keys;
 mod part;
+mod passed;
+mod rows;
+mod wants;
 mod whole;
 
 use std::sync::Arc;
 
 use super::basic::{filter_or_defer, place, reset};
 use super::{
-    BoxedOp, Context, Cut, KeyEnd, Known, OUT_ROWS, Operator, Part, RowCursor, Told, Wanted,
-    WantedKeys,
+    BoxedOp, Context, Cut, KeyEnd, Known, Lacked, OUT_ROWS, Operator, Part, RowCursor, Told,
+    Wanted, WantedKeys,
 };
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::expr::Expr;
 use crate::memory::{MemoryBudget, Reservation};
-use crate::plan::{IndexRef, KeyBound, KeyPart, TableRef};
+use crate::plan::{IndexRef, KeyBound, KeyPart, SortKey, TableRef};
 use crate::row::{Decoder, Gathered, Late};
 use crate::types::Schema;
 use fields::Read;
 pub use keys::sole_row;
 use keys::{all_keys, before_nulls, end_values, key_end, key_values};
+use passed::{Of, Passed, of};
+use rows::{Rows, again};
 use whole::By;
 
 /// Which rows of its table a scan reads.
@@ -58,29 +63,6 @@ pub enum Access {
     },
     /// The one with this primary key; a null value is a key no row has.
     Key(Vec<Expr>),
-}
-
-/// The rows an opened scan has left.
-enum Rows {
-    Cursor(Box<dyn RowCursor + Send>),
-    /// A primary key's row, not handed out yet.
-    One(Vec<u8>),
-    None,
-}
-
-impl Rows {
-    fn next(&mut self, decoder: &mut Decoder, cols: &mut [Column]) -> Result<bool> {
-        match self {
-            // A cursor's rows are read many at a time; this one-row
-            // path reads the rest of none.
-            Rows::Cursor(_) | Rows::None => Ok(false),
-            Rows::One(row) => {
-                let r = decoder.row(row, cols);
-                *self = Rows::None;
-                r.map(|()| true)
-            }
-        }
-    }
 }
 
 /// What reads row values.
@@ -133,6 +115,8 @@ pub struct Scan {
     by_key: bool,
     /// The filter tests what the range or the keys of the access stand for too.
     all_tested: bool,
+    /// What it tells its session of the rows it passes.
+    passed: Passed,
 }
 
 impl Scan {
@@ -175,6 +159,7 @@ impl Scan {
             dropped: 0,
             by_key: false,
             all_tested: false,
+            passed: Passed::default(),
         };
         scan.reads_of_filter();
         scan
@@ -282,13 +267,6 @@ impl Scan {
     }
 }
 
-/// The same room, empty, for slices that live for another time.
-fn again<'b>(mut v: Vec<&[u8]>) -> Vec<&'b [u8]> {
-    v.clear();
-    // Collected in place, so nothing is allocated.
-    v.into_iter().map(|_| &[][..]).collect()
-}
-
 impl Operator for Scan {
     fn schema(&self) -> &Arc<Schema> {
         &self.schema
@@ -326,6 +304,7 @@ impl Operator for Scan {
                 }
                 if rows.is_empty() {
                     self.rows = Rows::None;
+                    self.passed.end(cx);
                     return Ok(false);
                 }
                 // A filter's columns first: the others may be read of few rows.
@@ -345,6 +324,9 @@ impl Operator for Scan {
         if n == 0 {
             return Ok(false);
         }
+        if self.filter.is_none() {
+            self.passed.unfiltered(n, &of!(self), cx);
+        }
         let (mut sel, mut n) = (None, n);
         if self.filter.is_some() || self.cut.is_some() {
             // The filter reads the table's columns by ordinal; unread ones
@@ -358,6 +340,10 @@ impl Operator for Scan {
             let r = self.filter.as_ref().map_or(Ok(()), |f| {
                 filter_or_defer(f, &view, Sel::All(n), env, kept, &mut self.pending)
             });
+            if self.filter.is_some() {
+                let kept = self.sel.len();
+                self.passed.count(n, kept, Some(&view), &of!(self), cx);
+            }
             self.cols = view.columns;
             r?;
             if let Some(cut) = &self.cut {
@@ -392,6 +378,7 @@ impl Operator for Scan {
         } else {
             out.sel = None;
         }
+        self.passed.gives(out);
         Ok(true)
     }
 
@@ -431,12 +418,25 @@ impl Operator for Scan {
         self.rows = Rows::None;
         self.reader = None;
         self.pending = None;
+        // What it reads now is another way to the rows.
+        self.passed = Passed::default();
         Ok(())
+    }
+
+    fn lacks(&mut self, columns: &[Option<usize>], keys: &Arc<Lacked>) {
+        if !self.filter.as_ref().is_some_and(Expr::is_volatile) {
+            self.passed.lacks(columns, keys, &self.projection);
+        }
+    }
+
+    fn first(&mut self, keys: &[SortKey], rows: u64) {
+        self.passed.first(keys, rows, &self.projection);
     }
 
     fn again(&mut self) -> bool {
         (self.rows, self.reader, self.pending) = (Rows::None, None, None);
         (self.keys, self.held, self.cut) = (None, None, None);
+        self.passed.again();
         !self.copy
     }
 
@@ -476,6 +476,7 @@ impl Operator for Scan {
                 dropped: 0,
                 by_key: false,
                 all_tested: false,
+                passed: self.passed.copy(&of!(self)),
             }) as BoxedOp
         })
     }

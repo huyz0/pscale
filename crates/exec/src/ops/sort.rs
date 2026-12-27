@@ -109,6 +109,9 @@ impl Sort {
         if self.bound == Some(0) {
             return Ok(());
         }
+        if let Some(rows) = self.bound {
+            self.input.first(&self.keys, rows);
+        }
         while self.input.next(cx, &mut b)? {
             if let Some(s) = &self.shared {
                 self.watch.calm(&s.helpers);
