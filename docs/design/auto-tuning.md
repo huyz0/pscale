@@ -291,7 +291,7 @@ Vector and text indexes (OQ-63) are left out: they change what a query finds or 
 | Use | Verdict | Why |
 |---|---|---|
 | Setting knobs (OtterTune's kind) | **No** | A session took 3 to 5 days for one database, and two or three knobs gave most of the gain. pscale's knobs have a model that says which way to go, and 10M databases can't each have a session |
-| Choosing plans | **No** | In an independent test Postgres's optimizer generally did best against five learned ones. Our errors are errors of size, and storage answers those |
+| Choosing plans | **No** | In an independent test Postgres's optimizer generally did best against five learned ones. Sizes come from storage; what filters keep is to be counted as queries run ([OQ-120](../decisions.md#oq-120-how-the-planner-learns-from-what-queries-did)) |
 | How long a query will run, how much memory it needs | **No** | Redshift needs it to put queries in queues. Here a query starts alone and helpers leave after any batch (OQ-70), so nothing has to be known before |
 | Choosing constants for a release | **Yes, offline** | A search over benchmark runs may find better defaults than a hand. It is a tool for us, not a part of the server |
 | **Will this index pay?** | **Later, if §5's trials fail too often** | Azure filters suggestions by a classifier trained on earlier verdicts. Each trial here gives a label. The model may only stop a trial, never start one or skip one |

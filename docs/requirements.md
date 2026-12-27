@@ -1,6 +1,6 @@
 # pscale: requirements
 
-**Status:** v1.9, 2026-12-25 (FR-O7, FR-O8, NFR-O10 and NFR-O11, OQ-94 to OQ-96). v1.8, 2026-12-22 (FR-X2 and NFR-O8, OQ-65). v1.7, 2026-12-22 (FR-I8, OQ-64). v1.6, 2026-12-22 (FR-I6 and FR-I7, OQ-63). v1.5, 2026-12-22 (FR-V5 and FR-V6). v1.4, 2026-12-21 (§2.14 and §3.10, volume mode, OQ-59 to OQ-62). v1.3, 2026-12-20 (NFR-X8 added and NFR-X4 made concrete, OQ-42). This is the full list of what pscale must do (functional) and how
+**Status:** v1.11, 2026-12-27 (NFR-S8, OQ-122). v1.10, 2026-12-26 (NFR-D7 and NFR-O12, OQ-120 and OQ-121). v1.9, 2026-12-25 (FR-O7, FR-O8, NFR-O10 and NFR-O11, OQ-94 to OQ-96). v1.8, 2026-12-22 (FR-X2 and NFR-O8, OQ-65). v1.7, 2026-12-22 (FR-I8, OQ-64). v1.6, 2026-12-22 (FR-I6 and FR-I7, OQ-63). v1.5, 2026-12-22 (FR-V5 and FR-V6). v1.4, 2026-12-21 (§2.14 and §3.10, volume mode, OQ-59 to OQ-62). v1.3, 2026-12-20 (NFR-X8 added and NFR-X4 made concrete, OQ-42). This is the full list of what pscale must do (functional) and how
 well it must do it (non-functional). Each requirement has a priority, a comparison with the
 field, and the check that proves it. v1.0 was reviewed by two independent reviewers, one on
 Postgres compatibility and one on systems feasibility. Their 58 findings were decided and folded
@@ -302,6 +302,7 @@ published in [nonfunctional-benchmarks.md](research/nonfunctional-benchmarks.md)
 | NFR-D4 | **Branch** a single-bucket database in ≤ 1 s p99 and a spread database in ≤ 5 s p99, whatever its size, at zero bytes until it diverges | v1 | matches Neon | M5 over ≥ 1,000 branches |
 | NFR-D5 | Restore of a 10 GiB database: first query within ≤ 60 s | v1 | Aurora and AlloyDB restores take minutes to hours `[mem]` | M7 |
 | NFR-D6 | End-to-end checksums on every block and log record. Corruption is detected before use and repaired from S3 or the quorum | v1 | — | fault injection |
+| NFR-D7 | **A file written wrong is found before what it replaces is gone:** a fold or merge whose file doesn't give back the entries that went in, less those a merge left out, is not installed (OQ-121) | v1 | Spanner checks compactions | in the simulator, over ≥ 10,000 folds and merges: one bit flipped in a decoded entry, in a tombstone, in a block before and after compression and sealing, or in a filter so that it loses a key; every one refused. Not covered: a wrong judgement of which row may go, and faults in decoding inputs that are read in part or carry no sum. The check ≤ 10% of a merge's CPU |
 
 ### 3.3 Latency (NFR-L)
 
@@ -329,6 +330,7 @@ group-commit window is ≤ 0.5 ms.
 | NFR-S5 | **10,000 nodes** with no external metadata service (R9). S3 requests scale with nodes and bytes, not databases | v1 | no competitor publishes a node ceiling this high | a simulator at 10,000 nodes, a real cell of ≥ 1,000 nodes, and the M5 request-count gate |
 | NFR-S6 | Write throughput of one database grows by ≥ 0.8× per added group: tested to 16 groups in v1, and to 64 in v1.x (OQ-26) | v1 | Limitless | M4 |
 | NFR-S7 | Per-database limits: ≥ 10,000 tables, ≥ 64 indexes per table, 1,600 columns, catalog ≤ 64 MiB. Values up to 256 MiB in pooled databases and 1 GiB in dedicated ones (TOAST). Stated as limits: ≤ 1,024 databases per bucket and ≤ 1M per cell | v1 | DSQL 1,000 tables and 24 indexes | `create_table.sql` limits, plus generated schemas |
+| NFR-S8 | **Databases with the same schema share it in memory** (OQ-122): with 1,000 of 40 tables and 80 indexes open on one node, each after the first adds ≤ 16 KB for its catalog and ≤ 4 KB for the plans of 40 shared statements; a migration run in one after the other ends at the same figures. One unused for 60 s holds nothing | v1 | Oracle shares definitions stored in an application root | M5: resident memory before, during and after, with a tenth of the databases migrated, a tenth holding a failed migration that was run again, and results compared with sharing off. The 40 are prepared joins with parameters. With tables of 10 to 1M rows and differing skew, at most 1 in 100 statements does over 1.1 times the counted work (OQ-76's costs) it does with sharing off. One database sending 100,000 distinct statements stays within its quarter of the shared plans. Once all databases of a project are closed, its definitions and plans hold 0 bytes |
 
 ### 3.5 Elasticity, cost and hardware budgets (NFR-E)
 
@@ -377,6 +379,7 @@ group-commit window is ≤ 0.5 ms.
 | NFR-O9 | **Compaction and caches.** ≤ 20 L0 files per bucket before writes are throttled. Space amplification ≤ 1.3× beyond retention. Point-read p99 at 7-day retention ≤ 1.5× of its value with no history. After a failover, p99 ≤ 2× steady state within 60 s (OQ-19). After a full-cluster restart with the NVMe cache kept, p99 ≤ 2× within 5 min. With the NVMe cache lost, S3 GETs are rate-limited cluster-wide | v1 | — | M5, M7 |
 | NFR-O10 | **Self-tuning is never worse than leaving it off:** on each workload of M11, work per operation ≤ 1.05× that of the fixed defaults, and ≤ 1.05× that of the best fixed split of memory, reached within 45 min of a change of workload (OQ-94, OQ-95) | v1.x | DB2 within 1.4% of hand-tuned | M11 |
 | NFR-O11 | **Dead rows that no snapshot and no retention holds cost no reader for long and go without being asked:** reading the first row of a queue table stays ≤ 1.5× a fresh table's cost over 10⁶ deletes. Their bytes are gone within 7 days in a bucket that is in use, however few (OQ-95) | v1 | Postgres needs autovacuum tuned | M5 |
+| NFR-O12 | **A repeated join runs in a good order without statistics:** from its third run with the same constants on, its counted work is ≤ 1.2× that of the best order, with filters that keep from one row to all, also when up to four constants take turns; no statement stays > 10% dearer than without feedback for more than 8 runs. Protocol parameters of very different shares are not covered (OQ-120) | v1 | SQL Server, BigQuery, Databricks | M6: planted skews over three to six tables, alternating constants, TPC-H and the tenants shapes, with feedback on and off |
 
 ### 3.9 Correctness evidence (NFR-C)
 
