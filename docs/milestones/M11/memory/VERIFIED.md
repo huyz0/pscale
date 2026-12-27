@@ -28,4 +28,4 @@ Numbers are provisional: 4 shared cores.
   | 150%, skewed | 1.384 | 2.471 | 2.142 | 1.690 | 1.219 |
 
   Against two parts that have settled, one is at most 0.010 worse, at 20%, and up to 0.6 better. Partitions straight into the main queue change nothing below 60%, and at 150% it is worse (1.28 for 1.23).
-- AC-643: NOT-RUN: the machine is building something else; before the PR.
+- AC-643: `cargo bench -p pscale-cache --bench cache`, the shipping build before and after, six and three rounds by turns, least of each: a decoded block of 32 KiB from RAM 87 to 93 ns before, 86 to 96 after; undecoded 121 to 125, and 125 to 138; from NVMe 3.50 to 3.89 us, and 3.63 to 3.71. OBSERVED-NOT for the undecoded one, 3% by the least.

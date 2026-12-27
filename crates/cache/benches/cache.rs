@@ -147,7 +147,7 @@ fn revoke_1000_of_100000(bencher: divan::Bencher) {
     let body = Bytes::from_static(&[0u8; 64]);
     bencher
         .with_inputs(|| {
-            let ram = Ram::new(1 << 30, 0, 64);
+            let ram = Ram::new(1 << 30, 64);
             for i in 0..ENTRIES {
                 let k = BlockKey::new(object.clone(), i * 64, 64);
                 let h = k.hash64();
