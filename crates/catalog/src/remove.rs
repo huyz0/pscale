@@ -21,6 +21,7 @@ use crate::stored::{
 };
 use crate::table::Table;
 use crate::view::made_called;
+
 use crate::{Database, Error};
 
 /// What an `ALTER ... IF EXISTS` says of a relation that is not there, whatever is missing.
@@ -336,7 +337,11 @@ impl Database {
             key::begin(&mut prefix, self.id(), table, id);
             ops.push(RowOp::Put(&prefix, &mark));
         }
-        let at = txn.at(group).await?;
+        let groups = match self.is_spread() {
+            true => self.groups_of(txn, table).await?,
+            false => vec![group],
+        };
+        let at = txn.at_all(&groups, Vec::new).await?;
         // None has to be waited for.
         Ok(at.run_rows(txn.view()?, &ops, 0).await.1?)
     }
@@ -387,7 +392,7 @@ impl Database {
         for c in &table.def.checks {
             txn.write(&CHECKS.key(db, &[id_datum(id), id_datum(c.id)])?, None)?;
         }
-        if table.group != self.home() {
+        if table.group != self.home() || !table.copies.is_empty() {
             txn.write(&PLACES.key(db, &[id_datum(id)])?, None)?;
             self.fence(txn, (id, table.group)).await?;
         }

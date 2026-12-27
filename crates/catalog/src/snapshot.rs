@@ -24,11 +24,12 @@ use crate::relations::Indexes;
 use crate::schema::Schemas;
 use crate::sequence::read_sequence;
 use crate::stored::{
-    ADDED, At, CHECKS, COLUMNS, Cursor, DIVIDED, FOREIGN, HEAPS, INDEXES, PARTS, PLACES, SEARCHES,
-    SEQUENCES, TABLES, corrupt,
+    ADDED, At, CHECKS, COLUMNS, Cursor, DIVIDED, EVERYWHERE, FOREIGN, HEAPS, INDEXES, PARTS,
+    PLACES, SEARCHES, SEQUENCES, TABLES, corrupt,
 };
 use crate::table::Table;
 use crate::view::{Views, named};
+
 use crate::{Database, Error};
 
 use search::search_index;
@@ -212,6 +213,7 @@ impl Snapshot {
                     foreign: t.foreign.clone(),
                     referred: t.referred.clone(),
                     group: t.group,
+                    copies: Arc::clone(&t.copies),
                     part: t.part.clone(),
                 })
             });
@@ -240,6 +242,10 @@ impl Snapshot {
                 let mut c = Cursor::new(row);
                 groups.insert(c.id()?, c.long()?);
             }
+        }
+        let mut everywhere: Arc<[u64]> = Arc::default();
+        if groups.values().any(|g| *g == EVERYWHERE) {
+            everywhere = of.list(txn, at).await?.into();
         }
         let mut sequences = Sequences::default();
         let mut identities = BTreeMap::new();
@@ -377,6 +383,7 @@ impl Snapshot {
             checks.sort_by(|a, b| a.name.cmp(&b.name));
             let made = made.remove(&id);
             let made = made.map(|m| Arc::new(named(m, (&schema, &name), &columns)));
+            let place = groups.get(&id).copied();
             let def = TableDef {
                 id,
                 schema,
@@ -409,7 +416,11 @@ impl Snapshot {
                 unique_constraints: constraints.remove(&id).unwrap_or_default(),
                 foreign: foreign.remove(&id).unwrap_or_default(),
                 referred: referred.remove(&id).unwrap_or_default(),
-                group: groups.get(&id).copied().unwrap_or(of.home()),
+                group: place.filter(|g| *g != EVERYWHERE).unwrap_or(of.home()),
+                copies: match place {
+                    Some(EVERYWHERE) => Arc::clone(&everywhere),
+                    _ => Arc::default(),
+                },
                 part: parts.get(&id).cloned(),
             });
         }

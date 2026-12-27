@@ -15,7 +15,7 @@ impl Database {
         if self.is_spread() {
             // Not the copy kept here, which may be older than the view.
             let catalog = self.last_committed().await?;
-            groups.extend(catalog.tables().map(|t| t.group));
+            groups.extend(catalog.tables().flat_map(|t| t.groups()));
             groups.remove(&self.home());
         }
         for group in groups {

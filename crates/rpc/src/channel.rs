@@ -111,6 +111,11 @@ impl Channel {
         let _ = self.until(|c| Ok::<_, Gone>(c.is_gone(self.id))).await;
     }
 
+    /// Whether something came that was not received yet, a message or its first part, or the other side let go.
+    pub fn has_news(&self) -> bool {
+        self.conn.has_news(self.id)
+    }
+
     /// Nothing at the other side waits for this one to let go: dropped, it says so along with the
     /// next frame to that node, or at the next [`Network::push`](crate::Network::push). That one is for
     /// the side that opened the channel: from the other it goes with the next frame of any kind, and

@@ -233,7 +233,7 @@ impl Session {
 
     /// The row and its entries in every index that `t` has, whose lock it has.
     pub async fn put(&self, t: &Table, values: &[Datum]) -> Result<(), Error> {
-        let at = self.txn.at(t.group).await?;
+        let at = self.txn.at_all(t.groups(), Vec::new).await?;
         let (mut own, mut k, mut v) = (vec![], vec![], vec![]);
         entry::row_key(&mut own, self.db.id(), &t.rows, values)?;
         row::encode(values, &t.rows.columns, &mut v)?;

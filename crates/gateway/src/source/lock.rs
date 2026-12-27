@@ -67,9 +67,14 @@ impl Reader {
             pscale_exec::plan::IfHeld::Fail => IfHeld::Stop,
         };
         // Without places all are in the transaction's own group, whichever is named.
-        let group = self.group_of(&lock.table)?.unwrap_or_default();
+        let own = self.table_of(&lock.table)?;
+        let groups = own.map_or(&[0][..], |t| t.groups());
         wait(&self.stop, async {
-            let at = self.txn.at(group).await.map_err(store_error)?;
+            let at = self
+                .txn
+                .at_all(groups, Vec::new)
+                .await
+                .map_err(store_error)?;
             let now = at.lock_rows(self.view, &ops, (if_held, want)).await;
             let now = now.map_err(failed)?;
             let found = now.into_iter().map(|now| {

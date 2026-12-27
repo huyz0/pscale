@@ -122,6 +122,7 @@ fn bare(table: &Table) -> Table {
         foreign: Vec::new(),
         referred: Vec::new(),
         group: table.group,
+        copies: Arc::clone(&table.copies),
         part: None,
     }
 }

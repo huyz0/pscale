@@ -169,7 +169,7 @@ impl Database {
 
     /// Deletes the rows of `table`, and the entries of its indexes, if there are few.
     pub(crate) async fn delete_few(&self, txn: &Txn, table: &Table) -> Result<bool, Error> {
-        let at = txn.at(table.group).await?;
+        let at = txn.at_all(table.groups(), Vec::new).await?;
         let mut ops = RowOps::default();
         let mut read = 0;
         for id in numbers(table)? {

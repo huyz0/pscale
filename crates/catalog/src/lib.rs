@@ -41,7 +41,8 @@ mod view;
 
 pub use alter::{Altered, Asker, Cast, Fill, Filled, Rewritten};
 pub use build::Building;
-pub use database::{Database, Groups};
+pub use database::{Database, Groups, Unnamed};
+
 pub use dated::Dated;
 pub use define::{Notice, key_text};
 pub use directory::{Directory, Home};

@@ -4,7 +4,7 @@ use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{ConstrType, Constraint, CreateStmt, Node, OnCommitAction, RangeVar};
 
 use super::foreign::NewForeign;
-use super::storage::storage;
+use super::storage::{Lies, storage};
 use super::syntax;
 use crate::bind::{inner, string};
 use crate::catalog::ColumnDef;
@@ -95,8 +95,8 @@ pub struct NewTable<'a> {
     pub foreign: Vec<NewForeign>,
     /// The sequences of its `serial` and identity columns.
     pub sequences: Vec<NewSequence>,
-    /// The group it is to lie in, `WITH (pscale.group = n)`; none if that is left to the server.
-    pub group: Option<u64>,
+    /// Where its rows are to lie; none if that is left to the server.
+    pub lies: Option<Lies>,
     /// The first feature not supported.
     refused: Option<SqlError>,
     /// The `CHECK` constraints as written.
@@ -364,7 +364,7 @@ fn read<'a>(c: &'a CreateStmt, table: &'a str, sql: &'a str) -> SqlResult<NewTab
             r.refuse(feature);
         }
     }
-    let group = storage(&c.options, &mut |feature| r.refuse(feature))?;
+    let lies = storage(&c.options, &mut |feature| r.refuse(feature))?;
     for e in &c.table_elts {
         match inner(e) {
             Some(N::ColumnDef(d)) => r.column(d)?,
@@ -417,7 +417,7 @@ fn read<'a>(c: &'a CreateStmt, table: &'a str, sql: &'a str) -> SqlResult<NewTab
         checks: Vec::new(),
         foreign: r.foreign,
         sequences: r.sequences,
-        group,
+        lies,
         refused: r.refused,
         conditions: r.checks,
         table,

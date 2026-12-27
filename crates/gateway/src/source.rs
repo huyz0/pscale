@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
-use pscale_catalog::{Database, Dated, Snapshot, key};
+use pscale_catalog::{Database, Dated, Snapshot, Table, key};
 use pscale_exec::interrupt::Reason;
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::{KeyEnd, Matched, Near, RowCursor, Sought, TableSource, ToLock};
@@ -125,15 +125,20 @@ impl Reader {
         self.covered && !self.serializable
     }
 
-    /// The group of `table`, unless all are in the transaction's own.
-    fn group_of(&self, table: &TableRef) -> Result<Option<u64>> {
+    /// `table` as the catalog has it, unless all are in the transaction's own group.
+    fn table_of(&self, table: &TableRef) -> Result<Option<&Table>> {
         if !self.spread {
             return Ok(None);
         }
         let table = u32::try_from(table.id).ok();
         let table = table.and_then(|id| self.catalog.by_id(id));
         let table = table.ok_or_else(|| corrupt("a table that the catalog lacks"))?;
-        Ok(Some(table.group))
+        Ok(Some(table))
+    }
+
+    /// The group of `table`, likewise.
+    fn group_of(&self, table: &TableRef) -> Result<Option<u64>> {
+        Ok(self.table_of(table)?.map(|t| t.group))
     }
 
     fn rows_of(&self, table: &TableRef) -> Result<InGroup> {
