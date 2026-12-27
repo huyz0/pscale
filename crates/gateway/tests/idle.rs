@@ -346,3 +346,23 @@ fn with_no_time_told_no_database_is_closed() {
         assert_eq!((g.close_idle(AFTER * 9).await, g.open_databases()), (0, 1));
     });
 }
+
+/// AC-800 and AC-802, of a node: its databases have one copy of what is equal, which goes with the last of them.
+#[test]
+fn databases_have_one_copy_of_a_schema_until_they_are_closed() {
+    over_threads(async {
+        let (_store, g) = gateway(&common::Disk::default(), Settings::default());
+        for d in ["a", "b", "c"] {
+            g.databases().ensure_here(d).await.unwrap();
+            let mut c = login(&g, d).await;
+            let sql = "create table t (a int primary key); create table u (a int)";
+            ask(&g, &mut c, sql).await;
+            assert_eq!(ask(&g, &mut c, "select count(*) from t, u").await, ["0"]);
+        }
+        g.definitions().sweep();
+        assert_eq!(g.definitions().len(), (2, 1));
+        g.close_idle(Duration::ZERO).await;
+        assert_eq!(g.close_idle(AFTER).await, 3);
+        assert!(g.definitions().is_empty());
+    });
+}

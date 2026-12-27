@@ -1,0 +1,68 @@
+# M3 part: databases with the same schema share it in memory
+
+Part of [M3](../SPEC.md); owns AC-800..819.
+
+## Serves
+
+NFR-S8 (what one more database with a known schema takes), OQ-122 (the decision), NFR-E1 (nothing is left of closed databases), OQ-52 (the plan cache), OQ-120 (counts stay with a database).
+
+## Delta
+
+With 40 tables and 120 indexes, a database took 197 KB once it was open and 588 KB more for the plans of 40 prepared joins, whatever others the node had open.
+
+- **Definitions** (`pscale-catalog`, `shared.rs`). A catalog that was committed is looked up in a set of the node, part by part: each table, the sequences, the views, the schemas, and
+  the whole of them. What equals one that is there is that one from then on. A tenant with a column of its own has one table and the lists for itself. Comments are beside the whole.
+- **Ids are part of what is compared,** other than OQ-122 first said. So a definition is used as it lies there, by the executor too, and no id has to be put in when a plan starts. Equal migrations give equal ids unless something
+  took ids between them. The two common cases of that go away: a definition that is rolled back gives its ids back.
+- **Plans** (`pscale-sql`, `cache/`). Databases whose whole schemas are one have one set of plans for them, beside each one's own. A database uses a shared plan as long as its counts agree with what the plan was made for (OQ-120); else it gets one of its own, as before.
+- `pscale.share_plans` turns the latter off for a session, `--set` for a server.
+
+Not changed: what is stored. Catalogs that one transaction sees alone are not shared, nor are plans made under them.
+Not covered: projects (NFR-X3) and databases with a customer's key, which the server does not know yet: a node's databases are one project's.
+Sharing between databases whose ids differ is left to OQ-122's reopen condition.
+
+## Acceptance criteria
+
+- AC-800: Two databases of a node with the same tables, sequences, views and schemas have one copy of each, and a database that runs the same `ALTER TABLE` later comes to the same copy again. One with a column more shares every other table.
+- AC-801: What is shared never differs from what the database's own rows say: over random definitions in several databases, in any order and with failures, each catalog equals one read without sharing.
+- AC-802: Once the last database that has a definition is closed or changed, a sweep frees it; with all closed the set holds nothing. Without a sweep its lists stay within about twice what is in use.
+- AC-803: Ids that a definition took which was rolled back are given out again once no definition of the database is under way, and never one that a commit may have used: 1,000 seeds of definitions, failures, commits whose client is gone, and closed databases.
+- AC-804: A statement that runs in one database, by simple query or prepared, is not planned again in another with the same schema and about the same table sizes. One under another setting, `search_path`, or schema is.
+- AC-805: A shared plan holds no text or value of the statement that it was made for but its words with the constants left out, and none is shared where a constant is part of the plan.
+- AC-806: Answers are the same with sharing and without, over random schemas, data and statements in several databases at once.
+- AC-807: A database whose counts are far off what a shared plan was made for gets a plan of its own, by its own counts, and other databases keep the shared one. With tables of 10 to 1M rows at most 1 in 100 statements does over 1.1 times the counted work it does without sharing.
+- AC-808: Shared plans take at most 16 MiB of a node; one database brings in at most a quarter of it; a statement has at most four shared plans, for tables of other sizes. A set goes with its last database.
+- AC-809: Measured: of 100 databases of 40 tables and 120 indexes each after the first ten takes at most 16 KB once open and at most 4 KB more for 40 prepared joins. The same for those where a migration failed and ran again; one with a column of its own takes at most 16 KB for its catalog.
+- AC-810: Measured: a simple lookup by key costs no more CPU than before with one database, and with 1,000 databases of one schema used in turns by 4 clients at least as many run a second as before.
+
+## Test plan
+
+- AC-800, AC-802: unit tests of `shared.rs`, and `crates/catalog/tests/shared.rs` over stored catalogs. A definition that differs in one field only and is taken for equal is the fault to plant, for each field.
+- AC-801: the same file, from seeds.
+- AC-803: `crates/catalog/tests/reopened.rs` and `crates/gateway/tests/idle.rs`, whose check that no id is given twice exists.
+- AC-804, AC-805, AC-808: unit tests of the cache.
+- AC-806, AC-807: `crates/gateway/tests/shared.rs`, with a server that shares and one that does not.
+- AC-809: `crates/node/benches/same_schema.rs`. AC-810: `crates/gateway/benches/session.rs` and `crates/node/benches/load.rs`.
+
+## Request budget
+
+None: a catalog is read from the store as before, and then compared.
+
+## Performance budget
+
+| Path | Benchmark | Target |
+|---|---|---|
+| opening a database, reading its catalog after a change | `benches/idle.rs`, first answer | at most 5% more than before |
+| a statement whose plan is found | `crates/gateway/benches/session.rs` | no more than before |
+
+## Risks
+
+- *A field left out of the comparison* gives a database another's definition: equality is derived, never written by hand, and AC-801 looks for it.
+- *One lock for all databases of a schema.* A shared plan is found under a lock that readers share; AC-810 measures it.
+- *Ids that drift apart* (`TRUNCATE`, `REFRESH`, tables of a tenant's own) end the sharing of plans, and of the tables made after that. OQ-122 says when to look again.
+
+## Tasks
+
+- M3.280: definitions (AC-800 to AC-802).
+- M3.281: ids given back (AC-803).
+- M3.282: plans (AC-804 to AC-808), and the measurements (AC-809, AC-810).

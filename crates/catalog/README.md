@@ -20,6 +20,10 @@ with definitions of its own holds a copy more until it ends. A definition retrie
 another session's definition commits during it. An index build holds all its entries in one
 transaction, bounded by `max_write_bytes`.
 
+Databases of one node that define the same have one copy of it (`shared.rs`, decision OQ-122): a committed catalog
+is compared, table by table and as a whole, with those in memory, ids included. So nothing in `Defined` may be changed in place, and what
+is a database's own but no part of its schema, as comments are, goes beside it in `Snapshot`.
+
 A sequence is a definition and a state, each a row: the state is moved on 32 numbers or more at a
 time by transactions of its own (`numbers.rs`), and the numbers up to it are given out from memory. A
 transaction that made or changed a sequence keeps its state to itself and writes it before `COMMIT`.
@@ -56,6 +60,7 @@ Relations are stored by their schema's name, so `schema/moved.rs` writes them ag
 
 Tests: `tests/schema.rs` looks for what is left in the store of schemas and of what is moved between them; `tests/define.rs` runs definitions in concurrent sessions over a store; `tests/spread.rs` loses a node
 at each step of a definition's commit over two groups;
+`tests/shared.rs` compares shared catalogs with ones read by themselves;
 `tests/sequences.rs` takes numbers in sessions at once, while definitions change the sequence;
 `tests/views.rs` makes views while others drop and rename what they read;
 `tests/alter.rs` and `tests/foreign.rs` look for what `ALTER TABLE` leaves behind;

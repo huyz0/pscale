@@ -11,6 +11,7 @@ use pscale_txn::{BeginOptions, Isolation, LockMode, SPREAD, TxnError, View};
 
 use crate::Error;
 use crate::numbers::Numbers;
+use crate::shared::Shared;
 use crate::snapshot::Snapshot;
 use crate::stored::{
     At, CHECKS, Cursor, FIRST_ID, FOREIGN, FORMAT, FORMAT_DIVIDED, HEAPS, INDEXES, SCHEMAS,
@@ -52,6 +53,8 @@ pub struct Database {
     pub(crate) version_key: Vec<u8>,
     /// How far its sequences are.
     pub(crate) numbers: Numbers,
+    /// The definitions that it has in common with others.
+    shared: Shared,
 }
 
 /// Versions of catalogs only one transaction sees, from the top down: no commit timestamp
@@ -92,6 +95,7 @@ impl Database {
             loading: tokio::sync::Mutex::default(),
             version_key: VERSION.key(id, &[Datum::Int4(1)])?,
             numbers: Numbers::default(),
+            shared: Shared::default(),
         };
         let txn = db.reader()?;
         if let Some(row) = VERSION.latest(&txn, id, &[Datum::Int4(1)]).await? {
@@ -137,6 +141,14 @@ impl Database {
         let next = last.checked_add(1).ok_or_else(no_more_ids)?;
         db.next_id.store(next, Ordering::Relaxed);
         Ok(db)
+    }
+
+    /// The same, which keeps those definitions only once that it has in common with others `with` this. Before its
+    /// first use.
+    #[must_use]
+    pub fn sharing(mut self, with: &Shared) -> Self {
+        self.shared = with.clone();
+        self
     }
 
     /// Its id, with which all its keys begin.
@@ -381,8 +393,8 @@ impl Database {
         }
         // Reads of a whole catalog are boxed: they are rare, and every statement's future would have
         // room for one.
-        let new =
-            Arc::new(Box::pin(Snapshot::load(txn, self, At::View(view), None, version)).await?);
+        let new = Box::pin(Snapshot::load(txn, self, At::View(view), None, version)).await?;
+        let new = Arc::new(self.shared.share(new));
         let mut slot = self.cached.lock().unwrap_or_else(PoisonError::into_inner);
         if slot.version() < version {
             *slot = Arc::clone(&new);
