@@ -12,7 +12,7 @@ use pscale_exec::scalar::Style;
 use pscale_exec::scalar::ops::output;
 use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::utility::{CreateTable, KeyDef, TableName, key_type};
-use pscale_sql::{CheckDef, IndexDef, SqlError, SqlState, TableDef};
+use pscale_sql::{CheckDef, IndexDef, Place, SqlError, SqlState, TableDef};
 use pscale_store::Txn;
 use pscale_txn::{Insert, LockMode};
 
@@ -464,6 +464,7 @@ impl Database {
             heap: 0,
             made: None,
             divided: None,
+            place: Place::Home,
         };
         self.note_uses(txn, &expressions, false)?;
         self.put_table(

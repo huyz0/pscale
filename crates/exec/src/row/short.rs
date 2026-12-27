@@ -54,6 +54,11 @@ impl Short {
         })
     }
 
+    /// What [`Short::new`] made it of.
+    pub(crate) fn parts(&self) -> (usize, &[Lacked]) {
+        (self.first.into(), &self.lacked)
+    }
+
     /// `row` with all its columns.
     pub fn whole(&self, row: Vec<u8>) -> Result<Vec<u8>> {
         if !self.is_short(&row) {

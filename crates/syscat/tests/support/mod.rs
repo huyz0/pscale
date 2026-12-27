@@ -5,7 +5,7 @@ use std::sync::Arc;
 use pscale_catalog::{Snapshot, Table};
 use pscale_sql::plan::table_ref;
 use pscale_sql::types::SqlType;
-use pscale_sql::{CheckDef, ColumnDef, IndexDef, TableDef};
+use pscale_sql::{CheckDef, ColumnDef, IndexDef, Place, TableDef};
 
 /// Table number `n` of four columns, with a key and an index: ids from `id` on.
 fn table(n: u32, id: u32) -> Table {
@@ -51,6 +51,7 @@ fn table(n: u32, id: u32) -> Table {
         heap: 0,
         made: None,
         divided: None,
+        place: Place::Home,
     };
     Table {
         rows: table_ref(&def).unwrap(),

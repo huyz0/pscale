@@ -14,7 +14,7 @@ use crate::types::TypeKind as T;
 /// integers and decimals do, whatever the order; floats do not, nor does an
 /// aggregate that keeps its rows, or picks among values that compare equal
 /// and differ (`1.0` and `1.00`).
-pub(super) fn merges(a: &AggExpr, kind: Option<T>) -> bool {
+pub fn merges(a: &AggExpr, kind: Option<T>) -> bool {
     use AggFunc as F;
     let whole = matches!(kind, Some(T::Int2 | T::Int4 | T::Int8));
     !a.distinct

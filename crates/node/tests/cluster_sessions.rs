@@ -28,7 +28,12 @@ use nodes::Nodes;
 #[test]
 fn a_session_through_another_node_answers_as_postgres_does() {
     let n = AtomicU32::new(0);
-    oracle::all_answer_as_recorded(4, &[], &["views_many"], || {
+    let of = oracle::Of {
+        at_once: 4,
+        without: &["views_many"],
+        ..Default::default()
+    };
+    oracle::all_answer_as_recorded(&of, || {
         let name = format!("oracle{}", n.fetch_add(1, Ordering::Relaxed));
         let nodes = Nodes::three(&name);
         let other = nodes.other(nodes.leader());

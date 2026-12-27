@@ -149,6 +149,7 @@ fn settings(i: usize) -> PlanSettings {
         hashjoin: true,
         nestloop: true,
         join_order: None,
+        fragments: true,
     }
 }
 

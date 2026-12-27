@@ -53,8 +53,9 @@ Fragments:
   tables. So it is after writes of the same transaction, under a cursor's older view, and at each isolation level.
 - AC-116: A filter, a projection, a partial aggregate that is exact, a top-N, a limit, a join of tables divided alike on their key and a join with a reference
   table run in the groups. `EXPLAIN` shows which part does, and the bytes sent for each are those of its result, not of its tables.
-- AC-117: A fragment's memory counts against `query_memory` of the statement: over it is `53200`, nothing else fails. The fan-out is at most `max_query_fanout`.
-- AC-118: A cancel, `statement_timeout`, a limit that is reached and a client that goes away stop every fragment: within 100 ms of simulated time none runs.
+- AC-117: A fragment takes at most `query_memory` at its node, within what its database may take there of the memory for all queries: over it is `53200`, nothing else fails. One database's fragments leave others threads to run theirs. The fan-out is at most `max_query_fanout`.
+- AC-118: A cancel, `statement_timeout`, a limit that is reached, a closed cursor and the end of the session stop every fragment: within 100 ms of simulated time none runs.
+  A client that is gone without a word counts once the server reads from it or writes to it, as with Postgres (`client_connection_check_interval` is off by default).
   A lost node gives `40001`.
 - AC-119: An error raised in a fragment is the one that Postgres raises, with its SQLSTATE and message, and none is raised for rows that no query reads.
 - AC-120: A plan from another node with any byte changed, cut or added is refused or runs; it never panics or reads another database.

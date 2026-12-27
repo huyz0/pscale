@@ -30,6 +30,7 @@ use pscale_exec::types::{Datum, Field};
 use pscale_sql::plan::program::{Write, WriteKind};
 use pscale_store::StoreError;
 use pscale_txn::{LockMode, RowOp, RowOps};
+use smallvec::SmallVec;
 
 use alone::Alone;
 use conflict::{Claimed, Met};
@@ -54,7 +55,7 @@ pub(crate) struct Target<'a> {
     root: &'a Table,
     write: &'a Write,
     /// The tables that its rows are in, and which one the row at hand is in.
-    leaves: Vec<Leaf<'a>>,
+    leaves: SmallVec<[Leaf<'a>; 1]>,
     on: usize,
     /// Which leaf each of its partitions is, if it is divided.
     parts: Vec<Option<u32>>,
@@ -126,7 +127,7 @@ pub(crate) async fn write(
             let failed = !t.leaves(&batch, i) && {
                 batch.row_into(i, |c| needs.as_ref().is_none_or(|n| n[c]), &mut row);
                 if w.conflict.is_some() && ahead.rows.len() == 0 {
-                    ahead = t.look(&batch, i).await?;
+                    ahead = Box::pin(t.look(&batch, i)).await?;
                 }
                 if t.is_divided() {
                     t.find_place(&row).await?;
@@ -191,7 +192,7 @@ impl<'a> Target<'a> {
         };
         let merges = matches!(w.kind, WriteKind::Merge(..));
         let mut watch = Watch::default();
-        let mut leaves = Vec::new();
+        let mut leaves = SmallVec::new();
         if !table.is_divided() {
             leaves.push(Leaf::new(st, w, table, (gives, takes), &mut watch).await?);
         }

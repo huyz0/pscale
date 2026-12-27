@@ -2,8 +2,8 @@
 
 use std::fmt;
 use std::pin::pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use bytes::Bytes;
 use tokio::sync::Mutex;
@@ -122,6 +122,12 @@ impl Channel {
     /// the last of those is what says every few seconds that the node lives.
     pub fn leave_later(&self) {
         self.later.store(true, Ordering::Relaxed);
+    }
+
+    /// A number that the user of these channels finds out of the other node once: all channels of one
+    /// connection share it, and so it is asked anew of a node that was started again.
+    pub fn note(&self) -> &OnceLock<u32> {
+        &self.conn.note
     }
 
     /// Says that this side sends no more.

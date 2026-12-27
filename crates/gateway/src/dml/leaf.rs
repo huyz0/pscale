@@ -91,13 +91,21 @@ impl<'a> Leaf<'a> {
         let arbiters = named.map(|ids| ids.iter().filter_map(own).collect());
         let from = watch.refers.len();
         watch.add(st, table, columns).await?;
-        let beside = || st.data.lock_key_of(table.def.id);
+        let at_hand = match table.groups() {
+            [group] => st.txn.at_hand(*group),
+            _ => None,
+        };
+        let at = match at_hand {
+            Some(at) => at,
+            None => {
+                let beside = || st.data.lock_key_of(table.def.id);
+                let all = Box::pin(st.txn.at_all(table.groups(), beside));
+                st.stop.unless(pin!(all)).await?
+            }
+        };
         Ok(Leaf {
             table,
-            at: st
-                .stop
-                .unless(pin!(st.txn.at_all(table.groups(), beside)))
-                .await?,
+            at,
             keyed,
             refers: from..watch.refers.len(),
             arbiters,
@@ -202,15 +210,21 @@ impl<'a> Target<'a> {
 
     /// The leaf that partition `at` is, which it is from now on if it was none.
     async fn entered(&mut self, at: usize) -> Result<usize> {
-        if let Some(leaf) = self.parts[at] {
-            return Ok(leaf as usize);
+        match self.parts[at] {
+            Some(leaf) => Ok(leaf as usize),
+            // In its own room: the state of every write would be larger by it.
+            None => Box::pin(self.enter(at)).await,
         }
+    }
+
+    /// Makes partition `at` a leaf.
+    async fn enter(&mut self, at: usize) -> Result<usize> {
         let divided = self.root.def.divided.as_deref();
         let id = divided.and_then(|d| d.parts.get(at));
         let part = id.and_then(|id| self.st.catalog.by_id(*id));
         let part = part.ok_or_else(|| corrupt("a partition that the catalog lacks"))?;
         let id = part.def.id;
-        if !self.st.locked.contains(&id.into()) {
+        if !self.st.locked.writes(id.into()) {
             let (st, of) = (self.st, (id, part.group));
             let version = st.catalog.committed();
             let lock = st.data.lock_part(&st.txn, of, LockMode::Share, version);

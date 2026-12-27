@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use bytes::Bytes;
 use tokio::sync::Notify;
@@ -122,6 +122,8 @@ pub(crate) struct Conn {
     pub room: Arc<Notify>,
     /// Set when a frame waits for the next one or for [`Conn::push`], on any connection of the node.
     late: Arc<AtomicBool>,
+    /// [`Channel::note`](crate::Channel::note).
+    pub note: OnceLock<u32>,
 }
 
 impl Conn {
@@ -145,6 +147,7 @@ impl Conn {
             write: Arc::default(),
             room: Arc::default(),
             late,
+            note: OnceLock::new(),
         })
     }
 

@@ -54,6 +54,8 @@ const NOT: &[&str] = &[
     "attached_random",
     "dumped",
     "filled_large",
+    "partitions_alone",
+    "partitions_edges",
     "views_many",
 ];
 
@@ -61,7 +63,14 @@ const NOT: &[&str] = &[
 fn sessions_answer_as_postgres_does() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spread");
     let more = ["differences.toml", "copied.toml"].map(|f| dir.join(f));
-    oracle::all_answer_as_recorded(4, &more.each_ref().map(|p| &**p), NOT, start);
+    let of = oracle::Of {
+        at_once: 4,
+        more: &more.each_ref().map(|p| &**p),
+        without: NOT,
+        gathers: true,
+        ..Default::default()
+    };
+    oracle::all_answer_as_recorded(&of, start);
 }
 
 #[test]

@@ -60,7 +60,7 @@ pub use files::FileSettings;
 pub use keys::{BoxedAead, Keys};
 pub use many::LOOKUPS;
 pub use member::{Cluster, Peers};
-pub use part::{At, Later, PART, Pipe};
+pub use part::{At, Elsewhere, Fragment, Fragments, Later, Led, Over, PART, Pipe};
 pub use pin::Pin;
 pub use pscale_sst::{KeyRange, over};
 pub use round::{ROUNDS, Round};

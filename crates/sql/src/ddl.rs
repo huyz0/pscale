@@ -6,6 +6,7 @@ use pg_query::protobuf::{ConstrType, CreateStmt, IndexStmt};
 
 use crate::bind::{inner, string};
 use crate::catalog::{Catalog, ColumnDef, IndexDef, MemCatalog, TableDef};
+use crate::division::Place;
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::parse::parse;
 use crate::types;
@@ -128,6 +129,7 @@ impl MemCatalog {
             heap: 0,
             made: None,
             divided: None,
+            place: Place::Home,
         });
         Ok(())
     }

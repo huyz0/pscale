@@ -26,7 +26,7 @@ fn deferred(code: &str, message: &str) -> bool {
 }
 
 use pscale_sql::ir::{Expr, Rel};
-use pscale_sql::{Bound, Settings, SqlError, Statement, bind_sql};
+use pscale_sql::{Bound, Place, Settings, SqlError, Statement, bind_sql};
 use serde_json::Value;
 
 #[path = "support/corpus.rs"]
@@ -468,6 +468,7 @@ fn a_deep_check_is_read_and_kept() {
                 heap: 0,
                 made: None,
                 divided: None,
+                place: Place::Home,
             };
             let check = pscale_sql::CheckDef {
                 id: 2,
@@ -486,10 +487,9 @@ fn a_deep_check_is_read_and_kept() {
 }
 
 fn deep(f: impl FnOnce() + Send + 'static) {
-    let stack = if cfg!(debug_assertions) {
-        1 << 30
-    } else {
-        pscale_sql::STACK_BYTES
+    let stack = match cfg!(debug_assertions) {
+        true => 1 << 30,
+        false => pscale_sql::STACK_BYTES,
     };
     std::thread::Builder::new()
         .stack_size(stack)

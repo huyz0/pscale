@@ -52,6 +52,7 @@ pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
         | PhysicalPlan::HashAggregate { .. }
         | PhysicalPlan::Window { .. }
         | PhysicalPlan::First { .. }
+        | PhysicalPlan::Gather { .. }
         | PhysicalPlan::Limit { .. }
         | PhysicalPlan::LockRows { .. }
         | PhysicalPlan::HashJoin { .. }
@@ -71,7 +72,9 @@ pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
         _ => None,
     };
     let (children, again) = match plan {
-        PhysicalPlan::Nearest { .. } | PhysicalPlan::Matching { .. } => {
+        PhysicalPlan::Nearest { .. }
+        | PhysicalPlan::Matching { .. }
+        | PhysicalPlan::Gather { .. } => {
             let again = |p: &PhysicalPlan| {
                 let (plan, node) = (p.clone(), check(p)?);
                 Ok(Arc::new(Again { plan, node }))

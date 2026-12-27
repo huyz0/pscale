@@ -8,7 +8,7 @@ use pscale_exec::scalar::regs::Named;
 use pscale_exec::scalar::session::SizeOf;
 use pscale_exec::types::TypeKind;
 use pscale_exec::{ExecError, Result, SqlState};
-use pscale_store::{Limits, Txn};
+use pscale_store::{Chunk, Limits, Txn};
 use pscale_txn::{BeginOptions, Isolation};
 
 use crate::host::Caller;
@@ -33,6 +33,12 @@ impl Sizes<'_> {
             lo.as_ref().map(Vec::as_slice),
             hi.as_ref().map(Vec::as_slice),
         );
+        // A read waits for the commits that this group has not heard of yet, which a size does not.
+        if self.open.data.is_spread() {
+            let (view, mut few) = (self.txn.view().map_err(store_error)?, Chunk::new());
+            let at = self.txn.at(group).await.map_err(store_error)?;
+            at.scan(view, lo, hi, &mut few).await.map_err(store_error)?;
+        }
         self.txn.size_at(group, lo, hi).await.map_err(store_error)
     }
 

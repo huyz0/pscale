@@ -1,7 +1,7 @@
 //! The store's lock and what is done under it: the engine's turn, commits and flushes.
 
 use std::io;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 
 use pscale_clock::Timestamp;
@@ -21,6 +21,7 @@ use crate::keys::Keys;
 use crate::lock::Asking;
 use crate::locked::Locked;
 use crate::member::Member;
+use crate::part::Fragments;
 use crate::part::behind::Parts;
 use crate::time::{Time, elect};
 use crate::txn::{Ended, blocking};
@@ -82,6 +83,8 @@ pub(crate) struct Shared {
     pub(crate) ids: Vec<GroupId>,
     /// When it began, by its clock: what it names its transactions by.
     pub(crate) start: u64,
+    /// What runs fragments that other nodes send.
+    pub(crate) fragments: OnceLock<Arc<dyn Fragments>>,
     /// How it reaches the groups' other members, on a server of several nodes.
     pub(crate) member: Option<Member>,
     /// The parts of other nodes' transactions.
@@ -203,6 +206,7 @@ impl Store {
             },
             due: Due::default(),
             files,
+            fragments: OnceLock::new(),
             member,
             parts: Parts::default(),
         };

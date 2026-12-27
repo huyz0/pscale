@@ -191,8 +191,15 @@ pub fn setup(text: &str) -> String {
         .collect()
 }
 
+#[allow(dead_code)]
 pub fn login(addr: &str) -> Client {
-    Client::login(addr, &[("database", "o"), ("TimeZone", "UTC")]).unwrap()
+    login_with(addr, &[])
+}
+
+/// The same with other settings too.
+fn login_with(addr: &str, more: &[(&str, &str)]) -> Client {
+    let all = [&[("database", "o"), ("TimeZone", "UTC")], more].concat();
+    Client::login(addr, &all).unwrap()
 }
 
 pub fn is_error(a: &[String]) -> bool {
@@ -298,9 +305,10 @@ fn check(
     addr: &str,
     (name, text): &(String, String),
     known: &BTreeMap<String, String>,
+    settings: &[(&str, &str)],
 ) -> (Counts, String) {
     let theirs = recorded(name);
-    let mut c = login(addr);
+    let mut c = login_with(addr, settings);
     let (mut counts, mut wrong) = (Counts::default(), String::new());
     let mut trail = Trail::default();
     for (sql, answer) in run(&mut c, &setup(text)) {
@@ -353,15 +361,36 @@ fn check(
 /// Runs every file, a few at a time, each against a server that `start` makes for it, and fails if
 /// a statement answers otherwise than recorded. `floors` are rows in place of those of `floors.tsv`.
 pub fn all_answer_as_recorded<S>(floors: &[(&str, &str)], start: impl Fn() -> (String, S) + Sync) {
+    these_answer_as_recorded(&files(), floors, &[], start);
+}
+
+/// The same for the files of these names, in sessions with these settings.
+#[allow(dead_code)]
+pub fn some_answer_as_recorded<S>(
+    names: &[&str],
+    settings: &[(&str, &str)],
+    start: impl Fn() -> (String, S) + Sync,
+) {
+    let mut some = files();
+    some.retain(|(name, _)| names.contains(&name.as_str()));
+    these_answer_as_recorded(&some, &[], settings, start);
+}
+
+fn these_answer_as_recorded<S>(
+    files: &[(String, String)],
+    floors: &[(&str, &str)],
+    settings: &[(&str, &str)],
+    start: impl Fn() -> (String, S) + Sync,
+) {
     let known = table("known.tsv");
     let own = floors.iter().map(|(k, v)| (k.to_string(), v.to_string()));
     let mut floors = table("floors.tsv");
     floors.extend(own);
     let mut wrong = String::new();
-    for some in files().chunks(4) {
+    for some in files.chunks(4) {
         let run = |file: &(String, String)| {
             let (addr, _server) = start();
-            check(&addr, file, &known)
+            check(&addr, file, &known, settings)
         };
         let run = &run;
         let ran: Vec<_> = std::thread::scope(|s| {

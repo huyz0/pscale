@@ -14,6 +14,7 @@ use super::program::{BESIDE_ROW, CHANGED_ROW};
 use super::subquery::{self, Inits};
 use crate::bind::{Arbiters, DoUpdate, Merge, Statement};
 use crate::catalog::{ColumnDef, TableDef};
+use crate::division::Place;
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, JoinKind, Rel};
 use crate::types::SqlType;
@@ -253,6 +254,7 @@ fn one_row_each(
         searches: Vec::new(),
         rows: Some(1.0),
         divided: None,
+        place: Place::Home,
         ..table.clone()
     };
     let others = TableDef {

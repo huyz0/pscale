@@ -10,8 +10,9 @@ use std::time::Duration;
 use pscale_catalog::{Database, Dated, Snapshot, Table, key};
 use pscale_exec::interrupt::Reason;
 use pscale_exec::memory::MemoryBudget;
-use pscale_exec::ops::{KeyEnd, Matched, Near, RowCursor, Sought, TableSource, ToLock};
-use pscale_exec::plan::{Beside, IndexRef, NearRef, Pin, RowLock, TableRef};
+use pscale_exec::ops::{KeyEnd, Matched, Near, Pieces, RowCursor, Sought, TableSource, ToLock};
+use pscale_exec::plan::code::Constants;
+use pscale_exec::plan::{Beside, IndexRef, NearRef, PhysicalPlan, RowLock, TableRef};
 use pscale_exec::scalar::search::Configuration;
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
@@ -23,6 +24,7 @@ use pscale_txn::View;
 use tokio::runtime::Handle;
 
 use crate::ahead::Ahead;
+use crate::fragments::How;
 use crate::guc::Look;
 use crate::search::Keeper;
 
@@ -30,6 +32,7 @@ mod asked;
 mod beside;
 mod broad;
 mod chunks;
+mod cursors;
 mod divided;
 mod found;
 mod group;
@@ -45,6 +48,7 @@ pub(crate) mod sizes;
 mod whole;
 
 use chunks::Chunks;
+use cursors::{Kept, Nothing, Rows};
 use found::Found;
 use group::{InGroup, read};
 use keys::{Gets, Indexed, Keys};
@@ -57,7 +61,7 @@ use crate::written::Written;
 /// need not either, and otherwise the thread does, while the runtime moves its other tasks away.
 /// A wait for a commit in another group lasts as long as that group is without a leader, so the
 /// statement can be stopped in it.
-fn settle<T>(
+pub(crate) fn settle<T>(
     stop: &Stop,
     work: impl Future<Output = std::result::Result<T, StoreError>>,
 ) -> Result<T> {
@@ -80,11 +84,23 @@ pub(crate) fn store_error(e: StoreError) -> ExecError {
     ExecError::new(SqlState::Source(e.sqlstate()), e.to_string())
 }
 
-fn corrupt(what: &str) -> ExecError {
+pub(crate) fn corrupt(what: &str) -> ExecError {
     ExecError::new(SqlState::DataCorrupted, what)
 }
 
+/// What a statement reads system tables by.
+#[derive(Clone)]
+pub(crate) struct System {
+    /// The catalog that they show, if that is another than the statement's.
+    pub(crate) dated: Option<Arc<Dated>>,
+    /// Where that is read.
+    pub(crate) data: Arc<Database>,
+    /// What the session calls the objects of that catalog.
+    pub(crate) directory: Arc<Directory>,
+}
+
 /// A statement's tables.
+#[derive(Clone)]
 pub(crate) struct Reader {
     pub(crate) txn: Arc<Txn>,
     pub(crate) stop: Arc<Stop>,
@@ -94,14 +110,14 @@ pub(crate) struct Reader {
     pub(crate) db: u64,
     /// The catalog there.
     pub(crate) catalog: Arc<Snapshot>,
-    /// The one that system tables show, if that is another.
-    pub(crate) dated: Option<Arc<Dated>>,
-    /// Where that is read.
-    pub(crate) data: Arc<Database>,
+    /// What system tables are read by: a fragment of another node's statement reads none.
+    pub(crate) system: Option<System>,
     /// Whether its tables may be in several groups, and not all in the transaction's own.
     pub(crate) spread: bool,
-    /// What the session calls the objects of that catalog.
-    pub(crate) directory: Arc<Directory>,
+    /// Of partitions it reads those alone that are in these groups; if there are none, those that the catalog
+    /// has.
+    pub(crate) only: Option<Arc<[u64]>>,
+    pub(crate) how: How,
     /// What pays for the rows it holds.
     pub(crate) budget: MemoryBudget,
     /// What [`CHANGED_ROW`] and [`BESIDE_ROW`], [`MET_ROWS`], [`WRITTEN_ROWS`] or [`COPIED_ROWS`] stand for.
@@ -112,17 +128,13 @@ pub(crate) struct Reader {
     pub(crate) look: Look,
     /// How long it waits for a search index at least, even if a scan takes less.
     pub(crate) wait: Duration,
-    /// Whether scans by an index that holds all they read look up no rows.
-    pub(crate) covered: bool,
-    /// Whether what it reads is to be known by row, as the transaction is serializable.
-    pub(crate) serializable: bool,
 }
 
 impl Reader {
     /// Whether the rows that a search finds may be left unread. A search is disturbed by what others write that it
     /// would find, and not by what is gone: who deletes a row meets only those that read it.
     fn may_leave_rows(&self) -> bool {
-        self.covered && !self.serializable
+        self.how.covered && !self.how.serializable
     }
 
     /// `table` as the catalog has it, unless all are in the transaction's own group.
@@ -138,7 +150,29 @@ impl Reader {
 
     /// The group of `table`, likewise.
     fn group_of(&self, table: &TableRef) -> Result<Option<u64>> {
-        Ok(self.table_of(table)?.map(|t| t.group))
+        let near = self.only.as_ref().and_then(|only| only.first());
+        let table = self.table_of(table)?;
+        Ok(table.map(|t| near.map_or(t.group, |g| t.group_near(*g))))
+    }
+
+    /// The same that reads the partitions in `groups` alone, and of tables with copies the one in the first.
+    pub(crate) fn only(&self, groups: Vec<u64>) -> Reader {
+        Reader {
+            only: Some(groups.into()),
+            ..self.clone()
+        }
+    }
+
+    /// Whether table `id` is a partition that another node reads.
+    fn is_elsewhere(&self, id: u64) -> bool {
+        let Some(only) = &self.only else {
+            return false;
+        };
+        let table = u32::try_from(id).ok();
+        match table.and_then(|id| self.catalog.by_id(id)) {
+            Some(t) => t.part.is_some() && !only.is_empty() && !only.contains(&t.group),
+            None => true,
+        }
     }
 
     fn rows_of(&self, table: &TableRef) -> Result<InGroup> {
@@ -174,7 +208,7 @@ impl Reader {
     /// The rows that the entries of an index stand for.
     fn indexed(&self, table: &TableRef, entries: Chunks) -> Result<Cursor> {
         let rows = Indexed::new(entries, table.stored_under()?, self.budget.reservation());
-        Ok(Box::new(rows.coverable(self.covered)))
+        Ok(Box::new(rows.coverable(self.how.covered)))
     }
 
     /// The reader of `table` if it is a system table.
@@ -182,13 +216,16 @@ impl Reader {
         if !is_system(table.id) {
             return Ok(None);
         }
-        let catalog = match &self.dated {
-            Some(d) => wait(&self.stop, d.read(&self.data))?.map_err(crate::sequences::failed)?,
+        let Some(system) = &self.system else {
+            return Err(corrupt("a fragment of a plan that reads a system table"));
+        };
+        let catalog = match &system.dated {
+            Some(d) => wait(&self.stop, d.read(&system.data))?.map_err(crate::sequences::failed)?,
             None => &self.catalog,
         };
         Ok(Some(pscale_syscat::Reader {
             catalog,
-            directory: &self.directory,
+            directory: &system.directory,
             db: self.db,
             budget: &self.budget,
         }))
@@ -208,13 +245,17 @@ impl Reader {
 }
 
 impl TableSource for Reader {
+    fn pieces(&self, plan: &PhysicalPlan, with: &dyn Constants) -> Result<Option<Pieces>> {
+        crate::fragments::pieces(self, plan, with)
+    }
+
     fn part(
         &self,
         table: &TableRef,
-        pins: &[Pin],
+        held: &dyn Fn(&[usize]) -> Option<Vec<Datum>>,
         indexes: &mut [&mut IndexRef],
     ) -> Result<Option<TableRef>> {
-        divided::part(self, table, pins, indexes)
+        divided::part(self, table, held, indexes)
     }
 
     fn scan(&self, table: &TableRef) -> Result<Box<dyn RowCursor + Send>> {
@@ -235,6 +276,9 @@ impl TableSource for Reader {
         if table.is_divided() {
             return divided::scan(self, table);
         }
+        if self.is_elsewhere(table.id) {
+            return Ok(Box::new(Nothing));
+        }
         let all = key::all(&self.prefix(table, 0)?);
         let rows = Rows::of(self.chunks(table, all, None)?);
         Ok(self.completed(table, Box::new(rows)))
@@ -246,6 +290,9 @@ impl TableSource for Reader {
         }
         if table.is_divided() {
             return divided::get(self, table, values, row);
+        }
+        if self.is_elsewhere(table.id) {
+            return Ok(false);
         }
         let mut k = self.prefix(table, 0)?;
         if !key::find(&mut k, values)? {
@@ -278,6 +325,9 @@ impl TableSource for Reader {
         if table.is_divided() {
             return divided::probe(self, table, index, keys);
         }
+        if self.is_elsewhere(table.id) {
+            return Ok(Box::new(Nothing));
+        }
         let whole = keys.first().map(Vec::len) == Some(index.columns.len());
         let keys = Keys::new(&self.prefix(table, index.id)?, keys)?;
         if index.id == 0 && whole || keys.left().len() == 0 {
@@ -304,6 +354,9 @@ impl TableSource for Reader {
         }
         if table.is_divided() {
             return divided::range(self, table, index, (lo, hi));
+        }
+        if self.is_elsewhere(table.id) {
+            return Ok(Box::new(Nothing));
         }
         let range = key::range(&self.prefix(table, index.id)?, lo, hi)?;
         let chunks = self.chunks(table, range, None)?;
@@ -389,63 +442,6 @@ type Cursor = Box<dyn RowCursor + Send>;
 
 fn slice(b: &Bound<Vec<u8>>) -> Bound<&[u8]> {
     b.as_ref().map(Vec::as_slice)
-}
-
-/// Every row of a table, or a range of its primary key.
-struct Rows(Chunks);
-
-impl Rows {
-    fn of(chunks: Chunks) -> Self {
-        Rows(chunks.keyless())
-    }
-}
-
-impl RowCursor for Rows {
-    fn next_row(&mut self) -> Result<Option<&[u8]>> {
-        Ok(self.0.advance()?.map(|i| self.0.chunk.row(i).1))
-    }
-
-    fn lends(&self) -> bool {
-        self.0.lends()
-    }
-
-    fn rows<'a>(&'a mut self, max: usize, rows: &mut Vec<&'a [u8]>) -> Result<()> {
-        self.0.lend(max, rows)
-    }
-
-    fn rest(&mut self) {
-        self.0.pause();
-    }
-
-    fn turn(&mut self) -> Result<()> {
-        self.0.turn();
-        Ok(())
-    }
-
-    fn expect(&mut self, rows: usize) {
-        self.0.expect(rows);
-    }
-
-    fn split(&mut self) -> Result<Vec<Cursor>> {
-        let parts = self.0.split()?;
-        Ok(parts
-            .into_iter()
-            .map(|c| Box::new(Rows::of(c)) as Cursor)
-            .collect())
-    }
-}
-
-/// Rows in memory.
-struct Kept {
-    rows: Arc<Written>,
-    which: std::ops::Range<usize>,
-}
-
-impl RowCursor for Kept {
-    fn next_row(&mut self) -> Result<Option<&[u8]>> {
-        let next = self.which.next().and_then(|i| self.rows.get(i));
-        Ok(next.map(Vec::as_slice))
-    }
 }
 
 #[cfg(test)]

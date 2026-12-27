@@ -106,7 +106,7 @@ select count(*), sum(a) from t where b = 'b3'
 select count(*), sum(a) from t where c = 2 and b = 'b1'
 insert into t values (7, 'seven', 7) on conflict (a) do update set c = 77
 select * from t where a = 7
-insert into t1 (a) select a from t limit 1
+insert into t1 (a) select a from t order by a limit 1
 drop index mine
 drop index uq
 alter table t1 drop constraint uq

@@ -49,7 +49,7 @@ pub(super) fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             key.iter_mut().for_each(&mut *f);
             opt(filter, f);
         }
-        P::Keyed { input, .. } => each_expr(input, f),
+        P::Keyed { input, .. } | P::Gather { input } => each_expr(input, f),
         P::Filter { input, predicate } => {
             f(predicate);
             each_expr(input, f);

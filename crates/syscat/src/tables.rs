@@ -12,7 +12,7 @@ use pscale_exec::types::{Datum, SqlType as ExecType, TypeKind};
 use pscale_exec::{ExecError, Result, SqlState};
 use pscale_sql::plan::table_ref;
 use pscale_sql::types::{self, SqlType};
-use pscale_sql::{ColumnDef, TableDef};
+use pscale_sql::{ColumnDef, Place, TableDef};
 
 use crate::files;
 use crate::objects::schemas;
@@ -117,6 +117,7 @@ fn all() -> &'static Tables {
                 heap: 0,
                 made: None,
                 divided: None,
+                place: Place::Home,
             };
             // Every column has a type that is supported.
             let Ok(rows) = table_ref(&def) else { continue };

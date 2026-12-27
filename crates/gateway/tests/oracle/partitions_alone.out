@@ -1,0 +1,772 @@
+> create table r (id int primary key)
+done CREATE TABLE
+ready I
+> create table d (a int not null, b int, c int not null, e int not null, constraint ck check (c < 100), constraint uq unique (a, b), constraint fk foreign key (b) references r) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table d0 partition of d for values with (modulus 2, remainder 0)
+done CREATE TABLE
+ready I
+> create table d1 partition of d for values with (modulus 2, remainder 1)
+done CREATE TABLE
+ready I
+> alter table d add constraint later check (b < 1000) not valid
+done ALTER TABLE
+ready I
+> alter table only d add primary key (a, b)
+error | S ERROR | C 42P16 | M constraint must be added to child tables too | D Column "b" of relation "d0" is not already NOT NULL. | H Do not specify the ONLY keyword.
+ready I
+> alter table only d add constraint sound primary key (a, c)
+done ALTER TABLE
+ready I
+> alter table only d drop constraint sound
+done ALTER TABLE
+ready I
+> alter table only d drop constraint nothing
+error | S ERROR | C 42704 | M constraint "nothing" of relation "d" does not exist
+ready I
+> alter table only d drop constraint if exists nothing
+notice | S NOTICE | C 00000 | M constraint "nothing" of relation "d" does not exist, skipping
+done ALTER TABLE
+ready I
+> alter table only d drop constraint ck
+error | S ERROR | C 42P16 | M cannot remove constraint from only the partitioned table when partitions exist | H Do not specify the ONLY keyword.
+ready I
+> alter table only d drop constraint fk
+done ALTER TABLE
+ready I
+> alter table only d validate constraint ck
+done ALTER TABLE
+ready I
+> alter table only d validate constraint fk
+error | S ERROR | C 42704 | M constraint "fk" of relation "d" does not exist
+ready I
+> alter table only d validate constraint later
+error | S ERROR | C 42P16 | M constraint must be validated on child tables too
+ready I
+> alter table only d validate constraint uq
+error | S ERROR | C 42809 | M constraint "uq" of relation "d" is not a foreign key or check constraint
+ready I
+> alter table only d validate constraint nothing
+error | S ERROR | C 42704 | M constraint "nothing" of relation "d" does not exist
+ready I
+> alter table only d alter column b set default 4
+done ALTER TABLE
+ready I
+> alter table only d alter column b set not null
+error | S ERROR | C 42P16 | M constraint must be added to child tables too | D Column "b" of relation "d0" is not already NOT NULL. | H Do not specify the ONLY keyword.
+ready I
+> alter table only d alter column c set not null
+done ALTER TABLE
+ready I
+> alter table only d alter column c drop not null
+error | S ERROR | C 42P16 | M cannot remove constraint from only the partitioned table when partitions exist | H Do not specify the ONLY keyword.
+ready I
+> alter table only d alter column e add generated always as identity
+error | S ERROR | C 42P16 | M cannot add identity to a column of only the partitioned table | H Do not specify the ONLY keyword.
+ready I
+> alter table only d drop constraint uq
+done ALTER TABLE
+ready I
+> select conname, conrelid::regclass, contype, convalidated, conislocal, coninhcount from pg_constraint where conrelid in ('d'::regclass, 'd0'::regclass, 'd1'::regclass) order by 2, 1
+columns conname:19:64:-1:0 conrelid:2205:4:-1:0 contype:18:1:-1:0 convalidated:16:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row ck | d | c | t | t | 0
+row later | d | c | f | t | 0
+row ck | d0 | c | t | f | 1
+row later | d0 | c | f | f | 1
+row ck | d1 | c | t | f | 1
+row later | d1 | c | f | f | 1
+done SELECT 6
+ready I
+> alter table d validate constraint later
+done ALTER TABLE
+ready I
+> alter table only d validate constraint later
+done ALTER TABLE
+ready I
+> select conname, conrelid::regclass, convalidated from pg_constraint where conname = 'later' order by 2
+columns conname:19:64:-1:0 conrelid:2205:4:-1:0 convalidated:16:1:-1:0
+row later | d | t
+row later | d0 | t
+row later | d1 | t
+done SELECT 3
+ready I
+> alter table d add primary key (a, c)
+done ALTER TABLE
+ready I
+> create unique index own on d0 (a, e)
+done CREATE INDEX
+ready I
+> alter table d0 add constraint own_too unique (a, c, e)
+done ALTER TABLE
+ready I
+> alter table d0 add column g int
+error | S ERROR | C 42809 | M cannot add column to a partition
+ready I
+> alter table d0 drop column b
+error | S ERROR | C 42P16 | M cannot drop inherited column "b"
+ready I
+> alter table d0 drop column nothing
+error | S ERROR | C 42703 | M column "nothing" of relation "d0" does not exist
+ready I
+> alter table d0 alter column b type bigint
+error | S ERROR | C 42P16 | M cannot alter inherited column "b"
+ready I
+> alter table d0 alter column nothing type bigint
+error | S ERROR | C 42703 | M column "nothing" of relation "d0" does not exist
+ready I
+> alter table d0 drop constraint ck
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "ck" of relation "d0"
+ready I
+> alter table d0 drop constraint d0_pkey
+error | S ERROR | C 42P16 | M cannot drop inherited constraint "d0_pkey" of relation "d0"
+ready I
+> alter table d0 drop constraint nothing
+error | S ERROR | C 42704 | M constraint "nothing" of relation "d0" does not exist
+ready I
+> alter table d0 drop constraint own_too
+done ALTER TABLE
+ready I
+> alter table d0 alter column a drop not null
+error | S ERROR | C 42P16 | M column "a" is in a primary key
+ready I
+> alter table d0 alter column b drop not null
+done ALTER TABLE
+ready I
+> alter table d0 alter column e drop not null
+error | S ERROR | C 42P16 | M column "e" is marked NOT NULL in parent table
+ready I
+> alter table d0 alter column nothing drop not null
+error | S ERROR | C 42703 | M column "nothing" of relation "d0" does not exist
+ready I
+> alter table d0 alter column e set not null
+done ALTER TABLE
+ready I
+> alter table d0 alter column nothing set not null
+error | S ERROR | C 42703 | M column "nothing" of relation "d0" does not exist
+ready I
+> alter table d0 alter column e set default 5
+done ALTER TABLE
+ready I
+> alter table d0 alter column e drop default
+done ALTER TABLE
+ready I
+> alter table d0 rename column b to bb
+error | S ERROR | C 42P16 | M cannot rename inherited column "b"
+ready I
+> alter table d0 rename column nothing to bb
+error | S ERROR | C 42703 | M column "nothing" does not exist
+ready I
+> alter table d0 rename column d to e
+error | S ERROR | C 42703 | M column "d" does not exist
+ready I
+> alter table d0 rename constraint ck to kk
+error | S ERROR | C 42P16 | M cannot rename inherited constraint "ck"
+ready I
+> alter table d0 rename constraint d0_pkey to keyed
+done ALTER TABLE
+ready I
+> alter table d0 rename constraint fk to fkk
+error | S ERROR | C 42704 | M constraint "fk" for table "d0" does not exist
+ready I
+> alter table d0 alter constraint fk deferrable
+error | S ERROR | C 42704 | M constraint "fk" of relation "d0" does not exist
+ready I
+> alter table d0 drop constraint fk
+error | S ERROR | C 42704 | M constraint "fk" of relation "d0" does not exist
+ready I
+> drop index own
+done DROP INDEX
+ready I
+> select indexname, indexdef from pg_indexes where tablename in ('d', 'd0', 'd1') order by 1
+columns indexname:19:64:-1:0 indexdef:25:-1:-1:0
+row d1_pkey | CREATE UNIQUE INDEX d1_pkey ON public.d1 USING btree (a, c)
+row d_pkey | CREATE UNIQUE INDEX d_pkey ON ONLY public.d USING btree (a, c)
+row keyed | CREATE UNIQUE INDEX keyed ON public.d0 USING btree (a, c)
+done SELECT 3
+ready I
+> select conname, conrelid::regclass, contype, conislocal, coninhcount from pg_constraint where conrelid in ('d'::regclass, 'd0'::regclass, 'd1'::regclass) order by 2, 1
+columns conname:19:64:-1:0 conrelid:2205:4:-1:0 contype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row ck | d | c | t | 0
+row d_pkey | d | p | t | 0
+row later | d | c | t | 0
+row ck | d0 | c | f | 1
+row keyed | d0 | p | f | 1
+row later | d0 | c | f | 1
+row ck | d1 | c | f | 1
+row d1_pkey | d1 | p | f | 1
+row later | d1 | c | f | 1
+done SELECT 9
+ready I
+> alter table d drop column a
+error | S ERROR | C 42P16 | M cannot drop column "a" because it is part of the partition key of relation "d"
+ready I
+> alter table d alter column a type bigint
+error | S ERROR | C 42P16 | M cannot alter column "a" because it is part of the partition key of relation "d"
+ready I
+> alter table d alter column b type bigint
+done ALTER TABLE
+ready I
+> alter table d alter column nothing type bigint
+error | S ERROR | C 42703 | M column "nothing" of relation "d" does not exist
+ready I
+> alter table d drop column nothing
+error | S ERROR | C 42703 | M column "nothing" of relation "d" does not exist
+ready I
+> alter table d add constraint one check (c > 0) no inherit
+error | S ERROR | C 42P16 | M cannot add NO INHERIT constraint to partitioned table "d"
+ready I
+> alter table d alter column c drop not null
+error | S ERROR | C 42P16 | M column "c" is in a primary key
+ready I
+> alter table d alter column e drop not null
+done ALTER TABLE
+ready I
+> alter table d0 alter column e drop not null
+done ALTER TABLE
+ready I
+> alter table d drop constraint ck
+done ALTER TABLE
+ready I
+> alter table d drop constraint fk
+error | S ERROR | C 42704 | M constraint "fk" of relation "d" does not exist
+ready I
+> alter table d alter constraint nothing deferrable
+error | S ERROR | C 42704 | M constraint "nothing" of relation "d" does not exist
+ready I
+> insert into d values (1, 5000000000, 200, null)
+error | S ERROR | C 23514 | M new row for relation "d0" violates check constraint "later" | D Failing row contains (1, 5000000000, 200, null). | s public | t d0 | n later
+ready I
+> insert into d values (2, 5, -1, 4) returning tableoid::regclass, *
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:20:8:-1:0 c:23:4:-1:0 e:23:4:-1:0
+row d0 | 2 | 5 | -1 | 4
+done INSERT 0 1
+ready I
+> select pg_typeof(b), sum(b) from d group by 1
+columns pg_typeof:2206:4:-1:0 sum:1700:-1:-1:0
+row bigint | 5
+done SELECT 1
+ready I
+> drop table d
+done DROP TABLE
+ready I
+> create table i (a int, n int generated by default as identity, m int not null) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table i0 partition of i for values with (modulus 1, remainder 0)
+done CREATE TABLE
+ready I
+> alter table only i alter column n set generated always
+error | S ERROR | C 42P16 | M cannot change identity column of only the partitioned table | H Do not specify the ONLY keyword.
+ready I
+> alter table only i alter column n drop identity
+error | S ERROR | C 42P16 | M cannot drop identity from a column of only the partitioned table | H Do not specify the ONLY keyword.
+ready I
+> alter table only i alter column m add generated always as identity
+error | S ERROR | C 42P16 | M cannot add identity to a column of only the partitioned table | H Do not specify the ONLY keyword.
+ready I
+> alter table i0 alter column n set generated always
+error | S ERROR | C 42P16 | M cannot change identity column of a partition
+ready I
+> alter table i0 alter column n drop identity
+error | S ERROR | C 42P16 | M cannot drop identity from a column of a partition
+ready I
+> alter table i0 alter column m add generated always as identity
+error | S ERROR | C 42P16 | M cannot add identity to a column of a partition
+ready I
+> alter table i alter column n set generated always
+done ALTER TABLE
+ready I
+> insert into i0 (a, n, m) values (1, 1, 1)
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "n" | D Column "n" is an identity column defined as GENERATED ALWAYS. | H Use OVERRIDING SYSTEM VALUE to override.
+ready I
+> insert into i (a, n, m) values (1, 1, 1)
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "n" | D Column "n" is an identity column defined as GENERATED ALWAYS. | H Use OVERRIDING SYSTEM VALUE to override.
+ready I
+> insert into i (a, m) values (1, 1) returning *
+columns a:23:4:-1:0 n:23:4:-1:0 m:23:4:-1:0
+row 1 | 1 | 1
+done INSERT 0 1
+ready I
+> select attrelid::regclass, attname, attidentity from pg_attribute where attrelid in ('i'::regclass, 'i0'::regclass) and attnum = 2 order by 1
+columns attrelid:2205:4:-1:0 attname:19:64:-1:0 attidentity:18:1:-1:0
+row i | n | a
+row i0 | n | a
+done SELECT 2
+ready I
+> alter table i alter column n drop identity
+done ALTER TABLE
+ready I
+> alter table i alter column m add generated by default as identity
+done ALTER TABLE
+ready I
+> insert into i (a, n) values (1, 1) returning *
+columns a:23:4:-1:0 n:23:4:-1:0 m:23:4:-1:0
+row 1 | 1 | 1
+done INSERT 0 1
+ready I
+> select attrelid::regclass, attname, attidentity, attnotnull from pg_attribute where attrelid in ('i'::regclass, 'i0'::regclass) and attnum > 1 order by 1, attnum
+columns attrelid:2205:4:-1:0 attname:19:64:-1:0 attidentity:18:1:-1:0 attnotnull:16:1:-1:0
+row i | n |  | t
+row i | m | d | t
+row i0 | n |  | t
+row i0 | m | d | t
+done SELECT 4
+ready I
+> drop table i
+done DROP TABLE
+ready I
+> create table k (a int not null, b int, c int) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table k0 (a int not null, b int, c int, constraint k0_u unique (a, b), constraint k0_v unique (a, b), constraint k0_w unique (b, a))
+done CREATE TABLE
+ready I
+> create unique index k0_plain on k0 (a, c)
+done CREATE INDEX
+ready I
+> alter table k attach partition k0 for values with (modulus 1, remainder 0)
+done ALTER TABLE
+ready I
+> alter table k add constraint k_u unique (a, b)
+done ALTER TABLE
+ready I
+> alter table k add constraint k_v unique (a, b)
+done ALTER TABLE
+ready I
+> alter table k add constraint k_x unique (a, b)
+done ALTER TABLE
+ready I
+> alter table k add constraint k_w unique (b, a)
+done ALTER TABLE
+ready I
+> alter table k add constraint k_c unique (a, c)
+done ALTER TABLE
+ready I
+> select indexname, indexdef from pg_indexes where tablename = 'k0' order by 1
+columns indexname:19:64:-1:0 indexdef:25:-1:-1:0
+row k0_a_b_key | CREATE UNIQUE INDEX k0_a_b_key ON public.k0 USING btree (a, b)
+row k0_a_b_key1 | CREATE UNIQUE INDEX k0_a_b_key1 ON public.k0 USING btree (a, b)
+row k0_a_c_key | CREATE UNIQUE INDEX k0_a_c_key ON public.k0 USING btree (a, c)
+row k0_plain | CREATE UNIQUE INDEX k0_plain ON public.k0 USING btree (a, c)
+row k0_u | CREATE UNIQUE INDEX k0_u ON public.k0 USING btree (a, b)
+row k0_w | CREATE UNIQUE INDEX k0_w ON public.k0 USING btree (b, a)
+done SELECT 6
+ready I
+> select i.inhrelid::regclass::text, i.inhparent::regclass::text from pg_inherits i where i.inhparent::regclass::text like 'k\_%' order by 2, 1
+columns inhrelid:25:-1:-1:0 inhparent:25:-1:-1:0
+row k0_a_c_key | k_c
+row k0_u | k_u
+row k0_a_b_key | k_v
+row k0_w | k_w
+row k0_a_b_key1 | k_x
+done SELECT 5
+ready I
+> alter table k drop constraint k_v
+done ALTER TABLE
+ready I
+> alter table k drop constraint k_c
+done ALTER TABLE
+ready I
+> select indexname from pg_indexes where tablename = 'k0' order by 1
+columns indexname:19:64:-1:0
+row k0_a_b_key1
+row k0_plain
+row k0_u
+row k0_w
+done SELECT 4
+ready I
+> alter table k add primary key (a)
+done ALTER TABLE
+ready I
+> alter table k drop constraint k_pkey
+done ALTER TABLE
+ready I
+> alter table k add primary key (a)
+done ALTER TABLE
+ready I
+> select conname, conrelid::regclass, conislocal, coninhcount from pg_constraint where conrelid in ('k'::regclass, 'k0'::regclass) order by 2, 1
+columns conname:19:64:-1:0 conrelid:2205:4:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0
+row k_pkey | k | t | 0
+row k_u | k | t | 0
+row k_w | k | t | 0
+row k_x | k | t | 0
+row k0_a_b_key1 | k0 | f | 1
+row k0_pkey | k0 | f | 1
+row k0_u | k0 | f | 1
+row k0_w | k0 | f | 1
+done SELECT 8
+ready I
+> alter table k add constraint named check (b > 0), add check (c > 0), add constraint third check (a > 0)
+done ALTER TABLE
+ready I
+> alter table k drop constraint named, drop constraint k_c_check
+done ALTER TABLE
+ready I
+> select conname, conrelid::regclass, pg_get_constraintdef(oid) from pg_constraint where conrelid in ('k'::regclass, 'k0'::regclass) and contype = 'c' order by 2, 1
+columns conname:19:64:-1:0 conrelid:2205:4:-1:0 pg_get_constraintdef:25:-1:-1:0
+row third | k | CHECK ((a > 0))
+row third | k0 | CHECK ((a > 0))
+done SELECT 2
+ready I
+> alter table only k add constraint k_only unique (a, b, c)
+done ALTER TABLE
+ready I
+> alter table k drop constraint k_only
+done ALTER TABLE
+ready I
+> alter table only k add constraint k_only unique (a, b, c)
+done ALTER TABLE
+ready I
+> alter table k drop constraint third
+done ALTER TABLE
+ready I
+> create index k_b on only k (b)
+done CREATE INDEX
+ready I
+> create index k0_c on k0 (c)
+done CREATE INDEX
+ready I
+> create index k0_b on k0 (b)
+done CREATE INDEX
+ready I
+> create unique index k0_ub on k0 (b, a, c)
+done CREATE INDEX
+ready I
+> alter index k_b attach partition k0_c
+error | S ERROR | C 42P17 | M cannot attach index "k0_c" as a partition of index "k_b" | D The index definitions do not match.
+ready I
+> alter index k_b attach partition k0_ub
+error | S ERROR | C 42P17 | M cannot attach index "k0_ub" as a partition of index "k_b" | D The index definitions do not match.
+ready I
+> alter index k_b attach partition k0_b
+done ALTER INDEX
+ready I
+> drop table k, r
+done DROP TABLE
+ready I
+> create table r (id bigint primary key)
+done CREATE TABLE
+ready I
+> insert into r select i from generate_series(1, 20) i
+done INSERT 0 20
+ready I
+> create table d (a int, b int, c text, e int default 7, primary key (a), unique (a, b), constraint big check (b < 1000), constraint fk foreign key (b) references r) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table d0 partition of d for values with (modulus 3, remainder 0)
+done CREATE TABLE
+ready I
+> create table d1 partition of d for values with (modulus 3, remainder 1)
+done CREATE TABLE
+ready I
+> create table d2 partition of d for values with (modulus 3, remainder 2)
+done CREATE TABLE
+ready I
+> create index d_b on d (b)
+done CREATE INDEX
+ready I
+> create index d0_own on d0 (e, b)
+done CREATE INDEX
+ready I
+> insert into d select i, i % 20 + 1, 'x' || i, i from generate_series(1, 60) i
+done INSERT 0 60
+ready I
+> alter table d alter column b type bigint
+done ALTER TABLE
+ready I
+> insert into d values (100, 5000000000, 'y')
+error | S ERROR | C 23514 | M new row for relation "d2" violates check constraint "big" | D Failing row contains (100, 5000000000, y, 7). | s public | t d2 | n big
+ready I
+> insert into d values (100, 21, 'y')
+error | S ERROR | C 23503 | M insert or update on table "d2" violates foreign key constraint "fk" | D Key (b)=(21) is not present in table "r". | s public | t d2 | n fk
+ready I
+> insert into d values (100, 20, 'y') returning tableoid::regclass, *
+columns tableoid:2205:4:-1:0 a:23:4:-1:0 b:20:8:-1:0 c:25:-1:-1:0 e:23:4:-1:0
+row d2 | 100 | 20 | y | 7
+done INSERT 0 1
+ready I
+> select tableoid::regclass, count(*), sum(b), pg_typeof(b) from d group by 1, 4 order by 1
+columns tableoid:2205:4:-1:0 count:20:8:-1:0 sum:1700:-1:-1:0 pg_typeof:2206:4:-1:0
+row d0 | 22 | 238 | bigint
+row d1 | 18 | 187 | bigint
+row d2 | 21 | 225 | bigint
+done SELECT 3
+ready I
+> select count(*), sum(a) from d where b = 7
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 3 | 78
+done SELECT 1
+ready I
+> select count(*) from d0 where e > 30 and b = 11
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> alter table d alter column c type varchar(2)
+error | S ERROR | C 22001 | M value too long for type character varying(2)
+ready I
+> alter table d alter column c type int using length(c), alter column e type text using e || '!', add column f int default 3
+done ALTER TABLE
+ready I
+> select a, b, c, e, f from d where a in (3, 33) order by 1
+columns a:23:4:-1:0 b:20:8:-1:0 c:23:4:-1:0 e:25:-1:-1:0 f:23:4:-1:0
+row 3 | 4 | 2 | 3! | 3
+row 33 | 14 | 3 | 33! | 3
+done SELECT 2
+ready I
+> select sum(c), max(e), sum(f) from d
+columns sum:20:8:-1:0 max:25:-1:-1:0 sum:20:8:-1:0
+row 172 | 9! | 183
+done SELECT 1
+ready I
+> alter table d alter column e type int using 1
+done ALTER TABLE
+ready I
+> select attrelid::regclass, attname, atttypid::regtype from pg_attribute where attrelid in ('d'::regclass, 'd1'::regclass) and attnum > 0 order by 1, attnum
+columns attrelid:2205:4:-1:0 attname:19:64:-1:0 atttypid:2206:4:-1:0
+row d | a | integer
+row d | b | bigint
+row d | c | integer
+row d | e | integer
+row d | f | integer
+row d1 | a | integer
+row d1 | b | bigint
+row d1 | c | integer
+row d1 | e | integer
+row d1 | f | integer
+done SELECT 10
+ready I
+> select indexname, indexdef from pg_indexes where tablename in ('d', 'd0') order by 1
+columns indexname:19:64:-1:0 indexdef:25:-1:-1:0
+row d0_a_b_key | CREATE UNIQUE INDEX d0_a_b_key ON public.d0 USING btree (a, b)
+row d0_b_idx | CREATE INDEX d0_b_idx ON public.d0 USING btree (b)
+row d0_own | CREATE INDEX d0_own ON public.d0 USING btree (e, b)
+row d0_pkey | CREATE UNIQUE INDEX d0_pkey ON public.d0 USING btree (a)
+row d_a_b_key | CREATE UNIQUE INDEX d_a_b_key ON ONLY public.d USING btree (a, b)
+row d_b | CREATE INDEX d_b ON ONLY public.d USING btree (b)
+row d_pkey | CREATE UNIQUE INDEX d_pkey ON ONLY public.d USING btree (a)
+done SELECT 7
+ready I
+> insert into d (a) values (101) returning *
+columns a:23:4:-1:0 b:20:8:-1:0 c:23:4:-1:0 e:23:4:-1:0 f:23:4:-1:0
+row 101 | null | null | 7 | 3
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> alter table d alter column f type numeric using f / 2.0
+done ALTER TABLE
+ready T
+> select sum(f) from d
+columns sum:1700:-1:-1:0
+row 93.0000000000000000
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select sum(f) from d
+columns sum:20:8:-1:0
+row 186
+done SELECT 1
+ready I
+> delete from r where id = 7
+error | S ERROR | C 23503 | M update or delete on table "r" violates foreign key constraint "fk" on table "d" | D Key (id)=(7) is still referenced from table "d". | s public | t d | n fk
+ready I
+> alter table r alter column id type int
+done ALTER TABLE
+ready I
+> delete from r where id = 7
+error | S ERROR | C 23503 | M update or delete on table "r" violates foreign key constraint "fk" on table "d" | D Key (id)=(7) is still referenced from table "d". | s public | t d | n fk
+ready I
+> alter table d alter column b type text
+error | S ERROR | C 42883 | M operator does not exist: text < integer | H No operator matches the given name and argument types. You might need to add explicit type casts.
+ready I
+> alter table only d drop constraint fk
+done ALTER TABLE
+ready I
+> delete from r where id = 7
+done DELETE 1
+ready I
+> select conname, conrelid::regclass from pg_constraint where contype = 'f' and conrelid in ('d'::regclass, 'd0'::regclass)
+columns conname:19:64:-1:0 conrelid:2205:4:-1:0
+done SELECT 0
+ready I
+> alter table d alter column b type text
+error | S ERROR | C 42883 | M operator does not exist: text < integer | H No operator matches the given name and argument types. You might need to add explicit type casts.
+ready I
+> select max(b) from d
+columns max:20:8:-1:0
+row 20
+done SELECT 1
+ready I
+> drop table d, r
+done DROP TABLE
+ready I
+> create table f (a int) partition by hash (a)
+done CREATE TABLE
+ready I
+> create table f5 partition of f for values with (modulus 8, remainder 5)
+done CREATE TABLE
+ready I
+> create table f3 partition of f for values with (modulus 8, remainder 3)
+done CREATE TABLE
+ready I
+> create table f7 partition of f for values with (modulus 16, remainder 7)
+done CREATE TABLE
+ready I
+> create table fx partition of f for values with (modulus 2, remainder 1)
+error | S ERROR | C 42P17 | M partition "fx" would overlap partition "f3" | P 43
+ready I
+> create table fx partition of f for values with (modulus 4, remainder 1)
+error | S ERROR | C 42P17 | M partition "fx" would overlap partition "f5" | P 43
+ready I
+> create table fx partition of f for values with (modulus 4, remainder 3)
+error | S ERROR | C 42P17 | M partition "fx" would overlap partition "f3" | P 43
+ready I
+> create table fx partition of f for values with (modulus 8, remainder 7)
+error | S ERROR | C 42P17 | M partition "fx" would overlap partition "f7" | P 43
+ready I
+> create table fx partition of f for values with (modulus 16, remainder 13)
+error | S ERROR | C 42P17 | M partition "fx" would overlap partition "f5" | P 43
+ready I
+> create table fx partition of f for values with (modulus 32, remainder 19)
+error | S ERROR | C 42P17 | M partition "fx" would overlap partition "f3" | P 43
+ready I
+> create table fx partition of f for values with (modulus 12, remainder 1)
+error | S ERROR | C 42P17 | M every hash partition modulus must be a factor of the next larger modulus | D The new modulus 12 is not divisible by 8, the modulus of existing partition "f5".
+ready I
+> create table fx partition of f for values with (modulus 3, remainder 1)
+error | S ERROR | C 42P17 | M every hash partition modulus must be a factor of the next larger modulus | D The new modulus 3 is not a factor of 8, the modulus of existing partition "f3".
+ready I
+> create table fx partition of f for values with (modulus 24, remainder 1)
+error | S ERROR | C 42P17 | M every hash partition modulus must be a factor of the next larger modulus | D The new modulus 24 is not divisible by 16, the modulus of existing partition "f7".
+ready I
+> create table fx partition of f for values with (modulus 0, remainder 1)
+error | S ERROR | C 42P16 | M modulus for hash partition must be an integer value greater than zero
+ready I
+> create table fx partition of f for values with (modulus 16, remainder 16)
+error | S ERROR | C 42P16 | M remainder for hash partition must be less than modulus
+ready I
+> create table fx partition of f for values with (modulus 16, remainder 15)
+done CREATE TABLE
+ready I
+> insert into f select i from generate_series(1, 200) i where satisfies_hash_partition('f'::regclass, 16, 15, i)
+done INSERT 0 10
+ready I
+> select count(*) from fx
+columns count:20:8:-1:0
+row 10
+done SELECT 1
+ready I
+> drop table f
+done DROP TABLE
+ready I
+> create table g (c1 int, c2 int, c3 int, c4 int, c5 int, c6 int, c7 int, c8 int, c9 int, c10 int, c11 int, c12 int, c13 int, c14 int, c15 int, c16 int, c17 int, c18 int, c19 int, c20 int, c21 int, c22 int, c23 int, c24 int, c25 int, c26 int, c27 int, c28 int, c29 int, c30 int, c31 int, c32 int, c33 int) partition by hash (c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17, c18, c19, c20, c21, c22, c23, c24, c25, c26, c27, c28, c29, c30, c31, c32)
+done CREATE TABLE
+ready I
+> create table gg (c1 int, c2 int, c3 int, c4 int, c5 int, c6 int, c7 int, c8 int, c9 int, c10 int, c11 int, c12 int, c13 int, c14 int, c15 int, c16 int, c17 int, c18 int, c19 int, c20 int, c21 int, c22 int, c23 int, c24 int, c25 int, c26 int, c27 int, c28 int, c29 int, c30 int, c31 int, c32 int, c33 int) partition by hash (c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17, c18, c19, c20, c21, c22, c23, c24, c25, c26, c27, c28, c29, c30, c31, c32, c33)
+error | S ERROR | C 54011 | M cannot partition using more than 32 columns
+ready I
+> create table g0 partition of g for values with (modulus 2, remainder 0)
+done CREATE TABLE
+ready I
+> create table g1 partition of g for values with (modulus 2, remainder 1)
+done CREATE TABLE
+ready I
+> insert into g (c1, c17, c32, c33) values (1, 2, 3, 4), (4, 3, 2, 1), (null, 1, null, 1), (7, 8, 9, 10) returning tableoid::regclass, c1
+columns tableoid:2205:4:-1:0 c1:23:4:-1:0
+row g0 | 1
+row g0 | 4
+row g0 | null
+row g0 | 7
+done INSERT 0 4
+ready I
+> drop table g
+done DROP TABLE
+ready I
+> create table t (o oid, r regclass, v varchar(9), i inet, s text) partition by hash (o)
+done CREATE TABLE
+ready I
+> create table u (s text, v varchar(9)) partition by hash (s, v)
+done CREATE TABLE
+ready I
+> create table w (r regclass) partition by hash (r)
+done CREATE TABLE
+ready I
+> create table x (i inet) partition by hash (i)
+done CREATE TABLE
+ready I
+> create table y (v bigint) partition by hash (v)
+done CREATE TABLE
+ready I
+> select k, satisfies_hash_partition('t'::regclass, 4, k, 17::oid), satisfies_hash_partition('t'::regclass, 4, k, 17), satisfies_hash_partition('w'::regclass, 4, k, 'pg_class'::regclass), satisfies_hash_partition('w'::regclass, 4, k, 1259), satisfies_hash_partition('w'::regclass, 4, k, 1259::oid) from generate_series(0, 3) k
+columns k:23:4:-1:0 satisfies_hash_partition:16:1:-1:0 satisfies_hash_partition:16:1:-1:0 satisfies_hash_partition:16:1:-1:0 satisfies_hash_partition:16:1:-1:0 satisfies_hash_partition:16:1:-1:0
+row 0 | t | t | t | t | t
+row 1 | f | f | f | f | f
+row 2 | f | f | f | f | f
+row 3 | f | f | f | f | f
+done SELECT 4
+ready I
+> select satisfies_hash_partition('t'::regclass, 4, k, 17::bigint) from generate_series(0, 0) k
+columns satisfies_hash_partition:16:1:-1:0
+error | S ERROR | C 22023 | M column 1 of the partition key has type oid, but supplied value is of type bigint
+ready I
+> select satisfies_hash_partition('t'::regclass, 4, k, 17::smallint) from generate_series(0, 0) k
+columns satisfies_hash_partition:16:1:-1:0
+error | S ERROR | C 22023 | M column 1 of the partition key has type oid, but supplied value is of type smallint
+ready I
+> select satisfies_hash_partition('y'::regclass, 4, k, 17) from generate_series(0, 0) k
+columns satisfies_hash_partition:16:1:-1:0
+error | S ERROR | C 22023 | M column 1 of the partition key has type bigint, but supplied value is of type integer
+ready I
+> select satisfies_hash_partition('y'::regclass, 4, k, 17::oid) from generate_series(0, 0) k
+columns satisfies_hash_partition:16:1:-1:0
+error | S ERROR | C 22023 | M column 1 of the partition key has type bigint, but supplied value is of type oid
+ready I
+> select satisfies_hash_partition('x'::regclass, 4, k, '1.2.3.0/24'::cidr) is null, satisfies_hash_partition('x'::regclass, 4, k, '1.2.3.4'::text) from generate_series(0, 0) k
+columns ?column?:16:1:-1:0 satisfies_hash_partition:16:1:-1:0
+error | S ERROR | C 22023 | M column 1 of the partition key has type inet, but supplied value is of type text
+ready I
+> select k, satisfies_hash_partition('u'::regclass, 4, k, 'a'::varchar, 'b'::text), satisfies_hash_partition('u'::regclass, 4, k, 'a'::text, 'b'::varchar) from generate_series(0, 3) k
+columns k:23:4:-1:0 satisfies_hash_partition:16:1:-1:0 satisfies_hash_partition:16:1:-1:0
+row 0 | f | f
+row 1 | f | f
+row 2 | t | t
+row 3 | f | f
+done SELECT 4
+ready I
+> select satisfies_hash_partition('u'::regclass, 4, k, 'a'::text) from generate_series(0, 0) k
+columns satisfies_hash_partition:16:1:-1:0
+error | S ERROR | C 22023 | M number of partitioning columns (2) does not match number of partition keys provided (1)
+ready I
+> select satisfies_hash_partition('u'::regclass, 4, k, 'a'::text, 'b'::name) from generate_series(0, 0) k
+columns satisfies_hash_partition:16:1:-1:0
+error | S ERROR | C 22023 | M column 2 of the partition key has type character varying, but supplied value is of type name
+ready I
+> select satisfies_hash_partition('u'::regclass, 4, k, 'a'::text, 'b'::bpchar) from generate_series(0, 0) k
+columns satisfies_hash_partition:16:1:-1:0
+error | S ERROR | C 22023 | M column 2 of the partition key has type character varying, but supplied value is of type character
+ready I
+> select k, count(*) from generate_series(0, 3) k, (select 'text' || g as s, (case when g % 7 > 0 then g end)::varchar(9) as v from generate_series(1, 90) g) q where satisfies_hash_partition('u'::regclass, 4, k, s, v) group by k order by k
+columns k:23:4:-1:0 count:20:8:-1:0
+row 0 | 21
+row 1 | 23
+row 2 | 23
+row 3 | 23
+done SELECT 4
+ready I
+> select partrelid::regclass, partstrat, partnatts, partattrs, partclass::text, partcollation::text from pg_partitioned_table order by 1::int, 1
+columns partrelid:2205:4:-1:0 partstrat:18:1:-1:0 partnatts:21:2:-1:0 partattrs:22:-1:-1:0 partclass:25:-1:-1:0 partcollation:25:-1:-1:0
+row t | h | 1 | 1 | 10031 | 0
+row u | h | 2 | 1 2 | 10037 10037 | 100 100
+row w | h | 1 | 1 | 10031 | 0
+row x | h | 1 | 1 | 10016 | 0
+row y | h | 1 | 1 | 10021 | 0
+done SELECT 5
+ready I
+> drop table t, u, w, x, y
+done DROP TABLE
+ready I
