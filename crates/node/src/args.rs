@@ -19,6 +19,8 @@ Usage: pscale --data DIR [options]
   --database NAME         a database made if missing (default: the user's name)
   --max-connections N     clients served at once (default 100)
   --threads N             threads that all sessions share (default: one per core)
+  --close-idle SECONDS    a database that no client has used for so long leaves memory, and is
+                          read again by the next (default 60; 0: never)
   --own-threads N         while no more than N sessions are busy, each has a thread of its own
                           beside those: 512 at most (default: two per core; 0: never). For
                           clients on this machine eight times as many
@@ -173,6 +175,13 @@ impl Args {
                     })?;
                     c.own_threads = Some(n);
                 }
+                "--close-idle" => {
+                    let v = value()?;
+                    let seconds = v
+                        .parse::<u32>()
+                        .map_err(|_| format!("{name} needs a number of seconds, not \"{v}\""))?;
+                    c.sql.close_idle = Duration::from_secs(seconds.into());
+                }
                 "--query-memory" => c.sql.query_memory = megabytes(&name, &value()?)?,
                 "--all-query-memory" => c.sql.all_query_memory = megabytes(&name, &value()?)?,
                 "--data-memory" => c.data_memory = megabytes(&name, &value()?)?,
@@ -250,6 +259,7 @@ mod tests {
             ("postgres", "postgres", "p")
         );
         assert!(c.direct && c.threads.is_none() && c.own_threads.is_none());
+        assert_eq!(c.sql.close_idle, Duration::from_secs(60));
         let c = config(&[
             "--data=/d",
             "--listen=0.0.0.0:1",
@@ -270,6 +280,7 @@ mod tests {
             "--unlocked-cache",
             "--store=s3://rows",
             "--clock-error=200",
+            "--close-idle=0",
         ]);
         assert_eq!(
             (&*c.listen, &*c.user, &*c.database),
@@ -282,6 +293,7 @@ mod tests {
         assert_eq!((c.sql.max_connections, c.own_threads), (7, Some(0)));
         assert_eq!((c.sql.query_memory, c.data_memory), (3 << 20, 4 << 20));
         assert_eq!(c.sql.all_query_memory, 6 << 20);
+        assert_eq!(c.sql.close_idle, Duration::ZERO);
         assert_eq!(c.clock_error, Some(Duration::from_micros(200)));
         let close = &c.cache;
         assert_eq!(

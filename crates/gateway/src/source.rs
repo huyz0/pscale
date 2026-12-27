@@ -445,7 +445,7 @@ fn slice(b: &Bound<Vec<u8>>) -> Bound<&[u8]> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(test)]
 mod waits {

@@ -25,7 +25,7 @@ use crate::keys::random;
 use crate::links::{self, Clients, Links};
 use crate::opened::{Opened, Secrets, proof};
 use crate::said::Said;
-use crate::threads::{State, help, lock, maintain, pass_on, tick, watch};
+use crate::threads::{State, close_idle, help, lock, maintain, pass_on, tick, watch};
 use crate::{Config, Error, Membership};
 
 /// Busy sessions that have a thread of their own, for each core.
@@ -114,6 +114,7 @@ pub struct Node {
     seats: Arc<Seats>,
     /// The groups it has a voter of.
     groups: BTreeMap<GroupId, Store>,
+    gateway: Option<Arc<Gateway>>,
     asked: Arc<AtomicU64>,
     /// The fragments that ran here for other nodes.
     ran: Arc<Ran>,
@@ -140,6 +141,7 @@ impl Node {
             pool: Arc::clone(&pool),
             seats: seats(config.own_threads, &pool),
             groups: BTreeMap::new(),
+            gateway: None,
             asked: Arc::default(),
             ran: Arc::default(),
             _network: None,
@@ -175,6 +177,7 @@ impl Node {
         self.groups = BTreeMap::from([(DIRECTORY, store.clone())]);
         let databases = Databases::alone(store.clone());
         let gateway = secrets.gateway(self.groups.clone(), databases, searches, config.sql);
+        let gateway = Arc::new(gateway);
         // Before the first commit: the log's clock moves only with the ticks.
         self.run(store.clone(), &gateway)?;
         if with_files {
@@ -182,7 +185,7 @@ impl Node {
         }
         let made = gateway.databases().ensure_here(&config.database).await;
         made.map_err(Error::Catalog)?;
-        let server = Server::new(gateway).with_watch(watch(&self.pool));
+        let server = Server::shared(gateway).with_watch(watch(&self.pool));
         let server = server.with_own_threads(Arc::clone(&self.seats));
         tokio::spawn(server.run(listener));
         Ok(())
@@ -324,7 +327,10 @@ impl Node {
     }
 
     /// Starts the clock.
-    fn run(&mut self, store: Store, gateway: &Gateway) -> io::Result<()> {
+    fn run(&mut self, store: Store, gateway: &Arc<Gateway>) -> io::Result<()> {
+        let state = Arc::clone(&self.state);
+        self._tasks.spawn(close_idle(Arc::clone(gateway), state));
+        self.gateway = Some(Arc::clone(gateway));
         let pool = Arc::clone(&self.pool);
         let ticker = tick(store, gateway.deadlines(), pool, Arc::clone(&self.state))?;
         self.threads.push(ticker);
@@ -354,6 +360,11 @@ impl Node {
     /// Its clients whose sessions have a thread of their own now.
     pub fn own_threads(&self) -> usize {
         self.seats.taken()
+    }
+
+    /// How many databases are open here.
+    pub fn open_databases(&self) -> usize {
+        self.gateway.as_ref().map_or(0, |g| g.open_databases())
     }
 
     /// How many messages went from transactions here to their parts on other nodes, so far.

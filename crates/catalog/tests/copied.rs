@@ -24,6 +24,7 @@ use pscale_catalog::{Database, Groups, Unnamed, key};
 use pscale_exec::types::Datum;
 use pscale_store::Store;
 use pscale_txn::Isolation::ReadCommitted;
+use pscale_txn::LockMode;
 use session::common::run;
 use session::{Session, code, common, through};
 use spanning::{DB, start, world};
@@ -96,6 +97,58 @@ fn definitions_reach_every_copy() {
                     assert!(marked.unwrap(), "{sql}, group {g}");
                 }
                 s.commit().await;
+            }
+        };
+        w.until(all).await;
+    });
+}
+
+/// As long as the world takes for `n` steps, of a millisecond each.
+async fn steps(n: usize) {
+    for _ in 0..n {
+        tokio::task::yield_now().await;
+    }
+}
+
+/// Its rows are written without locks of their own, so whoever comes next, whose definition does not lock them
+/// either, has to wait until they are settled in each group.
+#[test]
+fn a_new_table_with_rows_is_locked_at_every_copy() {
+    run(async {
+        let (mut w, leaders) = world(1, 3);
+        let db = w
+            .until(open(w.store(leaders[0], 1), &[1, 2, 3], Unnamed::InTurn))
+            .await;
+        let all = async {
+            for (name, with) in [("r", COPIED), ("t", "with (pscale.group = 3)")] {
+                let mut s = session(&db);
+                s.ddl(&format!("create table {name} {with} as select 1 as a"))
+                    .await
+                    .unwrap();
+                let c = s.catalog().await;
+                let id = c.find("public", name).unwrap().def.id;
+                let away: Vec<u64> = groups(&mut s, name).await;
+                let away = away.into_iter().filter(|g| *g != 1);
+                let mut waiting = Vec::new();
+                for g in away {
+                    let txn = start(db.store(), DB, ReadCommitted);
+                    let lock = {
+                        let db = Arc::clone(&db);
+                        async move { db.lock_table(&txn, (id, g), LockMode::Share).await }
+                    };
+                    let mut lock = Box::pin(lock);
+                    tokio::select! {
+                        biased;
+                        _ = &mut lock => panic!("{name}, group {g}"),
+                        () = steps(1000) => {}
+                    }
+                    waiting.push(lock);
+                }
+                assert_eq!(waiting.len(), if name == "r" { 2 } else { 1 });
+                s.commit().await;
+                for lock in waiting {
+                    lock.await.unwrap();
+                }
             }
         };
         w.until(all).await;

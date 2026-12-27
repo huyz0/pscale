@@ -23,7 +23,9 @@ crates/store/tests/threads.rs  runs sessions as tasks on a multi-threaded Tokio 
 crates/store/benches/store.rs  benchmarks the commit path with the production seal, ModuleAead
 crates/gateway/src/foreign/left.rs  the key of the table that finds a referring row's value: a fixed one lets a client choose values that all meet in one place; only speed depends on it
 crates/gateway/src/foreign/valid.rs  the same, for values that were found before
+crates/gateway/benches/idle.rs  times sweeps over open databases by Instant
 crates/gateway/benches/session.rs  benchmarks a session's statements with the production seal, ModuleAead
+crates/node/benches/idle.rs  times the first answer of a running server under several clients: Instant and threads
 crates/node/benches/load.rs  times a running server's throughput under several clients: Instant and threads
 crates/node/benches/matching.rs  times searches for words through a running server: Instant and a server of its own
 crates/node/benches/nearest.rs  times nearest rows through a running server: Instant and a server of its own
@@ -50,6 +52,7 @@ crates/gateway/tests/dropped_index.rs  two sessions read while a third drops an 
 crates/gateway/tests/support/altered.rs  sessions write while another alters their table, on one node and on three: the time a commit takes to reach the log exists only on real threads
 crates/gateway/tests/support/referring.rs  sessions write rows that refer to others while those go, on one node and on three: the time a commit takes to reach the log exists only on real threads
 crates/gateway/tests/support/rewritten.rs  the same for changes that store the rows of a table anew
+crates/gateway/tests/idle.rs  clients take numbers from a sequence while its database is closed: a query that waits holds its thread, which one thread cannot serve
 crates/gateway/tests/workload.rs  concurrent clients on real threads: the interleavings of sessions over the shared store exist only there
 crates/gateway/tests/server.rs  gives up on writes that a full memory refuses once they were tried for some seconds
 crates/gateway/tests/several.rs  waits some seconds at most for a store on real threads to write its first file
@@ -62,6 +65,7 @@ crates/node/src/guide.rs  how fresh an answer of another node is, by Tokio's Ins
 crates/node/src/links.rs  the binary's wiring: the Tokio tasks between the store and its peers
 crates/node/src/said.rs  the binary's messages on standard error, one a while, by Instant
 crates/node/src/pipes.rs  a message to a full channel waits for its turn as a task of the node's runtime
+crates/node/tests/idle.rs  waits by Instant for a real node to close a database
 crates/node/tests/cluster.rs  real nodes over TCP, waited for by Instant
 crates/node/tests/cluster_copied.rs  clients on threads while nodes stop
 crates/node/tests/cluster_kill.rs  real processes killed under load, timed by Instant

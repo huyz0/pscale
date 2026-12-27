@@ -4911,7 +4911,7 @@ sampled statistics, and what if a new plan is worse?
 
 **Question.** Millions of databases belong to tenants of the same applications: most have the same schema, in a few versions at a time, and each is migrated by itself, one change after another. How do they cost less than a schema each?
 
-**Decision** (a design; nothing is built)
+**Decision** (a design; only the closing of idle databases is built: [M3 idle](milestones/M3/idle/SPEC.md))
 - **Shared in memory, table by table.** A node keeps, for each project, one immutable copy of each distinct table definition, found by a SHA-256 of its content (`pscale-crypto`). A database's schema is a list of them. `ALTER TABLE` replaces one entry, and the other tables stay shared; the next database that makes the same change comes to
   the same definition. Nobody declares versions. A tenant with a column of its own has that one definition and its list to itself.
 - **Definitions hold no ids and nothing that is a database's own.** Ids come from a counter that failed statements move too, so the same migrations need not give the same ids. In the hashed form every reference to a table, sequence, index or constraint is by schema and name,
@@ -4928,8 +4928,8 @@ sampled statistics, and what if a new plan is worse?
 - **Definitions and plans alike only within a project,** and never for a database with its own customer key (NFR-X3). A shared plan makes a first run faster, so its timing tells that a neighbour ran the same statement; between databases of one account that is accepted. Setting `pscale.share_plans`, for the cluster and per database, on by default only if
   NFR-S8's checks show no loss. Definitions have no downside of this kind and no switch.
 - **Storage stays as it is.** Each database keeps its catalog rows under its own prefix and key, so branches, restores, moves, key revocation and crypto-shredding don't change, and a migration remains an ordinary transaction of that database.
-- **A database nobody uses is closed.** One sweep per node, over open databases in memory, drops those without a session, transaction or index work for 60 s. Today an open one stays until its group's leader changes, which breaks NFR-E1. It is taken out under the map's lock, and only if nothing else holds it, since
-  two of one database in a term would give the same ids twice; the 60 s say when, not whether it is safe. A simulation closes databases while others connect and create tables. Sequence numbers taken ahead are lost, as after a restart, and so is what OQ-120 counted: a tenant that pauses longer than that learns anew.
+- **A database nobody uses is closed.** One sweep per node, over open databases in memory, drops those without a session, transaction or index work for 60 s (`--close-idle`). Before, an open one stayed until its group's leader changed, which broke NFR-E1. It is taken out under the map's lock, and only if nothing else holds it, since
+  two of one database in a term would give the same ids twice; the 60 s say when, not whether it is safe. Not even that was enough: a client that is gone may leave a commit on its way to the log, which holds nothing, so who opens the database reads its ids at a view, which waits for such commits. A simulation closes databases while others connect and create tables. A commit first gives back the sequence numbers taken ahead: lost at each pause, they would use up a small sequence. What OQ-120 counted is lost: a tenant that pauses longer than that learns anew.
   A definition goes with its last user.
 
 **Evidence**

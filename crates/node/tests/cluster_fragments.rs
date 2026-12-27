@@ -195,6 +195,8 @@ fn a_part_whose_node_is_gone_fails() {
 fn an_error_of_a_part_is_the_statements() {
     let (nodes, mut c) = filled("fragments_errors", |_| {});
     let c = &mut c;
+    done(c, "create table far (a int) with (pscale.group = 3)");
+    done(c, "insert into far select a from t");
     let mut failed = 0;
     for sql in [
         "select 100 / (a - 5) from t",
@@ -208,14 +210,19 @@ fn an_error_of_a_part_is_the_statements() {
         "select 100 / (a - 5) from t where a > 5 order by 1, id limit 3",
         "select 100 / (r.a - 5) from t left join r on r.id = t.id and r.a > 5 order by 1 limit 3",
         "select case when a = 5 then 0 else 100 / (a - 5) end from t order by b, id limit 9",
+        "select 100 / (a - 5) from far",
+        "select max(a * 2147483647) from far where a > 1",
     ] {
         let n = begun(&nodes);
         done(c, "set pscale.fragments = on");
         let mut there = c.query(sql);
-        assert!(begun(&nodes) > n, "{sql}");
+        let e = |a: &[String]| a.iter().find(|l| l.starts_with("error")).cloned();
+        // What fails here may do so before another node has begun.
+        if e(&there).is_none() || sql.contains("from far") {
+            assert!(begun(&nodes) > n, "{sql}");
+        }
         done(c, "set pscale.fragments = off");
         let mut here = c.query(sql);
-        let e = |a: &[String]| a.iter().find(|l| l.starts_with("error")).cloned();
         match (e(&there), e(&here)) {
             (None, None) => {
                 there.sort_unstable();
@@ -228,5 +235,5 @@ fn an_error_of_a_part_is_the_statements() {
             }
         }
     }
-    assert_eq!(failed, 7);
+    assert_eq!(failed, 9);
 }

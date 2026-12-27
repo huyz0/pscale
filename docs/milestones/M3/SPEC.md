@@ -33,3 +33,4 @@ catalog's key layout: the executor part runs it once the SQL part defines it.
 | [memory](memory/SPEC.md) | One sum for the memory of all queries (OQ-95) | `pscale-exec`, `pscale-gateway`, `pscale-node` |
 | [matviews](matviews/SPEC.md) | Materialized views, `CREATE TABLE AS`, `SELECT INTO` (OQ-105) | `pscale-sql`, `pscale-catalog`, `pscale-gateway`, `pscale-syscat` |
 | [merge](merge/SPEC.md) | `MERGE` and `FULL JOIN` (OQ-106) | `pscale-exec`, `pscale-sql`, `pscale-gateway` |
+| [idle](idle/SPEC.md) | Databases nobody uses are closed (OQ-122) | `pscale-gateway`, `pscale-catalog`, `pscale-node` |
