@@ -13,7 +13,7 @@ use super::{BoxedOp, Context, Node, Watch};
 use crate::batch::{Batch, Column};
 use crate::error::{ExecError, Result};
 use crate::memory::{MemoryBudget, Reservation};
-use crate::plan::{IndexRef, PhysicalPlan, Pin, TableRef};
+use crate::plan::{IndexRef, PhysicalPlan, TableRef};
 use crate::types::Datum;
 
 type Cursor = Box<dyn RowCursor + Send>;
@@ -191,10 +191,10 @@ impl TableSource for First<'_> {
     fn part(
         &self,
         table: &TableRef,
-        pins: &[Pin],
+        held: &dyn Fn(&[usize]) -> Option<Vec<Datum>>,
         indexes: &mut [&mut IndexRef],
     ) -> Result<Option<TableRef>> {
-        self.of.part(table, pins, indexes)
+        self.of.part(table, held, indexes)
     }
 
     fn scan(&self, table: &TableRef) -> Result<Cursor> {

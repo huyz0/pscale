@@ -59,6 +59,10 @@ name = "transfer"
 harness = false
 
 [[bench]]
+name = "fragments"
+harness = false
+
+[[bench]]
 name = "contend"
 harness = false
 

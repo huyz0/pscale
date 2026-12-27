@@ -49,13 +49,27 @@ fn start() -> (String, Nodes) {
 
 /// Those that attach a table, which one with copies cannot be; and one whose statements keep a core busy for
 /// long.
-const NOT: &[&str] = &["attached", "attached_random", "dumped", "views_many"];
+const NOT: &[&str] = &[
+    "attached",
+    "attached_random",
+    "dumped",
+    "partitions_alone",
+    "partitions_edges",
+    "views_many",
+];
 
 #[test]
 fn sessions_answer_as_postgres_does() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spread");
     let more = ["differences.toml", "copied.toml"].map(|f| dir.join(f));
-    oracle::all_answer_as_recorded(4, &more.each_ref().map(|p| &**p), NOT, start);
+    let of = oracle::Of {
+        at_once: 4,
+        more: &more.each_ref().map(|p| &**p),
+        without: NOT,
+        gathers: true,
+        ..Default::default()
+    };
+    oracle::all_answer_as_recorded(&of, start);
 }
 
 #[test]

@@ -19,16 +19,28 @@ impl Expr {
     /// reads the session's settings, so that Postgres does not compute it
     /// while it plans.
     pub fn is_stable(&self) -> bool {
+        self.reads_settings(&[], false)
+    }
+
+    /// The same of one over `input`; true too if there is no telling yet, because a constant is not
+    /// known or something has no type.
+    pub(crate) fn reads_session(&self, input: &[Field]) -> bool {
+        self.reads_settings(input, true)
+    }
+
+    fn reads_settings(&self, input: &[Field], unknown: bool) -> bool {
         let mut stable = false;
         self.visit(&mut |e| {
             stable |= match e {
-                Expr::Func { func, args } => stable_call(*func, args),
+                Expr::Func { func, args } => {
+                    stable_call(*func, args) || (unknown && may_read_zone(*func, args))
+                }
                 Expr::Array { op, .. } => op.is_stable(),
                 Expr::Cast { arg, to } | Expr::AssignCast { arg, to } => arg
-                    .ty(&[])
-                    .is_ok_and(|from| stable_cast(from.kind, to.kind)),
+                    .ty(input)
+                    .map_or(unknown, |from| stable_cast(from.kind, to.kind)),
                 Expr::NullIf { left, right } => {
-                    stable_null_if(left, right, &[]).unwrap_or_default()
+                    stable_null_if(left, right, input).unwrap_or(unknown)
                 }
                 _ => false,
             }
@@ -318,6 +330,12 @@ impl Folding<'_> {
 fn stable_call(func: Func, args: &[Expr]) -> bool {
     func.is_stable()
         || matches!(args, [_, Expr::Literal { value, .. }, ..] if func.reads_zone(value))
+}
+
+/// Whether it may with another path than the one it has now: with one that cannot be read there is no
+/// telling.
+fn may_read_zone(func: Func, args: &[Expr]) -> bool {
+    !matches!(args, [_, Expr::Literal { .. }, ..]) && func.reads_zone(&Datum::JsonPath("".into()))
 }
 
 /// A call whose arguments are folded. One whose result depends on the

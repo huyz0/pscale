@@ -14,7 +14,7 @@ use pscale_sql::foreign::{ForeignKey, RefAction};
 use pscale_sql::plan::table_ref;
 use pscale_sql::search::SearchIndex;
 use pscale_sql::types::SqlType;
-use pscale_sql::{CheckDef, ColumnDef, Division, Identity, IndexDef, SequenceDef, TableDef};
+use pscale_sql::{CheckDef, ColumnDef, Division, Identity, IndexDef, Place, SequenceDef, TableDef};
 use pscale_store::Txn;
 
 use crate::comment::Comments;
@@ -374,7 +374,14 @@ impl Snapshot {
                     own.push((p.share, *part));
                 }
                 match by.iter().all(|c| *c < width) {
-                    true => Ok(Arc::new(Division::new(by, own))),
+                    true => {
+                        let by = Division::new(by, own);
+                        let group = |id| groups.get(&id).copied().unwrap_or(of.home());
+                        Ok(Arc::new(match of.is_spread() {
+                            true => by.in_groups(group),
+                            false => by,
+                        }))
+                    }
                     false => Err(corrupt()),
                 }
             });
@@ -401,6 +408,11 @@ impl Snapshot {
                 },
                 divided: divided.transpose()?,
                 made,
+                place: match place {
+                    Some(EVERYWHERE) => Place::Everywhere,
+                    Some(g) if g != of.home() => Place::Group(g),
+                    _ => Place::Home,
+                },
             };
             tables.push(Table {
                 // The planner alone minds that nobody may read it yet.

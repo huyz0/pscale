@@ -351,6 +351,14 @@ impl<'a> Nodes<'a> {
                 n.inputs.push(input);
                 n
             }
+            P::Gather { input } => {
+                let input = self.node(input)?;
+                let mut n = Node::new("Gather");
+                n.out.clone_from(&input.out);
+                n.cost = input.cost;
+                n.inputs.push(input);
+                n
+            }
             P::First { input, on } => {
                 let input = self.node(input)?;
                 let mut n = Node::new("Unique");

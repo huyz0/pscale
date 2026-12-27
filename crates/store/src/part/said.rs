@@ -3,11 +3,11 @@
 //! answer.
 
 mod keys;
+mod two;
 
 use std::borrow::Cow;
 use std::ops::Bound;
 
-use bytes::Bytes;
 use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 use pscale_txlog::GroupId;
@@ -20,6 +20,7 @@ use crate::txn::Limits;
 use crate::{Ended, LOOKUPS, StoreError};
 use keys::{put_bound, take_bound};
 pub(crate) use keys::{put_some, take_key, take_key_or_none, take_some};
+pub(crate) use two::{apart, both};
 
 /// The first byte of the message that opens a part, for a node that takes other channels too.
 pub const PART: u8 = 0xfe;
@@ -67,6 +68,8 @@ pub(crate) enum Tell {
     Limits(Limits),
     /// The operation of this number is not waited for any more.
     Cancel(u64),
+    /// No more is asked for of the fragment of this number.
+    Leave(u64),
 }
 
 /// An operation.
@@ -80,6 +83,7 @@ pub(crate) enum Op<'a> {
     Latest(&'a [u8]),
     Wrote(&'a [u8]),
     Scan(ScanOf<'a>),
+    Fragment(Piece<'a>),
     LockObject(&'a [u8], LockMode),
     /// The same, letting others pass while it waits.
     LockAside(&'a [u8], LockMode),
@@ -105,6 +109,16 @@ pub(crate) enum Op<'a> {
     Holds,
     /// `COMMIT` with the parts of these groups, and how many writes were posted to each.
     Commit(Cow<'a, [(Branch, u64)]>),
+}
+
+/// The next chunk of what a fragment gives.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Piece<'a> {
+    /// Which of the session's: scans and fragments are numbered together.
+    pub(crate) id: u64,
+    pub(crate) view: Point,
+    /// What it is, if it begins with this.
+    pub(crate) code: Option<&'a [u8]>,
 }
 
 /// A row that a statement asks for along with its table's lock.
@@ -151,6 +165,7 @@ wire_enum! {
         5 => Unpin(view),
         6 => Limits(limits),
         7 => Cancel(n),
+        8 => Leave(id),
     }
 }
 
@@ -159,8 +174,6 @@ const TELL: u8 = 0;
 const ASK: u8 = 1;
 const POST: u8 = 2;
 const VOTE: u8 = 3;
-/// Two of them.
-const BOTH: u8 = 4;
 
 /// A message to an open part.
 #[derive(Debug)]
@@ -173,32 +186,6 @@ pub(crate) enum Message<'a> {
     Post(Point, Point, Rows<'a>),
     /// What another group's leader says to the part, along with what goes before it.
     Vote(pscale_txn::Message),
-}
-
-/// One message that is `first` and then `second`. An opening stays the beginning, as that says whose
-/// the channel is; it says itself where it ends.
-pub(crate) fn both(first: &[u8], second: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(5 + first.len() + second.len());
-    if first.first() != Some(&PART) {
-        out.push(BOTH);
-        out.extend_from_slice(&(first.len() as u32).to_be_bytes());
-    }
-    out.extend_from_slice(first);
-    out.extend_from_slice(second);
-    out
-}
-
-/// The messages in `m`: itself, or those that [`both`] put into it.
-pub(crate) fn apart(m: Bytes) -> (Bytes, Option<Bytes>) {
-    let split = |b: &[u8]| {
-        let (len, rest) = b.strip_prefix(&[BOTH])?.split_first_chunk()?;
-        let len = u32::from_be_bytes(*len) as usize;
-        (len <= rest.len()).then_some(5 + len)
-    };
-    match split(&m) {
-        Some(at) => (m.slice(5..at), Some(m.slice(at..))),
-        None => (m, None),
-    }
 }
 
 impl<'a> Message<'a> {
@@ -276,7 +263,8 @@ impl<'a> Op<'a> {
             Op::Scan(s) => bound(s.start) && bound(s.end) && s.after.is_none_or(ours),
             Op::Rows(_, rows) => rows.are_of(db),
             Op::LockRows(_, rows, ..) => rows.are_of(db) && rows.are_locks(),
-            Op::Holds => true,
+            // It is told whose rows it may read.
+            Op::Holds | Op::Fragment(_) => true,
             Op::Commit(others) => {
                 let mut groups: Vec<GroupId> = others.iter().map(|(b, _)| b.group).collect();
                 groups.push(group);
@@ -398,6 +386,12 @@ impl<'a> Op<'a> {
                     put_some(r.end.as_deref(), out);
                 }
             }
+            Op::Fragment(p) => {
+                out.push(22);
+                p.id.put(out);
+                p.view.put(out);
+                put_some(p.code, out);
+            }
             Op::Refer(view, key, heap) => {
                 out.push(18);
                 view.put(out);
@@ -466,6 +460,11 @@ impl<'a> Op<'a> {
             19 => Op::Size(take_bound(b)?, take_bound(b)?),
             20 => Op::LockAside(take_key(b)?, Wire::take(b)?),
             21 => Op::TryLock(take_key(b)?, Wire::take(b)?),
+            22 => Op::Fragment(Piece {
+                id: Wire::take(b)?,
+                view: Wire::take(b)?,
+                code: take_some(b)?,
+            }),
             _ => return None,
         })
     }

@@ -2009,6 +2009,7 @@ dependencies = [
  "pscale-txlog",
  "pscale-txn",
  "pscale-wire",
+ "smallvec",
  "stats_alloc",
  "tokio",
 ]

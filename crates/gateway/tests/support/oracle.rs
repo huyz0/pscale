@@ -80,8 +80,39 @@ fn recorded(text: &str) -> Vec<Step> {
     out
 }
 
+/// How a kind of server is tested.
+#[derive(Default)]
+pub struct Of<'a> {
+    /// Servers at once.
+    pub at_once: usize,
+    /// Files of differences beside `differences.toml`.
+    pub more: &'a [&'a Path],
+    /// Scripts that are left out.
+    pub without: &'a [&'a str],
+    /// What every session says at its start.
+    pub options: &'a [(&'a str, &'a str)],
+    /// A plan that has a `Gather`, which Postgres's has not, is not compared.
+    pub gathers: bool,
+    /// Only the scripts that ask for plans.
+    pub plans: bool,
+}
+
+/// Whether a plan has parts that run where their tables are, in any format: some are shown in hex.
+fn gathers(answer: &[String]) -> bool {
+    let shows = |l: &String| l.contains("Gather") || l.contains("476174686572");
+    answer
+        .first()
+        .is_some_and(|l| l.starts_with("columns QUERY PLAN:"))
+        && answer.iter().any(shows)
+}
+
 /// Runs one script at `addr`; returns which rows of `rows` it met, and what else differs.
-fn check(addr: &str, name: &str, text: &str, rows: &[Difference]) -> (Vec<usize>, String) {
+fn check(
+    addr: &str,
+    (name, text): (&str, &str),
+    rows: &[Difference],
+    of: &Of,
+) -> (Vec<usize>, String) {
     let out = std::fs::read_to_string(dir().join(format!("{name}.out")));
     let theirs = recorded(&out.unwrap_or_else(|_| panic!("{name} was never recorded")));
     let lines: Vec<&String> = theirs.iter().map(|s| &s.line).collect();
@@ -91,11 +122,11 @@ fn check(addr: &str, name: &str, text: &str, rows: &[Difference]) -> (Vec<usize>
         "{name}.out is stale: run scripts/server-oracle.sh --record"
     );
     let (mut used, mut wrong) = (Vec::new(), String::new());
-    let mut ran = script::run(addr, text, &theirs);
+    let mut ran = script::run(addr, of.options, text, &theirs);
     let lines = ran.iter_mut().flat_map(|s| &mut s.answer);
     lines.for_each(|l| *l = super::client::numbered(l));
     for (n, (ours, theirs)) in (1..).zip(ran.iter().zip(&theirs)) {
-        if ours.answer == theirs.answer {
+        if ours.answer == theirs.answer || of.gathers && gathers(&ours.answer) {
             continue;
         }
         let row = rows.iter().position(|d| {
@@ -116,23 +147,18 @@ fn check(addr: &str, name: &str, text: &str, rows: &[Difference]) -> (Vec<usize>
     (used, wrong)
 }
 
-/// Runs every script, `at_once` at a time, each against a server that `start` makes for it, and
-/// fails if one answers otherwise than recorded, but for what `differences.toml` lists. A server
-/// may have files of `more` differences, and scripts that it is tested `without`.
-pub fn all_answer_as_recorded<S>(
-    at_once: usize,
-    more: &[&Path],
-    without: &[&str],
-    start: impl Fn() -> (String, S) + Sync,
-) {
-    let rows = differences(more);
+/// Runs every script, some at a time, each against a server that `start` makes for it, and fails if one
+/// answers otherwise than recorded, but for what `differences.toml` lists.
+pub fn all_answer_as_recorded<S>(of: &Of, start: impl Fn() -> (String, S) + Sync) {
+    let runs = |name: &str, text: &str| {
+        !of.without.contains(&name) && (!of.plans || text.contains("explain"))
+    };
+    let mut rows = differences(of.more);
+    let left_out: Vec<_> = scripts().into_iter().filter(|(n, t)| !runs(n, t)).collect();
+    rows.retain(|d| !left_out.iter().any(|(n, _)| *n == d.file));
     let mut used = vec![false; rows.len()];
     let mut wrong = String::new();
-    let left = std::sync::Mutex::new(
-        scripts()
-            .into_iter()
-            .filter(|(n, _)| !without.contains(&&**n)),
-    );
+    let left = std::sync::Mutex::new(scripts().into_iter().filter(|(n, text)| runs(n, text)));
     std::thread::scope(|s| {
         let work = || {
             let (mut met, mut wrong) = (Vec::new(), String::new());
@@ -142,12 +168,12 @@ pub fn all_answer_as_recorded<S>(
                     return (met, wrong);
                 };
                 let (addr, _server) = start();
-                let (m, w) = check(&addr, &name, &text, &rows);
+                let (m, w) = check(&addr, (&name, &text), &rows, of);
                 met.extend(m);
                 wrong += &w;
             }
         };
-        let running: Vec<_> = (0..at_once).map(|_| s.spawn(work)).collect();
+        let running: Vec<_> = (0..of.at_once).map(|_| s.spawn(work)).collect();
         for r in running {
             let (met, w) = r.join().unwrap();
             met.into_iter().for_each(|i| used[i] = true);
@@ -156,9 +182,6 @@ pub fn all_answer_as_recorded<S>(
     });
     if std::env::var("PSCALE_ORACLE_ONLY").is_err() {
         for (d, _) in rows.iter().zip(&used).filter(|(_, u)| !**u) {
-            if without.contains(&&*d.file) {
-                continue;
-            }
             let _ = writeln!(
                 wrong,
                 "differences.toml: no such difference: {}: {}",

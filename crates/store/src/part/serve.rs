@@ -8,6 +8,7 @@ use pscale_txn::wire::Wire;
 use pscale_txn::{Current, Isolation, SPREAD, Say, Stake, TxnError};
 
 use super::behind::{Heard, Listed};
+use super::fragments::Running;
 use super::hosted::Hosted;
 use super::remote::Pipe;
 use super::said::{
@@ -75,6 +76,7 @@ impl Store {
             holds: Some(Stake::Nothing),
             remembers,
             scan: (0, Chunk::new()),
+            running: Running::default(),
             posts: 0,
             failed: None,
         };
@@ -163,6 +165,8 @@ struct Served<'a> {
     remembers: bool,
     /// The scan that went on last, by the session's number, and its last chunk.
     scan: (u64, Chunk),
+    /// The fragments that go on.
+    running: Running,
     /// How many writes came that nobody waits for.
     posts: u64,
     /// Why one of them failed.
@@ -171,6 +175,9 @@ struct Served<'a> {
 
 impl Served<'_> {
     fn tell(&mut self, t: Tell) {
+        if let Tell::Leave(id) = t {
+            self.running.leave(id);
+        }
         if matches!(t, Tell::RollbackTo(_) | Tell::Fail) {
             self.holds = None;
         }
@@ -252,7 +259,7 @@ impl Served<'_> {
         let reads = matches!(
             op,
             Op::Read(..) | Op::Reads(..) | Op::Few(..) | Op::Latest(_) | Op::Wrote(_) | Op::Scan(_)
-        );
+        ) || matches!(op, Op::Fragment(_));
         let changes = !reads || self.remembers;
         if changes {
             // Until it is done nobody knows.
@@ -282,7 +289,7 @@ impl Served<'_> {
             op,
             Op::Read(..) | Op::Reads(..) | Op::Few(..) | Op::LockCurrent(..) | Op::Insert(..)
         ) || matches!(op, Op::Write(..) | Op::Rows(..) | Op::Refer(..))
-            || matches!(op, Op::LockRows(..))
+            || matches!(op, Op::LockRows(..) | Op::Fragment(_))
             || matches!(&op, Op::Scan(s) if s.view.is_some())
         {
             part.follow(now).await?;
@@ -306,6 +313,7 @@ impl Served<'_> {
                 part.scan(s.view, (s.start, s.end), chunk).await?;
                 chunk.put(out);
             }
+            Op::Fragment(piece) => self.running.next(part, (now, piece), out).await?,
             Op::LockObject(key, mode) => part.lock_object(key, mode).await?,
             Op::LockAside(key, mode) => part.lock_object_aside(key, mode).await?,
             Op::TryLock(key, mode) => {

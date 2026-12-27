@@ -110,7 +110,7 @@ fn numeric(n: Numeric, seed: u64) -> u64 {
     }
     // From the last digit to the first, then the other way round.
     let mut digits = [0u8; 2 * 11];
-    let (mut at, mut count) = (digits.len(), 0);
+    let (mut at, mut count) = (digits.len(), 0_i64);
     let mut push = |digit: u128| {
         if digit != 0 || at < digits.len() {
             at -= 2;
@@ -129,12 +129,9 @@ fn numeric(n: Numeric, seed: u64) -> u64 {
         push(left % 10_000);
         left /= 10_000;
     }
-    let mut zeros = 0;
-    while digits[at + zeros..at + zeros + 2] == [0, 0] {
-        zeros += 2;
-    }
-    let weight = count - zeros as i64 / 2 - 1 - i64::from(n.scale.div_ceil(4));
-    bytes(&digits[at + zeros..], seed) ^ weight as u64
+    // The first of them is not 0: something was left for it.
+    let weight = count - 1 - i64::from(n.scale.div_ceil(4));
+    bytes(&digits[at..], seed) ^ weight as u64
 }
 
 /// `hashinetextended`: of the family, the bits and the address as Postgres stores them.

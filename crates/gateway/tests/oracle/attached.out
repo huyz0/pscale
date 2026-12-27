@@ -361,7 +361,7 @@ columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
 row 7 | b2 | 77
 done SELECT 1
 ready I
-> insert into t1 (a) select a from t limit 1
+> insert into t1 (a) select a from t order by a limit 1
 error | S ERROR | C 23514 | M new row for relation "t1" violates partition constraint | D Failing row contains (1, null, null). | s public | t t1
 ready I
 > drop index mine

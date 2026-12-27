@@ -1,0 +1,587 @@
+> create table fa (k int, i int, b bigint, n numeric, s text, d date, primary key (k, i)) partition by hash (k)
+done CREATE TABLE
+ready I
+> create table fa0 partition of fa for values with (modulus 4, remainder 0)
+done CREATE TABLE
+ready I
+> create table fa1 partition of fa for values with (modulus 4, remainder 1)
+done CREATE TABLE
+ready I
+> create table fa2 partition of fa for values with (modulus 4, remainder 2)
+done CREATE TABLE
+ready I
+> create table fa3 partition of fa for values with (modulus 4, remainder 3)
+done CREATE TABLE
+ready I
+> create table fb (k int, i int, t text, primary key (k, i)) partition by hash (k)
+done CREATE TABLE
+ready I
+> create table fb0 partition of fb for values with (modulus 4, remainder 0)
+done CREATE TABLE
+ready I
+> create table fb1 partition of fb for values with (modulus 4, remainder 1)
+done CREATE TABLE
+ready I
+> create table fb2 partition of fb for values with (modulus 4, remainder 2)
+done CREATE TABLE
+ready I
+> create table fb3 partition of fb for values with (modulus 4, remainder 3)
+done CREATE TABLE
+ready I
+> create table fc (i int, k int, t text) partition by hash (i, k)
+done CREATE TABLE
+ready I
+> create table fc0 partition of fc for values with (modulus 3, remainder 0)
+done CREATE TABLE
+ready I
+> create table fc1 partition of fc for values with (modulus 3, remainder 1)
+done CREATE TABLE
+ready I
+> create table fc2 partition of fc for values with (modulus 3, remainder 2)
+done CREATE TABLE
+ready I
+> create table fp (k int primary key, t text)
+done CREATE TABLE
+ready I
+> create table fq (k int primary key, f int, t text)
+done CREATE TABLE
+ready I
+> insert into fa select g % 50, g, g::bigint * 1000000007, case when g % 13 > 0 then g % 7 / 4.0 end, case when g % 11 > 0 then 's' || g % 23 end, date '2020-01-01' + g % 40 from generate_series(1, 700) g
+done INSERT 0 700
+ready I
+> insert into fb select g % 60, g, 't' || g % 9 from generate_series(1, 300) g
+done INSERT 0 300
+ready I
+> insert into fc select g, g % 60, 'c' || g % 5 from generate_series(1, 300) g
+done INSERT 0 300
+ready I
+> insert into fp select g, 'p' || g % 4 from generate_series(0, 40) g
+done INSERT 0 41
+ready I
+> insert into fq select g, g % 6, 'q' || g from generate_series(0, 80) g
+done INSERT 0 81
+ready I
+> select count(*), count(n), count(s), sum(i), sum(b), sum(n), min(s), max(d), avg(i), avg(b), avg(n) from fa
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:1700:-1:-1:0 sum:1700:-1:-1:0 min:25:-1:-1:0 max:1082:4:-1:0 avg:1700:-1:-1:0 avg:1700:-1:-1:0 avg:1700:-1:-1:0
+row 700 | 647 | 637 | 245350 | 245350001717450 | 483.75000000000000000000 | s0 | 2020-02-09 | 350.5000000000000000 | 350500002453.50000000 | 0.74768160741885625966
+done SELECT 1
+ready I
+> select count(*), sum(i), sum(b), sum(n), min(s), max(d), avg(i), avg(n), bool_and(i > 0), bit_or(i) from fa where i < 0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:1700:-1:-1:0 sum:1700:-1:-1:0 min:25:-1:-1:0 max:1082:4:-1:0 avg:1700:-1:-1:0 avg:1700:-1:-1:0 bool_and:16:1:-1:0 bit_or:23:4:-1:0
+row 0 | null | null | null | null | null | null | null | null | null
+done SELECT 1
+ready I
+> select k, count(*), sum(b), avg(n), max(s) from fa group by k order by k limit 7
+columns k:23:4:-1:0 count:20:8:-1:0 sum:1700:-1:-1:0 avg:1700:-1:-1:0 max:25:-1:-1:0
+row 0 | 14 | 5250000036750 | 0.69230769230769230769 | s9
+row 1 | 14 | 4564000031948 | 0.78846153846153846154 | s9
+row 2 | 14 | 4578000032046 | 0.75000000000000000000 | s8
+row 3 | 14 | 4592000032144 | 0.73076923076923076923 | s9
+row 4 | 14 | 4606000032242 | 0.69230769230769230769 | s9
+row 5 | 14 | 4620000032340 | 0.80769230769230769231 | s6
+row 6 | 14 | 4634000032438 | 0.76923076923076923077 | s8
+done SELECT 7
+ready I
+> select s, count(*), avg(b), min(n) from fa group by s order by s nulls first
+columns s:25:-1:-1:0 count:20:8:-1:0 avg:1700:-1:-1:0 min:1700:-1:-1:0
+row null | 63 | 352000002464.00000000 | 0.00000000000000000000
+row s0 | 28 | 354857145341.14285714 | 0.00000000000000000000
+row s1 | 29 | 345206898968.17241379 | 0.00000000000000000000
+row s10 | 28 | 362392859679.60714286 | 0.00000000000000000000
+row s11 | 27 | 353444446918.55555556 | 0.00000000000000000000
+row s12 | 28 | 343857145264.14285714 | 0.00000000000000000000
+row s13 | 28 | 346500002425.50000000 | 0.00000000000000000000
+row s14 | 28 | 349142859586.85714286 | 0.00000000000000000000
+row s15 | 27 | 339555557932.44444444 | 0.00000000000000000000
+row s16 | 27 | 343111113512.88888889 | 0.00000000000000000000
+row s17 | 27 | 346666669093.33333333 | 0.00000000000000000000
+row s18 | 27 | 350222224673.77777778 | 0.00000000000000000000
+row s19 | 27 | 353777780254.22222222 | 0.00000000000000000000
+row s2 | 29 | 347793105882.82758621 | 0.00000000000000000000
+row s20 | 27 | 357333335834.66666667 | 0.00000000000000000000
+row s21 | 27 | 360888891415.11111111 | 0.00000000000000000000
+row s22 | 27 | 364444446995.55555556 | 0.00000000000000000000
+row s3 | 28 | 338142859509.85714286 | 0.00000000000000000000
+row s4 | 28 | 341607145248.39285714 | 0.00000000000000000000
+row s5 | 28 | 345071430986.92857143 | 0.00000000000000000000
+row s6 | 28 | 348535716725.46428571 | 0.00000000000000000000
+row s7 | 28 | 352000002464.00000000 | 0.00000000000000000000
+row s8 | 28 | 355464288202.53571429 | 0.00000000000000000000
+row s9 | 28 | 358928573941.07142857 | 0.00000000000000000000
+done SELECT 24
+ready I
+> select d, count(distinct k), string_agg(s, ',' order by i) from fa where i < 90 group by d order by d limit 5
+columns d:1082:4:-1:0 count:20:8:-1:0 string_agg:25:-1:-1:0
+row 2020-01-01 | 2 | s17,s11
+row 2020-01-02 | 3 | s1,s18,s12
+row 2020-01-03 | 3 | s2,s19,s13
+row 2020-01-04 | 3 | s3,s20,s14
+row 2020-01-05 | 3 | s4,s15
+done SELECT 5
+ready I
+> select k % 3, bool_or(i > 690), bool_and(i > 5), bit_and(i), bit_or(i), bit_xor(i) from fa group by 1 order by 1
+columns ?column?:23:4:-1:0 bool_or:16:1:-1:0 bool_and:16:1:-1:0 bit_and:23:4:-1:0 bit_or:23:4:-1:0 bit_xor:23:4:-1:0
+row 0 | t | f | 0 | 1023 | 910
+row 1 | t | f | 0 | 1023 | 466
+row 2 | t | f | 0 | 1023 | 224
+done SELECT 3
+ready I
+> select k % 4 as m, sum(i) filter (where n > 1), count(*) filter (where s is null) from fa group by m having sum(i) > 10 order by m
+columns m:23:4:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 0 | 16610 | 16
+row 1 | 16654 | 17
+row 2 | 15886 | 15
+row 3 | 15842 | 15
+done SELECT 4
+ready I
+> select count(*), sum(x) from (select k, sum(i) as x from fa group by k having count(*) > 13) q
+columns count:20:8:-1:0 sum:1700:-1:-1:0
+row 50 | 245350
+done SELECT 1
+ready I
+> select stddev(i), variance(i), avg(i::float8) from fa where k in (3, 9)
+columns stddev:1700:-1:-1:0 variance:1700:-1:-1:0 avg:701:8:-1:0
+row 205.277770260111 | 42138.962962962963 | 331
+done SELECT 1
+ready I
+> select * from fa order by b desc limit 4
+columns k:23:4:-1:0 i:23:4:-1:0 b:20:8:-1:0 n:1700:-1:-1:0 s:25:-1:-1:0 d:1082:4:-1:0
+row 0 | 700 | 700000004900 | 0.00000000000000000000 | s10 | 2020-01-21
+row 49 | 699 | 699000004893 | 1.5000000000000000 | s9 | 2020-01-20
+row 48 | 698 | 698000004886 | 1.2500000000000000 | s8 | 2020-01-19
+row 47 | 697 | 697000004879 | 1.00000000000000000000 | s7 | 2020-01-18
+done SELECT 4
+ready I
+> select i, s from fa order by s desc nulls last, i limit 5 offset 3
+columns i:23:4:-1:0 s:25:-1:-1:0
+row 101 | s9
+row 124 | s9
+row 147 | s9
+row 170 | s9
+row 193 | s9
+done SELECT 5
+ready I
+> select i, s from fa order by s nulls first, i desc limit 5
+columns i:23:4:-1:0 s:25:-1:-1:0
+row 693 | null
+row 682 | null
+row 671 | null
+row 660 | null
+row 649 | null
+done SELECT 5
+ready I
+> select distinct s from fa where i > 100 order by s limit 6
+columns s:25:-1:-1:0
+row s0
+row s1
+row s10
+row s11
+row s12
+row s13
+done SELECT 6
+ready I
+> select distinct on (k) k, i from fa order by k, i desc limit 6
+columns k:23:4:-1:0 i:23:4:-1:0
+row 0 | 700
+row 1 | 651
+row 2 | 652
+row 3 | 653
+row 4 | 654
+row 5 | 655
+done SELECT 6
+ready I
+> select i from fa where k = 7 order by i limit 3
+columns i:23:4:-1:0
+row 7
+row 57
+row 107
+done SELECT 3
+ready I
+> select i from fa where k in (7, 8) and i > 600 order by i
+columns i:23:4:-1:0
+row 607
+row 608
+row 657
+row 658
+done SELECT 4
+ready I
+> select count(*) from (select 1 from fa limit 77) q
+columns count:20:8:-1:0
+row 77
+done SELECT 1
+ready I
+> select count(*) from (select 1 from fa where k = 7 limit 0) q
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> select count(*), sum(a.i), sum(b.i) from fa a join fb b using (k)
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 3500 | 1226750 | 509950
+done SELECT 1
+ready I
+> select count(*), sum(a.i), sum(b.i) from fa a left join fb b on a.k = b.k and b.i % 7 = 0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 700 | 245350 | 71344
+done SELECT 1
+ready I
+> select count(*), sum(a.i), sum(b.i) from fa a right join fb b on a.k = b.k and a.i % 7 = 0
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 550 | 176750 | 81575
+done SELECT 1
+ready I
+> select a.k, count(*) from fa a join fb b on a.k = b.k and a.i = b.i group by a.k order by 1 limit 5
+columns k:23:4:-1:0 count:20:8:-1:0
+row 0 | 1
+row 1 | 1
+row 2 | 1
+row 3 | 1
+row 4 | 1
+done SELECT 5
+ready I
+> select count(*) from fa a where exists (select from fb b where b.k = a.k and b.i > a.i)
+columns count:20:8:-1:0
+row 250
+done SELECT 1
+ready I
+> select count(*) from fa a where not exists (select from fb b where b.k = a.k and b.i > a.i)
+columns count:20:8:-1:0
+row 450
+done SELECT 1
+ready I
+> select count(*) from fb where k not in (select k from fa)
+columns count:20:8:-1:0
+row 50
+done SELECT 1
+ready I
+> select count(*) from fb where k in (select k from fa where i > 690)
+columns count:20:8:-1:0
+row 50
+done SELECT 1
+ready I
+> select a.i, b.i, c.k from fa a join fb b on a.k = b.k join fa c on c.k = b.k and c.i = a.i where b.t = 't3' order by 1, 2 limit 6
+columns i:23:4:-1:0 i:23:4:-1:0 k:23:4:-1:0
+row 3 | 3 | 3
+row 3 | 183 | 3
+row 6 | 66 | 6
+row 6 | 246 | 6
+row 9 | 129 | 9
+row 12 | 12 | 12
+done SELECT 6
+ready I
+> select count(*), sum(b.i) from fa a join fb b on a.i = b.i
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 300 | 45150
+done SELECT 1
+ready I
+> select count(*), sum(c.i) from fb b join fc c on b.i = c.i and b.k = c.k
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 300 | 45150
+done SELECT 1
+ready I
+> select count(*) from fa a join fp p using (k)
+columns count:20:8:-1:0
+row 574
+done SELECT 1
+ready I
+> select p.t, count(*), sum(a.n) from fa a join fp p on p.k = a.k group by p.t order by p.t
+columns t:25:-1:-1:0 count:20:8:-1:0 sum:1700:-1:-1:0
+row p0 | 154 | 105.75000000000000000000
+row p1 | 140 | 96.75000000000000000000
+row p2 | 140 | 96.25000000000000000000
+row p3 | 140 | 96.50000000000000000000
+done SELECT 4
+ready I
+> select p.k, q.t from fp p join fq q on q.f = p.k where p.k < 3 order by q.k limit 5
+columns k:23:4:-1:0 t:25:-1:-1:0
+row 0 | q0
+row 1 | q1
+row 2 | q2
+row 0 | q6
+row 1 | q7
+done SELECT 5
+ready I
+> select q.t, (select count(*) from fa a where a.k = q.k), (select max(i) from fb) from fq q where q.k < 4 order by q.k
+columns t:25:-1:-1:0 count:20:8:-1:0 max:23:4:-1:0
+row q0 | 14 | 300
+row q1 | 14 | 300
+row q2 | 14 | 300
+row q3 | 14 | 300
+done SELECT 4
+ready I
+> select count(*) from fa a, fp p where a.k = p.k and a.i > (select avg(i) from fb)
+columns count:20:8:-1:0
+row 451
+done SELECT 1
+ready I
+> select k, i, rank() over (partition by k order by i desc) from fa where k < 3 order by k, i desc limit 6
+columns k:23:4:-1:0 i:23:4:-1:0 rank:20:8:-1:0
+row 0 | 700 | 1
+row 0 | 650 | 2
+row 0 | 600 | 3
+row 0 | 550 | 4
+row 0 | 500 | 5
+row 0 | 450 | 6
+done SELECT 6
+ready I
+> select sum(i) from fa union all select sum(i) from fb union all select count(*) from fq
+columns sum:20:8:-1:0
+row 245350
+row 45150
+row 81
+done SELECT 3
+ready I
+> select k from fa where i < 20 intersect select k from fb where i > 270 order by 1 limit 5
+columns k:23:4:-1:0
+done SELECT 0
+ready I
+> with w as (select k, count(*) as n from fa group by k) select n, count(*) from w group by n order by n
+columns n:20:8:-1:0 count:20:8:-1:0
+row 14 | 50
+done SELECT 1
+ready I
+> with recursive r as (select 1 as k union all select k + 1 from r where k < 5) select r.k, count(a.i) from r left join fa a on a.k = r.k group by r.k order by r.k
+columns k:23:4:-1:0 count:20:8:-1:0
+row 1 | 14
+row 2 | 14
+row 3 | 14
+row 4 | 14
+row 5 | 14
+done SELECT 5
+ready I
+> select * from (values (1), (2)) v (x), lateral (select count(*) from fa where k = x) q order by x
+columns x:23:4:-1:0 count:20:8:-1:0
+row 1 | 14
+row 2 | 14
+done SELECT 2
+ready I
+> create sequence fs
+done CREATE SEQUENCE
+ready I
+> select count(*) from fa where i < 0 and n = (select nextval('fs'))
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> select count(*), sum(i) from fa where i < 0 and n = (select nextval('fs')) + (select max(k) from fb)
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 0 | null
+done SELECT 1
+ready I
+> select nextval('fs')
+columns nextval:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> select count(*) from fa where i >= 0 and n = (select nextval('fs'))
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> select nextval('fs')
+columns nextval:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> select count(*) from fa where i < 0 and n = (select 1 / min(fb.k - fb.k) from fb)
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> select count(*) from fc where k < 0 and i = (select nextval('fs')::int)
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> select nextval('fs')
+columns nextval:20:8:-1:0
+row 4
+done SELECT 1
+ready I
+> drop sequence fs
+done DROP SEQUENCE
+ready I
+> begin
+done BEGIN
+ready T
+> select count(*) from fa where i < 0 and n = (select k from fp where k = 1 for update)
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready T
+> @B select k from fp where k = 1 for update nowait
+columns k:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select count(*) from fa where i >= 0 and n = (select k from fp where k = 1 for update)
+columns count:20:8:-1:0
+row 92
+done SELECT 1
+ready T
+> @B select k from fp where k = 1 for update nowait
+columns k:23:4:-1:0
+error | S ERROR | C 55P03 | M could not obtain lock on row in relation "fp"
+ready I
+> rollback
+done ROLLBACK
+ready I
+> select max(k) from fa where 10 / (i - 5) = 1
+columns max:23:4:-1:0
+row 15
+done SELECT 1
+ready I
+> select sum(10 / (i - 5)) from fa
+columns sum:20:8:-1:0
+error | S ERROR | C 22012 | M division by zero
+ready I
+> select sum(10 / (i - 5)) from fa where i > 5
+columns sum:20:8:-1:0
+row 27
+done SELECT 1
+ready I
+> select s::int from fa where i = 4
+columns s:23:4:-1:0
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "s4"
+ready I
+> select sum(b * 100000000000) from fa
+columns sum:1700:-1:-1:0
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> begin
+done BEGIN
+ready T
+> declare c cursor for select count(*), sum(i) from fa
+done DECLARE CURSOR
+ready T
+> declare e cursor for select k, i from fa where k = 3 order by i
+done DECLARE CURSOR
+ready T
+> fetch 2 from e
+columns k:23:4:-1:0 i:23:4:-1:0
+row 3 | 3
+row 3 | 53
+done FETCH 2
+ready T
+> update fa set i = i + 1000 where k % 5 = 3
+done UPDATE 140
+ready T
+> delete from fb where k = 4
+done DELETE 5
+ready T
+> insert into fa values (3, 5000, 1, 1, 'new', null)
+done INSERT 0 1
+ready T
+> select count(*), sum(i), count(d) from fa
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 701 | 390350 | 700
+done SELECT 1
+ready T
+> select count(*) from fa join fb using (k)
+columns count:20:8:-1:0
+row 3435
+done SELECT 1
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> delete from fa where k < 25
+done DELETE 351
+ready T
+> select count(*), sum(i) from fa
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 350 | 196700
+done SELECT 1
+ready T
+> rollback to a
+done ROLLBACK
+ready T
+> select count(*), sum(i) from fa
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 701 | 390350
+done SELECT 1
+ready T
+> fetch all from c
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 700 | 245350
+done FETCH 1
+ready T
+> fetch 3 from e
+columns k:23:4:-1:0 i:23:4:-1:0
+row 3 | 103
+row 3 | 153
+row 3 | 203
+done FETCH 3
+ready T
+> commit
+done COMMIT
+ready I
+> update fa set n = n + 1 from fb where fb.k = fa.k and fb.i = fa.i
+done UPDATE 39
+ready I
+> select sum(n) from fa
+columns sum:1700:-1:-1:0
+row 521.75000000000000000000
+done SELECT 1
+ready I
+> delete from fa where k in (select k from fb where t = 't1')
+done DELETE 224
+ready I
+> select count(*), sum(i) from fa
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 477 | 269656
+done SELECT 1
+ready I
+> insert into fp select k + 100, max(s) from fa group by k
+done INSERT 0 34
+ready I
+> select count(*), min(t) from fp
+columns count:20:8:-1:0 min:25:-1:-1:0
+row 75 | p0
+done SELECT 1
+ready I
+> \parse p select count(*), sum(i), min(s) from fa where k = $1 or i < $2
+> \bind - p ['3' '40']
+> \execute - 0
+> \sync
+parsed
+bound
+row 36 | 24006 | new
+done SELECT 1
+ready I
+> \bind - p ['5' '90']
+> \execute - 0
+> \sync
+bound
+row 60 | 6707 | s1
+done SELECT 1
+ready I
+> drop table fa, fb, fc, fp, fq
+done DROP TABLE
+ready I
+> select count(*), sum(cardinality(array[k, i, null])), max(array_to_string(array_append(array[k], i), '-')) from fa where i = any (array[1, 2, 3] || k)
+error | S ERROR | C 42P01 | M relation "fa" does not exist | P 113
+ready I
+> select k, count(*) from fa where array_position(string_to_array('3,4,5', ','), k::text) > 1 group by k order by k
+error | S ERROR | C 42P01 | M relation "fa" does not exist | P 25
+ready I
+> select max(array_length(array_fill(k, array[k % 3 + 1]), 1)), min(concat_ws('/', k, s, n)), max(greatest(k, i, 9)), max(format('%s-%s', k, i)) from fa
+error | S ERROR | C 42P01 | M relation "fa" does not exist | P 149
+ready I
+> set datestyle to german
+done SET
+parameter DateStyle=German, DMY
+ready I
+> select count(*), max(nullif(d::text, '01.01.2020')) from fa where nullif(d::text, '02.01.2020') is not null
+error | S ERROR | C 42P01 | M relation "fa" does not exist | P 58
+ready I
+> select count(*) from fa where nullif(d::text, '03.01.2020') is null
+error | S ERROR | C 42P01 | M relation "fa" does not exist | P 22
+ready I
+> set datestyle to iso
+done SET
+parameter DateStyle=ISO, DMY
+ready I
+> select k, count(*) from fa where k = nullif(7, 8) group by k
+error | S ERROR | C 42P01 | M relation "fa" does not exist | P 25
+ready I

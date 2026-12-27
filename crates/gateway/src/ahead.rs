@@ -1,6 +1,8 @@
 //! A row read before its statement runs. The executor does not wait, and a row of another node takes
 //! a round trip: read ahead it costs no thread, and it can be asked for along with its table's lock.
 
+use std::pin::pin;
+
 use pscale_catalog::key;
 use pscale_exec::ops::sole_row;
 use pscale_exec::plan::{PhysicalPlan, Pin};
@@ -8,6 +10,11 @@ use pscale_exec::types::Datum;
 use pscale_sql::plan::Program;
 use pscale_sql::plan::program::{Write, WriteKind};
 use pscale_txn::LockMode;
+
+use crate::error::{Failure, Result};
+use crate::foresee;
+use crate::see::Seen;
+use crate::session::Session;
 
 /// The row, if there is one, and its key.
 pub(crate) struct Ahead {
@@ -65,6 +72,34 @@ pub(crate) fn key_of(
     key::begin(&mut k, db, id, heap);
     let found = key::find(&mut k, &values).ok()?;
     found.then_some((table.id, k))
+}
+
+impl Session {
+    /// The one row that `program` begins with, if it lies in another group than the transaction.
+    pub(crate) async fn read_ahead(
+        &self,
+        seen: &Seen,
+        program: &Program,
+        params: &[Datum],
+    ) -> Result<Option<Ahead>> {
+        let param = |n: usize| params.get(n.checked_sub(1)?).cloned();
+        let part = |id, pins: &_| foresee::stored(foresee::part(&seen.catalog, id, pins)?);
+        let Some((_, key)) = key_of(self.db.data.id(), root(program), param, part) else {
+            return Ok(None);
+        };
+        let table = key::table_of(&key).and_then(|id| seen.catalog.by_id(id));
+        let group = table.map(|t| t.group);
+        let Some(group) = group.filter(|g| *g != self.db.data.home()) else {
+            return Ok(None);
+        };
+        let read = Box::pin(async {
+            let at = seen.txn.at(group).await?;
+            let row = at.read(seen.view, &key, |v| v.map(<[u8]>::to_vec)).await;
+            row.map_err(Failure::from)
+        });
+        let row = self.stop.unless(pin!(read)).await?;
+        Ok(Some(Ahead { key, row }))
+    }
 }
 
 #[cfg(test)]

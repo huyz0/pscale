@@ -130,6 +130,16 @@ impl Shared {
         }
     }
 
+    /// The same for a part of the plan that reads the rows of `source`.
+    pub(crate) fn over(&self, source: &Arc<dyn TableSource + Send + Sync>) -> Shared {
+        Shared {
+            helpers: self.helpers.clone(),
+            settings: self.settings.clone(),
+            source: Arc::clone(source),
+            inits: self.inits,
+        }
+    }
+
     /// The regular expressions a thread reads while it helps.
     fn patterns(&self) -> Patterns {
         Patterns::new(self.settings.interrupt.clone())

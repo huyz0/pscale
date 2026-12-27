@@ -43,11 +43,7 @@ impl Across {
         let (scan, asked) = match chunk.ahead.take() {
             Some(ahead) => ahead,
             None => {
-                let scan = {
-                    let mut s = self.state();
-                    s.scans += 1;
-                    s.scans
-                };
+                let scan = self.state().next_scan();
                 (scan, ask(scan, chunk.after()))
             }
         };

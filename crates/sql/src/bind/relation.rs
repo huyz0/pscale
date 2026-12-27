@@ -8,6 +8,7 @@ use super::locks::Level;
 use super::stored::own_columns;
 use super::{Binder, OutputColumn, Settings, slots};
 use crate::catalog::{Catalog, TableDef, ViewDef};
+use crate::division::Place;
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{Expr, Rel, Value};
 use crate::plan::generic::for_each_rel_expr;
@@ -39,6 +40,7 @@ pub(super) fn named(table: Arc<TableDef>, r: &RangeVar) -> Arc<TableDef> {
         true => table,
         false => Arc::new(TableDef {
             divided: None,
+            place: Place::Home,
             heap: 0,
             ..(*table).clone()
         }),

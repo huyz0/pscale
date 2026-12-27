@@ -37,6 +37,8 @@ mod state_tests;
 mod table;
 mod vectors;
 
+pub use merge::merges;
+
 use std::sync::Arc;
 
 use super::crew::Shared;

@@ -1,11 +1,10 @@
 //! Planning a statement on the catalog its view sees, and running it.
 
-use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use pscale_catalog::{Database, Dated, Snapshot, key};
+use pscale_catalog::{Database, Dated, Snapshot};
 use pscale_exec::batch::Batch;
 use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::ops::{Helpers, Ready, Run, Settings, Watch};
@@ -20,12 +19,12 @@ use pscale_store::{Pin, StoreError, Txn};
 use pscale_syscat::Directory;
 use pscale_txn::{TxnError, View};
 
-use crate::ahead::{self, Ahead};
+use crate::ahead::Ahead;
 use crate::answer::{Rows, Tag};
 use crate::error::{Failure, Result};
 use crate::explain::Explaining;
 use crate::foreign::reached;
-use crate::foresee;
+use crate::fragments::How;
 use crate::guc::{Look, follow};
 use crate::locks::{self, Locked};
 use crate::pace::Pace;
@@ -35,7 +34,7 @@ use crate::search::Keeper;
 use crate::see::Seen;
 use crate::service::{Shared, Tenure};
 use crate::session::Session;
-use crate::source::Reader;
+use crate::source::{Reader, System};
 use crate::stop::Stop;
 use crate::with::{Ran, writes};
 use crate::written::Written;
@@ -98,7 +97,7 @@ pub(crate) struct Statement {
     /// Of one with several writes, the tables whose rows they change or delete.
     pub(crate) changes: Vec<u64>,
     /// The tables that it holds locked to write rows of them.
-    pub(crate) locked: Vec<u64>,
+    pub(crate) locked: Locked,
     pub(crate) course: Course,
 }
 
@@ -151,17 +150,24 @@ impl Statement {
             db: self.db,
             ahead: self.ahead.clone(),
             catalog: Arc::clone(&self.catalog),
-            dated: self.dated.clone(),
-            data: Arc::clone(&self.data),
+            system: Some(System {
+                dated: self.dated.clone(),
+                data: Arc::clone(&self.data),
+                directory: Arc::clone(&self.directory),
+            }),
             spread: self.spread,
-            directory: Arc::clone(&self.directory),
+            only: None,
+            how: How {
+                memory: self.budget.limit(),
+                helpers: self.helpers,
+                covered: self.covered,
+                serializable: self.serializable,
+            },
             budget: self.budget.clone(),
             rows: rows.into(),
             keeper: self.keeper.clone(),
             look: self.look,
             wait: self.wait,
-            covered: self.covered,
-            serializable: self.serializable,
         };
         Ok(Run::new(Arc::clone(query), settings, Arc::new(source))?)
     }
@@ -318,7 +324,7 @@ impl Session {
             budget: self.queries.clone(),
             watch: None,
             changes: Vec::new(),
-            locked: Vec::new(),
+            locked: Locked::default(),
             course: Course::default(),
         }
     }
@@ -330,30 +336,21 @@ impl Session {
             None => (self.see().await?, Locked::default()),
         };
         let mut planned = self.plan(text, &seen)?;
-        let (st, mut ran) = loop {
-            self.lock_for(text, &mut seen, &mut planned, &mut locked)
-                .await?;
-            if self.db.data.is_spread() && seen.ahead.is_none() {
-                seen.ahead = self.read_ahead(&seen, &planned).await?;
-            }
-            let mut st = self.statement(&mut seen, Arc::clone(&planned.params));
-            if let Text::Explained(e, _) = text {
-                st.watch = Some(Arc::clone(&e.watch));
-            }
-            if let Program::With(w) = &planned.program {
-                st.changes = reached(&seen.catalog, w.changes());
-            }
-            st.locked = locked.written();
-            self.lend();
+        self.lock_for(text, &mut seen, &mut planned, &mut locked)
+            .await?;
+        // It is made where it stays: it is large, and every statement would pay for each move.
+        let mut st = self.statement(&mut seen, Arc::clone(&planned.params));
+        self.fit(&mut st, text, &planned, &mut locked);
+        let mut ran = loop {
             if matches!(planned.program, Program::Read(_)) {
-                break (st, Ran::default());
+                break Ran::default();
             }
             // In its own room: a write's is eight times a read's, and every statement would carry it.
             let wrote = writes(&st, &planned.program, &seen.catalog, &mut self.list);
             let wrote = Box::pin(wrote).await;
             self.list.finish();
             match wrote {
-                Ok(ran) => break (st, ran),
+                Ok(ran) => break ran,
                 Err(e) if st.course.may_begin_again() => {
                     self.take_back();
                     let again = self.see().await?;
@@ -363,6 +360,11 @@ impl Session {
                     }
                     planned = self.plan(text, &again)?;
                     seen = again;
+                    locked = std::mem::take(&mut st.locked);
+                    self.lock_for(text, &mut seen, &mut planned, &mut locked)
+                        .await?;
+                    st = self.statement(&mut seen, Arc::clone(&planned.params));
+                    self.fit(&mut st, text, &planned, &mut locked);
                 }
                 Err(e) => return Err(e),
             }
@@ -434,9 +436,22 @@ impl Session {
         Ok(rows)
     }
 
+    /// Tells `st` what `planned` and its locks say of it, and lends it what the session keeps.
+    fn fit(&mut self, st: &mut Statement, text: Text<'_>, planned: &Planned, locked: &mut Locked) {
+        if let Text::Explained(e, _) = text {
+            st.watch = Some(Arc::clone(&e.watch));
+        }
+        if let Program::With(w) = &planned.program {
+            st.changes = reached(&st.catalog, w.changes());
+        }
+        st.locked = std::mem::take(locked);
+        self.lend();
+    }
+
     /// Locks the tables that `planned` is known to write, or to lock rows of, and sees and plans it anew
     /// after that. Only the table lock keeps an index from being added that a write would not know of: the
-    /// catalog that counts is the one seen after it is held.
+    /// catalog that counts is the one seen after it is held. Then the row that it begins with is asked
+    /// for, if that is in another group.
     async fn lock_for(
         &mut self,
         text: Text<'_>,
@@ -460,28 +475,11 @@ impl Session {
                 *seen = again;
             }
         }
+        if self.db.data.is_spread() && seen.ahead.is_none() {
+            seen.ahead = self
+                .read_ahead(seen, &planned.program, &planned.params)
+                .await?;
+        }
         Ok(())
-    }
-
-    /// The one row that `planned` begins with, if it lies in another group than the transaction.
-    async fn read_ahead(&self, seen: &Seen, planned: &Planned) -> Result<Option<Ahead>> {
-        let param = |n: usize| planned.params.get(n.checked_sub(1)?).cloned();
-        let root = ahead::root(&planned.program);
-        let part = |id, pins: &_| foresee::stored(foresee::part(&seen.catalog, id, pins)?);
-        let Some((_, key)) = ahead::key_of(self.db.data.id(), root, param, part) else {
-            return Ok(None);
-        };
-        let table = key::table_of(&key).and_then(|id| seen.catalog.by_id(id));
-        let group = table.map(|t| t.group);
-        let Some(group) = group.filter(|g| *g != self.db.data.home()) else {
-            return Ok(None);
-        };
-        let read = Box::pin(async {
-            let at = seen.txn.at(group).await?;
-            let row = at.read(seen.view, &key, |v| v.map(<[u8]>::to_vec)).await;
-            row.map_err(Failure::from)
-        });
-        let row = self.stop.unless(pin!(read)).await?;
-        Ok(Some(Ahead { key, row }))
     }
 }

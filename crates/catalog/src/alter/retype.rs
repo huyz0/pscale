@@ -158,6 +158,10 @@ impl Change<'_> {
                 self.rebuild(&table, i).await?;
             }
         }
+        if self.divided {
+            // Its partitions have the rows.
+            return Ok(());
+        }
         let rewritten = self.out.rewritten.as_mut();
         let rewritten = rewritten.ok_or_else(|| SqlError::internal("rows are not rewritten"))?;
         let casts = changed.into_iter().filter_map(|r| {

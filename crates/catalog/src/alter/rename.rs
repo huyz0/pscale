@@ -83,18 +83,20 @@ impl Database {
                     let e = format!("cannot rename inherited column \"{from}\"");
                     return Err(error(SqlState::INVALID_TABLE_DEFINITION, e));
                 }
-                let parts = self.parts_of(txn, found.id).await?;
+                let mut parts = self.parts_of(txn, found.id).await?;
                 if r.relation.only && !parts.is_empty() {
                     let e =
                         format!("inherited column \"{from}\" must be renamed in child tables too");
                     return Err(error(SqlState::INVALID_TABLE_DEFINITION, e));
                 }
-                self.rename_column(txn, &table, from, &r.to)?;
+                // A name that is taken is told of the oldest partition.
+                parts.sort_by_key(|(id, _)| *id);
                 for (id, _) in parts {
                     let part = self.table(txn, id).await?;
                     self.rename_column(txn, &part, from, &r.to)?;
                     self.fence(txn, (id, part.group)).await?;
                 }
+                self.rename_column(txn, &table, from, &r.to)?;
             }
             Part::Constraint(from) => {
                 let name = (&*r.relation.name, &**from);

@@ -7,10 +7,11 @@
 //! that concatenation.
 
 mod beside;
+pub mod code;
 mod init;
 mod joined;
 mod locks;
-mod pins;
+pub mod pins;
 mod refs;
 mod schema;
 mod table;
@@ -21,7 +22,7 @@ pub use init::{Gives, InitValue, Known, Query, Recursion, Subplan};
 pub use joined::{Action, Joined, Merge, OnConflict};
 pub use locks::{IfHeld, Leaf, LookAgain, RowLock, Strength};
 pub use pins::Pin;
-pub(crate) use pins::{of_keys, of_range};
+pub(crate) use pins::Pins;
 pub use refs::{IndexRef, Match, Measure, NearRef, RankRef, Weighing, WordsRef};
 pub use table::TableRef;
 pub use test::range_tests;
@@ -370,6 +371,12 @@ pub enum PhysicalPlan {
         bounded: bool,
         /// Those that one of these finds are all that count.
         any: Vec<Match>,
+    },
+    /// The rows of the input, made where those of its tables are, if they lie in several places: each place
+    /// makes what comes of its own, and none depends on rows of two. In no order.
+    Gather {
+        /// The input, which any part of the rows may be given to.
+        input: Box<PhysicalPlan>,
     },
     /// `DISTINCT ON`: of rows in the order of these columns, whatever their directions, the first
     /// of each stretch in which they are equal.

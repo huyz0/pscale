@@ -30,9 +30,9 @@ pub(crate) struct Locked {
 }
 
 impl Locked {
-    /// Those whose rows may be written.
-    pub(crate) fn written(&self) -> Vec<u64> {
-        self.written.iter().map(|(id, _)| *id).collect()
+    /// Whether rows of table `id` may be written.
+    pub(crate) fn writes(&self, id: u64) -> bool {
+        self.written.iter().any(|(has, _)| *has == id)
     }
 
     pub(crate) fn add(&mut self, table: (u64, u64), mode: LockMode) {
@@ -61,6 +61,10 @@ impl Locked {
             Program::With(_) => unreachable!("a statement has one WITH"),
         };
         let one = |w: &Arc<Write>| {
+            // Most often it has been, and is not divided.
+            if self.written.contains(&at(catalog, w.table.id)) && !w.table.is_divided() {
+                return self.new_of(&w.source, params, catalog);
+            }
             let own = tables(catalog, w.table.id, |by| foresee::written(w, by, params));
             let own = lacks(own, |id| self.written.contains(&at(catalog, *id)));
             { own.map(|ids| (ids, LockMode::Share)) }

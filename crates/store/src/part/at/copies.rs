@@ -207,15 +207,20 @@ impl At<'_> {
                 return (done, r);
             }
             let mut same = RowOps::default();
-            if !self.beside.is_empty() && done > from {
-                same.push(RowOp::Object(&self.beside, LockMode::Share));
-            }
             for op in (from..done).map(|at| ops.get(at)) {
                 match op {
                     RowOp::Seen(_) | RowOp::There(_) | RowOp::Refer(..) => {}
                     RowOp::Lock(_, mode) | RowOp::Object(_, mode) if is_shared(mode) => {}
-                    op => same.push(op),
+                    op => {
+                        if same.is_empty() && !self.beside.is_empty() {
+                            same.push(RowOp::Object(&self.beside, LockMode::Share));
+                        }
+                        same.push(op);
+                    }
                 }
+            }
+            if same.is_empty() {
+                return (done, Ok(()));
             }
             let others = others.iter().map(|at| at.repeat(view, &same));
             match Box::pin(try_join_all(others)).await {

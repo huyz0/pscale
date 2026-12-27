@@ -12,6 +12,7 @@ use crate::error::{ExecError, Result, SqlState};
 use crate::memory::Reservation;
 use crate::types::{Datum, Interval, Numeric, SqlType};
 
+pub mod code;
 mod empty;
 mod range;
 mod value;
