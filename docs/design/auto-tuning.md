@@ -1,6 +1,7 @@
 # Auto-tuning: what pscale adjusts by itself, and how
 
-**Status:** v0.1, 2026-12-25, a design; nothing here is built. Decisions:
+**Status:** v0.2, 2026-12-26: the defects of §2 are fixed, and scans go around stretches of deleted rows (§3.2); the rest is a design. Decisions:
+[OQ-110](../decisions.md#oq-110-how-reads-get-past-many-deleted-rows) (deleted rows in the way),
 [OQ-94](../decisions.md#oq-94-what-tunes-the-database-rules-or-machine-learning) (rules or machine learning),
 [OQ-95](../decisions.md#oq-95-how-merging-and-memory-tune-themselves) (merging and memory),
 [OQ-96](../decisions.md#oq-96-how-indexes-are-suggested-tried-and-undone) (indexes). Requirements: FR-O7, FR-O8, NFR-O10,
@@ -75,11 +76,12 @@ These are cell settings with the list prices as defaults. A volume cell (OQ-59) 
 - The bucket's limits stay beside these: merge at 18% of the run's bytes, or at 20 files. They bound the worst case; the counters merge sooner
   where that pays.
 - **Queues are the case to watch.** Rows are added at one end and deleted at the other, and every read of the first one
-  walks over all that were deleted. It is what `VACUUM` is most often tuned for in Postgres. Here the reads
-  pay for the merge themselves.
-- **Kept history is an open gap.** Once PITR is built, a deleted row must stay for the retention, 7 days by default (NFR-D2). No merge may drop it, so none is
-  started for it, and a queue's reads walk over a week of deletes. A way out: a merge writes versions that are dead but kept into files of their own, marked with the time since which all of them are dead,
-  and a read at a later snapshot skips the file. That changes OQ-54's rules, so it needs `Compaction.tla` first. It belongs to the PITR work (M7), and NFR-O11 leaves retained rows out until then.
+  walks over all that were deleted. It is what `VACUUM` is most often tuned for in Postgres. Waste alone pays for a merge
+  too late here: at 12 core-seconds for a bucket and 40 ns for a dead entry, only once each read walks over some 20,000.
+- **So scans go around stretches of deleted rows** (OQ-110, [M11 merging](../milestones/M11/merging/SPEC.md)). One that passed 64 dead entries or more in a row notes the keys between, in the leader's memory, and later ones
+  begin again behind them. A commit that puts a row there cuts the stretch in two. What the counters are left with are rows deleted here and there among live ones.
+- **Kept history is no longer in the way,** where it is one stretch. Once PITR is built, a deleted row must stay for the retention, 7 days by default (NFR-D2), and no merge may drop it. A stretch is true from a timestamp on
+  and doesn't ask whether its rows can go. Versions of rows that are often updated stay in the way until then; files of their own for them would change OQ-54's rules, so they need `Compaction.tla` first and belong to the PITR work (M7).
 - **Dead bytes need a number the file doesn't have.** The directory says how many entries an SST has, not how many are deletes or
   versions with a newer one beside them. The writer knows both. They become two counts for each database in
   the directory, in SST format v5. A delete is taken to hide a row of its database's average size.

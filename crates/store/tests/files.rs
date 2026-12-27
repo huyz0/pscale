@@ -128,7 +128,10 @@ fn history(seed: u64) {
     run(async {
         let mut rng = Entropy::new(seed);
         let mut cell = Cell::default();
-        let mut s = cell.open(small());
+        let mut small = small();
+        // Every deleted row is one that later scans go around, or as many as in earnest.
+        small.txn.dead_rows_noted = [1, 3, 64][seed as usize % 3];
+        let mut s = cell.open(small.clone());
         let mut now = Model::new();
         let mut held: Vec<(Txn, View, Model)> = Vec::new();
         for _ in 0..150 {
@@ -137,7 +140,7 @@ fn history(seed: u64) {
                     held.clear();
                     drop(s);
                     cell.disk.crash(&mut rng);
-                    s = cell.open(small());
+                    s = cell.open(small.clone());
                 }
                 1 | 2 => s.maintain().await.unwrap(),
                 3 => fold(&cell, &s).await,

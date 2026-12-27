@@ -488,8 +488,9 @@ fn a_read_that_ssi_tracks_is_never_made_beside_others() {
     let view = h.e.view(t).unwrap();
     assert_eq!(h.e.shared_read(t, view, b"1"), None);
     let all = (Bound::Unbounded, Bound::Unbounded);
+    let none = |_: &[u8], _: &[u8]| panic!("a row");
     let scan =
-        h.e.shared_scan(t, view, all.0, all.1, |_, _| panic!("a row"));
+        h.e.shared_scan(t, view, all.0, all.1, none, &mut Vec::new());
     assert_eq!(scan, None);
     assert!(!h.e.is_untracked(t));
 }

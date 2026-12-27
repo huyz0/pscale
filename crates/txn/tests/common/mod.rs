@@ -92,10 +92,19 @@ pub fn shared_scan(e: &mut Engine, t: TxnId) -> Option<Vec<(Vec<u8>, Vec<u8>)>> 
 fn scan_beside(e: &mut Engine, t: TxnId) -> Option<Vec<(Vec<u8>, Vec<u8>)>> {
     let view = e.view(t).ok()?;
     let mut rows = Vec::new();
-    let got = e.shared_scan(t, view, Bound::Unbounded, Bound::Unbounded, |k, v| {
-        rows.push((k.to_vec(), v.to_vec()));
-        ControlFlow::Continue(())
-    });
+    let mut gone = Vec::new();
+    let got = e.shared_scan(
+        t,
+        view,
+        Bound::Unbounded,
+        Bound::Unbounded,
+        |k, v| {
+            rows.push((k.to_vec(), v.to_vec()));
+            ControlFlow::Continue(())
+        },
+        &mut gone,
+    );
+    gone.into_iter().for_each(|g| e.note_gone(t, view, g));
     assert!(got.is_some() || rows.is_empty(), "rows of a scan refused");
     got?.has().expect(NO_FILES);
     Some(rows)

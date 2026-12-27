@@ -83,6 +83,11 @@ impl Parts {
         self.active.bytes() + self.frozen_bytes
     }
 
+    /// The highest commit timestamp in memory, or that it ever let go.
+    pub fn newest(&self) -> Timestamp {
+        self.active.newest().max(self.cut)
+    }
+
     /// Versions held, frozen parts included.
     pub fn versions(&self) -> usize {
         let frozen = self.frozen.iter().map(|f| f.table.versions());

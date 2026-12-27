@@ -102,6 +102,7 @@ fn scan_merged(w: &World, v: &Arc<View>, parts: &Parts) -> usize {
     let (mut n, mut bytes) = (0, 0);
     while scan.rest().is_some() && n < SCAN_ROWS {
         scan.chunk(|r, out| {
+            out.note_from(64);
             let end = r.end.as_deref().map_or(Bound::Unbounded, Bound::Excluded);
             for e in parts.scan_versions(Bound::Included(&r.start), end, ts(99)) {
                 if let Some(v) = e.visible

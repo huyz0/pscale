@@ -1,5 +1,6 @@
 //! Statements over rows that are in files, warm, as a transaction runs them (AC-139): a point
-//! read, one of an absent key and a scan, alone and with one row in 50 changed in memory since.
+//! read, one of an absent key and a scan, alone and with one row in 50 changed in memory since, and the
+//! first row, with deleted ones before it or without (AC-604).
 //! Allocations per operation are asserted. `scripts/storage-vs-pg.sh` runs the same reads on
 //! Postgres 17. `PSCALE_FILES_LOOP=<get|absent|scan|overlay>:<n>` runs one of them n times and
 //! exits, for a profile.
@@ -51,6 +52,18 @@ fn load(rt: &Runtime, s: &Store, step: usize) {
     }
 }
 
+/// Deletes all rows but the last hundred.
+fn take(rt: &Runtime, s: &Store) {
+    for from in (0..ROWS).step_by(20_000) {
+        let o = BeginOptions::new(Isolation::ReadCommitted);
+        let t = s.begin(o, Limits::default()).unwrap();
+        for k in from..(from + 20_000).min(ROWS - 100) {
+            t.write(&key(k * 2), None).unwrap();
+        }
+        rt.block_on(t.commit()).unwrap();
+    }
+}
+
 struct Bench {
     rt: Runtime,
     t: Txn,
@@ -61,7 +74,7 @@ struct Bench {
 }
 
 impl Bench {
-    fn new(overlay: bool) -> Self {
+    fn new(what: &str) -> Self {
         let rt = Builder::new_multi_thread()
             .worker_threads(1)
             .enable_time()
@@ -70,13 +83,24 @@ impl Bench {
         let mut cell = Cell::default();
         cell.fold = pscale_fold::Settings::default();
         cell.cache_bytes = 128 << 20;
+        if what == "first_after_deletes" {
+            // No merge takes them away.
+            cell.fold.policy.l0_ratio_pct = 1_000_000;
+        }
         let s = cell.open(Settings::default());
         load(&rt, &s, 1);
         cell.clock.jump(Duration::from_secs(16 * 60));
         rt.block_on(s.maintain()).unwrap();
         assert_eq!(s.memory_bytes().unwrap(), 0, "every row is in files");
-        if overlay {
+        if what == "overlay" {
             load(&rt, &s, 50);
+        }
+        if what.starts_with("first_after") {
+            take(&rt, &s);
+        }
+        if what == "first_after_deletes" {
+            cell.clock.jump(Duration::from_secs(16 * 60));
+            rt.block_on(s.maintain()).unwrap();
         }
         let o = BeginOptions::new(Isolation::ReadCommitted);
         let t = s.begin(o, Limits::default()).unwrap();
@@ -126,10 +150,27 @@ impl Bench {
         black_box(bytes);
     }
 
+    /// A statement that looks for the first row.
+    fn first(&mut self) {
+        let (from, to) = (key(0), key(u32::MAX));
+        let (t, view, chunk) = (&self.t, self.view, &mut self.chunk);
+        chunk.restart();
+        chunk.expect(1);
+        self.rt.block_on(async {
+            while {
+                let r = t.scan(view, Included(&from), Excluded(&to), chunk).await;
+                r.unwrap();
+                chunk.is_empty()
+            } {}
+        });
+        black_box(chunk.row(0));
+    }
+
     fn run(&mut self, what: &str) {
         match what {
             "get" => self.get(0),
             "absent" => self.get(1),
+            w if w.starts_with("first") => self.first(),
             _ => self.scan(),
         }
     }
@@ -146,12 +187,12 @@ fn allocations(b: &mut Bench, what: &str, n: usize, per: usize, most: f64) {
 fn bench(c: &mut Criterion) {
     if let Ok(spec) = std::env::var("PSCALE_FILES_LOOP") {
         let (what, n) = spec.split_once(':').expect("<what>:<n>");
-        let mut b = Bench::new(what == "overlay");
+        let mut b = Bench::new(what);
         (0..n.parse::<u64>().expect("a count")).for_each(|_| b.run(what));
         std::process::exit(0);
     }
     let mut g = c.benchmark_group("files");
-    let mut b = Bench::new(false);
+    let mut b = Bench::new("get");
     (0..200).for_each(|_| b.run("get"));
     g.throughput(Throughput::Elements(GETS as u64));
     for what in ["get", "absent"] {
@@ -160,9 +201,20 @@ fn bench(c: &mut Criterion) {
     }
     g.throughput(Throughput::Elements(u64::from(ROWS)));
     for what in ["scan", "overlay"] {
-        let mut b = Bench::new(what == "overlay");
+        let mut b = Bench::new(what);
         b.run(what);
         allocations(&mut b, what, 3, ROWS as usize, 0.05);
+        g.bench_function(what, |x| x.iter(|| b.run(what)));
+    }
+    // One row, with none deleted before it, then with all but a hundred: in files, and in memory (AC-604).
+    g.throughput(Throughput::Elements(1));
+    for what in [
+        "first",
+        "first_after_deletes",
+        "first_after_deletes_in_memory",
+    ] {
+        let mut b = Bench::new(what);
+        b.run(what);
         g.bench_function(what, |x| x.iter(|| b.run(what)));
     }
 }

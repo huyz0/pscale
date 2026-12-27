@@ -224,15 +224,17 @@ impl Txn {
         chunk: &mut Chunk,
     ) -> Result<(), StoreError> {
         if chunk.merge.is_none() {
+            let mut gone = Vec::new();
             let all = self.beside(|e, id| {
                 let waiting = || self.store.is_asked();
                 fill(chunk, start, waiting, |from, visit| {
-                    e.shared_scan(id, view, from, end, visit)
+                    e.shared_scan(id, view, from, end, visit, &mut gone)
                         .map(Step::Done)
                         .ok_or(())
                 })
                 .ok()
             });
+            self.note_gone(view, gone);
             if matches!(all, Some(Step::Done(Memory::Has(())))) {
                 return Ok(());
             }

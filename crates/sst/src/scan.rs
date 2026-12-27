@@ -268,6 +268,12 @@ impl Scan {
             .collect()
     }
 
+    /// How many blocks the next round may hold: a scan of what follows that is planned anew begins
+    /// with as many ([`ScanSpec::first_blocks`]).
+    pub fn next_blocks(&self) -> usize {
+        self.ramp
+    }
+
     /// Takes back the blocks of the last round but for its first `used`, for a caller that drops them
     /// and goes on later: the next rounds give them again, one at first and then twice as many each
     /// time. They were read a moment ago, so most often the cache has them. The rounds after are
