@@ -127,11 +127,11 @@ fn new_files_become_one_once_lookups_paid_for_it() {
         }
         assert_eq!(set(&f).0, 3);
         let before = g.served(Op::Put);
-        // Two looks more than one new file takes, at 160 ns: 320 µs for a thousand.
-        look(&g, 300);
+        // Two looks more than one new file takes, at 160 ns: 192 µs of 200 for the PUTs and some for the bytes.
+        look(&g, 600);
         g.maintain(0, &mut f).unwrap();
         assert_eq!((set(&f).0, g.served(Op::Put) - before), (3, 0), "too early");
-        look(&g, 1_000);
+        look(&g, 150);
         g.maintain(0, &mut f).unwrap();
         assert_eq!(set(&f).0, if on { 1 } else { 3 });
         g.assert_reads(0, g.now());
@@ -181,6 +181,33 @@ fn dead_rows_go_once_scans_paid_for_it() {
         g.maintain(0, &mut f).unwrap();
         assert_eq!(g.served(Op::Put), puts);
     }
+}
+
+/// What was read under one leadership pays for no merge of the next, which may find other files.
+#[test]
+fn a_new_leadership_counts_anew() {
+    let mut s = settings();
+    s.dead.prices.merge_gib = 10_000_000;
+    let (g, mut f) = with_run(s);
+    for v in 2..5 {
+        let rows = [rows(500, 501, v), rows(1_000, 1_001, v)].concat();
+        commit(&g, &mut f, &rows);
+    }
+    let files = g.files(0);
+    let round = || {
+        g.run(files.maintain(&g.tenure(0), &g.nodes[0])).unwrap();
+        l0_files(&view(&g).manifest().set)
+    };
+    // The folder's own term is over.
+    g.elect(0);
+    assert_eq!(round(), 3);
+    look(&g, 400);
+    g.elect(0);
+    assert_eq!(round(), 3);
+    look(&g, 400);
+    assert_eq!(round(), 3, "256 µs, of which 128 count");
+    look(&g, 400);
+    assert_eq!(round(), 1);
 }
 
 /// AC-611: files without reads, and reads that find all in one file, start no merge.

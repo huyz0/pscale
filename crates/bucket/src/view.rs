@@ -309,11 +309,12 @@ impl View {
         let mut end = keys.len();
         let mut cold = vec![usize::MAX; keys.len()];
         let mut room = LOOKUP_BYTES;
-        let mut looks = Looks::default();
+        // How many keys each chain is asked for.
+        let mut looks = vec![0; self.chains.len()];
         for (n, c) in self.chains.iter().enumerate() {
             let wanted = |i| cold[i] == usize::MAX && apart.may_have(n, i);
             let asked = c.asked(self, &keys[..end], &best, at, wanted);
-            looks.at(c, asked.iter().map(|(_, which)| which.len()).sum());
+            looks[n] = asked.iter().map(|(_, which)| which.len()).sum();
             for (f, which) in asked {
                 let some: Vec<&[u8]> = which.iter().map(|i| keys[*i as usize]).collect();
                 let sure = apart.sure(n, &which);
@@ -340,8 +341,7 @@ impl View {
             let asked: Vec<_> = asked.collect();
             // Where they are cold they were counted above.
             for ((_, which), n) in &asked {
-                let more = which.iter().filter(|i| cold[**i as usize] < *n).count();
-                looks.at(&self.chains[*n], more);
+                looks[*n] += which.iter().filter(|i| cold[**i as usize] < *n).count();
             }
             let share = (SCAN_BYTES / asked.len().max(1)).min(LOOKUP_BYTES);
             let (cold, apart) = (&cold, &apart);
@@ -364,7 +364,10 @@ impl View {
                 }
             }
         }
-        looks.tell(&self.waste);
+        let mut all = Looks::default();
+        let looked = self.chains.iter().zip(looks);
+        looked.for_each(|(c, n)| all.at(c, n));
+        all.tell(&self.waste);
         let found = keys.iter().zip(best).take(end);
         Ok(found.map(|(k, l)| self.found(k, l)).collect())
     }
