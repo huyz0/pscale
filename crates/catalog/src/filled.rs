@@ -90,6 +90,15 @@ impl Database {
         check_columns(&columns)?;
         columns.push(row_id());
         self.put_place(txn, id, (c.lies, false)).await?;
+        if c.fills {
+            // Its rows are written without a lock of each. Nobody finds the table before this is over here,
+            // but it may not be over yet in the other groups: who changes rows there next waits for it.
+            for group in self.groups_of(txn, id).await? {
+                if group != self.home() {
+                    self.lock_table(txn, (id, group), LockMode::Update).await?;
+                }
+            }
+        }
         for (i, c) in columns.iter().enumerate() {
             self.put_column(txn, id, i, c)?;
         }
