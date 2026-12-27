@@ -28,6 +28,7 @@ impl Catalog for Whole<'_> {
     fn view(&self, schema: &str, name: &str) -> Option<Arc<ViewDef>> {
         match schema {
             "pg_catalog" | "information_schema" => crate::view(schema, name),
+            "pscale" => { self.0.view(schema, name) }.or_else(|| crate::own_view(name)),
             _ => self.0.view(schema, name),
         }
     }

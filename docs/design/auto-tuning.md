@@ -206,9 +206,9 @@ Its size is the disk's. A tiny queue of the same kind over RAM misses says how m
 Azure undid 11% of its automatic index changes, for two reasons: writes had become dearer, and the optimizer had been wrong. Microsoft's own study has
 20 to 30% of the plans that were estimated as better turn out worse. pscale starts from better numbers, as OQ-76 has the storage and the scan say sizes:
 
-- **A scan knows what it wasted.** At its end it has read N rows and kept K, and knows how many each condition let through. The waste is
+- **A scan knows what it wasted.** At its end it has read N rows, and knows how many of them, K, the part of its filter lets through that an index could serve (OQ-112). The waste is
   `N × 0.045 µs − K × 0.75 µs` (OQ-76's costs, measured again on each kind of machine).
-- **Only long scans are looked at:** those that pass over more than 4,096 rows. The counters are written once when the scan ends, so a short statement pays nothing.
+- **Only long scans are looked at:** those that pass over more than 4,096 rows, in one run or in several of one statement. The counters are written once when the scan ends, so a short statement pays nothing.
 - **A candidate** is made of the scan's conditions: columns compared for equality, then one with a range, or else the `ORDER BY` of a
   query with a `LIMIT`. A join that hashes a large table to find few rows gives its key. Of `(a)` and `(a, b)` only the longer stays. A
   condition that no index can serve gives none.
@@ -216,8 +216,8 @@ Azure undid 11% of its automatic index changes, for two reasons: writes had beco
   to that table: an entry put, and one deleted where an indexed column changed.
 
 Counters are the leader's, in memory: 64 candidates of at most 256 bytes for an active database, 16 MiB for a node, those with the least waste leave first.
-Zone replicas send theirs with the messages they already send. A counter goes into the database's catalog when it reaches a tenth of the build's cost and then each time
-it has doubled. So a candidate costs some tens of small writes in its life, however much is read, and a new leader has lost at most half. Such a write doesn't change the catalog's version: no plan is made again for it. An idle database holds none (NFR-E1).
+Zone replicas send theirs with the messages they already send. A counter goes into the database's catalog when it reaches a tenth of what the smallest index costs and then each time
+it has doubled or halved. So a candidate costs some tens of small writes in its life, however much is read, and a new leader has lost at most half. Such a write doesn't change the catalog's version: no plan is made again for it. An idle database holds none (NFR-E1).
 
 ### 5.2 When, and when not any more
 
@@ -265,8 +265,8 @@ use no automatic index; a candidate that only they want stays a suggestion. The 
 | Value | Does |
 |---|---|
 | `off` | counts nothing |
-| `suggest` **(default)** | counts, and lists candidates in `pscale.index_suggestions`: the `CREATE INDEX`, the waste it would have saved, its size, its cost for writes, the statements by fingerprint |
-| `on` | also builds, tries, keeps and drops |
+| `suggest` **(default)** | counts, and lists candidates in `pscale.index_suggestions`: the `CREATE INDEX`, the waste it would have saved, its size and what was written meanwhile. It does so since M11.4 (OQ-112) |
+| `on` | also builds, tries, keeps and drops; refused until that is built |
 
 Why not `on`: an index is stored and billed, and it slows writes. A switch with a measured downside is on by default only once it wins for most
 ([principles](../principles.md#settings-and-switches)). Azure too has creating off for new servers. What would change it is in OQ-96.
@@ -275,7 +275,7 @@ Why not `on`: an index is stored and billed, and it slows writes. A switch with 
 
 - **Never changes an answer or an error,** beyond the order of rows where the statement names none. Its indexes are not unique, so no write fails by them. If one can't be written, because an indexed value is too long,
   it is dropped and the write goes on.
-- **Never touches an index that a person made.** One that is not used for 35 days of use, or whose columns another one begins with, is listed as a suggestion. Those behind a
+- **Never touches an index that a person made.** One that is not used for 42 days of use, or whose columns another one begins with, is listed in `pscale.unused_indexes` (the former so far). Those behind a
   constraint, unique ones, and one that a foreign key's checks use are not listed.
 - **Never shows up in a migration.** ORMs compare the catalog with their models, and would report an unknown index or drop it. Its indexes are not in
   `pg_index`, `pg_class` or a `pg_dump`. `pscale.auto_indexes` lists them, and `EXPLAIN` names them. `ALTER TABLE` treats them as not there: a dropped column takes them along.

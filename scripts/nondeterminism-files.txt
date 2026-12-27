@@ -46,6 +46,7 @@ crates/catalog/tests/checks.rs  sessions define tables on several threads while 
 crates/catalog/tests/define.rs  one session defines tables on another thread while a second reads the newest catalog in parts; only real threads interleave them there
 crates/gateway/tests/support/server.rs  runs the service behind the production listener on a Tokio runtime in its own thread, with a thread that ticks its clock, so blocking clients can talk to it over TCP
 crates/gateway/tests/support/specs.rs  several permutations run at once, each against a server or Postgres of its own, on threads that block on their sockets
+crates/gateway/tests/suggestions.rs  statements that read a table some hundred times run beside each other, each by a blocking client on its thread
 crates/gateway/tests/support/regress.rs  each regression file runs on a thread whose blocking client talks to the server
 crates/gateway/tests/support/oracle.rs  each script of sessions runs on a thread whose blocking clients talk to a server of its own
 crates/gateway/tests/support/ddl.rs  concurrent clients on real threads define tables among writers, as in workload.rs

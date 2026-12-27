@@ -10,7 +10,8 @@ use crate::batch::{Batch, Column};
 use crate::error::Result;
 use crate::expr::Expr;
 use crate::memory::{MemoryBudget, Reservation};
-use crate::ops::{BoxedOp, Context, Operator, Wanted};
+use crate::ops::{BoxedOp, Context, Lacked, Operator, Wanted};
+use crate::plan::SortKey;
 use crate::types::Schema;
 
 /// The most bytes of batches kept ahead of the reader.
@@ -229,6 +230,14 @@ impl Operator for Gather {
 
     fn only(&mut self, keys: &Wanted) -> Result<()> {
         self.op.only(keys)
+    }
+
+    fn lacks(&mut self, columns: &[Option<usize>], keys: &Arc<Lacked>) {
+        self.op.lacks(columns, keys);
+    }
+
+    fn first(&mut self, keys: &[SortKey], rows: u64) {
+        self.op.first(keys, rows);
     }
 }
 

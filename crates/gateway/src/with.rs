@@ -22,6 +22,8 @@ use crate::written::Written;
 pub(crate) struct Ran {
     /// How many rows, those of its `WITH` aside.
     pub(crate) count: u64,
+    /// How many each of its `WITH` wrote, in the order that they ran.
+    pub(crate) beside: Vec<u64>,
     /// Those rows, for `RETURNING`.
     pub(crate) rows: Option<Written>,
     /// Has the init values computed so far.
@@ -66,6 +68,7 @@ async fn beside(
 ) -> Result<()> {
     let mut wrote = write(st, w, catalog, list, ran.values.as_mut()).await?;
     ran.after.extend(wrote.after);
+    ran.beside.push(wrote.count);
     let mut run = match (&w.returning, wrote.rows) {
         (Some(q), Some(rows)) => {
             let mut run = st.run(q, rows)?;

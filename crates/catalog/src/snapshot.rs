@@ -1,6 +1,7 @@
 //! The catalog as of one version.
 
 mod defined;
+mod own;
 mod read;
 mod search;
 

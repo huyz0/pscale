@@ -48,6 +48,7 @@ min_parallel_table_scan_size	blocks 0 715827882	8MB	Sets the minimum amount of t
 parallel_leader_participation	bool	on	Controls whether Gather and Gather Merge also run subplans.
 parallel_setup_cost	real 0 max	1000	Sets the planner's estimate of the cost of starting up worker processes for parallel query.
 parallel_tuple_cost	real 0 max	0.1	Sets the planner's estimate of the cost of passing each tuple (row) from worker to leader backend.
+pscale.auto_index	enum off,suggest	suggest	Counts what scans read for nothing, and lists the indexes that would have saved it in pscale.index_suggestions.
 pscale.fragments	bool	on	Runs pieces of a plan where the rows of their tables are, in a database that is spread over several groups.
 pscale.plan_feedback	bool	on	Orders joins by how many rows filters and joins kept when queries ran.
 pscale.share_plans	bool	on	Uses the plans that other databases of the node with the same schema have made, and gives them its own.

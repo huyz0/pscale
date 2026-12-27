@@ -1,0 +1,3 @@
+# pscale's own functions, written by hand in the form of told.tsv.
+9204	pscale_index_suggestions	t	t		schemaname,tablename,definition,scans,rows_read,rows_found,entries_written,saved_ms,index_bytes	25,25,25,20,20,20,20,701,20
+9206	pscale_unused_indexes	t	t		schemaname,tablename,indexname,days_unused,definition	25,25,25,23,25

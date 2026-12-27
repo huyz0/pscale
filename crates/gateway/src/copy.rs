@@ -359,6 +359,8 @@ impl Session {
         }
         self.notify(&notices, out);
         let (count, after) = done?;
+        let write = &copy.to.write;
+        self.db.advice.wrote(write.table.id, count, &write.kind);
         if let Some(after) = after {
             Box::pin(self.fire(after)).await?;
         }

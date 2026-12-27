@@ -79,6 +79,18 @@ impl TableRef {
 }
 
 impl PhysicalPlan {
+    /// Adds the ids of the indexes that it names.
+    pub(crate) fn indexes(&self, out: &mut Vec<u64>) {
+        if let PhysicalPlan::IndexScan { index, .. }
+        | PhysicalPlan::IndexProbe { index, .. }
+        | PhysicalPlan::Keyed { index, .. } = self
+            && !out.contains(&index.id)
+        {
+            out.push(index.id);
+        }
+        self.children().into_iter().for_each(|p| p.indexes(out));
+    }
+
     /// Whether every materialized view that it reads may be read, which is asked before any row is,
     /// also where none would be.
     pub(crate) fn all_filled(&self) -> crate::Result<()> {

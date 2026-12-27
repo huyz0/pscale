@@ -2,10 +2,11 @@
 
 use std::sync::Arc;
 
-use super::{Context, Cut, Known, Part, Told, Wanted};
+use super::{Context, Cut, Known, Lacked, Part, Told, Wanted};
 use crate::batch::Batch;
 use crate::error::Result;
 use crate::expr::Expr;
+use crate::plan::SortKey;
 use crate::types::Schema;
 
 /// A running operator. It borrows nothing between calls, so a query can
@@ -43,6 +44,14 @@ pub trait Operator {
     fn only(&mut self, _keys: &Wanted) -> Result<()> {
         Ok(())
     }
+
+    /// Says that a join wants the rows with one of `keys` in `columns` only, for which it would have called
+    /// [`only`](Operator::only) had it [found](Operator::finds) them. All its rows are to come nonetheless.
+    /// Goes no further where `finds` is false for another reason than that no index has the columns.
+    fn lacks(&mut self, _columns: &[Option<usize>], _keys: &Arc<Lacked>) {}
+
+    /// Says, before the first batch, that a sort by `keys` keeps the first `rows` rows. All rows are to come nonetheless.
+    fn first(&mut self, _keys: &[SortKey], _rows: u64) {}
 
     /// A copy to run over other parts of the scan that drives this operator,
     /// at the same time on another thread; none if its rows depend on more

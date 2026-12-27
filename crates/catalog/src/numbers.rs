@@ -473,7 +473,7 @@ impl Database {
     }
 }
 
-async fn commit(txn: &Txn) -> Result<(), Error> {
+pub(crate) async fn commit(txn: &Txn) -> Result<(), Error> {
     match txn.commit().await? {
         Ended::Committed => Ok(()),
         Ended::RolledBack => Err(StoreError::Txn(TxnError::SerializationFailure).into()),

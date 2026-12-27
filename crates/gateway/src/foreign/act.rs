@@ -224,6 +224,9 @@ impl Session {
             self.list.finish();
             let wrote = wrote.map_err(|e| act.told(e))?;
             self.take_back();
+            self.db
+                .advice
+                .wrote(write.table.id, wrote.count, &write.kind);
             after.extend(wrote.after);
         }
         Ok(())

@@ -168,6 +168,8 @@ impl Scan {
         if tests.is_empty() || std::mem::replace(&mut self.all_tested, true) {
             return;
         }
+        // Its rows cost less from now on, and an index may stand for more of the filter.
+        self.passed.anew();
         match self.filter.take() {
             Some(Expr::And(v)) => tests.extend(v),
             e => tests.extend(e),
@@ -191,7 +193,7 @@ impl Scan {
 
 impl Access {
     /// What it tests of the rows of `table`.
-    fn tests(&self, table: &crate::plan::TableRef) -> Vec<Expr> {
+    pub(super) fn tests(&self, table: &crate::plan::TableRef) -> Vec<Expr> {
         match self {
             Access::Range {
                 index,

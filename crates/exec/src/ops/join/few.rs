@@ -8,7 +8,7 @@ use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::expr::Expr;
 use crate::memory::MemoryBudget;
-use crate::ops::{BoxedOp, Context, OUT_ROWS, Wanted, WantedKeys};
+use crate::ops::{BoxedOp, Context, Lacked, OUT_ROWS, Wanted, WantedKeys};
 use crate::plan::JoinKind;
 use crate::types::Datum;
 
@@ -96,7 +96,15 @@ impl Join {
         let left = self.left.schema();
         let same = |(k, e): (usize, &Expr)| column(e).filter(|i| left[*i].ty == ty(k));
         let columns: Vec<_> = self.left_keys.iter().enumerate().map(same).collect();
-        if !self.left.finds(&columns) {
+        let finds = self.left.finds(&columns);
+        // Nobody to tell.
+        if !finds && !cx.env.session.is_some_and(|s| s.server().is_some()) {
+            return Ok(false);
+        }
+        if !finds {
+            let keys = Arc::new(Lacked::new(self.build.rows as u64));
+            self.left.lacks(&columns, &keys);
+            self.lacked = Some(keys);
             return Ok(false);
         }
         let key = |(c, place): (_, &Option<usize>)| place.map(|_| c);
@@ -108,6 +116,13 @@ impl Join {
         self.left.only(&Wanted { columns, keys })?;
         self.ahead = None;
         Ok(true)
+    }
+
+    /// Gives a long scan of the left side the keys that it would count the rows of.
+    pub(super) fn answer(&self) {
+        if let Some(keys) = &self.lacked {
+            keys.answer(&self.build.keys);
+        }
     }
 
     /// Reads on in the left side, its rows together in the batch to probe, until it is over or has

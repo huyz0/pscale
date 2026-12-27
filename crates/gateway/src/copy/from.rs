@@ -24,7 +24,7 @@ const TOGETHER: usize = 64 << 10;
 
 /// A `COPY FROM` that waits for rows.
 pub(crate) struct CopyIn {
-    to: Destination,
+    pub(super) to: Destination,
     from: From,
     /// The beginning of a row whose end has not come yet, charged to the statement.
     rest: Vec<u8>,

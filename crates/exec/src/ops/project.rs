@@ -4,11 +4,12 @@ use std::sync::Arc;
 
 use super::basic::{only_take_numbers, set};
 use super::prefix::{Stop, first_failure};
-use super::{BoxedOp, Context, Cut, Known, Operator, Part, Told, Wanted};
+use super::{BoxedOp, Context, Cut, Known, Lacked, Operator, Part, Told, Wanted};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::eval::{Val, eval, per_row};
 use crate::expr::Expr;
+use crate::plan::SortKey;
 use crate::scalar::eval::Env;
 use crate::types::{Datum, Schema};
 
@@ -293,6 +294,28 @@ impl Operator for Project {
             columns: self.below(&keys.columns),
             keys: Arc::clone(&keys.keys),
         })
+    }
+
+    fn lacks(&mut self, columns: &[Option<usize>], keys: &Arc<Lacked>) {
+        if !self.list.exprs.iter().any(Expr::is_volatile) {
+            self.input.lacks(&self.below(columns), keys);
+        }
+    }
+
+    fn first(&mut self, keys: &[SortKey], rows: u64) {
+        let below = |k: &SortKey| {
+            let Expr::Column(c) = k.expr else {
+                return None;
+            };
+            let expr = self.list.exprs.get(c)?;
+            matches!(expr, Expr::Column(_)).then(|| SortKey {
+                expr: expr.clone(),
+                ..k.clone()
+            })
+        };
+        if let Some(keys) = keys.iter().map(below).collect::<Option<Vec<_>>>() {
+            self.input.first(&keys, rows);
+        }
     }
 
     fn fork(&self, known: &Known) -> Option<BoxedOp> {

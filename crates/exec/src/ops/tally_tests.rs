@@ -6,7 +6,6 @@ use std::sync::Mutex;
 use super::*;
 use crate::batch::{Batch, Column};
 use crate::ops::WantedKeys;
-use crate::plan::SortKey;
 use crate::testgen::source::MemSource;
 use crate::types::{Datum, SqlType};
 
@@ -68,6 +67,14 @@ impl Operator for Fake {
 
     fn fields(&mut self, _: usize, _: Vec<Expr>) {
         self.note("fields");
+    }
+
+    fn lacks(&mut self, _: &[Option<usize>], _: &Arc<Lacked>) {
+        self.note("lacks");
+    }
+
+    fn first(&mut self, _: &[SortKey], _: u64) {
+        self.note("first");
     }
 
     fn only(&mut self, _: &Wanted) -> Result<()> {
@@ -186,7 +193,10 @@ fn it_passes_on_what_it_is_told_and_notes_that_rows_are_left_out() {
     c.all();
     c.bound(1);
     c.fields(0, vec![]);
-    assert_eq!(since(), ["rest", "expect", "all", "bound", "fields"]);
+    c.lacks(&[], &Arc::new(Lacked::new(1)));
+    c.first(&[], 1);
+    let all = ["rest", "expect", "all", "bound", "fields", "lacks", "first"];
+    assert_eq!(since(), all);
     read(&mut c, 9);
     assert_eq!(c.told().dropped, 2);
     assert!(!c.again(), "it has none left, and says so");

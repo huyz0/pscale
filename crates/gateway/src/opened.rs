@@ -136,6 +136,22 @@ impl<T: Used> Opened<T> {
         }
     }
 
+    /// Those of the open ones for which `is` says so.
+    pub(crate) fn those(&self, is: impl Fn(&T) -> bool) -> Vec<Arc<T>> {
+        let (mut from, mut out) = (Unbounded, Vec::new());
+        loop {
+            let all = self.all();
+            let mut seen = 0;
+            for (id, slot) in all.range((from, Unbounded)).take(STEP) {
+                (seen, from) = (seen + 1, Excluded(*id));
+                out.extend(slot.db.get().filter(|db| is(db)).cloned());
+            }
+            if seen < STEP {
+                return out;
+            }
+        }
+    }
+
     /// How many are open.
     pub(crate) fn len(&self) -> usize {
         self.all().values().filter(|s| s.db.initialized()).count()

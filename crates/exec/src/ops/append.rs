@@ -8,6 +8,7 @@ use super::{BoxedOp, Context, Cut, Operator};
 use crate::batch::Batch;
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::Expr;
+use crate::plan::SortKey;
 use crate::types::{Field, Schema};
 
 /// The rows of several inputs, one input after the other.
@@ -81,6 +82,10 @@ impl Operator for Append {
 
     fn cut(&mut self, cut: Cut) {
         self.inputs.iter_mut().for_each(|i| i.cut(cut.clone()));
+    }
+
+    fn first(&mut self, keys: &[SortKey], rows: u64) {
+        self.inputs.iter_mut().for_each(|i| i.first(keys, rows));
     }
 
     fn fields(&mut self, column: usize, names: Vec<Expr>) {
