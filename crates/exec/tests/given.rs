@@ -28,6 +28,7 @@ fn run(root: P, budget: &MemoryBudget) -> Run {
         interrupt: None,
         helpers: None,
         watch: None,
+        learns: None,
     };
     let ready = Arc::new(Ready::lending(Query { init, root }));
     Run::new(ready, settings, Arc::new(MemSource::new())).expect("a run")

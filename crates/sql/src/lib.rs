@@ -10,6 +10,7 @@ mod depth;
 mod division;
 mod error;
 pub mod explain;
+pub mod feedback;
 mod ffi;
 pub mod foreign;
 pub mod parse;

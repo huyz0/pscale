@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::plan::pins::is_held;
-use pscale_exec::plan::{InitValue, JoinKind, PhysicalPlan as P, code};
+use pscale_exec::plan::{InitValue, JoinKind, PhysicalPlan as P, Query, code};
 use pscale_exec::types::Datum;
 
 use super::paths::map_children;
@@ -123,6 +123,15 @@ pub(super) fn gather(root: &mut P, init: &mut [InitValue], places: &Places) {
         }
     }
     one(root);
+}
+
+/// Whether pieces of `query` run elsewhere.
+pub(super) fn is_in(query: &Query) -> bool {
+    fn below(p: &P) -> bool {
+        matches!(p, P::Gather { .. }) || p.children().into_iter().any(below)
+    }
+    let init = query.init.iter().flat_map(InitValue::plans);
+    init.chain([&query.root]).any(below)
 }
 
 pub(super) fn nothing() -> P {

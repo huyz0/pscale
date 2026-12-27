@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::crew::Shared;
 use super::few::{FEW, Few, First, Kept, table};
 use super::source::{Matched, Sought};
-use super::{Again, BoxedOp, Context, Operator, Told, Wanted, Watch, build_shared};
+use super::{Again, BoxedOp, Context, Eyes, Operator, Told, Wanted, Watch, build_shared};
 use crate::batch::Batch;
 use crate::error::Result;
 use crate::expr::Expr;
@@ -69,12 +69,11 @@ impl Matching {
     }
 
     fn build(&self, of: &Again, shared: Option<&Arc<Shared>>) -> Result<BoxedOp> {
-        let mut op = build_shared(
-            &of.plan,
-            &of.node,
-            &self.budget,
-            (shared, self.watch.as_ref()),
-        )?;
+        let eyes = Eyes {
+            watch: self.watch.as_ref(),
+            tally: None,
+        };
+        let mut op = build_shared(&of.plan, &of.node, &self.budget, (shared, eyes))?;
         if let Some(rows) = self.bound {
             op.bound(rows);
         }

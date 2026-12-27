@@ -76,6 +76,7 @@ fn all_settings() -> Vec<PlanSettings> {
             seqscan: m & 2 != 0,
             hashjoin: m & 4 != 0,
             nestloop: m & 8 != 0,
+            feedback: true,
             join_order: None,
             fragments: true,
         })

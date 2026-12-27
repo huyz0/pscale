@@ -26,6 +26,7 @@ fn table(id: u64) -> TableRef {
         id,
         name: if id == 1 { "t" } else { "u" }.into(),
         short: None,
+        scan: 0,
         heap: 0,
         alias: None,
         columns: vec![
@@ -214,6 +215,7 @@ fn run_plan(
         interrupt: None,
         helpers: None,
         watch: None,
+        learns: None,
     };
     let asked = Arc::default();
     let source = Changing {

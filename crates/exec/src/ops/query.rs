@@ -5,20 +5,22 @@
 //! it (and never raises its `21000`).
 
 use std::cell::RefCell;
-use std::ops::Deref;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use super::common::{self, Rows};
 use super::crew::{Helpers, Shared};
 use super::each::{Kept, more_than_one};
-use super::{BoxedOp, Context, Node, Operator, TableSource, Watch, build, build_shared, check};
+use super::ready::{Checked, Ready};
+use super::tally::Tally;
+use super::{
+    BoxedOp, Context, Eyes, Learns, Operator, TableSource, Watch, build, build_shared, check,
+};
 use crate::batch::{Batch, Sel};
 use crate::error::{ExecError, Result, SqlState};
 use crate::eval::Val;
 use crate::interrupt::Interrupt;
 use crate::memory::{MemoryBudget, Reservation};
-use crate::plan::{InitValue, PhysicalPlan, Query, Strength};
+use crate::plan::{InitValue, Query};
 use crate::scalar::Style;
 use crate::scalar::eval::{Env, Init, LazyValues, Patterns, eval_row};
 use crate::scalar::session::Session;
@@ -95,9 +97,26 @@ pub(super) struct Lazy<'q> {
     pub(super) budget: &'q MemoryBudget,
     pub(super) shared: Option<&'q Arc<Shared>>,
     pub(super) watch: Option<&'q Watch>,
+    tally: Option<&'q Tally>,
 }
 
 impl Lazy<'_> {
+    /// Who looks at a plan that runs once.
+    pub(super) fn eyes(&self) -> Eyes<'_> {
+        Eyes {
+            watch: self.watch,
+            tally: self.tally,
+        }
+    }
+
+    /// Who looks at one that runs any number of times.
+    pub(super) fn watched(&self) -> Eyes<'_> {
+        Eyes {
+            watch: self.watch,
+            tally: None,
+        }
+    }
+
     pub(super) fn context(&self) -> Context<'_> {
         Context {
             env: Env {
@@ -129,7 +148,7 @@ impl Lazy<'_> {
         match &self.init[index] {
             InitValue::Expr(e) => eval_row(e, &[], &cx.env),
             InitValue::Subquery(p) => {
-                let mut op = build_shared(p, &check(p)?, self.budget, (self.shared, self.watch))?;
+                let mut op = build_shared(p, &check(p)?, self.budget, (self.shared, self.eyes()))?;
                 let mut b = Batch::empty();
                 let mut value = None;
                 while op.next(&cx, &mut b)? {
@@ -196,99 +215,12 @@ impl LazyValues for Lazy<'_> {
     }
 }
 
-/// What a plan is found to be when it is checked.
-#[derive(Debug)]
-struct Checked {
-    root: Node,
-    readers: Vec<usize>,
-}
-
 fn heap_bytes(d: &Datum) -> usize {
     d.bytes().map_or(0, <[u8]>::len)
 }
 
-/// A query with what checking it for the executor found, kept from its first
-/// [`Run`] for the next ones: a cached plan is checked once.
-#[derive(Debug)]
-pub struct Ready {
-    query: Query,
-    /// Whether others read its init values too, any number of times ([`Run::swap_values`]).
-    lends: bool,
-    /// The tables whose rows it locks, and how.
-    locks: Vec<(u64, Strength)>,
-    checked: OnceLock<Result<Checked>>,
-    quick: AtomicBool,
-}
-
-impl Ready {
-    /// `query`, not checked yet.
-    pub fn new(query: Query) -> Ready {
-        let mut locks = Vec::new();
-        let init = query.init.iter().flat_map(InitValue::plans);
-        init.chain([&query.root]).for_each(|p| p.locks(&mut locks));
-        Ready {
-            query,
-            locks,
-            lends: false,
-            checked: OnceLock::new(),
-            quick: AtomicBool::new(false),
-        }
-    }
-
-    /// The same, whose runs lend their init values to runs of other queries: their rows are kept
-    /// to the end.
-    pub fn lending(query: Query) -> Ready {
-        Ready {
-            lends: true,
-            ..Ready::new(query)
-        }
-    }
-
-    /// The tables whose rows it locks, by id, and how strongly.
-    pub fn locks(&self) -> &[(u64, Strength)] {
-        &self.locks
-    }
-
-    /// What [`Ready::set_quick`] was last told; false before that.
-    pub fn is_quick(&self) -> bool {
-        self.quick.load(Ordering::Relaxed)
-    }
-
-    /// Keeps for the next runs whether this one was quick, as whoever runs the query sees it.
-    pub fn set_quick(&self, quick: bool) {
-        if self.is_quick() != quick {
-            self.quick.store(quick, Ordering::Relaxed);
-        }
-    }
-
-    fn checked(&self) -> Result<&Checked> {
-        let checked = self.checked.get_or_init(|| {
-            self.query.schema()?;
-            let init = self.query.init.iter().flat_map(InitValue::plans);
-            { init.chain([&self.query.root]) }.try_for_each(PhysicalPlan::all_filled)?;
-            let mut readers = common::readers(&self.query);
-            if self.lends {
-                readers.fill(usize::MAX);
-            }
-            Ok(Checked {
-                root: check(&self.query.root)?,
-                readers,
-            })
-        });
-        checked.as_ref().map_err(Clone::clone)
-    }
-}
-
-impl Deref for Ready {
-    type Target = Query;
-
-    fn deref(&self) -> &Query {
-        &self.query
-    }
-}
-
 /// What a [`Run`] reads besides its tables.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Settings {
     /// `$1` is `params[0]`.
     pub params: Arc<[Datum]>,
@@ -306,6 +238,8 @@ pub struct Settings {
     pub helpers: Option<Helpers>,
     /// Who counts what its nodes do. No helper takes part then.
     pub watch: Option<Arc<Watch>>,
+    /// Who is told how many rows its pieces gave ([`Ready::counting`]).
+    pub learns: Option<Arc<dyn Learns>>,
 }
 
 /// A query being read a batch at a time. It owns everything it needs, so
@@ -318,6 +252,7 @@ pub struct Run {
     kept: Values,
     op: BoxedOp,
     shared: Option<Arc<Shared>>,
+    tally: Option<Box<Tally>>,
     started: bool,
 }
 
@@ -326,7 +261,7 @@ fn lazy<'q>(
     kept: &'q Values,
     s: &'q Settings,
     source: &'q dyn TableSource,
-    shared: Option<&'q Arc<Shared>>,
+    (shared, tally): (Option<&'q Arc<Shared>>, Option<&'q Tally>),
 ) -> Lazy<'q> {
     Lazy {
         init: &query.init,
@@ -345,6 +280,7 @@ fn lazy<'q>(
         budget: &s.budget,
         shared,
         watch: s.watch.as_deref(),
+        tally,
     }
 }
 
@@ -361,8 +297,18 @@ impl Run {
             .clone()
             .filter(|h| h.most > 0 && settings.watch.is_none());
         let shared = helpers.map(|h| Arc::new(Shared::new(h, &settings, &source, &query)));
-        let Checked { root, readers } = query.checked()?;
-        let with = (shared.as_ref(), settings.watch.as_deref());
+        let Checked {
+            root,
+            readers,
+            pieces,
+        } = query.checked()?;
+        let counts = settings.learns.is_some() && !pieces.is_empty();
+        let tally = counts.then(|| Box::new(Tally::new(pieces, query.pieces().len())));
+        let eyes = Eyes {
+            watch: settings.watch.as_deref(),
+            tally: tally.as_deref(),
+        };
+        let with = (shared.as_ref(), eyes);
         Ok(Run {
             kept: Values::new(
                 &query,
@@ -372,6 +318,7 @@ impl Run {
             ),
             op: build_shared(&query.root, root, &settings.budget, with)?,
             shared,
+            tally,
             query,
             settings,
             source,
@@ -408,7 +355,7 @@ impl Run {
             return Ok(());
         }
         let source = &*self.source;
-        let shared = self.shared.as_ref();
+        let shared = (self.shared.as_ref(), self.tally.as_deref());
         lazy(&self.query, &self.kept, &self.settings, source, shared).start()
     }
 
@@ -418,9 +365,16 @@ impl Run {
     pub fn next(&mut self, out: &mut Batch) -> Result<bool> {
         self.start()?;
         let source = &*self.source;
-        let shared = self.shared.as_ref();
+        let shared = (self.shared.as_ref(), self.tally.as_deref());
         let lazy = lazy(&self.query, &self.kept, &self.settings, source, shared);
-        self.op.next(&lazy.context(), out)
+        let more = self.op.next(&lazy.context(), out)?;
+        if !more
+            && let Some(tally) = self.tally.take()
+            && let Some(learns) = &self.settings.learns
+        {
+            learns.ended(&tally.gave());
+        }
+        Ok(more)
     }
 
     /// Lets go of what others may need until the next [`Run::next`], which may be long in coming.
@@ -459,6 +413,7 @@ pub fn run_query(
         budget,
         shared: None,
         watch: None,
+        tally: None,
     };
     lazy.start()?;
     let mut op = build(&q.root, budget)?;

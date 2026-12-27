@@ -106,6 +106,7 @@ pub(crate) fn copy_from(
         params: Vec::new(),
         next_col: b.next_col,
         sizes: Sizes::default(),
+        history: None,
         views: b.views,
     })
 }

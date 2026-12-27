@@ -306,7 +306,7 @@ fn dynamic_programming_finds_the_brute_force_optimum() {
                     edges.push((a.min(b), a.max(b), 1.0 / (1 + rng.next() % 50) as f64));
                 }
             }
-            let (dp, greedy, brute) = super::joinorder::test_group(&rows, &edges);
+            let (dp, greedy, brute) = super::joinorder::tests::test_group(&rows, &edges);
             assert!(
                 (dp.cost - brute).abs() <= brute * 1e-9,
                 "{rows:?} {edges:?}: {} vs {brute}",

@@ -100,6 +100,8 @@ impl PlanCache {
             template_hash: None,
             bytes: planned.bytes(),
             used: false,
+            apart: 0,
+            aparts: false,
         });
     }
 }

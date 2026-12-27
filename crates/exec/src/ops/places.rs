@@ -3,7 +3,9 @@
 use std::sync::Arc;
 
 use super::crew::Shared;
-use super::{Again, BoxedOp, Context, Operator, Pieces, Rows, TableSource, Watch, build_shared};
+use super::{
+    Again, BoxedOp, Context, Eyes, Operator, Pieces, Rows, TableSource, Watch, build_shared,
+};
 use crate::batch::Batch;
 use crate::error::Result;
 use crate::memory::MemoryBudget;
@@ -57,8 +59,17 @@ impl Places {
 
     fn begin(&self, cx: &Context<'_>) -> Result<State> {
         let build = |shared: Option<&Arc<Shared>>| {
-            let with = (shared, self.with.1.as_ref());
-            build_shared(&self.plan.plan, &self.plan.node, &self.budget, with)
+            let eyes = Eyes {
+                watch: self.with.1.as_ref(),
+                // Others make some of its rows, and tell no counts.
+                tally: None,
+            };
+            build_shared(
+                &self.plan.plan,
+                &self.plan.node,
+                &self.budget,
+                (shared, eyes),
+            )
         };
         let shared = self.with.0.as_ref();
         let Some(Pieces { here, mut there }) = cx.source.pieces(&self.plan.plan, &cx.env)? else {

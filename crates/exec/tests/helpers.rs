@@ -109,9 +109,6 @@ fn every_aggregate_that_adds_up_does() {
     let int = SqlType::INT4;
     let col = |name, ty| Field::new(name, ty, true);
     let t = TableRef {
-        alias: None,
-        id: 1,
-        name: "t".into(),
         columns: vec![
             col("i", int),
             col("b", SqlType::BOOL),
@@ -121,8 +118,7 @@ fn every_aggregate_that_adds_up_does() {
             col("n", SqlType::NUMERIC),
         ],
         primary_key: vec![],
-        short: None,
-        heap: 0,
+        ..suite::table()
     };
     use AggFunc as F;
     let of = |f, c| (AggExpr::new(f, Some(Expr::Column(c))), "a".into());
@@ -390,6 +386,7 @@ fn a_query_given_up_halfway_gives_everything_back() {
                     interrupt: Some(Arc::clone(&interrupt)),
                     helpers: Some(eager(Arc::clone(pool) as _)),
                     watch: None,
+                    learns: None,
                 };
                 let query = Query {
                     init: vec![],
@@ -424,16 +421,12 @@ fn a_query_given_up_halfway_gives_everything_back() {
 #[test]
 fn helpers_read_the_same_fields_of_documents() {
     let t = TableRef {
-        alias: None,
-        id: 1,
-        name: "t".into(),
         columns: vec![
             Field::new("id", SqlType::INT8, false),
             Field::new("d", SqlType::JSONB, true),
         ],
         primary_key: vec![0],
-        short: None,
-        heap: 0,
+        ..suite::table()
     };
     let rows: Vec<Vec<Datum>> = (0..20_000)
         .map(|i| {

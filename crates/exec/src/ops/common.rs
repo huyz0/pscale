@@ -311,7 +311,7 @@ impl Lazy<'_> {
                     p,
                     &check(p)?,
                     self.budget,
-                    (self.shared, self.watch),
+                    (self.shared, self.eyes()),
                 )?),
                 InitValue::Recursion(r) => From::Loop(Box::new(Loop::new(self, index, r)?)),
                 _ => return Err(itself()),

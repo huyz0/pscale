@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use super::checked::Again;
 use super::common::copy;
-use super::{BoxedOp, Building, Context, Found, Operator, ToLock};
+use super::{BoxedOp, Building, Context, Eyes, Found, Operator, ToLock};
 use crate::batch::{BATCH_ROWS, Batch, Column, Sel};
 use crate::error::Result;
 use crate::memory::{MemoryBudget, Reservation};
@@ -306,7 +306,7 @@ impl LooksAgain {
                     shared: None,
                     step: &self.works,
                     // The plan that is shown has no part in it.
-                    watch: None,
+                    eyes: Eyes::default(),
                 };
                 op.insert(with.whole(&self.plan.plan, &self.plan.node)?)
             }

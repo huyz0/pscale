@@ -92,6 +92,7 @@ fn entries_give_the_rows_they_cover_whichever_way_they_are_read() {
         columns: ["id", "a", "b"].map(field).into(),
         primary_key: vec![0],
         short: None,
+        scan: 0,
         heap: 0,
     };
     let index = IndexRef {
@@ -175,6 +176,7 @@ fn entries_give_the_rows_they_cover_whichever_way_they_are_read() {
 fn keys_give_the_rows_that_a_search_is_sure_of() {
     let field = |name: &str| Field::new(name, SqlType::INT4, false);
     let table = TableRef {
+        scan: 0,
         heap: 0,
         short: None,
         alias: None,

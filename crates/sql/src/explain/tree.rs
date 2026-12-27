@@ -5,8 +5,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
 use pscale_exec::expr::Expr as X;
-use pscale_exec::ops::Seen;
-use pscale_exec::plan::{Beside, InitValue, Match, PhysicalPlan as P, Query, TableRef};
+use pscale_exec::ops::{Ready, Seen};
+use pscale_exec::plan::{Beside, InitValue, Match, PhysicalPlan as P, TableRef};
 use pscale_exec::scalar::Style;
 use pscale_exec::types::Field;
 
@@ -17,6 +17,9 @@ use super::{Options, Ran, Shown};
 use crate::error::{SqlError, SqlResult};
 use crate::plan::from_exec;
 use crate::plan::program::{Part, Program, Write, WriteKind};
+
+/// Where the rows of a node come from, if they are no guess.
+const COUNTED: &str = "Rows From";
 
 /// What a statement's nodes are made of.
 pub(super) struct Tree<'a> {
@@ -62,7 +65,7 @@ fn relations(p: &P) -> usize {
 /// One query's nodes.
 pub(super) struct Nodes<'a> {
     pub tree: &'a Tree<'a>,
-    pub query: &'a Query,
+    pub query: &'a Ready,
     pub init: &'a [InitValue],
     /// The writes of its `WITH`.
     pub parts: Vec<&'a Part>,
@@ -459,6 +462,13 @@ impl<'a> Nodes<'a> {
         }
         n.after.append(&mut asked);
         n.seen = seen;
+        let places = self.query.places(p).into_iter();
+        for rows in places.filter_map(|i| *self.tree.shown.given.get(i)?) {
+            n.cost.rows = rows.round().max(1.0);
+            if self.tree.options.verbose && !n.has(COUNTED) {
+                n.set(COUNTED, String::from("earlier runs"));
+            }
+        }
         n.cost.width = width(&columns(p)?);
         Ok(n)
     }

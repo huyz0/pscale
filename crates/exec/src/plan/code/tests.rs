@@ -39,6 +39,7 @@ fn table() -> TableRef {
         primary_key: vec![0],
         short: Some(Short::new(1, lacked).unwrap().into()),
         heap: 3,
+        scan: 0,
     }
 }
 

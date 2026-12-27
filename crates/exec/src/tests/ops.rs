@@ -22,6 +22,7 @@ pub(super) fn table(schema: Vec<Field>) -> TableRef {
         columns: schema,
         primary_key: vec![],
         short: None,
+        scan: 0,
         heap: 0,
     }
 }

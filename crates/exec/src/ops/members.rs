@@ -25,7 +25,7 @@ impl Members {
     pub(super) fn new(lazy: &Lazy<'_>, plan: &PhysicalPlan) -> Result<Members> {
         let node = check(plan)?;
         let ty = node.schema[0].ty;
-        let mut op = build_shared(plan, &node, lazy.budget, (lazy.shared, lazy.watch))?;
+        let mut op = build_shared(plan, &node, lazy.budget, (lazy.shared, lazy.eyes()))?;
         let mut m = Members {
             values: Distinct::new(ty)?,
             any: false,

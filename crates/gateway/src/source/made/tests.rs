@@ -20,6 +20,7 @@ const KINDS: [TypeKind; 9] = [
 fn table() -> TableRef {
     let field = |kind: &TypeKind| Field::new("c", SqlType::of(*kind), true);
     TableRef {
+        scan: 0,
         heap: 0,
         short: None,
         alias: None,

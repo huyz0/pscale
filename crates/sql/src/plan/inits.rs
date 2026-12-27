@@ -8,7 +8,7 @@ use pscale_exec::types::Field;
 
 use super::build::{self, Builder};
 use super::joined::Beside;
-use super::{PlanSettings, Sizes, estimate, prepare, reorder};
+use super::{By, estimate, prepare, reorder};
 use crate::bind::Statement;
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{ColId, JoinKind, Rel};
@@ -133,11 +133,7 @@ fn note(rel: &mut Rel, rows: &[f64]) {
 }
 
 /// Prepares every init and then what reads them, `rest`.
-pub(super) fn prepare_all(
-    inits: &mut [Init],
-    rest: &mut Rel,
-    by: (&Sizes, &PlanSettings),
-) -> SqlResult<()> {
+pub(super) fn prepare_all(inits: &mut [Init], rest: &mut Rel, by: By<'_>) -> SqlResult<()> {
     let mut rows: Vec<f64> = Vec::with_capacity(inits.len());
     let ready = |rel: &mut Rel, rows: &[f64]| -> SqlResult<f64> {
         if !rows.is_empty() {

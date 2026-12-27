@@ -200,6 +200,7 @@ mod tests {
             columns: Vec::new(),
             primary_key: Vec::new(),
             short: None,
+            scan: 0,
             heap: 0,
         }
     }

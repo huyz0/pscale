@@ -3,6 +3,7 @@
 use pscale_exec::sets::{Records, Search, SetFunc};
 
 use super::first::has_one_value;
+use crate::catalog::TableDef;
 use crate::ir::{ArrayForm, ColId, Expr, JoinKind, Rel, SetCall, Value};
 use crate::pgcat::pg;
 
@@ -46,10 +47,15 @@ fn set_rows(s: &SetCall) -> f64 {
     }
 }
 
+/// The rows that `table` is taken to have.
+pub(crate) fn rows_of(table: &TableDef) -> f64 {
+    table.rows.filter(|n| *n >= 0.0).unwrap_or(DEFAULT_ROWS)
+}
+
 /// Estimated rows of `r`.
 pub(crate) fn rows(r: &Rel) -> f64 {
     match r {
-        Rel::Scan { table, .. } => table.rows.filter(|n| *n >= 0.0).unwrap_or(DEFAULT_ROWS),
+        Rel::Scan { table, .. } => rows_of(table),
         Rel::Values { rows, .. } => rows.len() as f64,
         Rel::Ranking { .. } => 1.0,
         Rel::Filter { input, pred } => rows(input) * selectivity(pred, input),

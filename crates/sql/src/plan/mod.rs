@@ -17,6 +17,8 @@ mod hashkeys;
 mod implied;
 mod inits;
 mod interval;
+mod joincond;
+mod joincost;
 mod joined;
 mod joinorder;
 mod keyed;
@@ -88,6 +90,7 @@ use pscale_exec::plan::{PhysicalPlan as P, Query};
 use crate::bind::names::Names;
 use crate::bind::{Bound, Statement};
 use crate::error::{SqlError, SqlResult};
+use crate::feedback::Notes;
 use crate::ir::{ColId, Rel};
 pub(crate) use sizes::{Sizes, tables};
 
@@ -95,6 +98,8 @@ use inits::Init;
 use program::Views;
 
 pub use build::table_ref;
+pub(crate) use estimate::rows_of;
+pub(crate) use generic::plan_for;
 pub use generic::{Generic, plan_generic};
 pub(crate) use interval::interval_literal;
 pub use lower::from_exec;
@@ -205,11 +210,12 @@ fn renumber(e: &mut X, f: &dyn Fn(usize) -> usize) {
 }
 
 /// A relation rewritten for planning: filters pushed down, inner joins reordered.
-fn prepare(rel: Rel, (sizes, settings): (&Sizes, &PlanSettings)) -> SqlResult<Rel> {
+fn prepare(rel: Rel, by: By<'_>) -> SqlResult<Rel> {
     let mut rel = pushdown::push(rel);
     fields::read(&mut rel);
-    sizes.note(&mut rel);
-    Ok(joinorder::order(rel, settings.join_order.as_deref()))
+    by.sizes.note(&mut rel);
+    let force = by.settings.join_order.as_deref();
+    Ok(joinorder::order(rel, force, by.notes))
 }
 
 /// What the statement reads its rows from.
@@ -236,6 +242,8 @@ pub struct PlanSettings {
     pub nestloop: bool,
     /// `pscale.fragments`: pieces of a plan run where the rows of their tables are.
     pub fragments: bool,
+    /// `pscale.plan_feedback`: joins are ordered by what filters and joins kept when queries ran.
+    pub feedback: bool,
     /// A fixed left-deep order for every inner-join tree of exactly this many relations, by
     /// their position in the query; for plan forcing in tests.
     pub join_order: Option<Vec<usize>>,
@@ -249,7 +257,27 @@ impl Default for PlanSettings {
             hashjoin: true,
             nestloop: true,
             fragments: true,
+            feedback: true,
             join_order: None,
+        }
+    }
+}
+
+/// What a statement is planned by.
+#[derive(Clone, Copy)]
+pub(crate) struct By<'a> {
+    pub sizes: &'a Sizes,
+    pub settings: &'a PlanSettings,
+    /// What was counted, and what the plan is to count.
+    pub notes: Option<&'a Notes>,
+}
+
+impl<'a> By<'a> {
+    pub(crate) fn new(bound: &'a Bound, settings: &'a PlanSettings) -> By<'a> {
+        By {
+            sizes: &bound.sizes,
+            settings,
+            notes: None,
         }
     }
 }
@@ -261,7 +289,7 @@ pub fn plan(bound: &Bound) -> SqlResult<Query> {
 
 /// Plans `bound` under `settings`.
 pub fn plan_with(bound: &Bound, settings: &PlanSettings) -> SqlResult<Query> {
-    let by = (&bound.sizes, settings);
+    let by = By::new(bound, settings);
     Ok(plan_statement(bound.stmt.clone(), bound.next_col, by)?.0)
 }
 
@@ -280,7 +308,7 @@ pub(crate) fn do_update(stmt: &mut Statement) -> Option<&mut Statement> {
 pub(crate) fn plan_statement(
     stmt: Statement,
     next_col: ColId,
-    by: (&Sizes, &PlanSettings),
+    by: By<'_>,
 ) -> SqlResult<(Query, Views)> {
     plan_named(stmt, next_col, by, None)
 }
@@ -289,7 +317,7 @@ pub(crate) fn plan_statement(
 pub(crate) fn plan_named(
     mut stmt: Statement,
     next_col: ColId,
-    by: (&Sizes, &PlanSettings),
+    by: By<'_>,
     names: Option<&Names>,
 ) -> SqlResult<(Query, Views)> {
     let mut inits = subquery::Inits::new(next_col);
@@ -300,6 +328,8 @@ pub(crate) fn plan_named(
     inits::prepare_all(&mut inits, source(&mut stmt), by)?;
     let recheck = beside.as_mut().and_then(|b| b.recheck.as_mut());
     for rel in recheck.into_iter().chain(do_update(&mut stmt).map(source)) {
+        // Their rows are those of one row, not of the statement.
+        let by = By { notes: None, ..by };
         *rel = prepare(std::mem::replace(rel, crate::bind::one_row()), by)?;
     }
     let needed = prune::needed(&mut stmt, &mut inits, &mut beside);
@@ -315,6 +345,7 @@ pub(crate) fn plan_named(
     let mut b = build::Builder {
         names,
         needed,
+        notes: by.notes,
         beside_sets: sets,
         ..build::Builder::default()
     };
@@ -335,7 +366,7 @@ pub(crate) fn plan_named(
     };
     let folding = pscale_exec::expr::Folding::default();
     let choose = |p: &mut P| {
-        *p = paths::choose(std::mem::replace(p, gather::nothing()), ways, by.1);
+        *p = paths::choose(std::mem::replace(p, gather::nothing()), ways, by.settings);
     };
     let plans = init.iter_mut().flat_map(|v| v.plans_mut());
     for p in plans.chain([&mut root]) {
@@ -349,7 +380,7 @@ pub(crate) fn plan_named(
         looked_at.into_iter().for_each(choose);
         quals::order_quals(p);
     }
-    if by.1.fragments {
+    if by.settings.fragments {
         gather::gather(&mut root, &mut init, &b.places);
     }
     Ok((Query { init, root }, views))

@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use pscale_catalog::Snapshot;
+use pscale_sql::feedback::History;
 use pscale_sql::{Catalog, Constraint, Division, TableDef, ViewDef};
 use pscale_store::{Txn, Weight};
 
@@ -40,6 +41,11 @@ impl Sizes {
         all.get(&table).copied()
     }
 
+    /// The rows that `table` had when they were asked for last.
+    pub(crate) fn last(&self, table: u32) -> Option<f64> {
+        self.get(table).map(|s| s.rows)
+    }
+
     /// Notes that `table` has `rows` at `at`.
     fn note(&self, table: u32, rows: f64, at: Instant) {
         let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
@@ -58,6 +64,7 @@ impl Sizes {
 pub(crate) struct Sized<'a> {
     pub(crate) catalog: &'a Snapshot,
     pub(crate) sizes: &'a Sizes,
+    pub(crate) history: &'a Arc<History>,
     pub(crate) txn: &'a Arc<Txn>,
     pub(crate) stop: &'a Arc<Stop>,
     pub(crate) db: u64,
@@ -164,6 +171,10 @@ impl Catalog for Sized<'_> {
 
     fn schema_exists(&self, schema: &str) -> bool {
         self.catalog.schema_exists(schema)
+    }
+
+    fn history(&self) -> Option<Arc<History>> {
+        Some(Arc::clone(self.history))
     }
 
     fn rows(&self, table: &TableDef) -> Option<f64> {

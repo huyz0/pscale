@@ -15,12 +15,13 @@ use pscale_exec::plan::{InitValue, PhysicalPlan as P, Query};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::{Datum, Field};
 
-use super::PlanSettings;
 use super::every::every_expr;
 use super::program::Program;
 use super::slot::{Slot, slot_to_param};
+use super::{By, PlanSettings, gather};
 use crate::bind::{Bound, Statement};
 use crate::error::SqlResult;
+use crate::feedback::{Learn, Notes};
 use crate::ir::{Expr, Rel};
 use crate::search::keep_configurations;
 use crate::types::REGCLASS;
@@ -39,6 +40,8 @@ pub struct Generic {
     /// A rough size of the plan in bytes, for a cache's budget: its expression nodes, each
     /// counted twice for what they own, over a fixed floor for the plan nodes.
     pub bytes: usize,
+    /// What it learns from its runs, if it joins.
+    pub learn: Option<Arc<Learn>>,
 }
 
 impl Generic {
@@ -56,7 +59,17 @@ impl Generic {
 }
 
 /// Plans `bound` generic over its slotted literals.
-pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Generic> {
+pub fn plan_generic(bound: Bound, settings: &PlanSettings) -> SqlResult<Generic> {
+    plan_for(bound, settings, &Env::default())
+}
+
+/// The same for the values that the literals have under `env`: if some are known to keep other rows
+/// than most do, it is their plan.
+pub(crate) fn plan_for(
+    mut bound: Bound,
+    settings: &PlanSettings,
+    env: &Env<'_>,
+) -> SqlResult<Generic> {
     let first = u32::try_from(bound.params.len()).unwrap_or(u32::MAX);
     let mut slots: Vec<Slot> = Vec::new();
     let mut by_loc = BTreeMap::new();
@@ -64,11 +77,25 @@ pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Gene
         keep_configurations(e);
         slot_to_param(e, first, &mut slots, &mut by_loc)
     });
-    let (mut query, mut views) =
-        super::plan_statement(bound.stmt, bound.next_col, (&bound.sizes, settings))?;
+    let history = bound.history.take().filter(|_| settings.feedback);
+    let notes = history.map(|h| Notes::new(h, &slots, first, env));
+    let by = By {
+        sizes: &bound.sizes,
+        settings,
+        notes: notes.as_ref(),
+    };
+    let (mut query, mut views) = super::plan_statement(bound.stmt, bound.next_col, by)?;
     views.shift(hoist(&mut query, first));
     let mut bytes = weight(&mut query);
-    let query = Arc::new(Ready::new(query));
+    // Of a statement with several writes no query is all of it, and pieces that run elsewhere tell no counts.
+    let is_apart = |v: &InitValue| matches!(v, InitValue::Write(..));
+    let is_one = |q: &Query| !(q.init.iter().any(is_apart) || gather::is_in(q));
+    let learn = notes.filter(|_| is_one(&query)).and_then(|n| {
+        let (history, parts) = n.done();
+        (!parts.is_empty()).then(|| Learn::new(history, parts, first))
+    });
+    let pieces = learn.as_ref().map_or_else(Arc::default, Learn::pieces);
+    let query = Arc::new(Ready::new(query).counting(pieces));
     let program = Program::new(&query, &views)?;
     // A write's source, recheck and `RETURNING` are queries of their own.
     bytes *= match &program {
@@ -81,7 +108,8 @@ pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Gene
         query,
         first,
         slots,
-        bytes,
+        bytes: bytes + learn.as_ref().map_or(0, Learn::bytes),
+        learn: learn.map(Arc::new),
     })
 }
 

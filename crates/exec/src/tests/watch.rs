@@ -58,6 +58,7 @@ fn watched(source: MemSource, unread: &TableRef, plan: PhysicalPlan) -> (Watch, 
         interrupt: None,
         helpers: None,
         watch: Some(Arc::clone(&watch)),
+        learns: None,
     };
     let mut run = Run::new(Arc::clone(&query), settings, Arc::new(source)).unwrap();
     let (mut b, mut rows) = (Batch::empty(), 0);

@@ -125,6 +125,7 @@ pub fn t() -> (TableRef, Vec<Vec<Datum>>) {
         ],
         primary_key: vec![],
         short: None,
+        scan: 0,
         heap: 0,
     };
     (table, rows)
@@ -155,6 +156,7 @@ pub fn u() -> (TableRef, Vec<Vec<Datum>>) {
         ],
         primary_key: vec![],
         short: None,
+        scan: 0,
         heap: 0,
     };
     (table, rows)
