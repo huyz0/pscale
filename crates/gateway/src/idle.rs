@@ -28,7 +28,7 @@ impl Used for Open {
 
 /// Databases that are settled at once: their commits go to the disk together.
 const SETTLED_AT_ONCE: usize = 64;
-/// How long that may take: a group that can't commit now holds up no other.
+/// How long all of a group may take: one that can't commit now holds up no other, and the next sweep goes on.
 const SETTLE: Duration = Duration::from_secs(5);
 
 /// Settles each of `some`. One that fails loses the numbers that it had ahead, as after a crash.
@@ -45,7 +45,7 @@ async fn settle(some: &[Arc<Open>]) {
             false => Poll::Pending,
         }
     });
-    let _ = timeout(SETTLE, done).await;
+    done.await;
 }
 
 impl Gateway {
@@ -65,9 +65,12 @@ impl Gateway {
             if unsettled.is_empty() {
                 continue;
             }
-            for some in unsettled.chunks(SETTLED_AT_ONCE) {
-                settle(some).await;
-            }
+            let all = async {
+                for some in unsettled.chunks(SETTLED_AT_ONCE) {
+                    settle(some).await;
+                }
+            };
+            let _ = timeout(SETTLE, all).await;
             drop(unsettled);
             closed += tenure.open.close_idle(now, after).0;
         }

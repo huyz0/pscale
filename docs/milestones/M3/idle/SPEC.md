@@ -30,17 +30,17 @@ Not covered: equal schemas shared in memory (the rest of OQ-122), rows of idle d
 
 ## Acceptance criteria
 
-- AC-740: A database is closed once nobody has used it for `close_idle`, no sooner, and by the second sweep after that time at the latest. A use between two sweeps counts. With 0 none is.
+- AC-740: A database is closed once nobody has used it for `close_idle`, no sooner, and by the second sweep after that time at the latest. A use between two sweeps counts; one while a sweep writes numbers back (5 s for a group at most) may count from that sweep's start. With 0 none is.
 - AC-741: A database stays open while a session has it, or a commit or the opening of a search index goes on for a client that is gone.
 - AC-742: While clients connect, define tables, take numbers from sequences and vanish at any moment, and databases are closed at any other, no table id, row id or number is given twice, nothing acknowledged is lost, and a sequence only goes up.
   1,000 seeds.
 - AC-743: Two that open one database at once read its catalog once. An opening that fails or is given up leaves the next to try again, and one that takes long holds up no other database.
 - AC-744: A database opened while a commit of a client that is gone is on its way gives out no id that this commit takes.
-- AC-745: A running node closes a database by itself, and its next session finds everything there. A sweep makes no request to the object store.
+- AC-745: A running node closes a database by itself, and its next session finds everything there. A sweep makes no request to the object store, unless a sequence that was used has its row in files alone.
 - AC-746: With 1,000 databases of 40 tables that ran 40 plans each, closing gives back at least 90% of the memory that opening them took, all that was allocated for them is freed, and the same holds when all are opened and closed again.
   (First written as "within 10% of what it was before": the allocator keeps its notes on the most memory it ever had, which that did not allow for.)
 - AC-747: Measured and noted: the time to the first answer in a database that was closed against one that is open, and a sweep over 100,000 open databases: 1,024 are looked at in one hold of the lock, on average in less than 1 ms.
-- AC-749: No number of a sequence is skipped by closing: one with `MAXVALUE 80` gives out 1 to 80 to clients that come and go while its database is closed again and again. If the numbers can't be written the database is closed all the same.
+- AC-749: No number of a sequence is skipped by closing: one with `MAXVALUE 80` gives out 1 to 80 to clients that come and go while its database is closed again and again. If a commit fails its numbers are skipped and the database is closed all the same; while the group does not serve but may again, it stays open with its numbers.
 - AC-748: Every planted fault in `opened.rs` and in the use of it fails a test, or has its reason.
 
 ## Test plan
@@ -54,7 +54,7 @@ Not covered: equal schemas shared in memory (the rest of OQ-122), rows of idle d
 
 ## Request budget
 
-No request for closing; a database whose sequences were used makes one small commit. Opening a database again reads its catalog as after a restart: from memory or the cache, else a GET for each block that has some of it. A database that is used once in more than 60 s pays that each time;
+No request for closing; a database whose sequences were used makes one small commit, and a GET for a sequence whose row has gone to files and is not in the cache: a session that took a number before a fold and left long after. Opening a database again reads its catalog as after a restart: from memory or the cache, else a GET for each block that has some of it. A database that is used once in more than 60 s pays that each time;
 its requests follow its use, not time.
 
 ## Performance budget

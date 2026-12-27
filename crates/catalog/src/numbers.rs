@@ -319,8 +319,9 @@ impl Database {
     }
 
     /// Writes how far the sequences really are, in one commit, so that no number is lost when the
-    /// database leaves memory. A sequence that somebody changes just now is left out. After an error, or if
-    /// this is given up, the numbers that memory had are lost, as after a crash.
+    /// database leaves memory. A sequence that somebody changes just now is left out. If the store does
+    /// not serve, memory keeps all. After another error, or if this is given up, the numbers of those that it came to are
+    /// lost, as after a crash, and the others are still in memory.
     pub async fn give_back_numbers(&self) -> Result<(), Error> {
         let ahead = self.numbers.ahead();
         let txn = self.store().begin(
