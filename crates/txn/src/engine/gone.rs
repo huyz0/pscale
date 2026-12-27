@@ -82,12 +82,12 @@ impl Engine {
             // What is known to have no row needs no second look, so each time it goes further.
             while range.end.as_ref().is_none_or(|end| at < *end) {
                 let known = bucket.gone.next_after(&at);
-                let known = known.filter(|(k, _)| range.end.as_ref().is_none_or(|e| k.start < *e));
+                let known = known.filter(|k| range.end.as_ref().is_none_or(|e| k.start < *e));
                 let gap = KeyRange {
                     start: at,
                     end: known
                         .as_ref()
-                        .map_or(range.end.clone(), |k| Some(k.0.start.clone())),
+                        .map_or(range.end.clone(), |k| Some(k.start.clone())),
                 };
                 let (start, end) = bounds(&gap);
                 let mut until = None;
@@ -106,10 +106,10 @@ impl Engine {
                     range.end = until;
                     break;
                 }
-                let Some((stretch, since)) = known else {
+                // Its timestamp counts too once the two are one.
+                let Some(stretch) = known else {
                     break;
                 };
-                from = from.max(since);
                 at = stretch.end.expect("they have one");
             }
         }

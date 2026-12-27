@@ -64,14 +64,14 @@ impl Gone {
             .find(|gone| !gone.is_empty() && usable(gone))
     }
 
-    /// The first stretch that ends after `key`, and the oldest snapshot it is true for.
-    pub fn next_after(&self, key: &[u8]) -> Option<(KeyRange, Timestamp)> {
+    /// The first stretch that ends after `key`, whichever snapshots it is true for.
+    pub fn next_after(&self, key: &[u8]) -> Option<KeyRange> {
         let upto = (Bound::Unbounded, Bound::Included(key));
         let before = self.0.range::<[u8], _>(upto).next_back();
         let after = (Bound::Excluded(key), Bound::Unbounded);
         let before = before.filter(|(_, s)| *s.end > *key);
         let (k, s) = before.or_else(|| self.0.range::<[u8], _>(after).next())?;
-        Some((KeyRange::new(k, &s.end), s.from))
+        Some(KeyRange::new(k, &s.end))
     }
 
     /// Notes that no snapshot at or above `from` finds a row in `range`, where a scan passed

@@ -141,7 +141,7 @@ fn the_next_stretch_after_a_key_is_found() {
         ("g", 1),
         ("h", 2),
     ] {
-        let all = [(range("b", "d"), ts(5)), (range("f", "h"), ts(3))];
+        let all = [range("b", "d"), range("f", "h")];
         assert_eq!(
             g.next_after(key.as_bytes()),
             all.get(found).cloned(),

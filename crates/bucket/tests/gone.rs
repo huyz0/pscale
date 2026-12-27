@@ -50,7 +50,19 @@ fn scan(
     least: u32,
     around: Option<KeyRange>,
 ) -> (Vec<Vec<u8>>, Vec<Passed>) {
-    let mut scan = MergeScan::new(range, ts(5));
+    scan_by(2048, files, memory, range, least, around)
+}
+
+/// The same with so many rows of memory in a chunk.
+fn scan_by(
+    chunk: usize,
+    files: Option<&Files>,
+    memory: Memory<'_>,
+    range: KeyRange,
+    least: u32,
+    around: Option<KeyRange>,
+) -> (Vec<Vec<u8>>, Vec<Passed>) {
+    let mut scan = MergeScan::new(range, ts(5)).with_chunk_rows(chunk);
     let (mut rows, mut passed) = (vec![], vec![]);
     let mut around = around;
     while scan.rest().is_some() {
@@ -61,7 +73,9 @@ fn scan(
             out.note_from(least);
             let here = memory.iter().filter(|(i, _)| inside(*i));
             for (i, v) in here.filter(|(i, _)| before.as_ref().is_none_or(|b| k(*i) < *b)) {
-                assert!(out.push(&k(*i), *v));
+                if !out.push(&k(*i), *v) {
+                    break;
+                }
             }
             Ok::<_, ()>(files.map(|f| f.view.clone()))
         })
@@ -184,9 +198,15 @@ fn a_row_of_memory_among_deleted_ones_parts_them() {
         (behind(200, 250), 100),
     ];
     assert_eq!(of(&[100, 200]), parts);
-    // Before the first of them it is none among them.
-    let passed = of(&[50]);
-    assert_eq!(passed, [(behind(53, 250), 400)]);
+    // Before the first of them, or in its place, it is none among them.
+    for i in [50, 53] {
+        assert_eq!(of(&[i]), [(behind(53, 250), 400)]);
+    }
+    // The files' side comes past them at the end of a chunk of memory already.
+    let memory = [(49, row), (150, row)];
+    let (rows, passed) = scan_by(1, Some(&f), &memory, KeyRange::all(), 64, None);
+    assert_eq!(rows, all(&[150]));
+    assert_eq!(passed, [(behind(53, 150), 200), (behind(150, 250), 200)]);
     // The last chunk ends with some that no row follows.
     let (rows, passed) = scan(Some(&f), &[(100, row)], range(60, 200), 64, None);
     assert_eq!(rows, keys([100]));
@@ -194,22 +214,36 @@ fn a_row_of_memory_among_deleted_ones_parts_them() {
     // A delete in memory of a row that the files have is told with the others.
     let (_, passed) = scan(Some(&f), &[(250, None)], KeyRange::all(), 64, None);
     assert_eq!(passed, [(behind(53, 251), 401)]);
+    // Those of memory alone come after the first of the files.
+    let memory: Vec<_> = (200..260).map(|i| (i, None)).collect();
+    let (_, passed) = scan(Some(&f), &memory, KeyRange::all(), 64, None);
+    assert_eq!(passed, [(behind(53, 260), 460)]);
 }
 
-/// The rows of a scan of all that goes around `gone`, in chunks of `chunk` rows of memory.
+/// Whether `key` lies in one of the stretches.
+fn is_in(gone: &Gone, key: &[u8]) -> bool {
+    let one = KeyRange::new(key, &[key, &[0]].concat());
+    gone.first_in(&one, ts(5), |_| true).is_some()
+}
+
+/// The rows of a scan of all that goes around `gone`, in chunks of `chunk` rows of memory. It knows
+/// of the stretches from its chunk `from` on, and has none of their rows then.
 fn around(
     f: &Files,
     memory: Memory<'_>,
-    gone: &Gone,
+    (gone, from): (&Gone, usize),
     chunk: usize,
     mut pause: impl FnMut() -> bool,
 ) -> Vec<Vec<u8>> {
     let mut scan = MergeScan::new(KeyRange::all(), ts(5)).with_chunk_rows(chunk);
     let mut rows = vec![];
-    let mut filled = false;
+    let (mut filled, mut n) = (false, 0);
     while scan.rest().is_some() {
+        n += 1;
+        let known = n > from;
+        let before = rows.len();
         scan.chunk(|r, out| {
-            let next = gone.first_in(r, ts(5), |_| true);
+            let next = gone.first_in(r, ts(5), |_| true).filter(|_| known);
             let end = next
                 .as_ref()
                 .map_or(r.end.clone(), |g| Some(g.start.clone()));
@@ -246,6 +280,7 @@ fn around(
                 At::End => break,
             }
         }
+        assert!(!known || !rows[before..].iter().any(|k| is_in(gone, k)));
     }
     rows
 }
@@ -272,7 +307,7 @@ fn many_stretches_cost_no_request() {
         // Its cache is cold.
         let view = world.view();
         let f = Files { world, view };
-        assert_eq!(around(&f, &[], &gone, 2048, || false), live);
+        assert_eq!(around(&f, &[], (&gone, 0), 2048, || false), live);
         world = f.world;
         gets.push(world.gets() - before);
     }
@@ -284,7 +319,7 @@ fn many_stretches_cost_no_request() {
     let view = world.view();
     let f = Files { world, view };
     let some = keys((0..n).filter(|i| !dead(i) && !(500..n - 500).contains(i)));
-    assert_eq!(around(&f, &[], &gone, 2048, || false), some);
+    assert_eq!(around(&f, &[], (&gone, 0), 2048, || false), some);
     let few = f.world.gets() - before;
     assert!(few < gets[0], "{few} of {gets:?}");
 }
@@ -293,31 +328,38 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
     /// It finds each row outside of the stretches and none in them, whatever lies there, wherever
-    /// blocks, files and chunks end.
+    /// blocks, files and chunks end: also between two versions of a row.
     #[test]
     fn a_scan_finds_what_lies_beside_the_stretches(
-        files in proptest::collection::vec(proptest::collection::btree_map(0u32..200, any::<bool>(), 0..150), 1..4),
+        files in proptest::collection::vec(proptest::collection::vec(proptest::collection::btree_map(0u32..200, any::<bool>(), 0..150), 1..4), 1..4),
         memory in proptest::collection::btree_map(0u32..200, any::<bool>(), 0..30),
         gaps in proptest::collection::vec((0u32..40, 1u32..60), 0..8),
         block in prop_oneof![Just(96usize), Just(1024)], chunk in 1usize..12,
         pauses in proptest::collection::vec(any::<bool>(), 1..6), split in proptest::option::of(0u32..200),
+        from in 0usize..3,
     ) {
         let mut world = World::new(block);
         let mut state = std::collections::BTreeMap::new();
-        for (t, rows) in (1..).zip(&files) {
+        let mut t = 0;
+        for (n, writes) in files.iter().enumerate() {
+            let mut rows: Vec<Row> = vec![];
+            for write in writes {
+                t += 1;
+                rows.extend(write.iter().map(|(i, put)| (k(*i), t, put.then(|| vec![t as u8; 20]))));
+                // The scans are at 5.
+                if t <= 5 {
+                    state.extend(write);
+                }
+            }
             // The oldest rows in two files of a level, maybe.
-            let parts = match split.filter(|_| t == 1) {
+            let parts = match split.filter(|_| n == 0) {
                 Some(at) => vec![range(0, at), range(at, 200)],
                 None => vec![KeyRange::all()],
             };
             for part in parts {
-                let row = |(i, put): (&u32, &bool)| (k(*i), t, put.then(|| vec![t as u8; 20]));
-                let rows: Vec<Row> = rows.iter().map(row).filter(|r| part.contains(&r.0)).collect();
-                if !rows.is_empty() {
-                    world.file(u8::from(t == 1), &rows, &part);
-                }
+                let rows: Vec<Row> = rows.iter().filter(|r| part.contains(&r.0)).cloned().collect();
+                world.file(u8::from(n == 0), &rows, &part);
             }
-            state.extend(rows);
         }
         state.extend(&memory);
         let view = world.view();
@@ -327,14 +369,18 @@ proptest! {
             gone.note(range(at + gap, at + gap + long), ts(1), 100);
             at += gap + long + 1;
         }
-        let hidden = |i: u32| {
-            let one = KeyRange::new(&k(i), &[&k(i)[..], &[0]].concat());
-            gone.first_in(&one, ts(5), |_| true).is_some()
-        };
-        let want = keys(state.iter().filter(|(i, put)| **put && !hidden(**i)).map(|(i, _)| *i));
+        let live = state.iter().filter(|(_, put)| **put).map(|(i, _)| *i);
+        let mut want = keys(live);
         let value: &[u8] = b"m";
         let memory: Vec<_> = memory.iter().map(|(i, put)| (*i, put.then_some(value))).collect();
         let mut pauses = pauses.into_iter().cycle();
-        prop_assert_eq!(around(&f, &memory, &gone, chunk, || pauses.next().unwrap()), want);
+        let mut got = around(&f, &memory, (&gone, from), chunk, || pauses.next().unwrap());
+        if from > 0 {
+            // Of the rows in stretches it may have some.
+            prop_assert!(got.iter().all(|k| want.binary_search(k).is_ok()));
+            got.retain(|k| !is_in(&gone, k));
+        }
+        want.retain(|k| !is_in(&gone, k));
+        prop_assert_eq!(got, want);
     }
 }

@@ -361,6 +361,27 @@ fn a_stretch_grows_whatever_else_is_committed() {
     assert_eq!(noted(&e, 9), []);
 }
 
+/// What is said of the keys behind the range is for a scan to find that read them: here nobody looked in
+/// the files.
+#[test]
+fn a_note_ends_with_its_range_whatever_is_known_behind() {
+    for known in [range(10, 30), range(25, 30)] {
+        let mut e = engine();
+        put(&mut e, 10, [5], false);
+        put(&mut e, 1 << 40, [22, 35], true);
+        let (id, view) = begin(&mut e);
+        put(&mut e, 1 << 41, [6], false);
+        let both = KeyRange::new(&key(0), &known.end.clone().unwrap());
+        let want = match known.start == key(10) {
+            true => vec![both],
+            false => vec![range(0, 20), known.clone()],
+        };
+        e.data.of_mut(&key(0)).gone.note(known, ts(1 << 40), 9);
+        e.note_gone(id, view, (range(0, 20), 9));
+        assert_eq!(noted(&e, 1 << 60), want);
+    }
+}
+
 /// What the files took over since the snapshot is not in memory to be looked at.
 #[test]
 fn nothing_is_noted_below_what_the_files_hold() {
