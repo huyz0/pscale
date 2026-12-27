@@ -255,7 +255,10 @@ impl<'a> Filter<'a> {
             let hi = u128::from(u64::from_le_bytes(hi.try_into().expect("8 bytes")));
             // Shifted in two steps: by 128 bits, for `shift` 0, is not a shift.
             let window = lo | (hi << 64 << (64 - shift));
-            got |= (((coeff & window).count_ones() & 1) as u8) << b;
+            // Whether an odd number of bits is left: so for both halves as for their difference.
+            let both = coeff & window;
+            let half = both as u64 ^ (both >> 64) as u64;
+            got |= ((half.count_ones() & 1) as u8) << b;
         }
         got == want
     }

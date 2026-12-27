@@ -30,6 +30,7 @@ fn walk(
     u32::try_from(len).map_err(|_| Error::TooLarge("section"))?;
     let mut c = Cursor::new(plain);
     let entries = c.varint()?;
+    c.u64()?;
     c.bytes(MAX_KEY)?;
     c.bytes(MAX_KEY)?;
     let nidx = c.len(len / 21)?;
@@ -55,6 +56,7 @@ fn walk(
         c.bytes(MAX_KEY)?;
         c.u64()?;
     }
+    c.u64()?;
     if !c.is_empty() {
         return Err(Error::Corrupt("database section length"));
     }

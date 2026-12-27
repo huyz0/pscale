@@ -9,8 +9,8 @@
   the install record, then deletes. Every id a leader may write is in the log first. Change the
   model with the order, and run `tests/folder.rs`, which stops a leader at each request.
 - A `Folder` checks its `Tenure` after every wait: an object may be deleted by a later term.
-- `compact::run` is sans-I/O: inputs come through `pscale_sst::Sections`, outputs go to the caller's writers. No
+- `compact::run` is sans-I/O. No
   clock, thread or randomness anywhere in the crate: ids and times are the host's.
+- Every entry a merge reads, also one it drops, goes into its sums (`Input::note`), or its file is refused (OQ-121).
 - Nothing a search index does may fail a fold.
-- Per version the merge and filter allocate nothing once buffers have grown
-  (`tests/alloc.rs`).
+- The merge allocates nothing per version (`tests/alloc.rs`).

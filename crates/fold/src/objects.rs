@@ -8,7 +8,6 @@ use pscale_sst::RangeRead;
 
 use crate::compact::{Output, Outputs};
 use crate::error::FoldError;
-use crate::flush::Built;
 use crate::record::sst_id;
 use crate::tenure::Tenure;
 
@@ -29,20 +28,9 @@ impl Named {
     }
 }
 
-/// PUTs a file no other writer's id can name. One that is there already is an earlier try of the
+/// PUTs an object no other writer's id can name. One that is there already is an earlier try of the
 /// same bytes.
 pub(crate) async fn put(
-    blob: &Blob,
-    tenure: &Tenure,
-    bucket: u64,
-    b: &Built,
-) -> Result<(), FoldError> {
-    let name = Named::Sst(b.meta.sst_id);
-    put_object(blob, tenure, bucket, name, b.object.clone()).await
-}
-
-/// The same for any object.
-pub(crate) async fn put_object(
     blob: &Blob,
     tenure: &Tenure,
     bucket: u64,
@@ -83,12 +71,9 @@ impl Outputs for Files<'_> {
     }
 
     async fn store(&mut self, mut out: Output<Vec<u8>>) -> pscale_sst::Result<Output<Vec<u8>>> {
-        let b = Built {
-            meta: out.meta.clone(),
-            object: Bytes::from(std::mem::take(&mut out.sink)),
-            digest: out.digest,
-        };
-        put(self.blob, self.tenure, self.bucket, &b)
+        let object = Bytes::from(std::mem::take(&mut out.sink));
+        let name = Named::Sst(out.meta.sst_id);
+        put(self.blob, self.tenure, self.bucket, name, object)
             .await
             .map_err(|e| pscale_sst::Error::Read(Box::new(e)))?;
         Ok(out)

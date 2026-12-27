@@ -16,7 +16,9 @@ use crate::entry::{KeyRange, MAX_KEY, RangeTombstone, cmp_entry, cmp_key};
 use crate::error::{Error, Result};
 use crate::index::Handle;
 use crate::meta::MAX_TOMBSTONES;
+use crate::sum::Sum;
 use std::cmp::Ordering;
+use xxhash_rust::xxh3::xxh3_64;
 
 const TRAILER: usize = 8 + 4 * 4;
 
@@ -47,6 +49,8 @@ pub struct FilterPart {
 pub struct DbSection {
     /// Entries of this database in the SST.
     pub entries: u64,
+    /// The sum of those entries (OQ-121).
+    pub sum: Sum,
     /// Its smallest user key; empty with no entries.
     pub min_key: Vec<u8>,
     /// Its largest user key; empty with no entries.
@@ -60,9 +64,11 @@ pub struct DbSection {
 }
 
 impl DbSection {
-    /// The section payload.
+    /// The section payload, with a hash of the rest of it at its end.
     pub fn encode(&self, out: &mut Vec<u8>) {
+        let from = out.len();
         put_varint(out, self.entries);
+        out.extend_from_slice(&self.sum.to_u64().to_le_bytes());
         put_bytes(out, &self.min_key);
         put_bytes(out, &self.max_key);
         put_varint(out, self.index.len() as u64);
@@ -83,6 +89,8 @@ impl DbSection {
             put_bytes(out, &t.end);
             out.extend_from_slice(&t.ts.to_le_bytes());
         }
+        let hash = xxh3_64(&out[from..]);
+        out.extend_from_slice(&hash.to_le_bytes());
     }
 
     /// Decodes a section payload; every partition handle must lie in `[lo, hi)` (the
@@ -90,6 +98,7 @@ impl DbSection {
     pub fn decode(buf: &[u8], lo: u64, hi: u64) -> Result<Self> {
         let mut c = Cursor::new(buf);
         let entries = c.varint()?;
+        let sum = Sum::from_u64(c.u64()?);
         let min_key = c.bytes(MAX_KEY)?.to_vec();
         let max_key = c.bytes(MAX_KEY)?.to_vec();
         let n = c.len(buf.len() / 21)?;
@@ -124,11 +133,15 @@ impl DbSection {
                 ts: c.u64()?,
             });
         }
+        if c.u64()? != hash_of(buf) {
+            return Err(Error::Corrupt("the hash of a database section"));
+        }
         if !c.is_empty() {
             return Err(Error::Corrupt("database section length"));
         }
         Ok(DbSection {
             entries,
+            sum,
             min_key,
             max_key,
             index,
@@ -141,6 +154,11 @@ impl DbSection {
     pub fn has_entries(&self) -> bool {
         self.entries > 0
     }
+}
+
+/// The hash of the section `plain` as [`DbSection::encode`] has it: of all before its last eight bytes.
+fn hash_of(plain: &[u8]) -> u64 {
+    xxh3_64(&plain[..plain.len().saturating_sub(8)])
 }
 
 mod table;
@@ -202,10 +220,29 @@ impl<'a> SectionView<'a> {
         self.entries
     }
 
+    /// The sum of the point entries.
+    pub fn sum(&self) -> Result<Sum> {
+        let mut c = Cursor::new(self.plain);
+        c.varint()?;
+        c.u64().map(Sum::from_u64)
+    }
+
+    /// Fails if the section is not as it was written, though it opened. Reads don't ask: a merge does, before
+    /// it lets the file go.
+    pub fn check(&self) -> Result<()> {
+        let stored = self.plain.last_chunk().map(|h| u64::from_le_bytes(*h));
+        if stored == Some(hash_of(self.plain)) {
+            Ok(())
+        } else {
+            Err(Error::Unsound("a database section read"))
+        }
+    }
+
     /// The smallest and largest user keys; empty with no entries.
     pub fn key_range(&self) -> Result<(&'a [u8], &'a [u8])> {
         let mut c = Cursor::new(self.plain);
         c.varint()?;
+        c.u64()?;
         Ok((c.bytes(MAX_KEY)?, c.bytes(MAX_KEY)?))
     }
 
@@ -321,160 +358,4 @@ impl<'a> SectionView<'a> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    pub(super) fn section() -> DbSection {
-        let h = |o| Handle { offset: o, len: 10 };
-        DbSection {
-            entries: 7,
-            min_key: b"a".to_vec(),
-            max_key: b"z".to_vec(),
-            index: vec![
-                IndexPart {
-                    last_key: b"f".to_vec(),
-                    last_ts: 3,
-                    handle: h(100),
-                },
-                IndexPart {
-                    last_key: b"z".to_vec(),
-                    last_ts: 1,
-                    handle: h(110),
-                },
-            ],
-            filters: vec![
-                FilterPart {
-                    first_key: b"a".to_vec(),
-                    last_key: b"k".to_vec(),
-                    handle: h(120),
-                },
-                FilterPart {
-                    first_key: b"m".to_vec(),
-                    last_key: b"z".to_vec(),
-                    handle: h(130),
-                },
-            ],
-            tombstones: vec![
-                RangeTombstone {
-                    start: b"b".to_vec(),
-                    end: b"d".to_vec(),
-                    ts: 4,
-                },
-                RangeTombstone {
-                    start: b"c".to_vec(),
-                    end: b"e".to_vec(),
-                    ts: 6,
-                },
-            ],
-        }
-    }
-
-    #[test]
-    fn a_page_answers_as_its_section() {
-        let s = section();
-        let mut plain = Vec::new();
-        s.encode(&mut plain);
-        let page = page(plain, 100, 140).unwrap();
-        let v = SectionView::parse(&page).unwrap();
-        assert_eq!(v.to_section().unwrap(), s);
-        assert_eq!(v.entries(), 7);
-        assert_eq!(v.key_range().unwrap(), (&b"a"[..], &b"z"[..]));
-        assert_eq!((v.index_len(), v.filter_len()), (2, 2));
-        assert_eq!(v.find_index(b"a", 9).unwrap(), Some(0));
-        assert_eq!(v.find_index(b"f", 2).unwrap(), Some(1));
-        assert_eq!(v.find_index(b"zz", 9).unwrap(), None);
-        assert_eq!(v.find_filter(b"c").unwrap().map(|h| h.offset), Some(120));
-        assert_eq!(v.find_filter(b"l").unwrap(), None);
-        assert_eq!(v.find_filter(b"q").unwrap().map(|h| h.offset), Some(130));
-        assert_eq!(v.find_filter(b"zz").unwrap(), None);
-        assert_eq!(v.newest_tombstone(b"c", 9).unwrap(), Some(6));
-        assert_eq!(v.newest_tombstone(b"c", 5).unwrap(), Some(4));
-        assert_eq!(v.newest_tombstone(b"d", 5).unwrap(), None);
-        assert_eq!(v.newest_tombstone(b"a", 9).unwrap(), None);
-        assert_eq!(
-            v.tombstones_meeting(&KeyRange::new(b"d", b"q"))
-                .unwrap()
-                .len(),
-            1
-        );
-    }
-
-    #[test]
-    fn damaged_pages_and_sections_are_refused() {
-        let mut plain = Vec::new();
-        section().encode(&mut plain);
-        assert!(page(plain.clone(), 100, 125).is_err(), "a handle past hi");
-        let mut long = plain.clone();
-        long.push(0);
-        assert!(page(long, 100, 140).is_err());
-        let good = page(plain, 100, 140).unwrap();
-        assert!(SectionView::parse(&good[..good.len() - 1]).is_err());
-        assert!(SectionView::parse(&good[..3]).is_err());
-        let mut lie = good.clone();
-        let n = lie.len();
-        lie[n - 4] = 200;
-        assert!(SectionView::parse(&lie).is_err());
-    }
-
-    #[test]
-    fn a_table_of_the_wrong_size_is_refused_and_partitions_are_listed() {
-        let mut plain = Vec::new();
-        section().encode(&mut plain);
-        let n = plain.len();
-        let extra = table_len(&plain, 100, 140).unwrap();
-        for size in [n + extra - 1, n + extra + 1, n + 3] {
-            let mut p = plain.clone();
-            p.resize(size, 0);
-            assert!(write_table(&mut p, n, 100, 140).is_err(), "{size}");
-        }
-        assert!(write_table(&mut plain.clone(), n + 1, 100, 140).is_err());
-        let mut got = Vec::new();
-        partitions(&plain, 100, 140, &mut |h, f| got.push((h.offset, f))).unwrap();
-        assert_eq!(got, [(100, false), (110, false), (120, true), (130, true)]);
-    }
-
-    #[test]
-    fn sections_round_trip_and_bound_their_handles() {
-        let s = DbSection {
-            entries: 3,
-            min_key: b"a".to_vec(),
-            max_key: b"z".to_vec(),
-            index: vec![IndexPart {
-                last_key: b"z".to_vec(),
-                last_ts: 3,
-                handle: Handle {
-                    offset: 516,
-                    len: 40,
-                },
-            }],
-            filters: vec![FilterPart {
-                first_key: b"a".to_vec(),
-                last_key: b"z".to_vec(),
-                handle: Handle {
-                    offset: 556,
-                    len: 80,
-                },
-            }],
-            tombstones: vec![RangeTombstone {
-                start: b"c".to_vec(),
-                end: b"d".to_vec(),
-                ts: 7,
-            }],
-        };
-        let mut out = Vec::new();
-        s.encode(&mut out);
-        assert_eq!(DbSection::decode(&out, 516, 636).unwrap(), s);
-        assert!(s.has_entries());
-        assert!(DbSection::decode(&out, 520, 636).is_err());
-        assert!(DbSection::decode(&out, 516, 600).is_err());
-        for cut in 0..out.len() {
-            assert!(
-                DbSection::decode(&out[..cut], 516, 636).is_err(),
-                "cut at {cut}"
-            );
-        }
-        let mut long = out.clone();
-        long.push(0);
-        assert!(DbSection::decode(&long, 516, 636).is_err());
-    }
-}
+mod tests;

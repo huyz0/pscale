@@ -311,6 +311,15 @@ impl<'a> PartitionView<'a> {
         })
     }
 
+    /// Whether every fence begins with what the partition says they all do, if they are in order: a lookup
+    /// that finds a key before or after that looks at none of them.
+    pub(crate) fn has_its_prefix(&self) -> Result<bool> {
+        let ends = [0, self.n.saturating_sub(1)];
+        let ends = ends.into_iter().filter(|&i| i < self.n);
+        let mut fences = ends.map(|i| Ok(self.fence(i)?.0.starts_with(self.prefix)));
+        fences.try_fold(true, |all, it| it.map(|it| all && it))
+    }
+
     /// Checks that the entries lie one after another from the count on.
     fn check_offsets(&self) -> Result<()> {
         let mut prev = 0usize;

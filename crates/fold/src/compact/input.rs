@@ -6,8 +6,9 @@ use pscale_sst::block::{Block, BlockCursor, TARGET_BLOCK};
 use pscale_sst::entry::{EntryRef, KeyRange, RangeTombstone, cmp_key};
 use pscale_sst::error::{Error, Result};
 use pscale_sst::scan::{Scan, ScanBlock, ScanSpec};
-use pscale_sst::{Sections, Sst};
+use pscale_sst::{Hashed, Sections, Sst, Sum};
 use std::cmp::Ordering;
+use std::collections::VecDeque;
 
 /// An input's position: the round of blocks it holds and a cursor in one of them.
 pub(crate) struct Input<'a, S: Sections> {
@@ -22,6 +23,10 @@ pub(crate) struct Input<'a, S: Sections> {
     live: bool,
     past_start: bool,
     peak: usize,
+    /// The databases still to be read, the one being read first, with what their entries add up to by the
+    /// file; nothing where the range leaves some out. And what was read of the first so far.
+    dbs: VecDeque<(u64, Option<Sum>)>,
+    read: Sum,
 }
 
 fn entries_len(page: &[u8]) -> Result<usize> {
@@ -37,16 +42,19 @@ impl<'a, S: Sections> Input<'a, S> {
         range: KeyRange,
         window: usize,
         max_blocks: usize,
+        sums: bool,
     ) -> Result<Self> {
         let mut spec = ScanSpec::new(range.clone(), u64::MAX);
         spec.window = window;
         spec.max_blocks = max_blocks;
+        spec.sums = sums;
         // Blocks of one large value each count for what they hold.
         spec.round_bytes = (window * max_blocks).saturating_mul(TARGET_BLOCK);
         let scan = Scan::plan(&sst, src, &spec).await?;
         let me = Input {
             sst,
             src,
+            dbs: scan.sums().collect(),
             scan,
             range,
             blocks: Vec::new(),
@@ -56,6 +64,7 @@ impl<'a, S: Sections> Input<'a, S> {
             live: true,
             past_start: false,
             peak: 0,
+            read: Sum::default(),
         };
         Ok(me)
     }
@@ -83,6 +92,25 @@ impl<'a, S: Sections> Input<'a, S> {
         self.cur
             .entry(&page[..self.end])
             .expect("a live input is on an entry")
+    }
+
+    /// Counts the entry the input is on as read, by its hashes: every one of them is, before
+    /// [`Input::advance`] goes past it.
+    pub(crate) fn note(&mut self, h: Hashed) {
+        self.read += h.sum;
+    }
+
+    /// Called at each round and at the end: the entries of each database before the one that is read now, if
+    /// there is one, must add up to what its file says, also of one that no round had anything of.
+    fn settle(&mut self) -> Result<()> {
+        let now = self.scan.sums().next().map(|(db, _)| db);
+        while let Some((_, sum)) = self.dbs.pop_front_if(|(db, _)| Some(*db) != now) {
+            let read = std::mem::take(&mut self.read);
+            if sum.is_some_and(|sum| sum != read) {
+                return Err(Error::Unsound("the entries of a file read"));
+            }
+        }
+        Ok(())
     }
 
     /// The key and timestamp the input is on.
@@ -137,10 +165,12 @@ impl<'a, S: Sections> Input<'a, S> {
             match self.scan.next_round(&self.sst, self.src).await? {
                 None => {
                     self.live = false;
+                    self.settle()?;
                     return Ok(false);
                 }
                 Some(blocks) => {
                     self.blocks = blocks;
+                    self.settle()?;
                     self.peak = self.peak.max(self.held());
                     self.bi = 0;
                     self.cur.reset();
@@ -194,6 +224,11 @@ impl<'a, S: Sections> Chain<'a, S> {
     /// The key and timestamp the chain is on.
     pub(crate) fn head(&self) -> (&[u8], u64) {
         self.parts[self.at].head()
+    }
+
+    /// Counts the entry the chain is on as read ([`Input::note`]).
+    pub(crate) fn note(&mut self, h: Hashed) {
+        self.parts[self.at].note(h);
     }
 
     /// The most bytes of decoded blocks the chain has held: one part's at a time.

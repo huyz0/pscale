@@ -5,19 +5,19 @@ use std::sync::Arc;
 
 use futures_util::FutureExt;
 use futures_util::future::join;
-use pscale_bucket::manifest::MAX_FOLDS;
+use pscale_bucket::manifest::{MAX_FOLDS, Work};
 use pscale_bucket::{Fold, Frozen, Manifest, ManifestError};
 use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 use pscale_sst::manifest::SstEntry;
 use pscale_sst::zone::ZoneExtractor;
 
-use super::{Folder, search};
+use super::{Folder, refuse, search};
 use crate::error::FoldError;
 use crate::flush::{Built, flush};
 use crate::indexes::Sealed;
 use crate::ledger::Claim;
-use crate::objects::{Named, put, put_object};
+use crate::objects::{Named, put};
 use crate::record::{pack_id, sst_id};
 
 /// Packs refused in a row, each beside a file that went through, before a fold goes on without its
@@ -30,6 +30,8 @@ pub(super) struct Fresh {
     /// Its freeze.
     index: u64,
     sst: Built,
+    /// Written with as little as can be at fault.
+    plain: bool,
     /// The name of the pack, if there is one.
     pack: u128,
     /// None: the set stays where it is, and its position tells that every index lacks the part.
@@ -70,12 +72,29 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
                 let term = self.tenure.fence().term;
                 let (keys, zones) = (&*self.storage.keys, self.zones.clone());
                 let id = sst_id(base, term, 0);
-                let sst = flush(part.table(), id, &self.settings.flush, zones, keys)?;
+                let mut options = self.settings.flush.clone();
+                let plain = self.writes_plain(Work::Fold, now);
+                if plain {
+                    refuse::plain(&mut options);
+                }
+                let sst = flush(part.table(), id, &options, zones.clone(), keys);
+                let sst = sst.and_then(|b| {
+                    if self.settings.read_back {
+                        b.check(&zones, keys)?;
+                    }
+                    Ok(b)
+                });
+                let sst = match sst {
+                    Ok(b) => b,
+                    // Its freeze stays open: the next try is under the same name.
+                    Err(e) => return Err(self.refused(Work::Fold, plain, e, &[], now).await),
+                };
                 let pack = pack_id(base, term, 0);
                 let sealed = self.seal(part, pack).await;
                 self.built = Some(Fresh {
                     index,
                     sst,
+                    plain,
                     pack,
                     sealed,
                 });
@@ -94,6 +113,9 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
             let e = SstEntry::new(0, m.next_l0, &all, b.meta.clone(), &*keys)?;
             m.set.ssts.push(e);
             m.next_l0 += 1;
+            if !fresh.plain {
+                m.passed(Work::Fold);
+            }
             m.folded_through = m.folded_through.max(part.table().newest().as_u64());
             m.freeze_index = index;
             m.folds.retain(|f| f.freeze_index > installed);
@@ -121,17 +143,19 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
     async fn put_built(&mut self) -> Result<(), FoldError> {
         let built = self.built.as_mut().expect("just built");
         let (blob, tenure, bucket) = (&self.storage.blob, &self.tenure, self.bucket);
+        let name = Named::Sst(built.sst.meta.sst_id);
+        let object = built.sst.object.clone();
         let pack = built.sealed.as_ref().and_then(|s| s.pack.clone());
         let pack = async {
             match pack {
                 Some(p) => {
                     let name = Named::Pack(built.pack);
-                    Some(put_object(blob, tenure, bucket, name, p).await)
+                    Some(put(blob, tenure, bucket, name, p).await)
                 }
                 None => None,
             }
         };
-        let (sst, pack) = join(put(blob, tenure, bucket, &built.sst), pack).await;
+        let (sst, pack) = join(put(blob, tenure, bucket, name, object), pack).await;
         sst?;
         match pack {
             None => {}

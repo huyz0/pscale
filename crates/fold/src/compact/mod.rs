@@ -24,9 +24,10 @@ use pscale_sst::error::{Error, Result};
 use pscale_sst::manifest::{DropRange, SstEntry, sorted_files};
 use pscale_sst::meta::SstMeta;
 use pscale_sst::zone::ZoneExtractor;
-use pscale_sst::{Keyring, Sections, Sst, WriterOptions};
+use pscale_sst::{Expect, Hashed, Keyring, Sections, Sst, Sum, WriterOptions};
 use std::collections::BTreeSet;
 use std::io::Write;
+use std::ops::Add;
 
 /// A compaction: which SSTs, over which keys, at which horizon, and where its outputs go.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -62,6 +63,9 @@ pub struct Options {
     /// Blocks per read: with `window`, what bounds an input's decoded bytes (≤ 32 KiB a block
     /// unless one entry is larger), however well its blocks compress.
     pub max_blocks: usize,
+    /// Whether each output is read again before it is handed over, and what the inputs give is held against
+    /// the sums they carry (OQ-121).
+    pub read_back: bool,
 }
 
 impl Default for Options {
@@ -77,15 +81,16 @@ impl Default for Options {
             max_bytes: 64 << 20,
             window: 1,
             max_blocks: 128,
+            read_back: true,
         }
     }
 }
 
-/// Where outputs are written: the caller chooses each one's id (128 random bits in production,
+/// Where outputs are written, in memory, since each is read again: the caller chooses each one's id (128 random bits in production,
 /// a fold record's in a replica) and its sink.
 pub trait Outputs {
     /// An output's sink.
-    type W: Write;
+    type W: Write + AsRef<[u8]>;
 
     /// The next output's id and sink.
     fn next(&mut self) -> Result<(u128, Self::W)>;
@@ -267,24 +272,52 @@ pub async fn run<S: Sections, Z: ZoneExtractor + Clone, O: Outputs<W: Send>>(
             let range = job.range.intersect(&clip);
             let mut sst = Sst::new(meta, keys);
             sst.clip = clip;
-            parts.push(Input::plan(sst, sources[i], range, opts.window, opts.max_blocks).await?);
+            parts.push(
+                Input::plan(
+                    sst,
+                    sources[i],
+                    range,
+                    opts.window,
+                    opts.max_blocks,
+                    opts.read_back,
+                )
+                .await?,
+            );
         }
         let input = Chain::open(parts).await?;
         tombs.extend(input.tombstones());
         inputs.push(input);
     }
+    // Several files may have one tombstone.
+    let mut found: Vec<u64> = tombs
+        .iter()
+        .map(|t| Sum::of_tombstone(t).to_u64())
+        .collect();
+    found.sort_unstable();
+    found.dedup();
+    let mut read = Expect {
+        tombstones: found
+            .into_iter()
+            .map(Sum::from_u64)
+            .fold(Sum::default(), Add::add),
+        ..Expect::default()
+    };
     let mut filter = gc::Gc::new(
         job.horizon,
         (job.bottom, job.range.end.clone()),
         gc::Tombs::new(tombs),
         drop_ranges,
     );
-    let kept: Vec<_> = filter
-        .tombstones()
-        .iter()
-        .filter(|t| filter.keeps_tombstone(t))
-        .cloned()
-        .collect();
+    let mut left = Expect::default();
+    let mut kept = Vec::new();
+    for t in filter.tombstones() {
+        let sum = Sum::of_tombstone(t);
+        if filter.keeps_tombstone(t) {
+            kept.push((t.clone(), sum));
+        } else {
+            left.tombstones += sum;
+        }
+    }
     let mut stats = Stats {
         tombstones: kept.len() as u64,
         ..Stats::default()
@@ -298,9 +331,15 @@ pub async fn run<S: Sections, Z: ZoneExtractor + Clone, O: Outputs<W: Send>>(
     while let Some(i) = heap.top() {
         let e = inputs[i].entry();
         stats.read += 1;
-        match filter.judge(&e) {
+        let h = Hashed::of(&e);
+        read.entries += h.sum;
+        let verdict = filter.judge(&e);
+        if verdict != gc::Verdict::Keep {
+            left.entries += h.sum;
+        }
+        match verdict {
             gc::Verdict::Keep => {
-                writer.add(e)?;
+                writer.add(e, h)?;
                 if writer.waiting() {
                     writer.store().await?;
                 }
@@ -310,12 +349,20 @@ pub async fn run<S: Sections, Z: ZoneExtractor + Clone, O: Outputs<W: Send>>(
             gc::Verdict::Delete => stats.deletes += 1,
             gc::Verdict::Dropped => stats.dropped += 1,
         }
+        inputs[i].note(h);
         let live = inputs[i].advance().await?;
         heap.update_top(&inputs, live);
     }
     stats.written = writer.entries;
     stats.peak_input_bytes = inputs.iter().map(Chain::peak).sum();
-    let (outputs, peak) = writer.close().await?;
+    let (outputs, peak, wrote) = writer.close().await?;
+    let out = Expect {
+        entries: wrote.entries + left.entries,
+        tombstones: wrote.tombstones + left.tombstones,
+    };
+    if out != read {
+        return Err(Error::Unsound("a merge does not add up"));
+    }
     stats.peak_writer_bytes = peak;
     let entries = outputs
         .iter()

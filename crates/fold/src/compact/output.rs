@@ -8,7 +8,7 @@ use pscale_sst::bound::db_of;
 use pscale_sst::entry::{EntryRef, RangeTombstone};
 use pscale_sst::error::{Error, Result};
 use pscale_sst::zone::ZoneExtractor;
-use pscale_sst::{Keyring, SstWriter};
+use pscale_sst::{Expect, Hashed, Keyring, SstWriter, Sum, check};
 use std::io::Write;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -37,6 +37,7 @@ struct Open<'k, W: Write, Z: ZoneExtractor> {
     bytes: Arc<AtomicU64>,
     digest: Digest,
     id: u128,
+    expect: Expect,
 }
 
 /// The outputs being written.
@@ -49,13 +50,16 @@ pub(crate) struct Writer<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> {
     outs: &'o mut O,
     open: Option<Open<'k, O::W, Z>>,
     /// Finished, not handed over yet.
-    closed: Vec<Output<O::W>>,
+    closed: Vec<(Output<O::W>, Expect)>,
     done: Vec<Output<O::W>>,
-    tombs: Vec<RangeTombstone>,
+    /// Each with its sum, taken when the merge decided on it.
+    tombs: Vec<(RangeTombstone, Sum)>,
     next_tomb: usize,
     last_db: u64,
     last_key: Vec<u8>,
     pub(crate) entries: u64,
+    /// What the files handed over were to hold.
+    wrote: Expect,
     peak: usize,
 }
 
@@ -66,7 +70,7 @@ impl<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> Writer<'k, 'o, O, Z> {
         zones: Z,
         keys: &'k dyn Keyring,
         outs: &'o mut O,
-        tombs: Vec<RangeTombstone>,
+        tombs: Vec<(RangeTombstone, Sum)>,
         since: u64,
     ) -> Self {
         Writer {
@@ -83,6 +87,7 @@ impl<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> Writer<'k, 'o, O, Z> {
             last_db: 0,
             last_key: Vec::with_capacity(64),
             entries: 0,
+            wrote: Expect::default(),
             peak: 0,
         }
     }
@@ -109,6 +114,7 @@ impl<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> Writer<'k, 'o, O, Z> {
             bytes,
             digest,
             id,
+            expect: Expect::default(),
         });
         Ok(())
     }
@@ -120,21 +126,22 @@ impl<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> Writer<'k, 'o, O, Z> {
         };
         let (meta, sink) = o.writer.finish()?;
         debug_assert_eq!(meta.sst_id, o.id);
-        self.closed.push(Output {
+        let out = Output {
             meta,
             sink: sink.inner,
             digest: o.digest.finish(),
-        });
+        };
+        self.closed.push((out, o.expect));
         Ok(())
     }
 
     /// Adds the range tombstones that start before `key` (all of them for none).
     fn tombstones_before(&mut self, key: Option<&[u8]>) -> Result<()> {
-        while let Some(t) = self.tombs.get(self.next_tomb) {
+        while let Some((t, sum)) = self.tombs.get(self.next_tomb) {
             if key.is_some_and(|k| t.start.as_slice() >= k) {
                 return Ok(());
             }
-            let t = t.clone();
+            let (t, sum) = (t.clone(), *sum);
             if self.open.is_none() {
                 self.start()?;
             }
@@ -153,13 +160,14 @@ impl<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> Writer<'k, 'o, O, Z> {
                 }
                 Err(e) => return Err(e),
             }
+            self.open.as_mut().expect("started").expect.tombstones += sum;
             self.next_tomb += 1;
         }
         Ok(())
     }
 
     /// Adds the next kept entry, cutting first when the output is past its size.
-    pub(crate) fn add(&mut self, e: EntryRef<'_>) -> Result<()> {
+    pub(crate) fn add(&mut self, e: EntryRef<'_>, h: Hashed) -> Result<()> {
         let db = db_of(e.key).ok_or(Error::TooLarge("a key shorter than its database id"))?;
         if let Some(o) = &self.open {
             let bytes = o.bytes.load(Ordering::Relaxed);
@@ -174,7 +182,9 @@ impl<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> Writer<'k, 'o, O, Z> {
         if self.open.is_none() {
             self.start()?;
         }
-        self.open.as_mut().expect("started").writer.add(e)?;
+        let o = self.open.as_mut().expect("started");
+        o.writer.add_hashed(e, h)?;
+        o.expect.entries += h.sum;
         self.last_db = db;
         self.last_key.clear();
         self.last_key.extend_from_slice(e.key);
@@ -184,14 +194,14 @@ impl<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> Writer<'k, 'o, O, Z> {
 
     /// Writes what is left and returns every output, and the most bytes the writer held (as
     /// each output was about to finish: what it holds grows until then).
-    pub(crate) async fn close(mut self) -> Result<(Vec<Output<O::W>>, usize)>
+    pub(crate) async fn close(mut self) -> Result<(Vec<Output<O::W>>, usize, Expect)>
     where
         O::W: Send,
     {
         self.tombstones_before(None)?;
         self.finish()?;
         self.store().await?;
-        Ok((self.done, self.peak))
+        Ok((self.done, self.peak, self.wrote))
     }
 
     /// Whether finished outputs wait to be handed over.
@@ -199,12 +209,17 @@ impl<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> Writer<'k, 'o, O, Z> {
         !self.closed.is_empty()
     }
 
-    /// Hands the finished outputs to the caller.
+    /// Hands the finished outputs to the caller, each once it was read again.
     pub(crate) async fn store(&mut self) -> Result<()>
     where
         O::W: Send,
     {
-        for o in std::mem::take(&mut self.closed) {
+        for (o, expect) in std::mem::take(&mut self.closed) {
+            if self.opts.read_back {
+                check(o.sink.as_ref(), &o.meta, expect, &self.zones, self.keys)?;
+            }
+            self.wrote.entries += expect.entries;
+            self.wrote.tombstones += expect.tombstones;
             self.done.push(self.outs.store(o).await?);
         }
         Ok(())

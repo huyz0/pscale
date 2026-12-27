@@ -10,12 +10,14 @@ mod build;
 mod cursor;
 mod find;
 mod table;
+mod walk;
 pub use build::BlockBuilder;
 pub use cursor::{BlockCursor, Key, Settled, Slack, prefetch_block};
 pub use find::Point;
 pub(crate) use find::{Hint, Search};
 use table::Table;
 pub use table::{fill, room};
+pub(crate) use walk::Walk;
 
 /// Entries between restart points.
 pub const RESTART_INTERVAL: usize = 16;

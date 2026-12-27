@@ -18,6 +18,8 @@ pub(super) struct State {
     pub(super) random: u128,
     /// Folds of other leaders this node built again and found equal.
     pub(super) rebuilt: usize,
+    /// How often it asked for another leader.
+    pub(super) gave_way: usize,
 }
 
 /// One node: what it applied, and its way to the store.
@@ -85,8 +87,15 @@ impl Node {
             let Some(p) = (s.parts.frozen().iter()).find(|p| p.index() == f.freeze_index) else {
                 continue;
             };
-            let b = flush(p.table(), f.id, &self.writer, NoZones, &*self.keys).unwrap();
-            assert_eq!(b.digest, f.digest, "freeze {}", f.freeze_index);
+            let built = |o: &WriterOptions| flush(p.table(), f.id, o, NoZones, &*self.keys);
+            // A leader whose files fail on every node writes them without what may be at fault.
+            let plain = WriterOptions {
+                codec: pscale_sst::codec::Codec::None,
+                head_tables: false,
+                ..self.writer.clone()
+            };
+            let ours = [&self.writer, &plain].map(|o| built(o).unwrap().digest);
+            assert!(ours.contains(&f.digest), "freeze {}", f.freeze_index);
             s.rebuilt += 1;
         }
     }
@@ -139,6 +148,10 @@ impl Node {
 
     pub fn rebuilt(&self) -> usize {
         self.state().rebuilt
+    }
+
+    pub fn gave_way(&self) -> usize {
+        self.state().gave_way
     }
 
     pub fn ledger(&self) -> Ledger {
@@ -225,6 +238,11 @@ impl Host for Node {
         )?;
         self.log.lock().unwrap().first = purge.max(1);
         Ok(())
+    }
+
+    fn give_way(&self, tenure: &Tenure) {
+        assert!(!tenure.is_over());
+        self.state().gave_way += 1;
     }
 
     fn show(&self, _: &Tenure, view: Option<Arc<View>>) {

@@ -1,12 +1,13 @@
-# SST format v5: the bytes
+# SST format v6: the bytes
 
 **Status:** M2, 2026-12-20; v2 seals every section under its database's key (OQ-48). v3, 2026-12-21: an index entry
 says what its block decodes to (OQ-58). v4, 2026-12-22: blocks and index partitions say what lookup
 table their page gets (OQ-67). v5, 2026-12-25: a directory row counts what a merge may drop (OQ-95), and its small
-numbers are varints. The byte layout of the table file and of the bucket manifest's SST
+numbers are varints. v6, 2026-12-27: a database section holds the sum of its entries and a hash of itself (OQ-121).
+The byte layout of the table file and of the bucket manifest's SST
 set that [storage format](storage-format.md) designs; the reasons are there and in
 [decisions](../decisions.md) OQ-17 to OQ-19, OQ-43 and OQ-48. Code: `crates/sst`. No bucket
-that is kept holds an earlier version, so v5 readers refuse them.
+that is kept holds an earlier version, so v6 readers refuse them.
 
 Integers are little-endian unless named `be`. `varint` is LEB128 (u64, at most 10 bytes).
 
@@ -49,7 +50,7 @@ approves) and stored after the tag; one SST key seals far fewer than 2³² secti
 of associated data are
 
 ```
-"PSST" ‖ version: u32be (5) ‖ sst_id: u128be ‖ db_id: u64be ‖ key_version: u32be ‖ kind: u8 ‖ offset: u64be
+"PSST" ‖ version: u32be (6) ‖ sst_id: u128be ‖ db_id: u64be ‖ key_version: u32be ‖ kind: u8 ‖ offset: u64be
 ```
 
 where `kind` is 1 data block, 2 index partition, 3 filter partition, 4 database section. A block of a
@@ -179,7 +180,7 @@ lengths, timestamps, counts and handles, in clear ([security](security.md) §3.3
 `len: varint ‖ bytes`.
 
 ```
-directory := version: varint (5)  sst_id: u128  object_len: u64  entries: varint  data_bytes: varint
+directory := version: varint (6)  sst_id: u128  object_len: u64  entries: varint  data_bytes: varint
   min_ts: u64  max_ts: u64  codec: u8  boundary_len: u8  db_len: u8 (8)
   prefix_lens: bytes (one u8 each, at most 4)  zone_count: u8  zone_col: u16 × zone_count
   db_count: varint
@@ -201,11 +202,19 @@ database with only range tombstones in this SST still has a row and a section. O
 section** per database, sealed (kind 4):
 
 ```
-section := entries: varint  min_key: bytes  max_key: bytes
+section := entries: varint  sum: u64  min_key: bytes  max_key: bytes
   index_count: varint  (last_key: bytes  last_ts: u64  handle) × index_count
   filter_count: varint  (first_key: bytes  last_key: bytes  handle) × filter_count
   tombstone_count: varint  (start: bytes  end: bytes  ts: u64) × tombstone_count
+  hash: u64 (XXH3-64 of the section before it)
 ```
+
+`sum` is that of the database's entries, each hashed and added modulo 2⁶⁴, so it doesn't depend on their order (OQ-121). With
+`fold(a, b)` the two halves of the 128-bit product xored, `A = 0x9E3779B97F4A7C15` and `B = 0xD1B54A32D192ED03`, an entry's hash is
+`fold(fold(XXH3-64(key, 0) ⊕ A, v ⊕ B) ⊕ B ⊕ kind, ts ⊕ A)`. `v` is the value's XXH3-64 with the seed `0x70736361_6C652D76`; a value of 129 to
+256 bytes is hashed in two parts, the first 128 bytes and then the rest with that hash as its seed. It finds accidents, not attackers, and
+since it could confirm a guess of a row it is held only here, sealed. Whoever scans a section for a merge checks `hash`; a point read
+doesn't.
 
 The object is laid out header, data blocks, then for each database its **metadata region**:
 its index partitions, its filter partitions and last its section, then the directory and the

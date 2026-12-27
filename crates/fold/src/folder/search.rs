@@ -15,7 +15,7 @@ use super::{Failed, Folder};
 use crate::error::FoldError;
 use crate::indexes::{Change, Done, Indexes, Job, Rows, Turn};
 use crate::ledger::Claim;
-use crate::objects::{Named, put_object};
+use crate::objects::{Named, put};
 use crate::record::{MAX_OUTPUTS, pack_id};
 
 /// Applies `change` to the set in `m`, if a manifest has room for what comes of it and the packs it
@@ -156,7 +156,7 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
 
     async fn put_pack(&self, id: u128, bytes: Bytes) -> Result<(), FoldError> {
         let (blob, name) = (&self.storage.blob, Named::Pack(id));
-        put_object(blob, &self.tenure, self.bucket, name, bytes).await
+        put(blob, &self.tenure, self.bucket, name, bytes).await
     }
 }
 

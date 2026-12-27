@@ -11,6 +11,7 @@ use crate::index::{BlockRef, Handle, PartitionView};
 use crate::meta::DbRow;
 use crate::reader::{MAX_BLOCK, MAX_PARTITION, Sst, successor};
 use crate::source::Sections;
+use crate::sum::Sum;
 use crate::zone::{ZonePred, may_match};
 use std::collections::VecDeque;
 
@@ -55,6 +56,9 @@ pub struct ScanSpec {
     /// The most bytes a round decodes to, or one block where that is more: index entries say
     /// what each block decodes to. Unbounded by default.
     pub round_bytes: usize,
+    /// Whether the caller adds up what it reads: then the scan holds each database's section against its
+    /// hash, and [`Scan::sums`] tells what a database's entries are to add up to.
+    pub sums: bool,
 }
 
 impl ScanSpec {
@@ -70,6 +74,7 @@ impl ScanSpec {
             max_blocks: usize::MAX,
             first_blocks: usize::MAX,
             round_bytes: usize::MAX,
+            sums: false,
         }
     }
 }
@@ -160,6 +165,7 @@ pub fn coalesce_capped(blocks: &[(u64, u32, Action)], gap: u64, max_blocks: usiz
 #[derive(Debug)]
 struct DbScan {
     row: usize,
+    db: u64,
     parts: VecDeque<Handle>,
     blocks: Vec<(u64, u32, Action)>,
     /// Beside `blocks`: each one's decoded length, and [`ScanBlock::within`].
@@ -167,6 +173,8 @@ struct DbScan {
     /// So many of the first are those of the last round, planned until the next in case they are
     /// given back.
     lent: usize,
+    /// Of all its entries, if the range has them all.
+    sum: Option<Sum>,
 }
 
 /// A scan of one SST in rounds of at most `window` reads, each round within one database.
@@ -213,6 +221,9 @@ impl Scan {
             }
             let opened = sst.section(src, row).await?;
             let view = opened.view()?;
+            if spec.sums {
+                view.check()?;
+            }
             if row.has_tombstones() {
                 tombstones.extend(view.tombstones_meeting(&spec.range)?);
             }
@@ -222,11 +233,16 @@ impl Scan {
             }
             let mut db = DbScan {
                 row: ri,
+                db: row.db_id,
                 parts: VecDeque::new(),
                 blocks: Vec::new(),
                 more: Vec::new(),
                 lent: 0,
+                sum: None,
             };
+            if spec.sums && spec.range.contains(min) && spec.range.contains(max) {
+                db.sum = Some(view.sum()?);
+            }
             if let Some(f) = view.find_index(&spec.range.start, u64::MAX)? {
                 for i in f..view.index_len() {
                     let (last, _, h) = view.index(i)?;
@@ -266,6 +282,12 @@ impl Scan {
             .iter()
             .flat_map(|d| coalesce_capped(&d.blocks[d.lent..], self.spec.gap, self.spec.max_blocks))
             .collect()
+    }
+
+    /// The databases that are still to be read, that of the last round first, and of each the sum of all its
+    /// entries, if the range has them all and [`ScanSpec::sums`] asked for it.
+    pub fn sums(&self) -> impl Iterator<Item = (u64, Option<Sum>)> + '_ {
+        self.dbs.iter().map(|db| (db.db, db.sum))
     }
 
     /// How many blocks the next round may hold: a scan of what follows that is planned anew begins

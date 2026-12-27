@@ -93,6 +93,40 @@ fn clipped_inputs_keep_their_clips_and_widen_the_outputs() {
     assert_eq!(store.read(&set, &keys, u64::MAX), before);
 }
 
+/// Of a file cut in two each half has one end of its keys. Neither is held against the sum of all of them.
+#[test]
+fn a_part_of_a_file_is_not_the_whole_of_it() {
+    let keys = TestKeys::new();
+    let commits = rows(1..=1, 100);
+    let cut = [key(1, 0, 50), vec![0]].concat();
+    let end = [key(1, 0, 99), vec![0]].concat();
+    for clip in [
+        KeyRange::new(&key(1, 0, 0), &cut),
+        KeyRange::new(&cut, &end),
+    ] {
+        let mut set = SstSet::default();
+        let mut store = Store::default();
+        store.fold_clipped(&mut set, &commits, 1, &clip, &keys);
+        store.fold(&mut set, &commits, 2, &keys);
+        // Alone, so that the job is no wider than the clip.
+        set.ssts.retain(|e| e.seq == 1);
+        let policy = Policy {
+            l0_merge_files: 1,
+            l0_ratio_pct: 0,
+            ..merge2()
+        };
+        let job = plan(&set, &policy, 0).unwrap();
+        let options = Options::default();
+        assert!(options.read_back);
+        let out = store.run(&job, &set, &keys, &options).unwrap();
+        assert!(
+            (49..=51).contains(&out.stats.written),
+            "{}",
+            out.stats.written
+        );
+    }
+}
+
 /// More range tombstones than one SST holds: the output is cut and the next takes the rest.
 #[test]
 fn a_full_tombstone_section_cuts_the_output() {

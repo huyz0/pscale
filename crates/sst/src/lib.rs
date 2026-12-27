@@ -1,6 +1,6 @@
 //! pscale's table file on S3: sorted, immutable SSTs read by byte range.
 //!
-//! The byte layout is [SST format](../../../docs/design/sst-format.md) v5; the reasons are
+//! The byte layout is [SST format](../../../docs/design/sst-format.md) v6; the reasons are
 //! [storage format](../../../docs/design/storage-format.md) and decisions OQ-43 and OQ-48.
 //!
 //! - [`writer::SstWriter`] streams sorted entries into an object, sealing every section under
@@ -11,12 +11,14 @@
 //! - [`scan::Scan`] plans a range scan: which blocks, coalesced into which reads, in rounds.
 //! - [`manifest::SstSet`] is the manifest's list of SSTs, drops and heat hints, with key bounds
 //!   sealed past their ids ([`bound::Bound`]).
+//! - [`check()`] reads a finished file again, whole, and holds it against what was to be in it.
 //! - Sections come decoded through [`source::Sections`], which `pscale-cache` implements with
 //!   its managed pages; nothing here touches S3, a clock, a thread or a cipher of its own.
 
 pub mod block;
 pub mod bound;
 mod cached;
+mod check;
 pub mod codec;
 mod count;
 pub mod crypt;
@@ -42,10 +44,12 @@ pub mod scan;
 pub mod section;
 pub mod source;
 pub mod static_zstd;
+pub mod sum;
 mod tail;
 pub mod writer;
 pub mod zone;
 
+pub use check::{Expect, check};
 pub use count::Counted;
 pub use crypt::Keyring;
 pub use entry::{EntryRef, KeyRange, Kind, RangeTombstone};
@@ -56,6 +60,7 @@ pub use meta::SstMeta;
 pub use read::RangeRead;
 pub use reader::Sst;
 pub use source::{Bufs, HeapOut, Out, Sections, Uncached};
+pub use sum::{Hashed, Sum};
 pub use writer::{SstWriter, WriterOptions};
 
 #[cfg(test)]

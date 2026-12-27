@@ -24,6 +24,9 @@ pub enum Error {
     /// A caller broke an internal contract (a buffer too short for its use): a bug, which says
     /// nothing about the bytes being read.
     Internal(&'static str),
+    /// A file just written does not hold what was put in it, or a merge's sums do not add up: a fault of
+    /// the processor, the memory or this code. The reason names what differs. Nothing of it may be installed.
+    Unsound(&'static str),
     /// A manifest edit no longer applies: the set changed since the job read it (another
     /// compaction replaced an input), or the edit would break L0's order.
     Stale(&'static str),
@@ -41,6 +44,7 @@ impl fmt::Display for Error {
             Error::Revoked(db) => write!(f, "sst: key of database {db} is unavailable"),
             Error::Crypto => f.write_str("sst: a sealed section failed to open"),
             Error::Internal(why) => write!(f, "sst: internal: {why}"),
+            Error::Unsound(why) => write!(f, "sst: a file was written wrong: {why}"),
             Error::Stale(why) => write!(f, "sst: stale manifest edit: {why}"),
         }
     }
@@ -68,6 +72,7 @@ mod tests {
             Error::Revoked(9),
             Error::Internal("short"),
             Error::Crypto,
+            Error::Unsound("sum"),
             Error::Stale("gone"),
         ];
         let text: Vec<String> = all.iter().map(|e| e.to_string()).collect();

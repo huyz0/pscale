@@ -25,7 +25,7 @@ impl Raft {
                         .membership
                         .is_quorum(|n| n == me || progress.get(&n).is_some_and(|p| p.active));
                     for p in self.progress.values_mut() {
-                        p.active = false;
+                        p.was_active = std::mem::take(&mut p.active);
                     }
                     if !ok {
                         self.become_follower(self.term, None);
