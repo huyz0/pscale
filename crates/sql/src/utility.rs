@@ -48,6 +48,7 @@ pub use quick::plain_execute;
 pub use schema::{AlterSchema, CreateSchema, DropSchema, Element, Owner, SchemaChange, SetSchema};
 pub use sequence::{AlterSequence, CreateSequence, OwnedBy, SequenceChange, SequenceOptions};
 pub use settings::{Level, Mode, SetValue};
+pub use storage::Lies;
 pub use view::{CreateView, NewView};
 
 use crate::bind::{has_into, inner, string};

@@ -21,6 +21,7 @@ use crate::keys::Keys;
 use crate::lock::Asking;
 use crate::locked::Locked;
 use crate::member::Member;
+use crate::part::behind::Parts;
 use crate::time::{Time, elect};
 use crate::txn::{Ended, blocking};
 use crate::waiter::Waiter;
@@ -83,6 +84,8 @@ pub(crate) struct Shared {
     pub(crate) start: u64,
     /// How it reaches the groups' other members, on a server of several nodes.
     pub(crate) member: Option<Member>,
+    /// The parts of other nodes' transactions.
+    pub(crate) parts: Parts,
 }
 
 /// One group on this node (see the crate docs). Clones share it.
@@ -201,6 +204,7 @@ impl Store {
             due: Due::default(),
             files,
             member,
+            parts: Parts::default(),
         };
         Ok(Self {
             all: Arc::new(all),

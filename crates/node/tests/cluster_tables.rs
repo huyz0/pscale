@@ -185,7 +185,11 @@ fn rows_on_their_way_from_another_node_are_the_statements_to_pay_for() {
     // A server that has a group which another node than the catalog's leads.
     let (nodes, far) = (0..30)
         .find_map(|i| {
-            let nodes = Nodes::spread_with(&format!("tables-memory{i}"), Some(120 << 10));
+            let nodes = Nodes::spread_with(
+                &format!("tables-memory{i}"),
+                Some(120 << 10),
+                pscale_catalog::Unnamed::InTurn,
+            );
             let far = (2..=3).find(|g| nodes.leader_of(*g) != nodes.leader())?;
             Some((nodes, far))
         })

@@ -5,8 +5,9 @@ use std::pin::pin;
 
 use bytes::Bytes;
 use pscale_txn::wire::Wire;
-use pscale_txn::{Isolation, SPREAD, Say, Stake, TxnError};
+use pscale_txn::{Current, Isolation, SPREAD, Say, Stake, TxnError};
 
+use super::behind::{Heard, Listed};
 use super::hosted::Hosted;
 use super::remote::Pipe;
 use super::said::{
@@ -26,7 +27,7 @@ impl Store {
     /// operation behind it, until the other end is gone;
     /// then it is rolled back, unless its `COMMIT` was asked for. Asked to prepare by the pipe, it is
     /// the groups' and no longer served, once it need not wait. Another first message ends it at once.
-    pub async fn serve_part(&self, first: Bytes, pipe: impl Pipe) {
+    pub async fn serve_part(&self, first: Bytes, pipe: impl Pipe + 'static) {
         let Some(mut rest) = first.strip_prefix(&[PART]) else {
             return;
         };
@@ -66,8 +67,11 @@ impl Store {
                 return;
             }
         };
+        // Until its locks are gone, which go before it.
+        let (pipe, listed) = self.all.parts.list(of.0, pipe);
         let mut served = Served {
             part,
+            listed: &listed,
             holds: Some(Stake::Nothing),
             remembers,
             scan: (0, Chunk::new()),
@@ -78,7 +82,7 @@ impl Store {
             let m = match waiting.pop_front() {
                 Some(m) => m,
                 None => {
-                    opened.take().into_iter().for_each(|o| pipe.send(o));
+                    opened.take().into_iter().for_each(|o| pipe.pipe.send(o));
                     let Some(m) = pipe.recv().await else {
                         return;
                     };
@@ -101,7 +105,7 @@ impl Store {
                     if !served.part.hear(m) {
                         // Nothing more comes. It ends now, and not beside the next one's beginning: of two tasks
                         // to run the runtime wakes a thread for one.
-                        pipe.leave_later();
+                        pipe.pipe.leave_later();
                         return;
                     }
                 }
@@ -112,7 +116,7 @@ impl Store {
                             n,
                             (now, op),
                             &mut body,
-                            (&pipe, &mut opened),
+                            (&*pipe, &mut opened),
                             &mut waiting,
                         )
                         .await
@@ -131,7 +135,7 @@ impl Store {
                         failed: r.err(),
                     };
                     let done = answer(&head, |out| out.extend_from_slice(&body));
-                    pipe.send(match opened.take() {
+                    pipe.pipe.send(match opened.take() {
                         Some(o) => both(&o, &done),
                         None => done,
                     });
@@ -150,8 +154,9 @@ fn answer(head: &Head, body: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
 }
 
 /// The part, and what is kept of it between operations.
-struct Served {
+struct Served<'a> {
     part: Hosted,
+    listed: &'a Listed<'a>,
     /// What it has to be committed, if that is known.
     holds: Option<Stake>,
     /// Its reads count too.
@@ -164,7 +169,7 @@ struct Served {
     failed: Option<StoreError>,
 }
 
-impl Served {
+impl Served<'_> {
     fn tell(&mut self, t: Tell) {
         if matches!(t, Tell::RollbackTo(_) | Tell::Fail) {
             self.holds = None;
@@ -205,13 +210,13 @@ impl Served {
         n: u64,
         (now, op): (Point, Op<'_>),
         body: &mut Vec<u8>,
-        (pipe, opened): (&impl Pipe, &mut Option<Vec<u8>>),
+        (pipe, opened): (&Heard<impl Pipe>, &mut Option<Vec<u8>>),
         waiting: &mut VecDeque<Bytes>,
     ) -> Option<Option<Result<(), StoreError>>> {
         let mut run = pin!(self.run(now, op, body));
         loop {
             let next = async {
-                opened.take().into_iter().for_each(|o| pipe.send(o));
+                opened.take().into_iter().for_each(|o| pipe.pipe.send(o));
                 pipe.recv().await
             };
             tokio::select! {
@@ -303,7 +308,13 @@ impl Served {
             }
             Op::LockObject(key, mode) => part.lock_object(key, mode).await?,
             Op::LockAside(key, mode) => part.lock_object_aside(key, mode).await?,
-            Op::TryLock(key, mode) => part.try_lock_object(key, mode)?.put(out),
+            Op::TryLock(key, mode) => {
+                let mut got = part.try_lock_object(key, mode)?;
+                if !got && self.listed.others_caught_up().await {
+                    got = part.try_lock_object(key, mode)?;
+                }
+                got.put(out);
+            }
             Op::LockNewest(key, mode, row) => {
                 let (newest, read) = part.lock_newest((key, mode), now, row).await?;
                 newest.put(out);
@@ -324,7 +335,11 @@ impl Served {
             }
             Op::LockRows(view, rows, held, want) => {
                 let how = (held, want);
-                part.lock_rows(view, rows.ops(), how).await?.put(out);
+                let mut found = part.lock_rows(view, rows.ops(), how).await?;
+                if found.contains(&Current::Held) && self.listed.others_caught_up().await {
+                    found = part.lock_rows(view, rows.ops(), how).await?;
+                }
+                found.put(out);
             }
             Op::Tail(start, end, keys) => part.tail(start, end, keys).await?.put(out),
             Op::Weigh(start, end) => part.weigh(start, end).await.put(out),
@@ -374,6 +389,10 @@ mod tests {
 
         fn recv(&self) -> Later<'_, Option<Bytes>> {
             Box::pin(async { self.0.lock().unwrap().pop_front() })
+        }
+
+        fn has_news(&self) -> bool {
+            true
         }
     }
 

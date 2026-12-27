@@ -64,6 +64,12 @@ impl Pipe for End {
             }
         }))
     }
+
+    fn has_news(&self) -> bool {
+        let l = &self.line;
+        let mine = l.queues[self.me].lock().unwrap();
+        l.dropped[1 - self.me].load(Relaxed) || mine.front().is_some_and(|m| m.0 <= l.time.ms())
+    }
 }
 
 impl Drop for End {

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::ops::Bound;
 
 use pscale_clock::Timestamp;
+use pscale_sst::KeyRange;
 
 use super::Engine;
 use crate::keys::{KeyId, Slot, Writer};
@@ -163,6 +164,18 @@ impl Engine {
                 Bound::Unbounded => true,
             })
         })
+    }
+
+    /// Waits for a commit that is on its way with writes in `range`: its client may have been told of one of
+    /// several groups before this group is.
+    pub fn wait_for_commits(&mut self, id: TxnId, range: &KeyRange) -> Step<()> {
+        let start = Bound::Included(&range.start[..]);
+        let end = range.end.as_deref();
+        let end = end.map_or(Bound::Unbounded, Bound::Excluded);
+        match self.committing_in(id, start, end, Timestamp::MAX) {
+            Some(writer) => self.wait_for_commit(id, writer),
+            None => Step::Done(()),
+        }
     }
 
     pub(super) fn wait_for_commit<T>(&mut self, id: TxnId, writer: TxnId) -> Step<T> {

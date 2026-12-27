@@ -91,9 +91,13 @@ impl<'a> Leaf<'a> {
         let arbiters = named.map(|ids| ids.iter().filter_map(own).collect());
         let from = watch.refers.len();
         watch.add(st, table, columns).await?;
+        let beside = || st.data.lock_key_of(table.def.id);
         Ok(Leaf {
             table,
-            at: st.stop.unless(pin!(st.txn.at(table.group))).await?,
+            at: st
+                .stop
+                .unless(pin!(st.txn.at_all(table.groups(), beside)))
+                .await?,
             keyed,
             refers: from..watch.refers.len(),
             arbiters,

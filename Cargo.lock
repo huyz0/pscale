@@ -2199,6 +2199,7 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "criterion 0.8.2",
+ "futures-util",
  "pscale-blob",
  "pscale-bucket",
  "pscale-cache",

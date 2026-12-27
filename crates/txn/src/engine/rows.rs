@@ -60,6 +60,16 @@ pub struct RowOps {
     ops: Vec<Op>,
 }
 
+impl<'a> RowOp<'a> {
+    /// What it locks, if that is all it does, and how.
+    pub fn lock(self) -> Option<(&'a [u8], LockMode)> {
+        match self {
+            RowOp::Lock(k, mode) | RowOp::Object(k, mode) => Some((k, mode)),
+            _ => None,
+        }
+    }
+}
+
 impl RowOp<'_> {
     /// Its key.
     pub fn key(&self) -> &[u8] {

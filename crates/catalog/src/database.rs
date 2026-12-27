@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, SqlState};
-use pscale_sql::{Catalog, SqlError};
+use pscale_sql::Catalog;
 use pscale_store::{Limits, Sight, Start, Store, StoreError, Txn};
 use pscale_txn::{BeginOptions, Isolation, LockMode, SPREAD, TxnError, View};
 
@@ -13,7 +13,7 @@ use crate::Error;
 use crate::numbers::Numbers;
 use crate::snapshot::Snapshot;
 use crate::stored::{
-    At, CHECKS, Cursor, FIRST_ID, FOREIGN, FORMAT, FORMAT_DIVIDED, HEAPS, INDEXES, PLACES, SCHEMAS,
+    At, CHECKS, Cursor, FIRST_ID, FOREIGN, FORMAT, FORMAT_DIVIDED, HEAPS, INDEXES, SCHEMAS,
     SEARCHES, SEQUENCES, STATES, TABLES, VERSION, VIEWS, id_datum,
 };
 
@@ -22,16 +22,27 @@ use crate::stored::{
 pub struct Groups {
     /// Their numbers, the anchor's too.
     pub all: Vec<u64>,
-    /// Whether tables that name none go to all of them in turn, by their ids, and not to the
-    /// anchor's.
-    pub in_turn: bool,
+    /// Where tables go that name none.
+    pub unnamed: Unnamed,
+}
+
+/// Where the tables of a spread database go whose definitions do not say.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Unnamed {
+    /// To the database's anchor.
+    #[default]
+    Home,
+    /// To all groups in turn, by their ids.
+    InTurn,
+    /// To every group, a copy to each.
+    Everywhere,
 }
 
 /// A database of one group, its anchor; if it is spread, tables can lie in others. One value per database and term of the group: it hands out the ids.
 pub struct Database {
     id: u64,
     store: Store,
-    groups: Groups,
+    pub(crate) groups: Groups,
     /// The next table or index id. An id that a rolled back transaction took is not returned.
     next_id: AtomicU32,
     /// The newest version loaded.
@@ -148,40 +159,6 @@ impl Database {
     /// All that the server has.
     pub(crate) fn groups(&self) -> &[u64] {
         &self.groups.all
-    }
-
-    /// The group for new table `id`, which its definition may have `named`.
-    pub(crate) fn place(&self, id: u32, named: Option<u64>) -> Result<u64, Error> {
-        let bad = |e: String| SqlError::new(pscale_sql::SqlState::INVALID_PARAMETER_VALUE, e);
-        let Groups { all, in_turn } = &self.groups;
-        match named {
-            Some(g) if g == self.home() => Ok(g),
-            Some(_) if !self.is_spread() => {
-                let e = bad("the database is not spread over groups".into());
-                Err(e
-                    .with_hint("CREATE DATABASE ... WITH spread = true makes one that is.")
-                    .into())
-            }
-            Some(g) if !all.contains(&g) => Err(bad(format!("the server has no group {g}")).into()),
-            Some(g) => Ok(g),
-            None if *in_turn && self.is_spread() && !all.is_empty() => {
-                Ok(all[id as usize % all.len()])
-            }
-            None => Ok(self.home()),
-        }
-    }
-
-    /// The group of table `id` as the newest catalog and this transaction have it.
-    pub(crate) async fn group_of(&self, txn: &Txn, id: u32) -> Result<u64, Error> {
-        if !self.is_spread() {
-            return Ok(self.home());
-        }
-        let row = PLACES.latest(txn, self.id, &[id_datum(id)]).await?;
-        row.map_or(Ok(self.home()), |row| {
-            let mut c = Cursor::new(row);
-            c.id()?;
-            c.long()
-        })
     }
 
     /// The group of table `id` if the catalog kept here has the table: what is told without
@@ -350,6 +327,11 @@ impl Database {
     pub async fn start(&self, txn: &Txn, lock: Option<(u32, LockMode)>) -> Result<Sight, Error> {
         let key = self.lock_key(lock)?;
         Ok(txn.start(self.first(&key)).await?)
+    }
+
+    /// The key that is locked for table `id`; nothing for a number that no table can have.
+    pub fn lock_key_of(&self, id: u32) -> Vec<u8> {
+        TABLES.key(self.id, &[id_datum(id)]).unwrap_or_default()
     }
 
     fn lock_key(

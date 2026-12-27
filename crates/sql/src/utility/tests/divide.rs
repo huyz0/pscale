@@ -105,7 +105,7 @@ fn a_partition_is_defined_by_its_table_alone() {
     assert_eq!(read("", ""), Ok(None));
     assert_eq!(
         read("with (pscale.group = 3, fillfactor = 70)", ""),
-        Ok(Some(3))
+        Ok(Some(Lies::In(3)))
     );
     let refused = |what| Err(SqlError::unsupported(what).message);
     let own = "PARTITION OF with columns or constraints of its own";

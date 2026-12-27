@@ -10,7 +10,7 @@ use pscale_exec::scalar::eval::Env;
 use super::copy::Part;
 use super::cursor::after;
 use super::define::{TableName, on_commit, table_name};
-use super::storage::storage;
+use super::storage::{Lies, storage};
 use super::view::{Begins, code, fixed, query_text, without};
 use crate::bind::{NewQuery, Settings, inner, stored_query, string, take_into};
 use crate::catalog::Catalog;
@@ -29,8 +29,8 @@ pub struct CreateAs {
     pub if_not_exists: bool,
     /// Whether it has the query's rows from the start: not `WITH NO DATA`.
     pub fills: bool,
-    /// The group it is to lie in, if that is said.
-    pub group: Option<u64>,
+    /// Where its rows are to lie, if that is said.
+    pub lies: Option<Lies>,
     /// The names given to its first columns.
     columns: Vec<String>,
     /// The statement; a `SELECT INTO` without its `INTO`.
@@ -66,8 +66,8 @@ pub struct FilledBy {
     pub refused: Option<SqlError>,
 }
 
-/// What an `INTO` says: the name, the columns' names, the group and what is refused of it.
-type Target = (TableName, Vec<String>, Option<u64>, Option<SqlError>);
+/// What an `INTO` says: the name, the columns' names, where its rows lie and what is refused of it.
+type Target = (TableName, Vec<String>, Option<Lies>, Option<SqlError>);
 
 fn target(sql: &str, into: &IntoClause, materialized: bool) -> SqlResult<Target> {
     let mut refused = None;
@@ -88,7 +88,7 @@ fn target(sql: &str, into: &IntoClause, materialized: bool) -> SqlResult<Target>
     if !into.access_method.is_empty() {
         refuse("USING an access method");
     }
-    let group = storage(&into.options, &mut refuse)?;
+    let lies = storage(&into.options, &mut refuse)?;
     if let Some(rel) = &mut rel {
         if materialized && rel.relpersistence == "u" {
             let e = "materialized views cannot be unlogged";
@@ -102,7 +102,7 @@ fn target(sql: &str, into: &IntoClause, materialized: bool) -> SqlResult<Target>
         position: None,
         ..table_name(sql, rel.as_ref())?
     };
-    Ok((name, columns.collect(), group, refused))
+    Ok((name, columns.collect(), lies, refused))
 }
 
 fn part(sql: &str, text: &str, now: String) -> Part {
@@ -118,7 +118,7 @@ pub(super) fn create(sql: &str, text: &str, c: &CreateTableAsStmt) -> SqlResult<
     let into = c.into.as_deref();
     let into = into.ok_or_else(|| SqlError::internal("a query that fills no table"))?;
     let materialized = c.objtype == ObjectType::ObjectMatview as i32;
-    let (name, columns, group, refused) = target(sql, into, materialized)?;
+    let (name, columns, lies, refused) = target(sql, into, materialized)?;
     if !matches!(c.query.as_deref().and_then(inner), Some(N::SelectStmt(_))) {
         return Err(SqlError::unsupported("CREATE TABLE AS EXECUTE"));
     }
@@ -127,7 +127,7 @@ pub(super) fn create(sql: &str, text: &str, c: &CreateTableAsStmt) -> SqlResult<
         materialized,
         if_not_exists: c.if_not_exists,
         fills: !into.skip_data,
-        group,
+        lies,
         columns,
         statement: part(sql, text, text.to_string()),
         begins: Begins::BehindAs,
@@ -139,13 +139,13 @@ pub(super) fn create(sql: &str, text: &str, c: &CreateTableAsStmt) -> SqlResult<
 /// `SELECT INTO`, likewise.
 pub(super) fn select_into(sql: &str, text: &str, s: &SelectStmt) -> SqlResult<CreateAs> {
     let (without, into) = without_into(sql, text, s)?;
-    let (name, columns, group, refused) = target(sql, &into, false)?;
+    let (name, columns, lies, refused) = target(sql, &into, false)?;
     Ok(CreateAs {
         name,
         materialized: false,
         if_not_exists: false,
         fills: true,
-        group,
+        lies,
         columns,
         statement: part(sql, text, without),
         begins: Begins::AtOnce,

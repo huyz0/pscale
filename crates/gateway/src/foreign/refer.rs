@@ -129,7 +129,10 @@ impl<'a> Refers<'a> {
             keying,
             heap: (!by_rows).then(|| parent.rows.stored_under()).transpose()?,
             again: st.changes.contains(&u64::from(k.of)),
-            at: st.stop.unless(pin!(st.txn.at(parent.group))).await?,
+            at: st
+                .stop
+                .unless(pin!(st.txn.at(parent.group_near(child.group))))
+                .await?,
         })
     }
 

@@ -1,5 +1,6 @@
 //! Transfers between accounts in groups that three nodes lead, while nodes die, are cut off and are
-//! held up: each happens whole or not at all, and is seen so.
+//! held up: each happens whole or not at all, and is seen so. The same where each group has a copy of
+//! every account, and the copies never differ (AC-105).
 
 #[path = "common/files.rs"]
 #[allow(dead_code)]
@@ -24,7 +25,7 @@ use common::run;
 use dsg::{Graph, Observed};
 use pscale_raft::NodeId;
 use pscale_sim::Entropy;
-use pscale_store::{Ended, Limits, Store, StoreError, Txn};
+use pscale_store::{At, Ended, Limits, Store, StoreError, Txn};
 use pscale_txn::Isolation::{self, ReadCommitted, RepeatableRead, Serializable};
 use pscale_txn::{Current, LockMode, RowOp, RowOps, View};
 use spanning::{DB, ERROR, key, start_with};
@@ -75,24 +76,59 @@ struct History {
     /// Of those over several groups.
     spanning: u64,
     unknown: u64,
+    lie: Lie,
+}
+
+/// Where an account is.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Lie {
+    /// In the group that its number says.
+    #[default]
+    Apart,
+    /// In all groups.
+    Copied,
+}
+
+impl Lie {
+    /// Where a transaction locks and writes `a`.
+    async fn at(self, t: &Txn, a: u8) -> Result<At<'_>, StoreError> {
+        let all = [0, 1, 2].map(|i| 1 + (u64::from(a) + i) % GROUPS);
+        let groups = if self == Lie::Copied {
+            &all[..]
+        } else {
+            &all[..1]
+        };
+        t.at_all(groups, || table(a)).await
+    }
+
+    /// Where the transaction `n` reads it.
+    async fn near(self, t: &Txn, a: u8, n: u64) -> Result<At<'_>, StoreError> {
+        match self {
+            Lie::Apart => self.at(t, a).await,
+            Lie::Copied => t.at(1 + n % GROUPS).await,
+        }
+    }
 }
 
 type Shared = Rc<RefCell<History>>;
 
-fn account(a: u8) -> (u64, Vec<u8>) {
-    let g = 1 + u64::from(a) % GROUPS;
-    (g, key(g, [b'a', a]))
+fn account(a: u8) -> Vec<u8> {
+    key(1 + u64::from(a) % GROUPS, [b'a', a])
 }
 
-async fn read(t: &Txn, view: View, a: u8) -> Result<Version, StoreError> {
-    let (g, k) = account(a);
-    t.at(g).await?.read(view, &k, Version::get).await
+/// The lock of the table that has it.
+fn table(a: u8) -> Vec<u8> {
+    key(1 + u64::from(a) % GROUPS, b"table")
+}
+
+/// Reads an account at `at`.
+async fn read(at: &At<'_>, view: View, a: u8) -> Result<Version, StoreError> {
+    at.read(view, &account(a), Version::get).await
 }
 
 /// Locks an account and answers its newest version.
-async fn take(t: &Txn, a: u8) -> Result<Version, StoreError> {
-    let (g, k) = account(a);
-    let at = t.at(g).await?;
+async fn take(t: &Txn, at: &At<'_>, a: u8) -> Result<Version, StoreError> {
+    let k = account(a);
     let view = t.view()?;
     match at.lock_current(view, &k, LockMode::NoKeyUpdate).await? {
         Current::Same => at.read(view, &k, Version::get).await,
@@ -106,22 +142,19 @@ async fn take(t: &Txn, a: u8) -> Result<Version, StoreError> {
 
 /// Locks an account ahead of its statement if nobody has it, along with its table, and answers what
 /// `view` shows of it: a write of it may then be sent without waiting for it.
-async fn look(t: &Txn, view: View, a: u8) -> Result<Option<Version>, StoreError> {
-    let (g, k) = account(a);
-    let table = key(g, b"table");
+async fn look(at: &At<'_>, view: View, a: u8) -> Result<Option<Version>, StoreError> {
+    let k = account(a);
     let row = Some((view, &k[..], Some(LockMode::NoKeyUpdate)));
-    let at = t.at(g).await?;
-    let (_, read) = at.lock_newest((&table, LockMode::Share), row).await?;
+    let (_, read) = at.lock_newest((&table(a), LockMode::Share), row).await?;
     Ok(read.map(|row| Version::get(row.as_deref())))
 }
 
 /// Writes `v` in the account as `view` shows it: false if it has changed since.
-async fn update(t: &Txn, view: View, a: u8, v: &Version) -> Result<bool, StoreError> {
-    let (g, k) = account(a);
-    let (mut ops, v) = (RowOps::default(), v.put());
+async fn update(at: &At<'_>, view: View, a: u8, v: &Version) -> Result<bool, StoreError> {
+    let (k, mut ops, v) = (account(a), RowOps::default(), v.put());
     ops.push(RowOp::Lock(&k, LockMode::NoKeyUpdate));
     ops.push(RowOp::Put(&k, &v));
-    let (done, r) = t.at(g).await?.run_rows(view, &ops, 0).await;
+    let (done, r) = at.run_rows(view, &ops, 0).await;
     r.map(|()| done == ops.len())
 }
 
@@ -132,7 +165,7 @@ async fn session(home: Store, n: u64, iso: Isolation, mut r: Entropy, h: Shared)
         lock: Some(Duration::from_millis(400)),
         session: None,
     };
-    let told = h.borrow().told;
+    let (told, lie) = (h.borrow().told, h.borrow().lie);
     let t = start_with(&home, DB, iso, limits);
     let mut seen = Observed {
         own: Some(n << 8),
@@ -144,7 +177,7 @@ async fn session(home: Store, n: u64, iso: Isolation, mut r: Entropy, h: Shared)
             let view = t.view()?;
             let mut sum = 0;
             for a in 0..ACCOUNTS {
-                let v = read(&t, view, a).await?;
+                let v = read(&lie.near(&t, a, n).await?, view, a).await?;
                 assert!(
                     v.depth >= told[a as usize],
                     "{n} reads the past of {a}: {v:?}"
@@ -163,7 +196,7 @@ async fn session(home: Store, n: u64, iso: Isolation, mut r: Entropy, h: Shared)
             // What it only reads has a say in its commit too.
             for _ in 0..r.below(3) {
                 let a = r.below(u64::from(ACCOUNTS)) as u8;
-                let v = read(&t, t.view()?, a).await?;
+                let v = read(&lie.near(&t, a, n).await?, t.view()?, a).await?;
                 seen.reads.push((a, Some(v.id)));
             }
         }
@@ -176,8 +209,9 @@ async fn session(home: Store, n: u64, iso: Isolation, mut r: Entropy, h: Shared)
             t.statement()?;
             let ahead = iso == ReadCommitted && r.chance(0.5);
             let view = t.view()?;
+            let at = lie.at(&t, a).await?;
             let mut looked = match ahead {
-                true => look(&t, view, a).await?,
+                true => look(&at, view, a).await?,
                 false => None,
             };
             let by = if i + 1 == some {
@@ -190,7 +224,7 @@ async fn session(home: Store, n: u64, iso: Isolation, mut r: Entropy, h: Shared)
                 let ahead = looked.take();
                 let old = match ahead {
                     Some(old) => old,
-                    None => take(&t, a).await?,
+                    None => take(&t, &at, a).await?,
                 };
                 let new = Version {
                     balance: old.balance + by,
@@ -198,10 +232,9 @@ async fn session(home: Store, n: u64, iso: Isolation, mut r: Entropy, h: Shared)
                     before: old.id,
                     depth: old.depth + 1,
                 };
-                if ahead.is_none() || update(&t, view, a, &new).await? {
-                    let (g, k) = account(a);
+                if ahead.is_none() || update(&at, view, a, &new).await? {
                     if ahead.is_none() {
-                        t.at(g).await?.write(&k, Some(&new.put())).await?;
+                        at.write(&account(a), Some(&new.put())).await?;
                     }
                     break (old, new);
                 }
@@ -224,7 +257,7 @@ async fn session(home: Store, n: u64, iso: Isolation, mut r: Entropy, h: Shared)
         Ok(e) => {
             assert_eq!(e, Ended::Committed);
             h.commits += 1;
-            let groups = seen.writes.iter().map(|(a, _)| account(*a).0);
+            let groups = seen.writes.iter().map(|(a, _)| u64::from(*a) % GROUPS);
             let groups: std::collections::BTreeSet<_> = groups.collect();
             h.spanning += u64::from(groups.len() > 1);
             for (a, id) in &seen.writes {
@@ -251,7 +284,13 @@ async fn check(home: &Store, iso: Isolation, h: &History) {
     let view = t.view().unwrap();
     let (mut sum, mut order) = (0, BTreeMap::new());
     for a in 0..ACCOUNTS {
-        let last = read(&t, view, a).await.unwrap();
+        let mut copies = Vec::new();
+        for n in 0..GROUPS {
+            let at = h.lie.near(&t, a, n).await.unwrap();
+            copies.push(read(&at, view, a).await.unwrap());
+        }
+        let last = copies[0];
+        assert_eq!(copies, [last; GROUPS as usize], "{a}");
         sum += last.balance;
         let mut all = vec![last.id];
         while let Some(v) = h.versions.get(all.last().unwrap()) {
@@ -291,7 +330,7 @@ async fn check(home: &Store, iso: Isolation, h: &History) {
 }
 
 /// How the accounts begin.
-async fn fill(home: &Store) {
+async fn fill(home: &Store, lie: Lie) {
     let t = start_with(home, DB, ReadCommitted, Limits::default());
     t.view().unwrap();
     for a in 0..ACCOUNTS {
@@ -301,13 +340,8 @@ async fn fill(home: &Store) {
             before: 0,
             depth: 0,
         };
-        let (g, k) = account(a);
-        t.at(g)
-            .await
-            .unwrap()
-            .write(&k, Some(&v.put()))
-            .await
-            .unwrap();
+        let at = lie.at(&t, a).await.unwrap();
+        at.write(&account(a), Some(&v.put())).await.unwrap();
     }
     assert_eq!(t.commit().await, Ok(Ended::Committed));
 }
@@ -317,7 +351,7 @@ fn home(w: &World) -> Option<NodeId> {
     w.serving(1).first().copied()
 }
 
-async fn bank(seed: u64, for_ms: u64) -> (u64, u64, u64) {
+async fn bank(seed: u64, for_ms: u64, lie: Lie) -> (u64, u64, u64) {
     let mut r = Entropy::new(seed);
     let iso = [ReadCommitted, RepeatableRead, Serializable][(seed % 3) as usize];
     let mut w = World::new(seed, 3, GROUPS);
@@ -332,10 +366,11 @@ async fn bank(seed: u64, for_ms: u64) -> (u64, u64, u64) {
         w.elect(g);
     }
     let first = w.store(home(&w).unwrap(), 1);
-    w.until(fill(&first)).await;
+    w.until(fill(&first, lie)).await;
     drop(first);
     w.net.lock().unwrap().loss = [0.0, 0.02, 0.1][r.below(3) as usize];
     let h = Shared::default();
+    h.borrow_mut().lie = lie;
     let mut sessions: Vec<(NodeId, Running)> = Vec::new();
     let mut n = 0;
     let end = w.time.ms() + for_ms;
@@ -393,12 +428,12 @@ async fn bank(seed: u64, for_ms: u64) -> (u64, u64, u64) {
     (h.commits, h.spanning, h.unknown)
 }
 
-fn sweep(seeds: std::ops::Range<u64>) {
+fn sweep(seeds: std::ops::Range<u64>, lie: Lie) {
     let (mut commits, mut spanning, mut unknown) = (0, 0, 0);
     let n = seeds.end - seeds.start;
     for seed in seeds {
         let _ = writeln!(std::io::stderr(), "seed {seed}");
-        let (c, s, u) = run(bank(seed, 3_000));
+        let (c, s, u) = run(bank(seed, 3_000, lie));
         commits += c;
         spanning += s;
         unknown += u;
@@ -412,14 +447,20 @@ fn sweep(seeds: std::ops::Range<u64>) {
 
 #[test]
 fn transfers_are_whole_whatever_happens_to_the_nodes() {
-    sweep(0..30);
+    sweep(0..30, Lie::Apart);
 }
 
-/// `SEEDS=a..b`.
+#[test]
+fn copies_never_differ_whatever_happens_to_the_nodes() {
+    sweep(0..30, Lie::Copied);
+}
+
+/// `SEEDS=a..b`, and `COPIED=1`.
 #[test]
 #[ignore = "long"]
 fn transfers_long() {
     let seeds = std::env::var("SEEDS").unwrap_or("0..500".into());
     let (a, b) = seeds.split_once("..").unwrap();
-    sweep(a.parse().unwrap()..b.parse().unwrap());
+    let lie = std::env::var("COPIED").map_or(Lie::Apart, |_| Lie::Copied);
+    sweep(a.parse().unwrap()..b.parse().unwrap(), lie);
 }
