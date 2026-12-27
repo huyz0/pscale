@@ -118,40 +118,43 @@ impl Init {
     }
 }
 
-/// Writes to the references in `rel` how many rows each of the inits has.
-fn note(rel: &mut Rel, rows: &[f64]) {
+/// Writes to the references in `rel` how many rows each of the inits has, and may have.
+fn note(rel: &mut Rel, rows: &[(f64, f64)]) {
     if let Rel::Common(c) = rel {
-        c.rows = rows.get(c.id as usize).copied().unwrap_or(c.rows);
+        (c.rows, c.most) = { rows.get(c.id as usize).copied() }.unwrap_or((c.rows, c.most));
     }
     if let Rel::Lateral {
         index, rows: of, ..
     } = rel
     {
-        *of = rows.get(*index).copied().unwrap_or(0.0);
+        *of = rows.get(*index).map_or(0.0, |r| r.0);
     }
     rel.inputs_mut().for_each(|r| note(r, rows));
 }
 
+/// The rows of what gives one.
+const ONE: (f64, f64) = (1.0, 1.0);
+
 /// Prepares every init and then what reads them, `rest`.
 pub(super) fn prepare_all(inits: &mut [Init], rest: &mut Rel, by: By<'_>) -> SqlResult<()> {
-    let mut rows: Vec<f64> = Vec::with_capacity(inits.len());
-    let ready = |rel: &mut Rel, rows: &[f64]| -> SqlResult<f64> {
+    let mut rows: Vec<(f64, f64)> = Vec::with_capacity(inits.len());
+    let ready = |rel: &mut Rel, rows: &[(f64, f64)]| -> SqlResult<(f64, f64)> {
         if !rows.is_empty() {
             note(rel, rows);
         }
         let taken = std::mem::replace(rel, crate::bind::one_row());
         *rel = prepare(taken, by)?;
-        Ok(estimate::rows(rel))
+        Ok((estimate::rows(rel), estimate::most(rel)))
     };
     for i in 0..inits.len() {
         // A recursion's start says how many rows its step reads, and is planned before.
         let owner = |init: &Init| matches!(init, Init::Recursion { work, .. } if *work == i);
         let made = match &mut inits[i] {
-            Init::Value(rel) => ready(rel, &rows).map(|_| 1.0)?,
+            Init::Value(rel) => ready(rel, &rows).map(|_| ONE)?,
             Init::Rows(rel) | Init::Set(rel) | Init::Subplan { rel, .. } => ready(rel, &rows)?,
-            Init::Outer(_) => 1.0,
+            Init::Outer(_) => ONE,
             Init::Write(w) => {
-                let mut made = 0.0;
+                let mut made = (0.0, 0.0);
                 for (i, rel) in w.rels_mut().into_iter().enumerate() {
                     let rows = rel.map(|rel| ready(rel, &rows)).transpose()?;
                     if i == 0 {
@@ -161,15 +164,21 @@ pub(super) fn prepare_all(inits: &mut [Init], rest: &mut Rel, by: By<'_>) -> Sql
                 made
             }
             Init::Work(_) => match inits[i..].iter_mut().find(|n| owner(n)) {
-                Some(Init::Recursion { start, .. }) => WORK_FACTOR * ready(start, &rows)?,
-                _ => 1.0,
+                Some(Init::Recursion { start, .. }) => {
+                    let (rows, most) = ready(start, &rows)?;
+                    (WORK_FACTOR * rows, WORK_FACTOR * most)
+                }
+                _ => ONE,
             },
             Init::Recursion {
                 start, step, work, ..
             } => {
-                let step_rows = ready(step, &rows)?;
+                let (rows, most) = ready(step, &rows)?;
                 work_first(step, *work as u32);
-                estimate::rows(start) + WORK_FACTOR * step_rows
+                (
+                    estimate::rows(start) + WORK_FACTOR * rows,
+                    estimate::most(start) + WORK_FACTOR * most,
+                )
             }
         };
         rows.push(made);

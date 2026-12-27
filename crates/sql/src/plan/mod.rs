@@ -22,6 +22,7 @@ mod joincond;
 mod joincost;
 mod joined;
 mod joinorder;
+mod jointree;
 mod keyed;
 mod lateral;
 mod locks;

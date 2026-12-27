@@ -88,6 +88,7 @@ fn common(id: u32, of: &[(ColId, SqlType)], init: &mut Inits) -> Rel {
         cols: of.iter().map(|(_, ty)| (init.new_col(), *ty)).collect(),
         from: of.iter().map(|(id, _)| *id).collect(),
         rows: 0.0,
+        most: 0.0,
     })
 }
 
@@ -218,6 +219,7 @@ impl Apart<'_> {
             cols,
             from,
             rows: 1.0,
+            most: 1.0,
         })
     }
 

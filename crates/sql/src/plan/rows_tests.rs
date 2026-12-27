@@ -1,8 +1,9 @@
 //! Row estimates: Postgres's defaults and the statistics the catalog offers, per relation kind.
 
-use super::estimate::rows;
+use super::estimate::{most, rows};
 use crate::bind::Statement;
 use crate::catalog::{Catalog, ColumnStats, MemCatalog};
+use crate::ir::Rel;
 use crate::{Settings, bind_sql};
 
 /// `t` holds 10,000 rows and `b` 50 distinct values; `u` 100 rows, nothing known of `x`.
@@ -25,9 +26,13 @@ fn catalog(b_distinct: f64) -> MemCatalog {
 }
 
 fn estimate(c: &MemCatalog, sql: &str) -> f64 {
+    of(c, sql, rows)
+}
+
+fn of(c: &MemCatalog, sql: &str, tell: fn(&Rel) -> f64) -> f64 {
     let b = bind_sql(c, &Settings::default(), sql, &[]).expect("binds");
     match &b.stmt {
-        Statement::Select { rel, .. } => rows(rel),
+        Statement::Select { rel, .. } => tell(rel),
         _ => panic!("{sql}: not a query"),
     }
 }
@@ -136,5 +141,45 @@ fn semi_and_anti_joins_keep_half_their_left_side() {
         };
         assert!(set_kind(rel, kind));
         close(rows(rel), 5_000.0, "semi");
+    }
+}
+
+#[test]
+fn the_most_rows_are_those_of_filters_that_keep_all() {
+    let c = catalog(50.0);
+    for (sql, want) in [
+        ("select a from t where b = 5 and c = 'x'", 10_000.0),
+        ("select a + 1 from t where b = 5 order by b", 10_000.0),
+        ("select a from t where b = 5 limit 3", 10_000.0),
+        ("select a from t where b = 5 for update", 10_000.0),
+        ("select b, count(*) from t group by b", 10_000.0),
+        ("select count(*) from t", 1.0),
+        ("select distinct on (b) a from t order by b", 10_000.0),
+        (
+            "select rank() over (order by b) from t where b = 5",
+            10_000.0,
+        ),
+        (
+            "select a from t where b = 5 union all select x from u where x = 1",
+            10_100.0,
+        ),
+        (
+            "select 1 from (select x from u where x = 1) u left join t on x = b",
+            100.0,
+        ),
+        (
+            "select 1 from t right join (select x from u where x = 1) u on x = b",
+            100.0,
+        ),
+        (
+            "select a, generate_series(1, 3) from t where b = 5",
+            30_000.0,
+        ),
+        // More than one partner each.
+        ("select 1 from u left join t on x = b", 5_000.0),
+        ("select 1 from t right join u on x = b", 5_000.0),
+        ("select 1 from u join t on x = b", 5_000.0),
+    ] {
+        close(of(&c, sql, most), want, sql);
     }
 }

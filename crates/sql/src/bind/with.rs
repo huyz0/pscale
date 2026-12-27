@@ -303,6 +303,7 @@ impl Binder<'_> {
             cols: cols.iter().map(|c| (c.id, c.ty)).collect(),
             from: from.iter().map(|(id, _)| *id).collect(),
             rows: 0.0,
+            most: 0.0,
         });
         let item = Item {
             name: Some(alias.clone()),

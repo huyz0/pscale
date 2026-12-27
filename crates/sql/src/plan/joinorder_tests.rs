@@ -1,6 +1,6 @@
 //! The join cost model and the searches over it, checked against hand-computed costs and trees.
 
-use super::{Best, Cond, Group, Tree};
+use super::{Best, Cond, Group, Tree, Way};
 use crate::ir::{Expr, Rel};
 use crate::types::SqlType;
 
@@ -47,6 +47,8 @@ fn group(rows: &[f64], conds: Vec<Cond>) -> Group<'static> {
             })
             .collect(),
         rows: rows.to_vec(),
+        most: rows.to_vec(),
+        told: 0,
         conds,
         counted: None,
         ways: Vec::new(),
@@ -296,6 +298,107 @@ fn each_condition_reads_its_relations_and_estimates_from_their_statistics() {
     }
 }
 
+/// A table and two others that it refers to, whose filters are guessed to keep one row.
+fn star(most: f64) -> Group<'static> {
+    let conds = vec![
+        cond(op(EQ, 1, 2), 0b011, 0.01),
+        cond(op(EQ, 1, 3), 0b101, 0.01),
+    ];
+    let mut g = group(&[1_000.0, 1.0, 1.0], conds);
+    g.most = vec![1_000.0, most, most];
+    g
+}
+
+#[test]
+fn a_pair_of_tables_is_priced_by_what_filters_may_keep() {
+    // One row each for sure: the pair costs 1 + 1 + 1 + 1, and joining it 1,000 + 1.5 + 1.
+    check(&star(1.0).dp(), 1.0, 2_006.5, "(0 (1 2))");
+    // With up to 100 rows each the pair costs 10,003. One after the other: 1,000 + 1 + 1,001.5 + 10, and
+    // 1 + 10 + 1.5 + 1 for the other.
+    let best = star(100.0).dp();
+    check(&best, 1.0, 2_026.0, "((0 2) 1)");
+    // Joined to all rows of a filter that keeps all: 1,000 * 100 / 100, and once more.
+    assert!((best.most - 1_000.0).abs() < 1e-9, "{}", best.most);
+    // Where nothing else joins them, it is made nevertheless.
+    let mut g = group(&[1.0, 1.0], Vec::new());
+    g.most = vec![100.0, 50.0];
+    let pair = g.dp();
+    check(&pair, 1.0, 1.0 + 1.0 + 5_000.0 + 1.0, "(0 1)");
+    assert!((pair.most - 5_000.0).abs() < 1e-9, "{}", pair.most);
+    // Nor is a comparison cheaper than the pairs it looks at, once rows were counted.
+    let mut g = group(&[4.0, 2.0], vec![cond(op(LT, 1, 2), 0b11, 0.5)]);
+    g.most = vec![100.0, 50.0];
+    g.ways = vec![Way::default(), Way::default()];
+    let want = 0.01 * 5_000.0 + 0.02 * 4.0;
+    check(
+        &g.join(&g.leaf(0), 0b01, &g.leaf(1), 0b10),
+        4.0,
+        want,
+        "(0 1)",
+    );
+}
+
+#[test]
+fn a_counted_pair_is_priced_by_its_rows_unless_it_may_grow_large() {
+    let mut g = star(100.0);
+    // Both sides are counted, or one of them.
+    g.told = 0b110;
+    check(&g.dp(), 1.0, 2_006.5, "(0 (1 2))");
+    g.told = 0b010;
+    check(&g.dp(), 1.0, 2_026.0, "((0 2) 1)");
+    g.told = 0b110;
+    g.most = vec![1_000.0, 2_000.0, 2_000.0];
+    assert_eq!(shape(&g.dp().tree), "((0 2) 1)");
+    // A pair is as well known as its sides; what a condition keeps is a guess.
+    let g = Group {
+        told: 0b111,
+        ..star(100.0)
+    };
+    let of = |i: usize| g.leaf(i);
+    assert!(g.join(&of(1), 0b010, &of(2), 0b100).counted);
+    assert!(!g.join(&of(0), 0b001, &of(1), 0b010).counted);
+}
+
+#[test]
+fn a_hash_join_of_known_relations_costs_what_it_is_given() {
+    let mut g = group(&[100.0, 10.0], vec![cond(op(EQ, 1, 2), 0b11, 0.1)]);
+    g.ways = vec![Way::default(), Way::default()];
+    g.times = vec![(0b11, 0.5)];
+    // 100 * 10 * 0.1 * 0.5 rows, by a way that reads nothing: 0.02 * (100 + 15 + 50).
+    check(
+        &g.join(&g.leaf(0), 0b01, &g.leaf(1), 0b10),
+        50.0,
+        3.3,
+        "(0 1)",
+    );
+}
+
+#[test]
+fn a_relation_has_one_row_at_most_where_a_unique_index_says_so() {
+    let mut c = crate::catalog::MemCatalog::new();
+    c.apply_ddl("create table d (id int4 primary key, code int4, k int4)")
+        .expect("ddl");
+    c.apply_ddl("create index d_code on d (code)").expect("ddl");
+    let mut d = (*crate::catalog::Catalog::table(&c, "public", "d").expect("d")).clone();
+    d.indexes[0].unique = true;
+    c.put(d);
+    let most = |pred: &str| {
+        let sql = format!("select * from (select * from d where {pred}) x");
+        let b = crate::bind_sql(&c, &crate::Settings::default(), &sql, &[]).expect("binds");
+        let crate::bind::Statement::Select { mut rel, .. } = b.stmt else {
+            panic!("a SELECT")
+        };
+        while let Rel::Project { input, .. } = rel {
+            rel = *input;
+        }
+        super::group(vec![rel], Vec::new(), None).most[0]
+    };
+    assert_eq!(most("code = 7"), 1.0);
+    assert_eq!(most("k = 1 and id = 7"), 1.0);
+    assert_eq!(most("k = 7"), 1_000.0);
+    assert_eq!(most("code > 7"), 1_000.0);
+}
+
 /// The best tree by dynamic programming, the greedy one, and the cost of the best of all.
 pub(crate) fn test_group(rows: &[f64], edges: &[(usize, usize, f64)]) -> (Best, Best, f64) {
     let rels = rows
@@ -311,6 +414,8 @@ pub(crate) fn test_group(rows: &[f64], edges: &[(usize, usize, f64)]) -> (Best, 
         times: Vec::new(),
         rels,
         rows: rows.to_vec(),
+        most: rows.to_vec(),
+        told: 0,
         conds: edges
             .iter()
             .map(|&(a, b, sel)| Cond {

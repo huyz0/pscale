@@ -81,3 +81,22 @@ fn rows_that_an_unread_write_changes_are_not_locked() {
     assert_eq!(with("t"), Ok(()));
     assert_eq!(with("t, w for update of t"), Ok(()));
 }
+
+#[test]
+fn queries_of_a_with_are_not_paired_by_guesses() {
+    // Each is guessed to have 5 of a thousand rows, and is joined to `f` alone.
+    for of in ["b = 1", "b = 1 and c = 'x'"] {
+        let sql = format!(
+            "with p as materialized (select a, b from t where {of}), q as materialized (select a, b from t where {of})
+             select f.a from t f, p, q where f.a = p.a and f.b = q.b"
+        );
+        let plan = format!(
+            "{:?}",
+            super::tests::root(&sql, super::PlanSettings::default())
+        );
+        assert!(
+            plan.contains("HashJoin") && !plan.contains("NestedLoop"),
+            "{plan}"
+        );
+    }
+}

@@ -48,6 +48,8 @@ pub struct Common {
     pub from: Vec<ColId>,
     /// How many rows it is taken to have, once the planner knows.
     pub rows: f64,
+    /// The same if all filters keep every row.
+    pub most: f64,
 }
 
 /// A relation in the logical plan; each produces columns with ids.

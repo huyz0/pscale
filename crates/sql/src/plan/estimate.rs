@@ -102,6 +102,36 @@ pub(crate) fn rows(r: &Rel) -> f64 {
     }
 }
 
+/// The rows of `r` if its filters keep all, and each row is a group of its own.
+pub(super) fn most(r: &Rel) -> f64 {
+    match r {
+        Rel::Filter { input, .. }
+        | Rel::Project { input, .. }
+        | Rel::Window { input, .. }
+        | Rel::Sort { input, .. }
+        | Rel::Limit { input, .. }
+        | Rel::LockRows { input, .. }
+        | Rel::With { input, .. }
+        | Rel::First { input, .. } => most(input),
+        Rel::Common(c) => c.most,
+        Rel::Expand { input, .. } => rows(r) * most(input) / rows(input).max(f64::MIN_POSITIVE),
+        Rel::Lateral { input, rows, .. } => most(input) * rows.max(1.0),
+        Rel::Aggregate { input, groups, .. } if !groups.is_empty() => most(input),
+        Rel::Append { inputs, .. } => inputs.iter().map(most).sum(),
+        Rel::Join {
+            kind: JoinKind::Left | JoinKind::Semi | JoinKind::Anti,
+            left,
+            ..
+        } => most(left).max(rows(r)),
+        Rel::Join {
+            kind: JoinKind::Right,
+            right,
+            ..
+        } => most(right).max(rows(r)),
+        _ => rows(r),
+    }
+}
+
 pub(super) fn is_eq(oid: crate::types::Oid) -> bool {
     let pg = pg();
     pg.op_by_oid
