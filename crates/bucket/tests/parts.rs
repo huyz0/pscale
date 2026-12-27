@@ -4,9 +4,10 @@
 
 use std::ops::Bound::{self, Excluded, Included, Unbounded};
 use std::ops::ControlFlow;
+use std::sync::Arc;
 
 use proptest::prelude::*;
-use pscale_bucket::{ApplyError, KEYS_PER_MARK, Marks, Parts};
+use pscale_bucket::{Added, ApplyError, KEYS_PER_MARK, Marks, Parts, SheetWriter};
 use pscale_clock::Timestamp;
 
 /// `(key, ts, value, log index)`, in log order.
@@ -292,4 +293,27 @@ fn marks_are_found_a_few_at_a_time() {
     let inside = |k: &&Vec<u8>| **k > whole.keys[10] && **k <= whole.keys[60];
     let want: Vec<_> = whole.keys.iter().filter(inside).cloned().collect();
     assert_eq!(some.keys, want);
+}
+
+/// Rows in one piece that are replayed once their part is frozen are refused as any other.
+#[test]
+fn a_sheet_is_no_newer_than_what_is_frozen() {
+    let mut w = SheetWriter::default();
+    for k in 0..100 {
+        assert_eq!(w.push(&[k], b"v"), Added::Yes);
+    }
+    let sheet = Arc::new(w.take().unwrap());
+    let mut parts = Parts::new();
+    parts.apply_sheet(ts(5), &sheet).unwrap();
+    parts.freeze(1);
+    for t in [4, 5] {
+        let refused = ApplyError::OutOfOrder {
+            ts: ts(t),
+            newest: ts(5),
+        };
+        assert_eq!(parts.apply_sheet(ts(t), &sheet), Err(refused));
+    }
+    assert_eq!(parts.versions(), 100);
+    parts.apply_sheet(ts(6), &sheet).unwrap();
+    assert_eq!(parts.versions(), 200);
 }

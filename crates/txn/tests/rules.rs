@@ -465,3 +465,29 @@ fn a_new_leader_replays_the_log_and_commits_above_it() {
         "an out-of-order record is refused"
     );
 }
+
+/// Who scans over what one on its way to the log wrote, and does not see it, came before that one: it may
+/// not write what that one read.
+#[test]
+fn a_scan_beside_a_commit_on_its_way_comes_before_it() {
+    // The new row is in the range that is read, or before it, or behind it.
+    for (row, passes) in [(b"15", false), (b"05", true), (b"19", true)] {
+        let mut h = H::hermitage();
+        let (r, w) = (h.begin(Serializable), h.begin(Serializable));
+        assert_eq!(h.read(r, b"1").as_deref(), Some("10"));
+        assert_eq!(h.read(w, b"2").as_deref(), Some("20"));
+        h.write(w, row, b"new");
+        assert!(matches!(h.e.commit(w, &mut h.log), Ok(Commit::Pending(_))));
+        let mut seen = 0;
+        let done =
+            h.e.scan(r, Bound::Included(b"10"), Bound::Excluded(b"18"), |_, _| {
+                seen += 1;
+                ControlFlow::Continue(())
+            });
+        assert!(matches!(done, Ok(Step::Done(_))) && seen == 0);
+        let wrote = h.try_write(r, b"2", Some(b"r"));
+        h.e.on_durable(w);
+        let ended = wrote.and_then(|_| h.try_commit(r).map(|_| ()));
+        assert_eq!(ended.is_ok(), passes, "{row:?}: {ended:?}");
+    }
+}

@@ -1,0 +1,247 @@
+> create table t (id int primary key, k int, s text)
+done CREATE TABLE
+ready I
+> insert into t select g, g % 100, 'row ' || g from generate_series(1, 20000) g
+done INSERT 0 20000
+ready I
+> create materialized view m as select id, k, s from t
+done SELECT 20000
+ready I
+> create unique index m_id on m (id)
+done CREATE INDEX
+ready I
+> create index m_k on m (k)
+done CREATE INDEX
+ready I
+> create index m_s on m (s)
+done CREATE INDEX
+ready I
+> select count(*), sum(id), sum(k), min(s), max(s) from m
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0 max:25:-1:-1:0
+row 20000 | 200010000 | 990000 | row 1 | row 9999
+done SELECT 1
+ready I
+> select id, s from m where id in (1, 1999, 2000, 19999, 20000, 20001) order by id
+columns id:23:4:-1:0 s:25:-1:-1:0
+row 1 | row 1
+row 1999 | row 1999
+row 2000 | row 2000
+row 19999 | row 19999
+row 20000 | row 20000
+done SELECT 5
+ready I
+> select count(*), min(id), max(id) from m where k = 42
+columns count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+row 200 | 42 | 19942
+done SELECT 1
+ready I
+> select id from m where s = 'row 12345'
+columns id:23:4:-1:0
+row 12345
+done SELECT 1
+ready I
+> update t set k = 100 - k, s = s || '!' where id % 2 = 0
+done UPDATE 10000
+ready I
+> delete from t where id between 5000 and 9000
+done DELETE 4001
+ready I
+> refresh materialized view m
+done REFRESH MATERIALIZED VIEW
+ready I
+> select count(*), sum(id), sum(k), min(s), max(s) from m
+columns count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0 max:25:-1:-1:0
+row 15999 | 172003000 | 807900 | row 1 | row 9999
+done SELECT 1
+ready I
+> select count(*), min(id), max(id) from m where k = 42
+columns count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+row 160 | 58 | 19958
+done SELECT 1
+ready I
+> select id from m where s in ('row 12345', 'row 12346!', 'row 12346', 'row 5000!') order by id
+columns id:23:4:-1:0
+row 12345
+row 12346
+done SELECT 2
+ready I
+> refresh materialized view concurrently m
+done REFRESH MATERIALIZED VIEW
+ready I
+> select count(*) from m where k = 58
+columns count:20:8:-1:0
+row 160
+done SELECT 1
+ready I
+> create materialized view two as select g / 2 as a, g as b from generate_series(1, 40000) g
+done SELECT 40000
+ready I
+> create unique index two_a on two (a)
+error | S ERROR | C 23505 | M could not create unique index "two_a" | D Key (a)=(1) is duplicated. | s public | t two | n two_a
+ready I
+> create index two_a on two (a)
+done CREATE INDEX
+ready I
+> select count(*), sum(b) from two where a in (1, 9999, 20000)
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5 | 80002
+done SELECT 1
+ready I
+> create table last as select nullif(g, 7) as a, g % 30000 as b from generate_series(1, 30001) g
+done SELECT 30001
+ready I
+> create unique index last_b on last (b)
+error | S ERROR | C 23505 | M could not create unique index "last_b" | D Key (b)=(1) is duplicated. | s public | t last | n last_b
+ready I
+> create unique index last_ab on last (a, b)
+done CREATE INDEX
+ready I
+> create unique index last_a on last (a)
+done CREATE INDEX
+ready I
+> insert into last values (30001, 0)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "last_a" | D Key (a)=(30001) already exists. | s public | t last | n last_a
+ready I
+> insert into last values (null, 0)
+done INSERT 0 1
+ready I
+> insert into last values (7, 0)
+done INSERT 0 1
+ready I
+> select count(*), count(a), sum(b) from last where a is null or a = 30001 or a = 7
+columns count:20:8:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+row 4 | 2 | 8
+done SELECT 1
+ready I
+> insert into t values (30000, 1, 'same'), (30001, 2, 'same')
+done INSERT 0 2
+ready I
+> drop index m_s
+done DROP INDEX
+ready I
+> create unique index m_s on m (s)
+done CREATE INDEX
+ready I
+> refresh materialized view m
+error | S ERROR | C 23505 | M could not create unique index "m_s" | D Key (s)=(same) is duplicated. | s public | t m | n m_s
+ready I
+> select count(*), max(id) from m
+columns count:20:8:-1:0 max:23:4:-1:0
+row 15999 | 20000
+done SELECT 1
+ready I
+> delete from t where id = 30001
+done DELETE 1
+ready I
+> refresh materialized view m
+done REFRESH MATERIALIZED VIEW
+ready I
+> select count(*), max(id) from m
+columns count:20:8:-1:0 max:23:4:-1:0
+row 16000 | 30000
+done SELECT 1
+ready I
+> create table wide as select g as a, repeat(chr(96 + g % 26 + 1), case when g % 50 = 0 then 300000 else 30 end) as s from generate_series(1, 200) g
+done SELECT 200
+ready I
+> create index wide_a on wide (a)
+done CREATE INDEX
+ready I
+> select a, length(s), left(s, 2), right(s, 1) from wide where a in (49, 50, 51, 200) order by a
+columns a:23:4:-1:0 length:23:4:-1:0 left:25:-1:-1:0 right:25:-1:-1:0
+row 49 | 30 | xx | x
+row 50 | 300000 | yy | y
+row 51 | 30 | zz | z
+row 200 | 300000 | ss | s
+done SELECT 4
+ready I
+> select sum(length(s)) from wide
+columns sum:20:8:-1:0
+row 1205880
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> create table own as select g as a, g * 2 as b from generate_series(1, 10000) g
+done SELECT 10000
+ready T
+> update own set b = 0 where a between 3000 and 3010
+done UPDATE 11
+ready T
+> delete from own where a = 5000
+done DELETE 1
+ready T
+> insert into own values (10001, 1)
+done INSERT 0 1
+ready T
+> create unique index own_a on own (a)
+done CREATE INDEX
+ready T
+> select count(*), sum(b) from own
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10000 | 99933891
+done SELECT 1
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> insert into own select g, g from generate_series(10002, 20000) g
+done INSERT 0 9999
+ready T
+> select count(*), sum(b) from own
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 19999 | 249928890
+done SELECT 1
+ready T
+> rollback to s
+done ROLLBACK
+ready T
+> select count(*), sum(b) from own
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 10000 | 99933891
+done SELECT 1
+ready T
+> insert into own values (5000, 5)
+done INSERT 0 1
+ready T
+> insert into own values (1, 5)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "own_a" | D Key (a)=(1) already exists. | s public | t own | n own_a
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> delete from own where a > 100
+done DELETE 9900
+ready T
+> select count(*), sum(b) from own
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 100 | 10100
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> select count(*), sum(b), max(a) from own
+columns count:20:8:-1:0 sum:20:8:-1:0 max:23:4:-1:0
+row 100 | 10100 | 100
+done SELECT 1
+ready I
+> insert into own values (100, 5)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "own_a" | D Key (a)=(100) already exists. | s public | t own | n own_a
+ready I
+> insert into own values (101, 5)
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> create table never as select g as a from generate_series(1, 10000) g
+done SELECT 10000
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select * from never
+error | S ERROR | C 42P01 | M relation "never" does not exist | P 15
+ready I

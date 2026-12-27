@@ -135,3 +135,26 @@ proptest! {
         prop_assert!(place.is_none_or(|p| tree.at_mut(p).is_none()));
     }
 }
+
+/// Places from the end back, and the first one from a key on, over many leaves.
+#[test]
+fn places_go_back_and_start_at_a_key() {
+    let mut tree = Tree::default();
+    assert_eq!(tree.before(tree.end()), None);
+    assert_eq!(tree.at(tree.end()), None);
+    let key = |i: u32| (2 * i + 1).to_be_bytes();
+    const MANY: u32 = (3 * RUN * LEAF) as u32;
+    for i in (0..MANY).map(|i| i * 7_919 % MANY) {
+        let place = tree.find(&key(i)).unwrap_err();
+        tree.insert(place, Box::from(&key(i)[..]), i);
+    }
+    let mut place = tree.end();
+    assert_eq!((tree.at(place), tree.place_from(&[255])), (None, place));
+    for i in (0..MANY).rev() {
+        place = tree.before(place).unwrap();
+        assert_eq!(tree.at(place), Some(&i));
+        assert_eq!(tree.place_from(&key(i)), place);
+        assert_eq!(tree.place_from(&(2 * i).to_be_bytes()), place);
+    }
+    assert_eq!(tree.before(place), None);
+}

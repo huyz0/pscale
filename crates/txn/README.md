@@ -42,6 +42,9 @@ buckets' memory, and the `Replica` that puts it on a txlog group.
 - **Bounds:** a transaction's buffered writes and locks count against `max_write_bytes` (`54000`),
   everyone's with the committed data and moved rows against `max_memory_bytes` (`53200`); SSI
   nodes, edges and SIREAD locks against `siread_budget` (`53200`).
+- **Sheets** (decision OQ-109): rows that only their transaction can write may come many at a time, sorted, in a
+  `Sheet` (`Engine::write_sheet`). The write set, the commit record and the memtable have the same one, and followers
+  cut the record's bytes into sheets again. `Replica` keeps such a commit until the log says that it is committed.
 - **Files** (decision OQ-58): with `Engine::with_files` memory holds only what is not folded yet. A
   read answers `Memory::Has`, or `Memory::Below` with the files and the timestamp to go on at; the
   caller reads them outside the engine. A snapshot that may write keeps newer versions in memory,

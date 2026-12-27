@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::io;
 
-use crate::{AlignedBuf, Entropy};
+use crate::{Entropy, FlushBuf};
 
 /// The files a log store keeps: numbered, written at offsets, synced, read whole at startup.
 pub trait LogDisk {
@@ -17,8 +17,8 @@ pub trait LogDisk {
     fn write_at(&mut self, file: u64, offset: u64, data: &[u8]) -> io::Result<()>;
     /// [`LogDisk::write_at`] of the contents of `data`, which is empty afterwards: a disk that goes on
     /// with them may keep the buffer, and leave another.
-    fn write_buf(&mut self, file: u64, offset: u64, data: &mut AlignedBuf) -> io::Result<()> {
-        self.write_at(file, offset, data.data())?;
+    fn write_buf(&mut self, file: u64, offset: u64, data: &mut FlushBuf) -> io::Result<()> {
+        data.write(|at, part| self.write_at(file, offset + at, part))?;
         data.clear();
         Ok(())
     }
@@ -77,6 +77,26 @@ impl SimDisk {
     /// What it was asked to do so far.
     pub fn stats(&self) -> DiskStats {
         self.stats
+    }
+
+    /// A crash after which any of the 4 KiB blocks written since the last sync are there and any others are
+    /// not, whichever write they are of: the kernel and the disk take them in any order.
+    pub fn crash_anywhere(&mut self, rng: &mut Entropy) {
+        for f in self.files.values_mut() {
+            let mut img = f.durable.clone();
+            // Often nearly all or nearly none.
+            let landed = [0.02, 0.5, 0.98, 1.0][rng.below(4) as usize];
+            for (off, data) in &f.pending {
+                for (b, block) in data.chunks(4096).enumerate() {
+                    if rng.chance(landed) {
+                        put(&mut img, *off + (b * 4096) as u64, block);
+                    }
+                }
+            }
+            f.pending.clear();
+            f.current = img.clone();
+            f.durable = img;
+        }
     }
 
     /// A crash: each file keeps its synced bytes plus a random prefix of its unsynced writes.

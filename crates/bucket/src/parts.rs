@@ -14,6 +14,7 @@ use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 
 use crate::memtable::{ApplyError, Entry, Memtable, ScanVersions, VersionRef, Write};
+use crate::sheet::Sheet;
 use crate::tap::{self, Tap, Taps, Untapped};
 
 /// A part of the memory no commit goes into any more: what one fold writes.
@@ -178,6 +179,16 @@ impl Parts {
         }
         let mut writes = writes.into_iter();
         writes.try_for_each(|(key, value)| self.apply_owned(key, ts, value))
+    }
+
+    /// Adds rows of one commit that came in one piece ([`Memtable::apply_sheet`]).
+    pub fn apply_sheet(&mut self, ts: Timestamp, sheet: &Arc<Sheet>) -> Result<(), ApplyError> {
+        if ts > self.cut && self.taps.is_empty() {
+            return self.active.apply_sheet(ts, sheet);
+        }
+        let rows = sheet.rows(0, sheet.len());
+        let rows = rows.map(|(key, value)| (Box::from(key), Some(Box::from(value))));
+        self.apply_sorted(ts, rows.collect())
     }
 
     /// The freeze logged at `index`: the active part, exactly the commits of earlier entries,

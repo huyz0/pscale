@@ -9,7 +9,7 @@
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use pscale_sim::{AlignedBuf, LogDisk};
+use pscale_sim::{FlushBuf, LogDisk};
 
 /// A flush buffer grown past this by a large commit is not kept.
 pub(crate) const SPARE_BYTES: usize = 8 << 20;
@@ -35,7 +35,9 @@ impl SharedDisk {
     /// Writes and syncs one flush.
     pub(crate) fn flush(&self, flush: &mut Flush) -> io::Result<()> {
         self.with(|d| {
-            d.write_at(flush.file, flush.offset, flush.data.data())?;
+            let (file, offset) = (flush.file, flush.offset);
+            let write = |at, part: &[u8]| d.write_at(file, offset + at, part);
+            flush.data.write(write)?;
             d.sync(flush.file)
         })
     }
@@ -46,7 +48,7 @@ impl SharedDisk {
 pub(crate) struct Flush {
     file: u64,
     offset: u64,
-    pub(crate) data: AlignedBuf,
+    pub(crate) data: FlushBuf,
 }
 
 impl Flush {
@@ -90,8 +92,9 @@ impl StagedDisk {
     }
 
     /// The result of the flush last taken.
-    pub(crate) fn done(&mut self, flush: Flush, result: io::Result<()>) {
-        if flush.data.len() <= SPARE_BYTES {
+    pub(crate) fn done(&mut self, mut flush: Flush, result: io::Result<()>) {
+        if flush.data.own_len() <= SPARE_BYTES {
+            flush.data.unlend();
             self.spare = flush;
         }
         self.synced = Some(result);
@@ -111,12 +114,12 @@ impl LogDisk for StagedDisk {
         if !self.staging {
             return self.disk.with(|d| d.write_at(file, offset, data));
         }
-        let mut copy = AlignedBuf::default();
+        let mut copy = FlushBuf::default();
         copy.vec().extend_from_slice(data);
         self.write_buf(file, offset, &mut copy)
     }
 
-    fn write_buf(&mut self, file: u64, offset: u64, data: &mut AlignedBuf) -> io::Result<()> {
+    fn write_buf(&mut self, file: u64, offset: u64, data: &mut FlushBuf) -> io::Result<()> {
         if !self.staging {
             return self.disk.with(|d| d.write_buf(file, offset, data));
         }

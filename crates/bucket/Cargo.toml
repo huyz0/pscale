@@ -40,5 +40,9 @@ harness = false
 name = "shapes"
 harness = false
 
+[[bench]]
+name = "sheets"
+harness = false
+
 [lints]
 workspace = true

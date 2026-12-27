@@ -1,6 +1,7 @@
 //! The group's committed data: each bucket's memory, the files behind it, and what the log says
 //! about both (decision OQ-58).
 
+mod sheet;
 mod span;
 
 use std::collections::BTreeMap;

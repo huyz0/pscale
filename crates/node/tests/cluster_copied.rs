@@ -55,12 +55,13 @@ fn start() -> (String, Nodes) {
     (nodes.address(1 + u64::from(n % 3)), nodes)
 }
 
-/// Those that attach a table, which one with copies cannot be; and one whose statements keep a core busy for
-/// long.
+/// Those that attach a table, which one with copies cannot be; and two whose statements keep cores busy for
+/// long, which on a loaded machine can cost a leader its term.
 const NOT: &[&str] = &[
     "attached",
     "attached_random",
     "dumped",
+    "filled_large",
     "partitions_alone",
     "partitions_edges",
     "views_many",

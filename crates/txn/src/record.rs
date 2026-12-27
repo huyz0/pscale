@@ -5,11 +5,13 @@
 mod prepare;
 
 use std::fmt;
+use std::sync::Arc;
 
-use pscale_bucket::ApplyError;
+use pscale_bucket::sheet::SHEET_ROWS;
+use pscale_bucket::{ApplyError, Sheet};
 use pscale_clock::Timestamp;
 
-use crate::{CommitRecord, Engine};
+use crate::{CommitRecord, Engine, Write};
 
 pub(crate) use prepare::is_marked;
 pub use prepare::{Branch, MAX_GROUPS, MovedRow, Outcome, Prepare, Serial};
@@ -44,20 +46,25 @@ impl fmt::Display for RecordError {
 impl std::error::Error for RecordError {}
 
 impl CommitRecord {
+    /// The key of its first write.
+    pub(crate) fn first_key(&self) -> Option<&[u8]> {
+        let first = self.writes.first().map(|(k, _)| &**k);
+        first.or_else(|| self.filled.first_key())
+    }
+
     /// The bytes [`CommitRecord::encode_into`] appends.
     pub fn encoded_len(&self) -> usize {
-        12 + self
-            .writes
-            .iter()
-            .map(|(k, v)| 8 + k.len() + v.as_ref().map_or(0, |v| v.len()))
-            .sum::<usize>()
+        let one = |(k, v): &Write| 8 + k.len() + v.as_ref().map_or(0, |v| v.len());
+        let writes = self.writes.iter().map(one).sum::<usize>();
+        let sheets = self.filled.sheets().map(|s| s.bytes().len());
+        12 + writes + sheets.sum::<usize>()
     }
 
     /// Appends the record's log bytes to `out`, reserving them first.
     pub fn encode_into(&self, out: &mut Vec<u8>) {
         out.reserve(self.encoded_len());
         out.extend_from_slice(&self.commit_ts.as_u64().to_be_bytes());
-        out.extend_from_slice(&len32(self.writes.len()).to_be_bytes());
+        out.extend_from_slice(&len32(self.writes.len() + self.filled.rows()).to_be_bytes());
         for (k, v) in &self.writes {
             out.extend_from_slice(&len32(k.len()).to_be_bytes());
             out.extend_from_slice(k);
@@ -68,6 +75,10 @@ impl CommitRecord {
                 }
                 None => out.extend_from_slice(&DELETE.to_be_bytes()),
             }
+        }
+        // They lie in memory as they are written here.
+        for sheet in self.filled.sheets() {
+            out.extend_from_slice(sheet.bytes());
         }
     }
 }
@@ -118,10 +129,27 @@ impl Engine {
         let (ts, n) = parse(bytes).ok_or(RecordError::Malformed)?;
         self.raise_floor(ts);
         let mut b = &bytes[12..];
-        for _ in 0..n {
+        let mut left = n as usize;
+        // How many of the next writes are known to be no sheet's.
+        let mut alone = 0;
+        while left > 0 {
+            if alone == 0 && left >= SHEET_ROWS {
+                match Sheet::of_record(b, left) {
+                    Ok((sheet, rest)) => {
+                        left -= sheet.len();
+                        b = rest;
+                        let done = self.replay_sheet(ts, &Arc::new(sheet));
+                        done.map_err(RecordError::OutOfOrder)?;
+                        continue;
+                    }
+                    Err(few) => alone = few,
+                }
+            }
             let (key, value) = next_write(&mut b);
             self.replay_write(key, ts, value)
                 .map_err(RecordError::OutOfOrder)?;
+            left -= 1;
+            alone = alone.saturating_sub(1);
         }
         Ok(ts)
     }

@@ -13,6 +13,7 @@ pub mod manifest;
 mod memtable;
 mod merge;
 mod parts;
+pub mod sheet;
 pub mod store;
 mod tail;
 mod tap;
@@ -29,6 +30,7 @@ pub use memtable::{
 };
 pub use merge::{CHUNK_BYTES, CHUNK_PASSED, CHUNK_ROWS, Chunk, MergeScan};
 pub use parts::{Frozen, Marks, Merged, Parts};
+pub use sheet::{Added, Sheet, SheetWriter};
 pub use store::{ManifestStore, ObjectManifests, StoreError, Swap};
 pub use tap::{COPIED_AT_ONCE, COPIED_BYTES, Taken, Tap, Tapped, Untapped};
 pub use view::{Fences, Found, View, is_gone};

@@ -332,7 +332,7 @@ impl Replica {
         if a.group != self.group {
             return Ok(());
         }
-        let own = self.own(a);
+        let own = self.own((a.term, a.index), a.ordinal);
         let marked = is_marked(a.data);
         if a.db == storage::DB && marked {
             return self.apply_outcome(a, own);
@@ -345,22 +345,34 @@ impl Replica {
         if marked {
             return self.apply_prepare(a, own);
         }
-        self.engine.logged(a.index);
         if let Some(id) = own {
-            if self.engine.on_durable(id) {
-                self.acked.push(id);
-            }
+            self.durable(id, a.index);
             return Ok(());
         }
+        self.engine.logged(a.index);
         self.engine.replay_encoded(a.data).map(|_| ())
     }
 
-    /// Whose record `a` is, if this leader submitted it.
-    fn own(&mut self, a: &Applied<'_>) -> Option<TxnId> {
-        let at = (a.term, a.index);
+    /// The node's host event ([`Host::committed`]): only a commit's record comes by that way.
+    pub(crate) fn committed(&mut self, group: GroupId, term: Term, index: Index) -> bool {
+        let own = (group == self.group).then(|| self.own((term, index), 0));
+        let own = own.flatten();
+        own.inspect(|id| self.durable(*id, index)).is_some()
+    }
+
+    /// The commit of `id` is the log's entry `index`, durably.
+    fn durable(&mut self, id: TxnId, index: Index) {
+        self.engine.logged(index);
+        if self.engine.on_durable(id) {
+            self.acked.push(id);
+        }
+    }
+
+    /// Whose record is at `at`, if this leader submitted it.
+    fn own(&mut self, at: (Term, Index), ordinal: u32) -> Option<TxnId> {
         let i = self.proposed.iter().position(|b| b.at == at)?;
         let b = &mut self.proposed[i];
-        let j = b.txns.binary_search_by_key(&a.ordinal, |&(o, _)| o).ok()?;
+        let j = b.txns.binary_search_by_key(&ordinal, |&(o, _)| o).ok()?;
         let id = b.txns[j].1;
         b.left -= 1;
         if b.left == 0 {

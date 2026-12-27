@@ -9,7 +9,12 @@ const MAX_VALUE: usize = 1 << 20;
 
 /// Whether a row is of a size that a write takes; else it fails with [`TxnError::RowTooLarge`].
 pub fn fits(key: &[u8], value: Option<&[u8]>) -> bool {
-    key.len() <= MAX_KEY && value.is_none_or(|v| v.len() <= MAX_VALUE)
+    is_size(key.len(), value.map_or(0, <[u8]>::len))
+}
+
+/// [`fits`] of a key and a value of so many bytes.
+pub(super) fn is_size(key: usize, value: usize) -> bool {
+    key <= MAX_KEY && value <= MAX_VALUE
 }
 
 use super::Engine;

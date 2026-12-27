@@ -1,7 +1,8 @@
 use std::ops::Bound::{Excluded, Included};
 use std::ops::ControlFlow;
+use std::sync::Arc;
 
-use pscale_bucket::{At, MergeScan};
+use pscale_bucket::{At, MergeScan, SheetWriter};
 
 use super::super::Memory;
 use super::super::storage::tests::{Nowhere, two_files_through};
@@ -42,6 +43,7 @@ fn put(e: &mut Engine, t: u64, keys: impl IntoIterator<Item = u32>, live: bool) 
         txn: 0,
         commit_ts: ts(t),
         writes: writes.collect(),
+        filled: Default::default(),
     };
     e.replay(&r).unwrap();
 }
@@ -134,6 +136,47 @@ fn a_row_put_there_is_found() {
     put(&mut e, 1 << 41, [9, 12], false);
     let (id, view) = begin(&mut e);
     assert_eq!(scan(&mut e, id, view, 0, 20), LIVE);
+}
+
+/// Rows that come in one piece end what is known of the stretches they meet, and of no other.
+#[test]
+fn rows_of_a_sheet_put_there_are_found() {
+    for (from, to, left) in [
+        (120, 190, 1),
+        (50, 120, 1),
+        (180, 250, 1),
+        (50, 400, 0),
+        (20, 99, 2),
+        (200, 270, 2),
+    ] {
+        let mut e = engine();
+        put(&mut e, 10, 100..350, true);
+        put(&mut e, 20, (100..200).chain(300..350), false);
+        let (id, view) = begin(&mut e);
+        let before: Vec<u32> = (200..300).collect();
+        assert_eq!(scan(&mut e, id, view, 100, 350), before);
+        assert_eq!(noted(&e, 1 << 60), [range(100, 200), after(303, 350)]);
+
+        let mut rows = SheetWriter::default();
+        for k in from..to {
+            rows.push(&key(k), b"v");
+        }
+        let sheet = Arc::new(rows.take().unwrap());
+        e.data.apply_sheet(ts(1 << 40), &sheet).unwrap();
+        let whole = noted(&e, 1 << 60);
+        let as_before = [range(100, 200), after(303, 350)];
+        let kept = as_before.iter().filter(|r| whole.contains(r)).count();
+        assert_eq!(kept, left, "{from} to {to}: {whole:?}");
+
+        // Later snapshots see it.
+        put(&mut e, 1 << 41, [500], true);
+        assert_eq!(scan(&mut e, id, view, 0, 500), before, "{from} to {to}");
+        let (id, view) = begin(&mut e);
+        let want: Vec<u32> = (0..500)
+            .filter(|k| before.contains(k) || (from..to).contains(k))
+            .collect();
+        assert_eq!(scan(&mut e, id, view, 0, 500), want, "{from} to {to}");
+    }
 }
 
 /// A scan of 0 to 19 by chunks, and what it says it passed.

@@ -1,7 +1,7 @@
 //! The write side: one file set per node shared by every group, appended in flushes.
 //!
-//! Each flush is one write of whole 4 KiB blocks at the end of the current file and one
-//! `fdatasync`; a synced block of records is never written again (OQ-50). A file is rotated at
+//! Each flush writes whole 4 KiB blocks at the end of the current file, at once or in several
+//! writes if it lends large entries, and then does one `fdatasync`; a synced block of records is never written again (OQ-50). A file is rotated at
 //! `file_bytes`; the new file's first flush restates every group's hard state and purge point,
 //! so an older file can be deleted once every group purged past its entries. A reopen always
 //! starts a new file.
@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::io;
 
 use pscale_raft::{Entry, HardState, Index, Term};
-use pscale_sim::{AlignedBuf, LogDisk};
+use pscale_sim::{FlushBuf, LogDisk};
 
 use crate::format::Encoder;
 use crate::replay::{GroupLog, OpenError, replay};
@@ -20,12 +20,16 @@ use crate::replay::{GroupLog, OpenError, replay};
 pub struct Options {
     /// A file is rotated once it reaches this size.
     pub file_bytes: u64,
+    /// An entry's payload that is as long as this goes to the disk from where it lies, without a copy
+    /// in memory first.
+    pub lend_from: usize,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Self {
             file_bytes: 64 << 20,
+            lend_from: 256 << 10,
         }
     }
 }
@@ -56,7 +60,7 @@ pub struct LogStore<D: LogDisk> {
     file: u64,
     offset: u64,
     seq: u64,
-    buf: AlignedBuf,
+    buf: FlushBuf,
     records: u64,
     /// Whether the pending flush holds anything but commit indexes and restatements, which
     /// may wait for the next one that does.
@@ -101,7 +105,7 @@ impl<D: LogDisk> LogStore<D> {
             file,
             offset: 0,
             seq: r.max_seq + 1,
-            buf: AlignedBuf::default(),
+            buf: FlushBuf::default(),
             records: 0,
             urgent: false,
             groups: BTreeMap::new(),
@@ -185,8 +189,13 @@ impl<D: LogDisk> LogStore<D> {
             self.records += 1;
         }
         for e in entries {
-            self.buf.reserve(e.data.len());
-            self.enc().entry(group, e);
+            if e.data.len() >= self.opts.lend_from {
+                self.enc().entry_before_data(group, e);
+                self.buf.lend(e.data.clone());
+            } else {
+                self.buf.reserve(e.data.len());
+                self.enc().entry(group, e);
+            }
             self.records += 1;
         }
         if let Some(last) = entries.last() {
@@ -261,8 +270,8 @@ impl<D: LogDisk> LogStore<D> {
         self.urgent
     }
 
-    /// Writes and syncs everything appended since the last flush: one write, one
-    /// `fdatasync` ([`Self::begin_flush`] then [`Self::finish_flush`]). Once this returns
+    /// Writes and syncs everything appended since the last flush: one write, or several if
+    /// large entries are lent, and one `fdatasync` ([`Self::begin_flush`] then [`Self::finish_flush`]). Once this returns
     /// `Ok`, all of it survives a crash. An `Err` says nothing either way (the data may be
     /// durable, and a later step such as deleting a purged file failed); the store then refuses
     /// every further flush: the node must restart and replay.

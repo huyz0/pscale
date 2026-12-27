@@ -38,5 +38,9 @@ bench = false
 name = "key"
 harness = false
 
+[[bench]]
+name = "entries"
+harness = false
+
 [lints]
 workspace = true

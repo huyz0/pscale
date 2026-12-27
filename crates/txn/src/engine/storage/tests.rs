@@ -42,6 +42,7 @@ fn put(e: &mut Engine, db: u64, i: u64, len: usize) {
         txn: 0,
         commit_ts: Timestamp::from_u64(i),
         writes: vec![(Box::from(&db.to_be_bytes()[..]), Some(vec![1; len].into()))],
+        filled: Default::default(),
     })
     .unwrap();
 }

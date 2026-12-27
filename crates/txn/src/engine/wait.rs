@@ -131,9 +131,7 @@ impl Engine {
         }
         self.unplaced.iter().copied().find(|w| {
             let logged = self.txns.get(w).and_then(|t| t.state.logged());
-            logged.is_some_and(|(at, writes)| {
-                at <= ts && writes.binary_search_by(|(k, _)| (**k).cmp(key)).is_ok()
-            })
+            logged.is_some_and(|(at, writes)| at <= ts && writes.has(key))
         })
     }
 
@@ -153,16 +151,7 @@ impl Engine {
             if *w == id || commit_ts > ts {
                 return false;
             }
-            let at = writes.partition_point(|(k, _)| match start {
-                Bound::Included(s) => **k < *s,
-                Bound::Excluded(s) => **k <= *s,
-                Bound::Unbounded => false,
-            });
-            writes.get(at).is_some_and(|(k, _)| match end {
-                Bound::Included(e) => **k <= *e,
-                Bound::Excluded(e) => **k < *e,
-                Bound::Unbounded => true,
-            })
+            writes.meets(start, end)
         })
     }
 

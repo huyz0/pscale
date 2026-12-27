@@ -10,6 +10,7 @@
 
 mod engine;
 mod error;
+mod filled;
 mod keys;
 mod lock;
 mod reads;
@@ -24,11 +25,12 @@ use std::time::Duration;
 use pscale_clock::Timestamp;
 
 pub use engine::{
-    Base, Chain, Commit, Count, Current, Engine, INDEX_PREFIX, IfHeld, Insert, Known, LatestReader,
-    Layout, Memory, ROW_FOLLOWS, Referred, RowLock, RowOp, RowOps, RowsStop, SPREAD, Settings,
-    Stake, Standing, TxnParts, View, fits, is_spread, row_behind,
+    Base, Chain, Commit, Count, Current, Engine, INDEX_PREFIX, IfHeld, Insert, Known, Laid,
+    LatestReader, Layout, Looked, Memory, ROW_FOLLOWS, Referred, RowLock, RowOp, RowOps, RowsStop,
+    SPREAD, Settings, Stake, Standing, TxnParts, View, fits, is_spread, row_behind,
 };
 pub use error::TxnError;
+pub use filled::Filled;
 pub use lock::{LockMode, WaitPolicy};
 pub use reads::{MAX_READ_BYTES, Reads};
 pub use record::{Branch, MAX_GROUPS, MovedRow, Outcome, Prepare, RecordError, Serial};
@@ -105,7 +107,7 @@ impl<T> Step<T> {
     }
 }
 
-pub use pscale_bucket::Write;
+pub use pscale_bucket::{Added, Sheet, SheetWriter, Write};
 
 /// A transaction's buffered writes, logged as one record at commit.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -116,6 +118,8 @@ pub struct CommitRecord {
     pub commit_ts: Timestamp,
     /// The final write per key, in key order; `None` deletes.
     pub writes: Vec<Write>,
+    /// Rows written in whole sheets, under other keys than those of `writes`.
+    pub filled: Filled,
 }
 
 /// The group's log: the txlog in production, a fake in tests.

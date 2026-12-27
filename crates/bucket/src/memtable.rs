@@ -6,17 +6,22 @@ use std::ops::Bound;
 use pscale_clock::Timestamp;
 use pscale_sst::block::prefetch;
 use recent::Recent;
+use sheets::{Rows, Sheets};
 use smallvec::{SmallVec, smallvec};
 
 pub use refused::ApplyError;
+use rows::Merged;
 pub use scan::ScanVersions;
 pub use tree::TOGETHER;
 use tree::{End, Place, Tree};
 
 mod changes;
+mod point;
 mod recent;
 mod refused;
+mod rows;
 mod scan;
+mod sheets;
 mod tree;
 
 /// Bytes charged per version on top of its key and value: the chain slot
@@ -85,6 +90,8 @@ pub struct Entry<'a> {
 #[derive(Debug, Default)]
 pub struct Memtable {
     keys: Tree<Chain>,
+    /// What came in one piece where there was no key.
+    sheets: Sheets,
     bytes: usize,
     versions: usize,
     newest: Timestamp,
@@ -125,13 +132,13 @@ impl Memtable {
     /// Every version in the SST format's order: key ascending, then newest first. Keys and values
     /// lie where their commits left them, so those further on are asked for before they are used.
     pub fn iter(&self) -> impl Iterator<Item = (&[u8], VersionRef<'_>)> {
-        let all = self.keys.range(Bound::Unbounded, Bound::Unbounded);
+        let (start, end) = (Bound::Unbounded, Bound::Unbounded);
+        let all = self.keys.range(start, end);
         let mut ahead = all.clone();
         ahead.by_ref().take(AHEAD).for_each(|(k, c)| ask(k, c));
-        let each = move |_: &(_, _)| ahead.next().into_iter().for_each(|(k, c)| ask(k, c));
-        all.map(|(key, chain)| (key, chain))
-            .inspect(each)
-            .flat_map(|(key, chain)| chain.iter().rev().map(move |v| (&**key, version_ref(v))))
+        let each = move |_: &Slot<'_>| ahead.next().into_iter().for_each(|(k, c)| ask(k, c));
+        Merged::new(all.inspect(each), self.sheets.range(start, end))
+            .flat_map(|k| k.versions().rev().map(move |v| (k.key, v)))
     }
 
     /// Adds a committed version; `None` is a delete. Versions of one key
@@ -158,6 +165,13 @@ impl Memtable {
         let place = match self.keys.find(&key) {
             Ok(place) => place,
             Err(place) => {
+                // Nearly every commit is above all those before it.
+                if ts <= self.newest
+                    && let Some(newest) = self.sheets.get(&key).map(|v| v.ts)
+                    && ts <= newest
+                {
+                    return Err(ApplyError::OutOfOrder { ts, newest });
+                }
                 self.add_key(place, key, Version { ts, value });
                 return Ok(());
             }
@@ -177,13 +191,16 @@ impl Memtable {
     #[inline]
     fn add_key(&mut self, place: Place, key: Box<[u8]>, version: Version) -> Option<Place> {
         let (ts, mut size) = (version.ts, version.size() + key.len());
-        if let Some(recent) = self.recent.as_mut().filter(|r| r.is_on()) {
-            size += recent.add(key.clone(), ts);
-        }
-        if (self.keys.len() + 1).is_multiple_of(KEYS_PER_MARK) {
+        size += self.note_recent(&key, ts);
+        // One that a sheet has is no new key. Only those that would be marks are looked for, which
+        // leaves out as many of the marks as there are such keys among all.
+        if (self.keys.len() + self.sheets.rows() + 1).is_multiple_of(KEYS_PER_MARK)
+            && self.sheets.get(&key).is_none()
+        {
             size += VERSION_OVERHEAD + key.len();
             self.marks.insert(key.clone());
         }
+        self.sheets.mix(&key);
         let next = self.keys.insert(place, key, smallvec![version]);
         self.count(ts, 1, size);
         next
@@ -201,6 +218,9 @@ impl Memtable {
             return Err(ApplyError::ReservedTimestamp);
         }
         let mut writes = writes.into_iter().fuse();
+        if ts <= self.newest && !self.sheets.is_empty() {
+            return writes.try_for_each(|(key, value)| self.apply_owned(key, ts, value));
+        }
         // A walk costs a search of its own, so one that led nowhere is not tried again at once.
         let mut rest = 0;
         while let Some(first) = writes.next() {
@@ -279,6 +299,13 @@ impl Memtable {
         done.map(|()| next)
     }
 
+    /// Notes that `key` was committed at `ts` if somebody asked for that, and returns the bytes it takes.
+    #[inline]
+    fn note_recent(&mut self, key: &[u8], ts: Timestamp) -> usize {
+        let recent = self.recent.as_mut().filter(|r| r.is_on());
+        recent.map_or(0, |r| r.add(Box::from(key), ts))
+    }
+
     /// Notes `n` versions of `bytes` committed at `ts`.
     fn count(&mut self, ts: Timestamp, n: usize, bytes: usize) {
         self.bytes += bytes;
@@ -297,31 +324,6 @@ impl Memtable {
         some.into_iter().flatten().map(|k| &**k)
     }
 
-    /// The newest version of `key` committed at or before `ts`.
-    pub fn get(&self, key: &[u8], ts: Timestamp) -> Option<VersionRef<'_>> {
-        visible(self.keys.get(key)?, ts)
-    }
-
-    /// [`Memtable::get`] of each of `keys`, up to [`TOGETHER`], in much less time than one by one:
-    /// puts into `seen` those it has.
-    pub fn get_many<'a>(
-        &'a self,
-        keys: &[&[u8]],
-        ts: Timestamp,
-        seen: &mut [Option<VersionRef<'a>>],
-    ) {
-        let mut found = [None; TOGETHER];
-        self.keys.get_many(keys, &mut found, ask_newest);
-        for (seen, chain) in seen.iter_mut().zip(found) {
-            *seen = seen.or_else(|| visible(chain?, ts));
-        }
-    }
-
-    /// The newest version of `key`, whatever its timestamp.
-    pub fn latest(&self, key: &[u8]) -> Option<VersionRef<'_>> {
-        self.keys.get(key)?.last().map(version_ref)
-    }
-
     /// Every key in `[start, end)` that has a version, with the one visible at `ts`.
     pub fn scan_versions<'a>(
         &'a self,
@@ -329,7 +331,8 @@ impl Memtable {
         end: Bound<&[u8]>,
         ts: Timestamp,
     ) -> ScanVersions<'a> {
-        ScanVersions::new(self.range(start, end), ts)
+        let (range, rows) = self.both(start, end);
+        ScanVersions::new(range, rows, ts)
     }
 
     /// Every key in the range with all its versions, oldest first.
@@ -338,15 +341,15 @@ impl Memtable {
         start: Bound<&[u8]>,
         end: Bound<&[u8]>,
     ) -> impl Iterator<Item = (&'a [u8], impl Iterator<Item = VersionRef<'a>>)> {
-        let all = self.range(start, end);
-        all.map(|(key, chain)| (&**key, chain.iter().map(version_ref)))
+        self.keyed(start, end).map(|k| (k.key, k.versions()))
     }
 
     /// The versions of `key` newer than `ts`, oldest first.
     pub(crate) fn after(&self, key: &[u8], ts: Timestamp) -> impl Iterator<Item = VersionRef<'_>> {
         let chain = self.keys.get(key).map_or(&[][..], |c| c);
         let i = chain.partition_point(|v| v.ts <= ts);
-        chain[i..].iter().map(version_ref)
+        let first = self.sheets.get(key).filter(|v| v.ts > ts);
+        first.into_iter().chain(chain[i..].iter().map(version_ref))
     }
 
     /// The live values visible at `ts` in the range, in key order: keys whose
@@ -357,18 +360,27 @@ impl Memtable {
         end: Bound<&[u8]>,
         ts: Timestamp,
     ) -> impl Iterator<Item = (&'a [u8], &'a [u8])> + 'a {
-        self.range(start, end).filter_map(move |(key, chain)| {
-            let value = visible(chain, ts)?.value?;
-            Some((&**key, value))
-        })
+        let all = self.keyed(start, end);
+        all.filter_map(move |k| Some((k.key, k.visible(ts)?.value?)))
     }
 
-    /// The key with `keys` keys of the range from it on; none if the range has fewer.
+    /// The key with `keys` keys of the range from it on, or a few more; none if the range has fewer.
     pub fn tail(&self, start: Bound<&[u8]>, end: Bound<&[u8]>, keys: usize) -> Option<&[u8]> {
         if is_empty_range(start, end) {
             return None;
         }
-        self.keys.nth_back(start, end, keys)
+        let sheets = self.sheets.nth_back(start, end, keys);
+        self.keys.nth_back(start, end, keys).max(sheets)
+    }
+
+    /// What the tree and the sheets have in a key range.
+    fn both<'a>(&'a self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> (Chains<'a>, Rows<'a>) {
+        let rows = self.sheets.range(start, end);
+        let range = match rows.is_all(start) {
+            true => self.keys.none(),
+            false => self.range(start, end),
+        };
+        (range, rows)
     }
 
     /// The chains in a key range; an empty or inverted range yields nothing.

@@ -7,8 +7,9 @@ use bench::*;
 
 use pscale_clock::Timestamp;
 use pscale_txn::{
-    Branch, CommitRecord, Current, Engine, IfHeld, Insert, Isolation, Layout, LockMode, Outcome,
-    Prepare, RecordError, RowLock, RowOp, RowOps, Settings, Standing, Step, TxnError,
+    Added, Branch, CommitRecord, Current, Engine, IfHeld, Insert, Isolation, Laid, Layout,
+    LockMode, Outcome, Prepare, RecordError, RowLock, RowOp, RowOps, Settings, SheetWriter,
+    Standing, Step, TxnError,
 };
 
 #[test]
@@ -374,6 +375,7 @@ fn a_commit_record_s_bytes_have_not_changed() {
             (Box::from(&b"key"[..]), Some(Box::from(&b"value"[..]))),
             (Box::from(&b"kez"[..]), None),
         ],
+        filled: Default::default(),
     };
     let mut out = Vec::new();
     r.encode_into(&mut out);
@@ -414,4 +416,25 @@ fn a_lock_that_does_not_wait_waits_for_an_outcome() {
         assert_eq!(b.e.take_woken(), [late]);
         assert_eq!(lock(&mut b), (Step::Done(()), vec![Current::Same]));
     }
+}
+
+/// Rows that were written in a whole sheet are prepared as any others are.
+#[test]
+fn a_prepare_has_the_rows_of_a_sheet() {
+    let mut b = Bench::new();
+    let t = b.begin(RC);
+    let mut w = SheetWriter::default();
+    let key = |i: u8| [&b"a table's prefix of 16"[..], &[i]].concat();
+    for i in 0..100 {
+        assert_eq!(w.push(&key(i), b"v"), Added::Yes);
+    }
+    let sheet = std::sync::Arc::new(w.take().unwrap());
+    assert_eq!(b.e.write_sheet(t, &sheet), Ok(Laid::Whole));
+    b.write(t, b"a", Some(b"2"));
+    let p = b.prepare(t, 9);
+    assert_eq!(p.writes.len(), 101);
+    assert!(p.writes.is_sorted_by(|a, b| a.0 < b.0));
+    b.e.resolve(outcome(t, 9, Some(p.ts)), 10).unwrap();
+    let last = b.begin(RC);
+    assert_eq!(b.read(last, &key(99)), Step::Done(Some(b"v".to_vec())));
 }

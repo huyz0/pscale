@@ -4,7 +4,7 @@ use std::ops::Bound;
 
 use pscale_sst::block::prefetch;
 
-use super::{Leaf, Place, Slot, Tree};
+use super::{Leaf, NONE, Place, RUN, Slot, Tree};
 
 fn key_of(bound: Bound<&[u8]>) -> Option<&[u8]> {
     match bound {
@@ -68,6 +68,47 @@ impl<V> Tree<V> {
         }
         let to = self.edge(self.leaf_of(end, true), end, true);
         (self.edge(leaf, start, false), to)
+    }
+
+    /// What it has for the key at a place, if there is one.
+    pub(crate) fn at(&self, p: Place) -> Option<&V> {
+        let leaf = self.leaves.get(p.leaf as usize / RUN)?;
+        let slots = &leaf.get(p.leaf as usize % RUN)?.slots;
+        slots.get(p.at as usize).map(|(_, value)| value)
+    }
+
+    /// The place behind the last key.
+    pub(crate) fn end(&self) -> Place {
+        let leaf = self.last;
+        let at = self
+            .leaves
+            .first()
+            .map_or(0, |_| self.leaf(leaf).slots.len()) as u32;
+        Place { leaf, at }
+    }
+
+    /// The place of the key before a place.
+    pub(crate) fn before(&self, p: Place) -> Option<Place> {
+        if let Some(at) = p.at.checked_sub(1) {
+            return Some(Place { at, ..p });
+        }
+        self.leaves.first()?;
+        let leaf = self.leaf(p.leaf).before;
+        let at = (leaf != NONE).then(|| self.leaf(leaf).slots.len() as u32 - 1)?;
+        Some(Place { leaf, at })
+    }
+
+    /// The place of the first key that is not below `key`, or [`Tree::end`].
+    pub(crate) fn place_from(&self, key: &[u8]) -> Place {
+        let (Ok(p) | Err(p)) = self.find(key);
+        if self.at(p).is_some() || self.leaves.is_empty() {
+            return p;
+        }
+        // Behind the last key of its leaf, the next leaf has it.
+        match self.leaf(p.leaf).next {
+            NONE => p,
+            leaf => Place { leaf, at: 0 },
+        }
     }
 
     /// A range without keys.
@@ -139,6 +180,11 @@ impl<V> Clone for Range<'_, V> {
 }
 
 impl<'a, V> Range<'a, V> {
+    /// Nothing more of the same tree.
+    pub(crate) fn ended(&self) -> Self {
+        self.tree.none()
+    }
+
     /// The keys left that lie beside the next one.
     pub(crate) fn beside(&self) -> &'a [Slot<V>] {
         self.slots.as_slice()

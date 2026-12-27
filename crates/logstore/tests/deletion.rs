@@ -20,6 +20,7 @@ fn a_file_is_deleted_only_once_the_next_files_restatement_is_synced() {
     use pscale_raft::{Entry, EntryKind, HardState};
     let opts = Options {
         file_bytes: 8 << 10,
+        ..Options::default()
     };
     let (mut store, _) = LogStore::open(SimDisk::new(), opts).unwrap();
     let hs = HardState {
@@ -58,6 +59,7 @@ fn a_forget_or_purge_deletes_no_file_before_its_own_flush_is_synced() {
     for forget in [true, false] {
         let opts = Options {
             file_bytes: 8 << 10,
+            ..Options::default()
         };
         let (mut store, _) = LogStore::open(SimDisk::new(), opts).unwrap();
         store.append(9, None, &[entry_of(1, 100)], None, None);
@@ -90,6 +92,7 @@ fn a_crash_after_a_reopen_that_cut_a_tail_keeps_every_hard_state() {
     use pscale_sim::LogDisk;
     let opts = Options {
         file_bytes: 1 << 20,
+        ..Options::default()
     };
     let (mut store, _) = LogStore::open(SimDisk::new(), opts).unwrap();
     let hs = pscale_raft::HardState {
@@ -116,6 +119,7 @@ fn a_crash_after_a_reopen_that_cut_a_tail_keeps_every_hard_state() {
 fn a_purge_of_a_forgotten_group_never_counts_for_a_new_one_of_its_id() {
     let opts = Options {
         file_bytes: 8 << 10,
+        ..Options::default()
     };
     let (mut store, _) = LogStore::open(SimDisk::new(), opts).unwrap();
     store.append(9, None, &[entry_of(1, 10), entry_of(2, 10)], None, None);
@@ -138,6 +142,7 @@ fn a_purge_of_a_forgotten_group_never_counts_for_a_new_one_of_its_id() {
 fn forgetting_one_group_keeps_another_groups_pending_purge() {
     let opts = Options {
         file_bytes: 8 << 10,
+        ..Options::default()
     };
     let run = |forget: bool| {
         let (mut store, _) = LogStore::open(SimDisk::new(), opts).unwrap();

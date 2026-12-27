@@ -20,3 +20,4 @@ crates/pager/src/tests/refused.rs  calls `Space::bytes` and compares one byte of
 crates/pager/src/tests/mod.rs  calls `Space::bytes`, and the tests compare what they find
 crates/pager/benches/pager.rs  calls `Space::bytes` and reads one byte of it
 crates/search/src/directory.rs  views a paged segment's mapping as the bytes that lucene-rust reads (`Space::bytes`): a page that cannot be had reads as zeros, and the caller's promise is that nobody uses what a search found before its `Watch` said that this did not happen; copying each file instead is what paging does away with
+crates/txlog/src/huge.rs  madvise(MADV_HUGEPAGE) on the unused room of the buffer that a large record is sealed in, which has no safe form: a commit of 32 MiB on its way through a leader (`txlog/leader_large_record`) takes 9.6 ms against 15.9 ms, the rest being page faults; the advice changes neither what the memory holds nor who may use it

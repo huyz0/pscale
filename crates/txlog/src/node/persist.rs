@@ -187,7 +187,14 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                 continue;
             }
             // A window of this leader's own, still as it proposed it: apply its plaintext.
-            if let Some((_, _, w)) = g.own.pop_front_if(|o| (o.0, o.1) == (term, index)) {
+            let own = g.own.pop_front_if(|o| (o.0, o.1) == (term, index));
+            let sealed_at_once = own.as_ref().is_some_and(|o| o.2.recs.is_empty());
+            if sealed_at_once && host.committed(group, term, index) {
+                g.spare.extend(own.map(|o| o.2.emptied()));
+                g.applied = index;
+                continue;
+            }
+            if let Some((_, _, w)) = own.filter(|_| !sealed_at_once) {
                 self.sealer
                     .apply_order(w.recs.iter().map(|r| r.0), |ordinal| {
                         let (db, s, l) = w.recs[ordinal as usize];

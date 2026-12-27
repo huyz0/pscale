@@ -16,6 +16,7 @@ Design: [test strategy](../../docs/design/test-strategy.md). Latencies:
 | `time` | `SimTime`, nanoseconds of virtual time, and the `Clock` trait |
 | `profile` | the TOML profiles parsed and checked; inverse-CDF sampling |
 | `world` | `World<A: Actor>`: the event queue ordered by `(time, sequence)`, the network and disk effects, faults, the trace and the record of durable writes |
+| `flushed` | `FlushBuf`: what one flush of the log writes, its own bytes and those that it borrows, as whole blocks |
 | `scenario::quorum` | a 4-of-6 quorum append and its oracle: every commit had four durable copies, by the world's record |
 
 ## What is not here yet

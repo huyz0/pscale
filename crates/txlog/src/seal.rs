@@ -12,6 +12,7 @@
 //! `"pscale-log" | group | term | index | db | segment`, so a segment moved to another group,
 //! entry, database or position fails to open.
 
+use crate::huge::prefer_huge;
 use pscale_crypto::{Aead, Key, NONCE_LEN, Nonce, TAG_LEN};
 use pscale_raft::{Index, Term};
 
@@ -152,6 +153,65 @@ impl<C: Ciphers> Sealer<C> {
         r
     }
 
+    /// [`Self::seal`] of a window with one record of `db`, of `len` bytes that `write` appends to what it is
+    /// given: they are written once.
+    pub fn seal_one(
+        &mut self,
+        (group, term, index): (u64, Term, Index),
+        db: u64,
+        len: usize,
+        write: impl FnOnce(&mut Vec<u8>),
+        out: &mut Vec<u8>,
+    ) -> Result<(), SealError> {
+        let rlen = u32::try_from(len).map_err(|_| SealError::Malformed)?;
+        let start = out.len();
+        out.reserve_exact(sealed_len(1, 1, len));
+        prefer_huge(out);
+        out.push(VERSION);
+        out.extend_from_slice(&1u32.to_be_bytes());
+        let r = self.seal_segment((group, term, index), (db, 0), 1, out, |out| {
+            out.extend_from_slice(&0u32.to_be_bytes());
+            out.extend_from_slice(&rlen.to_be_bytes());
+            let from = out.len();
+            write(out);
+            match out.len() - from == len {
+                true => Ok(()),
+                false => Err(SealError::Malformed),
+            }
+        });
+        if r.is_err() {
+            out.truncate(start);
+        }
+        r
+    }
+
+    /// Appends one segment, of the `count` records of `db` that `body` appends.
+    fn seal_segment(
+        &mut self,
+        (group, term, index): (u64, Term, Index),
+        (db, segment): (u64, u32),
+        count: u32,
+        out: &mut Vec<u8>,
+        body: impl FnOnce(&mut Vec<u8>) -> Result<(), SealError>,
+    ) -> Result<(), SealError> {
+        let aead = self.kept.get(&mut self.ciphers, group, term, index, db)?;
+        out.extend_from_slice(&db.to_be_bytes());
+        out.extend_from_slice(&count.to_be_bytes());
+        let len_at = out.len();
+        out.extend_from_slice(&[0; 4 + NONCE_LEN]);
+        let from = out.len();
+        body(out)?;
+        let len = u32::try_from(out.len() - from).map_err(|_| SealError::Malformed)?;
+        let a = aad(group, term, index, db, segment);
+        let (nonce, tag) = aead
+            .seal(&a, &mut out[from..])
+            .map_err(|_| SealError::Crypto)?;
+        out[len_at..len_at + 4].copy_from_slice(&len.to_be_bytes());
+        out[len_at + 4..from].copy_from_slice(nonce.as_bytes());
+        out.extend_from_slice(&tag);
+        Ok(())
+    }
+
     fn seal_segments<'a>(
         &mut self,
         group: u64,
@@ -167,27 +227,17 @@ impl<C: Ciphers> Sealer<C> {
         let mut segments = 0u32;
         for run in order.chunk_by(|a, b| a.0 == b.0) {
             let db = run[0].0;
-            let aead = self.kept.get(&mut self.ciphers, group, term, index, db)?;
-            out.extend_from_slice(&db.to_be_bytes());
-            out.extend_from_slice(&(run.len() as u32).to_be_bytes());
-            let len_at = out.len();
-            out.extend_from_slice(&[0; 4 + NONCE_LEN]);
-            let body = out.len();
-            for &(_, o) in run {
-                let plain = record(o).1;
-                let rlen = u32::try_from(plain.len()).map_err(|_| SealError::Malformed)?;
-                out.extend_from_slice(&o.to_be_bytes());
-                out.extend_from_slice(&rlen.to_be_bytes());
-                out.extend_from_slice(plain);
-            }
-            let len = u32::try_from(out.len() - body).map_err(|_| SealError::Malformed)?;
-            let a = aad(group, term, index, db, segments);
-            let (nonce, tag) = aead
-                .seal(&a, &mut out[body..])
-                .map_err(|_| SealError::Crypto)?;
-            out[len_at..len_at + 4].copy_from_slice(&len.to_be_bytes());
-            out[len_at + 4..body].copy_from_slice(nonce.as_bytes());
-            out.extend_from_slice(&tag);
+            let (at, count) = ((group, term, index), run.len() as u32);
+            self.seal_segment(at, (db, segments), count, out, |out| {
+                for &(_, o) in run {
+                    let plain = record(o).1;
+                    let rlen = u32::try_from(plain.len()).map_err(|_| SealError::Malformed)?;
+                    out.extend_from_slice(&o.to_be_bytes());
+                    out.extend_from_slice(&rlen.to_be_bytes());
+                    out.extend_from_slice(plain);
+                }
+                Ok(())
+            })?;
             segments += 1;
         }
         out[count_at..count_at + 4].copy_from_slice(&segments.to_be_bytes());

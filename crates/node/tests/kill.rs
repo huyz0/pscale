@@ -97,6 +97,64 @@ fn what_was_acknowledged_outlives_a_kill() {
     std::fs::remove_dir_all(&data).unwrap();
 }
 
+/// Refreshes a view of 20,000 rows and an index, each time with the next number in all of them, until
+/// the server is gone; returns the last one acknowledged.
+fn refresh(mut c: Client, mut last: u32) -> u32 {
+    loop {
+        let sql = "begin; update n set v = v + 1; refresh materialized view m; commit";
+        let answer = c.query(sql);
+        if answer.last().is_none_or(|l| l != "ready I") {
+            return last;
+        }
+        assert!(answer.iter().any(|l| l == "done COMMIT"), "{answer:?}");
+        last += 1;
+    }
+}
+
+/// A commit of megabytes, which the log writes in pieces, is there as a whole or not at all.
+#[test]
+fn a_large_refresh_outlives_a_kill_or_never_was() {
+    let data = directory("kill-refresh");
+    let mut server = Running::start(&data);
+    let mut c = login(&server);
+    c.query("create table n (v int)");
+    c.query("insert into n values (0)");
+    let view = "create materialized view m as \
+                select i, v, repeat('x', 100) as s from n, generate_series(1, 20000) i";
+    assert_eq!(c.query(view)[0], "done SELECT 20000");
+    c.query("create unique index on m (i)");
+    let (mut last, mut acknowledged) = (0, 0);
+    for round in 0..6u64 {
+        let c = login(&server);
+        let writer = std::thread::spawn(move || refresh(c, last));
+        // Longer than one takes, and each time a little more: anywhere within one.
+        std::thread::sleep(Duration::from_millis(600 + 37 * round));
+        drop(server);
+        let told = writer.join().unwrap();
+        acknowledged += told - last;
+        server = Running::start(&data);
+        let mut c = login(&server);
+        last = numbers(&c.query("select v from n"))[0];
+        assert!(
+            (told..=told + 1).contains(&last),
+            "{round}: {last} after {told}"
+        );
+        let all = c.query("select count(*), min(v), max(v), sum(length(s)) from m");
+        assert_eq!(
+            all[1],
+            format!("row 20000 | {last} | {last} | 2000000"),
+            "{all:?}"
+        );
+        for i in [1, 9_999, 20_000] {
+            let by_index = c.query(&format!("select v from m where i = {i}"));
+            assert_eq!(numbers(&by_index), [last]);
+        }
+    }
+    assert!(acknowledged > 5, "only {acknowledged} written");
+    drop(server);
+    std::fs::remove_dir_all(&data).unwrap();
+}
+
 /// A second server on the directory would write its log over the first one's.
 #[test]
 fn a_directory_has_one_server() {

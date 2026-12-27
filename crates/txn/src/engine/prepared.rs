@@ -97,7 +97,12 @@ impl Engine {
             return Ok(None);
         }
         let ts = self.hlc.now(&Now(self.now));
-        let writes = self.take_writes(id);
+        let (mut writes, filled) = self.take_writes(id);
+        // A prepare keeps no sheets: a transaction of several groups fills no table by them.
+        if !filled.is_empty() {
+            writes.extend(filled.rows_of());
+            writes.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        }
         let txn = self.txns.get_mut(&id).expect("active");
         // It reads nothing more: its snapshot holds back no version.
         let snapshot = txn.snapshot.take();

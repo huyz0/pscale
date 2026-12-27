@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.57, 2026-12-27 (OQ-120 built). v0.56, 2026-12-27 (OQ-110 added). v0.55, 2026-12-27 (OQ-122 added). v0.54, 2026-12-26 (OQ-120 and OQ-121 added, OQ-94 looked at again). v0.53, 2026-12-26 (OQ-102, OQ-103 and OQ-108 added). v0.52, 2026-12-26 (OQ-106 added). v0.51, 2026-12-26 (OQ-105 added). v0.50, 2026-12-26 (OQ-101 added). v0.49, 2026-12-25 (OQ-99 and OQ-100 added). v0.48, 2026-12-25 (OQ-98 added). v0.47, 2026-12-25 (OQ-92 extended: writes in a `WITH`). v0.46, 2026-12-25 (OQ-92 extended: row locks). v0.45, 2026-12-25 (OQ-92 extended: `ON CONFLICT`). v0.44, 2026-12-25 (OQ-97 added). v0.43, 2026-12-24 (OQ-92 extended: joined writes). v0.42, 2026-12-24 (OQ-92 extended: window functions). v0.41, 2026-12-24 (OQ-92 extended: `WITH`). v0.40, 2026-12-24 (OQ-91 added). v0.39, 2026-12-24 (OQ-90 added). v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.58, 2026-12-27 (OQ-109 added). v0.57, 2026-12-27 (OQ-120 built). v0.56, 2026-12-27 (OQ-110 added). v0.55, 2026-12-27 (OQ-122 added). v0.54, 2026-12-26 (OQ-120 and OQ-121 added, OQ-94 looked at again). v0.53, 2026-12-26 (OQ-102, OQ-103 and OQ-108 added). v0.52, 2026-12-26 (OQ-106 added). v0.51, 2026-12-26 (OQ-105 added). v0.50, 2026-12-26 (OQ-101 added). v0.49, 2026-12-25 (OQ-99 and OQ-100 added). v0.48, 2026-12-25 (OQ-98 added). v0.47, 2026-12-25 (OQ-92 extended: writes in a `WITH`). v0.46, 2026-12-25 (OQ-92 extended: row locks). v0.45, 2026-12-25 (OQ-92 extended: `ON CONFLICT`). v0.44, 2026-12-25 (OQ-97 added). v0.43, 2026-12-24 (OQ-92 extended: joined writes). v0.42, 2026-12-24 (OQ-92 extended: window functions). v0.41, 2026-12-24 (OQ-92 extended: `WITH`). v0.40, 2026-12-24 (OQ-91 added). v0.39, 2026-12-24 (OQ-90 added). v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -111,6 +111,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-103 | **A reference table has one id and a copy in every group,** set by `pscale.replicate = 'all_groups'`: reads take the copy at hand, writes go to all in the order of the groups |
 | OQ-108 | **A fragment runs in the transaction's own part of a group:** the plan's piece is sent as code that only our nodes write, over the part's channel, and sees the transaction's writes and views there; what the code cannot say is not sent |
 | OQ-105 | **A materialized view is a table that keeps the query it was filled by;** a refresh takes its rows as `TRUNCATE` does and puts the query's there, in one transaction. Nobody who reads waits for it, so `CONCURRENTLY` is the same refresh with Postgres's conditions |
+| OQ-109 | **Rows of a table that is filled, and entries of an index that is built, stay in sorted pieces of 256 KiB** whose bytes are those of the commit record, from the query to the write set, the log and memory, on every replica. The log's format and its protocol are as they were |
 | OQ-106 | **`MERGE` is one join that gives each row its action,** the new row computed by the batch for whichever action it is, and one write that does what the row says. A row that another transaction changed goes through the same join again, over that row and the source row it carries. `FULL JOIN` is the hash join that remembers which rows of its table found a partner |
 | OQ-110 | **Scans go around stretches of deleted rows:** one that passed 64 dead entries or more in a row notes the keys between, true for every snapshot from its own on until a commit puts a row there; kept in the leader's memory, 64 a bucket. A queue's first row is found at once, without a merge |
 | OQ-120 | **The planner learns from what queries did:** joins are ordered by the share of rows that the same filter or join kept before, counted as queries run, and by today's guesses where nothing is known. No model, no statistics job. A plan that turns out dearer is taken back |
@@ -4764,14 +4765,56 @@ its workers, CockroachDB flow specifications in protocol buffers.
 | 300,000 | 1.16 | 1.13 | 0.22 | 1.84 | 1.15 | 0.23 | 0.21 |
 
 By the ordinary way of an `INSERT` it was 3.0 to 4.5 at 100,000 rows. One step at a time: 400,000 writes that only their transaction knows take 67 ms and 184 by the lock table (`engine/fill`); a row of five columns 28 ns and 99 by way of values (`written/five_columns`); a commit of 25 MB was copied seven times on its way to the disk and is three times.
-What is left of many rows and indexes is spread evenly: a fifth is the kernel handing out memory, a third the commit (record, checksum, encryption, memtable), a quarter the transaction's own list of writes. Postgres writes an index as whole pages, and logs those; here each entry is a write, in the log and in memory.
+Since then OQ-109 has changed how rows and entries travel, and its table has the numbers now. Before it, what was left of many rows and indexes was spread evenly: a fifth the kernel handing out memory, a third the commit (record, checksum, encryption, memtable), a quarter the transaction's own list of writes.
 
 **Not chosen**
 - *Writing only what changed,* as `CONCURRENTLY` does in Postgres: a join of the old rows with the new and, for each index, a read of what is there. It writes less to the log where little changes; a refresh that rewrites all costs what a load costs. It would also keep the catalog's version for large views.
 - *Incremental maintenance,* where writers of the tables keep the view: another feature, which Postgres does not have.
 - *A kind of relation of its own with its own readers:* every place that reads tables would have to learn of it.
 
-**Reopen if:** an application refreshes a large view often and changes little of it, so that its log or its merges show the rewriting; or refreshes meet the limit of a transaction before bulk writes by files are there; those would also take the entries of an index out of the log one by one, which is what large refreshes still lose to Postgres by.
+**Reopen if:** an application refreshes a large view often and changes little of it, so that its log or its merges show the rewriting; or refreshes meet the limit of a transaction before bulk writes by files are there. That large refreshes with indexes lost to Postgres is settled by OQ-109.
+
+### OQ-109: how large tables and their indexes get into the log and into memory
+
+**Question.** A refresh of 100,000 rows and two indexes took 1.7 times as long as in Postgres 17, and of 300,000 rows 2.2 times (OQ-105, M3.174). Postgres writes and logs whole pages; here every row and every index entry was a write of its own: a key and a value on the heap, a place in the transaction's list, a copy into the record, and on every replica two more allocations and a place in the memtable's tree. OQ-105 named writes by files, past the log, as the likely way out. Is that what it takes?
+
+**What a profile says** `[code]`. Of a refresh of 300,000 rows with two indexes 28% was the kernel handing out pages for memory that is used once, and a sixth was copying and comparing keys; the rest was spread over the allocator, the transaction's list and the memtable's tree. Encryption, checksums and the writes to the disk take 8% of what is left after this change, some 3% of what there was. So the log is not what costs; one by one is.
+
+**Decision**
+- **Rows stay in sheets.** A `Sheet` is up to 256 KiB of rows in rising order of their keys, in one allocation whose bytes are exactly those that a commit record has for the same rows, with beside them where each starts and eight bytes of its key. Who fills a table or builds an index writes into one; the transaction's write set takes it whole, the record copies its bytes, the leader's memtable keeps that same sheet, and a follower cuts the record's bytes into sheets again.
+- **Neither the record nor the protocol changed.** A record reads as before whoever wrote it, so nodes of both versions replicate to each other and old logs replay. Quorum, order and acknowledgement are as they were, and no model in `model/` speaks of what is inside a record, so none was changed.
+- **A memtable takes a sheet whole only where it has no key between the sheet's first and last,** and else row by row. So what its tree has of such a key is always newer, and versions of one key are never in two sheets. Until the tree gets a key there, a read of that range searches the sheet alone; afterwards both.
+- **Only fresh rows come in sheets** (OQ-105): those that nobody else can name before the commit. The rules for them hold: no place in the lock table; a transaction that is SERIALIZABLE or spread over groups, and a key that the transaction already has, take the ordinary way.
+- **A record of 256 KiB or more is written once.** It is sealed in the buffer that it is written into, as one entry. The leader keeps no plaintext for the time when it is committed: it has the sheets, and is only told; one that no longer knows the commit opens its entry as a follower does. The log store writes that buffer to the disk from where it lies.
+- **A flush may be several writes before its one sync.** Before, it was one, but the kernel and the disk were always free to do that in parts and in any order: a record counts only once the flush's last frame is read, so a hole is a torn tail as before.
+- **Index entries are sorted by their bytes** (radix sort on the first 16 behind the prefix that all share, only over bytes that differ), at most 64 MiB at a time against the query's memory, in blocks of 1 MiB that are used again.
+- No switch: no shape that was measured lost by it but those under *What it costs*.
+
+**What it costs**
+- A read by key of a sheet looks for the sheet, then in it, where the tree has one search; the memory of up to 64 keys is asked for at once in both. 64 keys take 7.8 to 9.2 µs in sheets and 7.8 in a tree if they are near each other, 11.7 and 7.6 if they are all over a million rows (`sheets/million/get_64`). Through the server a join of 8,000 rows by an index of a fresh view takes 2.50 ms of CPU against 2.33 before, 0.9 of Postgres's time; the other four queries that were tried are within 9% either way. It ends when the rows are folded into files.
+- A new key in the tree, while the memtable has sheets, looks for the one that it may lie in.
+- A follower still copies the record's bytes once.
+
+**Evidence** `[code]`, provisional, both servers on one 4-core machine, what psql waits as a share of Postgres 17.12's time (`scripts/filled-vs-pg.sh`):
+
+Milliseconds, and their share of Postgres's:
+
+| Rows | create | refresh | refresh, 2 indexes | `CREATE TABLE AS` |
+|---|---|---|---|---|
+| 100,000 | 26.8, 0.73 | 28.0, 0.61 | 81.0, 0.95 | 26.7, 0.81 |
+| 300,000 | 72.8, 0.58 | 74.5, 0.59 | 226, 0.93 | 69.8, 0.58 |
+
+With two indexes the target of equality is met by 5 to 7% only; the aim of half is not.
+
+In parts: 400,000 rows and entries take 17 ms to a commit in memory in sheets, 51 one by one and 146 by way of the lock table (`engine/fill`); a million rows go into a memtable in 0.2 ms, and in 55 one by one (`sheets/million/apply`), and a scan of them takes 0.58 of the time; 300,000 entries in no order are sorted in 21 ms (`entries/sort`); a commit of 32 MiB takes 9.6 ms from its writes to the disk, and 15.9 without huge pages (`txlog/leader_large_record`).
+
+**Not chosen**
+- *Files past the log* (FR-X7), as OQ-105 thought. They save the log's copy of the rows, which is under a tenth of the time, and cost uploads to the object store before a commit is done, a second way for followers to get rows, and a server without a store has none. They remain the way for more rows than a transaction may hold.
+- *Pages of an index as Postgres logs them:* a follower's memory would need to read them beside its tree, which is what a sheet is, without a page's slack.
+- *Bulk loading of the memtable's tree* from sorted rows: the tree's leaves were never the cost; each key and value on the heap was.
+- *All indexes in one pass over the rows, and on several cores:* would bring most of what is left to 2x; not needed for the rule.
+
+**Reopen if:** a refresh of a view with several indexes takes longer than Postgres again; or `FR-X7` is built, which then should write its files from sheets.
 
 ### OQ-106: how MERGE and FULL JOIN are run
 

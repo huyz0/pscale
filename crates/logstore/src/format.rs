@@ -53,35 +53,55 @@ pub(crate) struct Encoder<'a> {
     pub seq: u64,
 }
 
+/// Appends an entry's record up to its payload.
+fn entry_head(o: &mut Vec<u8>, group: u64, e: &Entry) {
+    put64(o, group);
+    put64(o, e.term);
+    put64(o, e.index);
+    match &e.kind {
+        EntryKind::Normal => o.push(0),
+        EntryKind::Noop => o.push(1),
+        EntryKind::Config(m) => {
+            o.push(2);
+            put_membership(o, m);
+        }
+    }
+    o.extend_from_slice(&(e.data.len() as u32).to_le_bytes());
+}
+
 impl Encoder<'_> {
     fn frame(&mut self, kind: u8, body: impl FnOnce(&mut Vec<u8>)) {
+        self.frame_before(kind, body, &[]);
+    }
+
+    /// A frame whose body goes on with `rest`, which the caller has written behind it.
+    fn frame_before(&mut self, kind: u8, body: impl FnOnce(&mut Vec<u8>), rest: &[u8]) {
         let start = self.out.len();
         self.out.extend_from_slice(&[0; 8]);
         self.out.extend_from_slice(&self.seq.to_le_bytes());
         self.out.push(kind);
         body(self.out);
-        let len = (self.out.len() - start - 8) as u32;
-        let crc = crc32c(&self.out[start + 8..]);
+        let len = (self.out.len() - start - 8 + rest.len()) as u32;
+        let mut crc = Digest::new(CrcAlgorithm::Crc32Iscsi);
+        crc.update(&self.out[start + 8..]);
+        if !rest.is_empty() {
+            crc.update(rest);
+        }
+        let crc = crc.finalize() as u32;
         self.out[start..start + 4].copy_from_slice(&len.to_le_bytes());
         self.out[start + 4..start + 8].copy_from_slice(&crc.to_le_bytes());
     }
 
     pub fn entry(&mut self, group: u64, e: &Entry) {
         self.frame(ENTRY, |o| {
-            put64(o, group);
-            put64(o, e.term);
-            put64(o, e.index);
-            match &e.kind {
-                EntryKind::Normal => o.push(0),
-                EntryKind::Noop => o.push(1),
-                EntryKind::Config(m) => {
-                    o.push(2);
-                    put_membership(o, m);
-                }
-            }
-            o.extend_from_slice(&(e.data.len() as u32).to_le_bytes());
+            entry_head(o, group, e);
             o.extend_from_slice(&e.data);
         });
+    }
+
+    /// [`Encoder::entry`] up to the entry's payload, which is to follow.
+    pub fn entry_before_data(&mut self, group: u64, e: &Entry) {
+        self.frame_before(ENTRY, |o| entry_head(o, group, e), &e.data);
     }
 
     pub fn hard_state(&mut self, group: u64, hs: &HardState) {

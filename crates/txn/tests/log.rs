@@ -12,6 +12,7 @@ fn record() -> CommitRecord {
             (Box::from(&b"b"[..]), None),
             (Box::from(&b""[..]), Some(Box::from(&b""[..]))),
         ],
+        filled: Default::default(),
     }
 }
 

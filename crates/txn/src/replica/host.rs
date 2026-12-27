@@ -72,7 +72,7 @@ impl<D: LogDisk, C: Ciphers, H: Host> CommitLog for Submit<'_, D, C, H> {
     // (scripts/txlog-vs-pg.sh): one call per commit.
     #[inline(never)]
     fn append(&mut self, record: &CommitRecord) {
-        let Some((key, _)) = record.writes.first() else {
+        let Some(key) = record.first_key() else {
             return;
         };
         let len = record.encoded_len();
@@ -105,6 +105,9 @@ impl<H: Host> Host for ReplicaHost<'_, H> {
             self.replica.reset();
         }
         self.inner.reset(group);
+    }
+    fn committed(&mut self, group: GroupId, term: Term, index: Index) -> bool {
+        self.replica.committed(group, term, index) || self.inner.committed(group, term, index)
     }
     fn apply(&mut self, a: Applied<'_>) {
         if let Err(e) = self.replica.apply(&a) {
