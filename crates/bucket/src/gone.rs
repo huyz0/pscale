@@ -173,15 +173,15 @@ impl Dead {
     }
 
     /// How many there were in a row, and the key of one of the first; `last` is that of the last. None if
-    /// `trail`, which has more to be told if it is `on`, needn't know: they are few, as where rows were written twice, and it `ends` with them.
+    /// `trail` needn't know: they are few, as where rows were written twice, and it `ends` with them.
     pub(crate) fn take<'a>(
         &'a mut self,
         last: &'a [u8],
         ends: bool,
-        (trail, on): (&Trail, bool),
+        trail: &Trail,
     ) -> Option<(u64, &'a [u8])> {
         let n = self.passed;
-        let known = on || trail.is_on() || (trail.least > 0 && n >= BEGINS.min(trail.least));
+        let known = trail.is_on() || (trail.least > 0 && n >= BEGINS.min(trail.least));
         if known || ends {
             self.passed = 0;
         }
@@ -243,6 +243,11 @@ impl Trail {
     pub fn around(&mut self, start: &[u8]) {
         self.start.get_or_insert_with(|| start.to_vec());
         self.beside = true;
+        self.quiet = false;
+    }
+
+    /// It is to be told of some that the scan passed ahead of what it gives.
+    pub(crate) fn expect(&mut self) {
         self.quiet = false;
     }
 

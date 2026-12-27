@@ -204,7 +204,6 @@ impl MergeScan {
             };
             self.row = Some(side);
             if side == Side::Files {
-                self.catch_up(None);
                 if self.trail.is_on() {
                     self.row_after_dead();
                 }
@@ -216,7 +215,6 @@ impl MergeScan {
                 self.passed_in_memory();
             }
             if kind == Kind::Live {
-                self.catch_up(Some(self.at - 1));
                 if self.trail.is_on() {
                     self.row_after_dead();
                 }
@@ -229,19 +227,19 @@ impl MergeScan {
     #[inline(never)]
     fn passed_in_files(&mut self, at: At) {
         if let Some(c) = &mut self.cursor
-            && let Some((n, from)) = c.take_passed(at, (&self.trail, self.ahead.0 > 0))
+            && let Some((n, from)) = c.take_passed(at, &self.trail)
         {
             if self.ahead.0 == 0 {
                 self.ahead.1.clear();
                 self.ahead.1.extend_from_slice(from);
             }
             self.ahead.0 += n;
+            self.trail.expect();
         }
     }
 
     /// Tells the trail what the cursor passed: all of it, or what may lie before the `memory`th row of
     /// memory.
-    #[inline]
     fn catch_up(&mut self, memory: Option<usize>) {
         if self.ahead.0 > 0 {
             self.tell_passed(memory);
@@ -277,12 +275,17 @@ impl MergeScan {
 
     #[inline(never)]
     fn row_after_dead(&mut self) {
-        let k = match (self.row, &self.cursor) {
-            (Some(Side::Files), Some(c)) => c.settled(),
+        let of_files = self.row == Some(Side::Files);
+        self.catch_up((!of_files).then(|| self.at - 1));
+        let k = match &self.cursor {
+            Some(c) if of_files => c.settled(),
             _ => self.chunk.key(self.at - 1),
         };
         if let Some(k) = k {
             self.gone = self.trail.row(k);
+        }
+        if self.ahead.0 > 0 {
+            self.trail.expect();
         }
     }
 

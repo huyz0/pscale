@@ -126,7 +126,7 @@ impl Cursor {
     /// How many entries that are no rows [`Cursor::advance`], which came to `at`, passed since the last
     /// row (deletes, what they hide and older versions), and the key of one of the first. None if they are too few for `trail`.
     #[inline]
-    pub(crate) fn take_passed(&mut self, at: At, trail: (&Trail, bool)) -> Option<(u64, &[u8])> {
+    pub(crate) fn take_passed(&mut self, at: At, trail: &Trail) -> Option<(u64, &[u8])> {
         self.dead.take(&self.settled, at != At::Fill, trail)
     }
 
