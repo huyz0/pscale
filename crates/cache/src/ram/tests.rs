@@ -93,8 +93,8 @@ fn reads_through_partitions_miss_seldom() {
         for n in 0..90_000 {
             let below = rng.below(1 << 30) + 1;
             let at = rng.below(below);
-            let part = at * (parts / 2) >> 30;
-            let block = 1_000_000 + (at * (parts * 100) >> 30);
+            let part = (at * (parts / 2)) >> 30;
+            let block = 1_000_000 + ((at * (parts * 100)) >> 30);
             for k in [part * 2, part * 2 + 1, block] {
                 if !hit(&ram, k) {
                     put(&ram, k, CacheClass::Data);
