@@ -14,11 +14,15 @@ mod names;
 mod server;
 #[path = "regress/split.rs"]
 mod split;
+#[path = "support/steady.rs"]
+mod steady;
 
 use std::fmt::Write as _;
 
 use client::Client;
 use files::{dir, files, is_error, login, run, setup};
+
+impl steady::Served for server::Running {}
 
 #[test]
 fn the_files_answer_as_postgres_does() {

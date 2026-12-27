@@ -158,6 +158,32 @@ impl Nodes {
         panic!("nobody leads");
     }
 
+    /// Who leads each group, and in which term: group, node, term. Waits for those that nobody leads, and leaves
+    /// them out if that lasts.
+    pub fn led(&self) -> Vec<(u64, u64, u64)> {
+        let lines = self.files.text.lines();
+        let groups = lines.filter(|l| l.starts_with("group ")).count();
+        let start = Instant::now();
+        loop {
+            let all = self.led_now();
+            let of: std::collections::BTreeSet<_> = all.iter().map(|l| l.0).collect();
+            if of.len() == groups || start.elapsed() > Duration::from_secs(60) {
+                return all;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn led_now(&self) -> Vec<(u64, u64, u64)> {
+        let of = |(n, (node, _)): (&u64, &(Node, Runtime))| {
+            let terms = node.terms().into_iter();
+            terms.map(|(g, t)| (g, *n, t)).collect::<Vec<_>>()
+        };
+        let mut all: Vec<_> = self.up.iter().flat_map(of).collect();
+        all.sort_unstable();
+        all
+    }
+
     /// A client of node `n`.
     pub fn client(&self, n: u64) -> Client {
         self.client_of(n, "postgres")

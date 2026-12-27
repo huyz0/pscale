@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use crate::client::{Client, message};
 use crate::names::{named_in_texts, targets, words};
 use crate::split::split;
+use crate::steady::{self, Ran, Served, is_left};
 
 pub fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../gateway/tests/regress")
@@ -304,16 +305,23 @@ fn show(line: &str) {
 fn check(
     addr: &str,
     (name, text): &(String, String),
-    known: &BTreeMap<String, String>,
+    (known, floors): (&BTreeMap<String, String>, &BTreeMap<String, String>),
     settings: &[(&str, &str)],
-) -> (Counts, String) {
+) -> Ran<Counts> {
     let theirs = recorded(name);
     let mut c = login_with(addr, settings);
-    let (mut counts, mut wrong) = (Counts::default(), String::new());
+    let (mut counts, mut wrong, mut left) = (Counts::default(), String::new(), false);
+    let mut differed = false;
     let mut trail = Trail::default();
     for (sql, answer) in run(&mut c, &setup(text)) {
         let expected = !is_error(&answer) || is_refused(&answer) || trail.depends(&sql);
-        assert!(expected, "{sql}: {answer:?}");
+        if !expected {
+            return Ran {
+                of: counts,
+                wrong: format!("{name}: {sql}: {answer:?}\n"),
+                left: answer.iter().any(|l| is_left(l)),
+            };
+        }
         if is_refused(&answer) {
             trail.names.extend(targets(&sql));
         }
@@ -325,6 +333,9 @@ fn check(
         let sql = sql.split(";\n").next().unwrap_or(sql);
         let id = format!("{name}:{i}");
         let same = ours == theirs;
+        // No file is recorded with such an answer, so one is wrong even where it is not listed, as of a
+        // statement that depends on what differs: then the counts say so.
+        left |= !differed && ours.iter().any(|l| is_left(l));
         if same {
             counts.matched += 1;
             if known.contains_key(&id) {
@@ -346,6 +357,7 @@ fn check(
         } else if known.contains_key(&id) {
             counts.known += 1;
         } else {
+            differed = true;
             let _ = writeln!(wrong, "{id}: {sql}");
             for (who, answer) in [("ours", ours), ("theirs", theirs)] {
                 answer.iter().for_each(|l| {
@@ -355,18 +367,30 @@ fn check(
         }
         trail.follow(sql, ours, theirs, !same);
     }
-    (counts, wrong)
+    let floor = floors.get(name).map_or("0\t0", |f| f);
+    let is = format!("{}\t{}", counts.matched, counts.depends);
+    if is != floor {
+        let _ = writeln!(wrong, "{name}: {is} match and depend, floors.tsv: {floor}");
+    }
+    Ran {
+        of: counts,
+        wrong,
+        left,
+    }
 }
 
 /// Runs every file, a few at a time, each against a server that `start` makes for it, and fails if
 /// a statement answers otherwise than recorded. `floors` are rows in place of those of `floors.tsv`.
-pub fn all_answer_as_recorded<S>(floors: &[(&str, &str)], start: impl Fn() -> (String, S) + Sync) {
+pub fn all_answer_as_recorded<S: Served>(
+    floors: &[(&str, &str)],
+    start: impl Fn() -> (String, S) + Sync,
+) {
     these_answer_as_recorded(&files(), floors, &[], start);
 }
 
 /// The same for the files of these names, in sessions with these settings.
 #[allow(dead_code)]
-pub fn some_answer_as_recorded<S>(
+pub fn some_answer_as_recorded<S: Served>(
     names: &[&str],
     settings: &[(&str, &str)],
     start: impl Fn() -> (String, S) + Sync,
@@ -376,7 +400,7 @@ pub fn some_answer_as_recorded<S>(
     these_answer_as_recorded(&some, &[], settings, start);
 }
 
-fn these_answer_as_recorded<S>(
+fn these_answer_as_recorded<S: Served>(
     files: &[(String, String)],
     floors: &[(&str, &str)],
     settings: &[(&str, &str)],
@@ -389,8 +413,9 @@ fn these_answer_as_recorded<S>(
     let mut wrong = String::new();
     for some in files.chunks(4) {
         let run = |file: &(String, String)| {
-            let (addr, _server) = start();
-            check(&addr, file, &known, settings)
+            steady::run(&file.0, &start, |addr| {
+                check(addr, file, (&known, &floors), settings)
+            })
         };
         let run = &run;
         let ran: Vec<_> = std::thread::scope(|s| {
@@ -399,15 +424,10 @@ fn these_answer_as_recorded<S>(
         });
         for ((n, w), (name, _)) in ran.into_iter().zip(some) {
             wrong += &w;
-            let floor = floors.get(name).map_or("0\t0", |f| f);
-            let is = format!("{}\t{}", n.matched, n.depends);
             show(&format!(
                 "{name}\t{} matched, {} plans, {} refused, {} depend on those, {} listed",
                 n.matched, n.plans, n.refused, n.depends, n.known
             ));
-            if is != floor {
-                let _ = writeln!(wrong, "{name}: {is} match and depend, floors.tsv: {floor}");
-            }
         }
     }
     assert!(wrong.is_empty(), "{wrong}");

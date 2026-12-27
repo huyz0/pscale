@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use crate::script::{self, Step};
+use crate::steady::{self, Ran, Served, is_left};
 
 pub fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../gateway/tests/oracle")
@@ -106,13 +107,8 @@ fn gathers(answer: &[String]) -> bool {
         && answer.iter().any(shows)
 }
 
-/// Runs one script at `addr`; returns which rows of `rows` it met, and what else differs.
-fn check(
-    addr: &str,
-    (name, text): (&str, &str),
-    rows: &[Difference],
-    of: &Of,
-) -> (Vec<usize>, String) {
+/// Runs one script at `addr`, for which rows of `rows` it meets, and what else differs.
+fn check(addr: &str, (name, text): (&str, &str), rows: &[Difference], of: &Of) -> Ran<Vec<usize>> {
     let out = std::fs::read_to_string(dir().join(format!("{name}.out")));
     let theirs = recorded(&out.unwrap_or_else(|_| panic!("{name} was never recorded")));
     let lines: Vec<&String> = theirs.iter().map(|s| &s.line).collect();
@@ -121,7 +117,7 @@ fn check(
         lines == steps.iter().collect::<Vec<_>>(),
         "{name}.out is stale: run scripts/server-oracle.sh --record"
     );
-    let (mut used, mut wrong) = (Vec::new(), String::new());
+    let mut out = Ran::<Vec<usize>>::default();
     let mut ran = script::run(addr, of.options, text, &theirs);
     let lines = ran.iter_mut().flat_map(|s| &mut s.answer);
     lines.for_each(|l| *l = super::client::numbered(l));
@@ -134,22 +130,25 @@ fn check(
             here && d.ours == ours.answer
         });
         if let Some(i) = row {
-            used.push(i);
+            out.of.push(i);
             continue;
         }
-        let _ = writeln!(wrong, "{name}, step {n}: {}", ours.line);
+        if out.wrong.is_empty() {
+            out.left = ours.answer.iter().any(|l| is_left(l));
+        }
+        let _ = writeln!(out.wrong, "{name}, step {n}: {}", ours.line);
         for (who, s) in [("ours", &ours.answer), ("theirs", &theirs.answer)] {
             s.iter().for_each(|l| {
-                let _ = writeln!(wrong, "  {who:6} {l}");
+                let _ = writeln!(out.wrong, "  {who:6} {l}");
             });
         }
     }
-    (used, wrong)
+    out
 }
 
 /// Runs every script, some at a time, each against a server that `start` makes for it, and fails if one
 /// answers otherwise than recorded, but for what `differences.toml` lists.
-pub fn all_answer_as_recorded<S>(of: &Of, start: impl Fn() -> (String, S) + Sync) {
+pub fn all_answer_as_recorded<S: Served>(of: &Of, start: impl Fn() -> (String, S) + Sync) {
     let runs = |name: &str, text: &str| {
         !of.without.contains(&name) && (!of.plans || text.contains("explain"))
     };
@@ -167,8 +166,8 @@ pub fn all_answer_as_recorded<S>(of: &Of, start: impl Fn() -> (String, S) + Sync
                 let Some((name, text)) = next else {
                     return (met, wrong);
                 };
-                let (addr, _server) = start();
-                let (m, w) = check(&addr, (&name, &text), &rows, of);
+                let (m, w) =
+                    steady::run(&name, &start, |addr| check(addr, (&name, &text), &rows, of));
                 met.extend(m);
                 wrong += &w;
             }

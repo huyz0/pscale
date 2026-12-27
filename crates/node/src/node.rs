@@ -352,6 +352,12 @@ impl Node {
         now.map(|(id, _)| *id).collect()
     }
 
+    /// The term in which each of [`Node::serves`]'s groups is served.
+    pub fn terms(&self) -> Vec<(GroupId, u64)> {
+        let of = |(id, s): (&GroupId, &Store)| Some((*id, s.in_this_term()?.0));
+        self.groups.iter().filter_map(of).collect()
+    }
+
     /// Threads that run sessions now, whichever node their clients reached.
     pub fn at_work(&self) -> usize {
         self.pool.sessions()
