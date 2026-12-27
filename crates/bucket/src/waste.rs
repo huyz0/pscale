@@ -20,7 +20,7 @@ pub struct Waste {
     new: AtomicU64,
     /// Looks in more than one of all files.
     all: AtomicU64,
-    /// Dead entries passed that a merge up to [`Waste::horizon`] drops, and others.
+    /// Dead entries passed that a merge up to the horizon last looked at drops, and others.
     dead: AtomicU64,
     held: AtomicU64,
     limits: Limits,
