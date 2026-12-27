@@ -383,6 +383,13 @@ pub(crate) const GROUPS: System = System {
     columns: &[("at", TypeKind::Int4), ("group", TypeKind::Int8)],
 };
 
+/// The indexes whose entries are not all there yet, beside their rows in [`INDEXES`].
+pub(crate) const UNREADY: System = System {
+    id: 26,
+    key: 2,
+    columns: &[("table_id", TypeKind::Int8), ("id", TypeKind::Int8)],
+};
+
 /// What a database learned of its indexes, which no definition reads.
 pub(crate) const NOTES: System = System {
     id: 25,

@@ -24,15 +24,53 @@ pub(super) async fn read_divisions(
     Ok((divided, parts))
 }
 
-/// Those of `indexes` of table `id` that every partition, if it has any, has its part of.
+/// The `CHECK`s, by table.
+pub(super) async fn read_checks(
+    txn: &Txn,
+    db: u64,
+    at: At,
+    only: Option<u32>,
+) -> Result<BTreeMap<u32, Vec<CheckDef>>, Error> {
+    let mut checks: BTreeMap<u32, Vec<CheckDef>> = BTreeMap::new();
+    for row in CHECKS.all(txn, db, at, only).await?.iter() {
+        let mut c = Cursor::new(row);
+        checks.entry(c.id()?).or_default().push(CheckDef {
+            id: c.id()?,
+            name: c.text()?,
+            expr: c.text()?,
+            valid: c.flag()?,
+            no_inherit: c.flag()?,
+        });
+    }
+    Ok(checks)
+}
+
+/// The indexes that lack entries, by table.
+pub(super) async fn read_unready(
+    txn: &Txn,
+    db: u64,
+    at: At,
+    only: Option<u32>,
+) -> Result<BTreeMap<u32, BTreeSet<u32>>, Error> {
+    let mut unready: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+    for row in UNREADY.all(txn, db, at, only).await?.iter() {
+        let mut c = Cursor::new(row);
+        unready.entry(c.id()?).or_default().insert(c.id()?);
+    }
+    Ok(unready)
+}
+
+/// Those of `indexes` of table `id` that have all entries and that every partition, if it has any, has its
+/// part of.
 pub(super) fn whole_indexes(
     indexes: &[IndexDef],
+    unready: &BTreeSet<u32>,
     id: u32,
     parts: &BTreeMap<u32, Part>,
 ) -> Vec<IndexDef> {
     let is_whole = |i: &&IndexDef| {
         let mut own = parts.values().filter(|p| p.parent == id);
-        own.all(|p| p.index(i.id).is_some())
+        !unready.contains(&i.id) && own.all(|p| p.index(i.id).is_some())
     };
     indexes.iter().filter(is_whole).cloned().collect()
 }

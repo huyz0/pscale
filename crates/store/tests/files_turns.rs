@@ -16,8 +16,8 @@ use cell::{Cell, small};
 use cluster::World;
 use common::{begin, run};
 use pscale_blob::{Faults, ObjectKey, Transport};
-use pscale_store::{Store, StoreError};
-use pscale_txn::{Isolation, Layout};
+use pscale_store::{Limits, Store, StoreError};
+use pscale_txn::{BeginOptions, Isolation, Layout};
 use tokio::time::Instant;
 
 /// A key of the database whose id is `db`.
@@ -126,6 +126,22 @@ fn commits_wait_only_for_merges_that_are_late() {
             }
             again().await.unwrap_err();
             assert!(s.merges_are_late(), "{files} files");
+            // One that is to be prompt waits for none, and is rolled back where any other is refused.
+            let limits = Limits {
+                prompt: true,
+                ..Limits::default()
+            };
+            let o = BeginOptions::new(Isolation::ReadCommitted);
+            for (n, late) in [(1, files == 6), (9, false)] {
+                let t = s.begin(o, limits).unwrap();
+                t.write(&of(n, "b"), Some(b"v")).unwrap();
+                let start = Instant::now();
+                assert_eq!(t.commit().await == Err(StoreError::Behind), late);
+                assert!(start.elapsed() < quick);
+                let after = begin(&s, Isolation::ReadCommitted);
+                let is_there = after.read_latest(&of(n, "b"), |v| v == Some(b"v")).await;
+                assert_eq!(is_there, Ok(!late));
+            }
         }
         let refused = commit(&s, &of(1, "b")).await.unwrap_err();
         assert_eq!((refused, refused.sqlstate()), (StoreError::Behind, "53400"));

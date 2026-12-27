@@ -202,6 +202,7 @@ pub(super) fn table(
         primary_key_name: None,
         primary_key_id: None,
         indexes,
+        unready: Default::default(),
         searches: Vec::new(),
         unique_constraints: Default::default(),
         foreign: Vec::new(),

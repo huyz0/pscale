@@ -36,8 +36,9 @@ pub(crate) use said::{Point, Tell};
 
 use crate::begin::Way;
 use crate::carry::Others;
+use crate::limits::Limits;
 use crate::store::Store;
-use crate::txn::{Limits, Txn};
+use crate::txn::Txn;
 use crate::{Ended, StoreError};
 
 /// What a transaction of a spread database knows of its parts in other groups.

@@ -117,6 +117,7 @@ fn bare(table: &Table) -> Table {
         primary_key_name: table.primary_key_name.clone(),
         primary_key_id: table.primary_key_id,
         indexes: Vec::new(),
+        unready: Default::default(),
         searches: Vec::new(),
         unique_constraints: Default::default(),
         foreign: Vec::new(),

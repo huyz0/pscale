@@ -114,7 +114,7 @@ fn the_files_answer_as_postgres_does() {
         ("union", "130\t15"),
         ("window", "266\t28"),
     ];
-    files::all_answer_as_recorded(&fewer, start);
+    files::all_answer_as_recorded(&[], &fewer, start);
 }
 
 /// The plans that show which part of a query runs elsewhere are Postgres's where none does.

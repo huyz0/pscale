@@ -6,7 +6,7 @@ mod read;
 mod search;
 
 pub(crate) use self::defined::{Defined, Sequences};
-use self::read::{leave_to_parents, read_divisions, read_foreign, share_identities, whole_indexes};
+use self::read::*;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -29,7 +29,7 @@ use crate::schema::Schemas;
 use crate::sequence::read_sequence;
 use crate::stored::{
     ADDED, At, CHECKS, COLUMNS, Cursor, DIVIDED, EVERYWHERE, FOREIGN, HEAPS, INDEXES, MOVED, PARTS,
-    PLACES, SEARCHES, SEQUENCES, TABLES, corrupt,
+    PLACES, SEARCHES, SEQUENCES, TABLES, UNREADY, corrupt,
 };
 use crate::table::Table;
 use crate::view::{Views, named};
@@ -209,6 +209,7 @@ impl Snapshot {
                     primary_key_name: t.primary_key_name.clone(),
                     primary_key_id: t.primary_key_id,
                     indexes: t.indexes.clone(),
+                    unready: t.unready.clone(),
                     searches: t.searches.clone(),
                     unique_constraints: t.unique_constraints.clone(),
                     foreign: t.foreign.clone(),
@@ -327,6 +328,7 @@ impl Snapshot {
                 moved: moved.remove(&(table, id)).unwrap_or_default(),
             });
         }
+        let mut unready = read_unready(txn, db, at, only).await?;
         let mut searches: BTreeMap<u32, Vec<SearchIndex>> = BTreeMap::new();
         for row in SEARCHES.all(txn, db, at, only).await?.iter() {
             let mut c = Cursor::new(row);
@@ -336,17 +338,7 @@ impl Snapshot {
             index.moved = moved.remove(&(table, index.id)).unwrap_or_default();
             searches.entry(table).or_default().push(index);
         }
-        let mut checks: BTreeMap<u32, Vec<CheckDef>> = BTreeMap::new();
-        for row in CHECKS.all(txn, db, at, only).await?.iter() {
-            let mut c = Cursor::new(row);
-            checks.entry(c.id()?).or_default().push(CheckDef {
-                id: c.id()?,
-                name: c.text()?,
-                expr: c.text()?,
-                valid: c.flag()?,
-                no_inherit: c.flag()?,
-            });
-        }
+        let mut checks = read_checks(txn, db, at, only).await?;
         let (mut divided, parts) = read_divisions(txn, db, at, only).await?;
         let (views, mut made) = Views::load(txn, db, (at, only), &mut columns).await?;
         let (mut foreign, mut referred) = read_foreign(txn, db, at, only).await?;
@@ -375,6 +367,7 @@ impl Snapshot {
             let short = short.transpose()?.transpose()?.map(Arc::new);
             let primary_key = Some(c.ordinals(columns.len())?);
             let indexes = indexes.remove(&id).unwrap_or_default();
+            let unready = unready.remove(&id).unwrap_or_default();
             let divided = divided.remove(&id).map(|by| {
                 let mut own = Vec::new();
                 for (part, p) in parts.iter().filter(|(_, p)| p.parent == id) {
@@ -404,7 +397,7 @@ impl Snapshot {
                 name,
                 columns,
                 primary_key,
-                indexes: whole_indexes(&indexes, id, &parts),
+                indexes: whole_indexes(&indexes, &unready, id, &parts),
                 searches: searches.clone(),
                 checks,
                 rows: None,
@@ -432,6 +425,7 @@ impl Snapshot {
                 primary_key_name,
                 primary_key_id,
                 indexes,
+                unready,
                 searches,
                 unique_constraints: constraints.remove(&id).unwrap_or_default(),
                 foreign: foreign.remove(&id).unwrap_or_default(),
@@ -464,6 +458,7 @@ impl Snapshot {
         let left = [
             columns.is_empty(),
             indexes.is_empty(),
+            unready.is_empty(),
             searches.is_empty(),
             checks.is_empty(),
             foreign.is_empty(),

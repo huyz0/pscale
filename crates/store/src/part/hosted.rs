@@ -254,6 +254,10 @@ impl Hosted {
         self.txn.try_lock_object(key, mode).await
     }
 
+    pub(crate) fn merges_are_late(&self) -> bool {
+        self.txn.store.merges_are_late()
+    }
+
     /// [`Txn::lock_newest`], and what is under a `row` at a view that was taken before: none if that
     /// view may not do for a statement that has the lock, because it is older than the version found or
     /// than what the lock was waited for, or too old to be read. The row is locked too if that is asked

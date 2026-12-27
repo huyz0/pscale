@@ -27,6 +27,8 @@ pub struct Table {
     pub primary_key_id: Option<u32>,
     /// Every index, all of which a writer keeps up to date.
     pub indexes: Vec<IndexDef>,
+    /// Those of them that lack entries: nobody finds rows by one.
+    pub unready: BTreeSet<u32>,
     /// Every search index, which the search service keeps up to date.
     pub searches: Vec<SearchIndex>,
     /// The names of those of its indexes that a `UNIQUE` constraint made.
@@ -90,6 +92,7 @@ impl Table {
             primary_key_name: self.primary_key_name.clone(),
             primary_key_id: self.primary_key_id,
             indexes: indexes(&self.indexes),
+            unready: self.unready.clone(),
             searches: searches(&self.searches),
             unique_constraints: self.unique_constraints.clone(),
             foreign: self.foreign.clone(),
@@ -98,6 +101,13 @@ impl Table {
             copies: Arc::clone(&self.copies),
             part: self.part.clone(),
         }
+    }
+
+    /// Its indexes that have an entry for every row.
+    pub fn ready_indexes(&self) -> impl Iterator<Item = &IndexDef> {
+        self.indexes
+            .iter()
+            .filter(|i| !self.unready.contains(&i.id))
     }
 
     /// The groups that a write of its rows goes to: all that have a copy, or its own.

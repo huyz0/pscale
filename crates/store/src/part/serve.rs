@@ -353,6 +353,7 @@ impl Served<'_> {
             Op::Weigh(start, end) => part.weigh(start, end).await.put(out),
             Op::Size(start, end) => part.size(start, end).await?.put(out),
             Op::Holds => part.holds().await?.put(out),
+            Op::Late => part.merges_are_late().put(out),
             Op::Commit(others) => {
                 let ended: Ended = part.commit(others.into_owned()).await?;
                 ended.put(out);

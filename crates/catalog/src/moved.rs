@@ -8,7 +8,7 @@ use pscale_sql::IndexDef;
 use pscale_sql::search::SearchIndex;
 use pscale_store::Txn;
 
-use crate::stored::{Cursor, FORMAT_MOVED, MOVED, corrupt, id_datum};
+use crate::stored::{Cursor, FORMAT_MOVED, MOVED, UNREADY, corrupt, id_datum};
 use crate::table::Table;
 use crate::{Database, Error};
 
@@ -59,6 +59,13 @@ impl Database {
             self.move_one(txn, of, index.id).await?,
             table.rows.stored_under()?,
         );
+        if table.unready.contains(&index.id) {
+            // It lacks none now. Its row is written anew, as where a build ends, so that an older snapshot sees
+            // that it is later.
+            let key = [of, index.id].map(id_datum);
+            txn.write(&UNREADY.key(self.id(), &key)?, None)?;
+            self.put_index(txn, of, index, false)?;
+        }
         self.replace(txn, (of, table.group), (old, heap)).await
     }
 

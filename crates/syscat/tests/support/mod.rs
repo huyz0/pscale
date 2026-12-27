@@ -60,6 +60,7 @@ fn table(n: u32, id: u32) -> Table {
         primary_key_name: Some(format!("t{n}_pkey")),
         primary_key_id: Some(id + 1),
         indexes: vec![index],
+        unready: Default::default(),
         searches: Vec::new(),
         foreign: Vec::new(),
         referred: Vec::new(),

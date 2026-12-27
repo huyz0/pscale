@@ -16,6 +16,7 @@ enum What {
     Moved,
     Refer,
     There,
+    Take,
 }
 
 /// One operation: its key, and its value or the row's new key behind it.
@@ -51,6 +52,8 @@ pub enum RowOp<'a> {
     /// Done if there is a row under the key now, whatever the view sees, which nobody else may be about to
     /// change: the caller sees to that.
     There(&'a [u8]),
+    /// Left to the caller, who deletes what is under the key if it is this value: that has to be read first.
+    Take(&'a [u8], &'a [u8]),
 }
 
 /// Operations on rows, in order, in two allocations however many they are.
@@ -77,6 +80,7 @@ impl RowOp<'_> {
             RowOp::Lock(k, _) | RowOp::Object(k, _) | RowOp::Seen(k) => k,
             RowOp::Delete(k) | RowOp::Refer(k, _) | RowOp::There(k) => k,
             RowOp::Insert(k, _) | RowOp::Put(k, _) | RowOp::Moved(k, _) | RowOp::Fresh(k, _) => k,
+            RowOp::Take(k, _) => k,
         }
     }
 }
@@ -100,6 +104,7 @@ impl RowOps {
                 (What::Refer, k, &heap[..])
             }
             RowOp::There(k) => (What::There, k, &[][..]),
+            RowOp::Take(k, v) => (What::Take, k, v),
         };
         let at = self.bytes.len();
         self.bytes.extend_from_slice(key);
@@ -132,6 +137,7 @@ impl RowOps {
             What::Moved => RowOp::Moved(key, value),
             What::Refer => RowOp::Refer(key, value.try_into().ok().map(u32::from_be_bytes)),
             What::There => RowOp::There(key),
+            What::Take => RowOp::Take(key, value),
         }
     }
 
@@ -288,6 +294,7 @@ impl Engine {
                 Memory::Below(base) => return Ok(RowsStop::Below(base)),
                 Memory::Has(there) => there,
             },
+            RowOp::Take(..) => false,
         };
         Ok(if done {
             RowsStop::Done

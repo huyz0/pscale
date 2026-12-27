@@ -379,13 +379,18 @@ fn check(
     }
 }
 
+/// Rows of a table of this test: what each is about, and the rest.
+type Rows<'a> = &'a [(&'a str, &'a str)];
+
 /// Runs every file, a few at a time, each against a server that `start` makes for it, and fails if
-/// a statement answers otherwise than recorded. `floors` are rows in place of those of `floors.tsv`.
+/// a statement answers otherwise than recorded. `known` are rows beside those of `known.tsv`, `floors` rows
+/// in place of those of `floors.tsv`.
 pub fn all_answer_as_recorded<S: Served>(
-    floors: &[(&str, &str)],
+    known: Rows<'_>,
+    floors: Rows<'_>,
     start: impl Fn() -> (String, S) + Sync,
 ) {
-    these_answer_as_recorded(&files(), floors, &[], start);
+    these_answer_as_recorded(&files(), (known, floors), &[], start);
 }
 
 /// The same for the files of these names, in sessions with these settings.
@@ -397,19 +402,21 @@ pub fn some_answer_as_recorded<S: Served>(
 ) {
     let mut some = files();
     some.retain(|(name, _)| names.contains(&name.as_str()));
-    these_answer_as_recorded(&some, &[], settings, start);
+    these_answer_as_recorded(&some, (&[], &[]), settings, start);
 }
 
 fn these_answer_as_recorded<S: Served>(
     files: &[(String, String)],
-    floors: &[(&str, &str)],
+    (known, floors): (Rows<'_>, Rows<'_>),
     settings: &[(&str, &str)],
     start: impl Fn() -> (String, S) + Sync,
 ) {
-    let known = table("known.tsv");
-    let own = floors.iter().map(|(k, v)| (k.to_string(), v.to_string()));
-    let mut floors = table("floors.tsv");
-    floors.extend(own);
+    let with = |file, own: Rows<'_>| {
+        let mut rows = table(file);
+        rows.extend(own.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        rows
+    };
+    let (known, floors) = (with("known.tsv", known), with("floors.tsv", floors));
     let mut wrong = String::new();
     for some in files.chunks(4) {
         let run = |file: &(String, String)| {

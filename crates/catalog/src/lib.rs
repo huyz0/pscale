@@ -8,6 +8,10 @@
 //!
 //! Design: decision OQ-57.
 
+// The tests' helpers name the crate from outside.
+#[cfg(test)]
+extern crate self as pscale_catalog;
+
 mod alter;
 mod build;
 mod comment;
@@ -30,6 +34,7 @@ mod moved;
 mod names;
 mod notes;
 mod numbers;
+mod online;
 mod pinned;
 mod relations;
 mod remove;

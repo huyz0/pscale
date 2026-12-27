@@ -142,7 +142,7 @@ impl Keying {
             first.iter().map(part).collect::<Option<Vec<_>>>()
         };
         let index =
-            { child.indexes.iter() }.find_map(|i| Some((i.stored_under(), begins(&i.columns)?)));
+            { child.ready_indexes() }.find_map(|i| Some((i.stored_under(), begins(&i.columns)?)));
         let found = match index {
             Some(found) => Some(found),
             None => match begins(&child.rows.primary_key) {

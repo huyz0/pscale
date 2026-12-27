@@ -128,6 +128,7 @@ impl Derived {
             statement_timeout: time("statement_timeout"),
             limits: pscale_store::Limits {
                 session: None,
+                prompt: false,
                 deadlock: time("deadlock_timeout").unwrap_or(Duration::from_secs(1)),
                 lock: time("lock_timeout"),
             },

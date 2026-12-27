@@ -164,6 +164,7 @@ async fn session(home: Store, n: u64, iso: Isolation, mut r: Entropy, h: Shared)
         deadlock: Duration::from_millis(2),
         lock: Some(Duration::from_millis(400)),
         session: None,
+        prompt: false,
     };
     let (told, lie) = (h.borrow().told, h.borrow().lie);
     let t = start_with(&home, DB, iso, limits);

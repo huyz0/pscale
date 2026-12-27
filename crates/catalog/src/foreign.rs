@@ -91,7 +91,7 @@ fn key_of(table: &Table, named: &[String]) -> Result<(Vec<usize>, u32), Error> {
         .primary_key_id
         .filter(|_| same(&table.rows.primary_key));
     // As `RelationGetIndexList` has them, by age.
-    let unique = { table.indexes.iter() }.filter(|i| i.unique && same(&i.columns));
+    let unique = { table.ready_indexes() }.filter(|i| i.unique && same(&i.columns));
     let index = unique.map(|i| i.id).chain(key).min();
     let index = index.ok_or_else(|| {
         invalid(format!(

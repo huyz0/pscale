@@ -1,0 +1,81 @@
+# CREATE INDEX CONCURRENTLY, alone and beside others.
+create table t (a int primary key, b int, c text)
+insert into t select g, g * 10, 'c' || g from generate_series(1, 2000) g
+create index concurrently tb on t (b)
+select indisvalid, indisready, indislive, indisunique from pg_index where indexrelid = 'tb'::regclass
+select a from t where b = 500
+create index concurrently tb on t (c)
+create index concurrently if not exists tb on t (c)
+create index concurrently on t (c, b)
+create unique index concurrently on t (c)
+insert into t values (3000, 1, 'c1')
+select indexdef from pg_indexes where tablename = 't' order by 1
+
+# What is refused.
+create index concurrently on nope (a)
+create index concurrently on t (nope)
+create view v as select 1 as a
+create index concurrently on v (a)
+create table p (a int, b int) partition by hash (a)
+create index concurrently on p (a)
+create table p0 partition of p for values with (modulus 1, remainder 0)
+insert into p select g, g from generate_series(1, 10) g
+create index concurrently p0b on p0 (b)
+select indisvalid from pg_index where indexrelid = 'p0b'::regclass
+begin
+create index concurrently on t (a, b)
+rollback
+begin; create index concurrently on t (a, b); commit
+rollback
+
+# Rows from before with one key: the index stays, and is not valid.
+create table d (a int primary key, b int)
+insert into d values (1, 1), (2, 2), (3, 2), (4, null), (5, null)
+create unique index concurrently db on d (b)
+select indisvalid, indisunique from pg_index where indexrelid = 'db'::regclass
+create unique index concurrently db on d (b)
+create table r (b int references d (b))
+insert into d values (7, 7)
+update d set b = 8 where a = 4
+select * from d order by a
+drop index concurrently db
+delete from d where a = 3
+create unique index concurrently db on d (b)
+select indisvalid, indisunique from pg_index where indexrelid = 'db'::regclass
+insert into d values (6, 2)
+insert into d values (6, null)
+create table r (b int references d (b))
+insert into r values (1), (7)
+insert into r values (6)
+
+# An open writer is waited for, and others go on.
+begin
+update t set b = -1 where a = 1
+@B & create index concurrently tb2 on t (b, a)
+@C update t set b = -2 where a = 2
+@C insert into t values (4000, -3, 'x')
+@C delete from t where a = 3
+insert into t values (4001, -4, 'y')
+commit
+@B ?
+select a, b from t where b < 0 order by b
+select indisvalid from pg_index where indexrelid = 'tb2'::regclass
+create table u (a int primary key, b int)
+begin
+insert into u values (20, 20)
+@B & create unique index concurrently ub on u (b)
+@C insert into u values (21, 20)
+rollback
+@B ?
+@C insert into u values (22, 20)
+select a from u where b = 20
+
+# An empty table, and one whose rows are all gone.
+create table e (a int)
+create index concurrently ea on e (a)
+insert into e values (1), (1)
+select a from e where a = 1
+delete from e
+create unique index concurrently eu on e (a)
+insert into e values (1), (1)
+select count(*) from e

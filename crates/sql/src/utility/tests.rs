@@ -283,7 +283,6 @@ fn what_is_not_supported_says_so() {
         "create table t (a int generated always as (1) stored)",
         "create table t (a int, exclude (a with =))",
         "create table d.s.t (a int)",
-        "create index concurrently i on t (a)",
         "create index i on t (a) where a > 0",
         "create index i on t (a) include (b)",
         "create index i on t (a desc)",

@@ -82,6 +82,10 @@ impl Target<'_> {
                 self.st.stop.unless(pin!(locked)).await?;
                 Ok(Alone::Done)
             }
+            (RowOp::Take(entry, value), _) => {
+                self.take(entry, value).await?;
+                Ok(Alone::Done)
+            }
             (op, _) => unreachable!("{op:?} neither waits nor has two answers"),
         }
     }
@@ -201,10 +205,29 @@ impl Target<'_> {
                     let locked = self.at(key).lock_object(key, mode);
                     self.st.stop.unless(pin!(locked)).await?;
                 }
+                RowOp::Take(entry, value) => self.take(entry, value).await?,
                 op => unreachable!("{op:?} is not of a locked row"),
             }
             from = done + 1;
         }
+    }
+
+    /// Removes the entry of a locked row from an index that lacks some yet, if `value` says that it is this
+    /// row's: one that the index lacks keeps nobody else from having its key.
+    async fn take(&self, entry: &[u8], value: &[u8]) -> Result<()> {
+        self.st.course.has_written();
+        let take = async {
+            let at = self.at(entry);
+            // Nobody else changes that: the index's builder adds this row's entry under the row's lock.
+            if !at.read_latest(entry, |v| v == Some(value)).await? {
+                return Ok(());
+            }
+            // Whoever inserts the same key waits for this row's fate.
+            at.lock_object(entry, LockMode::Update).await?;
+            at.write(entry, None).await
+        };
+        let taken = async { take.await.map_err(Failure::from) };
+        self.st.stop.unless(pin!(taken)).await
     }
 
     /// Inserts under a key that one row may have; false if another has it.

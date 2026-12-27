@@ -128,6 +128,7 @@ fn a_read_beside_a_flush_has_no_lock_timeout() {
             deadlock: Duration::from_millis(1),
             lock: Some(Duration::from_millis(1)),
             session: None,
+            prompt: false,
         };
         let writer = begin(&s, ReadCommitted);
         writer.write(&key("a"), Some(b"1")).unwrap();
@@ -192,6 +193,7 @@ fn others_run_beside_a_commit_of(t: &Timed, who: Option<u64>, bytes: usize) -> b
     }));
     let limits = Limits {
         session: who,
+        prompt: false,
         ..Limits::default()
     };
     let t = begin_with(s, ReadCommitted, limits).unwrap();

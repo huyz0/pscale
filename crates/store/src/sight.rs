@@ -5,8 +5,9 @@ use pscale_clock::Timestamp;
 use pscale_txn::{BeginOptions, Engine, LockMode, Memory, Step, TxnError, TxnId, View};
 
 use crate::StoreError;
+use crate::limits::Limits;
 use crate::store::Store;
-use crate::txn::{Limits, Txn};
+use crate::txn::Txn;
 use crate::wait::Waits;
 
 /// How a statement begins.

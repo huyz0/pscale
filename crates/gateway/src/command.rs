@@ -268,9 +268,17 @@ impl Session {
                     self.see().await?;
                 }
                 let txn = self.define()?;
-                let d = self.gucs.get();
-                let path = &d.bind.search_path;
-                let made = Box::pin(self.db.data.create_index(&txn, c, path, self.building()));
+                let (d, by) = (self.gucs.get(), self.building());
+                let (path, data) = (&d.bind.search_path, &self.db.data);
+                let made = Box::pin(async {
+                    if c.concurrently {
+                        let made = data.create_index_online(c, path, (by, d.limits.lock));
+                        if let Some(notice) = made.await? {
+                            return Ok(notice);
+                        }
+                    }
+                    data.create_index(&txn, c, path, by).await
+                });
                 let notice = self.stop.unless(pin!(made)).await?;
                 self.block.define();
                 self.tell(notice, notices);

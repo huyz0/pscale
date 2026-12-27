@@ -9,3 +9,33 @@ error | S ERROR | C 40001 | M could not serialize access due to concurrent updat
 ready E
 '''
 why = '''the rows of a statement are locked in all groups before the first is written, so it meets the changed row before the key that is taken (OQ-103)'''
+
+[[difference]]
+file = '''online'''
+line = '''select indisvalid, indisunique from pg_index where indexrelid = 'db'::regclass'''
+step = 30
+ours = '''
+error | S ERROR | C 42P01 | M relation "db" does not exist | P 65
+ready I
+'''
+why = '''an index of a table with copies is built in one transaction, under the table's lock, so one that fails leaves nothing behind (OQ-113)'''
+
+[[difference]]
+file = '''online'''
+line = '''create unique index concurrently db on d (b)'''
+step = 31
+ours = '''
+error | S ERROR | C 23505 | M could not create unique index "db" | D Key (b)=(2) is duplicated. | s public | t d | n db
+ready I
+'''
+why = '''as in step 30: no index that is not valid is in the way, so it is tried again'''
+
+[[difference]]
+file = '''online'''
+line = '''drop index concurrently db'''
+step = 36
+ours = '''
+error | S ERROR | C 42704 | M index "db" does not exist
+ready I
+'''
+why = '''as in step 30: there is no index that is not valid to drop'''

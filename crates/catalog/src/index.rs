@@ -14,7 +14,7 @@ use pscale_txn::LockMode;
 
 use crate::define::{Notice, error, exists, skipped_existing};
 use crate::relations::{Kind, Relation};
-use crate::stored::{SEARCHES, corrupt, id_datum, ordinals, text};
+use crate::stored::{SEARCHES, UNREADY, corrupt, id_datum, ordinals, text};
 use crate::table::Table;
 use crate::{Building, Database, Error};
 
@@ -60,6 +60,14 @@ fn column_of(table: &Table, name: &str) -> Result<Option<usize>, Error> {
     }
 }
 
+/// What became of a `CREATE INDEX`.
+pub(crate) enum Defined {
+    /// There is an ordered index of this table and number.
+    Index(u32, u32),
+    /// All is done, perhaps because there was one of that name.
+    Done(Option<Notice>),
+}
+
 impl Database {
     /// `CREATE INDEX`: once no transaction that wrote the table is open, gives every newest row
     /// an entry.
@@ -70,6 +78,22 @@ impl Database {
         path: &[String],
         by: Building<'_>,
     ) -> Result<Option<Notice>, Error> {
+        match self.define_index(txn, c, path, by, true).await? {
+            Defined::Index(..) => Ok(None),
+            Defined::Done(notice) => Ok(notice),
+        }
+    }
+
+    /// The same, but if it is not `filled`, an ordered index of a table that has rows itself gets no entries,
+    /// and is unready.
+    pub(crate) async fn define_index(
+        &self,
+        txn: &Txn,
+        c: &CreateIndex,
+        path: &[String],
+        by: Building<'_>,
+        filled: bool,
+    ) -> Result<Defined, Error> {
         // Nothing has to be written for a search index before its commit, so writers go on.
         let mode = match c.using {
             Some(_) => LockMode::Share,
@@ -100,9 +124,8 @@ impl Database {
         let included = c.included.iter().map(|i| &i.name);
         let names: Vec<&str> = c.columns.iter().chain(included).map(|n| &**n).collect();
         if c.using.is_some() {
-            return self
-                .create_search(txn, c, by.style, (&found, &table, &names))
-                .await;
+            let made = self.create_search(txn, c, by.style, (&found, &table, &names));
+            return Ok(Defined::Done(made.await?));
         }
         // One key after another (`ComputeIndexAttrs`).
         let (mut columns, mut classes) = (Vec::new(), Vec::new());
@@ -124,7 +147,7 @@ impl Database {
         }
         let (id, name) = match self.name_index(txn, c, (&found, &table, &names)).await? {
             Ok(made) => made,
-            Err(notice) => return Ok(Some(notice)),
+            Err(notice) => return Ok(Defined::Done(Some(notice))),
         };
         let index = IndexDef {
             id,
@@ -140,13 +163,17 @@ impl Database {
                 Box::pin(self.index_parts(txn, &table, &index, by)).await?;
             }
             self.bump(txn).await?;
-            return Ok(None);
+            return Ok(Defined::Done(None));
         }
-        self.build(txn, &table, &index, by).await?;
+        if filled {
+            self.build(txn, &table, &index, by).await?;
+        } else {
+            UNREADY.put(txn, self.id(), &[id_datum(found.id), id_datum(id)])?;
+        }
         self.put_index(txn, found.id, &index, false)?;
         self.fence(txn, (found.id, found.group)).await?;
         self.bump(txn).await?;
-        Ok(None)
+        Ok(Defined::Index(found.id, id))
     }
 
     /// An id for a new index and its name, or that there is one of that name.

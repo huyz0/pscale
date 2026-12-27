@@ -9,8 +9,12 @@ use crate::alter::Asker;
 use crate::relations::Kind;
 
 impl Snapshot {
-    /// Whether index `id` of `table` has a part in every partition; one of another table has none to have.
+    /// Whether index `id` of `table` has all its entries, and a part in every partition; one of another table
+    /// has none to have.
     pub fn is_valid(&self, table: &Table, id: u32) -> bool {
+        if table.unready.contains(&id) {
+            return false;
+        }
         let parts = table.def.divided.iter().flat_map(|d| &d.parts);
         parts.into_iter().all(|p| {
             let part = self.by_id(*p).and_then(|t| t.part.as_ref());
@@ -36,7 +40,7 @@ impl Database {
             let has = !constraint || table.unique_constraints.contains(&i.name);
             is_free && has && is_alike(i, of)
         };
-        if let Some(i) = table.indexes.iter().find(alike) {
+        if let Some(i) = table.ready_indexes().find(alike) {
             return Ok(i.id);
         }
         let i = self.name_part(txn, &table.def, parent, of).await?;
@@ -90,6 +94,10 @@ impl Database {
         };
         let part = part.filter(|p| p.parent == parent.def.id);
         let not_ready = SqlState::OBJECT_NOT_IN_PREREQUISITE_STATE;
+        if table.unready.contains(&own.id) {
+            let d = format!("Index \"{}\" is not valid.", name.name);
+            return refused(not_ready, d);
+        }
         if part.is_some_and(|p| p.index(found.id).is_some()) {
             let d = format!(
                 "Another index is already attached for partition \"{}\".",

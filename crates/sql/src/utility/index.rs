@@ -82,7 +82,6 @@ pub(super) fn create_index(sql: &str, i: &IndexStmt) -> SqlResult<CreateIndex> {
         ..Using::default()
     };
     let mut refused = [
-        (i.concurrent && !search, "CREATE INDEX CONCURRENTLY"),
         (i.where_clause.is_some(), "a partial index"),
         (!i.index_including_params.is_empty() && !search, "INCLUDE"),
         (i.nulls_not_distinct, "NULLS NOT DISTINCT"),

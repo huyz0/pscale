@@ -17,7 +17,8 @@ use crate::schema::undefined_in;
 use crate::sequence::called;
 use crate::snapshot::Snapshot;
 use crate::stored::{
-    At, CHECKS, COLUMNS, HEAPS, INDEXES, MATVIEWS, PLACES, SEARCHES, TABLES, corrupt, id_datum,
+    At, CHECKS, COLUMNS, HEAPS, INDEXES, MATVIEWS, PLACES, SEARCHES, TABLES, UNREADY, corrupt,
+    id_datum,
 };
 use crate::table::Table;
 use crate::view::made_called;
@@ -279,8 +280,11 @@ impl Database {
         let of = table.def.id;
         self.unlink(txn, of, id).await?;
         self.release(txn, &table.def.schema, name).await?;
-        let key = INDEXES.key(self.id(), &[id_datum(of), id_datum(id)])?;
-        txn.write(&key, None)?;
+        let key = [id_datum(of), id_datum(id)];
+        txn.write(&INDEXES.key(self.id(), &key)?, None)?;
+        if table.unready.contains(&id) {
+            txn.write(&UNREADY.key(self.id(), &key)?, None)?;
+        }
         self.mark(txn, id)?;
         let entries = self.forget_moved(txn, of, id).await?;
         if table.is_divided() {
@@ -377,7 +381,11 @@ impl Database {
         }
         for i in &table.indexes {
             self.release(txn, schema, &i.name).await?;
-            txn.write(&INDEXES.key(db, &[id_datum(id), id_datum(i.id)])?, None)?;
+            let key = [id_datum(id), id_datum(i.id)];
+            txn.write(&INDEXES.key(db, &key)?, None)?;
+            if table.unready.contains(&i.id) {
+                txn.write(&UNREADY.key(db, &key)?, None)?;
+            }
             self.forget_moved(txn, id, i.id).await?;
             self.mark(txn, i.id)?;
         }

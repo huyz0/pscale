@@ -71,7 +71,9 @@ pub(super) fn some_of(ops: &RowOps, from: usize, most: usize) -> usize {
     let mut to = from;
     while to < ops.len().min(from + most) && bytes < BYTES_AT_ONCE {
         let (key, value) = match ops.get(to) {
-            RowOp::Insert(k, v) | RowOp::Put(k, v) | RowOp::Fresh(k, v) => (k, Some(v)),
+            RowOp::Insert(k, v) | RowOp::Put(k, v) | RowOp::Fresh(k, v) | RowOp::Take(k, v) => {
+                (k, Some(v))
+            }
             // A new key is no longer than the one of the row's insert.
             RowOp::Lock(k, _)
             | RowOp::Object(k, _)

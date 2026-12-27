@@ -285,16 +285,20 @@ pub async fn through(s: &Session, table: u32, index: u32, group: u64) -> Vec<Vec
     let (mut c, mut out) = (Chunk::new(), Vec::new());
     let ends = (start.as_ref().map(|v| &**v), end.as_ref().map(|v| &**v));
     let at = s.txn.at(group).await.unwrap();
-    at.scan(view, ends.0, ends.1, &mut c).await.unwrap();
-    for i in 0..c.len() {
-        let mut k = Vec::new();
-        match index {
-            0 => k.extend_from_slice(c.row(i).0),
-            _ => entry::row_of_entry(&mut k, 0, c.row(i).0, c.row(i).1).unwrap(),
+    loop {
+        at.scan(view, ends.0, ends.1, &mut c).await.unwrap();
+        for i in 0..c.len() {
+            let mut k = Vec::new();
+            match index {
+                0 => k.extend_from_slice(c.row(i).0),
+                _ => entry::row_of_entry(&mut k, 0, c.row(i).0, c.row(i).1).unwrap(),
+            }
+            out.push(k);
         }
-        out.push(k);
+        if !c.more() {
+            return out;
+        }
     }
-    out
 }
 
 /// The numbers that a table in `group` has rows or entries under, whatever the catalog says; marks are none.

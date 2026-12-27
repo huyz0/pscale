@@ -75,10 +75,12 @@ impl Engine {
         Err(err)
     }
 
-    /// The writes of `id`, for its record. Their keys stay pending, as [`Engine::put`] made them, until
+    /// The writes of `id`, for its record. It waits for nothing any more: a place that it left in a queue, as
+    /// [`Engine::run_rows`] may, would keep others from the key for good. Their keys stay pending, as [`Engine::put`] made them, until
     /// its outcome: readers at or above its timestamp wait.
     #[inline]
     pub(super) fn take_writes(&mut self, id: TxnId) -> (Vec<Write>, Filled) {
+        self.cancel_wait(id);
         let txn = self.txns.get_mut(&id).expect("active");
         std::mem::take(&mut txn.writes).into_writes()
     }

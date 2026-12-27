@@ -16,7 +16,7 @@ use pscale_txn::{Branch, IfHeld, Isolation, LockMode, MAX_GROUPS, Stake, TxnName
 use pscale_txn::{wire_enum, wire_struct};
 
 pub(crate) use super::rows::Rows;
-use crate::txn::Limits;
+use crate::limits::Limits;
 use crate::{Ended, LOOKUPS, StoreError};
 use keys::{put_bound, take_bound};
 pub(crate) use keys::{put_some, take_key, take_key_or_none, take_some};
@@ -107,6 +107,8 @@ pub(crate) enum Op<'a> {
     Size(Bound<&'a [u8]>, Bound<&'a [u8]>),
     /// What it has to be committed.
     Holds,
+    /// Whether merges are late there.
+    Late,
     /// `COMMIT` with the parts of these groups, and how many writes were posted to each.
     Commit(Cow<'a, [(Branch, u64)]>),
 }
@@ -147,7 +149,7 @@ pub(crate) struct ScanOf<'a> {
 
 wire_struct! {
     Point { ts, seq }
-    Limits { deadlock, lock, session }
+    Limits { deadlock, lock, session, prompt }
     Opening { group, name, db, isolation, read_only, limits, saves, pins }
 }
 
@@ -264,7 +266,7 @@ impl<'a> Op<'a> {
             Op::Rows(_, rows) => rows.are_of(db),
             Op::LockRows(_, rows, ..) => rows.are_of(db) && rows.are_locks(),
             // It is told whose rows it may read.
-            Op::Holds | Op::Fragment(_) => true,
+            Op::Holds | Op::Late | Op::Fragment(_) => true,
             Op::Commit(others) => {
                 let mut groups: Vec<GroupId> = others.iter().map(|(b, _)| b.group).collect();
                 groups.push(group);
@@ -333,6 +335,7 @@ impl<'a> Op<'a> {
                 rows.put(out);
             }
             Op::Holds => out.push(10),
+            Op::Late => out.push(23),
             Op::Commit(others) => {
                 out.push(11);
                 others.len().put(out);
@@ -465,6 +468,7 @@ impl<'a> Op<'a> {
                 view: Wire::take(b)?,
                 code: take_some(b)?,
             }),
+            23 => Op::Late,
             _ => return None,
         })
     }
