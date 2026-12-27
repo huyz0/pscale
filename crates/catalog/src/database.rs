@@ -103,8 +103,11 @@ impl Database {
                 return Err(ExecError::new(SqlState::DataCorrupted, message).into());
             }
         }
+        // Not the newest that is committed: a client that is gone may have left a commit on its way to the
+        // log, whose ids are taken. Who reads at a view waits for it.
+        let at = At::View(txn.view()?);
         let mut last = FIRST_ID - 1;
-        for row in TABLES.all(&txn, id, At::Latest, None).await?.iter() {
+        for row in TABLES.all(&txn, id, at, None).await?.iter() {
             let mut c = Cursor::new(row);
             last = last.max(c.id()?);
             if !c.flag()? {
@@ -115,19 +118,19 @@ impl Database {
             }
         }
         for kind in [INDEXES, SEARCHES, CHECKS, SEQUENCES, HEAPS, FOREIGN] {
-            for row in kind.all(&txn, id, At::Latest, None).await?.iter() {
+            for row in kind.all(&txn, id, at, None).await?.iter() {
                 let mut c = Cursor::new(row);
                 c.id()?;
                 last = last.max(c.id()?);
             }
         }
-        for row in SCHEMAS.all(&txn, id, At::Latest, None).await?.iter() {
+        for row in SCHEMAS.all(&txn, id, at, None).await?.iter() {
             let mut c = Cursor::new(row);
             c.text()?;
             last = last.max(c.id()?);
         }
         for kind in [STATES, VIEWS] {
-            for row in kind.all(&txn, id, At::Latest, None).await?.iter() {
+            for row in kind.all(&txn, id, at, None).await?.iter() {
                 last = last.max(Cursor::new(row).id()?);
             }
         }

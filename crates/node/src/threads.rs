@@ -7,11 +7,12 @@ use std::time::{Duration, Instant};
 use std::{io, thread};
 
 use pscale_exec::ops::Pool;
-use pscale_gateway::Deadlines;
+use pscale_gateway::{Deadlines, Gateway};
 use pscale_store::{Store, StoreError};
 use pscale_wire::{Watch, watched};
 use tokio::runtime::{Builder, Handle};
 use tokio::sync::{Notify, watch};
+use tokio::task::block_in_place;
 
 use crate::cores;
 use crate::said::Said;
@@ -98,6 +99,25 @@ pub(crate) fn tick(
     thread::Builder::new()
         .name("pscale-tick".into())
         .spawn(body)
+}
+
+/// Looks for databases that nobody uses. One task does for all of them, and asks the object store for nothing.
+pub(crate) async fn close_idle(gateway: Arc<Gateway>, state: Arc<State>) {
+    let _watched = Watched(state);
+    let start = Instant::now();
+    let Some(wait) = between_sweeps(gateway.settings().close_idle) else {
+        return;
+    };
+    loop {
+        tokio::time::sleep(wait).await;
+        // Many at once take a while to free.
+        block_in_place(|| gateway.close_idle(start.elapsed()));
+    }
+}
+
+/// None if no database is ever closed.
+fn between_sweeps(after: Duration) -> Option<Duration> {
+    (!after.is_zero()).then(|| (after / 12).max(TICK))
 }
 
 /// Tells `pool` which threads run sessions.

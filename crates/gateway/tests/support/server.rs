@@ -112,9 +112,9 @@ pub fn start_at(
             let users = BTreeMap::from([("postgres".to_string(), verifier)]);
             let g = Gateway::new(store.clone(), clock, users, [7; 32], random, settings);
             g.databases().ensure_here("o").await.unwrap();
-            let deadlines = g.deadlines();
+            let (deadlines, g) = (g.deadlines(), Arc::new(g));
             let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-            tokio::spawn(Server::new(g).run(listener));
+            tokio::spawn(Server::shared(Arc::clone(&g)).run(listener));
             let files = store.clone();
             tokio::spawn(async move {
                 loop {
@@ -125,6 +125,7 @@ pub fn start_at(
             while !stopped.load(Ordering::Relaxed) {
                 tokio::time::sleep(Duration::from_millis(5)).await;
                 deadlines.tick(start.elapsed());
+                g.close_idle(start.elapsed());
                 store.tick().unwrap();
             }
         });

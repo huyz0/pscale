@@ -20,6 +20,7 @@ use crate::databases::{DIRECTORY, Databases};
 use crate::error::{Result, elsewhere};
 use crate::fragments::{Ran, Runner};
 use crate::host::{Caller, Lent};
+use crate::opened::{Opened, Used};
 use crate::search::{Keeper, Searches};
 use crate::session::Session;
 use crate::shares::{Own, Shares};
@@ -47,6 +48,8 @@ pub struct Settings {
     /// How long a statement waits for a search index that is being opened or takes many commits, if a
     /// scan of the table takes less. After that it scans, and the index goes on.
     pub search_wait: Duration,
+    /// A database that nobody has used for so long is closed; zero for never.
+    pub close_idle: Duration,
 }
 
 impl Default for Settings {
@@ -60,6 +63,7 @@ impl Default for Settings {
             helpers: None,
             unnamed_tables: Unnamed::Home,
             search_wait: Duration::from_millis(20),
+            close_idle: Duration::from_secs(60),
         }
     }
 }
@@ -75,15 +79,23 @@ pub(crate) struct Open {
     pub(crate) keeper: Option<Arc<Keeper>>,
 }
 
+impl Used for Open {
+    /// A commit or an index that somebody began and left goes on with the keeper, and a helper's part
+    /// of a query with the database.
+    fn is_used(&self) -> bool {
+        let own = 1 + usize::from(self.keeper.is_some());
+        let kept = |k: &Arc<Keeper>| Arc::strong_count(k) > 1;
+        self.keeper.as_ref().is_some_and(kept) || Arc::strong_count(&self.data) > own
+    }
+}
+
 /// What this process counts and keeps of the databases, as long as it leads their group: another
 /// leader gives out ids and changes catalogs too, so a later term begins anew.
 pub(crate) struct Tenure {
     term: u64,
     /// The group in this term alone.
     pub(crate) store: Store,
-    open: Mutex<BTreeMap<u64, Arc<Open>>>,
-    /// Held while a database is read for the first time.
-    opening: tokio::sync::Mutex<()>,
+    open: Opened<Open>,
     next_row: AtomicI64,
 }
 
@@ -181,35 +193,24 @@ impl Tenure {
         id: u64,
         node: &Shared,
     ) -> std::result::Result<Arc<Open>, pscale_catalog::Error> {
-        let opened = || {
-            let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
-            open.get(&id).cloned()
+        let open = async || {
+            let groups = Groups {
+                all: node.databases.groups().to_vec(),
+                unnamed: node.settings.unnamed_tables,
+            };
+            let data = Database::open_among(self.store.clone(), id, groups).await?;
+            let data = Arc::new(data);
+            let searches = node.searches.as_ref();
+            let keeper = searches.and_then(|s| Keeper::new(s, &data, self.term));
+            Ok(Open {
+                data,
+                plans: Mutex::new(PlanCache::new(node.settings.plan_cache)),
+                sizes: Sizes::default(),
+                own: node.shares.of(id),
+                keeper,
+            })
         };
-        if let Some(open) = opened() {
-            return Ok(open);
-        }
-        let _one = self.opening.lock().await;
-        if let Some(open) = opened() {
-            return Ok(open);
-        }
-        let groups = Groups {
-            all: node.databases.groups().to_vec(),
-            unnamed: node.settings.unnamed_tables,
-        };
-        let data = Database::open_among(self.store.clone(), id, groups).await?;
-        let data = Arc::new(data);
-        let searches = node.searches.as_ref();
-        let keeper = searches.and_then(|s| Keeper::new(s, &data, self.term));
-        let new = Arc::new(Open {
-            data,
-            plans: Mutex::new(PlanCache::new(node.settings.plan_cache)),
-            sizes: Sizes::default(),
-            own: node.shares.of(id),
-            keeper,
-        });
-        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
-        open.insert(id, Arc::clone(&new));
-        Ok(new)
+        self.open.get(id, open).await
     }
 }
 
@@ -309,9 +310,39 @@ impl Gateway {
         Arc::clone(&self.shared.deadlines)
     }
 
+    /// How its sessions run.
+    pub fn settings(&self) -> &Settings {
+        &self.shared.settings
+    }
+
     /// The server's databases.
     pub fn databases(&self) -> &Databases {
         &self.shared.databases
+    }
+
+    /// What this node keeps of each group, in the last term that it served it in.
+    fn tenures(&self) -> impl Iterator<Item = Arc<Tenure>> {
+        let last = |g: &Group| {
+            let last = g.tenure.lock().unwrap_or_else(PoisonError::into_inner);
+            last.clone()
+        };
+        self.groups.values().filter_map(last)
+    }
+
+    /// Closes the databases that nobody has used for [`Settings::close_idle`]: how many. The node calls it again and
+    /// again, with the time since any fixed start; one is closed by the second call after its time.
+    /// That time says when a database is closed, not that it may be: one in use never is.
+    pub fn close_idle(&self, now: Duration) -> usize {
+        let after = self.shared.settings.close_idle;
+        if after.is_zero() {
+            return 0;
+        }
+        self.tenures().map(|t| t.open.close_idle(now, after)).sum()
+    }
+
+    /// How many databases are open.
+    pub fn open_databases(&self) -> usize {
+        self.tenures().map(|t| t.open.len()).sum()
     }
 
     /// What this node keeps of `group` in the term it serves it in.
@@ -325,8 +356,7 @@ impl Gateway {
         let new = Arc::new(Tenure {
             term,
             store,
-            open: Mutex::default(),
-            opening: tokio::sync::Mutex::default(),
+            open: Opened::default(),
             next_row: AtomicI64::new(since_epoch(self.shared.clock.now()).max(1)),
         });
         *last = Some(Arc::clone(&new));
@@ -399,8 +429,48 @@ impl Service for Gateway {
 }
 
 #[cfg(test)]
+#[path = "../../store/tests/common/mod.rs"]
+mod common;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Still;
+
+    impl Clock for Still {
+        fn now(&self) -> SimTime {
+            SimTime::from_nanos(EPOCH)
+        }
+    }
+
+    /// AC-741: a part of a query that a helper has not let go of yet has the database only.
+    #[test]
+    fn whoever_has_the_data_keeps_a_database_open() {
+        common::run(async {
+            let store = common::open(&common::Disk::default());
+            let random: Randoms = || unreachable!("no session begins");
+            let g = Gateway::new(
+                store,
+                Still,
+                BTreeMap::new(),
+                [7; 32],
+                random,
+                Settings::default(),
+            );
+            g.databases().ensure_here("d").await.unwrap();
+            let home = g.databases().find("d").await.unwrap().unwrap();
+            let tenure = g.tenure(&g.groups[&DIRECTORY]).unwrap();
+            let open = tenure.open(home.id, &g.shared).await.ok().unwrap();
+            let data = Arc::clone(&open.data);
+            drop(open);
+            let sweep = |s| g.close_idle(Duration::from_secs(s));
+            assert_eq!((sweep(0), sweep(100), g.open_databases()), (0, 0, 1));
+            drop(data);
+            assert_eq!((sweep(200), sweep(259), sweep(260)), (0, 0, 1));
+            assert_eq!(g.open_databases(), 0);
+        });
+    }
 
     #[test]
     fn time_is_counted_from_the_year_2000() {

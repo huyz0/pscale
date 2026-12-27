@@ -319,3 +319,44 @@ fn a_statement_finds_what_a_lost_leader_did_not_hand_over() {
         assert!(changed > 1, "{changed}");
     });
 }
+
+/// AC-741: a commit whose client is gone keeps the database open until it is done and handed over; then
+/// nothing does.
+#[test]
+fn a_database_stays_open_while_a_commit_goes_on_without_its_client() {
+    common::run(async {
+        let mut n = Nodes::new(4, 3);
+        give(&mut n.w, 1);
+        let (mut kept, mut now) = (0, Duration::ZERO);
+        for looks in 0.. {
+            let mut c = n.login(1, "a").await;
+            n.run(1, &mut c, "drop table if exists t").await;
+            n.run(1, &mut c, TABLE).await;
+            let sql = "create index i on t using ivfflat (v)";
+            let done = n.run_for(1, c, sql, looks).await;
+            // Two sweeps that far apart close whatever is not in use.
+            let mut sweep = |g: &Gateway| {
+                now += Duration::from_secs(200);
+                g.close_idle(now) + g.close_idle(now + Duration::from_secs(100))
+            };
+            let mut closed = sweep(&n.gateways[&1]);
+            kept += usize::from(closed == 0);
+            for _ in 0..1_000 {
+                if closed > 0 {
+                    break;
+                }
+                n.w.until(tokio::task::yield_now()).await;
+                n.w.step();
+                closed = sweep(&n.gateways[&1]);
+            }
+            assert_eq!((closed, n.gateways[&1].open_databases()), (1, 0));
+            // It was all handed over: each index that is defined gets built.
+            let defined = n.defined(1, "a").await;
+            n.settle(1, &defined).await;
+            if done {
+                break;
+            }
+        }
+        assert!(kept > 1, "no commit was under way: {kept}");
+    });
+}

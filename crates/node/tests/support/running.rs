@@ -55,6 +55,13 @@ impl Drop for Running {
     }
 }
 
+impl Running {
+    /// The process.
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+}
+
 /// An empty directory of this test process.
 pub fn directory(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("pscale-{name}-{}", std::process::id()));

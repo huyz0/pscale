@@ -43,6 +43,10 @@ name = "pscale"
 path = "src/main.rs"
 
 [[bench]]
+name = "idle"
+harness = false
+
+[[bench]]
 name = "load"
 harness = false
 
